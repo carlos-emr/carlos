@@ -144,23 +144,14 @@ public class CMLHandler implements MessageHandler {
     }
 
     @Override
-    public boolean isOBXAbnormal(int i, int j){
-        try{
-            if(getOBXAbnormalFlag(i, j).equals("A")){
-                return(true);
-            }else{
-                return(false);
-            }
-
-        }catch(Exception e){
-            return(false);
-        }
+    public boolean isOBXAbnormal(int i, int j) {
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     @Override
     public String getOBXAbnormalFlag(int i, int j){
         try{
-            return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         }catch(Exception e){
             return("");
         }

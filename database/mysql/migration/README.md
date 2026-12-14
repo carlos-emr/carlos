@@ -1,8 +1,9 @@
 # CARLOS Flyway migrations (`database/mysql/migration/`)
 
-The **single source of truth** for the CARLOS `oscar` schema. A fresh `flyway migrate` produces a
-complete, working database — schema **and** required reference data — with no legacy scripts in the
-loop. Dead tables from removed modules are pruned (see `pruned-tables.txt`).
+Use `sudo carlos-ctl db-migrate` with the installed WAR for the complete migration chain.
+Flyway reads the SQL under this directory and the compiled Java migrations under
+`src/main/java/db/migration` from the same classpath locations. A filesystem scan of
+the SQL directory alone skips phone conversion. See `pruned-tables.txt` for removed tables.
 
 ## Layout (Flyway-native: shared + per-province locations)
 
@@ -93,7 +94,28 @@ migration/
            V1.0.59.50__cds_preparation_payload_capacity.sql
            V1.0.59.50.1__index_historical_roster_provider_period.sql
            V1.0.59.50.2__ensure_historical_roster_lookup.sql
-           V1.0.59.54__widen_patient_alert.sql
+           V1.0.59.56__preserve_medication_archive_history.sql
+           V1.0.59.57__widen_bpmh_medication_history.sql
+           V1.0.59.58__record_medication_components.sql
+           V1.0.59.59__widen_medication_favorites.sql
+           V1.0.59.60__widen_bpmh_note.sql
+           V1.0.59.61__widen_prescription_method.sql
+           V1.0.59.62__queue_lab_measurement_filing.sql
+           V1.0.59.63__widen_oscar_lab_fields.sql
+           V1.0.59.65__finish_oscar_text_widening.sql
+           V1.0.59.69__record_teleplan_practitioners.sql
+           V1.0.59.71__phone_number_columns_and_archive.sql
+           V1.0.59.71.1__complete_adopted_phone_columns.sql
+           V1_0_59_72__Convert_phone_numbers.java  # compiled into db/migration/common
+           V1.0.59.73__record_eform_replacements.sql
+           V1.0.59.74__record_reciprocal_relationships.sql
+           V1.0.59.75__default_patient_program.sql
+           V1.0.59.76__preserve_legacy_form_patient_details.sql
+           V1.0.59.77__chartspace_layout.sql
+           V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
+           V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
+           V1.0.59.80__add_clinical_programs.sql
+           V1.0.59.81__widen_patient_alert.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -105,6 +127,7 @@ migration/
            V1.0.56__preserve_claim_item_explanations.sql
            V1.0.59.28__preserve_oscar19_text_capacity.sql
            V1.0.59.50.3__index_ohip_billing_file_owners.sql
+           V1.0.59.64__widen_oscar_billing_fields.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -113,11 +136,15 @@ migration/
            V1.0.59.4__offer_current_bc_antenatal_record.sql
            V1.0.59.29__preserve_oscar19_text_capacity.sql
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
+           V1.0.59.36__preserve_bc_history_amount.sql
+           V1.0.59.70__seed_bc_billing_reference_data.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.54`.
-PR #6291 reserves `V1.0.59.51` and PR #6424 reserves `V1.0.59.51`–`V1.0.59.53`. `develop` already uses
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.81`.
+Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
+unpublished versions below the release tip before merging.
+Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
 #5067's appointment-name migration follows them at `common/V1.0.59.5`,
@@ -127,10 +154,52 @@ The CDS import migrations occupy `V1.0.59.8.1` and `V1.0.59.9`–`V1.0.59.26`.
 OSCAR 19 text capacities are preserved by common `V1.0.59.27`, Ontario `V1.0.59.28`, and BC `V1.0.59.29` plus `V1.0.59.31` for the BCAR 2007 urine-culture field; common `V1.0.59.30` enforces the audited Consent history rule, and common `V1.0.59.32` keeps native archive text capacities and update timestamps aligned with the live fields (issue #5503).
 The CDS export migrations occupy `common/V1.0.59.40`–`V1.0.59.50`.
 Historical roster queries use the provider and roster-date index in `common/V1.0.59.50.1` (#5877), which `common/V1.0.59.50.2` makes sure serves the lookup; Ontario `V1.0.59.50.3` indexes the OHIP billing file owners.
-The patient alert (`demographiccust.cust3` and its archive copy) becomes TEXT in `common/V1.0.59.54` (#6264).
-Its isolated-database regression is `python3 scripts/test-patient-alert-migration.py`, run like the provider
-signature regression below.
-The next unallocated release version is `V1.0.59.55`.
+The medication archive, BPMH history, medication components, favourites, BPMH note and prescription method changes in PR #6424 use `V1.0.59.56` through `V1.0.59.61`.
+Recovery of lab measurement filing uses `V1.0.59.62`. Beta 11 widens OSCAR lab and Ontario billing fields in
+`V1.0.59.63` through `V1.0.59.65`, and indexes scratch-pad provider history in `V1.0.59.67` (#6959).
+`V1.0.59.67` merged into this branch before `V1.0.59.63`–`V1.0.59.65` arrived from `main`, so a database
+built from a `release/2026.08` snapshot of that interval has run `V1.0.59.67` and refuses the three
+widenings. Rebuild such a database from a published release; do not enable `outOfOrder` for it. Published
+releases are unaffected: `2026.08.0-beta10` stops at `V1.0.59.62`. `V1.0.59.66` is an intentional gap.
+Teleplan file ownership uses `V1.0.59.69` (PR #6960); `V1.0.59.68` stays reserved for PR #6291's MCEDT
+credential storage. The BC billing reference lists (#6997) are seeded by `bc/V1.0.59.70`: eight lists
+that `bc/V1.0.6` created empty get the rows of the legacy BC build, added only where a clinic does not
+already hold the entry. The OSCAR 19 import rules those tables `replace_seed`, so an imported clinic keeps
+exactly its own lists (`scripts/migration/o19/overrides_schema.py`). Phone and fax numbers (#7148) take
+`common/V1.0.59.71`: it widens the contact columns, the history copies and the form records filled from
+a contact field, and creates `phone_number_original`, the archive of the values the conversion meets.
+`V1.0.59.71.1` handles adopted columns and widens the archive detail. The Java migration
+`V1.0.59.72` runs once on existing data. Flyway records its type as `JDBC`. The eForm revision
+link in `V1.0.59.73` records the replacement instance on an eForm retired by PUT. Existing
+rows retain a null replacement, so ordinary deletions remain reversible. Reciprocal relationship provenance
+uses `V1.0.59.74`. Its invisible `reciprocal_pair_id` column preserves the column list for
+wildcard reports and positional inserts. `V1.0.59.75` adds the CARLOS program index and
+defaults patients to program 0. `V1.0.59.76` widens the name fields on the Annual, Annual V2,
+MMSE, Perimenopausal and Immunization/Allergy forms to hold both chart names. It also makes
+room for the complete localized age on the four forms that store it. It leaves existing
+values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59.77`
+(originally `V1.0.83` on `develop`). Site-aware Clinic Messages and Issue Editor RBAC follow at
+`common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
+and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. The patient alert
+(`demographiccust.cust3` and its archive copy) becomes TEXT in `common/V1.0.59.81` (#6264, first
+numbered `V1.0.59.54`; never published under that number). Its isolated-database regression is
+`python3 scripts/test-patient-alert-migration.py`, run like the provider signature regression below.
+The next available version is `V1.0.59.82`.
+
+Verify a backup before upgrading. Keep the service stopped if the conversion fails.
+Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
+`1.0.59.72` needs repair. Then run `sudo carlos-ctl db-repair`, `sudo carlos-ctl db-migrate`
+and `sudo carlos-ctl db-validate` before starting the service. Never use repair to
+accept a changed checksum. A later data restore can put legacy values back after
+Flyway has recorded success. Use `sudo carlos-ctl phone-convert --dry-run` to review
+counts, then `sudo carlos-ctl phone-convert` with the service stopped.
+
+Rebuild disposable databases that applied the unpublished ChartSpace migration at
+`1.0.59.71` before testing this release. That version now belongs to the phone migration.
+
+Schedule a maintenance window and stop the application nodes before applying
+[`V1.0.59.57`](common/V1.0.59.57__widen_bpmh_medication_history.sql). This migration rebuilds the `formBPMH` table.
+
 `V1.0.59.1` is an intentional gap: #5067's migration was renumbered as release migrations merged first.
 PR #3996's unpublished attachment migrations were renumbered from V1.0.37/V1.0.38 to
 V1.0.42/V1.0.43 so databases already running release migrations through V1.0.41 apply them.

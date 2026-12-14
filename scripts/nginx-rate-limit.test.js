@@ -26,6 +26,8 @@ const ROOT = path.resolve(__dirname, '..');
 const NGINX_DIR = path.join(ROOT, 'debian', 'assets', 'nginx');
 const SERVER_CONF = path.join(NGINX_DIR, 'carlos-emr.conf');
 const LIMITS_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-limits.conf');
+// Declarations added after 2026.08.0-beta10 that the site needs (see its header).
+const SITE_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-site-http.conf');
 
 // ---------------------------------------------------------------------------------------------
 // A small nginx configuration reader
@@ -136,9 +138,9 @@ function limitRequests(server, location) {
   return server.directives.filter((directive) => directive.name === 'limit_req');
 }
 
-/** Names of the limit_req_zone zones declared in the http-level include. */
+/** Names of the limit_req_zone zones declared in the http-level includes. */
 function declaredZones() {
-  return parseFile(LIMITS_CONF).filter((node) => node.name === 'limit_req_zone')
+  return [LIMITS_CONF, SITE_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
     .map((node) => /^zone=([^:]+):/.exec(node.args.find((arg) => arg.startsWith('zone=')))[1]);
 }
 

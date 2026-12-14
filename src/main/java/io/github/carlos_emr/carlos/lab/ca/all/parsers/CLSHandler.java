@@ -196,16 +196,12 @@ public class CLSHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        try {
-            return getOBXAbnormalFlag(i, j).equals("C") || getOBXAbnormalFlag(i, j).equals("H") || getOBXAbnormalFlag(i, j).equals("L") || getOBXAbnormalFlag(i, j).equals("A");
-        } catch (Exception e) {
-            return false;
-        }
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             return ("");
         }

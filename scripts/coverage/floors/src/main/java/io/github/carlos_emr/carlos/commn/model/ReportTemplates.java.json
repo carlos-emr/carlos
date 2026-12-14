@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ReportTemplates.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "83dcd16a31a123bed4034e52b599d68faa881899"
+  },
+  "evidenceSha256": "1341c17c84b97d8baa567cc2e2157c972a677045763e1c24fb1adc6a11a82187"
+}

@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchReques
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -90,6 +91,12 @@ public class DemographicManagerImpl implements DemographicManager {
 
     @Autowired
     private DemographicMergedDao demographicMergedDao;
+
+    @Autowired
+    private SecObjPrivilegeDao secObjPrivilegeDao;
+
+    @Autowired
+    private RecycleBinDao recycleBinDao;
 
 
     @Autowired
@@ -539,16 +546,6 @@ public class DemographicManagerImpl implements DemographicManager {
         demographic.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
         demographicDao.save(demographic);
 
-        Admission admission = new Admission();
-        admission.setClientId(demographic.getDemographicNo());
-        admission.setProgramId(admissionProgramId);
-        admission.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        admission.setAdmissionDate(new Date());
-        admission.setAdmissionStatus(Admission.STATUS_CURRENT);
-        admission.setAdmissionNotes("");
-
-        admissionDao.saveAdmission(admission);
-
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
                 // Create-only: a client-supplied id would make saveEntity merge (update) an existing row.
@@ -619,6 +616,13 @@ public class DemographicManagerImpl implements DemographicManager {
         if (demographic.getExtras() != null) {
             for (DemographicExt ext : demographic.getExtras()) {
                 boolean storedExtension = ext.isPersistent();
+                if (storedExtension && io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("demographicExt", ext.getKey())) {
+                    var existing = demographicExtDao.find(ext.getId());
+                    // Detached merges can fire @PreUpdate even if the visible value was echoed.
+                    if (ext.getKey().equals(existing.getKey()) && Objects.equals(ext.storedValue(), existing.storedValue())
+                            && ext.isHidden() == existing.isHidden() && Objects.equals(ext.getProviderNo(), existing.getProviderNo()))
+                        continue;
+                }
                 updateExtension(loggedInInfo, ext);
                 if (storedExtension) {
                     // A new extension row is inserted as it is saved, but the UPDATE of a stored one
@@ -771,7 +775,7 @@ public class DemographicManagerImpl implements DemographicManager {
         // TODO: this needs a loggedInInfo
         if (ext != null && ext.getId() != null) {
             DemographicExt prevExt = demographicExtDao.find(ext.getId());
-            if (!(ext.getKey().equals(prevExt.getKey()) && Objects.equals(ext.getValue(), prevExt.getValue()))) {
+            if (!(Objects.equals(ext.getKey(), prevExt.getKey()) && Objects.equals(ext.storedValue(), prevExt.storedValue()))) {
                 demographicExtArchiveDao.archiveDemographicExt(prevExt);
             }
         }
@@ -819,10 +823,9 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void mergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        authorizeMergeParticipants(loggedInInfo, parentId, children);
-        lockMergeParticipants(parentId, children);
+        authorizeAndLockMergeParticipants(loggedInInfo, parentId, children);
         children = new ArrayList<>(new LinkedHashSet<>(children));
         // Reject before the first write: merging a record into itself, or involving a record that is already
         // merged into another, can close a loop in demographic_merged that getHead cannot resolve.
@@ -833,6 +836,11 @@ public class DemographicManagerImpl implements DemographicManager {
             if (child == null || child.equals(parentId)
                     || !demographicMergedDao.findCurrentByDemographicNo(child).isEmpty()) {
                 throw new IllegalArgumentException("Merge source must be a head record other than the target");
+            }
+            // Clinical lists and source-chart links display immediate children. Do not
+            // put a patient's existing source charts another level below the target.
+            if (!demographicMergedDao.findCurrentByMergedTo(child).isEmpty()) {
+                throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
             }
         }
         for (Integer child : children) {
@@ -850,10 +858,9 @@ public class DemographicManagerImpl implements DemographicManager {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unmergeDemographics(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        authorizeMergeParticipants(loggedInInfo, parentId, children);
-        lockMergeParticipants(parentId, children);
+        authorizeAndLockMergeParticipants(loggedInInfo, parentId, children);
         // Inspect every unique pair before the first write: a stale pair cannot partially change a batch.
         List<DemographicMerged> active = new ArrayList<>();
         for (Integer childId : new LinkedHashSet<>(children)) {
@@ -870,25 +877,29 @@ public class DemographicManagerImpl implements DemographicManager {
             LogAction.addLogStrict(loggedInInfo, "DemographicManager.unmergeDemographics", null, null,
                     Integer.toString(dm.getDemographicNo()), "id=" + dm.getId());
         }
+        for (Integer childId : new TreeSet<>(children)) {
+            if (demographicMergedDao.findCurrentByDemographicNo(childId).isEmpty()) {
+                io.github.carlos_emr.carlos.demographic.data.DemographicMerged.removeMergeRestriction(
+                        secObjPrivilegeDao, recycleBinDao, childId, loggedInInfo.getLoggedInProviderNo());
+            }
+        }
     }
 
-    private void authorizeMergeParticipants(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
-        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
+    /** Lock the same patients in the same order before inspecting merge heads or writing. */
+    private void authorizeAndLockMergeParticipants(LoggedInInfo loggedInInfo, Integer parentId, List<Integer> children) {
+        if (parentId == null || parentId <= 0 || children == null
+                || children.stream().anyMatch(child -> child == null || child <= 0)) {
             throw new IllegalArgumentException("Merge participants must be patient records");
         }
+        var ids = new TreeSet<Integer>(children);
+        ids.add(parentId);
         checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE);
-        var ids = new TreeSet<Integer>(children);
-        ids.add(parentId);
-        for (Integer id : ids) checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE, id);
-    }
-
-    /** Lock the same patients in the same order before inspecting merge heads. */
-    private void lockMergeParticipants(Integer parentId, List<Integer> children) {
-        if (parentId == null || children == null || children.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("Merge participants must be patient records");
+        for (Integer id : ids) {
+            checkPrivilege(loggedInInfo, SecurityInfoManager.WRITE, id);
+            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)) {
+                throw new SecurityException("Patient record access denied");
+            }
         }
-        var ids = new TreeSet<Integer>(children);
-        ids.add(parentId);
         for (Integer id : ids) {
             if (!demographicDao.lockForMerge(id)) {
                 throw new IllegalArgumentException("Merge participant does not exist");
@@ -1349,8 +1360,21 @@ public class DemographicManagerImpl implements DemographicManager {
         }
     }
 
+    /**
+     * Checks {@code _demographic} for one patient.
+     *
+     * <p>A number of zero or below names no patient: it is the legacy "no patient" sentinel of
+     * template previews, unlinked documents and new records, and no patient row can carry it.
+     * Such a call is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers outright; a positive
+     * number keeps its patient-specific check.</p>
+     */
     @Override
     public void checkPrivilege(LoggedInInfo loggedInInfo, String privilege, int demographicNo) {
+        if (demographicNo <= 0) {
+            checkPrivilege(loggedInInfo, privilege);
+            return;
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", privilege, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

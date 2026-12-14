@@ -51,15 +51,15 @@ test('legacy standalone chart requests retain their URL when no window context w
 
 test('standalone chart notes initialize the captured program before loading editor behavior', () => {
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
-    const bootstrap = jsp.match(/if \(typeof window\.carlosChartContext === 'undefined'\) \{[\s\S]*?\n    \}/);
-    assert.ok(bootstrap, 'standalone notes supply an initial context');
-    assert.ok(bootstrap.index < jsp.indexOf('/js/newCaseManagementView.js.jsp'),
-        'context exists before the editor captures it');
-    const code = bootstrap[0].replace(/<%=[\s\S]*?%>/, 'patient101.program11.signature');
-    const initial = {window: {}};
+    const bootstrap = jsp.indexOf('/js/encounterContext.js');
+    assert.ok(bootstrap > 0 && bootstrap < jsp.indexOf('/js/newCaseManagementView.js.jsp'));
+    assert.match(jsp, /data-chart-context=.*ChartProgramContext.token/);
+    const code = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterContext.js'), 'utf8');
+    const document = {currentScript: {dataset: {chartContext: 'patient101.program11.signature'}}};
+    const initial = {window: {}, document};
     vm.runInNewContext(code, initial);
     assert.equal(initial.window.carlosChartContext, 'patient101.program11.signature');
-    const fragment = {window: {carlosChartContext: 'patient101.program22.signature'}};
+    const fragment = {document, window: {carlosChartContext: 'patient101.program22.signature'}};
     vm.runInNewContext(code, fragment);
     assert.equal(fragment.window.carlosChartContext, 'patient101.program22.signature');
 });
@@ -112,9 +112,9 @@ test('a legacy popup without a signed context preserves the caller URL byte for 
 });
 
 for (const [description, brokenSource, expectedMarker] of [
-    ['missing URL helper', '    var caisiEnabled', 'function chartActionUrl('],
-    ['missing helper boundary', '    function chartActionUrl() {}', 'var caisiEnabled'],
-    ['boundary before the URL helper', '    var caisiEnabled\n    function chartActionUrl() {}', 'var caisiEnabled'],
+    ['missing URL helper', '    var requireIssue', 'function chartActionUrl('],
+    ['missing helper boundary', '    function chartActionUrl() {}', 'var requireIssue'],
+    ['boundary before the URL helper', '    var requireIssue\n    function chartActionUrl() {}', 'var requireIssue'],
 ]) {
     test(`chart helper extraction reports its source marker when ${description}`, () => {
         assert.throws(() => chartActionUrlSource(brokenSource), error =>
@@ -129,16 +129,13 @@ test('chart initialization extraction reports a missing initialization marker', 
 
 test('the native Browse Notes button carries its containing chart context after another program opens', () => {
     const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotes.jsp'), 'utf8');
-    const target = jsp.indexOf('ViewNoteBrowser?');
-    const button = jsp.slice(jsp.lastIndexOf('<button', target), jsp.indexOf('>', target) + 1);
-    const handler = /onclick="([^"]+)"/.exec(button)?.[1];
-    assert.ok(handler, 'the native Browse Notes button exists');
+    assert.match(jsp, /<button[^>]*data-note-action="browser" data-patient=/);
     for (const token of ['patient101.program7.signature +&?#', 'patient101.program8.signature']) {
         const page = chart(token);
         page.window.carlosChartContext = 'another-program-opened-later';
         let opened;
         page.popupPage = (...args) => { opened = args[3]; };
-        vm.runInContext(handler.replace(/\$\{[^}]+\}/g, '101'), page);
+        require('./lib/chart-notes-test').install(page)('browser', {dataset: {noteAction: 'browser', patient: '101'}});
         const url = new URL(opened, 'https://clinic.test');
         assert.equal(url.pathname, '/carlos/casemgmt/ViewNoteBrowser');
         assert.equal(url.searchParams.get('demographic_no'), '101');
@@ -170,7 +167,9 @@ function noteBrowser(token) {
     assert.doesNotMatch(code, /<%|\$\{/, 'all server values are supplied before actual browser functions execute');
     const fields = {
         encounterlist: [{value: '501'}, {value: '502'}], doclist: {selectedIndex: 0},
-        docdisp: {replaceChildren(iframe) { this.iframe = iframe; }}, docinfo: {}, docextrainfo: {},
+        docdisp: {replaceChildren(iframe) { this.iframe = iframe; }},
+        docinfo: {cleared: 0, replaceChildren(...nodes) { this.cleared += 1; this.nodes = nodes; }},
+        docextrainfo: {cleared: 0, replaceChildren(...nodes) { this.cleared += 1; this.nodes = nodes; }},
         printnotesbutton: {style: {}},
     };
     const form = Object.fromEntries(Object.entries({demographic_no: '101', view: 'type + & /',
@@ -194,6 +193,10 @@ for (const token of ['', 'patient101.program7.signature +&?#', 'patient101.progr
         // A later chart may replace compatibility state; this popup owns its captured token.
         page.case_program_id = 'another-program-opened-later';
         page.showEncounter('&notes2print=501,502');
+        assert.equal(fields.docinfo.cleared, 1);
+        assert.deepEqual(fields.docinfo.nodes, []);
+        assert.equal(fields.docextrainfo.cleared, 1);
+        assert.deepEqual(fields.docextrainfo.nodes, []);
         page.PrintEncounter();
         page.reloadNoteBrowser();
         for (const [address, route] of [[fields.docdisp.iframe.src, 'CaseManagementEntry'],

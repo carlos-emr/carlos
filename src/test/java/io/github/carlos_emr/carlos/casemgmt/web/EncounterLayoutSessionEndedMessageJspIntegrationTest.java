@@ -8,9 +8,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,6 +64,8 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
               Image: class {},
               addEventListener() {},
               jQuery() {},
+              // The chart script starts its note-lock keep-alive timer as it loads (#3423).
+              setInterval() { return 0; },
               alert(message) { alerts.push(message); }
             };
             chart.window = chart;
@@ -78,14 +83,20 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     static void startServer() throws Exception {
         UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
         when(userProperties.getProviderPropertiesAsMap(PROVIDER)).thenReturn(Map.of());
+        // The eChart display preferences and the OSCAR 19 window title (#4741) read these.
+        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)
                 .file("/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp", "<div id=\"stand-in-header\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/rightColumn.jsp", "<div id=\"stand-in-right-column\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/newNavigation.jsp", "<div id=\"stand-in-navigation\"></div>\n")
                 .file("/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp", "<div id=\"stand-in-notes\"></div>\n")
                 .jsp(PAGE, NOTE_SCRIPT)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x")
                 .bean(UserPropertyDAO.class, userProperties)
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .start();
     }
 

@@ -36,7 +36,7 @@
     boolean isSiteAccessPrivacy = false;
     boolean authed = true;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="w" reverse="<%=true%>">
     <%authed = false; %>
     <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
 </security:oscarSec>
@@ -72,16 +72,38 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
-    if (!"POST".equalsIgnoreCase(request.getMethod())) {
+    if (!"POST".equals(request.getMethod())) {
+        response.setHeader("Allow", "POST");
         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
         return;
     }
     ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
+    UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (IsPropertiesOn.isMultisitesEnable() && targetValidator.isSiteScoped(loggedInInfo)) {
+        String[] requestedSites = request.getParameterValues("sites");
+        if (requestedSites != null) {
+            List<Integer> requestedSiteIds = new ArrayList<>();
+            for (String rawSite : requestedSites) {
+                requestedSiteIds.add(Integer.valueOf(rawSite.trim()));
+            }
+            if (!targetValidator.mayAssignSites(loggedInInfo, requestedSiteIds)) {
+                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+            }
+        }
+    }
     boolean alreadyExists = false;
+    io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm phoneForm =
+            io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm.check(request, true);
+    if (phoneForm.refusal(request, response) != null) {
+        pageContext.forward("/WEB-INF/jsp/common/phoneFormError.jsp");
+        return;
+    }
 %>
 <html>
     <head>
@@ -105,7 +127,7 @@
             int retry = 0;
             String curUser_no = (String) session.getAttribute("user");
 
-            Provider p = new Provider();
+            Provider p = phoneForm.provider();
             p.setProviderNo(request.getParameter("provider_no"));
             p.setLastName(request.getParameter("last_name"));
             p.setFirstName(request.getParameter("first_name"));
@@ -115,15 +137,12 @@
             p.setSex(request.getParameter("sex"));
             p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
             p.setAddress(request.getParameter("address"));
-            p.setPhone(request.getParameter("phone"));
-            p.setWorkPhone(request.getParameter("workphone"));
             p.setEmail(request.getParameter("email"));
             p.setOhipNo(request.getParameter("ohip_no"));
             p.setRmaNo(request.getParameter("rma_no"));
             p.setBillingNo(request.getParameter("billing_no"));
             p.setHsoNo(request.getParameter("hso_no"));
             p.setStatus(request.getParameter("status"));
-            p.setComments(SxmlMisc.createXmlDataString(request, "xml_p"));
             p.setProviderActivity(request.getParameter("provider_activity"));
             p.setPractitionerNo(request.getParameter("practitionerNo"));
             p.setPractitionerNoType(request.getParameter("practitionerNoType"));
@@ -202,18 +221,26 @@
                     isOk = false;
                     alreadyExists = true;
                 } else {
-                    providerDao.saveProvider(p);
+                    phoneForm.save();
                     isOk = true;
                 }
 
                 if (isOk && IsPropertiesOn.isMultisitesEnable()) {
                     String[] sites = request.getParameterValues("sites");
-                    if (sites != null)
+                    if (sites != null) {
+                        Set<Integer> persistedSites = new LinkedHashSet<>();
                         for (int i = 0; i < sites.length; i++) {
-                            ProviderSite ps = new ProviderSite();
-                            ps.setId(new ProviderSitePK(p.getProviderNo(), Integer.parseInt(sites[i])));
-                            providerSiteDao.persist(ps);
+                            Integer siteId = Integer.valueOf(sites[i].trim());
+                            if (!targetValidator.mayAssignSite(loggedInInfo, siteId)) {
+                                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                            }
+                            if (persistedSites.add(siteId)) {
+                                ProviderSite ps = new ProviderSite();
+                                ps.setId(new ProviderSitePK(p.getProviderNo(), siteId));
+                                providerSiteDao.persist(ps);
+                            }
                         }
+                    }
                 }
 
                 if (isOk) {

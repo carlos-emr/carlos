@@ -19,6 +19,12 @@ SPEC.loader.exec_module(MODULE)
 
 # Keep these fixture identities independent of the verifier's requirements: a
 # deleted requirement must break the negative control, not delete the test too.
+TIMELINE_COLD_CASES = {
+    "shouldFetchDistinctIssueDefinitionsInOneQuery_whenThePersistenceContextIsCold",
+    "shouldBoundIssueReadsAcrossColdBodyHydrationAndDisplay(TestReporter)",
+    "shouldHydrateIssuesOnlyForReturnedNotes_whenLatestNotesAreLimited",
+}
+
 GROWTH_REQUIRED_CASES = {
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[1]",
     "shouldRetainCommittedFormAndLogSafely_whenArchiveReadOrWriteFails(boolean)[2]",
@@ -30,7 +36,7 @@ GROWTH_REQUIRED_CASES = {
 # Issue #5693: one physical comparison per rehabilitation-study table, plus the rollback, audit
 # and archive-failure cases. Spelled out here, independently of the verifier.
 REHAB_REQUIRED_CASES = {
-    *(f"shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(String, RehabStudyFormType)[{index}]"
+    *(f"shouldStoreAndShowEveryColumn_exactlyAsTheRetiredRecordDid(RehabStudyFormType)[{index}]"
       for index in range(1, 19)),
     "shouldRetainTheCommittedFormAndLogSafely_whenTheArchiveReadOrWriteFails(boolean)[1]",
     "shouldRetainTheCommittedFormAndLogSafely_whenTheArchiveReadOrWriteFails(boolean)[2]",
@@ -55,7 +61,7 @@ TOKEN_REQUIRED_CASES = {
 }
 SCHEDULE_REQUIRED_CASES = {
     "shouldApplyProgramProviderPatientFilters_whilePagingNativeTies",
-    "shouldContinuePastConsentBlockedRows_withoutReturningAFalseEmptyNativePage",
+    "shouldContinuePastRestrictedCharts_withoutReturningAFalseEmptyNativePage",
     "shouldExtendLegacyTiePages_toCompleteNativeTimestampGroups",
     "shouldKeepASingleRepeatableReadSnapshot_acrossNativeBatchQueries",
     "shouldPageArchiveTiesWithoutLoss_onTheNativeSchema",
@@ -70,13 +76,6 @@ REPORTING_REQUIRED_CASES = {
     'shouldCommitPatientNameAudit_withAnUnassignedOrMissingProvider(String)[2]',
     'shouldRollbackEarlierNameAudits_whenLaterCheckedFailureEscapes',
     'shouldRollbackEarlierNameAudits_whenLaterPatientEnrichmentFails',
-}
-
-ADMISSION_REQUIRED_CASES = {
-    "shouldRollbackReadAudits_whenALaterCheckedFailureEscapes",
-
-    "shouldCommitSynchronousAdmissionAudits_withThePatientFilteredResponse",
-    "shouldRollbackEarlierReadAudits_whenLaterPatientPolicyAbortsTheResponse",
 }
 
 APPOINTMENT_REQUIRED_CASES = {
@@ -108,7 +107,21 @@ RX_REQUIRED_CASES = {
     "shouldCommitPrescriptionAndDrugs_whenNativeWritesSucceed",
     "shouldRequireReconciliation_whenCommitSucceedsButAcknowledgementIsLost",
     "shouldRollbackHeaderEarlierDrugsAndArchive_whenALaterNativeWriteFails",
+    "shouldKeepOneReplacement_whenTwoTransactionsArchiveTheSameMedication",
+    "shouldRetainRecordedPrecision_whenOnlyTimeOfDayDiffers",
+    "shouldDropOnlyStartPrecision_whenStartDayChanges",
+    "shouldDropOnlyWrittenPrecision_whenWrittenDayChanges",
     "shouldRollbackPhysicalState_whenCommitFailsBeforeSubmission",
+    "shouldSnapshotReconciledDispensing_whenReplacingMedication",
+    "shouldRoundTripWideMedicationAndHistoryFields_withTheInstalledSchema",
+    "shouldKeepIndicationsAndDirectionsSeparate_whenTheProductChanges",
+    "shouldKeepOriginalActiveAndBatchUnwritten_whenDispensingNeedsReconciliation",
+    "shouldStoreExplicitZerosAndRefuseUnrecordedUnits_whenWritingAnOrder",
+    "shouldPreserveThePackageOnAnEditedRow_andRefuseIssuingEmptyPatientDirections",
+    "shouldKeepTheMeasuredBottleAndUnknownRefills_whenOnlyItsCountIsEdited",
+    "shouldRecordTheRenewingClinicianOnTheHeaderAndMedication_whenAnImportedSourceHasAnotherPrescriber",
+    "shouldDistinguishStrengthUnitPrefixesInBrandAndCustomNames_underCaseInsensitiveCollation",
+    "shouldStoreOmittedDoseBoundsAsNull_forANewOrDifferentProduct",
 }
 
 TICKLER_REQUIRED_CASES = {
@@ -172,6 +185,7 @@ IDENTIFIER_REQUIRED_CASES = {
 
 
 NATIVE_REQUIRED_CASES = {
+    "DrugDaoIntegrationTest": "shouldScopeScriptLookup_toPersistedPatientOwnership",
     "EncounterFormDaoGroupedHistoryIntegrationTest": "shouldGroupPhysicalHistory_onTheNativeTable",
     "LabRoutingLookupDaoIntegrationTest": "shouldPreserveBcLikeMatchingAndSpireShortestNameLimit_forProviderSearch",
 }
@@ -209,6 +223,152 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_prescribing_cases_and_native_counts_match_the_release_plan(self):
+        family = 'RxPrescribeMariaDbIntegrationTest'
+        suite = 'io.github.carlos_emr.carlos.managers.' + family
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][suite]
+        self.assertEqual({case['name'] for case in route['cases']}, RX_REQUIRED_CASES)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], RX_REQUIRED_CASES)
+        for mode in ('generated', 'flyway', 'bc-flyway'):
+            with self.subTest(mode=mode):
+                floor = checks['java-native-' + mode]['requiredFamilies'][family]
+                self.assertEqual(floor, len(RX_REQUIRED_CASES))
+                self.assertEqual(MODULE.REQUIRED[mode][family], floor)
+
+    def test_flyway_commands_keep_nested_dao_tests_when_selecting_prescription_ownership(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / '.github/workflows/maven-project.yml').read_text()
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        for lane, title in (
+                ('java-native-flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('java-native-bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(step for step in workflow.split('      - name: ') if step.startswith(title + '\n'))
+            hosted = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            release = next(arg.removeprefix('-Dtest=') for arg in checks[lane]['command']
+                           if arg.startswith('-Dtest=')).split(',')
+            for entry_point, selectors in (('GitHub Actions', hosted), ('release verification', release)):
+                with self.subTest(lane=lane, entry_point=entry_point):
+                    self.assertIn('DrugDaoIntegrationTest', selectors)
+                    # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
+                    self.assertFalse(any('#' in selector for selector in selectors))
+
+    def test_flyway_requires_the_dated_retry_and_original_form_regressions(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        block = next(step for step in workflow.split("      - name: ")
+                     if step.startswith("Verify critical DAO paths against the Flyway schema\n"))
+        hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        check = next(item for item in plan["checks"] if item["id"] == "java-native-flyway")
+        release = next(arg.removeprefix("-Dtest=") for arg in check["command"] if arg.startswith("-Dtest="))
+        self.seed()
+        for family, count, method in (
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldStoreOneReading_whenDatedRequestsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldArchiveAndAuditOriginal_whenCorrected"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveOriginal_whenReplacementInvalid"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldHideReadingsForOtherPatients_whenCorrecting"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPreserveLabProvenance_whenExtensionsPresent"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldRollbackCorrection_whenAuditFails"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldReplaceOnlyOnce_whenCorrectionsOverlap"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldKeepOnlyReplacementActive_whenOriginalDatedPostIsRetriedAfterCorrection"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldAcceptDistinctComments_whenArchivedReadingHasSameValueAndTime"),
+                ("MeasurementServiceWriteReadIntegrationTest", 13, "shouldPersist4000CharFreeText_whenTypeHasNoValidationRule"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveConsultAttachments_ofDocumentAcrossRequests"),
+                ("ConsultDocsDaoIntegrationTest", 9, "shouldFindActiveEFormAttachments_ofDocumentAcrossEForms"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheSuccessorLink_whenABrowserDeleteFollowsACommittedRevision"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldKeepTheOwnerRetiredAndLinksIntact_whenASuccessorChainIsInvalid"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldRefreshTheLockedForm_whenAttachmentPreflightSawThePredecessor"),
+                ("EFormInstanceServiceIntegrationTest", 8,
+                 "shouldLeaveOriginalAndItsValueIntact_whenTemplateDropsTheSavedChoice")):
+            with self.subTest(family=family):
+                self.assertIn(family, hosted)
+                self.assertIn(family, release.split(","))
+                self.assertEqual(check["requiredFamilies"][family], count)
+                self.assertEqual(MODULE.REQUIRED["flyway"][family], count)
+                report = self.reports / f"TEST-{self.suite(family)}-flyway.xml"
+                original = report.read_text()
+                try:
+                    report.write_text(original.replace(method, "otherPassingCase"))
+                    self.assert_refused(self.invoke(), "Required MariaDB flyway cases missing: " + family)
+                finally:
+                    report.write_text(original)
+
+    def test_schedule_template_query_case_is_required_in_every_native_lane(self):
+        family = "ScheduleTemplateLoaderIntegrationTest"
+        method = "shouldQueryOncePerColumn_whenPublicAndProviderTemplatesShareAName"
+        suite = "io.github.carlos_emr.carlos.appointment.service." + family
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        blocks = workflow.split("      - name: ")
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(MODULE.BOUND_FAMILIES[family], suite)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], {method})
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], 1)
+        self.seed()
+        for mode, title in (
+                ("generated", "Run existing DAO and critical transaction suites on physical MariaDB"),
+                ("flyway", "Verify critical DAO paths against the Flyway schema"),
+                ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema"),
+                ("legacy", "Verify DAO integration with packaged legacy JDBC URLs")):
+            with self.subTest(mode=mode):
+                block = next(block for block in blocks if block.startswith(title + "\n"))
+                hosted = re.search(r"-Dtest=([^\s'\"\\]+)", block).group(1).split(",")
+                self.assertIn(family, hosted)
+                if mode == "legacy":
+                    self.assertIn("--schedule-legacy-reports target/surefire-mariadb-legacy-url", workflow)
+                    MODULE.verify_schedule_legacy(self.reports)
+                    report = self.reports / f"TEST-{suite}.xml"
+                    report.write_text(report.read_text().replace(method, "otherPassingCase"))
+                    with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC schedule case"):
+                        MODULE.verify_schedule_legacy(self.reports)
+                    continue
+                check = checks["java-native-" + mode]
+                self.assertEqual(check["requiredFamilies"][family], MODULE.REQUIRED[mode][family])
+                selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
+
+    def test_reporting_statement_limit_is_routed_to_the_required_physical_case(self):
+        family = 'ReportConnectionLeaseIntegrationTest'
+        case = 'shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection'
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
+        self.assertEqual(route['check'], 'java-native-generated')
+        self.assertEqual(route['cases'], [{'name': case, 'container': ''}])
+        self.assertIn(case, MODULE.REQUIRED_CASES[family])
+        self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
+
+    def test_billed_provider_report_requires_both_recorded_cases_on_the_generated_and_ontario_schemas(self):
+        family = 'BilledProviderReportDaoIntegrationTest'
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        suite = MODULE.BOUND_FAMILIES[family]
+        expected = {case['name'] for case in checks['java-all']['routedSkips'][suite]['cases']}
+        self.assertEqual(MODULE.REQUIRED_CASES[family], expected)
+        self.seed()
+        for mode, check, suffix in (('generated', 'java-native-generated', ''), ('flyway', 'java-native-flyway', '-flyway')):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], checks[check]['requiredFamilies'][family])
+                report = self.reports / f'TEST-{suite}{suffix}.xml'
+                original = report.read_text()
+                for name in sorted(expected):
+                    with self.subTest(case=name):
+                        report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                        try:
+                            self.assert_refused(self.invoke(), f'Required MariaDB {mode} cases missing: {family}: {name}')
+                        finally:
+                            report.write_text(original)
+
     def test_ontario_requires_single_site_and_multisite_billing_results(self):
         family = 'BillingOnSiteVisibilityIntegrationTest'
         names = {
@@ -280,6 +440,67 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_invoice_balance_requires_every_recorded_case_on_the_ontario_flyway_schema(self):
+        # The H2 lane skips every case of this family (it needs the Ontario Flyway schema), so each
+        # one must be routed from java-all and required here, or the H2 gate refuses the skip.
+        family = 'BillingOnInvoiceBalanceMariaDbIntegrationTest'
+        names = {
+            'shouldPrintTheNetBalanceWithSeparatorsAfterCalculatingInCents',
+            'shouldReadInvoiceLevelRowOnce_whenInvoiceCreatedInCarlosIsPaidAgain',
+            'shouldSumLinkedRows_whenInvoiceHasNoInvoiceLevelRow',
+        }
+        root = Path(__file__).resolve().parents[2]
+        source = (root / 'src/test/java/io/github/carlos_emr/carlos/commn/dao' / f'{family}.java').read_text()
+        self.assertEqual(set(re.findall(r'@Test\s+void (\w+)\(', source)), names)
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
+        self.assertEqual(route['check'], 'java-native-flyway')
+        self.assertEqual({(case['name'], case['container']) for case in route['cases']}, {(name, '') for name in names})
+        self.assertEqual(checks['java-native-flyway']['requiredFamilies'][family], len(names))
+        self.assertEqual(MODULE.REQUIRED_CASES[family], names)
+        self.assertEqual(MODULE.REQUIRED['flyway'][family], len(names))
+        self.seed()
+        report = self.reports / f'TEST-{self.suite(family)}-flyway.xml'
+        original = report.read_text()
+        for name in sorted(names):
+            with self.subTest(name=name):
+                report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                try:
+                    self.assert_refused(self.invoke(), f'Required MariaDB flyway cases missing: {family}')
+                finally:
+                    report.write_text(original)
+
+    def test_both_provincial_schemas_require_the_stored_message_correction(self):
+        family = "StoredLabUploadIntegrationTest"
+        cases = ("shouldFileOnlyTheCorrection_whenTwoStoredMessagesCommitConcurrently",
+                 "shouldReconcileAfterLockWait_whenCorrectionCommitsDuringOriginalFiling")
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/maven-project.yml").read_text()
+        plan = json.loads((root / "docs/testing/release-2026.08-verification.json").read_text())
+        checks = {check["id"]: check for check in plan["checks"]}
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], len(cases))
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["LabMeasurementFilingConcurrencyIntegrationTest"], 5)
+        self.seed()
+        for mode, title in (("flyway", "Verify critical DAO paths against the Flyway schema"),
+                            ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema")):
+            with self.subTest(mode=mode):
+                lane = checks["java-native-" + mode]
+                block = next(step for step in workflow.split("      - name: ") if step.startswith(title + "\n"))
+                self.assertIn(family, re.search(r"-Dtest=([^\s]+)", block).group(1).split(","))
+                selection = next(arg.removeprefix("-Dtest=") for arg in lane["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selection.split(","))
+                self.assertEqual(lane["requiredFamilies"][family], len(cases))
+                report = self.reports / f"TEST-{self.suite(family)}-{mode}.xml"
+                original = report.read_text()
+                for case in cases:
+                    self.assertIn(f'name="{case}"', original)
+                    report.write_text(original.replace(f'name="{case}"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(), f"Required MariaDB {mode} cases missing: {family}")
+                    finally:
+                        report.write_text(original)
+
     def test_both_provinces_require_the_named_queue_and_schedule_regressions(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / '.github/workflows/maven-project.yml').read_text()
@@ -332,40 +553,99 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.assertEqual(MODULE.REQUIRED_CASES.get(family, set()), LEGACY_NOTE_FLAG_REQUIRED_CASES)
         self.assertNotIn(family, MODULE.REQUIRED['generated'])
 
-    def test_ontario_flyway_requires_every_lab_chain_lock_case(self):
+    def test_both_flyway_lanes_require_every_lab_chain_lock_case(self):
         family = 'Hl7TextInfoChainLockMariaDbIntegrationTest'
         workflow = (Path(__file__).resolve().parents[2]
                     / '.github/workflows/maven-project.yml').read_text()
         blocks = re.split(r'(?m)^      - name: ', workflow)
-        block = next(block for block in blocks
-                     if block.startswith('Verify critical DAO paths against the Flyway schema\n'))
-        selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
-        self.assertIn(family, selection)
         self.assertEqual(len(HL7_CHAIN_LOCK_REQUIRED_CASES), 12)
-        self.assertEqual(MODULE.REQUIRED['flyway'].get(family, 0), 12)
         self.assertEqual(MODULE.REQUIRED_CASES.get(family, set()), HL7_CHAIN_LOCK_REQUIRED_CASES)
-        # Only the Ontario Flyway lane runs it (the generated-schema lane allows no skips, and the
-        # BC lane does not select it).
+        # Generated-schema lane allows no skips, so it stays out of generated, while both
+        # Ontario and BC Flyway lanes execute and require all 12 physical lock/index cases.
         self.assertNotIn(family, MODULE.REQUIRED['generated'])
-        self.assertNotIn(family, MODULE.REQUIRED['bc-flyway'])
         self.seed()
         self.assertEqual(self.invoke().returncode, 0)
-        report = self.reports / ("TEST-" + self.suite(family) + "-flyway.xml")
-        original = report.read_text()
-        for name in sorted(HL7_CHAIN_LOCK_REQUIRED_CASES):
-            with self.subTest(case=name):
-                report.write_text(original.replace('name="' + name + '"', 'name="unrelatedCase"'))
-                try:
-                    self.assert_refused(self.invoke(),
-                                        'Required MariaDB flyway cases missing: ' + family + ': ' + name)
-                finally:
-                    report.write_text(original)
-        # The whole family silently not running fails the lane too.
-        report.unlink()
-        try:
-            self.assert_refused(self.invoke(), 'Required MariaDB flyway coverage missing: ' + family)
-        finally:
-            report.write_text(original)
+        for mode, title in (
+                ('flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(block for block in blocks if block.startswith(title + '\n'))
+            selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            self.assertIn(family, selection)
+            self.assertEqual(MODULE.REQUIRED[mode].get(family, 0), 12)
+            report = self.reports / ("TEST-" + self.suite(family) + "-" + mode + ".xml")
+            original = report.read_text()
+            for name in sorted(HL7_CHAIN_LOCK_REQUIRED_CASES):
+                with self.subTest(mode=mode, case=name):
+                    report.write_text(original.replace('name="' + name + '"', 'name="unrelatedCase"'))
+                    try:
+                        self.assert_refused(self.invoke(),
+                                            f'Required MariaDB {mode} cases missing: {family}: {name}')
+                    finally:
+                        report.write_text(original)
+            report.unlink()
+            try:
+                self.assert_refused(self.invoke(), f'Required MariaDB {mode} coverage missing: {family}')
+            finally:
+                report.write_text(original)
+
+    def test_beta10_flyway_families_are_required_across_all_native_lanes(self):
+        workflow = (Path(__file__).resolve().parents[2]
+                    / '.github/workflows/maven-project.yml').read_text()
+        blocks = re.split(r'(?m)^      - name: ', workflow)
+        expected_cases = {
+            'LabMeasurementFilingQueueDaoIntegrationTest': (
+                'shouldUpsertPatientAndResetDeferral_whenReenqueueingExistingLab',
+                'shouldStoreZeroSentinelForNullPatient_andCompleteOnlyMatchingPatient',
+                'shouldRestoreCompletedEntry_whenFilingTransactionRollsBack',
+                'shouldPageDueEntriesInOrder_andReportHighestQueuedLabNo',
+                'shouldDiscardPendingRow_onlyWhenReportInfoIsMissing',
+                'shouldRejectQueueMutations_whenNoTransactionIsActive',
+            ),
+            'FormBPMHDaoPersistenceIntegrationTest': (
+                'shouldPersistAndReloadWideMedicationHistoryAndNote_beyondLegacyBlobLimit',
+                'shouldPreserveBlankAndNullableFields_whenSavingMinimalBpmhRecord',
+            ),
+            'SpecialistContactEditPersisterIntegrationTest': (
+                'shouldPersistAddressUpdateAndRefreshTimestamp_whenVersionMatches',
+                'shouldRejectStaleVersion_withoutMutatingCommittedSpecialist',
+                'shouldRollBackInvalidCommaAddress_withoutMutatingCommittedSpecialist',
+                'shouldRefuseUpdate_whenCallerLacksDemographicWritePrivilege',
+            ),
+            'RptFormQueryIntegrationTest': (
+                'shouldBindStoredPredicatesFromDatabase_andIgnoreForgedRequestSql',
+                'shouldRefuseInactiveOrDeletedFilter_whenSubmittedByStaleBrowserForm',
+            ),
+        }
+        self.seed()
+        self.assertEqual(self.invoke().returncode, 0)
+        for family, cases in expected_cases.items():
+            self.assertEqual(set(MODULE.REQUIRED_CASES[family]), set(cases))
+        for mode, title in (
+                ('flyway', 'Verify critical DAO paths against the Flyway schema'),
+                ('bc-flyway', 'Verify BC billing, encounter and day-sheet transactions against the Flyway schema')):
+            block = next(block for block in blocks if block.startswith(title + '\n'))
+            selection = re.search(r'-Dtest=([^\s\'"\\]+)', block).group(1).split(',')
+            for family, cases in expected_cases.items():
+                count = len(cases)
+                with self.subTest(mode=mode, family=family):
+                    self.assertIn(family, selection)
+                    self.assertEqual(MODULE.REQUIRED[mode].get(family), count)
+                    self.assertEqual(MODULE.REQUIRED['generated'].get(family), count)
+                    report = self.reports / f'TEST-{self.suite(family)}-{mode}.xml'
+                    original = report.read_text()
+                    for name in cases:
+                        with self.subTest(mode=mode, family=family, case=name):
+                            report.write_text(original.replace(f'name="{name}"', 'name="unrelatedCase"'))
+                            try:
+                                self.assert_refused(self.invoke(),
+                                                    f'Required MariaDB {mode} cases missing: {family}: {name}')
+                            finally:
+                                report.write_text(original)
+                    report.unlink()
+                    try:
+                        self.assert_refused(self.invoke(), f'Required MariaDB {mode} coverage missing: {family}')
+                    finally:
+                        report.write_text(original)
 
     def test_rehab_study_evidence_is_required_in_both_flyway_lanes(self):
         family = 'RehabStudyFormDaoIntegrationTest'
@@ -400,10 +680,10 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.reports.mkdir()
         self.output = self.root / "summary.txt"
 
-    def invoke(self, optimized=False):
+    def invoke(self, optimized=False, extra_args=()):
         return subprocess.run([sys.executable, *(["-O"] if optimized else []),
                                str(Path(MODULE.__file__)), "--reports", str(self.reports),
-                               "--output", str(self.output)], capture_output=True, text=True, timeout=10)
+                               "--output", str(self.output), *extra_args], capture_output=True, text=True, timeout=10)
 
     def assert_refused(self, result, reason):
         self.assertNotEqual(result.returncode, 0)
@@ -435,7 +715,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     "AppointmentUpdateDaoIntegrationTest": APPOINTMENT_REQUIRED_CASES,
                     "AppointmentFieldAuditTransactionIntegrationTest": APPOINTMENT_FIELD_AUDIT_REQUIRED_CASES,
                     "JdbcConnectorMariaDbIntegrationTest": JDBC_REQUIRED_CASES,
-                    "ProgramAdmissionAuditMariaDbIntegrationTest": ADMISSION_REQUIRED_CASES,
                     "ReportingPatientListAuditMariaDbIntegrationTest": REPORTING_REQUIRED_CASES,
                 }.get(family, set()) | MODULE.REQUIRED_CASES.get(family, set()))
                 if family in NATIVE_REQUIRED_CASES:
@@ -481,6 +760,58 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                     finally:
                         report.write_text(original)
 
+    def test_legacy_url_requires_every_timeline_case(self):
+        self.seed()
+        report = self.reports / f"TEST-{MODULE.TIMELINE_CLASS}.xml"
+        MODULE.verify_timeline_legacy(self.reports)
+        original = report.read_text()
+        for method in TIMELINE_COLD_CASES | {"shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup"}:
+            with self.subTest(method=method):
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                with self.assertRaisesRegex(EvidenceError, "Missing legacy JDBC timeline cases"):
+                    MODULE.verify_timeline_legacy(self.reports)
+
+    def test_timeline_release_floors_cover_the_dao_and_service_regressions(self):
+        plan = Path(__file__).resolve().parents[2] / "docs/testing/release-2026.08-verification.json"
+        checks = {c["id"]: c for c in json.loads(plan.read_text())["checks"]}
+        family = MODULE.TIMELINE_FAMILY
+        required = len(MODULE.REQUIRED_CASES[family])
+        self.assertEqual(checks["java-all"]["requiredFamilies"][family], required)
+        self.assertEqual(checks["java-all"]["requiredFamilies"]["DefaultNoteServiceTimelineUnitTest"], 14)
+        for mode in ("generated", "flyway", "bc-flyway"):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], required)
+                self.assertEqual(checks["java-native-" + mode]["requiredFamilies"][family], required)
+
+    def test_legacy_cli_checks_both_schedule_and_timeline_before_writing_a_summary(self):
+        self.seed()
+        legacy = self.root / "legacy"
+        legacy.mkdir()
+        selections = (
+            (MODULE.SCHEDULE_TEMPLATE_FAMILY, "Missing legacy JDBC schedule case"),
+            (MODULE.TIMELINE_FAMILY, "Missing legacy JDBC timeline cases"),
+        )
+        for family, _ in selections:
+            filename = f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+            (legacy / filename).write_bytes((self.reports / filename).read_bytes())
+        flags = ("--schedule-legacy-reports", str(legacy), "--timeline-legacy-reports", str(legacy))
+        for family, reason in selections:
+            with self.subTest(family=family):
+                valid = self.invoke(extra_args=flags)
+                self.assertEqual(valid.returncode, 0, valid.stderr)
+                self.assertTrue(self.output.is_file())
+                report = legacy / f"TEST-{MODULE.BOUND_FAMILIES[family]}.xml"
+                original = report.read_text()
+                method = sorted(MODULE.REQUIRED_CASES[family])[0]
+                self.assertIn(method, original)
+                report.write_text(original.replace(method, "unrelatedPassingCase"))
+                try:
+                    self.assert_refused(self.invoke(extra_args=flags), reason)
+                    self.assertFalse(self.output.exists())
+                finally:
+                    report.write_text(original)
+
     def test_foreign_suite_cannot_supply_physical_case_identities(self):
         self.seed()
         for family, names in MODULE.BC_PHYSICAL_CASES.items():
@@ -513,7 +844,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 ]
             else:
                 families = [("CaseManagementNoteLegacyFlagsMariaDbIntegrationTest", LEGACY_NOTE_FLAG_REQUIRED_CASES)]
-            for family, names in families + [("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
+            for family, names in families + [(MODULE.TIMELINE_FAMILY, TIMELINE_COLD_CASES),
+                                  ("SoapTokenHousekeepingDaoIntegrationTest", TOKEN_REQUIRED_CASES),
                                   ("DemographicMergeMariaDbIntegrationTest", MERGE_REQUIRED_CASES),
                                   ("DemographicWebUnmergeIntegrationTest", UNMERGE_REQUIRED_CASES),
                                   ("SiteRenameClockMariaDbIntegrationTest", SITE_CLOCK_REQUIRED_CASES),
@@ -521,7 +853,6 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                                   ("ScheduleSyncMariaDbIntegrationTest", SCHEDULE_REQUIRED_CASES),
                                   ("RxPrescribeMariaDbIntegrationTest", RX_REQUIRED_CASES),
                                   ("TicklerPatientAccessMariaDbIntegrationTest", TICKLER_REQUIRED_CASES),
-                                  ("ProgramAdmissionAuditMariaDbIntegrationTest", ADMISSION_REQUIRED_CASES),
                                   ("ReportingPatientListAuditMariaDbIntegrationTest", REPORTING_REQUIRED_CASES)]:
                 report = self.reports / ("TEST-" + self.suite(family) + suffix + ".xml")
                 original = report.read_text()
@@ -567,25 +898,25 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 result = self.invoke(optimized)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_another_package_cannot_supply_required_unmerge_coverage(self):
+    def test_another_package_cannot_supply_required_unmerge_or_prescribing_coverage(self):
         self.seed()
-        family = 'DemographicWebUnmergeIntegrationTest'
-        suite = self.suite(family)
-        wrong_class = 'example.' + family
-        for mode in ('generated', 'flyway', 'bc-flyway'):
-            suffix = '' if mode == 'generated' else '-' + mode
-            report = self.reports / f'TEST-{suite}{suffix}.xml'
-            replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'
-            original = report.read_text()
-            replacement.write_text(original.replace(suite, wrong_class))
-            report.unlink()
-            try:
-                for optimized in (False, True):
-                    with self.subTest(mode=mode, optimized=optimized):
-                        self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} coverage missing: {family}')
-            finally:
-                replacement.unlink()
-                report.write_text(original)
+        for family in ('DemographicWebUnmergeIntegrationTest', 'RxPrescribeMariaDbIntegrationTest'):
+            suite = self.suite(family)
+            wrong_class = 'other.package.' + family
+            for mode in ('generated', 'flyway', 'bc-flyway'):
+                suffix = '' if mode == 'generated' else '-' + mode
+                report = self.reports / f'TEST-{suite}{suffix}.xml'
+                replacement = self.reports / f'TEST-{wrong_class}{suffix}.xml'
+                original = report.read_text()
+                replacement.write_text(original.replace(suite, wrong_class))
+                report.unlink()
+                try:
+                    for optimized in (False, True):
+                        with self.subTest(family=family, mode=mode, optimized=optimized):
+                            self.assert_refused(self.invoke(optimized), f'Required MariaDB {mode} coverage missing: {family}')
+                finally:
+                    replacement.unlink()
+                    report.write_text(original)
 
     def test_generated_appointment_report_requires_nineteen_cases(self):
         self.seed()
@@ -680,7 +1011,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         for family, required_case in NATIVE_REQUIRED_CASES.items():
             for mode in ("generated", "flyway", "bc-flyway"):
                 suffix = "" if mode == "generated" else "-" + mode
-                path = self.reports / ("TEST-example." + family + suffix + ".xml")
+                path = self.reports / ("TEST-" + self.suite(family) + suffix + ".xml")
                 original = path.read_bytes()
                 for missing_report in (True, False):
                     with self.subTest(family=family, mode=mode, missing_report=missing_report):

@@ -25,8 +25,11 @@
  */
 package io.github.carlos_emr.carlos.lab.service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -38,15 +41,25 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.lab.ForwardingRules;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -65,8 +78,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * (existing rows are left alone, so an acknowledged or filed result is never reopened) and applies
  * the MRP's forwarding rules, like any other delivery.</p>
  *
- * <p>No privilege is checked here: the decision must be the same whoever triggers the match, and
- * the callers have already authorised the match itself. Sending a result to the MRP widens who
+ * <p>The clinic's MRP rule applies consistently after a clinician's patient match has been
+ * authorized under the report lock. Sending a result to the MRP widens who
  * can see it, but only to the provider the chart names as responsible for the patient. Each
  * automatic routing is written to the audit log once it has committed; nothing from the report is
  * logged.</p>
@@ -93,15 +106,18 @@ public class MrpRoutingService {
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final HrmProviderRoutingService hrmProviderRoutingService;
+    private final PlatformTransactionManager transactions;
 
     public MrpRoutingService(ProviderLinkingRulesService providerLinkingRulesService,
                              DemographicDao demographicDao,
                              ProviderDao providerDao,
-                             HrmProviderRoutingService hrmProviderRoutingService) {
+                             HrmProviderRoutingService hrmProviderRoutingService,
+                             PlatformTransactionManager transactions) {
         this.providerLinkingRulesService = providerLinkingRulesService;
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.hrmProviderRoutingService = hrmProviderRoutingService;
+        this.transactions = transactions;
     }
 
     /**
@@ -154,21 +170,126 @@ public class MrpRoutingService {
         return created;
     }
 
-    /** Saves the patient and reconciles provider access as one transaction across all versions. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** Reconciles a source-validated version chain for trusted callers. Forms use {@link #matchSelectedPatientLab}. */
     public void matchPatientLab(String labNo, String labType, Integer demographicNo, String actorProviderNo) {
+        executeMatch(labType, status -> {
+            matchWithinTransaction(labNo, labType, demographicNo, actorProviderNo);
+            return null;
+        });
+    }
+
+    /** A clinician changes only the explicitly selected report, after reviewing its current assignment. */
+    public void matchSelectedPatientLab(String labNo, String labType, int destination, String expectedRevision,
+                                        LoggedInInfo actor) {
+        int report = Integer.parseInt(labNo);
+        executeMatch(labType, status -> {
+            requireReport(report, labType);
+            if (destination <= 0) {
+                throw new IllegalArgumentException("Patient does not exist");
+            }
+            var review = SpringUtils.getBean(LabAssignmentReviewService.class);
+            var locks = SpringUtils.getBean(ProviderLabRoutingDao.class);
+            boolean initialGroup = expectedRevision != null && expectedRevision.startsWith("versions-");
+            var stored = "HL7".equals(labType) ? SpringUtils
+                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(report) : null;
+            boolean dynacare = stored != null && "GDML".equals(stored.getType());
+            var filing = dynacare ? SpringUtils.getBean(LabMeasurementFilingService.class) : null;
+            var lockedDynacare = dynacare ? filing.lockDynacareMove(SpringUtils
+                    .getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.class).findLabId(report)) : null;
+            // Keep the source's clinical order for filing. Always acquire report locks in numeric order.
+            var versions = initialGroup || "HL7".equals(labType) ? matchingLabIds(labNo, labType) : List.of(report);
+            versions.stream().sorted().forEach(locks::lockRoutingReport);
+            var sources = initialGroup
+                    ? review.requireUnassignedVersions(versions, report, labType, expectedRevision, destination, actor)
+                    : List.of(review.requireCurrent(report, labType, expectedRevision, destination, actor));
+            // Match and chart merge serialize on the same demographic row. A retained merge
+            // child is no longer a destination; a deceased or inactive patient can still receive a result.
+            if (!demographicDao.lockForMerge(destination)
+                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+                throw new IllegalArgumentException("The selected patient chart is no longer available");
+            }
+            var selected = sources.stream().map(LabAssignmentReviewService.Report::number).toList();
+            saveLockedMatch(selected, labType, destination, actor.getLoggedInProviderNo(), !dynacare);
+            if (dynacare) {
+                var priorPatients = new java.util.LinkedHashSet<Integer>();
+                for (var source : sources) {
+                    priorPatients.addAll(source.charts());
+                    source.readings().forEach(reading -> { if (reading.chart() != null) priorPatients.add(reading.chart()); });
+                }
+                filing.rebuildDynacareMove(lockedDynacare, report, versions, priorPatients, destination);
+            } else if ("HL7".equals(labType) && versions.size() > 1 && sources.getFirst().charts().equals(List.of(destination))) {
+                filePendingCorrectionOnSameChart(versions, labNo, destination);
+            }
+            for (var source : sources) auditCorrection(source, labType, destination, actor, dynacare);
+            return null;
+        });
+    }
+
+    /** Reconfirming an existing match can complete a pending correction already owned by this chart. */
+    private static void filePendingCorrectionOnSameChart(List<Integer> versions, String selected, Integer patient) {
+        var routes = SpringUtils.getBean(PatientLabRoutingDao.class);
+        String[] chartVersions = versions.stream().filter(version -> {
+            var owners = routes.findByLabNoAndLabTypeForUpdate(version, PatientLabRoutingDao.HL7);
+            return !owners.isEmpty() && owners.stream().allMatch(row -> patient.equals(row.getDemographicNo()));
+        }).map(String::valueOf).toArray(String[]::new);
+        String current = Hl7textResultsData.currentMeasurementVersion(chartVersions);
+        if (current.equals(selected)) return; // saveLockedMatch already reconciled the selected report.
+        var measurements = SpringUtils.getBean(MeasurementDao.class);
+        if (measurements.findByValue("lab_no", current).stream().noneMatch(row -> patient.equals(row.getDemographicId()))) {
+            Hl7textResultsData.populateMeasurementsTable(current, patient.toString());
+        }
+    }
+
+    private static void auditCorrection(LabAssignmentReviewService.Report source, String type, int destination,
+                                        LoggedInInfo actor, boolean rebuilt) {
+        String identity = type + ":" + source.number();
+        for (int chart : source.charts()) {
+            if (chart != destination) LogAction.addLogStrict(actor, "reassign patient", "labPatientRouting",
+                    identity, Integer.toString(chart), "report moved to chart " + destination);
+        }
+        if (!rebuilt) for (var reading : source.readings()) {
+            if (!Integer.valueOf(destination).equals(reading.chart())) {
+                LogAction.addLogStrict(actor, "reassign patient", "measurement", Integer.toString(reading.id()),
+                        Integer.toString(destination), "report " + identity + " moved from chart " + reading.chart());
+            }
+        }
+        LogAction.addLogStrict(actor, "match patient", "labPatientRouting", identity,
+                Integer.toString(destination), "previous chart assignments " + source.charts()
+                        + (rebuilt ? "; affected chart measurements rebuilt from the current report routes" : ""));
+    }
+
+    private void executeMatch(String labType, TransactionCallback<Void> match) {
+        var transaction = new TransactionTemplate(transactions);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        if ("HL7".equals(labType)) {
+            LabMeasurementFilingService.executeWithFiling(transaction, match);
+        } else {
+            // PathNet links can share their caller's transaction and do not file HL7 measurements.
+            transaction.execute(match);
+        }
+    }
+
+    private void matchWithinTransaction(String labNo, String labType, Integer demographicNo, String actorProviderNo) {
         if (demographicNo == null || demographicNo <= 0 || demographicDao.getDemographicById(demographicNo) == null) {
             throw new IllegalArgumentException("Patient does not exist");
         }
         List<Integer> versions = matchingLabIds(labNo, labType);
         ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
         versions.stream().sorted().forEach(dao::lockRoutingReport);
-        if (!CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType)) {
+        saveLockedMatch(versions, labType, demographicNo, actorProviderNo, true);
+        CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
+                labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
+    }
+
+    private void saveLockedMatch(List<Integer> versions, String labType, Integer demographicNo,
+                                 String actorProviderNo, boolean reconcileMeasurements) {
+        boolean saved = reconcileMeasurements
+                ? CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType)
+                : CommonLabResultData.updatePatientLabRouting(versions, demographicNo.toString(), labType, false);
+        if (!saved) {
             throw new IllegalStateException("Patient match could not be saved");
         }
         reconcileLabVersions(versions, labType, demographicNo, actorProviderNo);
-        CommittedAudit.write(() -> LogAction.addLog(actorProviderNo, "match patient", "labPatientRouting",
-                labType + ":" + labNo, null, demographicNo.toString(), "patient and provider routing updated"));
     }
 
     private List<Integer> matchingLabIds(String labNo, String labType) {
@@ -186,8 +307,8 @@ public class MrpRoutingService {
         return versions;
     }
 
-    private void requireReport(int reportId, String labType) {
-        if (reportId <= 0) throw new IllegalArgumentException("Invalid lab identifier");
+    static void requireReport(int reportId, String labType) {
+        if (reportId <= 0 || StringUtils.isBlank(labType)) throw new IllegalArgumentException("Invalid lab identifier or type");
         boolean exists = switch (labType) {
             case "HL7" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao.class).find(reportId) != null;
             case "MDS" -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MdsMSHDao.class).find(reportId) != null;
@@ -286,7 +407,16 @@ public class MrpRoutingService {
         return isRoutableProvider(mrp) ? mrp : null;
     }
 
-    boolean isRoutableProvider(String providerNo) {
+    /**
+     * Whether a report may be routed to this provider: a real provider number (not the unassigned
+     * {@code 0} or the unclaimed HRM queue) whose provider record is active. Uploaded labs judge the
+     * providers matched from the message by {@link #reachesActiveInbox}, which also follows their
+     * forwarding rules (#7112).
+     *
+     * @param providerNo the candidate provider number, may be {@code null}
+     * @return {@code true} when the provider exists and is active
+     */
+    public boolean isRoutableProvider(String providerNo) {
         String candidate = StringUtils.trimToNull(providerNo);
         if (candidate == null || NO_PROVIDER.equals(candidate)
                 || HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(candidate)) {
@@ -294,6 +424,42 @@ public class MrpRoutingService {
         }
         Provider provider = providerDao.getProvider(candidate);
         return provider != null && ACTIVE_STATUS.equals(provider.getStatus());
+    }
+
+    /**
+     * Whether routing a report to this provider puts it in an inbox someone opens: the provider is
+     * {@linkplain #isRoutableProvider routable}, or their forwarding rules for this report type lead,
+     * directly or through other providers, to one who is.
+     *
+     * <p>Uploaded labs use this for the providers matched from the message (#7112). Checking only
+     * the matched provider's own status is not enough: a clinic deactivates a departed physician
+     * and keeps a forwarding rule that sends their results to the covering physician, and
+     * {@code ProviderLabRouting.route} follows that rule only when the lab is routed to the departed
+     * physician. Leaving them out would send the result to the MRP or the unassigned inbox instead,
+     * or, when another active provider also matched, nowhere the covering physician sees it.</p>
+     *
+     * @param providerNo the matched provider number, may be {@code null}
+     * @param labType the report's routing type, as passed to {@code ProviderLabRouting.route}
+     * @return {@code true} when the provider or a forwarding recipient is routable
+     */
+    public boolean reachesActiveInbox(String providerNo, String labType) {
+        return reachesActiveInbox(StringUtils.trimToNull(providerNo), labType, new HashSet<>());
+    }
+
+    private boolean reachesActiveInbox(String providerNo, String labType, Set<String> visited) {
+        // Forwarding rules can form a cycle; each provider is looked at once.
+        if (providerNo == null || !visited.add(providerNo)) {
+            return false;
+        }
+        if (isRoutableProvider(providerNo)) {
+            return true;
+        }
+        for (ArrayList<String> recipient : new ForwardingRules().getProviders(providerNo, labType)) {
+            if (reachesActiveInbox(StringUtils.trimToNull(recipient.get(0)), labType, visited)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void audit(String actorProviderNo, String type, String reportId, String mrp, Integer demographicNo) {

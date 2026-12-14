@@ -1,8 +1,8 @@
 {
- "format": 3,
+ "format": 5,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-8+99e99907",
+ "SCHEMA_MAP_VERSION": "o19map-9+1b59f082",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -595,7 +595,16 @@
    ]
   },
   "OscarCode": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "OscarCode"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "OscarCode",
+    "description"
+   ]
   },
   "OscarJob": {
    "class": "reference"
@@ -1003,6 +1012,9 @@
    "merge_keys": [
     "status"
    ],
+   "exact_keys": [
+    "status"
+   ],
    "surrogate_pk": "id",
    "cols": [
     "id",
@@ -1014,7 +1026,262 @@
     "editable",
     "short_letter_colour",
     "short_letters"
-   ]
+   ],
+   "clinic_wins": {
+    "cols": [
+     "description",
+     "color",
+     "icon",
+     "active",
+     "short_letter_colour",
+     "short_letters"
+    ],
+    "stock": [
+     [
+      "B",
+      "Billed",
+      "#3ea4e1",
+      "billed.gif",
+      1,
+      0,
+      "BILL"
+     ],
+     [
+      "B",
+      "Billed",
+      "#3ea4e1",
+      "billed.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "C",
+      "Cancelled",
+      "#999999",
+      "cancel.gif",
+      1,
+      0,
+      "CAN"
+     ],
+     [
+      "C",
+      "Cancelled",
+      "#999999",
+      "cancel.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "E",
+      "Empty Room",
+      "#FFFF33",
+      "empty.gif",
+      1,
+      0,
+      "EmpRm"
+     ],
+     [
+      "E",
+      "Empty Room",
+      "#FFFF33",
+      "empty.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "H",
+      "Here",
+      "#00ee00",
+      "here.gif",
+      1,
+      0,
+      "HERE"
+     ],
+     [
+      "H",
+      "Here",
+      "#00ee00",
+      "here.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "N",
+      "No Show",
+      "#cccccc",
+      "noshow.gif",
+      1,
+      0,
+      "NOSHO"
+     ],
+     [
+      "N",
+      "No Show",
+      "#cccccc",
+      "noshow.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "P",
+      "Picked",
+      "#FFBBFF",
+      "picked.gif",
+      1,
+      0,
+      "PICK"
+     ],
+     [
+      "P",
+      "Picked",
+      "#FFBBFF",
+      "picked.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "T",
+      "Daysheet Printed",
+      "#FDFEC7",
+      "todo.gif",
+      1,
+      0,
+      "DSPrt"
+     ],
+     [
+      "T",
+      "Daysheet Printed",
+      "#FDFEC7",
+      "todo.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "a",
+      "Customized 1",
+      "#897DF8",
+      "1.gif",
+      1,
+      0,
+      "CUST1"
+     ],
+     [
+      "a",
+      "Customized 1",
+      "#897DF8",
+      "1.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "b",
+      "Customized 2",
+      "#897DF8",
+      "2.gif",
+      1,
+      0,
+      "CUST2"
+     ],
+     [
+      "b",
+      "Customized 2",
+      "#897DF8",
+      "2.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "c",
+      "Customized 3",
+      "#897DF8",
+      "3.gif",
+      0,
+      0,
+      "CUST3"
+     ],
+     [
+      "c",
+      "Customized 3",
+      "#897DF8",
+      "3.gif",
+      0,
+      null,
+      null
+     ],
+     [
+      "d",
+      "Customized 4",
+      "#897DF8",
+      "4.gif",
+      1,
+      0,
+      "CUST4"
+     ],
+     [
+      "d",
+      "Customized 4",
+      "#897DF8",
+      "4.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "e",
+      "Customized 5",
+      "#897DF8",
+      "5.gif",
+      1,
+      0,
+      "CUST5"
+     ],
+     [
+      "e",
+      "Customized 5",
+      "#897DF8",
+      "5.gif",
+      1,
+      null,
+      null
+     ],
+     [
+      "f",
+      "Custumized 6",
+      "#897DF8",
+      "6.gif",
+      0,
+      null,
+      null
+     ],
+     [
+      "t",
+      "To Do",
+      "#FDFEC7",
+      "starbill.gif",
+      1,
+      0,
+      "TODO"
+     ],
+     [
+      "t",
+      "To Do",
+      "#FDFEC7",
+      "starbill.gif",
+      1,
+      null,
+      null
+     ]
+    ]
+   }
   },
   "batchEligibility": {
    "class": "reference"
@@ -2216,8 +2483,12 @@
     "newsletter",
     "anonymous",
     "lastUpdateUser",
-    "lastUpdateDate"
+    "lastUpdateDate",
+    "program_id"
    ],
+   "value_exprs": {
+    "program_id": "0"
+   },
    "charset_scan": [
     "last_name",
     "first_name",
@@ -2458,17 +2729,13 @@
     "reviewdatetime",
     "number_of_pages",
     "appointment_no",
-    "restrictToProgram",
-    "receivedDate"
+    "restrictToProgram"
    ],
    "dropped": {
     "fileSignature": {
      "nondefault": "s.`fileSignature` IS NOT NULL AND s.`fileSignature` <> ''",
      "b3": true
     }
-   },
-   "value_exprs": {
-    "receivedDate": "s.`observationdate`"
    },
    "chunk_by": "document_no",
    "charset_scan": [
@@ -2795,7 +3062,8 @@
    ],
    "dropped": {
     "dispensingUnits": {
-     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+     "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+     "b3": true
     }
    }
   },
@@ -10030,13 +10298,39 @@
    ]
   },
   "icd10": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "icd10"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "icd10",
+    "description"
+   ]
   },
   "icd9": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "icd9"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "icd9",
+    "description"
+   ]
   },
   "ichppccode": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "ichppccode"
+   ],
+   "cols": [
+    "ichppccode",
+    "diagnostic_code",
+    "description"
+   ]
   },
   "immunizations": {
    "class": "copy",
@@ -10564,7 +10858,20 @@
    ]
   },
   "measurementMap": {
-   "class": "reference"
+   "class": "merge",
+   "merge_keys": [
+    "lab_type",
+    "ident_code",
+    "loinc_code"
+   ],
+   "surrogate_pk": "id",
+   "cols": [
+    "id",
+    "loinc_code",
+    "ident_code",
+    "name",
+    "lab_type"
+   ]
   },
   "measurementType": {
    "class": "merge",
@@ -13024,6 +13331,11 @@
    "lastUpdateUser",
    "lastUpdateDate"
   ],
+  "OscarCode": [
+   "id",
+   "OscarCode",
+   "description"
+  ],
   "PageMonitor": [
    "id",
    "pageName",
@@ -13160,7 +13472,8 @@
    "id",
    "message",
    "creationDate",
-   "expiryDate"
+   "expiryDate",
+   "site_id"
   ],
   "access_type": [
    "access_id",
@@ -13362,7 +13675,9 @@
    "updatedatetime",
    "status",
    "total",
-   "sentdate"
+   "sentdate",
+   "teleplan_msp_practitioners",
+   "teleplan_html_practitioners"
   ],
   "billcenter": [
    "billcenter_code",
@@ -14206,7 +14521,8 @@
    "gender",
    "pref_name",
    "cds_identity_hin",
-   "cds_identity_issuer"
+   "cds_identity_issuer",
+   "program_id"
   ],
   "demographicArchive": [
    "id",
@@ -14495,7 +14811,11 @@
    "cds_currentness",
    "cds_dose_text",
    "cds_projection_incomplete",
-   "row_version"
+   "row_version",
+   "archived_before_lifecycle",
+   "archived_date_before_lifecycle",
+   "archived_reason_before_lifecycle",
+   "medication_components"
   ],
   "dsGuidelineProviderMap": [
    "mapid",
@@ -14578,7 +14898,8 @@
    "form_data",
    "showLatestFormOnly",
    "patient_independent",
-   "roleType"
+   "roleType",
+   "replaced_by_fdid"
   ],
   "eform_groups": [
    "id",
@@ -14658,7 +14979,8 @@
    "dosage",
    "custom_instructions",
    "unitName",
-   "dispenseInternal"
+   "dispenseInternal",
+   "medication_components"
   ],
   "favoritesprivilege": [
    "id",
@@ -15476,7 +15798,8 @@
    "familyDrFax",
    "note",
    "allergies",
-   "drugs"
+   "drugs",
+   "otc_reviewed"
   ],
   "formCESD": [
    "ID",
@@ -21643,6 +21966,21 @@
    "user_no",
    "check_flag"
   ],
+  "icd10": [
+   "id",
+   "icd10",
+   "description"
+  ],
+  "icd9": [
+   "id",
+   "icd9",
+   "description"
+  ],
+  "ichppccode": [
+   "ichppccode",
+   "diagnostic_code",
+   "description"
+  ],
   "immunizations": [
    "ID",
    "demographic_no",
@@ -21957,6 +22295,13 @@
    "groupID",
    "groupName",
    "cssID"
+  ],
+  "measurementMap": [
+   "id",
+   "loinc_code",
+   "ident_code",
+   "name",
+   "lab_type"
   ],
   "measurementType": [
    "id",
@@ -22482,7 +22827,8 @@
    "sub_decision_maker",
    "emergency_contact",
    "notes",
-   "deleted"
+   "deleted",
+   "reciprocal_pair_id"
   ],
   "remoteAttachments": [
    "id",
@@ -22948,6 +23294,7 @@
   "Icd9Synonym": 54,
   "LookupList": 4,
   "LookupListItem": 47,
+  "OscarCode": 1,
   "ProviderPreference": 1,
   "access_type": 125,
   "agency": 1,
@@ -22979,6 +23326,9 @@
   "encountertemplate": 186,
   "frm_labreq_preset": 193,
   "groups_tbl": 1,
+  "icd10": 15971,
+  "icd9": 15364,
+  "ichppccode": 440,
   "issue": 71,
   "lst_admission_status": 2,
   "lst_discharge_reason": 3,
@@ -22989,6 +23339,7 @@
   "lst_program_type": 3,
   "lst_sector": 4,
   "lst_service_restriction": 3,
+  "measurementMap": 817,
   "measurementType": 348,
   "mygroup": 1,
   "program": 33,
@@ -23129,43 +23480,20 @@
  "ROLE_TEMPLATE_MIN_JACCARD": 0.3,
  "PREVENTION_TYPE_MAP": {
   "CHOLERA": "Chol-O",
-  "CTC": "LDCT",
   "DTaP-HBV-IPV-Hib": "DTaP-HB-IPV-Hib",
-  "Dukoral": "Chol-O",
   "Flu": "Inf",
-  "H1N1": "Inf",
   "HPV Vaccine": "HPV",
-  "HZV": "LZV",
   "HepA": "HA",
-  "HepA+B": "HAHB",
   "HepAB": "HAHB",
   "HepB": "HB",
-  "Influenza": "Inf",
   "MMRV": "MMR-Var",
-  "Measles": "M",
-  "Men-B": "rMenB",
   "MenC-C": "Men-C-C",
-  "Pneu": "Pneu-C",
-  "Pneu-C-7": "Pneu-C",
-  "Pneumococcus": "Pneu-P-23",
   "Pneumovax": "Pneu-P-23",
-  "Poliovirus": "IPV",
   "Rabies": "Rab",
-  "Rot": "Rota",
-  "Rotavirus": "Rota",
-  "TdP": "Td-IPV",
-  "TdP-IPV": "Td-IPV",
-  "Tetanus": "T",
-  "Typh": "Typh-I",
   "Typhoid": "Typh-I",
-  "Typhoid-I": "Typh-I",
   "VZ": "Var",
-  "Varicella": "Var",
-  "Zos": "LZV",
   "Zostavax": "LZV",
-  "dTaP": "Tdap",
-  "dTap": "Tdap",
-  "fIPV": "IPV"
+  "dTap": "Tdap"
  },
  "KNOWN_PREVENTION_TYPES": [
   "AAA",
@@ -23358,9 +23686,6 @@
   "client_image": [
    "demographic_no"
   ],
-  "client_referral": [
-   "temporary_admission_flag"
-  ],
   "clinic_location": [
    "clinic_no"
   ],
@@ -23380,10 +23705,6 @@
   ],
   "ctl_billingservice": [
    "service_order"
-  ],
-  "dashboard": [
-   "active",
-   "locked"
   ],
   "default_role_access": [
    "access_id",
@@ -23426,12 +23747,7 @@
   ],
   "drugs": [
    "archived",
-   "custom_instructions",
-   "hide_cpp",
-   "prn",
-   "start_date_unknown",
-   "takemax",
-   "takemin"
+   "prn"
   ],
   "dsGuidelines": [
    "status"
@@ -23470,13 +23786,9 @@
   ],
   "favorites": [
    "GCN_SEQNO",
-   "custom_instructions",
    "dispenseInternal",
    "nosubs",
-   "prn",
-   "repeat",
-   "takemax",
-   "takemin"
+   "prn"
   ],
   "favoritesprivilege": [
    "opentopublic",
@@ -24683,17 +24995,6 @@
   "program_access": [
    "all_roles"
   ],
-  "program_client_restriction": [
-   "demographic_no",
-   "is_enabled",
-   "program_id"
-  ],
-  "program_functional_user": [
-   "user_type_id"
-  ],
-  "program_queue": [
-   "temporary_admission_flag"
-  ],
   "providerLabRouting": [
    "lab_no"
   ],
@@ -24758,25 +25059,400 @@
   "tickler_category": [
    "active"
   ],
-  "vacancy_client_match": [
-   "client_id",
-   "contact_attempts",
-   "form_id",
-   "match_percent",
-   "vacancy_id"
-  ],
-  "vacancy_template": [
-   "ACTIVE"
-  ],
   "waitingList": [
    "demographic_no",
    "listID",
    "position"
   ]
  },
+ "DX_CODE_TABLES": {
+  "icd10": "icd10",
+  "icd9": "icd9",
+  "ichppccode": "ichppccode"
+ },
+ "APPOINTMENT_STATUS_RULES": {
+  "columns": [
+   "status",
+   "description",
+   "color",
+   "icon",
+   "active",
+   "short_letter_colour",
+   "short_letters"
+  ],
+  "stock": [
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    0,
+    "BILL"
+   ],
+   [
+    "B",
+    "Billed",
+    "#3ea4e1",
+    "billed.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    0,
+    "CAN"
+   ],
+   [
+    "C",
+    "Cancelled",
+    "#999999",
+    "cancel.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    0,
+    "EmpRm"
+   ],
+   [
+    "E",
+    "Empty Room",
+    "#FFFF33",
+    "empty.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    0,
+    "HERE"
+   ],
+   [
+    "H",
+    "Here",
+    "#00ee00",
+    "here.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    0,
+    "NOSHO"
+   ],
+   [
+    "N",
+    "No Show",
+    "#cccccc",
+    "noshow.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    0,
+    "PICK"
+   ],
+   [
+    "P",
+    "Picked",
+    "#FFBBFF",
+    "picked.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    0,
+    "DSPrt"
+   ],
+   [
+    "T",
+    "Daysheet Printed",
+    "#FDFEC7",
+    "todo.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    0,
+    "CUST1"
+   ],
+   [
+    "a",
+    "Customized 1",
+    "#897DF8",
+    "1.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    0,
+    "CUST2"
+   ],
+   [
+    "b",
+    "Customized 2",
+    "#897DF8",
+    "2.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    0,
+    "CUST3"
+   ],
+   [
+    "c",
+    "Customized 3",
+    "#897DF8",
+    "3.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    0,
+    "CUST4"
+   ],
+   [
+    "d",
+    "Customized 4",
+    "#897DF8",
+    "4.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    0,
+    "CUST5"
+   ],
+   [
+    "e",
+    "Customized 5",
+    "#897DF8",
+    "5.gif",
+    1,
+    null,
+    null
+   ],
+   [
+    "f",
+    "Custumized 6",
+    "#897DF8",
+    "6.gif",
+    0,
+    null,
+    null
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    0,
+    "TODO"
+   ],
+   [
+    "t",
+    "To Do",
+    "#FDFEC7",
+    "starbill.gif",
+    1,
+    null,
+    null
+   ]
+  ],
+  "carlos": [
+   "B",
+   "C",
+   "E",
+   "H",
+   "N",
+   "P",
+   "T",
+   "a",
+   "b",
+   "c",
+   "d",
+   "e",
+   "f",
+   "h",
+   "t"
+  ],
+  "carlos_added": [
+   "f",
+   "h"
+  ]
+ },
+ "PHONE_CONVERSION": {
+  "version": 1,
+  "archive_table": "phone_number_original",
+  "contact_columns": {
+   "demographic": [
+    "phone",
+    "phone2"
+   ],
+   "provider": [
+    "phone",
+    "work_phone"
+   ],
+   "clinic": [
+    "clinic_phone",
+    "clinic_fax"
+   ],
+   "site": [
+    "phone",
+    "fax"
+   ],
+   "Contact": [
+    "residencePhone",
+    "cellPhone",
+    "workPhone",
+    "fax",
+    "workPhoneExtension"
+   ],
+   "professionalSpecialists": [
+    "phone",
+    "fax",
+    "privatePhoneNumber",
+    "cellPhoneNumber",
+    "pagerNumber"
+   ],
+   "pharmacyInfo": [
+    "phone1",
+    "phone2",
+    "fax"
+   ],
+   "billingreferral": [
+    "phone",
+    "fax"
+   ],
+   "billing_on_3rdPartyAddress": [
+    "telephone",
+    "fax"
+   ],
+   "Institution": [
+    "phone",
+    "fax"
+   ]
+  },
+  "contact_keys": {
+   "demographicExt": [
+    "demo_cell",
+    "hPhoneExt",
+    "wPhoneExt"
+   ],
+   "property": [
+    "rxPhone",
+    "faxnumber",
+    "appointmentCardPhone",
+    "appointmentCardFax",
+    "pref.fax",
+    "APPT_CARD_PHONE",
+    "APPT_CARD_FAX"
+   ]
+  },
+  "whole_columns": {
+   "provider": [
+    "comments"
+   ],
+   "clinic": [
+    "clinic_delim_phone",
+    "clinic_delim_fax"
+   ]
+  },
+  "notes_columns": {
+   "Contact": [
+    "note"
+   ],
+   "professionalSpecialists": [
+    "annotation"
+   ],
+   "pharmacyInfo": [
+    "notes"
+   ],
+   "Institution": [
+    "annotation"
+   ]
+  },
+  "notes_keys": {
+   "demographicExt": [
+    "phoneComment"
+   ]
+  },
+  "added_row_keys": {
+   "demographicExt": [
+    "phone_preference",
+    "phoneComment"
+   ]
+  }
+ },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-8+721abab3",
+   "SCHEMA_MAP_VERSION": "o19map-9+a5399fc5",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -25368,7 +26044,16 @@
      ]
     },
     "OscarCode": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "OscarCode"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "OscarCode",
+      "description"
+     ]
     },
     "OscarJob": {
      "class": "reference"
@@ -25776,6 +26461,9 @@
      "merge_keys": [
       "status"
      ],
+     "exact_keys": [
+      "status"
+     ],
      "surrogate_pk": "id",
      "cols": [
       "id",
@@ -25787,7 +26475,262 @@
       "editable",
       "short_letter_colour",
       "short_letters"
-     ]
+     ],
+     "clinic_wins": {
+      "cols": [
+       "description",
+       "color",
+       "icon",
+       "active",
+       "short_letter_colour",
+       "short_letters"
+      ],
+      "stock": [
+       [
+        "B",
+        "Billed",
+        "#3ea4e1",
+        "billed.gif",
+        1,
+        0,
+        "BILL"
+       ],
+       [
+        "B",
+        "Billed",
+        "#3ea4e1",
+        "billed.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "C",
+        "Cancelled",
+        "#999999",
+        "cancel.gif",
+        1,
+        0,
+        "CAN"
+       ],
+       [
+        "C",
+        "Cancelled",
+        "#999999",
+        "cancel.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "E",
+        "Empty Room",
+        "#FFFF33",
+        "empty.gif",
+        1,
+        0,
+        "EmpRm"
+       ],
+       [
+        "E",
+        "Empty Room",
+        "#FFFF33",
+        "empty.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "H",
+        "Here",
+        "#00ee00",
+        "here.gif",
+        1,
+        0,
+        "HERE"
+       ],
+       [
+        "H",
+        "Here",
+        "#00ee00",
+        "here.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "N",
+        "No Show",
+        "#cccccc",
+        "noshow.gif",
+        1,
+        0,
+        "NOSHO"
+       ],
+       [
+        "N",
+        "No Show",
+        "#cccccc",
+        "noshow.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "P",
+        "Picked",
+        "#FFBBFF",
+        "picked.gif",
+        1,
+        0,
+        "PICK"
+       ],
+       [
+        "P",
+        "Picked",
+        "#FFBBFF",
+        "picked.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "T",
+        "Daysheet Printed",
+        "#FDFEC7",
+        "todo.gif",
+        1,
+        0,
+        "DSPrt"
+       ],
+       [
+        "T",
+        "Daysheet Printed",
+        "#FDFEC7",
+        "todo.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "a",
+        "Customized 1",
+        "#897DF8",
+        "1.gif",
+        1,
+        0,
+        "CUST1"
+       ],
+       [
+        "a",
+        "Customized 1",
+        "#897DF8",
+        "1.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "b",
+        "Customized 2",
+        "#897DF8",
+        "2.gif",
+        1,
+        0,
+        "CUST2"
+       ],
+       [
+        "b",
+        "Customized 2",
+        "#897DF8",
+        "2.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "c",
+        "Customized 3",
+        "#897DF8",
+        "3.gif",
+        0,
+        0,
+        "CUST3"
+       ],
+       [
+        "c",
+        "Customized 3",
+        "#897DF8",
+        "3.gif",
+        0,
+        null,
+        null
+       ],
+       [
+        "d",
+        "Customized 4",
+        "#897DF8",
+        "4.gif",
+        1,
+        0,
+        "CUST4"
+       ],
+       [
+        "d",
+        "Customized 4",
+        "#897DF8",
+        "4.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "e",
+        "Customized 5",
+        "#897DF8",
+        "5.gif",
+        1,
+        0,
+        "CUST5"
+       ],
+       [
+        "e",
+        "Customized 5",
+        "#897DF8",
+        "5.gif",
+        1,
+        null,
+        null
+       ],
+       [
+        "f",
+        "Custumized 6",
+        "#897DF8",
+        "6.gif",
+        0,
+        null,
+        null
+       ],
+       [
+        "t",
+        "To Do",
+        "#FDFEC7",
+        "starbill.gif",
+        1,
+        0,
+        "TODO"
+       ],
+       [
+        "t",
+        "To Do",
+        "#FDFEC7",
+        "starbill.gif",
+        1,
+        null,
+        null
+       ]
+      ]
+     }
     },
     "batchEligibility": {
      "class": "reference"
@@ -25890,6 +26833,7 @@
     },
     "billing_cdm_service_codes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "cdmCode",
@@ -25914,6 +26858,7 @@
     },
     "billing_msp_servicecode_times": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "billingservice_no",
@@ -26032,6 +26977,7 @@
     },
     "billing_service_code_conditions": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "serviceCode",
@@ -26217,6 +27163,7 @@
     },
     "billingstatus_types": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "billingstatus",
       "displayName",
@@ -26226,6 +27173,7 @@
     },
     "billingtypes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "billingtype",
       "sortOrder"
@@ -26719,6 +27667,7 @@
     },
     "ctl_billingservice_age_rules": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "minAge",
@@ -26955,8 +27904,12 @@
       "newsletter",
       "anonymous",
       "lastUpdateUser",
-      "lastUpdateDate"
+      "lastUpdateDate",
+      "program_id"
      ],
+     "value_exprs": {
+      "program_id": "0"
+     },
      "charset_scan": [
       "last_name",
       "first_name",
@@ -27197,17 +28150,13 @@
       "reviewdatetime",
       "number_of_pages",
       "appointment_no",
-      "restrictToProgram",
-      "receivedDate"
+      "restrictToProgram"
      ],
      "dropped": {
       "fileSignature": {
        "nondefault": "s.`fileSignature` IS NOT NULL AND s.`fileSignature` <> ''",
        "b3": true
       }
-     },
-     "value_exprs": {
-      "receivedDate": "s.`observationdate`"
      },
      "chunk_by": "document_no",
      "charset_scan": [
@@ -27534,7 +28483,8 @@
      ],
      "dropped": {
       "dispensingUnits": {
-       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''"
+       "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
+       "b3": true
       }
      }
     },
@@ -39779,13 +40729,39 @@
      ]
     },
     "icd10": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "icd10"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "icd10",
+      "description"
+     ]
     },
     "icd9": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "icd9"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "icd9",
+      "description"
+     ]
     },
     "ichppccode": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "ichppccode"
+     ],
+     "cols": [
+      "ichppccode",
+      "diagnostic_code",
+      "description"
+     ]
     },
     "immunizations": {
      "class": "copy",
@@ -40310,7 +41286,20 @@
      ]
     },
     "measurementMap": {
-     "class": "reference"
+     "class": "merge",
+     "merge_keys": [
+      "lab_type",
+      "ident_code",
+      "loinc_code"
+     ],
+     "surrogate_pk": "id",
+     "cols": [
+      "id",
+      "loinc_code",
+      "ident_code",
+      "name",
+      "lab_type"
+     ]
     },
     "measurementType": {
      "class": "merge",
@@ -41682,6 +42671,7 @@
     },
     "teleplan_adj_codes": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "adj_code",
@@ -41690,6 +42680,7 @@
     },
     "teleplan_refusal_code": {
      "class": "copy",
+     "replace_seed": true,
      "cols": [
       "id",
       "code",
@@ -43079,6 +44070,11 @@
      "lastUpdateUser",
      "lastUpdateDate"
     ],
+    "OscarCode": [
+     "id",
+     "OscarCode",
+     "description"
+    ],
     "PageMonitor": [
      "id",
      "pageName",
@@ -43215,7 +44211,8 @@
      "id",
      "message",
      "creationDate",
-     "expiryDate"
+     "expiryDate",
+     "site_id"
     ],
     "access_type": [
      "access_id",
@@ -43417,7 +44414,9 @@
      "updatedatetime",
      "status",
      "total",
-     "sentdate"
+     "sentdate",
+     "teleplan_msp_practitioners",
+     "teleplan_html_practitioners"
     ],
     "billcenter": [
      "billcenter_code",
@@ -44226,7 +45225,8 @@
      "gender",
      "pref_name",
      "cds_identity_hin",
-     "cds_identity_issuer"
+     "cds_identity_issuer",
+     "program_id"
     ],
     "demographicArchive": [
      "id",
@@ -44515,7 +45515,11 @@
      "cds_currentness",
      "cds_dose_text",
      "cds_projection_incomplete",
-     "row_version"
+     "row_version",
+     "archived_before_lifecycle",
+     "archived_date_before_lifecycle",
+     "archived_reason_before_lifecycle",
+     "medication_components"
     ],
     "dsGuidelineProviderMap": [
      "mapid",
@@ -44598,7 +45602,8 @@
      "form_data",
      "showLatestFormOnly",
      "patient_independent",
-     "roleType"
+     "roleType",
+     "replaced_by_fdid"
     ],
     "eform_groups": [
      "id",
@@ -44678,7 +45683,8 @@
      "dosage",
      "custom_instructions",
      "unitName",
-     "dispenseInternal"
+     "dispenseInternal",
+     "medication_components"
     ],
     "favoritesprivilege": [
      "id",
@@ -49795,7 +50801,8 @@
      "familyDrFax",
      "note",
      "allergies",
-     "drugs"
+     "drugs",
+     "otc_reviewed"
     ],
     "formCESD": [
      "ID",
@@ -55804,6 +56811,21 @@
      "user_no",
      "check_flag"
     ],
+    "icd10": [
+     "id",
+     "icd10",
+     "description"
+    ],
+    "icd9": [
+     "id",
+     "icd9",
+     "description"
+    ],
+    "ichppccode": [
+     "ichppccode",
+     "diagnostic_code",
+     "description"
+    ],
     "immunizations": [
      "ID",
      "demographic_no",
@@ -56115,6 +57137,13 @@
      "groupID",
      "groupName",
      "cssID"
+    ],
+    "measurementMap": [
+     "id",
+     "loinc_code",
+     "ident_code",
+     "name",
+     "lab_type"
     ],
     "measurementType": [
      "id",
@@ -56640,7 +57669,8 @@
      "sub_decision_maker",
      "emergency_contact",
      "notes",
-     "deleted"
+     "deleted",
+     "reciprocal_pair_id"
     ],
     "remoteAttachments": [
      "id",
@@ -57357,6 +58387,7 @@
     "Icd9Synonym": 54,
     "LookupList": 2,
     "LookupListItem": 5,
+    "OscarCode": 1,
     "ProviderPreference": 1,
     "access_type": 125,
     "agency": 1,
@@ -57364,9 +58395,14 @@
     "app_lookuptable_fields": 40,
     "appointment_status": 15,
     "bed_type": 1,
+    "billing_cdm_service_codes": 3,
+    "billing_msp_servicecode_times": 47,
     "billing_payment_type": 10,
+    "billing_service_code_conditions": 8,
     "billingreferral": 10676,
     "billingservice": 11047,
+    "billingstatus_types": 16,
+    "billingtypes": 4,
     "billingvisit": 21,
     "caisi_role": 18,
     "clinic": 1,
@@ -57377,6 +58413,7 @@
     "criteria_type": 24,
     "criteria_type_option": 106,
     "ctl_billingservice": 193,
+    "ctl_billingservice_age_rules": 149,
     "ctl_diagcode": 18,
     "ctl_doc_class": 154,
     "ctl_doctype": 17,
@@ -57387,6 +58424,9 @@
     "encounterForm": 54,
     "encountertemplate": 186,
     "groups_tbl": 1,
+    "icd10": 15971,
+    "icd9": 15364,
+    "ichppccode": 440,
     "issue": 71,
     "lst_admission_status": 2,
     "lst_discharge_reason": 3,
@@ -57398,6 +58438,7 @@
     "lst_sector": 4,
     "lst_service_restriction": 3,
     "measurementGroup": 227,
+    "measurementMap": 817,
     "measurementType": 348,
     "mygroup": 1,
     "pharmacyInfo": 677,
@@ -57419,6 +58460,8 @@
     "secRole": 33,
     "secUserRole": 2,
     "security": 1,
+    "teleplan_adj_codes": 70,
+    "teleplan_refusal_code": 698,
     "tickler_category": 3,
     "tickler_text_suggest": 20,
     "validations": 17
@@ -57546,7 +58589,6 @@
      "demographic_no"
     ],
     "billingmaster": [
-     "appointment_no",
      "billing_no",
      "billingmaster_no",
      "demographic_no",
@@ -57577,9 +58619,6 @@
     "client_image": [
      "demographic_no"
     ],
-    "client_referral": [
-     "temporary_admission_flag"
-    ],
     "clinic_location": [
      "clinic_no"
     ],
@@ -57606,10 +58645,6 @@
     ],
     "ctl_billingservice_sex_rules": [
      "gender"
-    ],
-    "dashboard": [
-     "active",
-     "locked"
     ],
     "default_role_access": [
      "access_id",
@@ -57652,12 +58687,7 @@
     ],
     "drugs": [
      "archived",
-     "custom_instructions",
-     "hide_cpp",
-     "prn",
-     "start_date_unknown",
-     "takemax",
-     "takemin"
+     "prn"
     ],
     "dsGuidelines": [
      "status"
@@ -57696,13 +58726,9 @@
     ],
     "favorites": [
      "GCN_SEQNO",
-     "custom_instructions",
      "dispenseInternal",
      "nosubs",
-     "prn",
-     "repeat",
-     "takemax",
-     "takemin"
+     "prn"
     ],
     "favoritesprivilege": [
      "opentopublic",
@@ -58926,17 +59952,6 @@
     "program_access": [
      "all_roles"
     ],
-    "program_client_restriction": [
-     "demographic_no",
-     "is_enabled",
-     "program_id"
-    ],
-    "program_functional_user": [
-     "user_type_id"
-    ],
-    "program_queue": [
-     "temporary_admission_flag"
-    ],
     "providerLabRouting": [
      "lab_no"
     ],
@@ -59004,16 +60019,6 @@
     ],
     "tickler_category": [
      "active"
-    ],
-    "vacancy_client_match": [
-     "client_id",
-     "contact_attempts",
-     "form_id",
-     "match_percent",
-     "vacancy_id"
-    ],
-    "vacancy_template": [
-     "ACTIVE"
     ],
     "waitingList": [
      "demographic_no",

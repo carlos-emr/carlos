@@ -28,6 +28,10 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(MeasurementDao.class, measurements);
         replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
+        // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in
+        // MeasurementData2ActionMethodGuardUnitTest).
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
+                .thenReturn(true);
         MeasurementData2Action action = new MeasurementData2Action();
         ReflectionTestUtils.setField(MeasurementData2Action.class, "measurementDao", measurements);
         try { work.run(action); }
@@ -97,8 +101,11 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("WT", "5.5");
         withAction(action -> {
             assertThat(action.execute()).isNull();
-            ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class); verify(measurements).persist(saved.capture());
-            assertThat(saved.getValue().getType()).isEqualTo("WT"); assertThat(saved.getValue().getDataField()).isEqualTo("5.5");
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<java.util.List<Measurement>> saved = ArgumentCaptor.forClass(java.util.List.class);
+            verify(measurements).batchPersistAtomically(saved.capture());
+            assertThat(saved.getValue()).hasSize(1);
+            assertThat(saved.getValue().get(0).getType()).isEqualTo("WT"); assertThat(saved.getValue().get(0).getDataField()).isEqualTo("5.5");
             verifyNoMoreInteractions(measurements);
         });
     }

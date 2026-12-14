@@ -49,6 +49,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public interface Numerator {
     public boolean evaluate(LoggedInInfo loggedInInfo, String demographicNo);
 
+    /** Checks request-provided operands before the report evaluates any patients. */
+    default void validateReplaceableValues() {
+    }
+
     public String getId();
 
     public String getNumeratorName();

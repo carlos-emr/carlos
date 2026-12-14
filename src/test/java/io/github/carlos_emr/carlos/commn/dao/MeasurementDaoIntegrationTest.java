@@ -109,6 +109,19 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldPageNewestFirstWithinPatientAndType_whenTimestampsTie() {
+        createAndPersistWithCreateDate(DEMO_NO, "ECGT", "older", yesterday, today);
+        createAndPersistWithCreateDate(DEMO_NO, "ECGT", "first", today, today);
+        createAndPersistWithCreateDate(DEMO_NO, "ECGT", "second", today, today);
+        createAndPersistWithCreateDate(DEMO_NO_2, "ECGT", "other patient", today, today);
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "7", today, today);
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, "ECGT", 0, 1))
+                .extracting(Measurement::getDataField).containsExactly("second");
+        assertThat(measurementDao.findHistoryPage(DEMO_NO, "ECGT", 1, 2))
+                .extracting(Measurement::getDataField).containsExactly("first", "older");
+    }
+
+    @Test
     void shouldCompareNumericBounds_whenReadingHasTwoDigitsAndAfternoonTimestamp() {
         Date entered = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
         createAndPersistWithCreateDate(DEMO_NO, "A1C", "10", today, entered);
@@ -519,6 +532,16 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        void shouldContinueById_whenMeasurementsShareACreationTimestamp() {
+            Date timestamp = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
+            Measurement first = createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today, timestamp);
+            Measurement second = createAndPersistWithCreateDate(DEMO_NO_2, "BP", "118/76", today, timestamp);
+
+            assertThat(measurementDao.findByCreateDateAndId(timestamp, first.getId(), 1))
+                    .extracting(Measurement::getId).containsExactly(second.getId());
         }
     }
 

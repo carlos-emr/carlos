@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +61,29 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     public final static String KEY_TOTAL = "total";
     public final static String KEY_GST = "gst";
 
+    /**
+     * Orders a key's rows so invoice-level rows (no {@code payment_id}) come after rows linked to
+     * a payment, oldest first within each group. Callers that fold the rows into a map, last row
+     * winning, then show the invoice's current value rather than one OSCAR 19 payment's.
+     */
+    private static final String INVOICE_ROWS_LAST =
+            " order by case when ext.paymentId is null or ext.paymentId = 0 then 1 else 0 end, ext.id";
+
     public BillingONExtDaoImpl() {
         super(BillingONExt.class);
+    }
+
+    @Override
+    public boolean hasUnownedExtensionForPayment(int paymentId, int billingNo) {
+        return !entityManager.createQuery("""
+                select ext.id from BillingONExt ext
+                where ext.paymentId = :paymentId
+                    and (ext.billingNo is null or ext.billingNo <> :billingNo)
+                """, Integer.class)
+                .setParameter("paymentId", paymentId)
+                .setParameter("billingNo", billingNo)
+                .setMaxResults(1)
+                .getResultList().isEmpty();
     }
 
     @Override
@@ -99,9 +121,27 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public String getPayMethodDesc(BillingONExt bExt) {
         BillingPaymentTypeDao payMethod = SpringUtils.getBean(BillingPaymentTypeDao.class);
-        Integer payMethodId = Integer.parseInt(bExt.getValue());
-        BillingPaymentType payMethodDesc = payMethod.find(payMethodId);
+        BillingPaymentType payMethodDesc;
+        try {
+            payMethodDesc = payMethod.find(Integer.parseInt(bExt.getValue()));
+        } catch (NumberFormatException e) {
+            MiscUtils.getLogger().warn("payMethod is not a payment type id: {}", LogSafe.sanitize(bExt.getValue()));
+            return null;
+        }
+        if (payMethodDesc == null) {
+            MiscUtils.getLogger().warn("payMethod names no payment type: {}", LogSafe.sanitize(bExt.getValue()));
+            return null;
+        }
         return payMethodDesc.getPaymentType();
+    }
+
+    @Override
+    public boolean existsByKeyAndValue(String key, String value) {
+        Query q = entityManager.createQuery(
+                "select count(e) from BillingONExt e where e.keyVal = ?1 and e.value = ?2");
+        q.setParameter(1, key);
+        q.setParameter(2, value);
+        return ((Number) q.getSingleResult()).longValue() > 0;
     }
 
     @Override
@@ -265,7 +305,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end) {
         Query q = createQuery("b",
-                "b.billingNo = ?1 AND b.keyVal = ?2 AND b.dateTime >= ?3 AND b.dateTime <= ?4");
+                "b.billingNo = ?1 AND b.keyVal = ?2 AND b.dateTime >= ?3 AND b.dateTime < ?4");
         q.setParameter(1, billingNo);
         q.setParameter(2, key);
         q.setParameter(3, start);
@@ -288,7 +328,8 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
 
     @Override
     public List<BillingONExt> getClaimExtItems(int billingNo) {
-        Query query = entityManager.createQuery("select ext from BillingONExt ext where ext.billingNo = ?1");
+        Query query = entityManager.createQuery("select ext from BillingONExt ext where ext.billingNo = ?1"
+                + INVOICE_ROWS_LAST);
         query.setParameter(1, billingNo);
         return query.getResultList();
     }
@@ -300,7 +341,8 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             return java.util.Collections.emptyList();
         }
         Query query = entityManager
-                .createQuery("select ext from BillingONExt ext where ext.billingNo = ?1 and ext.status='1' ");
+                .createQuery("select ext from BillingONExt ext where ext.billingNo = ?1 and ext.status='1'"
+                        + INVOICE_ROWS_LAST);
         query.setParameter(1, billingId);
         return query.getResultList();
     }
@@ -312,7 +354,8 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             return java.util.Collections.emptyList();
         }
         Query query = entityManager
-                .createQuery("select ext from BillingONExt ext where ext.billingNo = ?1 and ext.status='0' ");
+                .createQuery("select ext from BillingONExt ext where ext.billingNo = ?1 and ext.status='0'"
+                        + INVOICE_ROWS_LAST);
         query.setParameter(1, billingId);
         return query.getResultList();
     }
@@ -337,16 +380,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
                 && !KEY_CREDIT.equals(key)) {
             return val;
         }
-        Query query = entityManager
-                .createQuery("select ext from BillingONExt ext where ext.billingNo = ?1 and ext.keyVal = ?2");
-        query.setParameter(1, billingNo);
-        query.setParameter(2, key);
-        BillingONExt ext = null;
-        try {
-            ext = (BillingONExt) query.getSingleResult();
-        } catch (NoResultException e) {
-            // Expected: no ext row for this (billingNo, key) tuple — return zeroed default below.
-        }
+        BillingONExt ext = accountRow(billingNo, null, key);
         if (ext != null) {
             try {
                 val = BillingMoney.parseOptionalNonNegativeAmount(ext.getValue(), key)
@@ -383,6 +417,10 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             throw new IllegalArgumentException(
                     "BillingONExtDao.getClaimExtItem requires at least one filter (billingNo, demographicNo, or keyVal)");
         }
+        if (hb && BillingONExtDao.isAccountKey(keyVal)) {
+            // An OSCAR 19 invoice can hold several rows of an account key, one per payment.
+            return accountRow(billingNo, demographicNo, keyVal);
+        }
         String hql;
         if (hb && hd && hk) {
             hql = "select ext from BillingONExt ext where ext.billingNo = :billingNo and ext.demographicNo = :demographicNo and ext.keyVal = :keyVal";
@@ -415,6 +453,26 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
     @Override
     public void setExtItem(int billingNo, int demographicNo, String keyVal, String value, Date dateTime, char status)
             throws NonUniqueResultException {
+        if (BillingONExtDao.isAccountKey(keyVal)) {
+            // Update the invoice's own rows only: a row linked to a payment is that payment's
+            // record (OSCAR 19 kept each correction-page payment's amount there).
+            List<BillingONExt> rows = new ArrayList<>();
+            for (BillingONExt row : findInvoiceRows(billingNo, keyVal)) {
+                if (row.getDemographicNo() == demographicNo) {
+                    rows.add(row);
+                }
+            }
+            if (rows.isEmpty()) {
+                persist(newRow(billingNo, demographicNo, keyVal, value, dateTime, status));
+            }
+            for (BillingONExt row : rows) {
+                row.setValue(value);
+                row.setDateTime(dateTime);
+                row.setStatus(status);
+                this.merge(row);
+            }
+            return;
+        }
         BillingONExt ext = getClaimExtItem(billingNo, demographicNo, keyVal);
         if (ext != null) {
             ext.setValue(value);
@@ -422,15 +480,50 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
             ext.setStatus(status);
             this.merge(ext);
         } else {
-            BillingONExt res = new BillingONExt();
-            res.setBillingNo(billingNo);
-            res.setDemographicNo(demographicNo);
-            res.setKeyVal(keyVal);
-            res.setValue(value);
-            res.setDateTime(dateTime);
-            res.setStatus(status);
-            this.persist(res);
+            this.persist(newRow(billingNo, demographicNo, keyVal, value, dateTime, status));
         }
+    }
+
+    private static BillingONExt newRow(int billingNo, int demographicNo, String keyVal, String value,
+                                       Date dateTime, char status) {
+        BillingONExt res = new BillingONExt();
+        res.setBillingNo(billingNo);
+        res.setDemographicNo(demographicNo);
+        res.setKeyVal(keyVal);
+        res.setValue(value);
+        res.setDateTime(dateTime);
+        res.setStatus(status);
+        return res;
+    }
+
+    @Override
+    public List<BillingONExt> findInvoiceRows(int billingNo, String key) {
+        Query query = entityManager.createQuery(
+                "select ext from BillingONExt ext where ext.billingNo = ?1 and ext.keyVal = ?2"
+                        + " and (ext.paymentId is null or ext.paymentId = 0) order by ext.id desc");
+        query.setParameter(1, billingNo);
+        query.setParameter(2, key);
+        return query.getResultList();
+    }
+
+    /**
+     * The row an account key is read from: the newest invoice-level row, or, when there is none
+     * (an OSCAR 19 invoice whose rows are all linked to payments), the newest row.
+     */
+    private BillingONExt accountRow(int billingNo, Integer demographicNo, String key) {
+        Query query = entityManager.createQuery(
+                "select ext from BillingONExt ext where ext.billingNo = ?1 and ext.keyVal = ?2"
+                        + (demographicNo == null ? "" : " and ext.demographicNo = ?3")
+                        + " order by case when ext.paymentId is null or ext.paymentId = 0 then 1 else 0 end desc,"
+                        + " ext.id desc");
+        query.setParameter(1, billingNo);
+        query.setParameter(2, key);
+        if (demographicNo != null) {
+            query.setParameter(3, demographicNo);
+        }
+        query.setMaxResults(1);
+        List<BillingONExt> rows = query.getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

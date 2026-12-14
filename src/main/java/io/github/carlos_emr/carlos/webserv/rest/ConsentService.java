@@ -142,7 +142,7 @@ public class ConsentService extends AbstractServiceImpl {
 
             for (ConsentType consent : consents) {
                 ConsentTypeTo1 consentTypeTo1 = new ConsentTypeTo1();
-                consentTypeTo1.setActive(consent.isActive());
+                consentTypeTo1.setActive(consent.isActive() && !consent.isRetiredProviderFilter());
                 consentTypeTo1.setDescription(consent.getDescription());
                 consentTypeTo1.setId(consent.getId());
                 consentTypeTo1.setName(consent.getName());
@@ -189,7 +189,7 @@ public class ConsentService extends AbstractServiceImpl {
             }
 
             ConsentTypeTo1 consentTypeTo1 = new ConsentTypeTo1();
-            consentTypeTo1.setActive(consent.isActive());
+            consentTypeTo1.setActive(consent.isActive() && !consent.isRetiredProviderFilter());
             consentTypeTo1.setDescription(consent.getDescription());
             consentTypeTo1.setId(consent.getId());
             consentTypeTo1.setName(consent.getName());
@@ -238,6 +238,9 @@ public class ConsentService extends AbstractServiceImpl {
             ct.setRemoteEnabled(consentType.isRemoteEnabled());
             ct.setType(consentType.getType());
 
+            if (ct.isRetiredProviderFilter()) {
+                throw new jakarta.ws.rs.BadRequestException("Provider-specific consent filters are retired");
+            }
             patientConsentManager.addConsentType(getLoggedInInfo(), ct);
 
             logger.info("Successfully added consent type: {}", consentType.getName());

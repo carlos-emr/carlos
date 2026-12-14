@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicContactDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 95.0,
+    "instructions": 89.01098901098901,
+    "branches": 100.0,
+    "sourceBlob": "a75435066ac8d0ac2c28ad4394693b090842d4c5"
+  },
+  "evidenceSha256": "dce00e60e60076614a0724d6daddb0694e11299f5c7bfda7904552e61ac3ffd4"
+}

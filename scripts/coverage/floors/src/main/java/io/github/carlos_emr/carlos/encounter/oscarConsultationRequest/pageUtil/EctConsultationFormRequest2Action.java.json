@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.32038834951456,
+    "instructions": 90.20797227036395,
+    "branches": 82.3529411764706,
+    "missedLines": [
+      423,
+      436,
+      437,
+      455,
+      462,
+      481,
+      482,
+      484,
+      485,
+      486,
+      487,
+      488,
+      489,
+      508,
+      841,
+      850,
+      851,
+      946,
+      948,
+      1161,
+      1336,
+      1337
+    ],
+    "missedBranchLines": [
+      422,
+      428,
+      439,
+      461,
+      480,
+      507,
+      556,
+      565,
+      567,
+      574,
+      840,
+      1160,
+      1335
+    ],
+    "executableLines": 206,
+    "sourceBlob": "6aa8eabc5223972ef688ecfcf1e3724422867b04"
+  },
+  "evidenceSha256": "823763cf6b267f3d13f6f0004d6e973cea5e6b54c1c3228e98c7ad5be40f0ad2"
+}

@@ -29,7 +29,7 @@ carrying it.
 """
 
 # Keep the shared manifest generation token with the schema conversion rules.
-PROPS_MAP_VERSION = "o19map-8"
+PROPS_MAP_VERSION = "o19map-9"
 
 KEYS = {
     # --- clinic identity / billing (carry) --------------------------------
@@ -269,9 +269,9 @@ KEYS = {
     "COMMUNITY_ISSUE_CODETYPE": {"d": "carry"},
     "CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP": {"d": "carry"},
     "ENABLE_CONFORMANCE_ONLY_FEATURES": {"d": "carry"},
-    "FILTER_ON_FACILITY": {"d": "carry"},
+    "FILTER_ON_FACILITY": {"d": "deploy-owned"},
     "FIRST_NATIONS_MODULE": {"d": "carry"},
-    "NEW_BC_TELEPLAN": {"d": "carry"},
+    "NEW_BC_TELEPLAN": {"d": "dropped-flag", "advisory": "misc"},
     "NEW_USER_PIN_CONTROL": {"d": "carry"},
     "PREVENTION_CLASSIC_VIEW": {"d": "carry"},
     "RX_INTERACTION_LOCAL_DRUGREF_REGIONAL_IDENTIFIER": {"d": "carry"},
@@ -290,7 +290,7 @@ KEYS = {
     "rma_enabled": {"d": "carry"},
     "save_as_xml": {"d": "carry"},
     # the CAISI program-module switch (isPropertyActive("program"))
-    "program": {"d": "carry"},
+    "program": {"d": "deploy-owned"},
     # HL7 A04 (ADT) generation: only the switch has a CARLOS reader; the
     # transport address and port are not consulted, so a clinic that set
     # them is told rather than shown them as carried
@@ -309,11 +309,12 @@ KEYS = {
     "OMD_HRM_PORT": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_REMOTE_DIR": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_AUTH_KEY_FILENAME": {"d": "dropped-flag", "advisory": "hrm"},
-    # post-upload forward targets: CARLOS still reads DOC_FORWARD,
-    # RA_FORWORD and TA_FORWARD, but its defaults are Struts routes and a
-    # clinic value names an O19 JSP path CARLOS no longer serves — reported
-    # for the operator to re-point in the CARLOS override, never carried
-    # as-is (EA_FORWORD has no reader left)
+    # post-upload forward targets: CARLOS still reads RA_FORWORD and
+    # TA_FORWARD, but its defaults are Struts routes and a clinic value names
+    # an O19 JSP path CARLOS no longer serves — reported for the operator to
+    # re-point in the CARLOS override, never carried as-is (DOC_FORWARD and
+    # EA_FORWORD have no reader left: the servlet that read DOC_FORWARD was
+    # retired)
     "DOC_FORWARD": {"d": "dropped-flag", "advisory": "misc"},
     "EA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},
     "RA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},
@@ -439,19 +440,6 @@ BUNDLE_PREFIX_RENAMES = [
      "encounter.class.EctSaveEncounterAction."),
 ]
 
-# `carry` keys whose CARLOS default differs from the stock O19 one but which the
-# manifest must NOT list in CARLOS_DEFAULTS (and so the props phase does not
-# report as `carlos-default`). Key -> why. The value wins all the same: a clinic
-# still on the stock O19 value is skipped by baseline-diff and gets CARLOS's
-# default; only the report row naming both values is left out.
-#
-# resource_base_url: the stock O19 Help link (http://oscarmanual.org/14/) now
-# returns 404, so CARLOS's default is the CARLOS wiki. The pinned carlos-ctl
-# release's contract test (tests/test_props.py DIVERGENT_CARRY_DEFAULTS) holds
-# the manifest's divergent set to a fixed list that lacks this key, so listing
-# it fails that suite until a carlos-ctl release carries it. Drop this entry,
-# regenerate and raise debian/carlos-ctl.pin when such a release exists.
-DIVERGENCE_REPORT_EXEMPT = {
-    "resource_base_url": "stock O19 Help link is dead; pinned carlos-ctl "
-                         "contract test does not list the key",
-}
+# Temporary reporting exemptions while a pinned CLI tests an older manifest.
+# The current CLI covers all divergent carry defaults.
+DIVERGENCE_REPORT_EXEMPT = {}

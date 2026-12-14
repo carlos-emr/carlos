@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "e165b3b45984a482ab2604282964192b7de9bb6743bcb7e5e943333d39fb4607",
+ "migration_sha256": "58bf2d3fe840e5551fea82b7b8a75174cf584d8535dd09f6a19e056ffe441bd7",
  "province": "bc",
  "schema": {
   "checks": [
@@ -23,6 +23,11 @@
     "billing_filename_import",
     "billing_filename_reason",
     "`reason` in ('unchanged','collision')"
+   ],
+   [
+    "chartspace_layout",
+    "chk_chartspace_layout_owner",
+    "`scope` = 'clinic' and `provider_no` = '' or `scope` = 'provider' and `provider_no` <> ''"
    ],
    [
     "o19_imported_signature_owner",
@@ -1275,7 +1280,7 @@
    [
     "Contact",
     "fax",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -1419,7 +1424,7 @@
    [
     "Contact",
     "workPhone",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -4419,7 +4424,7 @@
    [
     "Institution",
     "fax",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -4455,7 +4460,7 @@
    [
     "Institution",
     "phone",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -6913,6 +6918,18 @@
     2
    ],
    [
+    "SystemMessage",
+    "site_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
     "SystemPreferences",
     "id",
     "int(11)",
@@ -9098,6 +9115,30 @@
    ],
    [
     "billactivity",
+    "teleplan_html_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "billactivity",
+    "teleplan_msp_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
+   ],
+   [
+    "billactivity",
     "total",
     "varchar(20)",
     "YES",
@@ -9843,7 +9884,7 @@
    [
     "billing_on_3rdPartyAddress",
     "fax",
-    "varchar(15)",
+    "varchar(32)",
     "NO",
     "''",
     "",
@@ -9891,7 +9932,7 @@
    [
     "billing_on_3rdPartyAddress",
     "telephone",
-    "varchar(15)",
+    "varchar(32)",
     "NO",
     "''",
     "",
@@ -11979,7 +12020,7 @@
    [
     "billingreferral",
     "fax",
-    "varchar(16)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -12015,7 +12056,7 @@
    [
     "billingreferral",
     "phone",
-    "varchar(25)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -17125,6 +17166,78 @@
     11
    ],
    [
+    "chartspace_layout",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "chartspace_layout",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "chartspace_layout",
+    "layout_json",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "chartspace_layout",
+    "provider_no",
+    "varchar(6)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "chartspace_layout",
+    "scope",
+    "varchar(10)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
     "client_image",
     "contents",
     "longblob",
@@ -17427,7 +17540,7 @@
    [
     "clinic",
     "clinic_fax",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "''",
     "",
@@ -17615,6 +17728,438 @@
     "utf8mb4_general_ci",
     null,
     2
+   ],
+   [
+    "clinical_program",
+    "active",
+    "tinyint(1)",
+    "NO",
+    "1",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "clinical_program",
+    "capacity",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "clinical_program",
+    "confidential",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "clinical_program",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "clinical_program",
+    "default_lead_provider_no",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "clinical_program",
+    "description",
+    "text",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "clinical_program",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "clinical_program",
+    "name",
+    "varchar(120)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "clinical_program",
+    "site_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "clinical_program",
+    "updated_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "clinical_program",
+    "waitlist_enabled",
+    "tinyint(1)",
+    "NO",
+    "1",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "clinical_program_referral",
+    "active_key",
+    "smallint(6)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "clinical_program_referral",
+    "assigned_provider_no",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "clinical_program_referral",
+    "completed_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    16
+   ],
+   [
+    "clinical_program_referral",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    18
+   ],
+   [
+    "clinical_program_referral",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "clinical_program_referral",
+    "enrolled_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    15
+   ],
+   [
+    "clinical_program_referral",
+    "hold_started_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "clinical_program_referral",
+    "hold_total_seconds",
+    "bigint(20)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "clinical_program_referral",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "clinical_program_referral",
+    "notes",
+    "text",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "clinical_program_referral",
+    "outcome_notes",
+    "text",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "clinical_program_referral",
+    "priority",
+    "varchar(16)",
+    "NO",
+    "'ROUTINE'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "clinical_program_referral",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "clinical_program_referral",
+    "reason",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "clinical_program_referral",
+    "referred_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "clinical_program_referral",
+    "referring_provider_no",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "clinical_program_referral",
+    "status",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "clinical_program_referral",
+    "tickler_id",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    17
+   ],
+   [
+    "clinical_program_referral",
+    "updated_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    19
+   ],
+   [
+    "clinical_program_staff",
+    "active",
+    "tinyint(1)",
+    "NO",
+    "1",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "clinical_program_staff",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "clinical_program_staff",
+    "id",
+    "int(11)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "clinical_program_staff",
+    "is_lead",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "clinical_program_staff",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "clinical_program_staff",
+    "provider_no",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
    ],
    [
     "config_Immunization",
@@ -21003,7 +21548,7 @@
    [
     "demographic",
     "phone",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -21015,7 +21560,7 @@
    [
     "demographic",
     "phone2",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -21059,6 +21604,18 @@
     "utf8mb4_general_ci",
     null,
     38
+   ],
+   [
+    "demographic",
+    "program_id",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    61
    ],
    [
     "demographic",
@@ -21699,7 +22256,7 @@
    [
     "demographicArchive",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -21711,7 +22268,7 @@
    [
     "demographicArchive",
     "phone2",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -23798,6 +24355,18 @@
    ],
    [
     "drugs",
+    "archived_before_lifecycle",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    66
+   ],
+   [
+    "drugs",
     "archived_date",
     "datetime",
     "YES",
@@ -23810,6 +24379,18 @@
    ],
    [
     "drugs",
+    "archived_date_before_lifecycle",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    67
+   ],
+   [
+    "drugs",
     "archived_reason",
     "varchar(100)",
     "YES",
@@ -23819,6 +24400,18 @@
     "utf8mb4_general_ci",
     null,
     44
+   ],
+   [
+    "drugs",
+    "archived_reason_before_lifecycle",
+    "varchar(100)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    68
    ],
    [
     "drugs",
@@ -24122,8 +24715,20 @@
    ],
    [
     "drugs",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    69
+   ],
+   [
+    "drugs",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -25394,6 +25999,18 @@
    ],
    [
     "eform_data",
+    "replaced_by_fdid",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "eform_data",
     "roleType",
     "varchar(50)",
     "YES",
@@ -26427,7 +27044,7 @@
    [
     "favorites",
     "customName",
-    "varchar(60)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26475,7 +27092,7 @@
    [
     "favorites",
     "drug_form",
-    "varchar(50)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26487,7 +27104,7 @@
    [
     "favorites",
     "duration",
-    "varchar(4)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -26535,7 +27152,7 @@
    [
     "favorites",
     "freqcode",
-    "varchar(6)",
+    "varchar(120)",
     "YES",
     "NULL",
     "",
@@ -26546,8 +27163,20 @@
    ],
    [
     "favorites",
+    "medication_components",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    28
+   ],
+   [
+    "favorites",
     "method",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'Take'",
     "",
@@ -26595,7 +27224,7 @@
    [
     "favorites",
     "quantity",
-    "varchar(20)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -26619,7 +27248,7 @@
    [
     "favorites",
     "repeat",
-    "tinyint(4)",
+    "int(11)",
     "YES",
     "NULL",
     "",
@@ -26631,7 +27260,7 @@
    [
     "favorites",
     "route",
-    "varchar(5)",
+    "varchar(120)",
     "YES",
     "'PO'",
     "",
@@ -26643,7 +27272,7 @@
    [
     "favorites",
     "special",
-    "varchar(255)",
+    "mediumtext",
     "NO",
     "''",
     "",
@@ -26679,7 +27308,7 @@
    [
     "favorites",
     "unit",
-    "varchar(5)",
+    "varchar(50)",
     "YES",
     "'tab'",
     "",
@@ -26691,7 +27320,7 @@
    [
     "favorites",
     "unitName",
-    "varchar(10)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -29259,7 +29888,7 @@
    [
     "formAnnual",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -30267,7 +30896,7 @@
    [
     "formAnnual",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -30735,7 +31364,7 @@
    [
     "formAnnualV2",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -32343,7 +32972,7 @@
    [
     "formAnnualV2",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -74091,7 +74720,7 @@
    [
     "formBCINR",
     "c_phone1",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -74103,7 +74732,7 @@
    [
     "formBCINR",
     "c_phone2",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -87831,7 +88460,7 @@
    [
     "formBPMH",
     "drugs",
-    "blob",
+    "mediumblob",
     "YES",
     "NULL",
     "",
@@ -87843,7 +88472,7 @@
    [
     "formBPMH",
     "familyDrFax",
-    "varchar(15)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -87867,7 +88496,7 @@
    [
     "formBPMH",
     "familyDrPhone",
-    "varchar(15)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -87915,7 +88544,7 @@
    [
     "formBPMH",
     "note",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -87923,6 +88552,18 @@
     "utf8mb4_general_ci",
     null,
     9
+   ],
+   [
+    "formBPMH",
+    "otc_reviewed",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
    ],
    [
     "formBPMH",
@@ -89667,7 +90308,7 @@
    [
     "formConsult",
     "cl_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89691,7 +90332,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89835,7 +90476,7 @@
    [
     "formConsult",
     "p_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89883,7 +90524,7 @@
    [
     "formConsult",
     "t_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -89919,7 +90560,7 @@
    [
     "formConsult",
     "t_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90759,7 +91400,7 @@
    [
     "formCounseling",
     "cl_fax",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90783,7 +91424,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -90927,7 +91568,7 @@
    [
     "formCounseling",
     "p_phone",
-    "varchar(16)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -97755,7 +98396,7 @@
    [
     "formImmunAllergy",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -97767,7 +98408,7 @@
    [
     "formImmunAllergy",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -99651,7 +100292,7 @@
    [
     "formIntakeInfo",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -100743,7 +101384,7 @@
    [
     "formLabReq",
     "phoneNumber",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -105423,7 +106064,7 @@
    [
     "formMMSE",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -105687,7 +106328,7 @@
    [
     "formMMSE",
     "pName",
-    "varchar(50)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -106023,7 +106664,7 @@
    [
     "formMentalHealth",
     "c_homePhone",
-    "varchar(10)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -108891,7 +109532,7 @@
    [
     "formPeriMenopausal",
     "age",
-    "char(3)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -110787,7 +111428,7 @@
    [
     "formPeriMenopausal",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -162375,7 +163016,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -165541,6 +166182,66 @@
     3
    ],
    [
+    "labMeasurementFilingQueue",
+    "lab_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "next_attempt_at",
+    "timestamp",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "patient_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
     "labPatientPhysicianInfo",
     "accession_num",
     "varchar(64)",
@@ -167991,7 +168692,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",
@@ -169347,7 +170048,7 @@
    [
     "pharmacyInfo",
     "fax",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169383,7 +170084,7 @@
    [
     "pharmacyInfo",
     "phone1",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169395,7 +170096,7 @@
    [
     "pharmacyInfo",
     "phone2",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -169475,6 +170176,150 @@
     null,
     null,
     15
+   ],
+   [
+    "phone_number_original",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "phone_number_original",
+    "detail",
+    "longtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "phone_number_original",
+    "field_name",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "phone_number_original",
+    "fix",
+    "char(1)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "phone_number_original",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "phone_number_original",
+    "kind",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "phone_number_original",
+    "route",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "phone_number_original",
+    "row_key",
+    "varchar(191)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "phone_number_original",
+    "run_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "phone_number_original",
+    "table_name",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "phone_number_original",
+    "value_after",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
+   ],
+   [
+    "phone_number_original",
+    "value_before",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
    ],
    [
     "pmm_log",
@@ -170031,7 +170876,7 @@
    [
     "professionalSpecialists",
     "cellPhoneNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170151,7 +170996,7 @@
    [
     "professionalSpecialists",
     "fax",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170211,7 +171056,7 @@
    [
     "professionalSpecialists",
     "pagerNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170223,7 +171068,7 @@
    [
     "professionalSpecialists",
     "phone",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -170235,7 +171080,7 @@
    [
     "professionalSpecialists",
     "privatePhoneNumber",
-    "varchar(30)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -171253,6 +172098,30 @@
     3
    ],
    [
+    "program_info",
+    "name",
+    "varchar(70)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "program_info",
+    "program_id",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
     "program_provider",
     "id",
     "bigint(20)",
@@ -171711,7 +172580,7 @@
    [
     "provider",
     "phone",
-    "varchar(20)",
+    "varchar(32)",
     "YES",
     "NULL",
     "",
@@ -172059,7 +172928,7 @@
    [
     "providerArchive",
     "phone",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -173327,6 +174196,18 @@
     "utf8mb4_general_ci",
     null,
     10
+   ],
+   [
+    "relationships",
+    "reciprocal_pair_id",
+    "varchar(36)",
+    "YES",
+    "NULL",
+    "INVISIBLE",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    12
    ],
    [
     "relationships",
@@ -182176,6 +183057,28 @@
     "NO"
    ],
    [
+    "SystemMessage",
+    "idx_system_message_expiry_site",
+    1,
+    1,
+    "expiryDate",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "SystemMessage",
+    "idx_system_message_expiry_site",
+    1,
+    2,
+    "site_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "SystemPreferences",
     "PRIMARY",
     0,
@@ -185399,6 +186302,39 @@
     "NO"
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    1,
+    "scope",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    0,
+    2,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "client_image",
     "PRIMARY",
     0,
@@ -185448,6 +186384,259 @@
     0,
     1,
     "nbr_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program",
+    "idx_cp_active_site",
+    1,
+    1,
+    "active",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program",
+    "idx_cp_active_site",
+    1,
+    2,
+    "site_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program",
+    "idx_cp_name",
+    1,
+    1,
+    "name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_assigned",
+    1,
+    1,
+    "assigned_provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_assigned",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_demo_status",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_demo_status",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_referred",
+    1,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_referred",
+    1,
+    2,
+    "referred_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_status",
+    1,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_status",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_status",
+    1,
+    3,
+    "priority",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "idx_cpr_program_status",
+    1,
+    4,
+    "referred_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    0,
+    2,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    0,
+    3,
+    "active_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_staff",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_staff",
+    "idx_cps_provider",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_staff",
+    "idx_cps_provider",
+    1,
+    2,
+    "active",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_staff",
+    "uk_cps_program_provider",
+    0,
+    1,
+    "program_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_program_staff",
+    "uk_cps_program_provider",
+    0,
+    2,
+    "provider_no",
     "A",
     null,
     "BTREE",
@@ -188842,6 +190031,17 @@
     "NO"
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    0,
+    1,
+    "lab_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     0,
@@ -189953,6 +191153,127 @@
     "NO"
    ],
    [
+    "phone_number_original",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    1,
+    "table_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    2,
+    "field_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    3,
+    "row_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_field",
+    1,
+    4,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_kind",
+    1,
+    1,
+    "kind",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_kind",
+    1,
+    2,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    1,
+    "run_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    2,
+    "table_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    3,
+    "field_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "phone_number_original",
+    "phone_number_original_run",
+    1,
+    4,
+    "row_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "pmm_log",
     "PRIMARY",
     0,
@@ -190376,6 +191697,17 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "program_info",
+    "PRIMARY",
+    0,
+    1,
+    "program_id",
     "A",
     null,
     "BTREE",
@@ -191530,6 +192862,50 @@
     "PRIMARY",
     0,
     1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    3,
+    "date_time",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    4,
     "id",
     "A",
     null,
@@ -194604,6 +195980,33 @@
     null
    ],
    [
+    "chartspace_layout",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    1,
+    "scope",
+    null,
+    null,
+    null
+   ],
+   [
+    "chartspace_layout",
+    "uq_chartspace_layout_owner",
+    2,
+    "provider_no",
+    null,
+    null,
+    null
+   ],
+   [
     "client_image",
     "PRIMARY",
     1,
@@ -194644,6 +196047,96 @@
     "PRIMARY",
     1,
     "nbr_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_referral",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_referral",
+    "fk_cpr_program",
+    1,
+    "program_id",
+    "$self",
+    "clinical_program",
+    "id"
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    1,
+    "program_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    2,
+    "demographic_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_referral",
+    "uk_cpr_one_active",
+    3,
+    "active_key",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_staff",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_staff",
+    "fk_cps_program",
+    1,
+    "program_id",
+    "$self",
+    "clinical_program",
+    "id"
+   ],
+   [
+    "clinical_program_staff",
+    "uk_cps_program_provider",
+    1,
+    "program_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_program_staff",
+    "uk_cps_program_provider",
+    2,
+    "provider_no",
     null,
     null,
     null
@@ -196431,6 +197924,24 @@
     null
    ],
    [
+    "labMeasurementFilingQueue",
+    "PRIMARY",
+    1,
+    "lab_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    1,
+    "lab_no",
+    "$self",
+    "hl7TextMessage",
+    "lab_id"
+   ],
+   [
     "labPatientPhysicianInfo",
     "PRIMARY",
     1,
@@ -196800,6 +198311,15 @@
     null
    ],
    [
+    "phone_number_original",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
     "pmm_log",
     "PRIMARY",
     1,
@@ -196975,6 +198495,15 @@
     "PRIMARY",
     1,
     "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "program_info",
+    "PRIMARY",
+    1,
+    "program_id",
     null,
     null,
     null
@@ -198313,6 +199842,20 @@
     "RESTRICT"
    ],
    [
+    "clinical_program_referral",
+    "fk_cpr_program",
+    "clinical_program",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
+    "clinical_program_staff",
+    "fk_cps_program",
+    "clinical_program",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
     "default_role_access",
     "FKhs2yix1qvq9oqmbwsj2w2xgmu",
     "access_type",
@@ -198366,6 +199909,13 @@
     "incomingLabRulesType_ibfk_1",
     "incomingLabRules",
     "CASCADE",
+    "CASCADE"
+   ],
+   [
+    "labMeasurementFilingQueue",
+    "fk_lab_measurement_filing_message",
+    "hl7TextMessage",
+    "RESTRICT",
     "CASCADE"
    ],
    [
@@ -199389,6 +200939,12 @@
     "utf8mb4_unicode_ci"
    ],
    [
+    "chartspace_layout",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "client_image",
     "InnoDB",
     "Dynamic",
@@ -199414,6 +200970,24 @@
    ],
    [
     "clinic_nbr",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "clinical_program",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "clinical_program_referral",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "clinical_program_staff",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"
@@ -200487,6 +202061,12 @@
     "utf8mb4_general_ci"
    ],
    [
+    "labMeasurementFilingQueue",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "labPatientPhysicianInfo",
     "InnoDB",
     "Dynamic",
@@ -200775,6 +202355,12 @@
     "utf8mb4_general_ci"
    ],
    [
+    "phone_number_original",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "pmm_log",
     "InnoDB",
     "Dynamic",
@@ -200848,6 +202434,12 @@
    ],
    [
     "program_functional_user",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "program_info",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

@@ -24,6 +24,7 @@ const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers');
 const { clickAndAwaitReload, clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
+const { shownPhone } = require('./lib/phone-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const q = h.sqlString;
@@ -41,13 +42,13 @@ async function workflow(s) {
   const surname = sql.value(`SELECT last_name FROM provider WHERE provider_no=${q(letterheadNo)}`);
   const prefs = {
     rxAddress: `${marker.slice(-6)} Letterhead Road`, rxCity: 'Faketown', rxProvince: 'ON', rxPostal: 'A1A 1A1',
-    rxPhone: '555-0171', faxnumber: '555-0172',
+    rxPhone: '+16135550171', faxnumber: '+16135550172',
   };
   const letterhead = {
     surname,
     address: squash(`${prefs.rxAddress} ${prefs.rxCity} ${prefs.rxProvince} ${prefs.rxPostal}`),
-    phone: prefs.rxPhone,
-    fax: prefs.faxnumber,
+    phone: '613-555-0171',
+    fax: '613-555-0172',
   };
   const names = Object.keys(prefs).map(q).join(',');
   const prefRows = () => sql.rows(`SELECT id, name, value, value IS NULL FROM property WHERE provider_no=${q(letterheadNo)}
@@ -85,13 +86,13 @@ async function workflow(s) {
   serviceId = h.insertId(sql, `INSERT INTO consultationServices(serviceDesc,active) VALUES(${q(serviceName)},'1')`, 'service');
   const specId = h.insertId(sql, `INSERT INTO professionalSpecialists
     (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-    VALUES('Ann',${q(specialist)},'555-0160','555-0161','2 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
+    VALUES('Ann',${q(specialist)},'+16135550160','+16135550161','2 Synthetic Way',NOW(),0,0,0,0)`, 'specialist');
   sql.execute(`INSERT INTO serviceSpecialists(serviceId,specId) VALUES(${serviceId},${specId})`);
   requestId = h.insertId(sql, `INSERT INTO consultationRequests
     (referalDate,serviceId,specId,providerNo,demographicNo,status,urgency,reason,clinicalInfo,currentMeds,
      allergies,concurrentProblems,statusText,sendTo,patientWillBook,letterheadName,letterheadAddress,letterheadPhone,letterheadFax,lastUpdateDate)
     VALUES(CURDATE(),${serviceId},${specId},${q(provider)},${patient},'1','2',${q(reason)},
-     'Synthetic clinical information','','','','','',0,${q(letterheadNo)},${q(letterhead.address)},${q(letterhead.phone)},${q(letterhead.fax)},NOW())`,
+     'Synthetic clinical information','','','','','',0,${q(letterheadNo)},${q(letterhead.address)},${q(prefs.rxPhone)},${q(prefs.faxnumber)},NOW())`,
   'referral');
   const [clinicAddress, clinicPhone, clinicFax] = sql.rows('SELECT clinic_address, clinic_phone, clinic_fax FROM clinic LIMIT 1')[0] || [];
   h.assert(clinicAddress && clinicPhone, 'The clinic has no address or phone to compare the letterhead with');
@@ -129,8 +130,8 @@ async function workflow(s) {
     h.assert(showsProvider(provided), `Choosing the provider letterhead shows ${JSON.stringify(provided)}`);
     await select.selectOption({ value: clinicOption });
     const clinic = await shown(form);
-    h.assert(clinic.address.includes(squash(clinicAddress)) && clinic.phone === squash(clinicPhone)
-      && clinic.fax === squash(clinicFax || '') && clinic.posted.phone === squash(clinicPhone),
+    h.assert(clinic.address.includes(squash(clinicAddress)) && clinic.phone === squash(shownPhone(clinicPhone))
+      && clinic.fax === squash(shownPhone(clinicFax)) && clinic.posted.phone === squash(shownPhone(clinicPhone)),
     `Choosing the clinic letterhead again shows ${JSON.stringify(clinic)}`);
     h.assert(!clinic.address.includes(letterhead.address), 'The clinic letterhead kept the provider\'s address');
     await form.close();

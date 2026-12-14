@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,12 +40,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FilenameUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -65,19 +68,14 @@ public class DelImage2Action extends ActionSupport {
     @Override
     public String execute() throws IOException {
 
-        // CSRFGuard validates POST/PUT/DELETE/PATCH, not GET/HEAD, so without this
-        // guard an authenticated _eform writer could delete an image via a
-        // token-less GET (e.g. a forged <img src>). Checked before privilege and
-        // before any file operation, same shape as the sibling DelEForm2Action.
+        // Require a CSRF-protected method before the privilege check and file operations.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
-        }
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         String imgname = request.getParameter("filename");
         
@@ -100,13 +98,43 @@ public class DelImage2Action extends ActionSupport {
         // nosemgrep: carlos.httpservlet-path-traversal
         File image = new File(imageDir, sanitizedFilename);
         
+        String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
         try {
             // Validate using PathValidationUtils to ensure the path is within the expected directory
             image = PathValidationUtils.validateExistingPath(image, imageDir);
+            if (pdfPage == null) {
+                Files.delete(image.toPath());
+                return SUCCESS;
+            }
 
-            // Delete the file
-            Path imagePath = image.toPath();
-            Files.delete(imagePath);
+            // Scan templates and date-bounded filed snapshots outside the publication lock so large
+            // eform_data tables do not stall concurrent image uploads or imports.
+            EFormDao eFormDao = SpringUtils.getBean(EFormDao.class);
+            EFormDao.ImageReferenceStatus refStatus = eFormDao.checkImageReferences(
+                    pdfPage, EFormPdfPages.pageDate(pdfPage), EFormDao.DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS);
+            if (refStatus == EFormDao.ImageReferenceStatus.REFERENCED) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
+            if (refStatus == EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED) {
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "Too many filed eForms since this PDF page was created to verify deletion synchronously");
+                return NONE;
+            }
+            boolean inUse;
+            try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
+                // Re-validate and re-check templates under the lock; a concurrent PDF save
+                // holds the same lock until its template commit or rollback.
+                image = PathValidationUtils.validateExistingPath(image, imageDir);
+                inUse = eFormDao.referencesTemplateImage(pdfPage);
+                if (!inUse) {
+                    Files.delete(image.toPath());
+                }
+            }
+            if (inUse) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
 
         } catch (SecurityException _) {
             // Path validation failed: the name did not resolve inside the image directory.

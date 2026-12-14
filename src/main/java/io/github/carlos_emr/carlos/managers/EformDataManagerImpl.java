@@ -59,7 +59,7 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 @Service
@@ -101,42 +101,24 @@ public class EformDataManagerImpl implements EformDataManager {
     //     this.documentAttachmentManager = documentAttachmentManager;
     // }
 
+    @Override
+    @Transactional
     public Integer saveEformData(LoggedInInfo loggedInInfo, EForm eform) {
-        Integer formid = null;
-
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        int patient = Integer.parseInt(eform.getDemographicNo());
+        if (patient > 0) {
+            eFormDataDao.lockPatientForSave(patient);
+        }
+        // The chart orders by the save timestamp, then fdid. Assign both under the patient lock.
         EFormData eFormData = EFormUtil.toEFormData(eform);
         eFormDataDao.persist(eFormData);
-        formid = eFormData.getId();
+        Integer formid = eFormData.getId();
 
-        OscarLog logEntry = new OscarLog();
-        logEntry.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        if (loggedInInfo.getLoggedInSecurity() != null) {
-            logEntry.setSecurityId(loggedInInfo.getLoggedInSecurity().getSecurityNo());
-        }
-        logEntry.setAction(LogConst.ADD);
-        logEntry.setContent("eform");
-        logEntry.setIp(loggedInInfo.getIp());
-        try {
-            String demoNo = eform.getDemographicNo();
-            if (demoNo != null) {
-                logEntry.setDemographicId(Integer.parseInt(demoNo));
-            }
-        } catch (NumberFormatException e) {
-            // demographic not set - continue without it
-        }
-
-        if (formid != null) {
-            logEntry.setContentId(formid.toString());
-            logEntry.setData("Saved eform: " + eform.getFormName());
-        } else {
-            logEntry.setData("Failed to save eform: " + eform.getFormName());
-        }
-        LogAction.addLogSynchronous(logEntry);
-
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, "eform", formid.toString(),
+                Integer.toString(patient), "Saved eform: " + eform.getFormName());
         return formid;
     }
 

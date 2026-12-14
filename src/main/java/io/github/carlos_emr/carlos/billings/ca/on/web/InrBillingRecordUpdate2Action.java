@@ -59,9 +59,33 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
     private final HttpServletRequest request = ServletActionContext.getRequest();
     private final HttpServletResponse response = ServletActionContext.getResponse();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final BillingInrDao billingInrDao = SpringUtils.getBean(BillingInrDao.class);
-    private final BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient BillingInrDao billingInrDao;
+    private final transient BillingServiceDao billingServiceDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public InrBillingRecordUpdate2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(BillingInrDao.class),
+                SpringUtils.getBean(BillingServiceDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param billingInrDao BillingInrDao the injected collaborator
+     * @param billingServiceDao BillingServiceDao the injected collaborator
+     */
+    public InrBillingRecordUpdate2Action(SecurityInfoManager securityInfoManager,
+            BillingInrDao billingInrDao,
+            BillingServiceDao billingServiceDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingInrDao = billingInrDao;
+        this.billingServiceDao = billingServiceDao;
+    }
 
     /**
      * Validates input codes, then updates or deletes the specified INR billing record.
@@ -84,12 +108,14 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
         String billinginrNo = request.getParameter("billinginr_no") != null ? request.getParameter("billinginr_no").trim() : null;
         if (billinginrNo == null || billinginrNo.trim().isEmpty()) {
             addActionError("Missing billing INR number.");
+            request.setAttribute("errorCode", "Missing billing INR number.");
             return ERROR;
         }
         try {
             Integer.parseInt(billinginrNo.trim());
         } catch (NumberFormatException e) {
             addActionError("Invalid billing INR number.");
+            request.setAttribute("errorCode", "Invalid billing INR number.");
             return ERROR;
         }
         String serviceCodeParam = request.getParameter("service_code");
@@ -144,8 +170,11 @@ public class InrBillingRecordUpdate2Action extends ActionSupport {
 
         if (errorCode.isEmpty()) {
             if ("update".equals(inraction)) {
-                String demoHin = request.getParameter("demo_hin");
-                String demoDob = request.getParameter("demo_dob");
+                // Trim: forms rendered before the trailing-space fix still post "1234567890 " (#7154 A11).
+                String demoHinParam = request.getParameter("demo_hin");
+                String demoDobParam = request.getParameter("demo_dob");
+                String demoHin = demoHinParam == null ? null : demoHinParam.trim();
+                String demoDob = demoDobParam == null ? null : demoDobParam.trim();
 
                 BillingInr b = billingInrDao.find(Integer.parseInt(billinginrNo));
                 if (b == null) {

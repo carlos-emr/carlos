@@ -23,6 +23,10 @@ package io.github.carlos_emr.carlos.integration.hl7.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +43,9 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.hl7.HostileHl7Xml;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -115,6 +122,24 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAuditTheDischargeEventWithoutCopyingItsPatientMessage() throws Exception {
+        PhsStarHandler incoming = spy(handler);
+        doReturn(731).when(incoming).doKeyMatching(anyMap());
+        doNothing().when(incoming).updateAppointmentStatus("E");
+        LoggedInInfo actor = new LoggedInInfo();
+        actor.setLoggedInProvider(new Provider("999998"));
+        String control = "FAKE-CTRL-123";
+        String message = "MSH|^~\\&|TEST|CLINIC|CARLOS|CLINIC|202610011000||ADT^A03|"
+                + control + "|P|2.3\rEVN|A03|202610011000\rPID|1||TEST-731^^^TEST^MR||Synthetic^Patient\rPV1|1|I\r";
+
+        incoming.init(message, actor, "127.0.0.1");
+
+        logActionMock.verify(() -> LogAction.addLog("999998", "incoming_hl7", "ADT^A03",
+                control, "127.0.0.1", "731", null));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    @Test
     @DisplayName("should still read a well-formed HL7 v2 XML message")
     void shouldReadMessage_whenXmlIsWellFormed() throws Exception {
         handler.init(hostile.validXml());
@@ -129,5 +154,50 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         handler.init(hostile.validPipe().replace('\r', '\n'));
         assertThat(handler.msg).isNotNull();
         assertThat(new Terser(handler.msg).get("/PID-5-1")).isEqualTo(HostileHl7Xml.FAMILY_NAME);
+    }
+    @Test
+    void shouldReadStructuredAndUnformattedXtn_onThePatientHandler() throws Exception {
+        handler.init(hostile.validPipe());
+        var terser = new Terser(handler.msg);
+        terser.set("/PID-13-1", "");
+        terser.set("/PID-13-5", "1");
+        terser.set("/PID-13-6", "416");
+        terser.set("/PID-13-7", "5550100");
+        terser.set("/PID-13-8", "22");
+        terser.set("/PID-14-1", "");
+        terser.set("/PID-14-12", "416-555-0101");
+        assertThat(handler.getPhone()).isEqualTo("+1 416 5550100 x22");
+        assertThat(handler.getBusinessPhone()).isEqualTo("416-555-0101");
+        terser.set("/PID-14-12", "");
+        assertThat(handler.getBusinessPhone()).isEmpty();
+    }
+
+    @Test
+    void shouldPersistStructuredStaffPhonesAndTheFourthRepetition() throws Exception {
+        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.mockito.Mockito.when(tx.getTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var existing = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(41);
+        existing.setFaxNumber("416-555-0100");
+        org.mockito.Mockito.when(dao.getByReferralNo("DUMMY")).thenReturn(existing);
+        var message = new ca.uhn.hl7v2.model.v25.message.MFN_M02();
+        handler.t = new Terser(message);
+        handler.t.set("/MF_STAFF/MFE-1", "MUP");
+        handler.t.set("/MF_STAFF/MFE-4-1", "DUMMY");
+        for (int i = 0; i < 4; i++) handler.t.set("/MF_STAFF/STF-10(" + i + ")-2", "WPN");
+        String phone = "/MF_STAFF/STF-10(0)-";
+        handler.t.set(phone + "3", "PH");
+        handler.t.set(phone + "5", "1");
+        handler.t.set(phone + "6", "604");
+        handler.t.set(phone + "7", "5550123");
+        handler.t.set(phone + "8", "22");
+        handler.t.set("/MF_STAFF/STF-10(3)-3", "FX");
+        handler.t.set("/MF_STAFF/STF-10(3)-12", "604-555-0124");
+        handler.handleStaffMasterFile();
+        org.mockito.Mockito.verify(dao).merge(existing);
+        org.mockito.Mockito.verify(tx).commit(org.mockito.ArgumentMatchers.any());
+        assertThat(existing.phoneNumberAsNumber().stored()).isEqualTo("+16045550123;ext=22");
+        assertThat(existing.faxNumberAsNumber().stored()).isEqualTo("+16045550124");
     }
 }

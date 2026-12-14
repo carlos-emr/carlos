@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.oauth.Client;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Leg;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuth1SignatureVerifier;
 
 import org.apache.cxf.interceptor.Fault;
@@ -47,6 +48,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -102,6 +104,19 @@ class OAuthInterceptorScopeEnforcementUnitTest {
     private void legacyMode(String access) {
         CarlosProperties.getInstance().setProperty(ENFORCEMENT_PROPERTY, "false");
         CarlosProperties.getInstance().setProperty(LEGACY_ACCESS_PROPERTY, access);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "eform.write,false", "eform.write consultation.read,false", "eform.write consultation.write,true"
+    })
+    void shouldRecordDelegatedConsultationAuthority_whenRevisingAnEform(String grants, boolean permitted) {
+        enableEnforcement();
+        var interceptor = interceptorWith(authenticatedTokenGranting(grants));
+        var request = servletRequest("PUT", "/services/eform/instance/5");
+        interceptor.handleMessage(messageWith(request));
+        assertThat(request.getAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(permitted);
     }
 
     @Test
@@ -300,24 +315,84 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} {1} with {2} -> allowed={3}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "POST,/services/measurements/123/456/correct,measurement.read,false",
+        "POST,/services/measurements/123/456/correct,measurement.write,true",
+        "PUT,/services/measurements/123,measurement.read,false",
+        "PUT,/services/measurements/123,measurement.write,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,schedule.read,true",
+        "GET,/services/schedule/2026-08-01/999998/09:00/09:30/checkProvAvali,demographic.read,false",
+        "POST,/services/measurements/123,measurement.read,true",
+        "POST,/services/measurements/123.json,measurement.read,true",
+        "POST,/services/measurements/123/new,measurement.read,false",
+        "POST,/services/measurements/123/new.json,measurement.read,false",
+        "POST,/services/measurements/123/new/,measurement.read,false",
+        "POST,/services/measurements/123/NEW,measurement.read,false",
+        "POST,/services/measurements/update,measurement.read,false",
+        "POST,/services/measurements/123/new,measurement.write,true",
+        "POST,/services/measurements/123/new,demographic.write,false"
+    })
+    @DisplayName("should enforce separate scopes for measurement reads, writes and schedule availability")
+    void shouldEnforceMeasurementScopes_whenMeasurementEndpointRequested(String method, String pathInfo, String scope,
+            boolean allowed) {
+        enableEnforcement();
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting(scope));
+        MockHttpServletRequest request = servletRequest(method, pathInfo);
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        if (allowed) {
+            assertThat(fault).isNull();
+            assertThat(request.getAttribute(new LoggedInInfo().getLoggedInInfoKey())).isInstanceOf(LoggedInInfo.class);
+        } else {
+            assertThat(fault).isNotNull();
+            assertThat(fault.getStatusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a new measurement under restricted legacy access even with measurement.write")
+    void shouldRaiseFault_withHttp403ForNewMeasurementUnderRestrictedLegacyAccess() {
+        legacyMode("restricted");
+        OAuthInterceptor interceptor = interceptorWith(authenticatedTokenGranting("measurement.write"));
+        MockHttpServletRequest request = servletRequest("POST", "/services/measurements/123/new");
+
+        Message message = messageWith(request);
+        Fault fault = catchThrowableOfType(() -> interceptor.handleMessage(message), Fault.class);
+
+        assertThat(fault).isNotNull();
+        assertThat(fault.getStatusCode()).isEqualTo(403);
+        assertThat(fault.getCause()).hasMessage("restricted_endpoint");
+    }
+
     /**
      * Builds an interceptor whose collaborators authenticate {@link #TOKEN} successfully (valid client,
      * good signature, resolvable provider) and return the supplied access token from the single token load.
      */
     private OAuthInterceptor interceptorWith(ServiceAccessToken accessToken) {
         OscarOAuthDataProvider dataProvider = mock(OscarOAuthDataProvider.class);
-        when(dataProvider.getClient(CONSUMER_KEY)).thenReturn(mock(Client.class));
-        when(dataProvider.findUnexpiredAccessToken(TOKEN)).thenReturn(accessToken);
+        when(dataProvider.getClient(CONSUMER_KEY))
+                .thenReturn(new Client(CONSUMER_KEY, "consumer-secret", "test-app", "http://localhost"));
+        when(dataProvider.findUnexpiredAccessToken(TOKEN, CONSUMER_KEY)).thenReturn(accessToken);
 
         ProviderDao providerDao = mock(ProviderDao.class);
-        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(mock(Provider.class));
+        Provider activeProvider = new Provider();
+        activeProvider.setStatus("1");
+        when(providerDao.getProvider(PROVIDER_NO)).thenReturn(activeProvider);
 
         OAuth1SignatureVerifier verifier = mock(OAuth1SignatureVerifier.class);
-        when(verifier.verifySignature(any(), any())).thenReturn(TOKEN);
+        when(verifier.verifySignature(any(), any(), eq(OAuth1Leg.RESOURCE))).thenReturn(TOKEN);
+
+        io.github.carlos_emr.carlos.security.AccountLivenessResolver livenessResolver =
+                mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(livenessResolver.isProviderLive(PROVIDER_NO)).thenReturn(true);
 
         OAuthInterceptor interceptor = new OAuthInterceptor();
         ReflectionTestUtils.setField(interceptor, "oauthDataProvider", dataProvider);
         ReflectionTestUtils.setField(interceptor, "providerDao", providerDao);
+        ReflectionTestUtils.setField(interceptor, "accountLivenessResolver", livenessResolver);
         ReflectionTestUtils.setField(interceptor, "verifier", verifier);
         return interceptor;
     }

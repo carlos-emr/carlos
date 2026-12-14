@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/PendingLabMeasurementFiling.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 86.66666666666667,
+    "branches": 50.0,
+    "sourceBlob": "b14196cd848a04394b81143bdad6b9ca5b8a3c4f"
+  },
+  "evidenceSha256": "030142b67d5932c7b20156ecb6dae4e01b4a414b1175aa161ee37e231e528898"
+}

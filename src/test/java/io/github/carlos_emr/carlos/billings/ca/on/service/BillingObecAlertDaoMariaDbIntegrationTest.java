@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * #6140 on a real database: applying an OBEC output file never cuts the patient alert and never fails
- * the batch on it. {@code demographiccust.cust3} is TEXT (V1.0.59.54, #6264) and the forms cap the
+ * the batch on it. {@code demographiccust.cust3} is TEXT (V1.0.59.81, #6264) and the forms cap the
  * alert at {@link DemographicCust#ALERT_MAX_LENGTH} characters. Under a strict {@code sql_mode} a
  * value longer than the column fails the write, and with it the whole batch; under the packaged empty
  * {@code sql_mode} the column cuts it, losing the newest eligibility message. Each mode is checked:
@@ -126,7 +126,7 @@ class BillingObecAlertDaoMariaDbIntegrationTest {
         configuration.getProperties().putAll(vendor.getJpaPropertyMap());
         factory = configuration.buildSessionFactory();
         if (server != null) {
-            // The production column as V1.0.59.54 leaves it, whatever Hibernate's default.
+            // The production column as V1.0.59.81 leaves it, whatever Hibernate's default.
             try (var connection = DriverManager.getConnection(server + database, credentials); var statement = connection.createStatement()) {
                 statement.executeUpdate(
                         "ALTER TABLE demographiccust MODIFY cust3 TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL");

@@ -30,8 +30,10 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugLookupResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugResponse;
@@ -124,6 +126,7 @@ public class RxLookupService extends AbstractServiceImpl {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
+        boolean includeDetails = RxWebService.includeMedicationDetails();
         DrugLookupResponse resp = new DrugLookupResponse();
 
         DrugSearchTo1 drug;
@@ -135,7 +138,10 @@ public class RxLookupService extends AbstractServiceImpl {
             drug = this.drugLookUpManager.details(s);
 
             if (drug != null) {
-
+                if (!includeDetails) {
+                    drug.setComponentDataComplete(null);
+                    for (var component : drug.getComponents()) component.setRawStrength(null);
+                }
                 l.add(drug);
                 resp.setDrugs(l);
                 resp.setSuccess(true);
@@ -190,7 +196,11 @@ public class RxLookupService extends AbstractServiceImpl {
         d.setTakeMin(rx.getTakeMin());
         d.setMethod(rx.getMethod());
         d.setFrequency(rx.getFrequencyCode());
-        d.setDuration(Integer.parseInt(rx.getDuration()));
+        // Keep the integer wire format for whole courses (including 2.0). Never round a fractional course.
+        d.setDuration(Drug.legacyDuration(DoseText.ofNumericText(rx.getDuration())));
+        if (d.getDuration() == null) {
+            d.setDurationText(rx.getDuration());
+        }
         d.setDurationUnit(rx.getDurationUnit());
         d.setPrn(rx.isPrn());
         d.setRoute(rx.getRoute());

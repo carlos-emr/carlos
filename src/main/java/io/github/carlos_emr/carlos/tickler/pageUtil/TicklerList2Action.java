@@ -85,9 +85,33 @@ public class TicklerList2Action extends ActionSupport {
     private static final String DATE_FORMAT_PATTERN = "yyyy-MM-dd";
     private static final String TIME_FORMAT_PATTERN = "HH:mm";
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public TicklerList2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(TicklerAttachmentService.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
+     */
+    public TicklerList2Action(TicklerManager ticklerManager,
+            SecurityInfoManager securityInfoManager,
+            TicklerAttachmentService ticklerAttachmentService) {
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+    }
 
     @Override
     public String execute() throws IOException {

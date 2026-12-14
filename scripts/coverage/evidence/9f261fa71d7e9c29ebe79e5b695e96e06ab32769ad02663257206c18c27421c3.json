@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6a17864d5866472dfc6dfb808b1d300601b64f2d",
+  "comparisonSha256": "7f57bb5a7e5c299074eb9af458aaf329ff8956e4b7995cf85d8d5a98a71695e7",
+  "baselineCommit": "742d6a3f3b2a1169a0366a665415a8e0e03b8e14",
+  "baselineSourceTree": "6a17864d5866472dfc6dfb808b1d300601b64f2d",
+  "baselineReportSha256": "3e01232d77d7856dd211333e0d64c63350d18b871740fce7303de790afebfbb2",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 Java unit and H2 integration tests for PR #6443 review fixes.",
+  "baselineTestCounts": {
+    "tests": 918,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the SHA-256-bound XML inventory.",
+  "baselineTestReportsSha256": "70960411a93817872bde02943bffc7566b39882f6366b397f42eae0e8172f435",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09MedicationUnitTest",
+    "io.github.carlos_emr.carlos.config.PackagedReportLeaseCheckUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicalOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationFieldReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationRetainedAssemblerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolverUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationResidualReaderUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormSelectApPrefillIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectValueRestoreUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.CmlCorrectedVersionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.lab.service.CmlVersionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataImportedRefillsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxUtilQuantityTextUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "lines": 96.42857142857143,
+      "instructions": 98.18181818181819,
+      "branches": 94.66666666666667,
+      "sourceBlob": "124193e441394dc0db9fce3690544d3021576fc1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportClinicalOccurrenceService.java": {
+      "lines": 86.63101604278074,
+      "instructions": 88.02742616033755,
+      "branches": 63.80952380952381,
+      "sourceBlob": "d3243a6991e84c339dba2ef63ad67ecffacc5a73"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "lines": 95.29085872576178,
+      "instructions": 95.18958687040181,
+      "branches": 81.08108108108108,
+      "sourceBlob": "10e7b9f24b50d401323e2abf5bae76333d40ef11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationRenewalHistory.java": {
+      "lines": 66.66666666666667,
+      "instructions": 58.23754789272031,
+      "branches": 31.818181818181817,
+      "sourceBlob": "b0ed11e052a8407f8cfee50a7875208594485b12"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": {
+      "lines": 90.71428571428571,
+      "instructions": 92.57221458046767,
+      "branches": 76.57992565055763,
+      "sourceBlob": "8624cb6db6d2fc7f4ecf79abdf04247be35614c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportedDispenseUnitResolver.java": {
+      "lines": 100.0,
+      "instructions": 98.97435897435898,
+      "branches": 91.66666666666667,
+      "sourceBlob": "2af1f0319739433e004995403ba22af2729b211d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationRenewalHistory.java": {
+      "lines": 100.0,
+      "instructions": 95.81395348837209,
+      "branches": 75.0,
+      "sourceBlob": "dcdaf9e0816a152a676281c74cc5239a82f3237e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "lines": 73.65853658536585,
+      "instructions": 72.42424242424242,
+      "branches": 61.43497757847533,
+      "sourceBlob": "4de0b46424175e20a1f89aa4fde1864aeea3ac69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormSelectMarkup.java": {
+      "lines": 78.98089171974522,
+      "instructions": 74.2965367965368,
+      "branches": 50.285714285714285,
+      "sourceBlob": "82616a8d3a0a88a4ab2efd4d501ecd5e86ec4aad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 97.03703703703704,
+      "instructions": 94.91279069767442,
+      "branches": 94.31818181818181,
+      "sourceBlob": "34c41b36302e8890bd2e7434651a2bba7cd5b59a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 97.38219895287958,
+      "instructions": 98.26652221018418,
+      "branches": 93.39622641509433,
+      "sourceBlob": "064050106b3dea30fb0d4c9f155b1eede6a1e912"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 29.894179894179896,
+      "instructions": 25.674987264391238,
+      "branches": 24.62686567164179,
+      "sourceBlob": "3c270781930fb95f117b581032ebcde17821670c"
+    }
+  }
+}

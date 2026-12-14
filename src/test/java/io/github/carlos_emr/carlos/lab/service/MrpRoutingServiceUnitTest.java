@@ -52,10 +52,12 @@ import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -75,6 +77,7 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
     private DemographicDao demographicDao;
     private ProviderDao providerDao;
     private HrmProviderRoutingService hrmRouting;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
     private MockedStatic<CommonLabResultData> labResults;
     private MrpRoutingService service;
     private MockedConstruction<CommonLabResultData> matchingLabs;
@@ -98,7 +101,8 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
         hrmRouting = mock(HrmProviderRoutingService.class);
-        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting);
+        transactionManager = mock(org.springframework.transaction.PlatformTransactionManager.class);
+        service = new MrpRoutingService(rules, demographicDao, providerDao, hrmRouting, transactionManager);
     }
 
     @AfterEach
@@ -170,6 +174,94 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+
+    @Nested
+    @DisplayName("matched provider reach (#7112)")
+    class MatchedProviderReach {
+
+        private IncomingLabRulesDao forwardingRules;
+
+        @BeforeEach
+        void setUpForwardingRules() {
+            // ForwardingRules looks its DAO up through SpringUtils.
+            forwardingRules = createAndRegisterMock(IncomingLabRulesDao.class);
+            when(forwardingRules.findRules(anyString())).thenReturn(new java.util.ArrayList<>());
+        }
+
+        private void givenForwarding(String fromProviderNo, String toProviderNo, String forwardType) {
+            IncomingLabRules rule = new IncomingLabRules();
+            rule.setProviderNo(fromProviderNo);
+            rule.setFrwdProviderNo(toProviderNo);
+            rule.addForwardType(forwardType);
+            Provider recipient = new Provider();
+            recipient.setProviderNo(toProviderNo);
+            java.util.List<Object[]> rows = new java.util.ArrayList<>();
+            rows.add(new Object[] {rule, recipient});
+            when(forwardingRules.findRules(fromProviderNo)).thenReturn(rows);
+        }
+
+        @Test
+        @DisplayName("should reach an inbox when the matched provider is active")
+        void shouldReachInbox_whenProviderIsActive() {
+            givenProvider("201", "1");
+            assertThat(service.reachesActiveInbox(" 201 ", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should reach an inbox when an inactive provider forwards to an active covering provider")
+        void shouldReachInbox_whenInactiveProviderForwardsToActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "1");
+            givenForwarding("201", "202", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should follow a chain of inactive providers to an active one")
+        void shouldReachInbox_whenForwardingChainEndsAtActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "0");
+            givenProvider("203", "1");
+            givenForwarding("201", "202", "HL7");
+            givenForwarding("202", "203", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should not reach an inbox when an inactive provider has no forwarding rule")
+        void shouldNotReachInbox_whenInactiveProviderHasNoForwardingRule() {
+            givenProvider("201", "0");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should ignore a forwarding rule that does not cover HL7 labs")
+        void shouldNotReachInbox_whenForwardingRuleIsForAnotherType() {
+            givenProvider("201", "0");
+            givenProvider("202", "1");
+            givenForwarding("201", "202", "DOC");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should stop on a forwarding cycle of inactive providers")
+        void shouldNotReachInbox_whenForwardingCycleHasNoActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "0");
+            givenForwarding("201", "202", "HL7");
+            givenForwarding("202", "201", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        @DisplayName("should not reach an inbox for a blank provider number")
+        void shouldNotReachInbox_forBlankProviderNumber(String providerNo) {
+            assertThat(service.reachesActiveInbox(providerNo, "HL7")).isFalse();
+            verifyNoInteractions(forwardingRules);
+        }
+    }
 
     @Test
     void shouldTrackFallbackProvenance_whenRulesAreOff() {
@@ -375,6 +467,55 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(service.routeMatchedHrmToMrp(7, PATIENT, "999998")).isFalse();
             verify(hrmRouting, never()).assignProvider(anyInt(), anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("Patient lab match transaction routing")
+    class PatientLabMatchRouting {
+
+        @Test
+        @DisplayName("should execute HL7 patient match through LabMeasurementFilingService")
+        void shouldDelegateToLabMeasurementFiling_whenLabTypeIsHl7() {
+            givenPatientWithMrp(MRP);
+            labResults.when(() -> CommonLabResultData.updatePatientLabRouting(
+                            org.mockito.ArgumentMatchers.anyList(), eq(Integer.toString(PATIENT)), eq("HL7")))
+                    .thenReturn(true);
+            try (var filing = mockStatic(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class)) {
+                filing.when(() -> io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService
+                                .executeWithFiling(any(), any()))
+                        .thenAnswer(inv -> {
+                            org.springframework.transaction.support.TransactionCallback<?> cb = inv.getArgument(1);
+                            return cb.doInTransaction(null);
+                        });
+
+                service.matchPatientLab("555", "HL7", PATIENT, "999998");
+
+                filing.verify(() -> io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService
+                        .executeWithFiling(any(), any()));
+                labResults.verify(() -> CommonLabResultData.updatePatientLabRouting(
+                        eq(java.util.List.of(555)), eq(Integer.toString(PATIENT)), eq("HL7")));
+            }
+        }
+
+        @Test
+        @DisplayName("should execute non-HL7 patient match directly in TransactionTemplate without measurement filing")
+        void shouldExecuteDirectlyWithoutFiling_whenLabTypeIsCml() {
+            givenPatientWithMrp(MRP);
+            var cmlDao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao.class);
+            when(cmlDao.find(555)).thenReturn(new io.github.carlos_emr.carlos.commn.model.LabPatientPhysicianInfo());
+            labResults.when(() -> CommonLabResultData.updatePatientLabRouting(
+                            org.mockito.ArgumentMatchers.anyList(), eq(Integer.toString(PATIENT)), eq("CML")))
+                    .thenReturn(true);
+            try (var filing = mockStatic(io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService.class)) {
+                service.matchPatientLab("555", "CML", PATIENT, "999998");
+
+                filing.verifyNoInteractions();
+                verify(transactionManager).getTransaction(any());
+                verify(transactionManager).commit(any());
+                labResults.verify(() -> CommonLabResultData.updatePatientLabRouting(
+                        eq(java.util.List.of(555)), eq(Integer.toString(PATIENT)), eq("CML")));
+            }
         }
     }
 }

@@ -58,6 +58,17 @@ VALID_DISPOSITIONS = {
 
 class TestPackagedTargetSchemaColumns(unittest.TestCase):
 
+    def test_document_import_leaves_the_unrecorded_received_date_unset(self):
+        for province in o19map_schema.SUPPORTED_PROVINCES:
+            with self.subTest(province=province):
+                profile = profile_data(province)
+                document = profile["TABLES"]["document"]
+                self.assertIn("receivedDate", profile["CARLOS_COLUMNS"]["document"])
+                self.assertNotIn("receivedDate", document["cols"])
+                self.assertNotIn("receivedDate", document.get("value_exprs", {}))
+                self.assertIn("observationdate", document["cols"])
+                self.assertIn("contentdatetime", document["cols"])
+
     def test_target_column_inventory_matches_current_migrations_for_every_profile(self):
         # The pinned upstream checkout is unavailable in normal CI. The target side
         # is local, so a new common/province migration must never leave the packaged
@@ -328,14 +339,16 @@ class TestSchemaManifest(unittest.TestCase):
         self.assertNotIn("'_admin.pmm'", exclude)  # seeded by CARLOS
 
     def test_prevention_map_case_collisions_are_the_known_ones(self):
-        # 'dTaP'/'dTap' -> 'Tdap' collide case-insensitively with the valid
+        # 'dTap' -> 'Tdap' collides case-insensitively with the valid
         # pediatric code 'DTaP'; the importer and preflight compare BINARY,
         # so the collision is harmless — pin it so a new one is noticed
         known = {k.casefold(): k for k in o19map_schema.KNOWN_PREVENTION_TYPES}
         case_only = sorted(k for k in o19map_schema.PREVENTION_TYPE_MAP
                            if k.casefold() in known and known[k.casefold()]
                            != k)
-        self.assertEqual(case_only, ["dTaP", "dTap"])
+        self.assertEqual(case_only, ["dTap"])
+        for ambiguous in ("Pneumococcus", "Pneu", "dTaP", "Pneu-C-7"):
+            self.assertNotIn(ambiguous, o19map_schema.PREVENTION_TYPE_MAP)
         self.assertEqual(o19map_schema.PREVENTION_TYPE_MAP["Flu"], "Inf")
 
     def test_startup_created_rows_name_copy_tables(self):
@@ -449,10 +462,12 @@ class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
         # a key classified by NAME rather than by prefix has the same
         # problem one level down: dropped from oscar.properties while
         # its `property` table row survives and CARLOS reads it back
-        from carlos_ctl import o19_preflight
+        # Import mode loads the installed CARLOS manifest over the CLI's embedded fallback.
+        installed = o19manifest.load("o19-preflight")
         derived = sorted(k for k, spec in o19map_props.KEYS.items()
                          if spec.get("d") == "dropped-flag")
-        self.assertEqual(sorted(o19_preflight.DROPPED_PROP_KEYS), derived)
+        self.assertEqual(sorted(installed["DROPPED_PROP_KEYS"]), derived)
+        self.assertIn("NEW_BC_TELEPLAN", derived)
         self.assertTrue(derived)
 
 
@@ -497,10 +512,15 @@ class TestPreflightDriftLock(unittest.TestCase):
             {t: e["charset_scan"] for t, e in schema["TABLES"].items()
              if e.get("charset_scan")})
         self.assertEqual(pf.STOCK_ROLE_NAMES, schema["STOCK_ROLE_NAMES"])
-        self.assertEqual(pf.LEGACY_PREVENTION_TYPES,
-                         sorted(schema["PREVENTION_TYPE_MAP"]))
+        generator = load_generator()
+        historical = generator.parse_prevention_type_map(generator.read_sql(generator.PREVENTION_TYPE_SCRIPT))
+        self.assertEqual(pf.LEGACY_PREVENTION_TYPES, sorted(historical))
+        self.assertEqual(schema["PREVENTION_TYPE_MAP"], {old: new for old, new in historical.items()
+                         if generator.EQUIVALENT_PREVENTION_CODES.get(old) == new})
 
     def _assert_all_profiles(self, pf, schema):
+        self.assertEqual(sorted(pf.DROPPED_PROP_KEYS), sorted(
+            key for key, rule in o19map_props.KEYS.items() if rule.get("d") == "dropped-flag"))
         default = schema["O19_PROFILE"]
         # Returning to the default must restore installed ON data after BC,
         # rather than the older snapshot embedded in the CLI release.
@@ -546,11 +566,16 @@ class TestPreflightDriftLock(unittest.TestCase):
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-8")
+                self.assertEqual(current.split("+", 1)[0], "o19map-9")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
-                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7")]
+                                  ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
+                                   "o19map-8")]
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
+                    profile["O19_PROFILE"]])
+                # o19map-8 as last shipped: it replaced clinic appointment statuses,
+                # lab mappings and diagnosis codes with CARLOS's (issue #6479)
+                prior_versions.append({"on": "o19map-8+96f81676", "bc": "o19map-8+8d3f9b03"}[
                     profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
@@ -1201,6 +1226,48 @@ class TestTheBritishColumbiaProfile(unittest.TestCase):
         for table in ("billingreferral", "pharmacyInfo",
                       "professionalSpecialists"):
             self.assertTrue(self.tables[table].get("replace_seed"), table)
+
+    def test_the_bc_billing_reference_seed_gives_way_to_the_clinics_rows(self):
+        """The eight lists bc/V1.0.59.70 seeds for a fresh install (#6997).
+
+        They used to be empty on a Flyway-built target, so a plain copy
+        carried the clinic's rows in. Seeded and still plain `copy`, P0
+        would refuse every BC host ("16 row(s), expected 0") and an
+        id-intact copy would collide on the primary key. Counted and
+        replace_seed keeps both the gate and the import's result: the
+        clinic's own lists, whole. A merge is deliberately not used:
+        OSCAR 19's seed differs (fewer time and age rules, 281
+        explanatory codes worded differently), so merging would change
+        how an imported clinic's claims validate.
+
+        The counts are the rows the migration writes as literal VALUES,
+        which is what a fresh BC install holds."""
+        seeded = {
+            "billingstatus_types": 16,
+            "billingtypes": 4,
+            "billing_msp_servicecode_times": 47,
+            "billing_service_code_conditions": 8,
+            "billing_cdm_service_codes": 3,
+            "ctl_billingservice_age_rules": 149,
+            "teleplan_adj_codes": 70,
+            "teleplan_refusal_code": 698,
+        }
+        tolerated = self.data["PRISTINE_TOLERATED_TABLES"]
+        for table, rows in seeded.items():
+            with self.subTest(table=table):
+                self.assertEqual(self.tables[table]["class"], "copy")
+                self.assertTrue(self.tables[table].get("replace_seed"))
+                self.assertEqual(self.data["SEED_ROW_COUNTS"].get(table), rows)
+                # counted exactly, so P0 still tells a used table from a
+                # fresh one, and a dump without the table keeps the seed
+                self.assertNotIn(table, tolerated)
+        # Ontario has no such tables to seed: the ruling is BC's alone.
+        on = profile_data("on")
+        for table in seeded:
+            with self.subTest(table=table, province="on"):
+                self.assertNotIn(table, on["SEED_ROW_COUNTS"])
+                self.assertFalse(
+                    on["TABLES"].get(table, {}).get("replace_seed"))
 
     def test_privilege_seed_floor_is_counted_from_the_bc_migrations(self):
         # The release BC baseline seeds two more grants and one more object.

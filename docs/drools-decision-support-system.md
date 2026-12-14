@@ -393,6 +393,8 @@ A single large DRL file containing all immunization and preventive care scheduli
 
 **Coverage**: DTaP-IPV, Hib, Pneu-C, Rot, MMR/MMRV, MenC-C, HPV, VZ (Varicella), dTap, Td, Flu, HPV-CERVIX, PAP, MAM (Mammogram), FOBT/Colonoscopy, Smoking, BMD, PHV, Annual Physical, Obesity.
 
+The chart builds the prevention history from active records on the patient and any charts merged into that patient. Within each prevention type, the most recent entry supplies the next date. The bundled DTaP-IPV rules defer reminders until a recorded future next date passes. The two catch-up windows both check for four completed doses and label the next dose as the fifth.
+
 ### 5. Workflow Rules
 
 **Location**: `src/main/resources/oscar/oscarWorkflow/rules/Rh_workflow.drl`
@@ -478,7 +480,7 @@ Referenced by `ClinicalReports.xml` for population health indicator reporting.
 
 | File | Location | Fact Class | Vaccine/Prevention Types |
 |------|----------|-----------|------------------------|
-| `prevention.drl` | `src/main/resources/oscar/prevention/` | Prevention | DTaP-IPV (6 rules), Tdap-IPV (1), Rot (2), Hib (6), Pneu-C (6), MMR (2), MMRV (1), MenC-C (3), HPV (1), VZ (4), dTap (1), Td (2), Flu (4), HPV-CERVIX (3), PAP (4+debug), MAM (5+debug), FOBT (4), Smoking (1), BMD (1), PHV (2), Annual Physical (2), Obesity (2) |
+| `prevention.drl` | `src/main/resources/oscar/prevention/` | Prevention | DTaP-IPV (6 age windows and 2 next-date overrides), Tdap-IPV (1), Rot (2), Hib (6), Pneu-C (6), MMR (2), MMRV (1), MenC-C (3), HPV (1), VZ (4), dTap (1), Td (2), Flu (4), HPV-CERVIX (3), PAP (4+debug), MAM (5+debug), FOBT (4), Smoking (1), BMD (1), PHV (2), Annual Physical (2), Obesity (2) |
 
 ### Workflow DRL Files
 
@@ -522,8 +524,6 @@ All five variants share the same DRL loading logic (delegated to `DroolsHelper.l
 
 | Rule | Bug | Impact |
 |------|-----|--------|
-| DTaP-IPV 4.1 | Conditions check `count==2` (should be `count==3` for 4th dose) | Duplicates DTaP-IPV 3.1 behavior |
-| DTaP-IPV 5, 6 | Warning says "Needs Third DTaP-IPV" | Incorrect message for 5th/6th doses |
 | MenC-C 1 | Log says "Pneu-C 4" | Wrong debug log message |
 | Rot 1, 2 | Uses `System.out.println()` instead of `prev.log()` | Inconsistent logging |
 | Flu 1 | Hardcoded 2005-2006 date range | Effectively dead code |
@@ -781,3 +781,32 @@ These classes are excluded because they require database access, Spring context,
 | `MeasurementFlowSheet` | 15+ dependencies including DAO layer | Requires deep mocking |
 | `MeasurementTemplateFlowSheetConfig` | Singleton with XML templates and flowsheet config | Requires infrastructure setup |
 | `DroolsNumerator` 1-5 | `evaluate()` needs `LoggedInInfo` + database | Identical code across 5 variants (consolidation candidate, see #411) |
+
+
+## Generated rule text boundary
+
+Clinical reports and measurement flowsheets pass operands through `DSCondition` and
+`DrlLiteral`. The boundary accepts fixed comparison operators, finite numeric literals,
+validated identifiers, and escaped string literals. Pass raw text to the boundary so
+quotes, backslashes, and line breaks survive evaluation. The generators build their
+consequences from fixed Java calls and render each string argument with `DrlLiteral`.
+
+`ShippedFlowsheetRuleTextGoldenUnitTest` compares the generated rules for each
+shipped flowsheet against the release baseline. Regenerate the fixture only when an
+intentional change to those rules has been reviewed. Run
+`mvn test -Dtest=ShippedFlowsheetRuleTextGoldenUnitTest -Dcarlos.golden.update=true`
+and inspect the resulting diff. Review changes to rule generation and compilation
+entry points against `DrlGeneratorManifestUnitTest`.
+
+Opening Clinical Reports uses GET with no report selected. Running a report requires
+`_report` read access and POST. The `/admin/Flowsheet` editor action requires
+`_admin` or `_admin.flowsheet` read access. Writes require POST and write access
+to either object. The separate management and upload actions also accept
+`_admin.misc` at their corresponding access levels. Invalid rules are refused
+before saving a customization or importing an uploaded flowsheet.
+
+After upgrading, inspect rows reported as `Stored flowsheet rule rejected: source=… id=…`.
+The source identifies uploaded flowsheets, user-created flowsheets, or a customization.
+Correct the named rule and reload the flowsheet. Valid recommendations and
+unaffected items' colour rules remain available. An invalid saved customization
+is skipped so other customizations can still apply.

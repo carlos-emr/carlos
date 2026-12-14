@@ -77,7 +77,8 @@ class ObecDataRecordUnitTest extends CarlosUnitTestBase {
         pp.setProperty("DOCUMENT_DIR", documentDir.toString());
         String name = new ObecData().generateOBEC("2070-06-18", "2070-06-21", pp);
         assertThat(name).startsWith("OBECE").endsWith(".TXT");
-        return Files.readString(documentDir.resolve(name), StandardCharsets.ISO_8859_1);
+        assertThat(documentDir.resolve(name)).doesNotExist();
+        return Files.readString(documentDir.resolve(ObecData.OBEC_SUBDIRECTORY).resolve(name), StandardCharsets.ISO_8859_1);
     }
 
     @ParameterizedTest(name = "version {0}")

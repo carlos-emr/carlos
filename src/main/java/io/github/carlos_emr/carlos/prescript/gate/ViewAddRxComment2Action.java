@@ -36,8 +36,27 @@ public final class ViewAddRxComment2Action extends ActionSupport {
     private static final String ORIGINAL_COMMENT_HASH = "originalCommentHash";
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private PrescriptionDao prescriptionDao = SpringUtils.getBean(PrescriptionDao.class);
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient PrescriptionDao prescriptionDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ViewAddRxComment2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(PrescriptionDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param prescriptionDao PrescriptionDao the injected collaborator
+     */
+    public ViewAddRxComment2Action(SecurityInfoManager securityInfoManager, PrescriptionDao prescriptionDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.prescriptionDao = prescriptionDao;
+    }
 
     @Override
     public String execute() throws Exception {

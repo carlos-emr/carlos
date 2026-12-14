@@ -89,6 +89,11 @@ public final class SecurityEditVersion {
         }
     }
 
+    /** Binds a server-side reset challenge to the exact stored password as well as the login state. */
+    public static String forPasswordReset(Security security) {
+        return org.apache.commons.codec.digest.DigestUtils.sha256Hex(of(security) + "\u0000" + security.getPassword());
+    }
+
     private static String text(String value) {
         return value == null ? "" : value;
     }

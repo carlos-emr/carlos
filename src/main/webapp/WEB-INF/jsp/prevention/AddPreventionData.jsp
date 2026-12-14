@@ -85,6 +85,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig" %>
+<%@ page import="io.github.carlos_emr.carlos.prevention.PreventionTypeAliases" %>
 <%@ page import="io.github.carlos_emr.carlos.prevention.PreventionFormCodes" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
@@ -214,6 +215,10 @@
     if (prevention == null && existingPrevention != null) {
         prevention = (String) existingPrevention.get("preventionType");
     }
+    // A flowsheet or a stored record may still name a retired code ("Flu"). The form, its lot
+    // numbers and the save all belong to the code the type is recorded under now ("Inf"); without
+    // this the page answered "prevention not found" (issue #6987).
+    prevention = PreventionTypeAliases.current(prevention);
 
 
     PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
@@ -356,6 +361,8 @@
         </title><!--I18n-->
 
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/rx-input-validation.js"></script>
+        <fmt:message key="WriteScript.doseNotation" var="preventionDoseNotation"/>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
         <script type="text/javascript"
@@ -1066,8 +1073,9 @@
 
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="dose" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.dose"/></label></div>
-                                <div class="col-sm-8"><textarea class="form-control form-control-sm" name="dose" id="dose" rows="1">
-<carlos:encode value='<%= d1 %>'/></textarea></div>
+                                <div class="col-sm-8"><textarea class="form-control form-control-sm" name="dose" id="dose" rows="1"
+                                    oninput="RxInputValidation.showDoseNotation(this, 'preventionDoseNotation')">
+<carlos:encode value='<%= d1 %>'/></textarea><span id="preventionDoseNotation" role="status" data-message="${carlos:forHtmlAttribute(preventionDoseNotation)}"></span></div>
                             </div>
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="doseUnit" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.doseunit"/></label></div>
@@ -1221,9 +1229,9 @@
                                                                      value="<%=str((extraData.get("route")),"")%>"/></div>
                             </div>
                             <div class="row g-2 align-items-center mb-1">
-                                <div class="col-sm-4"><label for="dose" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.dose"/></label></div>
-                                <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="dose"
-                                                                   value="<%=str((extraData.get("dose")),"")%>"/></div>
+                                <div class="col-sm-4"><label for="h1n1Dose" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.dose"/></label></div>
+                                <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="dose" id="h1n1Dose" oninput="RxInputValidation.showDoseNotation(this, 'preventionH1n1DoseNotation')"
+                                                                   value="<%=str((extraData.get("dose")),"")%>"/><span id="preventionH1n1DoseNotation" role="status" data-message="${carlos:forHtmlAttribute(preventionDoseNotation)}"></span></div>
                             </div>
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="dose1" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.dose1"/></label></div>

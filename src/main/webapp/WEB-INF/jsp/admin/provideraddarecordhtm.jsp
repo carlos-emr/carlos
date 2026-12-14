@@ -39,7 +39,6 @@
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.*,io.github.carlos_emr.carlos.providers.data.*" %>
@@ -171,6 +170,7 @@
     </head>
 
     <body onLoad="setfocus()" topmargin="0" leftmargin="0" rightmargin="0">
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <center>
         <table border="0" cellspacing="0" cellpadding="0" width="100%">
             <tr bgcolor="#486ebd">
@@ -223,7 +223,7 @@
                             for (int i = 0; i < sites.size(); i++) {
                         %>
                         <input type="checkbox" name="sites"
-                               value="<%=sites.get(i).getSiteId()%>"><%=sites.get(i).getName()%><br/>
+                               value="<%=sites.get(i).getSiteId()%>"><carlos:encode value='<%= sites.get(i).getName() %>'/><br/>
                         <%
                             }
                         %>
@@ -262,7 +262,7 @@
                                     <%
                     for( ProviderData p : providerL ) {
                     %>
-                            <option value="<%=p.getId()%>"><%=p.getLastName() + ", " + p.getFirstName()%>
+                            <option value="<carlos:encode value='<%= p.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>'/>
                             </option>
 
                                     <%
@@ -270,7 +270,7 @@
                     %>
                     </td>
                 </tr>
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formSpecialty"/>:
                         </td>
@@ -309,12 +309,12 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formHomePhone"/>:
                         </td>
-                        <td><input type="text" name="phone" maxlength="20"></td>
+                        <td><input data-carlos-phone="phone" type="text" name="phone" maxlength="40"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formWorkPhone"/>:
                         </td>
-                        <td><input type="text" name="workphone" value="" maxlength="20">
+                        <td><input data-carlos-phone="phone" type="text" name="workphone" value="" maxlength="40">
                         </td>
                     </tr>
                     <tr>
@@ -325,22 +325,22 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formPager"/>:
                         </td>
-                        <td><input type="text" name="xml_p_pager" value=""></td>
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_pager" value=""></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formCell"/>:
                         </td>
-                        <td><input type="text" name="xml_p_cell" value=""></td>
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_cell" value=""></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formOtherPhone"/>:
                         </td>
-                        <td><input type="text" name="xml_p_phone2" value=""></td>
+                        <td><input data-carlos-phone="phone" type="text" name="xml_p_phone2" value=""></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formFax"/>:
                         </td>
-                        <td><input type="text" name="xml_p_fax" value=""></td>
+                        <td><input data-carlos-phone="fax" type="text" name="xml_p_fax" value=""></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formOhipNo"/>:
@@ -478,7 +478,7 @@
                         </td>
                     </tr>
 
-                </caisi:isModuleLoad>
+                
                 <tr>
                     <td colspan="2">
                         <div align="center">

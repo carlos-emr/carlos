@@ -25,10 +25,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -52,37 +48,24 @@ class MasterRecordConsentPopupJspUnitTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp");
 
-    /** The first argument of every nhpup.popup(...) call in the page, JSP comments left out. */
-    private static List<String> popupArguments() throws IOException {
-        String page = Files.readString(PAGE, StandardCharsets.UTF_8).replaceAll("(?s)<%--.*?--%>", "");
-        Matcher call = Pattern.compile("nhpup\\.popup\\(\\s*('(?:[^'\\\\]|\\\\.)*'|\\$\\{[^}]*\\}|[A-Za-z_][A-Za-z0-9_]*)").matcher(page);
-        List<String> arguments = new ArrayList<>();
-        while (call.find()) {
-            arguments.add(call.group(1));
-        }
-        return arguments;
-    }
-
     @Test
     void shouldPassTheConsentDescriptionAsAnEncodedString_toThePopup() throws IOException {
-        assertThat(popupArguments())
-                .contains("'${carlos:forJavaScriptAttribute(carlos:forHtml(patientConsent.consentType.description))}'");
+        assertThat(Files.readString(PAGE, StandardCharsets.UTF_8))
+                .contains("data-description=\"${carlos:forHtmlAttribute(carlos:forHtml(patientConsent.consentType.description))}\"")
+                .contains("data-record-mouseover=\"consent-help\"")
+                .doesNotContain("nhpup.popup(");
     }
 
     @Test
-    void shouldWriteNoValueIntoAPopupCall_withoutQuotesAndEncoding() throws IOException {
-        List<String> arguments = popupArguments();
-        assertThat(arguments).as("the page's popup calls").isNotEmpty();
-        // A popup takes a script variable built on the page, or a quoted string whose value is encoded for that place.
-        assertThat(arguments).allSatisfy(argument -> assertThat(argument).matches(
-                "[A-Za-z_][A-Za-z0-9_]*|'\\$\\{carlos:forJavaScriptAttribute\\(carlos:forHtml\\([^}]*\\)\\)\\}'"));
+    void shouldReadTheEncodedValue_fromTheControl() throws IOException {
+        String actions = Files.readString(Path.of("src/main/webapp/js/demographic/record-actions.js"));
+        assertThat(actions).contains("nhpup.popup(this.dataset.description, { width: 350 })");
     }
 
     @Test
-    void shouldKeepTheDescriptionInsideOneQuotedString_forProseWithQuotes() {
+    void shouldKeepMarkupAsText_forProseWithQuotes() {
         String description = "This patient's consent (email, text) covers \"all\" <b>contact</b> & more";
-        String encoded = SafeEncode.forJavaScriptAttribute(SafeEncode.forHtml(description));
-        // Nothing that would end the attribute or the string is left in it.
-        assertThat(encoded).doesNotContain("'", "\"", "<", ">").contains("\\x26lt;b\\x26gt;");
+        String encoded = SafeEncode.forHtmlAttribute(SafeEncode.forHtml(description));
+        assertThat(encoded).doesNotContain("'", "\"", "<", ">").contains("&amp;lt;b&amp;gt;");
     }
 }

@@ -38,25 +38,39 @@ async function workflow(s) {
   const {page: reportIndex} = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('a[title="Generate a report"]').first(),
     {context, recorder, label: 'report-index', timeout: 20000});
   // Issue #3275: the Demographic Report Tool link navigates the index window itself.
-  const {page: tool} = await clickOpensPopupOrNavigates(reportIndex, reportIndex.locator('a[href*="ViewReportDemographicReport"]').first(),
+  const reportLink = reportIndex.locator('a[href*="ViewReportDemographicReport"]').first();
+  let secondTool;
+  if (action === 'repeat') {
+    // Keep an independent copy of the actual form for simultaneous saves below.
+    [secondTool] = await Promise.all([
+      context.waitForEvent('page'),
+      reportLink.click({modifiers: ['ControlOrMeta']}),
+    ]);
+    await secondTool.locator('#select_demographic_no').waitFor();
+  }
+  const {page: tool} = await clickOpensPopupOrNavigates(reportIndex, reportLink,
     {context, recorder, label: 'demographic-report-tool', timeout: 20000});
   await tool.locator('#select_demographic_no').waitFor();
-  const resultsHeader = () => tool.locator('.section-header').filter({hasText: 'Search Returned:'});
-  async function runQuery(buttonName) {
-    await clickAndAwaitReload(tool, tool.getByRole('button', {name: buttonName, exact: true}), {timeout: 30000, label: buttonName});
-    await h.assertNotErrorPage(tool, buttonName);
-    await resultsHeader().waitFor();
-    h.assert((await resultsHeader().innerText()).replace(/\s+/g, ' ').includes('Search Returned: 1 Results'),
+  const resultsHeader = (page = tool) => page.locator('.section-header').filter({hasText: 'Search Returned:'});
+  async function runQuery(buttonName, page = tool) {
+    await clickAndAwaitReload(page, page.getByRole('button', {name: buttonName, exact: true}), {timeout: 30000, label: buttonName});
+    await h.assertNotErrorPage(page, buttonName);
+    await resultsHeader(page).waitFor();
+    h.assert((await resultsHeader(page).innerText()).replace(/\s+/g, ' ').includes('Search Returned: 1 Results'),
       `${buttonName} did not return exactly the owned patient`);
-    const row = tool.locator('table tr').filter({hasText: marker});
+    const row = page.locator('table tr').filter({hasText: marker});
     h.assert(await row.count() === 1 && (await row.innerText()).includes(patient), `${buttonName} result row is not the owned patient`);
   }
 
+  async function enterQuery(page) {
+    // The save branch reads the first selected column as demographic_no.
+    for (const id of ['#select_demographic_no', '#select_last_name', '#select_first_name']) await page.locator(id).check();
+    await page.locator('#lastName').fill(marker);
+    await page.locator('textarea[name="demoIds"]').fill(patient);
+  }
+
   await s.step('Report ▸ Demographic Report Tool runs a query that isolates the owned patient', async () => {
-    // The save branch only reads a result set whose FIRST selected column is demographic_no.
-    for (const id of ['#select_demographic_no', '#select_last_name', '#select_first_name']) await tool.locator(id).check();
-    await tool.locator('#lastName').fill(marker);
-    await tool.locator('textarea[name="demoIds"]').fill(patient);
+    await enterQuery(tool);
     await runQuery('Run Query');
     h.assert(sql.value(`SELECT COUNT(*) FROM ${setRows}`) === '0', 'Run Query created a patient set');
   });
@@ -86,11 +100,27 @@ async function workflow(s) {
   });
 
   if (action === 'repeat') {
+    const originalId = sql.value(`SELECT id FROM ${setRows}`);
+    const original = `id=${Number(originalId)} AND set_name=${h.sqlString(setName)} AND demographic_no=${patient}`;
+    sql.execute(`UPDATE demographicSets SET eligibility='1' WHERE ${original}`);
     await s.step('saving the same patient into the same set twice retains one membership', async () => {
       await runQuery('Run Query And Save to Patient Set');
       h.assert(sql.value(`SELECT COUNT(*) FROM ${setRows} AND demographic_no=${patient} AND archive='0'`)==='1',
         'Saving the same query twice duplicated an active membership');
       h.assert(sql.value(`SELECT COUNT(*) FROM ${setRows}`)==='1','Repeat save added another set member');
+      h.assert(sql.value(`SELECT COUNT(*) FROM demographicSets WHERE ${original} AND eligibility='1'`) === '1',
+        'Repeat save replaced the original row or changed eligibility');
+    });
+    await s.step('two windows saving an archived member create one fresh membership and preserve history', async () => {
+      sql.execute(`UPDATE demographicSets SET archive='1' WHERE ${original}`);
+      await enterQuery(secondTool);
+      await secondTool.locator('input[name="setName"]').fill(setName);
+      await Promise.all([tool, secondTool].map(page => runQuery('Run Query And Save to Patient Set', page)));
+      h.assert(sql.value(`SELECT COUNT(*) FROM ${setRows}`) === '2', 'Concurrent saves changed the expected membership count');
+      h.assert(sql.value(`SELECT COUNT(*) FROM demographicSets WHERE ${original} AND archive='1' AND eligibility='1'`) === '1',
+        'Rejoining changed the archived membership');
+      h.assert(sql.value(`SELECT COUNT(*) FROM ${setRows} AND demographic_no=${patient} AND archive='0' AND eligibility IS NULL`) === '1',
+        'Rejoining did not create exactly one unflagged active membership');
     });
     return;
   }

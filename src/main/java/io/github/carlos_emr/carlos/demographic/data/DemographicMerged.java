@@ -41,20 +41,18 @@ package io.github.carlos_emr.carlos.demographic.data;
 
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -63,8 +61,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
  * @author wrighd
  */
 public class DemographicMerged {
+    private static final String MERGE_PRIVILEGE = "|or|";
 
-    Logger logger = MiscUtils.getLogger();
     private DemographicMergedDao dao = SpringUtils.getBean(DemographicMergedDao.class);
     private SecObjPrivilegeDao secObjPrivilegeDao = SpringUtils.getBean(SecObjPrivilegeDao.class);
     private RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);
@@ -93,6 +91,9 @@ public class DemographicMerged {
         if (sourceHead.equals(target) || sourceHead.equals(getHead(target))) {
             throw new IllegalArgumentException("Refusing a demographic merge that would create a merge cycle");
         }
+        if (hasMergedChildren(sourceHead)) {
+            throw new IllegalArgumentException("A source with existing merged charts must remain a head record");
+        }
         dm.setDemographicNo(sourceHead);
 
         dm.setMergedTo(Integer.parseInt(head));
@@ -108,9 +109,9 @@ public class DemographicMerged {
             pk.setRoleUserGroup("_all");
             pk.setObjectName("_eChart$" + demographic_no);
             sop.setId(pk);
-            sop.setPrivilege("|or|");
+            sop.setPrivilege(MERGE_PRIVILEGE);
             sop.setPriority(0);
-            sop.setProviderNo("0");
+            sop.setProviderNo(Provider.SYSTEM_PROVIDER_NO);
             secObjPrivilegeDao.persist(sop);
         }
 
@@ -124,7 +125,7 @@ public class DemographicMerged {
     }
 
     /**
-     * Removes a patient's active merge links and chart restriction, saves the restriction in the recycle bin,
+     * Removes a patient's active merge links and any chart restriction owned by the merge,
      * and writes the audit record. The caller supplies a shared transaction for all changes to commit together.
      *
      * @param loggedInInfo authenticated actor used for the audit and merge history
@@ -145,29 +146,44 @@ public class DemographicMerged {
             dao.merge(dm);
         }
 
-        String privilege = "";
-        String priority = "";
-        String provider_no = "";
-
-        List<SecObjPrivilege> sops = this.secObjPrivilegeDao.findByRoleUserGroupAndObjectName("_all", "_eChart$" + demographic_no);
-        for (SecObjPrivilege sop : sops) {
-            privilege = sop.getPrivilege();
-            priority = String.valueOf(sop.getPriority());
-            provider_no = sop.getProviderNo();
-            secObjPrivilegeDao.remove(sop.getId());
-        }
-
-        RecycleBin rb = new RecycleBin();
-        rb.setProviderNo(curUser_no);
-        rb.setUpdateDateTime(new Date());
-        rb.setTableName("secObjPrivilege");
-        rb.setKeyword("_all|_eChart$" + demographic_no);
-        rb.setTableContent("<roleUserGroup>_all</roleUserGroup>" + "<objectName>_eChart$" + demographic_no + "</objectName><privilege>" + privilege + "</privilege>" + "<priority>" + priority + "</priority><provider_no>" + provider_no + "</provider_no>");
-        recycleBinDao.persist(rb);
+        removeMergeRestriction(secObjPrivilegeDao, recycleBinDao, Integer.parseInt(demographic_no), curUser_no);
 
         // Log the unmerge operation for the demographic
         LogAction.addLogStrict(loggedInInfo, "DemographicMerged.UnMerge", "demographic", demographic_no, demographic_no, "unmerged_demographic_no=" + demographic_no);
 
+    }
+
+    /**
+     * Removes only the automatic read-only rule the merge flow creates. Older rows with provider
+     * "0" have no reliable provenance and are preserved. Privilege administration attributes any
+     * edit to its authenticated provider, so the system author also distinguishes later edits.
+     */
+    public static void removeMergeRestriction(SecObjPrivilegeDao privileges, RecycleBinDao recycle, int patient, String actor) {
+        String object = "_eChart$" + patient;
+        SecObjPrivilegePrimaryKey key = new SecObjPrivilegePrimaryKey("_all", object);
+        SecObjPrivilege rule = privileges.findForUpdate(key);
+        if (rule == null || !Provider.SYSTEM_PROVIDER_NO.equals(rule.getProviderNo())
+                || !MERGE_PRIVILEGE.equals(rule.getPrivilege()) || rule.getPriority() != 0) return;
+
+        RecycleBin rb = new RecycleBin();
+        rb.setProviderNo(actor);
+        rb.setUpdateDateTime(new Date());
+        rb.setTableName("secObjPrivilege");
+        rb.setKeyword("_all|" + object);
+        rb.setTableContent("<roleUserGroup>_all</roleUserGroup><objectName>" + object
+                + "</objectName><privilege>" + MERGE_PRIVILEGE + "</privilege><priority>0</priority><provider_no>"
+                + Provider.SYSTEM_PROVIDER_NO + "</provider_no>");
+        recycle.persist(rb);
+        privileges.remove(rule.getId());
+    }
+
+    /** Active link IDs and their parents, used to revalidate an unmerge after locking its patients. */
+    public Map<Integer, Integer> activeMergeParents(int patient) {
+        var parents = new HashMap<Integer, Integer>();
+        for (var link : dao.findCurrentByDemographicNo(patient)) {
+            parents.put(link.getId(), link.getMergedTo());
+        }
+        return parents;
     }
 
     public String getHead(String demographic_no) {
@@ -206,37 +222,14 @@ public class DemographicMerged {
      * deliver data (an incoming lab) must leave it unresolved rather than attach it to an arbitrary member.
      */
     public Integer findHead(Integer demographic_no) {
-        Set<Integer> visited = new HashSet<>();
-        Integer current = demographic_no;
-        while (visited.add(current)) {
-            Integer next = null;
-            for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dao.findCurrentByDemographicNo(current)) {
-                next = dm.getMergedTo();
-            }
-            if (next == null) {
-                return current;
-            }
-            current = next;
-        }
-        logger.warn("Merge cycle detected in demographic_merged chain starting at demographic {}",
-                LogSafe.sanitizeObject(demographic_no));
-        return null;
+        return new DemographicMergeResolver(dao).legacyHead(demographic_no);
+    }
+
+    public boolean hasMergedChildren(int patient) {
+        return !dao.findCurrentByMergedTo(patient).isEmpty();
     }
 
     public ArrayList<String> getTail(String demographic_no) {
-        ArrayList<String> tailArray = new ArrayList<String>();
-
-        List<io.github.carlos_emr.carlos.commn.model.DemographicMerged> dms = dao.findCurrentByMergedTo(Integer.parseInt(demographic_no));
-        for (io.github.carlos_emr.carlos.commn.model.DemographicMerged dm : dms) {
-            tailArray.add(String.valueOf(dm.getDemographicNo()));
-        }
-
-        int size = tailArray.size();
-        for (int i = 0; i < size; i++) {
-            tailArray.addAll(getTail(tailArray.get(i)));
-        }
-
-        return tailArray;
-
+        return new DemographicMergeResolver(dao).getTail(Integer.parseInt(demographic_no));
     }
 }

@@ -29,11 +29,11 @@ package io.github.carlos_emr.carlos.utility;
 
 import java.io.Serializable;
 import java.util.Locale;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 
@@ -50,7 +50,6 @@ public final class LoggedInInfo implements Serializable {
     public final String LOGGED_IN_INFO_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
     private HttpSession session = null;
-    private Facility currentFacility = null;
     private Provider loggedInProvider = null;
     private String initiatingCode = null;
     private Security loggedInSecurity = null;
@@ -61,19 +60,17 @@ public final class LoggedInInfo implements Serializable {
         // do nothing
     }
 
-    public LoggedInInfo(HttpSession session, Facility currentFacility, Provider loggedInProvider, Security loggedInSecurity, Locale locale) {
+    public LoggedInInfo(HttpSession session, Provider loggedInProvider, Security loggedInSecurity, Locale locale) {
         this.session = session;
-        this.currentFacility = currentFacility;
         this.loggedInProvider = loggedInProvider;
         this.loggedInSecurity = loggedInSecurity;
         this.locale = locale;
     }
 
-    /** Reports a sanitized provider number and numeric facility ID, never session or security state. */
+    /** Reports a sanitized provider number, never session or security state. */
     @Override
     public String toString() {
-        return "LoggedInInfo[providerNo=" + LogSafe.sanitize(getLoggedInProviderNo())
-                + ", facilityId=" + (currentFacility == null ? null : currentFacility.getId()) + "]";
+        return "LoggedInInfo[providerNo=" + LogSafe.sanitize(getLoggedInProviderNo()) + "]";
     }
 
     /**
@@ -112,9 +109,25 @@ public final class LoggedInInfo implements Serializable {
      * This method should be used for browser requests / end user requests.
      * This will pick out the session from the request object. It doesn't attempt
      * to get it from the requestAttributes.
+     *
+     * <p>Never creates a session: a request without one has nobody signed in, so the answer is
+     * {@code null}. Asking who is signed in used to call {@code request.getSession()}, which let any
+     * anonymous request that reached such a check (the {@code /ws/rs} authentication interceptor among
+     * them) allocate a session held for the full session timeout.
+     *
+     * <p>Callers pass the request they are serving. A {@code null} request is a programming error and
+     * fails at once, naming the argument; answering {@code null} would let it pass as an anonymous
+     * caller. A caller that may genuinely hold no request (the {@code /ws/rs} interceptor reading a
+     * CXF message) checks before it calls.
+     *
+     * @return the signed-in user held by the request's existing session, or {@code null} when there is
+     *         no session or it holds no signed-in user
+     * @throws NullPointerException if {@code request} is {@code null}
      */
     public static LoggedInInfo getLoggedInInfoFromSession(HttpServletRequest request) {
-        return (getLoggedInInfoFromSession(request.getSession()));
+        Objects.requireNonNull(request, "request");
+        HttpSession session = request.getSession(false);
+        return session == null ? null : getLoggedInInfoFromSession(session);
     }
 
     /**
@@ -131,10 +144,6 @@ public final class LoggedInInfo implements Serializable {
      */
     public static LoggedInInfo getLoggedInInfoFromRequest(HttpServletRequest request) {
         return ((LoggedInInfo) request.getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY));
-    }
-
-    public Facility getCurrentFacility() {
-        return (currentFacility);
     }
 
     public Provider getLoggedInProvider() {
@@ -159,10 +168,6 @@ public final class LoggedInInfo implements Serializable {
 
     public void setSession(HttpSession session) {
         this.session = session;
-    }
-
-    public void setCurrentFacility(Facility currentFacility) {
-        this.currentFacility = currentFacility;
     }
 
     public void setLoggedInProvider(Provider loggedInProvider) {

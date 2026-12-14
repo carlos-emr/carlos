@@ -283,32 +283,57 @@
         }
 
 
+        function buildPreviewIframe(src, attrs) {
+            var iframe = document.createElement('iframe');
+            iframe.src = src;
+            if (attrs.width !== undefined) iframe.width = String(attrs.width);
+            if (attrs.height !== undefined) iframe.height = String(attrs.height);
+            if (attrs.style !== undefined) iframe.setAttribute('style', attrs.style);
+            if (attrs.title !== undefined) iframe.title = attrs.title;
+            return iframe;
+        }
+
         showPageImg = function (curdocid, doctype) {
+            var docdisp = document.getElementById('docdisp');
+            var docextrainfo = document.getElementById('docextrainfo');
+            var docinfo = document.getElementById('docinfo');
             if (curdocid != "0") {
-                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no='
-                    + curdocid;
-                document.getElementById('docdisp').innerHTML = '<iframe src="' + url2 + '" width="' + (getWidth() - 40) + '" height="' + (getHeight() - 50) + '" title="Document preview"></iframe>';
+                var encodedId = encodeURIComponent(curdocid);
+                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                docdisp.replaceChildren(buildPreviewIframe(url2, {
+                    width: getWidth() - 40,
+                    height: getHeight() - 50,
+                    title: 'Document preview'
+                }));
 
-                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentDescription&doc_no=' + curdocid;
-                document.getElementById('docextrainfo').innerHTML = '<iframe src="' + url4 + '" style="height:250px;width:100%;border:0;" title="Document details"></iframe>';
+                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentDescription&doc_no=' + encodedId;
+                docextrainfo.replaceChildren(buildPreviewIframe(url4, {
+                    style: 'height:250px;width:100%;border:0;',
+                    title: 'Document details'
+                }));
 
-                var url5 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewAnnotationAcknowledgementTickler&doc_no=' + curdocid;
-                document.getElementById('docinfo').innerHTML = '<iframe src="' + url5 + '" style="height:100px;width:100%;border:0;" title="Document annotations, acknowledgements and ticklers"></iframe>';
+                var url5 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewAnnotationAcknowledgementTickler&doc_no=' + encodedId;
+                docinfo.replaceChildren(buildPreviewIframe(url5, {
+                    style: 'height:100px;width:100%;border:0;',
+                    title: 'Document annotations, acknowledgements and ticklers'
+                }));
 
                 document.getElementById('printnotesbutton').style.visibility = 'hidden';
             } else {
-                document.getElementById('docdisp').innerHTML = '';
-                document.getElementById('docinfo').innerHTML = '';
-                document.getElementById('docextrainfo').innerHTML = '';
+                docdisp.replaceChildren();
+                docinfo.replaceChildren();
+                docextrainfo.replaceChildren();
             }
 
         }
         showPageCombineImg = function (doclist) {
-
             var url2 = '<%=request.getContextPath()%>' + '/documentManager/combinePDFs?ContentDisposition=inline' + doclist;
-            document.getElementById('docdisp').innerHTML = '<iframe src="' + url2 + '" style="width:' + (getWidth() - 40) + 'px;height:' + (getHeight() - 50) + 'px;border:0;" title="Document preview"></iframe>';
-            document.getElementById('docinfo').innerHTML = '';
-            document.getElementById('docextrainfo').innerHTML = '';
+            document.getElementById('docdisp').replaceChildren(buildPreviewIframe(url2, {
+                style: 'width:' + (getWidth() - 40) + 'px;height:' + (getHeight() - 50) + 'px;border:0;',
+                title: 'Document preview'
+            }));
+            document.getElementById('docinfo').replaceChildren();
+            document.getElementById('docextrainfo').replaceChildren();
             document.getElementById('printnotesbutton').style.visibility = 'hidden';
 
         }
@@ -329,8 +354,8 @@
             });
             var docdisp = document.getElementById('docdisp');
             docdisp.replaceChildren(iframe);
-            document.getElementById('docinfo').innerHTML = '';
-            document.getElementById('docextrainfo').innerHTML = '';
+            document.getElementById('docinfo').replaceChildren();
+            document.getElementById('docextrainfo').replaceChildren();
             document.getElementById('printnotesbutton').style.visibility = 'visible';
         }
 
@@ -378,7 +403,7 @@
                     var docno = selected[k].value.substring(0, docnoindexend);
                     var doctype = selected[k].value.substring(docnoindexend + 1, selected[k].value.length);
                     if (doctype == "text/html") combinePdf = false;
-                    docList = docList + '&docNo=' + docno;
+                    docList = docList + '&docNo=' + encodeURIComponent(docno);
                 }
 
                 if (combinePdf == true) {

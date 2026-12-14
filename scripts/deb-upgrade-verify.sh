@@ -139,6 +139,13 @@ fi
 [ "$(g "$POST" flyway.count)" = "$EXPECT_FLYWAY" ] && [ "$(g "$POST" flyway.failed)" = 0 ] && ok "Flyway at $EXPECT_FLYWAY applied, 0 failed" || bad "flyway count=$(g "$POST" flyway.count) failed=$(g "$POST" flyway.failed)"
 newv=$(comm -13 <(g "$PRE" flyway.versions | tr , '\n' | sort) <(g "$POST" flyway.versions | tr , '\n' | sort) | sort -V | tr '\n' ' ' | sed 's/ $//')
 [ "$newv" = "$EXPECT_NEW" ] && ok "exactly the expected new migrations applied: $newv" || bad "new migrations were: '$newv' (expected '$EXPECT_NEW')"
+# A successful version row alone cannot prove that the conversion ran.
+if [[ " $EXPECT_NEW " == *" 1.0.59.72 "* ]]; then
+  completed=$(db_query "SELECT COUNT(*) FROM phone_number_original
+    WHERE kind='run' AND route='migration' AND JSON_VALID(detail)
+      AND JSON_EXTRACT(detail,'$.notStored')=0") || completed=''
+  [ "$completed" = 1 ] && ok "phone conversion completed with no remaining legacy values" || bad "missing or incomplete phone conversion report"
+fi
 lost=$(comm -23 <(g "$PRE" flyway.versions | tr , '\n' | sort) <(g "$POST" flyway.versions | tr , '\n' | sort) | tr '\n' ' ')
 [ -z "$lost" ] && ok "no previously applied migration disappeared from history" || bad "migrations missing after upgrade: $lost"
 [ "$(g "$PRE" admin.hash)" = "$(g "$POST" admin.hash)" ] && ok "operator password digest unchanged (bootstrap-admin is idempotent)" || bad "selected administrator password CHANGED across upgrade"
@@ -263,8 +270,26 @@ elif { [ -z "$rp_user_pre" ] || [ "$rp_user_pre" = db_reporting_username= ]; } \
     && [ -n "$rp_pw_post" ] && [ "$rp_pw_post" != none ]; then
   rp_ok=1; rp_changed=added
 fi
+# Exempt only the packaged defaults block from the preservation hash. Verify
+# the marker and effective settings separately so a missing or repeated reset fails.
+if [ -r "$CARLOS_SHARE_DIR/disable-legacy-chart-filters.py" ]; then
+  chart_pre=$(g "$PRE" cfg.chartFilterDefaults 2>/dev/null || true)
+  chart_post=$(g "$POST" cfg.chartFilterDefaults 2>/dev/null || true)
+  chart_marker_pre=$(g "$PRE" sentinel..legacy-chart-filters-disabled 2>/dev/null || true)
+  chart_marker_post=$(g "$POST" sentinel..legacy-chart-filters-disabled 2>/dev/null || true)
+  if [[ $chart_marker_pre == yes && $chart_marker_post == yes && $chart_pre =~ ^(0|[1-9][0-9]*):(off|other)$ && $chart_pre == "$chart_post" ]]; then
+    ok "previously applied chart defaults preserved"
+  elif [[ $chart_marker_pre == no && $chart_marker_post == yes && $chart_pre =~ ^(0|[1-9][0-9]*):(off|other)$ && $chart_post =~ ^[1-9][0-9]*:off$ ]] &&
+       { [[ ${chart_post%%:*} -eq $((${chart_pre%%:*} + 1)) ]] || [[ $chart_pre == "$chart_post" ]]; }; then
+    ok "Programs and facility record filtering turned off on upgrade"
+  else
+    bad "chart filter defaults or one-time marker could not be verified"
+  fi
+fi
 cutover_normalized_pre=$(g "$PRE" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
 cutover_normalized_post=$(g "$POST" cfg.carlos.properties.withoutCutover.sha 2>/dev/null || true)
+lease_migrated_hash=$(g "$PRE" cfg.carlos.properties.afterLeaseMigration.sha 2>/dev/null || true)
+active_post=$(g "$POST" cfg.carlos.properties.active.sha 2>/dev/null || true)
 if [ "$(g "$PRE" cfg.carlos.properties.sha)" = "$(g "$POST" cfg.carlos.properties.sha)" ]; then
   ok "cfg.carlos.properties.sha preserved"
 elif [ -n "$cutover_normalized_post" ] && {
@@ -273,7 +298,7 @@ elif [ -n "$cutover_normalized_post" ] && {
   }; then
   # Exact whole-file equality after removing only known cutover entries. The
   # first comparison also supports a receipt made before this metadata existed.
-  ok "cfg.carlos.properties.sha preserved apart from mandatory modern-chart cutover"
+  ok "cfg.carlos.properties.sha preserved apart from the packaged chart defaults"
 elif [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ] \
     && [ -n "$(g "$PRE" cfg.carlos.properties.otherKeys.sha 2>/dev/null || true)" ] \
     && [ "$(g "$PRE" cfg.carlos.properties.otherKeys.sha)" = "$(g "$POST" cfg.carlos.properties.otherKeys.sha)" ]; then
@@ -285,6 +310,10 @@ elif [ -n "$(g "$PRE" cfg.carlos.properties.active.sha 2>/dev/null || true)" ] \
   # a key was commented out and re-appended with its old value (see
   # deb-upgrade-baseline.sh).
   ok "cfg.carlos.properties layout changed but every active setting is preserved (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults:${od_changed:- none}; lab filter: $lf_changed; Help link: $hu_changed; reporting account: $rp_changed)"
+elif [ -n "$lease_migrated_hash" ] && [ "$lease_migrated_hash" = "$active_post" ] \
+    && [ "$(g "$POST" sentinel..report-lease-default-migrated)" = yes ] \
+    && [ "$ht_ok" = 1 ] && [ "$od_ok" = 1 ] && [ "$oa_ok" = 1 ] && [ "$lf_ok" = 1 ] && [ "$hu_ok" = 1 ] && [ "$rp_ok" = 1 ]; then
+  ok "cfg.carlos.properties adopted the packaged report lease timeout and preserved other active settings apart from sanctioned migrations"
 else
   bad "cfg.carlos.properties.sha changed: $(g "$PRE" cfg.carlos.properties.sha) -> $(g "$POST" cfg.carlos.properties.sha) (health_tracker: '$ht_pre' -> '$ht_post'; OSCAR defaults changed:${od_changed:- none}; OAuth access changed:${oa_changed:- none}; lab filter: '$lf_pre' -> '$lf_post', sanctioned=$lf_ok; Help link: '$hu_pre' -> '$hu_post', sanctioned=$hu_ok; reporting account: '$rp_user_pre' -> '$rp_user_post', password digest $([ "$rp_pw_pre" = "$rp_pw_post" ] && echo kept || echo changed), sanctioned=$rp_ok)"
 fi
@@ -399,7 +428,7 @@ if [ "$EXPECT_SPLIT" = 1 ]; then
   [ ! -e /usr/lib/carlos-emr/carlos_ctl ] && [ ! -e /usr/lib/carlos-emr/carlos-ctl ] && ok "nothing of the pre-split CLI copy remains under /usr/lib/carlos-emr" || bad "pre-split CLI copy still present: $(ls -d /usr/lib/carlos-emr/carlos_ctl /usr/lib/carlos-emr/carlos-ctl 2>/dev/null | tr '\n' ' ')"
   [ ! -e /usr/lib/carlos-emr/carlos_ctl/__pycache__ ] && ok "no orphaned bytecode cache under /usr/lib/carlos-emr" || bad "orphaned /usr/lib/carlos-emr/carlos_ctl/__pycache__"
   if python3 "$HERE/ci/installed_o19_manifests.py" /usr/share/carlos-emr/o19-manifest; then
-    ok "OSCAR 19 manifests match schema format 2 and props/preflight format 1"
+    ok "OSCAR 19 manifests match the shipped CLI contract"
   else
     bad "installed OSCAR 19 manifest kinds or formats differ from the shipped CLI contract"
   fi

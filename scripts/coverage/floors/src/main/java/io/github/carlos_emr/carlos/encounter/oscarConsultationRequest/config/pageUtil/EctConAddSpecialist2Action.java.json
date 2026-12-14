@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "90db6a385f87f3106151dee6803fe651805d201a"
+  },
+  "evidenceSha256": "6cd98a29559f08bf3dfcf6e082bdba7aad361fc5bf53409e77fae5081006bfcf"
+}

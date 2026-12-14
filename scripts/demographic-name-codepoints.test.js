@@ -13,32 +13,20 @@ const limitsOf = className => {
 const limitsByClass = {Demographic: limitsOf('Demographic'), DemographicCust: limitsOf('DemographicCust'),
   WaitingList: limitsOf('WaitingList')};
 const fragment = fs.readFileSync(path.join(__dirname,'../src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf'),'utf8');
-// Extract the one known source block; this test does not filter or sanitize HTML.
-const scriptOpeningTag = '<script type="text/javascript">';
-const scriptStart = fragment.indexOf(scriptOpeningTag);
-// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- Indexes the fixed checked-in JSP above; no external HTML is accepted or rendered.
-const scriptEnd = fragment.indexOf('</script>', scriptStart + scriptOpeningTag.length);
-assert.notEqual(scriptStart, -1, 'Expected the shared fragment script block');
-assert.ok(scriptEnd > scriptStart, 'Expected the shared fragment script closing marker');
-// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- Source-structure assertion over that same fixed JSP, not a rendering sink.
-assert.equal(fragment.indexOf('<script', scriptStart + scriptOpeningTag.length), -1,
-  'Expected exactly one shared fragment script block');
-// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- Extracts executable test code only from the fixed repository source block whose boundaries were checked above.
-const script = fragment.slice(scriptStart + scriptOpeningTag.length, scriptEnd)
-  .replace(/<%= (?:io\.github\.carlos_emr\.carlos\.commn\.model\.)?(Demographic|DemographicCust|WaitingList)\.([A-Z_]+) %>/g,
-    (_,className,name) => {
-      assert.ok(Number.isInteger(limitsByClass[className][name]), `Unknown ${className} field limit: ${name}`);
-      return String(limitsByClass[className][name]);
-    })
-  .replace('${carlos:forJavaScript(demographicCodePointLimitMessage)}','Maximum {0} characters.');
-assert.doesNotMatch(script, /<%/, 'Every server expression in the script block is substituted');
+assert.match(fragment, /\/js\/demographic\/field-length-limits\.js/);
+const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/field-length-limits.js'), 'utf8');
+const dataset = { demographicCodePointLimitMessage: 'Maximum {0} characters.' };
+for (const [,field,model,limit] of fragment.matchAll(/data-([\w-]+)="<%= (?:io\.github\.carlos_emr\.carlos\.commn\.model\.)?(Demographic|DemographicCust|WaitingList)\.([A-Z_]+) %>"/g)) {
+  assert.ok(Number.isInteger(limitsByClass[model][limit]), `Unknown ${model} field limit: ${limit}`);
+  dataset[field.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = String(limitsByClass[model][limit]);
+}
 // Runs the fragment against one fake field and returns it with its listeners and attributes.
 const applyTo = (fieldName, initial) => {
   const handlers={}; const formHandlers={}; const attributes={};
   const field = {value:initial,form:{addEventListener:(name,fn)=>{formHandlers[name]=fn;}},
     setAttribute:(name,value)=>{attributes[name]=value;},setCustomValidity(message){this.error=message;},
     addEventListener:(name,fn)=>{handlers[name]=fn;},reportValidity(){this.reported=true;}};
-  const document={querySelectorAll:selector=>selector.includes(`name="${fieldName}"`)?[field]:[],addEventListener(){}};
+  const document={currentScript: { dataset }, querySelectorAll:selector=>selector.includes(`name="${fieldName}"`)?[field]:[],addEventListener(){}};
   const context={document};vm.createContext(context);vm.runInContext(script,context);context.applyDemographicFieldLengthLimits();
   return {field, handlers, formHandlers, attributes};
 };

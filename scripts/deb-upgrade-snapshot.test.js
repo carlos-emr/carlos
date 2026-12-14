@@ -168,6 +168,14 @@ test('upgrade verifier derives target migrations by province and preserves an em
   result=fixture.run('deb-upgrade-verify.sh',automatic);
   assert.equal(result.status,1,'Missing target migration must fail verification');
   assert.match(result.stdout,/new migrations were: '' \(expected '1.0.40'\)/);
+  fs.writeFileSync(path.join(migration,'common','V1_0_59_72__Convert_phone_numbers.java'),'class Fixture {}');
+  const upgraded={...automatic,FLYWAY_VERSIONS:'1.0.39\n1.0.40\n1.0.59.72',FLYWAY_COUNT:'3'};
+  result=fixture.run('deb-upgrade-verify.sh',upgraded);
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.match(result.stdout,/phone conversion completed/);
+  result=fixture.run('deb-upgrade-verify.sh',{...upgraded,FAIL_QUERY:'FROM phone_number_original'});
+  assert.equal(result.status,1);
+  assert.match(result.stdout,/missing or incomplete phone conversion report/);
 });
 
 test('automatic upgrade expectations refuse missing target locations and unpinned build identity', t=>{
@@ -331,6 +339,40 @@ test('upgrade verifier rejects a deleted lab filter when the skeleton lacks the 
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /FAIL cfg.carlos.properties.sha changed/);
 });
+
+test('upgrade verifier accepts only the removal of the stock report lease override', t => {
+  const fixture = setup(t);
+  const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+  fs.writeFileSync(props, 'db_remove_abandoned_timeout = 15\nclinic=keep\n');
+  fixture.baseline();
+  fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+  fs.writeFileSync(props, 'clinic=keep\n');
+  const migrated = fixture.run('deb-upgrade-verify.sh');
+  assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+  assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+  fs.writeFileSync(props, 'clinic=changed\n');
+  const overwritten = fixture.run('deb-upgrade-verify.sh');
+  assert.notEqual(overwritten.status, 0);
+  assert.match(overwritten.stdout, /FAIL cfg.carlos.properties.sha changed/);
+});
+
+for (const second of ['clinic second', String.raw`cl\u0069nic=second`]) {
+  test(`the report lease migration preserves duplicate property precedence for ${second}`, t => {
+    const fixture = setup(t);
+    const props = path.join(fixture.env.CARLOS_ETC_DIR, 'carlos.properties');
+    fs.writeFileSync(props, `db_remove_abandoned_timeout=15\nclinic=first\nsite=kept\n${second}\n`);
+    fixture.baseline();
+    fs.writeFileSync(path.join(fixture.env.CARLOS_STATE_DIR, '.report-lease-default-migrated'), '');
+    fs.writeFileSync(props, `site=kept\nclinic=first\n${second}\n`);
+    const migrated = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(migrated.status, 0, migrated.stdout + migrated.stderr);
+    assert.match(migrated.stdout, /adopted the packaged report lease timeout/);
+    fs.writeFileSync(props, `site=kept\n${second}\nclinic=first\n`);
+    const reordered = fixture.run('deb-upgrade-verify.sh');
+    assert.equal(reordered.status, 1, reordered.stdout + reordered.stderr);
+    assert.match(reordered.stdout, /FAIL cfg.carlos.properties.sha changed/);
+  });
+}
 
 // The one-time Help-link rewrite: the old stock resource_base_url (a path that now returns 404) becomes the line the
 // package's skeleton carries. The old line is the postinst's HELP_URL_OLD; the new one is the shipped carlos.properties.

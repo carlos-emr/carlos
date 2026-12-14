@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "77d7875311bf0193b3c7a9b662fc02f2fbce1cae",
+  "comparisonSha256": "c53d6d76b941fb7c6246eda8e99a3e981ed286dcf4709dc626a0de197e05522c",
+  "baselineCommit": "f12a7f3f423407826e5fb170f914b76e1bdb858a",
+  "baselineSourceTree": "77d7875311bf0193b3c7a9b662fc02f2fbce1cae",
+  "baselineReportSha256": "1ed2061a03ae6f3f86b425e91703f4267d2d6a1685a5f5821c8aafe6cbef6aab",
+  "baselineLane": "PR #6576 focused Temurin JDK 25.0.3 and Maven 3.9.11 Surefire run with JaCoCo 0.8.16 on merged Java sources, measuring the three actions changed by both parents against the reviewed comparison base. The retained parent floors are met by this run.",
+  "baselineTestCounts": {
+    "tests": 435,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "939b9fd258dc0aa063c39bd1418160c383afa49afd5bb032896acc53d8b46ce3",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.appt.status.web.AppointmentStatus2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.AddEditHtmlDocumentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.AddEditHtml2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.SplitDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsgUrlUnitTest",
+    "io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTagUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/UpdateDemographicProvider2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fd53e955e228a08c568f195015628eab496e07a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditHtml2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.25093632958801,
+      "branches": 96.875,
+      "sourceBlob": "1e02407d5d566b01032e1547f179f576acfc83f7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8271e59e9fc70598102bdaaafdbaa397166b748f"
+    }
+  }
+}

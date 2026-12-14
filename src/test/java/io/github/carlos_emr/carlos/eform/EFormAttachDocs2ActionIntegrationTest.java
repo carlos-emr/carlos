@@ -84,6 +84,22 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldSyncEFormsFirst_whenSavingAllAttachmentFamilies() throws Exception {
+        mockRequest.addParameter("docNo", "10");
+        mockRequest.addParameter("eFormNo", "11");
+
+        action.execute();
+
+        assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+        var order = org.mockito.Mockito.inOrder(mockDocumentAttachmentManager);
+        for (var type : new DocumentType[]{DocumentType.EFORM, DocumentType.DOC, DocumentType.LAB,
+                DocumentType.HRM, DocumentType.FORM}) {
+            order.verify(mockDocumentAttachmentManager).attachToEForm(
+                    eq(mockLoggedInInfo), eq(type), any(), eq("999998"), eq(123), eq(456));
+        }
+    }
+
+    @Test
     void shouldPreserveHiddenLabAttachments_whenUserLacksLabRead() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
                 .thenReturn(false);

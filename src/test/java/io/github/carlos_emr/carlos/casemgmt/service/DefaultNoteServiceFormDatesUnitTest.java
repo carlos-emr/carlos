@@ -39,7 +39,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         var loggedIn = mock(LoggedInInfo.class);
         when(loggedIn.getLoggedInProviderNo()).thenReturn("test-provider");
         var manager = mock(CaseManagementManager.class);
-        when(manager.filterNotes1(eq("test-provider"), anyCollection(), eq("test-program")))
+        when(manager.filterNotes1(eq(loggedIn), anyCollection(), eq("test-program")))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "caseManagementNoteDao", mock(CaseManagementNoteDAO.class));
@@ -54,7 +54,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         try (var forms = mockStatic(EctFormData.class); var eForms = mockStatic(EFormUtil.class)) {
             forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101))
                     .thenAnswer(ignored -> new ArrayList<>(patientForms));
-            eForms.when(() -> EFormUtil.listPatientEFormsNoData("101", "doctor,test-user"))
+            eForms.when(() -> EFormUtil.listPatientEFormsNoData(loggedIn, "101"))
                     .thenReturn(new ArrayList<>());
 
             var allNotes = service.findNotes(loggedIn, criteria).getNotes();

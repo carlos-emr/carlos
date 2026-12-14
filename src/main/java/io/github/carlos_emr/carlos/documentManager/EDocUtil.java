@@ -557,7 +557,7 @@ public final class EDocUtil {
             }
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -640,7 +640,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -660,7 +660,7 @@ public final class EDocUtil {
             edocList.add(edoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             edocList = documentFacilityFiltering(loggedInInfo, edocList);
         }
 
@@ -683,7 +683,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -766,14 +766,7 @@ public final class EDocUtil {
     }
 
     private static ArrayList<EDoc> documentFacilityFiltering(LoggedInInfo loggedInInfo, List<EDoc> eDocs) {
-        ArrayList<EDoc> results = new ArrayList<EDoc>();
-
-        for (EDoc eDoc : eDocs) {
-            Integer programId = eDoc.getProgramId();
-            if (programManager().hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) results.add(eDoc);
-        }
-
-        return results;
+        return new ArrayList<EDoc>(eDocs);
     }
 
     /*
@@ -835,7 +828,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -1234,15 +1227,13 @@ public final class EDocUtil {
 
         ArrayList<ReportStatus> ackList = AcknowledgementData.getAcknowledgements("DOC", docId);
         StringBuilder htmlAcknowledgement = new StringBuilder();
-        String comment = "";
         ResourceBundle props = ResourceBundle.getBundle("oscarResources", locale);
-        for (int i = 0; i < ackList.size(); i++) {
-            ReportStatus report = ackList.get(i);
+        for (ReportStatus report : ackList) {
             htmlAcknowledgement.append(SafeEncode.forHtml(report.getProviderName())).append(": ");
             String ackStatus = report.getStatus();
-            if (ackStatus.equals("A")) {
+            if ("A".equals(ackStatus)) {
                 ackStatus = props.getString("dms.documentBrowser.msgAcknowledgedOn");
-            } else if (ackStatus.equals("F")) {
+            } else if ("F".equals(ackStatus)) {
                 ackStatus = props.getString("dms.documentBrowser.msgFileButNotAcknowledgedOn");
             } else {
                 ackStatus = props.getString("dms.documentBrowser.msgNotAcknowledgeSince");
@@ -1251,12 +1242,7 @@ public final class EDocUtil {
             htmlAcknowledgement.append(ackStatus);
             htmlAcknowledgement.append(' ').append(SafeEncode.forHtml(report.getTimestamp())).append(' ');
 
-            comment = report.getComment();
-            if (comment != null) {
-                htmlAcknowledgement.append(SafeEncode.forHtml(comment));
-            }
-            htmlAcknowledgement.append("<br>");
-
+            htmlAcknowledgement.append(SafeEncode.forHtml(report.getComment())).append("<br>");
         }
 
         return htmlAcknowledgement.toString();

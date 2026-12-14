@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -86,6 +87,11 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
         registerMock(DemographicManager.class, demographicManager);
         registerMock(PatientConsentManager.class, patientConsentManager);
         registerMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class, visibility);
+        when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), nullable(String.class)))
+                .thenReturn(true);
+        when(visibility.hasPrivilegeReadOnlyOrThrow(any(LoggedInInfo.class), eq("_demographic"), eq("r"), anyString()))
+                .thenReturn(true);
+        when(visibility.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
         injectDependency(ws, "demographicManager", demographicManager);
         injectDependency(ws, "patientConsentManager", patientConsentManager);
     }
@@ -239,32 +245,13 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
     class GetAdmittedDemographicIds {
 
         @Test
-        @DisplayName("should return demographic IDs for program and provider")
-        void shouldReturnDemographicIds_forProgramAndProvider() {
-            List<Integer> ids = new ArrayList<>();
-            ids.add(100);
-            ids.add(200);
-            when(demographicManager.getAdmittedDemographicIdsByProgramAndProvider(
-                any(LoggedInInfo.class), eq(1), eq("999")))
-                .thenReturn(ids);
-
+        @DisplayName("should report the retirement of admission rosters to existing clients")
+        void shouldReportRetiredAdmissionRoster_whenAnExistingClientCalls() {
             DemographicWs proxy = createClient(DemographicWs.class);
-            Integer[] result = proxy.getAdmittedDemographicIdsByProgramProvider(1, "999");
-
-            assertThat(result).isNotNull().containsExactly(100, 200);
-        }
-
-        @Test
-        @DisplayName("should return null or empty array when no admitted demographics (JAXB empty array serialization)")
-        void shouldReturnEmptyArray_whenNoAdmittedDemographics() {
-            when(demographicManager.getAdmittedDemographicIdsByProgramAndProvider(
-                any(LoggedInInfo.class), any(), anyString()))
-                .thenReturn(new ArrayList<>());
-
-            DemographicWs proxy = createClient(DemographicWs.class);
-            Integer[] result = proxy.getAdmittedDemographicIdsByProgramProvider(1, "999");
-
-            assertThat(result).isNullOrEmpty();
+            assertThatThrownBy(() -> proxy.getAdmittedDemographicIdsByProgramProvider(1, "999"))
+                    .isInstanceOf(jakarta.xml.ws.soap.SOAPFaultException.class)
+                    .hasMessageContaining("Legacy CAISI admissions have been retired");
+            org.mockito.Mockito.verifyNoInteractions(demographicManager);
         }
     }
     @Test
@@ -294,6 +281,8 @@ class DemographicWsEndpointTest extends CarlosSoapTestBase {
 
     @Test
     void shouldRefuseUnauthorizedConsentDiscovery_beforeReadingConsentRecords() {
+        when(visibility.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(false);
         var proxy = createClient(DemographicWs.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(
                 () -> proxy.getConsentedDemographicIdsAfter(java.util.Calendar.getInstance()))

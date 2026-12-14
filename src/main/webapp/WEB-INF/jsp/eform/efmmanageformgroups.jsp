@@ -32,7 +32,7 @@
     eForm Groups administration: lists the eForm groups and the forms in the selected group, and
     posts the group changes (add group, delete group, add form to group, remove form from group).
 
-    Reached through the ViewEFormPage2Action gate (route eform/efmmanageformgroups, _eform write),
+    Reached through the ViewEFormPage2Action gate (route eform/efmmanageformgroups, library write),
     either as a standalone page or as HTML inserted into the Administration panel. In the panel case
     (RequestNegotiation.isAjax) the host page already carries jQuery, so it is loaded only for the
     standalone page.

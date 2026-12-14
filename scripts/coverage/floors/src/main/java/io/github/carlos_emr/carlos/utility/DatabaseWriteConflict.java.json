@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/DatabaseWriteConflict.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "sourceBlob": "09f69e7ed34a189be20442f76224bbe8f6df795a"
+  },
+  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+}

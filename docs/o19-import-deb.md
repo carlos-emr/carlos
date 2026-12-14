@@ -9,6 +9,22 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Phone and fax numbers
+
+Use the matching `carlos-ctl` 1.5.0 or later and verify the backup before copying data.
+During the dry run, review the counts by field, fix and outcome. The report also
+shows how many numbers have seven digits and the clinic's configured prefix.
+Only add `--local-area-code NNN` to the import command if the clinic confirms that
+one area code applies to those local numbers. The prefix is informational. Without
+an explicit area code the importer moves those values out of the dialable fields.
+Keep the same option on resume.
+
+The importer runs the conversion after copying the clinic and before verifying
+the result. Its verification compares original and converted values with the
+archive. If interrupted, use the same import command with `--resume`. Check
+**Administration → Phone numbers to review** before cutover. Restrict access to
+the archive and its backups as you would to the charts themselves.
+
 ## Technician handoff checklist
 
 Use the detailed steps below with a senior technician responsible for the
@@ -440,6 +456,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `dropped-columns` | columns CARLOS has no home for held data (preserved as `import_archived_<column>`) |
 | `charset-repair` | double-encoded text is repaired row by row during the copy |
 | `keep-unrepairable-text` | preserve the complete original value where lossless repair leaves unresolved encoding |
+| `appointment-status-codes` | the clinic gave a status code CARLOS adds (`f`, `h`) its own meaning, or uses a new code that matches a CARLOS code only when case is ignored; the clinic's row is carried and wins |
 | `latest-billing-generation` | use the highest ID for a repeated exact filename within one generation table after the clinic confirms it owns the surviving file |
 | `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
@@ -447,13 +464,15 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
 | `unverified-bundle` | open a bundle whose SHA-256 was never conveyed |
 | `carry-credentials` | live OAuth secrets and signing keys are copied verbatim |
+| `locked-notes` | notes OSCAR 19 locked with a password are copied unchanged (including their locked flag and old plain-text password) and become readable by everyone who can read the chart because CARLOS has no note lock |
 | `content-transfer` | the restored staging schema does not match the content digests the clinic took before the dump |
 | `no-content-digests` | the transfer's content could not be fully verified (usually: no content digests were shipped) |
 | `content-migration` | a preserved copy, or a copied row's twin, holds the right number of rows but not the same values |
 
-The standalone assessment can evaluate only seven of them (`archived-forms`,
+The standalone assessment can evaluate only nine of them (`archived-forms`,
 `unknown-as-archive`, `olis-gone`, `dropped-columns`, `carry-credentials`,
-`charset-repair`, `keep-unrepairable-text`). On the CARLOS host,
+`charset-repair`, `keep-unrepairable-text`, `appointment-status-codes`,
+`locked-notes`). On the CARLOS host,
 `--dry-run` also checks staged document references against the source tar.
 
 Phases (state under `/var/lib/carlos-emr/o19-import/`): stock-deploy gate
@@ -658,7 +677,8 @@ sudo carlos-ctl o19-preflight \
 
 (or `--dump` plus `--properties` instead of a bundle). It accepts only the
 blocker classes it can evaluate — `archived-forms`, `unknown-as-archive`,
-`olis-gone`, `dropped-columns`, `carry-credentials`, `charset-repair` —
+`olis-gone`, `dropped-columns`, `carry-credentials`, `charset-repair`,
+`keep-unrepairable-text`, `appointment-status-codes`, `locked-notes` —
 plus
 `unverified-bundle` for its own bundle intake; the phase sign-offs belong to
 phases it never runs, and nothing it is passed is recorded.
@@ -826,6 +846,45 @@ staging until that copy has been counted. There is no
 `import_archived_` twin for a merge table, for the same reason a
 reference table has none — the live table is not missing, it is holding
 CARLOS's rows.
+
+Most clinic rows on a shared key are untouched stock OSCAR rows, identical
+to CARLOS's, so "N kept CARLOS's row" says little on its own. The import
+also writes `merge-differences.txt` (root-only) beside the report: for each
+merge table, the key of every clinic row that differs from the row now live
+on that key, for the clinic to review and re-apply what it wants to keep.
+The report gives each table's count.
+
+Three groups of clinic-customised lookup data are not left to the
+seed-wins rule (issue #6479):
+
+- **Appointment statuses.** Booked appointments can carry a status
+  code, so the clinic's own names, colours, icons, in-use settings and
+  short letters win: where the clinic's row differs from every stock
+  OSCAR 19 row for that code (fresh-install and upgraded variants both
+  count as stock), its values are written onto CARLOS's row, which keeps
+  its id. Codes are compared exactly, letter case included, so a clinic
+  `A` beside CARLOS's `a` is carried as a status of its own. A clinic `f`
+  or `h` with its own values, or a new code matching a CARLOS code only
+  when case is ignored, is a blocker cleared by `--accept appointment-status-codes`:
+  CARLOS gives `h` its own meaning (Confirmed, followed by Here).
+- **Lab test mappings** (`measurementMap`) merge on lab type, identifier
+  and LOINC code, so mappings the clinic added are carried. Verification
+  stops if the merged mappings introduce competing flowsheet destinations
+  for an identifier under the default identifier-only matching. Review the
+  identifiers in `content-details.txt`, resolve
+  the mappings with the clinic, then rehearse the corrected source on a
+  fresh target.
+- **Diagnosis code tables** (`icd9`, `icd10`, `ichppccode`, `OscarCode`)
+  merge on the code: CARLOS's row wins where both have the code, and codes
+  only the clinic has are added. The Disease Registry lists an entry only
+  when its code has a row in its coding system's table, so after the copy
+  the verification lists every registry entry (not deleted) whose code is
+  still missing, by coding system, and fails until each is resolved: add
+  the missing code rows to the CARLOS table, then re-run with `--resume`.
+  If the table is missing, restore it from the CARLOS schema first. The
+  codes and how many entries carry each are in
+  `content-details.txt`; the report says how many of them the clinic's own
+  OSCAR 19 table lacked as well.
 
 The two homes answer different needs. `o19_archive` is the verification
 copy and the source of the CSV export the clinic is handed; it survives
@@ -1105,10 +1164,51 @@ the additive billing audit migration does not permit a partial-copy bypass.
   touching the target. On a `--resume` whose copy had already started the
   same message reads *(no further writes were made)*: the earlier phases'
   writes stand. Either way, fix the condition and `--resume`.
-- *ETL pre-checks failed: … value(s) longer than the target column* — the
-  clinic's column is wider than CARLOS's. The import refuses to truncate
-  clinical text; shorten the values on the OSCAR 19 side, or report the
-  column so the manifest can carry it.
+- *Unknown column* for `document.fileSignature`, `drugs.dispensingUnits`
+  or `favorites.dispensingUnits` in Beta 10's **INFO** section indicates
+  an older source layout. Leave these columns absent. The pinned OSCAR 19
+  schema declares them as `VARCHAR(255)`, `VARCHAR(20)` and `VARCHAR(20)`
+  respectively. Beta 11 checks only the fields present in the backup.
+  Populated fields still require review of the retired workflow and
+  `--accept dropped-columns`. The importer archives the original values.
+- *Values exceed the target limit* (Beta 10 reported *longer than the target
+  column*) blocks the copy. Beta 11 and carlos-ctl 1.5.0 show the column,
+  affected count, longest value length and target capacity in the terminal and
+  in `preflight.txt`. An ID range identifies the first affected scan window.
+  Counts cover the full table. The four Ontario billing fields
+  `billing_on_cheader1.hin`, `billing_on_filename.providerohipno`,
+  `billing_on_header.provider_reg_num` and `billing_on_header.specialty`,
+  plus `measurementMap.lab_type` in both provinces, now hold 255 characters.
+  Both provinces store `hl7TextInfo.discipline` as `MEDIUMTEXT` (16,777,215
+  bytes in the target encoding). The Inbox displays the full description
+  after an `ORU_R01:` prefix. It abbreviates long unprefixed labels while
+  retaining the complete stored discipline. If a value still exceeds a limit, report
+  the column, count and lengths. Keep patient and billing values private.
+- For a Beta 10 run stopped before the copy, install the matching packages
+  and repeat the original import command with `--resume`. Package configuration
+  can defer Flyway and service startup when the import ledger owns the target.
+  If APT reports that the OSCAR 19 import owns the database and leaves
+  `carlos-emr-drugref` half-configured, confirm that the candidate EMR and CLI
+  are installed and that this is the only package error. Resume the import,
+  review any newly reported source findings, and wait for import verification.
+  Then run `sudo dpkg --configure carlos-emr-drugref` and check that
+  `sudo dpkg --audit` produces no output before starting CARLOS.
+  On resume, the importer verifies the recognized schema transition, the
+  pre-copy ledger and the pristine target, then takes a recovery backup.
+  A beta 10 installation can resume on the beta 11 package that adds the
+  scratchpad history index. The importer checks the entire installed schema
+  against the beta 10 contract recorded before the upgrade.
+  If beta 10 already copied rows, finish that import with its original package
+  or restore the pre-import snapshot and start again with beta 11. Consent
+  approval and administrative role choices apply before the beta 11 copy.
+  It runs the packaged Flyway migrations, validates the history and checks
+  the physical schema against the new contract before copying any rows.
+  Keep the ownership ledger in place throughout recovery. If someone added
+  columns to `o19_import`, use `--resume --restage` with the original,
+  unmodified bundle and its source digests. This rebuilds staging before
+  copy. For a dry-run assessment, repeat the assessment from the original
+  inputs on a stock target. For a partial copy, recover from the pre-import
+  snapshot before starting a new run.
 - *double-encoded text detected in: …* — the clinic's OSCAR 19 stored latin1
   bytes as UTF-8 (classic mojibake). Re-run with `--accept charset-repair`
   to apply the per-row latin1 to utf8mb4 repair during the copy. The
@@ -1145,6 +1245,14 @@ the additive billing audit migration does not permit a partial-copy bypass.
 - *the dump carries live credentials* — `ServiceClient` / `oscarKeys` /
   `publicKeys` rows; acknowledge with `--accept carry-credentials` (the
   preflight lists it as B9) and verify the integrations before go-live.
+- *N locked casemgmt note(s)* — OSCAR 19 hid these notes behind a plain-text
+  note password, and CARLOS has no note lock, so after cutover anyone who can
+  read the chart can read them (each note, its locked flag and its old password
+  are copied unchanged, and nothing is encrypted or lost). Agree this with the
+  clinic before passing `--accept locked-notes` (preflight blocker B4); changing
+  the backup set or properties with `--restage` clears previous sign-offs, so
+  review any locked notes in the replacement before passing
+  `--accept locked-notes` again.
 - *non-numeric value(s) in a column CARLOS stores as a number* — the copy
   would store 0 for them under the import's `sql_mode=''`; curate a
   `value_exprs` entry or fix the values in the source.
@@ -1263,3 +1371,10 @@ non-expiring grants. Preflight blocks grants without their original client or
 provider; credential acknowledgement cannot override that ownership check.
 Review the [OAuth continuity and cutover checks](oauth-o19-compatibility.md)
 before go-live; token preservation does not require displaying tokens in the UI.
+
+
+### Reviewing imported vaccination codes and consent
+
+Preflight lists counts for each legacy prevention code. The import renames equivalent products such as Flu to Inf, keeps the original code and prevention ID in `o19_archive.prevention_type_original`, and leaves ambiguous products as recorded. Review those entries before relying on recalls.
+
+When a consent decision changes, the importer writes `consent-review.tsv` in the private import state directory. The clinic privacy lead should compare the patient and consent type, the original flags and the proposed retirement against the source record. Record the reviewer and date in the clinic migration handover. After approval, resume with `--accept review-consent`. The EMR retains the flags and reasons in `Consent_migration_audit`.

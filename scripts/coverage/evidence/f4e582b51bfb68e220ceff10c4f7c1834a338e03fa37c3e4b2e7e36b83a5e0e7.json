@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0ee1d6c84571efb45d7a2ce4531ca17a1b69d37b",
+  "comparisonSha256": "f1e635592c98e8b588551136b8550db6e14e97afe2a974c49a5b8c2ad024b53f",
+  "baselineCommit": "37a939890509bc03d793470fdf2e59d363bd6b8d",
+  "baselineSourceTree": "0ee1d6c84571efb45d7a2ce4531ca17a1b69d37b",
+  "baselineReportSha256": "49cc101085959f3465bba57db8c2bb3c4900e6391e95956fd5567f7a0686608a",
+  "baselineLane": "OpenJDK 25, JaCoCo 0.8.16, fresh focused run. mvn test jacoco:report -Dtest='JDBCUtilUnitTest,FormXmlArchiveUnitTest,FormXmlImportServiceIntegrationTest,EncounterFormDaoImplUnitTest,FrmRecordHelpBooleanColumnTypeUnitTest,FormXmlUploadJspMigrationRegressionTest,ViewFormXmlUpload2ActionUnitTest,*VascularTracker*Test' -Dgroups= -Dtest.forkCount=1 -Dmaven.compiler.useIncrementalCompilation=false",
+  "baselineTestCounts": {
+    "tests": 73,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "Form XML archive names",
+    "Form XML upload JSP migration regressions",
+    "JDBC XML utilities",
+    "Legacy form checkbox column detection",
+    "ViewFormXmlUpload2Action tests",
+    "io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImplUnitTest",
+    "io.github.carlos_emr.carlos.form.service.FormXmlImportServiceIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "b8801057d5be6c59ffcdab33f8f9c72b66ee429f43c61f8ec6a834db5ffac00f",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.33333333333333,
+      "sourceBlob": "8dd4d31fafa74514db7ff129a6321fc75c0b5f86"
+    }
+  }
+}

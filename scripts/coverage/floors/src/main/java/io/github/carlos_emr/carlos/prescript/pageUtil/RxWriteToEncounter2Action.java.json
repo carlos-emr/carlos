@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteToEncounter2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 83.33333333333333,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      174,
+      201
+    ],
+    "executableLines": 3,
+    "sourceBlob": "31e4dfe3887715521e651db16a0fbb09152e4d1b"
+  },
+  "evidenceSha256": "7ecb4261d1ba8e4dc689072d174188c0b759cc8758f488c4638cb4b654872f53"
+}

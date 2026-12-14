@@ -329,7 +329,7 @@
             handler = Factory.getHandler(segmentID);
             handlers.add(handler);
 
-        if ("ExcellerisON".equals(handler.getMsgType()) && segmentIDs.length > 1) {
+        if (handler != null && "ExcellerisON".equals(handler.getMsgType()) && segmentIDs.length > 1) {
             LabVersionComparator labVersionComparator = new LabVersionComparator(Arrays.asList(segmentIDs));
             duplicateOfLab = labVersionComparator.isLabDuplicate(segmentID);
             missingTests = labVersionComparator.findMissingTests(segmentID, true);
@@ -341,6 +341,26 @@
             segmentIDs = segmentIdList.toArray(new String[segmentIdList.size()]);
 
             hl7 = Factory.getHL7Body(segmentID);
+        }
+
+        if (handler == null || handlers.contains(null)) {
+            // A stored report its parser cannot read has no handler: an ExcellerisON body the
+            // Ontario parser refuses (earlier releases stored such bodies through the generic
+            // parser), or a LAB_TYPES override naming a parser for other reports. Nothing below
+            // can render without one, so say so instead of failing with a NullPointerException.
+%>
+<!DOCTYPE HTML>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
+<head>
+    <meta charset="UTF-8">
+    <title><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></title>
+</head>
+<body>
+<p role="alert" data-testid="lab-unreadable"><fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/></p>
+</body>
+</html>
+<%
+            return;
         }
 
         // The demographic lookup and the READ audit below key on segmentID, so they run only
@@ -360,7 +380,9 @@
 
 
         PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting r : dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7")) {
+        List<PatientLabRouting> selectedRoutes = dao.findByLabNoAndLabType(ConversionUtils.fromIntString(segmentID), "HL7");
+        demographicID = null;
+        for (PatientLabRouting r : selectedRoutes) {
             demographicID = "" + r.getDemographicNo();
         }
 
@@ -437,7 +459,7 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
 %>
 <!DOCTYPE HTML>
 
-<html>
+<html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
@@ -645,6 +667,7 @@ input[id^='acklabel_']{
     </style>
 
     <script type="text/javascript" src="<carlos:encode value='<%= request.getContextPath() %>' context="htmlAttribute"/>/share/javascript/csrfTokenFetch.js"></script>
+    <fmt:message var="assignmentConflict" key="lab.assignment.changed"/>
     <script>
         var labNo = '<carlos:encode value='<%= segmentID %>' context="javaScriptBlock"/>';
         var providerNo = '<carlos:encode value='<%= providerNo %>' context="javaScriptBlock"/>';
@@ -824,7 +847,7 @@ input[id^='acklabel_']{
         }
 
         /** Submits one unlink per report at a time, retaining failed reasons and separating success from refresh errors. */
-        function unlinkDemographic(labNo) {
+        function unlinkDemographic(labNo, assignmentRevision) {
             var inFlight = unlinkDemographic.inFlight || (unlinkDemographic.inFlight = new Set());
             if (inFlight.has(String(labNo))) return false;
             var reasons = unlinkDemographic.reasons || (unlinkDemographic.reasons = Object.create(null));
@@ -838,7 +861,8 @@ input[id^='acklabel_']{
 
             reasons[String(labNo)] = reason;
             var urlStr = '<%=request.getContextPath()%>' + "/lab/CA/ALL/UnlinkDemographic";
-            var dataStr = "reason=" + encodeURIComponent(reason) + "&labNo=" + encodeURIComponent(labNo) + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
+            var dataStr = "reason=" + encodeURIComponent(reason) + "&labNo=" + encodeURIComponent(labNo)
+                    + "&assignmentRevision=" + encodeURIComponent(assignmentRevision) + "&CSRF-TOKEN=" + encodeURIComponent(getCsrfToken());
             inFlight.add(String(labNo));
             Promise.resolve().then(function() { return fetch(urlStr, {
                 method: 'POST',
@@ -846,6 +870,11 @@ input[id^='acklabel_']{
                 body: dataStr
             }); })
             .then(function(response) {
+                if (response.status === 409) {
+                    var conflict = new Error('Assignment changed');
+                    conflict.status = 409;
+                    throw conflict;
+                }
                 return response.json().then(function(data) {
                     if (!response.ok || data.success !== true) {
                         throw new Error('The lab could not be unlinked.');
@@ -880,6 +909,10 @@ input[id^='acklabel_']{
             })
             .catch(function(error) {
                 console.error('Failed to unlink demographic:', error);
+                if (error.status === 409) {
+                    alert('${carlos:forJavaScript(assignmentConflict)}');
+                    return;
+                }
                 alert('The unlink could not be confirmed. Your reason is retained on this page for retry. Refreshing will clear the reason.');
             })
             .finally(function() {
@@ -911,9 +944,9 @@ input[id^='acklabel_']{
          * Shows once, as a Bootstrap alert, the notice a confirmed unlink of this report left for the
          * reloaded page. It closes itself once this window has had focus for a while (the patient
          * search that opens for an unmatched lab can take the focus first) or on its close button. A
-         * notice for another report, or one too old to belong to this reload, is dropped unseen.
+         * notice appears in the matching report's section, including secondary reports in All view.
          */
-        function showUnlinkNotice(labNo) {
+        function showUnlinkNotice() {
             var notice;
             try {
                 var kept = window.sessionStorage.getItem(UNLINK_NOTICE_KEY);
@@ -923,10 +956,12 @@ input[id^='acklabel_']{
                 return;
             }
             var age = notice ? Date.now() - notice.at : NaN;
-            if (!notice || notice.labNo !== String(labNo) || !Number.isInteger(notice.archived)
-                    || notice.archived < 1 || !(age >= 0 && age <= UNLINK_NOTICE_MAX_AGE_MS)) {
+            if (!notice || typeof notice.labNo !== 'string' || !/^[1-9]\d*$/.test(notice.labNo)
+                    || !Number.isInteger(notice.archived) || notice.archived < 1 || !(age >= 0 && age <= UNLINK_NOTICE_MAX_AGE_MS)) {
                 return;
             }
+            var report = document.getElementById('lab_' + notice.labNo);
+            if (!report) return;
 
             var box = document.createElement('div');
             box.className = 'alert alert-info alert-dismissible fade show shadow position-fixed top-0 start-50 translate-middle-x mt-2 DoNotPrint';
@@ -971,7 +1006,8 @@ input[id^='acklabel_']{
             close.addEventListener('click', dismiss);
             window.addEventListener('focus', arm);
             window.addEventListener('blur', disarm);
-            document.body.insertBefore(box, document.body.firstChild);
+            report.insertBefore(box, report.firstChild);
+            box.scrollIntoView({block: 'nearest'});
             if (document.hasFocus()) arm();
         }
 
@@ -1201,7 +1237,7 @@ input[id^='acklabel_']{
     <script src="${pageContext.request.contextPath}/share/javascript/labFiling.js"></script>
 </head>
 
-<body onLoad="javascript:matchMe(); loadHL7hx(); showUnlinkNotice(labNo);">
+<body onLoad="javascript:matchMe(); loadHL7hx(); showUnlinkNotice();">
 <% if (!versionChainReliable) { %>
 <div class="alert alert-warning" role="alert" data-carlos-hl7-chain-warning="unavailable"><fmt:message key="cml.versionChain.unavailable"/></div>
 <% } %>
@@ -1633,7 +1669,7 @@ input[id^='acklabel_']{
 
     <fieldset <%= versionChainReliable ? "" : "disabled" %>>
     <form name="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
-          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="javascript:void(0);"
+          id="acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" onsubmit="return false;"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
 
@@ -1716,9 +1752,17 @@ input[id^='acklabel_']{
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','msgLab');">
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="Tickler"
                                        onclick="handleLab('','<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','ticklerLab');">
-                                <% if (versionChainReliable) { %>
+                                <% if (versionChainReliable && remoteFacilityIdString == null) {
+                                    pageContext.setAttribute("reportNo", segmentID);
+                                    pageContext.setAttribute("reportRevision", SpringUtils.getBean(io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.class)
+                                            .hl7Revision(Integer.parseInt(segmentID)));
+                                %>
+                                <c:url var="reviewUrl" value="/oscarMDS/ViewPatientSearch"><c:param name="labNo" value="${reportNo}"/><c:param name="labType" value="HL7"/></c:url>
+                                <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener"
+                                   href="${carlos:forHtmlAttribute(reviewUrl)}"><fmt:message key="lab.assignment.review"/></a>
                                 <input type="button" class="btn btn-sm btn-outline-secondary" value="<fmt:message key="oscarMDS.segmentDisplay.btnUnlinkDemo"/>"
-                                       onclick="unlinkDemographic(<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>)">
+                                       data-lab-no="${carlos:forHtmlAttribute(reportNo)}" data-assignment-revision="${carlos:forHtmlAttribute(reportRevision)}"
+                                       onclick="unlinkDemographic(this.dataset.labNo, this.dataset.assignmentRevision)">
                                 <% } %>
 
                                 <% if (versionChainReliable && searchProviderNo != null) { // null if we were called from e-chart%>
@@ -1779,7 +1823,14 @@ input[id^='acklabel_']{
 
                                 <% } %>
 </div>
-                            </td>
+                            <% if (remoteFacilityIdString == null && hl7Lab != null && "ExcellerisON".equals(handler.getMsgType())
+                                        && StringUtils.isNotBlank(hl7Lab.getDiscipline())) { %>
+                                <div class="text-break" data-testid="lab-discipline">
+                                    <strong><fmt:message key="oscarMDS.index.msgDiscipline"/></strong>
+                                    <span><carlos:encode value='<%= hl7Lab.getDiscipline() %>' context="html"/></span>
+                                </div>
+                                <% } %>
+                                </td>
                         </tr>
                         <tr>
                             <td>
@@ -2837,14 +2888,14 @@ input[id^='acklabel_']{
                                				}%>
 
 
-                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k))) { %>
+                    <% if(handler instanceof AlphaHandler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k))) { %>
                 <td colspan="4">
                     <pre style="font-family:Courier New, monospace;">       <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/><%=handler.isTestResultBlocked(j, k) ? "<a href='#' title='Do Not Disclose Without Explicit Patient Consent'>(BLOCKED)</a>" : ""%></pre>
                 </td>
                     <%
                                        			lastObxSetId = ((AlphaHandler)handler).getObxSetId(j,k);
 
-                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
+                                           } else if(handler instanceof PATHL7Handler && "FT".equals(handler.getOBXValueType(j, k)) && org.apache.commons.lang3.StringUtils.isBlank(handler.getOBXAbnormalFlag(j, k)) && (handler.getOBXReferenceRange(j,k).isEmpty() && handler.getOBXUnits(j,k).isEmpty())){
                                         	  %>
                 <td colspan="4">
                     <carlos:encode value='<%= handler.getOBXResult(j, k) %>' context="htmlWithBreakMarkers"/>

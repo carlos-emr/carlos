@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -70,10 +71,13 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUpServletActionContext() {
         request = new MockHttpServletRequest();
+        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),
+                mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class));
         response = new MockHttpServletResponse();
         methodSecurity = mock(CarlosMethodSecurity.class);
         registerMock(CarlosMethodSecurity.class, methodSecurity);
         registerMock(SecurityRecordUpdateService.class, mock(SecurityRecordUpdateService.class));
+        registerMock(UserAdminTargetValidator.class, mock(UserAdminTargetValidator.class));
         servletActionContextMock = org.mockito.Mockito.mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
@@ -92,7 +96,8 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
                     (Function<CarlosMethodSecurity, ActionSupport>) SecurityAddSecurity2Action::new),
             Arguments.of("SecurityUpdate2Action",
                     (Function<CarlosMethodSecurity, ActionSupport>) methodSecurity ->
-                            new SecurityUpdate2Action(methodSecurity, mock(SecurityRecordUpdateService.class)))
+                            new SecurityUpdate2Action(methodSecurity, mock(SecurityRecordUpdateService.class),
+                                    mock(UserAdminTargetValidator.class)))
         );
     }
 

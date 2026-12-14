@@ -42,7 +42,7 @@ public class FrmInvoiceRecord extends FrmRecord {
                     //props.setProperty("c_postal", oscar.Misc.getString(rs,"postal"));
                     props.setProperty("c_phn", Misc.getString(rs, "hin") + Misc.getString(rs, "ver") + "(" + Misc.getString(rs, "hc_type")
                             + ")");
-                    props.setProperty("c_phone", Misc.getString(rs, "phone") + "  " + Misc.getString(rs, "phone2"));
+                    props.setProperty("c_phone", patientPhone(rs, "phone") + "  " + patientPhone(rs, "phone2"));
                     props.setProperty("date_invoice", UtilDateUtilities.DateToString(new Date(),
                             _dateFormat));
                     props.setProperty("date_signature", UtilDateUtilities.DateToString(new Date(),

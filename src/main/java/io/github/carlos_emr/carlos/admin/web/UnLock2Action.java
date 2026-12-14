@@ -44,9 +44,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Admin action for unlocking locked user accounts.
  *
- * <p>Requires any of {@code _admin r}, {@code _admin.userAdmin r}, or
+ * <p>Viewing the lock list requires any of {@code _admin r}, {@code _admin.userAdmin r}, or
  * {@code _admin.unlockAccount r} privilege. On POST with a {@code submit} parameter,
- * unlocks the specified username via {@link LoginCheckLogin} and adds an audit log entry.
+ * requires the corresponding write privilege ({@code _admin w}, {@code _admin.userAdmin w}, or
+ * {@code _admin.unlockAccount w}), unlocks the specified username via {@link LoginCheckLogin},
+ * and adds an audit log entry.
  * On a multisite installation with site-access privacy, both listing and unlocking are restricted
  * to accounts sharing a site with the administrator, but only in username lock mode
  * ({@code login_lock=true}). In the default IP-based mode the lock list is keyed by client
@@ -58,9 +60,28 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class UnLock2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
 
-    private final SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
+    private final transient SecurityDao securityDao;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public UnLock2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(SecurityDao.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     * @param securityDao SecurityDao the injected collaborator
+     */
+    public UnLock2Action(SecurityInfoManager securityInfoManager, SecurityDao securityDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.securityDao = securityDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -79,18 +100,27 @@ public class UnLock2Action extends ActionSupport {
         // unset the keys are client addresses, which have no site (see LoginCheckLogin.isBlock).
         boolean isSiteAccessPrivacy = "true".equals(CarlosProperties.getInstance().getProperty("login_lock", "").trim())
                 && SiteChoice.isSiteAccessRestricted(securityInfoManager, loggedInInfo);
+        // Compared without letter case (LoginCheckLogin.foldUserName): the security table matches
+        // user names case-insensitively, and the lock list shows whatever spelling was typed at
+        // the login form (the first one recorded at one of the addresses the name is tracked at),
+        // so "JSMITH" is the same account as "jsmith".
         Set<String> permittedUsers = new HashSet<>();
         if (isSiteAccessPrivacy) {
             for (Security account : securityDao.findByProviderSite(loggedInInfo.getLoggedInProviderNo())) {
-                permittedUsers.add(account.getUserName());
+                permittedUsers.add(LoginCheckLogin.foldUserName(account.getUserName()));
             }
         }
 
         String submit = request.getParameter("submit");
         if ("POST".equalsIgnoreCase(request.getMethod()) && submit != null) {
+            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", SecurityInfoManager.WRITE, null)
+                    && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.unlockAccount", SecurityInfoManager.WRITE, null)) {
+                throw new SecurityException("missing required sec object (_admin, _admin.userAdmin, or _admin.unlockAccount)");
+            }
             String userName = request.getParameter("userName");
             if (userName != null && !userName.isEmpty()) {
-                if (isSiteAccessPrivacy && !permittedUsers.contains(userName)) {
+                if (isSiteAccessPrivacy && !permittedUsers.contains(LoginCheckLogin.foldUserName(userName))) {
                     throw new SecurityException("Account is outside the permitted sites");
                 }
                 LoginCheckLogin loginCheckLogin = new LoginCheckLogin();
@@ -115,7 +145,7 @@ public class UnLock2Action extends ActionSupport {
         @SuppressWarnings("unchecked")
         Vector<String> lockList = loginCheckLogin.findLockList();
         if (isSiteAccessPrivacy) {
-            lockList.removeIf(userName -> !permittedUsers.contains(userName));
+            lockList.removeIf(userName -> !permittedUsers.contains(LoginCheckLogin.foldUserName(userName)));
         }
         request.setAttribute("lockList", lockList);
 

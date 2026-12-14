@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The clinical notes panel ({@code ChartNotes.jsp}) is rendered exactly once per chart,
  * into the {@code #notCPP} container, by the {@code viewFullChart(false)} AJAX call the
- * layout issues on window load (and again by filter/save reloads). The layout once also
+ * layout issues at DOM ready (and again by filter/save reloads). The layout once also
  * included the panel server-side, outside {@code #notCPP}; every chart then opened with two
  * Template Search / note editor panels and a duplicate {@code #notesLoading} throbber that
  * could never be hidden. These tests pin the single-render composition.
@@ -43,8 +43,10 @@ class EChartLayoutRegressionTest {
         String view = Files.readString(NEW_CASE_MANAGEMENT_VIEW, StandardCharsets.UTF_8);
 
         assertThat(layout).contains("<jsp:include page=\"/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp\"/>");
-        // The window-load AJAX render is the only render of the notes panel.
-        assertThat(layout).contains("viewFullChart(false);");
+        // The initial AJAX render is the only render of the notes panel.
+        assertThat(layout).contains("/js/encounterLayout.js", "/js/chartNotes.js");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/encounterLayout.js")))
+                .contains("viewFullChart(false);");
         assertThat(layout).doesNotContain("<jsp:include page=\"/WEB-INF/jsp/casemgmt/ChartNotes.jsp\"");
         assertThat(layout).doesNotContain("eChartLayoutIncludesDependencies");
         // viewFullChart() and the filter/save reloads all replace this container.
@@ -63,7 +65,9 @@ class EChartLayoutRegressionTest {
         // between the first page and where paging had reached are never shown again; and the
         // poll it arms must stop the previous one first, or a reload leaves a timer polling
         // for the life of the chart.
-        assertThat(jsp).contains("notesLoadFirstPage();");
+        assertThat(jsp).contains("/js/chartNotes.js", "data-chart-notes");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/chartNotes.js")))
+                .contains("notesLoadFirstPage();");
         assertThat(jsp).doesNotContain("setInterval(");
         String js = Files.readString(NOTES_PAGINATION_JS, StandardCharsets.UTF_8);
         assertThat(js)

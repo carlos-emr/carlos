@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "187edef40ba0aafed31a333475e96f401da13952",
+  "comparisonSha256": "14df1524871af7b3b0c85f042e04943cc196582d7823ca801a778866c6a93b80",
+  "baselineCommit": "6f532f6b9952241bcab335a587c490b9d5f42a52",
+  "baselineSourceTree": "187edef40ba0aafed31a333475e96f401da13952",
+  "baselineReportSha256": "0b031ab2c368256dfcdfd657d0054441920a46c545f33d22607ca27cbb8f78e4",
+  "baselineLane": "Focused OpenJDK 25 SOAP request guard unit and embedded CXF inbound hardening integration suites with JaCoCo XML on the PR revision (#6854)",
+  "baselineTestCounts": {
+    "tests": 30,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "cce6f1cdbd14d1d676e889277aafa1b845e24fbd75f874b56f4944d20c036fcb",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "lines": 91.14583333333333,
+      "instructions": 94.34954007884363,
+      "branches": 78.65853658536585,
+      "sourceBlob": "30899e8e614234bd2df0d484c3dea5db83268b8e"
+    }
+  }
+}

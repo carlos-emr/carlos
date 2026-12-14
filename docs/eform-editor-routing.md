@@ -23,8 +23,9 @@ So the visual editor is the default only for forms it can be shown to own.
 | `CONVERTIBLE` | a marker whose fingerprint no longer matches (changed outside the editor since), a form the editor saved before the marker existed (`<div id="eform_container">` opening with `<form id="inputForm">`), or the eForm Generator's page structure (`id="page1"` and an `id="BGImage…"` image) | HTML source editor (unchanged) | **Open in Visual eForm Editor** (`fa-object-group`), which warns that scripts are not kept |
 | `HTML` | anything else, including blank markup | HTML source editor (unchanged) | nothing |
 
-A user without `_admin.eform` write cannot open the visual editor, so every row stays `HTML` for them.
-The HTML editor (`/eform/efmformmanageredit?fid=<id>`) is unchanged and still reachable from every row.
+Both editors require [library write access](eform-library-privilege.md). Users with that access can open
+the HTML editor (`/eform/efmformmanageredit?fid=<id>`) from every library row. Opening an existing
+template in the visual editor also requires clinical eForm read access.
 
 ### Why a fingerprint
 
@@ -53,9 +54,10 @@ that the marker is stamped after the last rewrite of the source.
 - `/eform/visualEformEditor` opens blank, to create a new eForm (the **Create eForm** menu still opens
   it in a new tab).
 - `/eform/visualEformEditor?fid=<id>` opens that form pre-loaded. `ViewVisualEFormEditor2Action`
-  requires `_admin.eform` write (and `_eform` write when an fid is given, since the editor saves the
-  form back), accepts GET/HEAD only, answers **400** for an fid that is not a positive decimal `int` and
-  **404** for a missing or deleted form, and hands the page only the parsed integer. Loading and saving go through `/ws/rs/eform`, which enforces `_eform` read/write itself.
+  requires [library write access](eform-library-privilege.md) and `_eform` read for a pre-load.
+  It accepts GET/HEAD, answers **400** for an invalid ID and **404** for a missing or deleted
+  template, and hands the JSP only the parsed integer. Loading through `/ws/rs/eform` requires
+  `_eform` read. Saving through that service requires library write access.
 - Saving a pre-loaded form updates it (`PUT /ws/rs/eform/<fid>/json`); it never creates a copy.
 - The editor attaches itself to a stored form only after that form converted onto the canvas. A
   refused conversion ("unable to convert … lacks any recognisable background images / page
@@ -83,8 +85,10 @@ does.
 
 - Developer-locked forms (Rourke, Ontario lab requisition, Rich Text Letter), discussed on #3166, are
   a separate change. Today they fall in the `HTML` kind because they have no visual-editor structure.
-- Two editors saving the same form at once: the last save wins, as it always has for both editors
-  (`PUT /ws/rs/eform/<fid>/json` has no version check).
+- Direct REST updates through `PUT /ws/rs/eform/<fid>/json` without `baseFingerprint` (and the HTML
+  source editor) remain last-save-wins. Visual editor updates send `baseFormName` and
+  `baseFingerprint` on both `PUT /ws/rs/eform/<fid>/json` and `PUT /ws/rs/eform/<fid>/pdf-pages`
+  and use the row-locked check described below.
 
 ## Tests
 
@@ -93,3 +97,56 @@ does.
 - `scripts/eform-visual-editor-routing.test.js` (`node --test`)
 - `scripts/eform-visual-editor-default-edit-playwright-checks.js`
   (`npm run test:eform-visual-editor-default-edit-playwright`)
+
+## Import a blank PDF in the Visual eForm Editor
+
+1. Open **Page Setup** and choose **Import PDF**. Use a blank template. A filled or flattened scan can
+   contain patient information in its pixels. Review every page before saving it to the shared library.
+2. **PDF fields first** keeps embedded form controls and looks for additional blank lines and boxes.
+   **Visual detection** uses lines and boxes alone. **Background only** adds the page images for manual
+   editing. The editor uses the empty first page when available and otherwise appends pages.
+3. Review the highlighted areas, exclude unwanted suggestions, and edit the generated names and
+   oscarDB tags. Names must be unique, start with `pdf_` and fit within 30 characters including
+   the prefix and any suffix.
+   Verify each tag against the intended person and date format. Separate birth-date boxes can use
+   `dob_year`, `dob_month` and `dob_day` when available in the site's catalogue. Check whether a
+   field refers to a relative, dependent or policyholder. Leave those fields and health-card
+   expiry dates untagged unless you have an appropriate tag. Signatures require opt-in.
+4. Choose **Apply** to add editable widgets. **Undo last batch** reverses the last application before
+   saving. For an existing background, select a page or all pages and use **Detect missing fields**.
+   **Auto-tag untagged fields** proposes tags from existing text field names without replacing set tags.
+   Choose tags manually for `pdf_` names that reach the 30-character limit. A shortened name can
+   omit details such as “of spouse” or “expiry date”.
+5. Save the template, reopen it, and check the layout and print preview. Pages of different shapes fit
+   proportionally inside the common editor page size. Check the margins on landscape pages.
+
+PDF parsing and English OCR run in the browser using local assets. The PDF stays on the workstation.
+Saving sends the template HTML and rendered PNG backgrounds to CARLOS EMR. Only use unencrypted PDFs
+up to 20 MiB. XFA-only forms are unsupported. Save at most 20 new pages and about 9 MiB of PNG data
+at a time. OCR has 60 seconds per page, including the time to load its language data. If it
+times out or misses a label, place or tag the field manually. For a large scan, import smaller sections.
+
+Administrators can disable import with `eform.pdf_import.enabled=false`. Existing templates continue
+to use the ordinary eForm image directory. Saves run asynchronously with an in-flight lock so large
+page batches do not freeze the editor tab. Saves with new pages use `POST /ws/rs/eform/pdf-pages`
+or `PUT /ws/rs/eform/{id}/pdf-pages` and require library write access; subsequent visual edits
+without new pages use `PUT /ws/rs/eform/{id}/json`. On any visual editor update, the editor sends
+the original library name (`baseFormName`) and HTML fingerprint (`baseFingerprint`), and the server
+checks both against the active template under a row lock. If someone else renamed or edited it,
+reopen the current version before applying changes again. Retrying an identical create or update
+save after a lost response is safe and reuses the published template and page images.
+
+### Background recovery
+
+The Image Library prevents replacement of generated page images. It also blocks deletion while
+any template or saved patient form still uses the image, including retired versions. Newly
+generated pages embed the server UTC date (`pdf-YYYYMMDD-<32 hex digits>.png`, with legacy
+`pdf-<32 hex digits>.png` still recognized) so deletion checks bound the `eform_data` lookup to
+the existing `form_date` index (plus any null-dated legacy rows) and refuse synchronous deletion
+if more than 10,000 filed forms exist in that window. To change a reviewed background, import its
+replacement in the editor.
+Normal save failures roll back newly published files. A process interruption can leave unreferenced
+pages behind. After recovery, a library administrator can compare the image list with the affected
+save and remove confirmed, unused `pdf-YYYYMMDD-<32 hex digits>.png` (or legacy
+`pdf-<32 hex digits>.png`) pages through the Image Library. Check for an interrupted save waiting
+to retry first. Do not remove files directly from shared storage.

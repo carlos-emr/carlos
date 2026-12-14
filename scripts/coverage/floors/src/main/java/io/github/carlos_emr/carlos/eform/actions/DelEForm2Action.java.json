@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelEForm2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "55da10f06010dba588e17e2268c0c5c240d3b942"
+  },
+  "evidenceSha256": "d895b66a9b6071d2b5857394db1b20fcf3e4f5961b6b7505c44819375fc74b5e"
+}

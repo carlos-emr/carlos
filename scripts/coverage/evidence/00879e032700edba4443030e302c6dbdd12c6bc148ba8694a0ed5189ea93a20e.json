@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5b80ca41e2abd1f9a8d40345406362de98ab341a",
+  "comparisonSha256": "3ccb36a4b69fbdd2de7b0f9244474d6d455b28562a0672d73f96d32c391c9fbe",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dde354a144caae82118df2079050f077119126ef"
+    }
+  },
+  "baselineCommit": "17affca53b6fdf3a2050686e4a9dfde8d72a9b14",
+  "baselineSourceTree": "5b80ca41e2abd1f9a8d40345406362de98ab341a",
+  "baselineTestSourceTree": "f13d2ab48202d18070962fdd751973fc571f8a16",
+  "baselineReportSha256": "6a91db21010d9a50bca92e6246186c107ad521142aebd89f7e472283946a582d",
+  "baselineLane": "focused: LoginCheckLogin tests",
+  "baselineTestCounts": {
+    "tests": 194,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 2
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "173fae70fb269840151ede019b3383e633806766fabe1b9d175e8249861d9b4d",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.DevelopmentAdminSeedRegressionTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionLockListIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.web.UnLock2ActionUnitTest",
+    "io.github.carlos_emr.carlos.login.Login2ActionForcedPasswordResetUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginLockExpiryUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginCheckLoginUnlockUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginInfoBeanUnitTest",
+    "io.github.carlos_emr.carlos.webserv.LoginWsTokenUnitTest",
+    "io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidatorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsAuthenticationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.WsUtilsLockoutUnitTest"
+  ],
+  "baselineExecutionDataSha256": "cd399c9453afc742a70a88fe55c732cd5519fb73b4c8271ac79eec1cee01e5c0",
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java": {
+      "coveredLines": 49,
+      "missedLines": 0,
+      "coveredInstructions": 251,
+      "missedInstructions": 0,
+      "coveredBranches": 30,
+      "missedBranches": 0
+    }
+  },
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6509,
+    "pullRequestHeadBeforeMeasurement": "17affca53b6fdf3a2050686e4a9dfde8d72a9b14",
+    "date": "2026-12-04",
+    "jdk": "Eclipse Temurin OpenJDK 25.0.5.1+2",
+    "maven": "Apache Maven 3.9.11, offline",
+    "surefire": "maven-surefire-plugin 3.5.6, forkCount=1, reuseForks=true",
+    "jacoco": "jacoco-maven-plugin 0.8.16 prepare-agent and report goals",
+    "os": "Ubuntu 24.04.5 LTS",
+    "command": "mvn -o -B jacoco:prepare-agent surefire:test -Djacoco.destFile=<run>/jacoco.exec -Dtest.forkCount=1 -Dtest.jvmArgs=-Xmx1g -Dsurefire.failIfNoSpecifiedTests=false -Dtest.reportsDirectory=<run>/surefire -Dtest=<baselineSelectedTestClasses>; then mvn -o -B jacoco:report -Djacoco.dataFile=<run>/jacoco.exec",
+    "selection": "Every test class under src/test/java whose source names LoginCheckLogin by simple name.",
+    "skippedCases": "Two DevelopmentAdminSeedRegressionTest cases abort on their documented prerequisite: no carlos-ctl checkout (CARLOS_CTL_SRC) on this host.",
+    "scope": "Only LoginCheckLogin.java, whose class Javadoc changed on the pull request head after its previous record; no executable line changed. The working tree also held uncommitted non-Java changes (nginx configuration, its Python test, documentation and a comment in spring_ws.xml), none of which reaches a measured class. This is not the release-lane union and does not qualify release coverage; retained higher floors stay in force."
+  },
+  "productionClasses": {
+    "count": 8557,
+    "manifestSha256": "e478ffe6d8848a483e09a492db2d4803058b754fd63430b9085ba612b8c33f79",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF; identical before and after the run."
+  }
+}

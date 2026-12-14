@@ -21,6 +21,11 @@
  */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,20 +90,19 @@ class ProEditPhoneNum2ActionUnitTest {
             LoggedInInfo sessionInfo = grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNum2Action action = new ProEditPhoneNum2Action();
-            action.setFaxNumber("<script>alert(1)</script>");
+            request.setParameter("faxNumber", "<script>alert(1)</script>");
 
             String result = action.execute();
 
-            // Rejected before any write: markup fails the telephone-punctuation constraint.
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(request.getAttribute("phoneError")).isEqualTo(Boolean.TRUE);
+            assertThat(result).isEqualTo("phoneError");
+            assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
             verify(propertyDao, never()).saveProp(any(UserProperty.class));
         }
     }
 
     @Test
-    @DisplayName("should set phoneError and never persist when POST fax number contains control whitespace")
-    void shouldSetPhoneError_whenPostFaxNumberContainsControlWhitespace() throws Exception {
+    @DisplayName("should refuse changed control characters that do not read as a number")
+    void shouldRefuseAndSaveNothing_whenControlCharactersBreakTheNumber() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -118,19 +122,19 @@ class ProEditPhoneNum2ActionUnitTest {
             ProEditPhoneNum2Action action = new ProEditPhoneNum2Action();
             // CR/LF/tab are control characters (log/response-splitting fodder), never valid in a phone
             // or fax number: the server-side constraint allows only a literal space, not all of \s.
-            action.setFaxNumber("416\r\n555\t0100");
+            request.setParameter("faxNumber", "416\r\n555\t0100");
 
             String result = action.execute();
 
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(request.getAttribute("phoneError")).isEqualTo(Boolean.TRUE);
+            assertThat(result).isEqualTo("phoneError");
+            assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
             verify(propertyDao, never()).saveProp(any(UserProperty.class));
         }
     }
 
-    @Test
-    @DisplayName("should persist the property when POST fax number is a valid telephone value")
-    void shouldPersistProperty_whenPostFaxNumberIsValid() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 ext. 22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -150,14 +154,17 @@ class ProEditPhoneNum2ActionUnitTest {
             grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNum2Action action = new ProEditPhoneNum2Action();
-            action.setFaxNumber("(416) 555-0100 x12");
+            request.setParameter("faxNumber", number);
 
             String result = action.execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             assertThat(request.getAttribute("phoneError")).isNull();
             assertThat(request.getAttribute("status")).isEqualTo("complete");
-            verify(propertyDao).saveProp(any(UserProperty.class));
+            var saved = ArgumentCaptor.forClass(UserProperty.class);
+            verify(propertyDao).saveProp(saved.capture());
+            assertThat(saved.getValue().valueAsNumber().stored())
+                    .isEqualTo("+16045550123" + (number.endsWith("22") ? ";ext=22" : ""));
         }
     }
 
@@ -236,6 +243,9 @@ class ProEditPhoneNum2ActionUnitTest {
                     if (beanType.equals(UserPropertyDAO.class)) {
                         return propertyDao;
                     }
+                    if (beanType.equals(PlatformTransactionManager.class)) {
+                        return new RecordingTransactionManager();
+                    }
                     return mock(beanType);
                 });
     }
@@ -251,4 +261,27 @@ class ProEditPhoneNum2ActionUnitTest {
                 .thenReturn(true);
         return sessionInfo;
     }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+        var request = new MockHttpServletRequest("POST", "");
+        request.setParameter("faxNumber", "legacy desk");
+        var security = mock(SecurityInfoManager.class);
+        var dao = mock(UserPropertyDAO.class);
+        var row = new UserProperty();
+        row.setName("rxPhone");
+        row.setValue("legacy desk");
+        when(dao.getProp(PROVIDER_NO, "rxPhone")).thenReturn(row);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var spring = mockStatic(SpringUtils.class);
+             var session = mockStatic(LoggedInInfo.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            wireBeans(spring, security, dao);
+            grantSession(session, security);
+            assertThat(new ProEditPhoneNum2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(dao, never()).saveProp(any(UserProperty.class));
+        }
+    }
+
 }

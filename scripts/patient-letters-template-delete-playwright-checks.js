@@ -34,7 +34,7 @@ async function workflow(s) {
   const insert = label => {
     const name = `${marker} FAKE letter ${label}`;
     const id = sql.value(`INSERT INTO report_letters(provider_no,report_name,file_name,report_file,date_time,archive)
-      VALUES(${q(provider)},${q(name)},${q(`FAKE-letter-${label}.jrxml`)},${q('<jasperReport/>')},NOW(),'0');
+      VALUES(${q(provider)},${q(name)},${q(`FAKE-letter-${label}.html`)},${q('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>FAKE letter</p></body></html>')},NOW(),'0');
       SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(id), `Letter template ${label} was not inserted`);
     ids.push(Number(id));

@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "73969008bd8217883a9b587cf3fa014ddd86ec87",
+  "comparisonSha256": "14b52ea74b1366eaaf9c987137c4a4f02a6f65a5db511aace718344a01dfbd55",
+  "baselineCommit": "cd781827b226403ac25919cba5bd7742c24c43a9",
+  "baselineSourceTree": "73969008bd8217883a9b587cf3fa014ddd86ec87",
+  "baselineTestSourceTree": "0df6ccc901a3ea4a2be6dcb489db91c299b56708",
+  "baselineReportSha256": "0d7a59d7ff5dcc0e76d3fd20d666972a1d9d48deec8abfada8874add4123768d",
+  "baselineLane": "Exact-head Ubuntu eForm library and image publication regressions",
+  "baselineTestCounts": {
+    "tests": 637,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Distinct Surefire testcase identities verified by scripts/ci/junit_evidence.py.",
+  "baselineTestReportsSha256": "e5fe91492c546b93cf0713e9a796d9edaea605c74f4d719ae31ea518e436d4ec",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicyUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipArchiverMetadataImportUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipConcurrentImportUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipCopyUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipExportUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipImageImportTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormExportZipLimitsUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImagePublicationLockUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImagePublicationOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageReplacementMetadataUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImageUploadFilesystemIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormImportDefensiveMetadataUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImportPublicationSerializationUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormImportedLibraryIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormLargeHtmlRoundTripUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormLibraryAccessUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormLibraryMutatorAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.DelEForm2ActionTest",
+    "io.github.carlos_emr.carlos.eform.actions.DelImage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.DisplayImage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.HtmlEdit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.ManageEFormImportErrorsUnitTest",
+    "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.actions.RestoreEForm2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.gate.EFormViewRoutesTest",
+    "io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2ActionTest",
+    "io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditor2ActionUnitTest",
+    "io.github.carlos_emr.carlos.eform.upload.EFormUploadFilenameValidationUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.EFormServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.EFormServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RestPrivilegeGuardContractUnitTest"
+  ],
+  "baselineExecutionDataSha256": "f0f7d6e8a764b4928abe2b6d7cbb33a02ffbb9582a7c5a00f414777c51e0d546",
+  "baselineRun": {
+    "kind": "focused",
+    "pullRequest": 6528,
+    "pullRequestHeadBeforeMeasurement": "cd781827b226403ac25919cba5bd7742c24c43a9",
+    "os": "Ubuntu 26.04.1 LTS",
+    "jdk": "Ubuntu OpenJDK 25.0.5.1",
+    "maven": "Apache Maven 3.9.11",
+    "command": "mvn -B -ntp -o -s /settings.xml -Dmaven.repo.local=/m2 -DbuildNumber=<head> -Dcheckstyle.skip=true -Dmaven.compiler.fork=true -Dmaven.compiler.maxmem=1400m -Dmaven.compiler.meminitial=256m -Dtest=<selected classes> -Dtest.forkCount=1 -Djacoco.formats=XML test jacoco:report",
+    "environment": "Ubuntu 26.04.1 LTS Docker with OpenJDK 25.0.5.1 and Maven 3.9.11.",
+    "scope": "Source rows listed here. This focused run does not qualify the release coverage union."
+  },
+  "productionClasses": {
+    "count": 7845,
+    "manifestSha256": "653509d653cb57f1bfd6b1848b027a64d2f57873207e9d88024bdf3e1c16ff0b",
+    "manifestFormat": "SHA-256 of sorted compact JSON mapping compiled class paths to byte SHA-256, followed by LF."
+  },
+  "measuredCounters": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "coveredLines": 15,
+      "missedLines": 0,
+      "coveredInstructions": 63,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/HtmlEdit2Action.java": {
+      "coveredLines": 5,
+      "missedLines": 0,
+      "coveredInstructions": 24,
+      "missedInstructions": 0,
+      "coveredBranches": 2,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEForm2Action.java": {
+      "coveredLines": 9,
+      "missedLines": 0,
+      "coveredInstructions": 42,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+      "coveredLines": 98,
+      "missedLines": 0,
+      "coveredInstructions": 535,
+      "missedInstructions": 0,
+      "coveredBranches": 56,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormContentSecurityPolicy.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormLibraryAccess.java": {
+      "coveredLines": 6,
+      "missedLines": 0,
+      "coveredInstructions": 30,
+      "missedInstructions": 0,
+      "coveredBranches": 8,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddGroup2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddToGroup2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelEForm2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 4,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DeleteGroup2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemoveFromGroup2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 6,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RestoreEForm2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 5,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/BaseEFormView2Action.java": {
+      "coveredLines": 2,
+      "missedLines": 0,
+      "coveredInstructions": 5,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/EFormViewRoutes.java": {
+      "coveredLines": 0,
+      "missedLines": 0,
+      "coveredInstructions": 0,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewVisualEFormEditor2Action.java": {
+      "coveredLines": 1,
+      "missedLines": 0,
+      "coveredInstructions": 4,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java": {
+      "coveredLines": 2,
+      "missedLines": 0,
+      "coveredInstructions": 12,
+      "missedInstructions": 0,
+      "coveredBranches": 0,
+      "missedBranches": 0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "coveredLines": 4,
+      "missedLines": 0,
+      "coveredInstructions": 24,
+      "missedInstructions": 0,
+      "coveredBranches": 8,
+      "missedBranches": 0
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "06e5c47a30b57bfbfd1379e88e8d4f792a2a7c51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/HtmlEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4e96a30d6b1596bb40991f61f69188324bea56a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/ManageEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d890a2bb4c55435383cf6814b0fc97402b5185ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "678e1cd1eac53ae2f9732e3159f88b0713124c44"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormContentSecurityPolicy.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "077ecd120e5dd1b7f0a8da223ecc742b78c37c5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormLibraryAccess.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e0aee245b02b40f51366e1a7f63fe58b94544368"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "93ec2d295cf9d99dca874a720a2ac9908d0144db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddToGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6d365dcb21283875ad098f5f1d5a44c7ecd07843"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "55da10f06010dba588e17e2268c0c5c240d3b942"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "48287c389f57ef72ac9d0a2f1cb0c46661630b2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DeleteGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bb1a8615087fa10c4d4db35d984283bcf00b88b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemoveFromGroup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea3587b93bfb2486623dbc8b6836a588b82642cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/RestoreEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c8d0f97eb6e074c4dbafcfb713e13bddac92d6f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/BaseEFormView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a4e57276957d51d590426ea5542435be03784b6f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/EFormViewRoutes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d39f00220dc52d3e603892ad7696f1ed205f5c38"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/ViewVisualEFormEditor2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ffde8cd9bd0903decfd524bdf0773bddb59293d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dc5690d6cab199b1f919cbdf052ca4ae82f1aff8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bef5f3c8d9912432698778f0cd06fde7b34720e4"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "78861c0df27d610a3b21e30910b1f022a19dcfe2",
+  "comparisonSha256": "4276c806f6746387f96ebff097ffb8e8d205b20de4917e248c0ae94634d73b81",
+  "baselineCommit": "3dde0f1e25a190e8d34112c923ab63fe5c350447",
+  "baselineSourceTree": "78861c0df27d610a3b21e30910b1f022a19dcfe2",
+  "baselineReportSha256": "dc6623082018e41117f4da4c5589e3b3bf4ca4a3f5e2c73a837d90bdb6a5e237",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 Java unit and H2 integration tests for PR #6443 review fixes.",
+  "baselineTestCounts": {
+    "tests": 418,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the SHA-256-bound XML inventory.",
+  "baselineTestReportsSha256": "3857b30d35fb2fb2c105c2fdde09496c573d3907cc25754faf99834edcfee56c",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicalOccurrenceServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationFieldReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationResidualReaderUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsDataUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java": {
+      "lines": 98.91304347826087,
+      "instructions": 99.11553344389165,
+      "branches": 89.03225806451613,
+      "sourceBlob": "e24c30472f6156e532bb0e277dab8f82ce857ab3"
+    }
+  }
+}

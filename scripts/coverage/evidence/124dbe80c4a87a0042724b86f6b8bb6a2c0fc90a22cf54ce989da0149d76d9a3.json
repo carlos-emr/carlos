@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7789c3c3ac44b8e51618adcd1c86be4d319fe669",
+  "comparisonSha256": "5e8c463b5d9877b786f1ad636edf4b1850c8a17c19c67bae4f9eb1d289490d62",
+  "baselineCommit": "f6de622d35b43b673e85eaab7ee7e81cbfda7337",
+  "baselineSourceTree": "7789c3c3ac44b8e51618adcd1c86be4d319fe669",
+  "baselineReportSha256": "7649c828efea3c6a21028b686f50d27de555e8080213a5f16ab5827c81048435",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 832,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCompatibilityRoutesUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBilling2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidatorUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.architecture.BillingTestNamingArchitectureTest",
+    "io.github.carlos_emr.carlos.commn.web.DxresearchReport2ActionTest",
+    "io.github.carlos_emr.carlos.commn.web.OscarReportDxRegJspRegressionTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.RourkeExport2ActionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.DocumentDescriptionUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DmsQueueFilingPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2ActionFilenameValidationTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadSendToProviderUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2ActionTest",
+    "io.github.carlos_emr.carlos.documentManager.actions.MetadataDocumentPersistenceIntegrationTest",
+    "io.github.carlos_emr.carlos.documentManager.gate.StoredDocumentViewAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalExportJspIntegrationTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.export.ScopedExportDraftsUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVExtensionBudgetUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServletTest",
+    "io.github.carlos_emr.carlos.util.DownloadMissingFileUnitTest",
+    "io.github.carlos_emr.carlos.util.GenericDownloadUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarDownloadUnitTest",
+    "io.github.carlos_emr.carlos.utility.ContentDispositionHeaderUnitTest"
+  ],
+  "baselineTestReportsSha256": "2ba17797ab65e2e85b5cecf039192a310927b9d7d13060423c912f35cf47bc5b",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarDownload.java": {
+      "lines": 97.05,
+      "sourceBlob": "5c24c2f0e24c5546a0265dbb05b17d7791c9b485",
+      "instructions": 98.04,
+      "branches": 91.83
+    }
+  }
+}

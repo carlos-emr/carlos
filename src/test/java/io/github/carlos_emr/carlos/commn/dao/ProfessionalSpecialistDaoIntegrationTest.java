@@ -215,4 +215,30 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).isEqualTo(ps1);
         }
     }
+
+    @Test
+    void shouldFindCanonicalSpecialist_byTheDisplayedPhone() throws Exception {
+        var specialist = createSpecialist("Synthetic", "Phone");
+        specialist.setPhoneNumber("416-555-0100");
+        specialist.setFaxNumber("416-555-0101");
+        specialist.setPrivatePhoneNumber("416-555-0102");
+        specialist.setCellPhoneNumber("416-555-0103");
+        dao.merge(specialist);
+        dao.flush();
+        assertThat(dao.findByPhoneContains("416-555-0100", 10)).contains(specialist);
+        assertThat(dao.findByContactNumber("workPhone", "(416) 555")).contains(specialist);
+        assertThat(dao.findByContactNumber("fax", "1 416 555 0101")).contains(specialist);
+        assertThat(dao.findByContactNumber("residencePhone", "416-555-0102")).contains(specialist);
+        assertThat(dao.findByContactNumber("cellPhone", "(416) 555-0103")).contains(specialist);
+        assertThat(dao.findByContactNumber("cellPhone", "416-555-0102")).doesNotContain(specialist);
+        assertThat(dao.findByContactNumber("fax", "%")).isEmpty();
+        assertThat(dao.findByPhoneContains("   ", 10)).isEmpty();
+        assertThatThrownBy(() -> dao.findByContactNumber("unknown", "416"))
+                .hasMessageContaining("Unknown contact field");
+        assertThat(dao.findListRows()).filteredOn(row -> row.id().equals(specialist.getId()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.phoneNumber()).isEqualTo("416-555-0100");
+                    assertThat(row.faxNumber()).isEqualTo("416-555-0101");
+                });
+    }
 }

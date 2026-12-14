@@ -26,6 +26,9 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.ResourceBundle;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -140,6 +143,36 @@ class DocumentUpload2ActionFilenameValidationTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("incoming docs upload should sanitize quotes and semicolons out of stored filename")
+    void shouldStripHeaderDelimiters_whenIncomingDocsFilenameContainsQuotesAndSemicolons() throws Exception {
+        DocumentUpload2Action action = incomingDocsAction("scan\"; filename*=UTF-8''evil.pdf");
+        tempDestinationDirectory = Files.createTempDirectory("incoming-docs-sanitized").toFile();
+
+        try (MockedStatic<IncomingDocUtil> incomingDocUtilMock = mockStatic(IncomingDocUtil.class)) {
+            incomingDocUtilMock.when(() -> IncomingDocUtil.getAndCreateIncomingDocumentFilePath("1", null))
+                    .thenReturn(tempDestinationDirectory.getPath());
+
+            String result = action.executeUpload();
+            tempDestinationFile = tempDestinationDirectory.toPath().resolve("scan_filenameUTF-8evil.pdf").toFile();
+
+            assertThat(result).isNull();
+            assertThat(tempDestinationFile).exists();
+            assertThat(tempDestinationFile.getName()).doesNotContain("\"").doesNotContain(";").doesNotContain("'");
+        }
+    }
+
+    @Test
+    @DisplayName("incoming docs upload should reject filename that becomes hidden after stripping unsafe characters")
+    void shouldRejectIncomingDocsFilename_whenOnlyDelimitersPrecedeExtension() throws Exception {
+        DocumentUpload2Action action = incomingDocsAction("\";.pdf");
+
+        String result = action.executeUpload();
+
+        assertThat(result).isNull();
+        assertThat(response.getContentAsString()).contains("Invalid filename");
+    }
+
+    @Test
     @DisplayName("incoming docs upload should reject outside temp source before cleanup delete")
     void shouldRejectOutsideTempSource_beforeIncomingDocsCleanupDelete() throws Exception {
         request.addParameter("destination", "incomingDocs");
@@ -185,6 +218,48 @@ class DocumentUpload2ActionFilenameValidationTest extends CarlosUnitTestBase {
                     .doesNotContain("error");
             assertThat(tempDestinationFile).exists();
             assertThat(tempUploadFile).doesNotExist();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"résumé.pdf", "紹介状.pdf"})
+    void shouldPreserveUnicodeName_whenUploadingAndDownloadingAnIncomingPdf(String filename, @TempDir Path root)
+            throws Exception {
+        var config = CarlosProperties.getInstance();
+        String previousRoot = config.getProperty("INCOMINGDOCUMENT_DIR");
+        config.setProperty("INCOMINGDOCUMENT_DIR", root.toString());
+        try {
+            DocumentUpload2Action upload = incomingDocsAction(filename);
+            String pdf = "%PDF-1.4\n";
+            Files.writeString(tempUploadFile.toPath(), pdf);
+            request.setParameter("destFolder", "Fax");
+            when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_queue.1"), eq("r"), isNull()))
+                    .thenReturn(true);
+            when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(upload.executeUpload()).isNull();
+            assertThat(response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("\"name\":\"" + filename + "\"").doesNotContain("error");
+            assertThat(root.resolve("1").resolve("Fax").resolve(filename)).exists();
+
+            request.removeAllParameters();
+            request.setParameter("queueId", "1");
+            request.setParameter("pdfDir", "Fax");
+            request.setParameter("pdfName", filename);
+            var download = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(download);
+            new ManageDocument2Action(null, null, null, null, securityInfoManager).displayIncomingDocs();
+
+            assertThat(download.getContentAsString()).isEqualTo(pdf);
+            assertThat(org.springframework.http.ContentDisposition.parse(download.getHeader("Content-Disposition"))
+                    .getFilename()).isEqualTo(filename);
+        } finally {
+            if (previousRoot == null) {
+                config.remove("INCOMINGDOCUMENT_DIR");
+            } else {
+                config.setProperty("INCOMINGDOCUMENT_DIR", previousRoot);
+            }
         }
     }
 

@@ -36,12 +36,14 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
+import io.github.carlos_emr.carlos.eform.EFormImportHtmlMissingException;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -91,10 +93,13 @@ public class ManageEForm2Action extends ActionSupport implements UploadedFilesAw
     }
 
     public String importEForm() throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
+
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         request.setAttribute("input", "import");
         if (zippedForm == null) {
@@ -107,6 +112,13 @@ public class ManageEForm2Action extends ActionSupport implements UploadedFilesAw
         try (InputStream zippedFormStream = PathValidationUtils.openValidatedUploadInputStream(zippedForm)) {
             EFormExportZip eFormExportZip = new EFormExportZip();
             errors = eFormExportZip.importForm(zippedFormStream);
+        } catch (EFormImportHtmlMissingException missing) {
+            // The archive is readable; its eform.properties names an HTML file it does not hold.
+            // Say which form and which file, so the administrator can correct the archive.
+            MiscUtils.getLogger().warn("eForm ZIP import names an HTML entry that is not in the archive");
+            request.setAttribute(IMPORT_ERRORS, Collections.singletonList(getText("eform.importHtmlMissing",
+                    new String[] {missing.getFormName(), missing.getHtmlFileName()})));
+            return "fail";
         } catch (IOException e) {
             MiscUtils.getLogger().warn("eForm ZIP import could not be read: {}", LogSafe.exceptionTrace(e));
             request.setAttribute(IMPORT_ERRORS, Collections.singletonList(getText("eform.importReadFailed")));

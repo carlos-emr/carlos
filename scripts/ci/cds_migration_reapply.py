@@ -217,6 +217,78 @@ def verify_export_migration_reapply(repository: Path, query):
             refused = True
         if not refused:
             raise RuntimeError('A same-name cds_export_attempt column of another shape was accepted')
+        favorite_migration = folder / 'V1.0.59.59__widen_medication_favorites.sql'
+        execute("CREATE TABLE favorites (customName VARCHAR(60), freqcode VARCHAR(6), duration VARCHAR(4), "
+                "quantity VARCHAR(2048) DEFAULT 'ancien', `repeat` BIGINT UNSIGNED, special LONGTEXT, "
+                "unit VARCHAR(5) COLLATE utf8mb4_bin DEFAULT 'unité' COMMENT 'déjà', method VARCHAR(5), "
+                "route TINYTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, drug_form VARCHAR(50), unitName VARCHAR(10));"
+                "INSERT INTO favorites (quantity, unit) VALUES ('2.5', NULL), (NULL, 'mL')")
+        rows = "SELECT COALESCE(HEX(quantity),'NULL'),COALESCE(HEX(unit),'NULL') FROM favorites ORDER BY quantity"
+        execute("UPDATE favorites SET route=REPEAT('A', 240) WHERE quantity IS NOT NULL")
+        original_rows = execute(rows)
+        execute(favorite_migration.read_text())
+        execute("UPDATE favorites SET route=REPEAT(CONVERT(0xF09FA7AA USING utf8mb4), 120) WHERE quantity IS NULL")
+        if sorted(execute("SELECT CONCAT(CHAR_LENGTH(route),':',OCTET_LENGTH(route)) FROM favorites")) != ['120:480','240:240']:
+            raise RuntimeError('Favorite route lost its old byte capacity or cannot hold the required four-byte text')
+        columns = ("SELECT COLUMN_NAME, COLUMN_TYPE, COALESCE(COLUMN_DEFAULT,''), COALESCE(COLLATION_NAME,''), "
+                   "COLUMN_COMMENT FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() "
+                   "AND TABLE_NAME='favorites' ORDER BY ORDINAL_POSITION")
+        first = execute(columns)
+        execute(favorite_migration.read_text())
+        target = ("SELECT CONCAT_WS(':', MAX(IF(COLUMN_NAME='quantity',CHARACTER_MAXIMUM_LENGTH,NULL)), "
+                  "MAX(IF(COLUMN_NAME='unit',CHARACTER_MAXIMUM_LENGTH,NULL)), "
+                  "MAX(IF(COLUMN_NAME='special',DATA_TYPE,NULL)), MAX(IF(COLUMN_NAME='repeat',DATA_TYPE,NULL))) "
+                  "FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='favorites'")
+        if (execute(rows) != original_rows or execute(columns) != first or execute(target) != ['2048:50:longtext:bigint']
+                or not any('utf8mb4_bin' in column and 'unité' in column and 'déjà' in column for column in first)):
+            raise RuntimeError('Medication favorite migration lost rows or narrowed existing column attributes')
+        prescription_method = (folder / 'V1.0.59.61__widen_prescription_method.sql').read_text()
+        execute("CREATE TABLE drugs (id INT PRIMARY KEY, method VARCHAR(5) COLLATE utf8mb4_bin "
+                "DEFAULT 'Take' COMMENT 'méthode'); INSERT INTO drugs VALUES (1,'Rub'),(2,NULL)")
+        definition = ("SELECT COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,COLLATION_NAME,COLUMN_COMMENT "
+                      "FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() "
+                      "AND TABLE_NAME='drugs' AND COLUMN_NAME='method'")
+        for width in (5, 120):
+            if width == 120:
+                execute("ALTER TABLE drugs MODIFY method VARCHAR(120) COLLATE utf8mb4_bin "
+                        "DEFAULT 'Take' COMMENT 'méthode'")
+            before = execute(definition)
+            expected = [before[0].replace('varchar(5)', 'varchar(50)')]
+            for _ in range(2):
+                execute(prescription_method)
+                if execute(definition) != expected or execute(
+                        "SELECT id,IFNULL(method,'NULL') FROM drugs WHERE id<=2 ORDER BY id") != ['1\tRub', '2\tNULL']:
+                    raise RuntimeError('Prescription method migration changed existing data or column attributes')
+            execute("SET SESSION sql_mode='STRICT_ALL_TABLES'; "
+                    "REPLACE INTO drugs VALUES (3,'Rub well in')")
+            if execute("SELECT method FROM drugs WHERE id=3") != ['Rub well in']:
+                raise RuntimeError('Issued prescription method was truncated')
+        medication_migrations = [next(folder.glob(f'V1.0.59.{number}__*.sql')) for number in range(56, 62)]
+        execute("CREATE TABLE formBPMH (id INT PRIMARY KEY, drugs BLOB COMMENT 'prior bytes', "
+                "note VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin); "
+                "INSERT INTO formBPMH VALUES (1,X'00FF01','note é'),(2,NULL,NULL); "
+                "ALTER TABLE drugs ADD COLUMN archived_before_lifecycle TINYINT(1) NULL; "
+                "UPDATE drugs SET archived_before_lifecycle=1 WHERE id=1")
+        def history_rows():
+            return execute("SELECT id,IFNULL(HEX(drugs),'-'),IFNULL(HEX(note),'-') FROM formBPMH ORDER BY id")
+        before = history_rows()
+        for width in ('medium', 'long'):
+            if width == 'long':
+                execute("ALTER TABLE formBPMH MODIFY drugs LONGBLOB COMMENT 'prior bytes', "
+                        "MODIFY note LONGTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")
+            for _ in range(2):
+                for migration in medication_migrations:
+                    execute(migration.read_text())
+                types = execute("SELECT COLUMN_NAME,DATA_TYPE,IFNULL(COLLATION_NAME,'-'),COLUMN_COMMENT "
+                                "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() "
+                                "AND TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note') ORDER BY COLUMN_NAME")
+                if types != [f'drugs\t{width}blob\t-\tprior bytes', f'note\t{width}text\tutf8mb4_bin\t'] or history_rows() != before:
+                    raise RuntimeError('BPMH replay changed history bytes, storage width or existing attributes')
+                if execute("SELECT archived_before_lifecycle FROM drugs WHERE id=1") != ['1']:
+                    raise RuntimeError('Medication replay changed existing archive history')
+        verify_medication_default_expressions(folder, execute)
+        verify_medication_comment_literals(folder, execute)
+        names += tuple(migration.name for migration in medication_migrations)
         return {'protocol': 1, 'status': 'PARTIAL_DDL_REPLAY_PASSED',
                 'nativeWitnessPreserved': True, 'existingAttemptPreserved': True,
                 'missingAttemptBackfilledOnce': True, 'explicitDenialPreserved': True,
@@ -229,3 +301,72 @@ def verify_export_migration_reapply(repository: Path, query):
                 'migrations': {name: hashlib.sha256(folder.joinpath(name).read_bytes()).hexdigest() for name in names}}
     finally:
         query('DROP DATABASE ' + database)
+
+
+def verify_medication_default_expressions(folder: Path, execute):
+    """Widen synthetic columns and exercise their defaults on new rows after each replay."""
+    execute("ALTER TABLE formBPMH MODIFY drugs BLOB DEFAULT (UNHEX('00FF01')), "
+            "MODIFY note VARCHAR(40) DEFAULT (CONCAT('O''Neil ', 'as written', CHAR(92), 'dose')); "
+            "ALTER TABLE favorites MODIFY special VARCHAR(40) DEFAULT (CONCAT('Use ', 'as recorded')), "
+            "MODIFY quantity VARCHAR(5) DEFAULT (CONCAT('2', '.5')), "
+            "MODIFY drug_form VARCHAR(20) DEFAULT 'current_timestamp()'; "
+            "ALTER TABLE drugs MODIFY method VARCHAR(40) DEFAULT (LOWER('TAKE'))")
+    for key in (901, 902):
+        for version in (57, 59, 60, 61):
+            execute(next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text())
+        execute(f"INSERT INTO formBPMH (id) VALUES ({key}); INSERT INTO drugs (id) VALUES ({key}); "
+                f"INSERT INTO favorites (customName) VALUES ('default-{key}')")
+        if execute(f"SELECT HEX(drugs), note FROM formBPMH WHERE id={key}") != ['00FF01' + chr(9) + "O'Neil as written" + chr(92) + 'dose']:
+            raise RuntimeError('The widened medication-history binary or text default changed')
+        if execute(f"SELECT special, quantity, drug_form FROM favorites WHERE customName='default-{key}'") != [
+                'Use as recorded\t2.5\tcurrent_timestamp()']:
+            raise RuntimeError('The widened favourite fields changed an expression default')
+        if execute(f"SELECT method FROM drugs WHERE id={key}") != ['take']:
+            raise RuntimeError('The widened prescription method changed an expression default')
+
+
+def verify_medication_comment_literals(folder: Path, execute):
+    """Replay with the caller's backslash mode and verify the stored comment and default bytes."""
+    maria_db = 'mariadb' in execute('SELECT VERSION()')[0].lower()
+    comment = "O'Neil " + chr(92) + "original"
+    default = "O'" + chr(92) + 'N'
+    prefix = "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES';\n"
+    for expression in (False, True):
+        # MySQL canonicalizes expression defaults with backslash escapes. Enable them when
+        # creating test expressions and writing the rows even though the migration caller disables them.
+        def quote(value):
+            if not maria_db:
+                value = value.replace(chr(92), chr(92) * 2)
+            return "'" + value.replace("'", "''") + "'"
+
+        literal = quote(comment)
+        value = quote(default)
+        default_sql = f"(CONCAT({value}, ''))" if expression else value
+        binary_sql = f"(CAST({default_sql} AS BINARY))" if not maria_db else default_sql
+        setup_mode = prefix if maria_db else "SET SESSION sql_mode='STRICT_ALL_TABLES';\n"
+        execute(setup_mode + f"ALTER TABLE formBPMH MODIFY drugs BLOB DEFAULT {binary_sql} COMMENT {literal}, "
+                f"MODIFY note VARCHAR(40) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE favorites MODIFY unit VARCHAR(5) DEFAULT {default_sql} COMMENT {literal}; "
+                f"ALTER TABLE drugs MODIFY method VARCHAR(30) DEFAULT {default_sql} COMMENT {literal}")
+        for attempt in range(2):
+            for version in (57, 59, 60, 61):
+                migration = next(folder.glob(f'V1.0.59.{version}__*.sql')).read_text()
+                if execute(prefix + migration + "\nSELECT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@SESSION.sql_mode) > 0") != ['1']:
+                    raise RuntimeError('Medication widening did not restore the caller SQL mode')
+            key = 911 + 2 * expression + attempt
+            execute(setup_mode + f"INSERT INTO formBPMH (id) VALUES ({key}); INSERT INTO drugs (id) VALUES ({key}); "
+                    f"INSERT INTO favorites (customName) VALUES ('default-{key}')")
+            expected_default = default.encode().hex().upper()
+            if (execute(f'SELECT HEX(drugs), HEX(note) FROM formBPMH WHERE id={key}') != [f'{expected_default}\t{expected_default}']
+                    or execute(f'SELECT HEX(method) FROM drugs WHERE id={key}') != [expected_default]
+                    or execute(f"SELECT HEX(unit) FROM favorites WHERE customName='default-{key}'") != [expected_default]):
+                raise RuntimeError('Medication widening changed a default with an apostrophe and backslash')
+    rows = execute("SELECT COLUMN_NAME, DATA_TYPE, HEX(COLUMN_COMMENT) "
+                   "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND "
+                   "((TABLE_NAME='formBPMH' AND COLUMN_NAME IN ('drugs','note')) OR "
+                   "(TABLE_NAME='favorites' AND COLUMN_NAME='unit') OR "
+                   "(TABLE_NAME='drugs' AND COLUMN_NAME='method')) ORDER BY COLUMN_NAME")
+    expected = comment.encode().hex().upper()
+    if rows != [f'{name}\t{kind}\t{expected}' for name, kind in
+                [('drugs', 'mediumblob'), ('method', 'varchar'), ('note', 'mediumtext'), ('unit', 'varchar')]]:
+        raise RuntimeError('The widened medication fields changed a column comment in NO_BACKSLASH_ESCAPES mode')

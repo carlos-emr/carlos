@@ -33,6 +33,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.List;
 
 import jakarta.persistence.Query;
@@ -93,6 +94,14 @@ public class QueueDocumentLinkDaoImpl extends AbstractDaoImpl<QueueDocumentLink>
         List<QueueDocumentLink> queues = query.getResultList();
 
         return queues;
+    }
+
+    @Override
+    public List<QueueDocumentLink> findQueueLinksByDocumentIds(Collection<Integer> documentIds) {
+        if (documentIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select q from QueueDocumentLink q where q.docId in :documentIds
+                """, QueueDocumentLink.class).setParameter("documentIds", documentIds).getResultList();
     }
 
     @Override

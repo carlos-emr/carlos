@@ -147,7 +147,7 @@ public class PATHL7Handler implements MessageHandler {
             java.util.Date serviceDate = formatter.parse(service);
             age = UtilDateUtilities.calcAgeAtDate(birthDate, serviceDate);
         } catch (ParseException e) {
-            logger.error("Could not get age from DOB: " + dob, e);
+            logger.warn("Unable to derive lab age from the supplied dates");
         }
         return age;
     }
@@ -276,11 +276,8 @@ public class PATHL7Handler implements MessageHandler {
 
     public int getOBRCommentCount(int i) {
         try {
-            if (!getOBRComment(i, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getRESPONSE().getORDER_OBSERVATION(i).getNTEReps();
+            return segments == 1 && getOBRComment(i, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -288,7 +285,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBRComment(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getRESPONSE().getORDER_OBSERVATION(i).getNTE(j).getComment()));
         } catch (Exception e) {
             return ("");
         }
@@ -724,7 +721,7 @@ public class PATHL7Handler implements MessageHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
+            String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abnormalFlag.equals("") && !abnormalFlag.equalsIgnoreCase("N")) {
                 return (true);
             } else {
@@ -738,7 +735,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);
             return ("");
@@ -747,11 +744,8 @@ public class PATHL7Handler implements MessageHandler {
 
     public int getOBXCommentCount(int i, int j) {
         try {
-            if (!getOBXComment(i, j, 0).equals("")) {
-                return (1);
-            } else {
-                return (0);
-            }
+            int segments = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTEReps();
+            return segments == 1 && getOBXComment(i, j, 0).isEmpty() ? 0 : segments;
         } catch (Exception e) {
             return (0);
         }
@@ -759,7 +753,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBXComment(int i, int j, int k) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment(0).getValue()));
+            return (MessageHandler.commentText(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k).getComment()));
         } catch (Exception e) {
             return ("");
         }

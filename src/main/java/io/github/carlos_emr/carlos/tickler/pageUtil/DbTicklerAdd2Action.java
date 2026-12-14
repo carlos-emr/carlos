@@ -96,9 +96,33 @@ public final class DbTicklerAdd2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient TicklerAttachmentService ticklerAttachmentService;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DbTicklerAdd2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(TicklerAttachmentService.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public DbTicklerAdd2Action(TicklerManager ticklerManager,
+            TicklerAttachmentService ticklerAttachmentService,
+            SecurityInfoManager securityInfoManager) {
+        this.ticklerManager = ticklerManager;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Creates a new tickler, stores its picker attachments, and optionally writes

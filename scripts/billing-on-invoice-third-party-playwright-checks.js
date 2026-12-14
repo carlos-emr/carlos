@@ -498,6 +498,18 @@ async function workflow(s) {
     const pdf = await pdfText(download, 'BillingInvoiceListPrint');
     h.assert(pdf.includes(headerId) && pdf.includes(total), 'The invoice list PDF does not carry the owned invoice');
     h.assert(listPrintCopies().length === copiesBefore + 1, 'The list print did not render the owned invoice exactly once');
+
+    // A list print stamps "Printed" on every bill, so the route is POST-only (#7154 F8): a GET to
+    // the form's own action is refused before any invoice is rendered or commented.
+    const listAction = await frame.locator('form[name="invoiceForm"]').evaluate(f => f.action);
+    const copiesAfterPrint = listPrintCopies().length;
+    const commentAfterPrint = sql.value(`SELECT comment1 FROM billing_on_cheader1 WHERE id=${headerId}`);
+    const refused = await admin.request.get(listAction, { params: { invoiceAction: String(headerId) }, maxRedirects: 0 });
+    h.assert(refused.status() === 405, `A GET list print answered ${refused.status()}, not 405`);
+    h.assert(refused.headers().allow === 'POST', 'A refused GET list print does not name POST in its Allow header');
+    h.assert(listPrintCopies().length === copiesAfterPrint, 'A refused GET list print still rendered an invoice copy');
+    h.assert(sql.value(`SELECT comment1 FROM billing_on_cheader1 WHERE id=${headerId}`) === commentAfterPrint,
+      'A refused GET list print still stamped the bill comment');
     if (admin !== s.schedule && !admin.isClosed()) await admin.close();
   });
 
@@ -534,7 +546,7 @@ async function workflow(s) {
     if (!correction.isClosed()) await correction.close();
   });
 
-  // Last: picking an address in the Payer search (a known defect, see the report).
+  // The selection closes its popup immediately after updating the correction form.
   await s.step('Payer search lists the owned address and picking it fills and saves the bill-to', async () => {
     if (history.isClosed()) history = await openHistory(s);
     const correction = await openCorrection(s, history, headerId);
@@ -549,9 +561,12 @@ async function workflow(s) {
     ]);
     const hit = search.locator('tr[onclick*="typeInData1"]').filter({ hasText: 'Claims Desk' });
     h.assert(await hit.count() === 1, 'The bill-to search did not list exactly the owned address');
-    const closed = search.waitForEvent('close', { timeout: 10000 });
-    await hit.click();
-    await closed.catch(() => {});
+    await Promise.all([
+      search.waitForEvent('close', { timeout: 10000 }),
+      hit.click({ noWaitAfter: true }).catch(error => {
+        if (!search.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+      }),
+    ]);
     h.assert(search.isClosed(), 'Clicking the owned address did not hand it back to the correction form (the search popup stayed open)');
     const filled = await correction.locator('#billTo').inputValue();
     h.assert(filled.startsWith(billTo) && filled.includes('1 Fake Street') && filled.includes('L0R 4K3'),

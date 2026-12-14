@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -38,10 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.CountryCode;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
@@ -57,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -70,6 +70,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -92,14 +95,26 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-04
  */
+@Component(DemographicEdit2Action.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DemographicEdit2Action extends ActionSupport {
+    public static final String SPRING_BEAN_NAME = "demographicEdit2Action";
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private transient SecurityInfoManager securityInfoManager;
+    private transient MasterRecordViewModelAssembler pages;
 
-    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    /**
+     * Creates a controller for one Struts request.
+     *
+     * @param securityInfoManager SecurityInfoManager for role and patient access checks
+     * @param pages MasterRecordViewModelAssembler for the authorized patient
+     */
+    public DemographicEdit2Action(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages) {
+        this.securityInfoManager = securityInfoManager;
+        this.pages = pages;
+    }
 
     /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
@@ -130,10 +145,30 @@ public class DemographicEdit2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Answers a request this page cannot serve with its own HTTP status. The action has no
+     * {@code error} result, so returning {@code ERROR} ended in Struts' unmapped-result 500;
+     * a missing or malformed {@code demographic_no} is the caller's error (400) and an unknown
+     * patient is a 404. The message names no patient data.
+     */
+    private String refuse(int status, String message) {
+        addActionError(message);
+        HttpServletResponse current = ServletActionContext.getResponse();
+        if (current != null && !current.isCommitted()) {
+            try {
+                current.sendError(status, message);
+            } catch (java.io.IOException e) {
+                logger.warn("DemographicEdit2Action: unable to send HTTP {} ({})", status, e.getClass().getSimpleName());
+            }
+        }
+        return NONE;
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.warn("DemographicEdit2Action: missing session");
@@ -154,23 +189,22 @@ public class DemographicEdit2Action extends ActionSupport {
         String demographic_no = request.getParameter("demographic_no");
         if (demographic_no == null || demographic_no.trim().isEmpty()) {
             logger.warn("DemographicEdit2Action: demographic_no parameter is missing");
-            addActionError("demographic_no is required");
-            return ERROR;
+            return refuse(HttpServletResponse.SC_BAD_REQUEST, "demographic_no is required");
         }
-        String trimmedDemographicNo = demographic_no.trim();
-        try {
-            Integer.parseInt(trimmedDemographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("DemographicEdit2Action: non-numeric demographic_no='{}'",
-                    LogSafe.sanitize(trimmedDemographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Invalid demographic_no: must be numeric");
-            return ERROR;
+        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
+        if (canonicalDemographicNo == null) {
+            logger.warn("DemographicEdit2Action: non-canonical demographic_no='{}'",
+                    LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            return refuse(HttpServletResponse.SC_BAD_REQUEST,
+                    "Invalid demographic_no: must be a canonical positive integer");
         }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", trimmedDemographicNo)) {
-            auditRefusedOpen(loggedInInfo, trimmedDemographicNo);
+        int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
+                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
+            auditRefusedOpen(loggedInInfo, canonicalDemographicNo);
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        demographic_no = trimmedDemographicNo;
+        demographic_no = canonicalDemographicNo;
 
         CarlosProperties oscarProps = CarlosProperties.getInstance();
         String prov = StringUtils.trimToEmpty(oscarProps.getProperty("billregion", "")).toUpperCase();
@@ -181,8 +215,7 @@ public class DemographicEdit2Action extends ActionSupport {
         Demographic demographic = demographicDao.getDemographic(demographic_no);
         if (demographic == null) {
             logger.warn("DemographicEdit2Action: demographic_no={} not found", LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Patient record not found for demographic_no: " + demographic_no);
-            return ERROR;
+            return refuse(HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
         }
 
         DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
@@ -217,8 +250,7 @@ public class DemographicEdit2Action extends ActionSupport {
         List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
 
         // --- Country codes ---
-        CountryCodeDao ccDAO = SpringUtils.getBean(CountryCodeDao.class);
-        List<CountryCode> countryList = ccDAO.getAllCountryCodes();
+        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
 
         // --- Case management ---
         CaseManagementManager cmm = SpringUtils.getBean(CaseManagementManager.class);
@@ -365,6 +397,7 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("nurses", nurses);
         request.setAttribute("midwifes", midwifes);
         request.setAttribute("countryList", countryList);
+        request.setAttribute("selectedCountry", MasterRecordCountries.selected(countryList, demographic.getCountryOfOrigin()));
         request.setAttribute("hasImportExtra", hasImportExtra);
         request.setAttribute("usSigned", usSigned);
         request.setAttribute("privacyConsent", privacyConsent);
@@ -395,6 +428,27 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("alert", alert);
         request.setAttribute("notes", notes);
         request.setAttribute("midwife", midwife);
+        // The care-team lists offer active providers only. Each one also carries the provider the
+        // patient is assigned to now, so saving the form cannot clear an assignment (#7003).
+        request.setAttribute("mrpOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getProviderNo(), providerDao::getProvider));
+        request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, nurse, providerDao::getProvider));
+        request.setAttribute("midwifeOptions",
+                CareTeamProviderOptions.of(midwifes, midwife, providerDao::getProvider));
+        request.setAttribute("residentOptions",
+                CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
+        request.setAttribute("enrolledToOptions",
+                CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
+        if (pages == null) {
+            pages = SpringUtils.getBean(MasterRecordViewModelAssembler.class);
+        }
+        try {
+            request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
+                    String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
+                    oscarProps.getProperty("privateConsentPrograms", "")));
+        } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
+            return refuse(HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
+        }
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);
@@ -412,7 +466,14 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("waitingListLinkVisible", waitingListAvailability.hasCurrentLists());
         request.setAttribute("selectableWaitingLists", waitingListAvailability.findSelectableLists(
                 (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
-        request.setAttribute("userPropertyDAO", userPropertyDAO);
+        UserProperty tab = null;
+        try {
+            tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            logger.warn("Encounter tab preference unavailable. Using the default window.", unavailable);
+        }
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps,
+                tab != null && "yes".equalsIgnoreCase(tab.getValue())));
         request.setAttribute("demographicDao", demographicDao);
         request.setAttribute("demographicExtDao", demographicExtDao);
         request.setAttribute("demographicArchiveDao", demographicArchiveDao);
@@ -421,10 +482,17 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("programManager", pm);
         request.setAttribute("programDao", programDao);
         request.setAttribute("admissionManager", admissionManager);
-        request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("providerDao", providerDao);
-        request.setAttribute("programManager2", SpringUtils.getBean(ProgramManager2.class));
 
+        if (request.getAttribute("phoneMessagesByInput") != null) {
+            request.setAttribute("patientPhoneEdit", true);
+            String submitted = request.getParameter(DemographicEditVersion.PARAMETER);
+            if (DemographicEditVersion.isPresent(submitted)) {
+                // A concurrent change after the initial refusal still requires a stale-edit decision.
+                request.setAttribute("demographicEditVersion", submitted);
+            }
+            return "phonePostback";
+        }
         return SUCCESS;
     }
 }

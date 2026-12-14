@@ -127,6 +127,9 @@ public class LogoutBroadcastFilter implements Filter {
 
     private Set<String> exclusions = Collections.synchronizedSet(new HashSet<String>());
 
+    /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
+    private volatile String configuredContextPath;
+
     /**
      * Initializes the filter, reading exclusion list from init-param.
      *
@@ -137,10 +140,13 @@ public class LogoutBroadcastFilter implements Filter {
     public void init(FilterConfig filterConfig) throws ServletException {
         logger.info("Starting Filter : " + getClass().getSimpleName());
 
-        String exclusionsParam = filterConfig.getInitParameter("exclusions");
-        if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
-            for (String ex : exclusionsParam.split(",")) {
-                exclusions.add(ex.toLowerCase().trim());
+        if (filterConfig != null) {
+            configuredContextPath = ContainerRequestPath.configuredContextPath(filterConfig.getServletContext());
+            String exclusionsParam = filterConfig.getInitParameter("exclusions");
+            if (exclusionsParam != null && !exclusionsParam.trim().isEmpty()) {
+                for (String ex : exclusionsParam.split(",")) {
+                    exclusions.add(ex.toLowerCase().trim());
+                }
             }
         }
     }
@@ -253,7 +259,8 @@ public class LogoutBroadcastFilter implements Filter {
 
         try {
             delegatingResponse.discardDeferredContentLength();
-            appendScript(delegatingResponse, httpRequest, httpRequest.getContextPath(), httpRequest.getLocale());
+            appendScript(delegatingResponse, httpRequest,
+                    ContainerRequestPath.contextPath(configuredContextPath, httpRequest), httpRequest.getLocale());
             httpRequest.setAttribute(SCRIPT_INJECTED_REQUEST_ATTRIBUTE, Boolean.TRUE);
         } catch (IOException e) {
             if (ClientAbort.isClientAbort(e)) {
@@ -399,13 +406,14 @@ public class LogoutBroadcastFilter implements Filter {
      * @return normalized path beginning with {@code /}, or null when no path is available
      */
     private String getNormalizedRequestPath(HttpServletRequest request) {
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, request);
         String path = (String) request.getAttribute(RequestDispatcher.FORWARD_REQUEST_URI);
         if (path != null && !path.trim().isEmpty()) {
-            path = stripContextPath(path, request.getContextPath());
+            path = stripContextPath(path, contextPath);
         } else {
             path = request.getServletPath();
             if (path == null || path.trim().isEmpty()) {
-                path = stripContextPath(request.getRequestURI(), request.getContextPath());
+                path = stripContextPath(request.getRequestURI(), contextPath);
             }
         }
 
@@ -419,19 +427,19 @@ public class LogoutBroadcastFilter implements Filter {
     }
 
     /**
-     * Removes the leading context path from an absolute request URI so it can be matched against the
-     * context-relative routes configured in the exclusion list.
+     * Removes the leading context path from an absolute request URI at a segment boundary so it can
+     * be matched against the context-relative routes configured in the exclusion list.
      *
      * @param uri absolute request URI (may be null)
      * @param contextPath servlet context path (may be null or empty for the root context)
      * @return the context-relative path, or the original URI when no context path prefix applies
      */
     private String stripContextPath(String uri, String contextPath) {
-        if (uri != null && contextPath != null && !contextPath.isEmpty()
-                && uri.startsWith(contextPath)) {
-            return uri.substring(contextPath.length());
+        if (uri == null || contextPath == null || contextPath.isEmpty()) {
+            return uri;
         }
-        return uri;
+        String stripped = ContainerRequestPath.stripContextPathAtSegmentBoundary(uri, contextPath);
+        return stripped != null ? stripped : uri;
     }
 
     /**
@@ -469,7 +477,7 @@ public class LogoutBroadcastFilter implements Filter {
     }
 
     /**
-     * Appends the inline logout broadcast and session heartbeat script through the wrapped response.
+     * Appends the linked logout broadcast and session heartbeat script through the wrapped response.
      *
      * @param delegatingResponse DelegatingServletResponse the wrapped response
      * @param request HttpServletRequest the current request, read only for a page-published
@@ -562,16 +570,7 @@ public class LogoutBroadcastFilter implements Filter {
     /**
      * Renders the {@code nonce} attribute for the injected block, or an empty string.
      *
-     * <p>This script is inline, so a page that sends a {@code script-src} without
-     * {@code 'unsafe-inline'} drops it — and with it idle logout and cross-tab logout on that
-     * page, silently, reported only on the browser console. A page with such a policy
-     * publishes its nonce as the {@code cspNonce} request attribute (see
-     * {@code annotateDocument.jsp}); this reuses it so the control keeps working under a
-     * strict policy. Pages that publish nothing get exactly the markup they got before.
-     *
-     * <p>The value is encoded for an HTML attribute even though pages generate it from
-     * {@code SecureRandom}: it reaches here as an opaque request attribute, and this filter
-     * runs on every page.
+     * Preserve the page nonce for policies that require one on external scripts.
      */
     private static String cspNonce(HttpServletRequest request) {
         Object published = request.getAttribute("cspNonce");
@@ -582,93 +581,13 @@ public class LogoutBroadcastFilter implements Filter {
         return value.isEmpty() ? "" : " nonce=\"" + value + "\"";
     }
 
-    /**
-     * Builds the inline JavaScript for logout broadcast and session heartbeat.
-     *
-     * <p>The script uses an IIFE to avoid polluting the global scope. It sets a
-     * {@code window.__carlosLogoutActive} guard to prevent duplicate injection
-     * (e.g., from nested frames or multiple filter passes).
-     *
-     * <p>The context path and logout message are encoded with
-     * {@link SafeEncode#forJavaScript(String)} to prevent XSS in JavaScript string literals.
-     *
-     * @param contextPath String the servlet context path for URL construction
-     * @param locale Locale the user's locale for the logout overlay message
-     * @param nonce String a CSP nonce published by the page, or empty when it published none
-     * @return String the complete {@code <script>} block to inject
-     */
+    /** Link the same immutable script for every session. Only the HTML attributes vary. */
     private String buildScript(String contextPath, Locale locale, String nonce) {
-        int inactivityLimitMins = getInactivityLimitMins();
-
-        return "<script" + nonce + ">" +
-                "(function(){" +
-                "if(window.__carlosLogoutActive)return;" +
-                "window.__carlosLogoutActive=true;" +
-
-                "var cp='" + SafeEncode.forJavaScript(contextPath) + "';" +
-                "var ilMs=" + inactivityLimitMins + "*60000;" +
-                "var lastOk=Date.now();" +
-                "var loginUrl=cp+'/index';" +
-                "var done=false;" +
-                "var logoutMsg='" + SafeEncode.forJavaScript(getLoggedOutMessage(locale)) + "';" +
-                // BroadcastChannel listener (feature detection — may not exist in all browsers)
-                "var bc;" +
-                "try{bc=new BroadcastChannel('carlos_logout')}catch(e){}" +
-                "if(bc){bc.onmessage=function(e){if(e.data==='logout')hL()}}" +
-
-                // localStorage fallback listener
-                "window.addEventListener('storage',function(e){" +
-                "if(e.key==='carlos_logout_signal')hL()" +
-                "});" +
-
-                // Session heartbeat — poll every 60s
-                "setInterval(function(){" +
-                "if(done)return;" +
-                "if(Date.now()-lastOk>ilMs){bL();return}" +
-                "fetch(cp+'/status/SessionHeartbeat?autoRefresh=true')" +
-                ".then(function(r){" +
-                "if(r.ok)return r.json();" +
-                "if(r.status===401||r.status===403){bL();return null}" +
-                "return null" +
-                "})" +
-                ".then(function(d){" +
-                "if(!d)return;" +
-                "if(d.valid===true)lastOk=Date.now();" +
-                "if(d.valid===false)bL()" +
-                "})" +
-                ".catch(function(err){" +
-                "if(typeof console!=='undefined'&&console.warn)" +
-                "console.warn('CARLOS session heartbeat error:',err)" +
-                "})" +
-                "},60000);" +
-
-                // broadcastLogout — this window detected session loss, notify others
-                "function bL(){" +
-                "if(done)return;done=true;" +
-                "if(bc){try{bc.postMessage('logout')}catch(e){" +
-                "if(typeof console!=='undefined')console.warn('CARLOS logout broadcast failed:',e)}}" +
-                "try{localStorage.setItem('carlos_logout_signal',''+Date.now())}catch(e){" +
-                "if(typeof console!=='undefined')console.warn('CARLOS logout localStorage failed:',e)}" +
-                "try{localStorage.removeItem('carlos_logout_signal')}catch(e){}" +
-                "dL()}" +
-
-                // handleLogout — received broadcast from another window
-                "function hL(){if(done)return;done=true;dL()}" +
-
-                // doLogout — show logged-out overlay, close popup or redirect tab to login
-                "function dL(){" +
-                "try{var ov=document.createElement('div');" +
-                "ov.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:#fff;" +
-                "z-index:999999;display:flex;align-items:center;justify-content:center;" +
-                "font-family:sans-serif;font-size:1.5em;color:#333;';" +
-                "ov.textContent=logoutMsg;" +
-                "document.body.appendChild(ov);}catch(e){}" +
-                "try{window.close()}catch(e){}" +
-                "setTimeout(function(){window.location.href=loginUrl},500)" +
-                "}" +
-
-                "})();" +
-                "</script>";
+        String context = SafeEncode.forHtmlAttribute(contextPath);
+        return "<script" + nonce + " src=\"" + context + "/share/javascript/logoutBroadcast.js\"" +
+                " integrity=\"sha384-s5Z6tdZhwMB5ykSiHRus/hd2DJvSMRq9X1CgQmDKNLn93mijeMadRr5tySXPsTVV\"" +
+                " data-context-path=\"" + context + "\" data-inactivity-minutes=\"" + getInactivityLimitMins() +
+                "\" data-logout-message=\"" + SafeEncode.forHtmlAttribute(getLoggedOutMessage(locale)) + "\"></script>";
     }
 
     /**

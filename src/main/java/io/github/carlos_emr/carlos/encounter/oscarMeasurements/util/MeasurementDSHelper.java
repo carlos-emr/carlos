@@ -188,58 +188,53 @@ public class MeasurementDSHelper {
     public double getDataAsDouble() {
         log.debug("dataAsDouble");
 
-        double ret = -1;
-        String dataField = null;
-
-        if (mdb != null) {
-            dataField = mdb.getDataField();
-        }
-
-        if (dataField != null) {
-            /*
-             * filter out comparators that were inserted
-             * accidentally in older measurement datasets.
-             */
-            if (dataField.contains("<")) {
-                dataField = dataField.replaceAll("<", "");
-            }
-
-            if (dataField.contains(">")) {
-                dataField = dataField.replaceAll(">", "");
-            }
-
-            if (!dataField.isEmpty()) {
+        String raw = mdb == null ? null : mdb.getDataField();
+        if (raw != null) {
+            // Historical labs sometimes store comparators with the numeric result.
+            String value = raw.replace("<", "").replace(">", "").strip();
+            if (!value.isEmpty()) {
                 try {
-                    ret = Double.parseDouble(dataField);
-                    // A1C may arrive as a fraction (0.095) from some labs; compare it as percent.
-                    if (A1cPercent.appliesTo(mdb.getType())) {
-                        ret = A1cPercent.toPercent(ret);
+                    double parsed = Double.parseDouble(value);
+                    if (Double.isFinite(parsed)) {
+                        return A1cPercent.appliesTo(mdb.getType()) ? A1cPercent.toPercent(parsed) : parsed;
                     }
-                } catch (Exception e) {
-                    MiscUtils.getLogger().error("Fatal error while parsing double value {} for Flowsheet type {} in demographic number {}", ret, mdb.getType(), mdb.getDemo(), e);
-                    problem = true;
+                } catch (NumberFormatException ignored) {
+                    // The rule's problem guard below handles unparseable measurements.
                 }
             }
         }
-        log.debug("DOUBLE val : {}", ret);
-        return ret;
+        problem = true;
+        return -1;
     }
 
     public double getNumberFromSplit(String delimiter, int number) {
-        double ret = -1;
-        if (mdb == null) {
-            return ret;
-        }
-        try {
-            String data = mdb.getDataField();
-            log.debug("Parsing measurement field with delimiter='{}' index={}", delimiter, number);
-            ret = Double.parseDouble(data.split(delimiter)[number]);
-        } catch (Exception e) {
-
-            MiscUtils.getLogger().error("Error", e);
+        double component = numericComponent(delimiter, number);
+        if (Double.isNaN(component)) {
             problem = true;
+            return -1;
         }
-        return ret;
+        return component;
+    }
+
+    /**
+     * Reads a component for a numeric target comparison. An unreadable component cannot
+     * match a threshold and leaves the other component available to independent rules.
+     *
+     * @param delimiter the separator used by the measurement
+     * @param index zero-based component index
+     * @return the finite value, or NaN when the requested component is unknown
+     */
+    public double numericComponent(String delimiter, int index) {
+        String data = mdb == null ? null : mdb.getDataField();
+        if (data == null || delimiter == null || index < 0) return Double.NaN;
+        try {
+            String[] components = data.split(delimiter, -1);
+            if (index >= components.length || components[index].isBlank()) return Double.NaN;
+            double number = Double.parseDouble(components[index]);
+            return Double.isFinite(number) ? number : Double.NaN;
+        } catch (IllegalArgumentException ignored) {
+            return Double.NaN;
+        }
     }
 
     public void setIndicationColor(String c) {

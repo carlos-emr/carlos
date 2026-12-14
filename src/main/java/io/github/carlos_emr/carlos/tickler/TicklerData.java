@@ -56,9 +56,22 @@ public class TicklerData {
     public static String NORMAL = "Normal";
     public static String LOW = "Low";
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
+    private final TicklerManager ticklerManager;
 
+    /**
+     * Creates a {@link TicklerData} helper backed by the Spring-managed {@link TicklerManager}.
+     */
     public TicklerData() {
+        this(SpringUtils.getBean(TicklerManager.class));
+    }
+
+    /**
+     * Creates a {@link TicklerData} helper with an explicit {@link TicklerManager}.
+     *
+     * @param ticklerManager TicklerManager the manager used for tickler queries and mutations
+     */
+    public TicklerData(TicklerManager ticklerManager) {
+        this.ticklerManager = ticklerManager;
     }
 
     public List<Tickler> listTickler(LoggedInInfo loggedInInfo, String demographic_no, String beginDate, String endDate) {

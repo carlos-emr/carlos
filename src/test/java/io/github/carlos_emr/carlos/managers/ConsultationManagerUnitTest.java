@@ -536,6 +536,17 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     class SaveConsultationRequest {
 
         @Test
+        void shouldKeepAnUnchangedSpecialistPhone_whenMergingItsConsultationRequest() {
+            var specialist = new ProfessionalSpecialist(37);
+            org.springframework.test.util.ReflectionTestUtils.setField(specialist, "phoneNumber", "604 555 0100");
+            var request = createRequestWithId(TEST_REQUEST_ID);
+            request.setProfessionalSpecialist(specialist);
+            consultationManager.saveConsultationRequest(mockLoggedInInfo, request);
+            verify(mockConsultRequestDao).merge(request);
+            assertThat(request.getProfessionalSpecialist().phoneNumberAsNumber().stored()).isEqualTo("604 555 0100");
+        }
+
+        @Test
         @DisplayName("should persist new request when ID is null")
         void shouldPersistNewRequest_whenIdIsNull() {
             // Given
@@ -1035,6 +1046,26 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     @DisplayName("Outstanding Consultations")
     @Tag("read")
     class OutstandingConsultations {
+
+        @Test
+        @DisplayName("a December referral becomes outstanding only after its January anniversary")
+        void shouldAdvanceIntoNextYear_whenCheckingDecemberReferral() {
+            Date referral = java.sql.Date.valueOf("2025-12-31");
+            Date due = java.sql.Date.valueOf("2026-01-31");
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, referral)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(null, due)).isFalse();
+        }
+
+        @Test
+        @DisplayName("a month-end referral uses the last day of a shorter month")
+        void shouldUseLastDayOfFebruary_whenCheckingJanuaryMonthEnd() {
+            Date referral = java.sql.Date.valueOf("2024-01-31");
+            Date due = java.sql.Date.valueOf("2024-02-29");
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, due)).isFalse();
+            assertThat(ConsultationManagerImpl.isOutstandingReferral(referral, new Date(due.getTime() + 1))).isTrue();
+        }
 
         @Test
         @DisplayName("should return true when consultation referral date is more than one month old")

@@ -37,6 +37,12 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.io.UnsupportedEncodingException;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -183,6 +189,24 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return query.getResultList();
     }
 
+    @Override
+    public List<Hl7TextInfo> findLabelHistory(String accession, String feed, String facility, String healthNumber) {
+        if (accession == null || accession.isBlank()) return List.of();
+        boolean ontario = "ExcellerisON".equals(feed);
+        String health = LabRoutingLookupDao.hl7HealthNumber(healthNumber);
+        if (ontario && (facility == null || facility.isBlank() || health == null || health.isBlank())) return List.of();
+        List<Hl7TextInfo> history = entityManager.createQuery("""
+                select h from Hl7TextInfo h left join Hl7TextMessage m on m.id = h.labNumber
+                where h.accessionNumber = :accession and
+                  ((:ontario = false and coalesce(m.type, '') <> 'ExcellerisON') or
+                   (:ontario = true and m.type = 'ExcellerisON' and h.sendingFacility = :facility))
+                order by h.obrDate desc
+                """, Hl7TextInfo.class).setParameter("accession", accession).setParameter("ontario", ontario)
+                .setParameter("facility", facility).getResultList();
+        return ontario ? history.stream().filter(h -> facility.equals(h.getSendingFacility())
+                && health.equals(LabRoutingLookupDao.hl7HealthNumber(h.getHealthNumber()))).toList() : history;
+    }
+
     // Calgary labs are associated by Accession number usually. Glucose labs are not, but can be
     // found by filler number
     @Override
@@ -201,7 +225,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg) {
-        String sql = "SELECT a.lab_no as id, m2.message, a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, a.obr_date as labDate_A, b.obr_date as labDate_B FROM hl7TextInfo a, hl7TextInfo b, hl7TextMessage m2 WHERE m2.lab_id = a.lab_no AND a.accessionNum !='' AND a.accessionNum=b.accessionNum AND b.lab_no IN ( SELECT lab_id FROM hl7TextMessage WHERE message=?1 ) ORDER BY a.obr_date, a.lab_no";
+        String sql = "SELECT a.lab_no as id, m2.message, a.lab_no AS lab_no_A, b.lab_no AS lab_no_B, a.obr_date as labDate_A, b.obr_date as labDate_B FROM hl7TextInfo a, hl7TextInfo b, hl7TextMessage m2 WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum !='' AND a.accessionNum=b.accessionNum AND b.lab_no IN ( SELECT lab_id FROM hl7TextMessage WHERE message=?1 ) ORDER BY a.obr_date, a.lab_no";
         Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
         try {
             query.setParameter(1, (new String(Base64.getEncoder().encode(hl7msg.getBytes(MiscUtils.DEFAULT_UTF8_ENCODING)), MiscUtils.DEFAULT_UTF8_ENCODING)));
@@ -219,7 +243,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     @Override
     public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo(String accession) {
         if (accession != null) {
-            String sql = "SELECT a.lab_no as id,  m2.message,  a.lab_no AS lab_no_A,  a.obr_date as labDate_A  FROM hl7TextInfo a, hl7TextMessage m2  WHERE  m2.lab_id = a.lab_no AND  a.accessionNum = ?1 ORDER BY a.obr_date, a.lab_no";
+            String sql = "SELECT a.lab_no as id,  m2.message,  a.lab_no AS lab_no_A,  a.obr_date as labDate_A  FROM hl7TextInfo a, hl7TextMessage m2  WHERE m2.lab_id = a.lab_no AND COALESCE(m2.type,'') <> 'ExcellerisON' AND a.accessionNum = ?1 ORDER BY a.obr_date, a.lab_no";
             Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo2.class);
 
             query.setParameter(1, accession);
@@ -229,6 +253,45 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
             return labs;
         }
         return null;
+    }
+
+    @Override
+    public List<GdmlDelivery> findGdmlHistory(String accession, String facility, String healthNumber, Integer selectedLab) {
+        String health = LabRoutingLookupDao.hl7HealthNumber(healthNumber);
+        if (accession == null || accession.isBlank() || facility == null || facility.isBlank()
+                || selectedLab == null && (health == null || health.isBlank())) return List.of();
+        var query = entityManager.createQuery("""
+                select h, m.base64EncodedeMessage, p.demographicNo from Hl7TextInfo h join Hl7TextMessage m on m.id = h.labNumber
+                left join PatientLabRouting p on p.labNo = h.labNumber and p.labType = 'HL7'
+                where m.type = 'GDML' and h.accessionNumber = :accession and h.sendingFacility = :facility
+                """ + (selectedLab == null ? "" : " and h.labNumber <= :selected") + " order by h.labNumber", Object[].class)
+                .setParameter("accession", accession).setParameter("facility", facility);
+        if (selectedLab != null) query.setParameter("selected", selectedLab);
+        var parts = new LinkedHashMap<Integer, GdmlDelivery>();
+        var charts = new HashMap<Integer, Set<Integer>>();
+        for (Object[] row : query.getResultList()) {
+            Hl7TextInfo info = (Hl7TextInfo) row[0];
+            String otherHealth = LabRoutingLookupDao.hl7HealthNumber(info.getHealthNumber());
+            boolean compatibleHealth = selectedLab == null ? health.equals(otherHealth)
+                    : org.apache.commons.lang3.StringUtils.isBlank(health) || org.apache.commons.lang3.StringUtils.isBlank(otherHealth)
+                    || health.equals(otherHealth);
+            if (accession.equals(info.getAccessionNumber()) && facility.equals(info.getSendingFacility())
+                    && compatibleHealth) {
+                int lab = info.getLabNumber();
+                parts.put(lab, new GdmlDelivery((String) row[1], info.getObrDate()));
+                charts.computeIfAbsent(lab, ignored -> new HashSet<>()).add((Integer) row[2]);
+            }
+        }
+        // Stored rows must belong unambiguously to the selected chart. Before routing, conflicting
+        // charts for this same source identity cannot supply any history to the incoming message.
+        var owners = selectedLab == null ? charts.values().stream().flatMap(Set::stream)
+                .filter(id -> id != null && id > 0).collect(Collectors.toSet())
+                : charts.getOrDefault(selectedLab, Set.of());
+        if (owners.size() != 1) return List.of();
+        Integer owner = owners.iterator().next();
+        if (owner == null || owner <= 0) return List.of();
+        return parts.entrySet().stream().filter(part -> owners.equals(charts.get(part.getKey())))
+                .map(Map.Entry::getValue).toList();
     }
 
     @Override
@@ -270,7 +333,17 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findByLabIdViaMagic(Integer labNo) {
-        String sql = "SELECT a, b FROM Hl7TextInfo a, Hl7TextInfo b WHERE a.accessionNumber <> '' AND a.accessionNumber = b.accessionNumber AND b.labNumber = ?1 ORDER BY a.finalResultCount, a.obrDate, a.labNumber";
+        String sql = """
+                select a, b from Hl7TextInfo b left join Hl7TextMessage mb on mb.id = b.labNumber
+                join Hl7TextInfo a on a.accessionNumber = b.accessionNumber
+                left join Hl7TextMessage ma on ma.id = a.labNumber
+                where b.labNumber = ?1 and a.accessionNumber <> '' and
+                      (a.labNumber = b.labNumber or
+                       (coalesce(ma.type, '') not in ('ExcellerisON', 'GDML') and coalesce(mb.type, '') not in ('ExcellerisON', 'GDML')) or
+                       (ma.type = mb.type and ma.type in ('ExcellerisON', 'GDML') and
+                        a.sendingFacility <> '' and a.sendingFacility = b.sendingFacility))
+                order by a.finalResultCount, a.obrDate, a.labNumber
+                """;
         Query q = entityManager.createQuery(sql);
         q.setParameter(1, labNo);
         return q.getResultList();
@@ -346,7 +419,9 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return findLabAndDocsViaMagic(providerNo, demographicNo, patientFirstName, patientLastName, patientHealthNumber, status, isPaged, page, pageSize, mixLabsAndDocs, isAbnormal, searchProvider, patientSearch, startDate, endDate, null);
     }
 
-    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6.
+    // S3776: this query body is unchanged from release/2026.08 b4c0dfc94e6, apart from the
+    // Normal/Abnormal predicate, which every shape now takes from abnormalFilterSql (#6926; the
+    // fragments it replaced built the same conditions inline).
     // #5483 changes only encoding elsewhere in this file; restructuring this
     // permission-sensitive SQL builder needs its own behavior-preservation review.
     @SuppressWarnings({"unchecked", "java:S3776"})
@@ -396,6 +471,10 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         // otherwise an Any provider search lists the lab once per routing row (#5016). With Any
         // provider and All statuses, the routing status shown is then one of the lab's rows.
         String oneRowPerLabSql = " GROUP BY info.lab_no ";
+        // The Normal/Abnormal choice, one fragment for every shape. The two shapes that list one
+        // patient's labs once applied none, so a provider filtering a patient's inbox to Abnormal
+        // saw every lab (#6926).
+        String abnormalSql = abnormalFilterSql(isAbnormal);
 
         if (mixLabsAndDocs) {
             if ("0".equals(demographicNo)) {
@@ -409,8 +488,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.lab_type = 'HL7'"
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + " AND plr.status" + routingStatusSql
-                        + ((isAbnormal != null && isAbnormal) ? "AND info.result_status = 'A'" :
-                        (isAbnormal != null && !isAbnormal) ? "AND (info.result_status IS NULL OR info.result_status != 'A')" : "")
+                        + abnormalSql
                         + dateSql
                         + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
                         + oneRowPerLabSql
@@ -443,6 +521,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -466,7 +545,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + "				FROM providerLabRouting plr, patientLabRouting plr2, demographic d" + (isAbnormal != null ? ", hl7TextInfo info " : " ")
                         + "				WHERE COALESCE(d.first_name, '') like :patientFirstName AND COALESCE(d.last_name, '') like :patientLastName AND COALESCE(d.hin, '') like :patientHealthNumber "
                         + "					AND	plr.lab_type = 'HL7' AND plr2.lab_type = 'HL7' "
-                         + 					(isAbnormal != null ? " AND plr.lab_no = info.lab_no AND "+(!isAbnormal? "(info.result_status IS NULL OR info.result_status != 'A')": "(info.result_status = 'A')")+" " : " " )
+                        + (isAbnormal != null ? " AND plr.lab_no = info.lab_no" + abnormalSql : " ")
                         + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
                         + " 				AND plr.lab_no = plr2.lab_no AND plr2.demographic_no = d.demographic_no "
                         + " 		) "
@@ -475,7 +554,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " 			FROM providerLabRouting plr, hl7TextInfo info "
                         + " WHERE COALESCE(info.first_name, '') like :patientFirstName AND COALESCE(info.last_name, '') like :patientLastName AND COALESCE(info.health_no, '') like :patientHealthNumber "
                         + " 				AND plr.lab_type = 'HL7' AND plr.lab_no = info.lab_no "
-                         +					(isAbnormal != null ? " AND "+(isAbnormal? "info.result_status = 'A'": "(info.result_status IS NULL OR info.result_status != 'A')")+"" : " ")
+                        + abnormalSql
                         + andRoutingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : " ")
                         + " 				AND plr.lab_no NOT IN (SELECT DISTINCT lab_no FROM patientLabRouting WHERE lab_type = 'HL7' AND demographic_no != 0) "
                         + " 		) "
@@ -495,7 +574,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + (!status.equals("") ? " WHERE plr.status = :status AND plr.lab_type = 'HL7' " : " WHERE plr.lab_type = 'HL7'")
                         + acknowledgedSinceSql
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "") + " AND plr.lab_no = info.lab_no "
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + dateSql
                         + oneRowPerLabSql
                         + " ORDER BY plr.id DESC, " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC"
@@ -512,8 +591,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.lab_type = 'HL7'"
                         + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + andRoutingStatusSql
-                        + (isAbnormal != null && isAbnormal ? "AND info.result_status = 'A'" :
-                        isAbnormal != null && !isAbnormal ? "AND (info.result_status IS NULL OR info.result_status != 'A')" : "")
+                        + abnormalSql
                         + dateSql
                         + " AND (plr2.demographic_no IS NULL OR plr2.demographic_no = '0')"
                         + oneRowPerLabSql
@@ -534,6 +612,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " ) AS X "
                         + " WHERE X.lab_type = 'HL7' and X.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -564,7 +643,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " 	) AS Z "
                         + " WHERE Z.lab_type = 'HL7' and Z.lab_no = info.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -575,7 +654,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                         + " WHERE plr.status " + routingStatusSql + (searchProvider ? " AND plr.provider_no = :providerNo " : "")
                         + "   AND lab_type = 'HL7' and info.lab_no = plr.lab_no " + (dateSearchType.equals("receivedCreated") ? " AND message.lab_id = info.lab_no " : "")
                         + dateSql
-                        + (isAbnormal != null ? " AND (" + (!isAbnormal ? "info.result_status IS NULL OR" : "") + " info.result_status " + (isAbnormal ? "" : "!") + "= 'A') " : " ")
+                        + abnormalSql
                         + oneRowPerLabSql
                         + " ORDER BY " + (dateSearchType.equals("receivedCreated") ? "message.created" : "info.obr_date") + " DESC "
                         + (isPaged ? "	LIMIT " + (page * pageSize) + "," + pageSize : "");
@@ -602,6 +681,21 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return query.getResultList();
     }
 
+    /**
+     * The Normal/Abnormal filter of every inbox query shape.
+     *
+     * @param isAbnormal {@code true} for abnormal labs only, {@code false} for normal ones only (a
+     *                   lab with no result status counts as normal), {@code null} for both
+     * @return a fixed SQL fragment, empty when both are wanted
+     */
+    private static String abnormalFilterSql(Boolean isAbnormal) {
+        if (isAbnormal == null) {
+            return "";
+        }
+        return isAbnormal ? " AND info.result_status = 'A' "
+                : " AND (info.result_status IS NULL OR info.result_status != 'A') ";
+    }
+
     @Override
     public List<Object> findDisciplines(Integer labid) {
         String sql = "SELECT DISTINCT i.discipline FROM " + modelClass.getName() + " i WHERE i.discipline <> '' AND i.labNumber = ?1";
@@ -613,7 +707,7 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Hl7TextInfo> findByFillerOrderNumber(String fillerOrderNum) {
-        String sql = "SELECT h FROM " + modelClass.getName() + " h WHERE h.fillerOrderNum = ?1 ORDER BY id";
+        String sql = "SELECT h FROM " + modelClass.getName() + " h WHERE h.fillerOrderNum = ?1 AND NOT EXISTS (SELECT m.id FROM Hl7TextMessage m WHERE m.id = h.labNumber AND m.type = 'ExcellerisON') ORDER BY h.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, fillerOrderNum);
         return query.getResultList();

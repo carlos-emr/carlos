@@ -156,6 +156,12 @@
             <tr>
                 <td>
 
+                    <c:if test="${historyPage gt 0 or measurementsData.moreReadings}">
+                        <p class="mb-1">
+                            <fmt:message key="dms.incomingDocs.page"/> <c:out value="${historyPage + 1}"/>
+                            <c:if test="${measurementsData.moreReadings}"> · <fmt:message key="global.nextPage"/> ↓</c:if>
+                        </p>
+                    </c:if>
                     <table id="tblDiscs" class="table table-sm table-striped">
                         <thead>
                             <tr>
@@ -249,6 +255,27 @@
                 <td>
                     <table>
                         <tr>
+                            <c:if test="${historyPage gt 0 or measurementsData.moreReadings}">
+                                <td>
+                                    <c:if test="${historyPage gt 0}">
+                                        <c:url var="previousHistory" value="/encounter/oscarMeasurements/SetupDisplayHistory">
+                                            <c:param name="demographicNo" value="${demographicNo}"/>
+                                            <c:param name="type" value="${type}"/>
+                                            <c:param name="historyPage" value="${historyPage - 1}"/>
+                                        </c:url>
+                                        <a rel="prev" href="${carlos:forHtmlAttribute(previousHistory)}"><fmt:message key="global.previousPage"/></a>
+                                    </c:if>
+                                    <strong><c:out value="${historyPage + 1}"/></strong>
+                                    <c:if test="${measurementsData.moreReadings}">
+                                        <c:url var="nextHistory" value="/encounter/oscarMeasurements/SetupDisplayHistory">
+                                            <c:param name="demographicNo" value="${demographicNo}"/>
+                                            <c:param name="type" value="${type}"/>
+                                            <c:param name="historyPage" value="${historyPage + 1}"/>
+                                        </c:url>
+                                        <a rel="next" href="${carlos:forHtmlAttribute(nextHistory)}"><fmt:message key="global.nextPage"/></a>
+                                    </c:if>
+                                </td>
+                            </c:if>
                             <!-- Old Measurements Index button -->
                             <td>
                                 <input type="button" name="Button" class="btn DoNotPrint"
@@ -259,7 +286,7 @@
                             <!-- Print button -->
                             <td>
                                 <input type="button" name="Button" class="btn DoNotPrint"
-                                    value="<fmt:message key="global.btnPrint"/>"
+                                    value="<fmt:message key="encounter.formFemaleAnnual.btnPrintPage"/>"
                                     onclick="window.print()">
                             </td>
 
@@ -296,7 +323,7 @@
             </tr>
         </table>
         <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="${type}">
+            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
         </c:if>
     </form>
     </body>

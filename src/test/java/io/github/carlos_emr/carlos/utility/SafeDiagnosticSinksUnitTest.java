@@ -82,8 +82,10 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var queries = mock(IndicatorQueryHandler.class);
         registerMock(IndicatorQueryHandler.class, queries);
         var rows = List.of(Map.of(PRIVATE, 42));
-        when(queries.filterQueryString(anyString())).thenAnswer(call -> call.getArgument(0));
-        doReturn(rows).when(queries).execute(anyString());
+        // The factory hands the template query to the handler, which binds its parameters and
+        // runs the bound statement through the no-argument execute().
+        when(queries.getQuery()).thenReturn("SELECT synthetic");
+        doReturn(rows).when(queries).execute();
         var template = mock(IndicatorTemplateXML.class);
         when(template.getId()).thenReturn(7);
         when(template.getName()).thenReturn("Synthetic indicator");
@@ -94,6 +96,8 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         try (var logs = LogCapture.forLogger(IndicatorBeanFactory.class)) {
             var bean = new IndicatorBeanFactory(template).getIndicatorBean();
             assertThat(bean.getQueryResult()).isEqualTo(rows);
+            assertThat(bean.getQueryString()).isEqualTo("SELECT synthetic");
+            verify(queries).setQuery("SELECT synthetic");
             assertThat(bean.getNotes()).isEqualTo(PRIVATE);
             assertThat(bean.getStringArrayPlots()).contains(PRIVATE, "42");
             assertThat(logs.messages()).contains("Indicator query results prepared")
@@ -225,7 +229,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
                         assertThat(failure.getMessage()).doesNotContain(PRIVATE);
                         assertThat(failure.getCause()).isNull();
                     });
-            verify(manager).replaceTmpSave("999998", "23", "7", "0", PRIVATE);
+            verify(manager).replaceTmpSave("999998", "23", "0", "0", PRIVATE);
             assertThat(logs.messages()).anyMatch(message -> message.contains("AutoSave failed"))
                     .allSatisfy(message -> assertThat(message).doesNotContain(PRIVATE));
             assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
@@ -237,7 +241,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
     private NotesService noteService(CaseManagementManager manager, jakarta.servlet.http.HttpSession session) {
         var provider = new Provider();
         provider.setProviderNo("999998");
-        var info = new LoggedInInfo(session, null, provider, null, Locale.CANADA);
+        var info = new LoggedInInfo(session, provider, null, Locale.CANADA);
         var service = new NotesService() {
             @Override protected LoggedInInfo getLoggedInInfo() { return info; }
             @Override protected Locale getLocale() { return Locale.CANADA; }
@@ -247,9 +251,19 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(info, 23)).thenReturn(true);
         injectDependency(service, "securityInfoManager", security);
         injectDependency(service, "caseManagementMgr", manager);
+        var userRoleDao = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        doctorRole.setRoleName("doctor");
+        when(userRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole));
+        injectDependency(service, "secUserRoleDao", userRoleDao);
         var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         when(ticklers.getTicklerDemographicNo(info,31)).thenReturn(23);
         injectDependency(service,"noteTicklerManager",ticklers);
+        var tickler = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        tickler.setDemographicNo(23);
+        var ticklerDao = mock(io.github.carlos_emr.carlos.commn.dao.TicklerDao.class);
+        when(ticklerDao.findForUpdate(31)).thenReturn(tickler);
+        injectDependency(service, "ticklerDao", ticklerDao);
         var program = new ProgramProvider();
         program.setProgramId(7L);
         program.setRoleId(1L);

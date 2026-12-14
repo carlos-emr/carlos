@@ -31,11 +31,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 
 /**
@@ -85,6 +88,50 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Nested
+    @DisplayName("POST /rxlookup/parse")
+    class Parse {
+
+        @Test
+        void shouldPreserveFractionalWeeks_whenParsingJson() {
+            try (Response response = request().path("/rxlookup/parse")
+                    .query("input", "Take 1 tablet BID for 1.5 weeks").post(null)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var drug = responseJson(response).path("drug");
+                assertThat(drug.hasNonNull("duration")).isFalse();
+                assertThat(drug.path("durationText").textValue()).isEqualTo("1.5");
+                assertThat(drug.path("durationUnit").textValue()).isEqualTo("W");
+                assertThat(drug.path("frequency").textValue()).isEqualTo("BID");
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"2", "2.0"})
+        void shouldKeepIntegerDuration_whenCourseIsWhole(String duration) {
+            try (Response response = request().path("/rxlookup/parse")
+                    .query("input", "Take 1 tablet BID for " + duration + " weeks").post(null)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var drug = responseJson(response).path("drug");
+                assertThat(drug.path("duration").isIntegralNumber()).isTrue();
+                assertThat(drug.path("duration").intValue()).isEqualTo(2);
+                assertThat(drug.has("durationText")).isFalse();
+                assertThat(drug.path("durationUnit").textValue()).isEqualTo("W");
+            }
+        }
+
+        @Test
+        void shouldPreserveFractionalWeeks_whenParsingXml() throws Exception {
+            try (Response response = request().path("/rxlookup/parse").replaceHeader("Accept", "application/xml")
+                    .query("input", "Take 1 tablet BID for .5 weeks").post(null)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var document = XmlUtils.toDocument(response.readEntity(String.class));
+                assertThat(document.getElementsByTagName("duration").getLength()).isZero();
+                assertThat(document.getElementsByTagName("durationText").item(0).getTextContent()).isEqualTo("0.5");
+                assertThat(document.getElementsByTagName("durationUnit").item(0).getTextContent()).isEqualTo("W");
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("GET /rxlookup/search")
     class Search {
 
@@ -125,6 +172,15 @@ class RxLookupServiceEndpointTest extends CarlosRestTestBase {
     @Nested
     @DisplayName("GET /rxlookup/details")
     class Details {
+
+        @Test
+        void shouldReturn400BeforeLookup_whenMedicationDetailPreferenceIsInvalid() {
+            try (Response response = request().path("/rxlookup/details").query("id", "42")
+                    .query("includeMedicationDetails", "sometimes").get()) {
+                assertThat(response.getStatus()).isEqualTo(400);
+            }
+            org.mockito.Mockito.verifyNoInteractions(mockDrugLookUpManager);
+        }
 
         @Test
         @DisplayName("should return 200 with drug details")

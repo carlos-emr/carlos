@@ -33,6 +33,8 @@
 
 
 
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -89,6 +91,8 @@
                         <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                         <c:set var="__enc_2"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
                         location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_2}' context="javaScript"/>';
+                    }).fail(function () {
+                        document.getElementById('rule-save-error').hidden = false;
                     });
             }
         </script>
@@ -103,6 +107,7 @@
     <body>
     <h2>Flowsheet Item Editor</h2>
     <br/>
+    <p id="rule-save-error" role="alert" hidden><fmt:message key="flowsheet.ruleSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>

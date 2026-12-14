@@ -33,6 +33,7 @@
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
@@ -131,6 +132,67 @@
             if (form) form.submit();
         };
 
+        let pendingMfaFields = null;
+
+        function showLoginError(message) {
+            setText("oauthLoginErrorText", message);
+            show("login_error");
+        }
+
+        async function submitLogin(url, formData) {
+            hide("login_error");
+            const response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+                body: formData,
+                credentials: "same-origin"
+            });
+            if (response.headers.get("Content-Type")?.includes("application/json")) {
+                const data = await response.json();
+                if (data?.success) {
+                    pendingMfaFields = null;
+                    hide("login_div");
+                    hide("oauthMfaForm");
+                    show("scope_div");
+                    show("loggedin_div");
+                    setText("providerName", data.providerName || "");
+                } else {
+                    showLoginError(data?.error || "Login failed.");
+                }
+                return;
+            }
+
+            // The shipped MFA view issues CSRF fields for the newly rotated session. Read its
+            // form data without inserting or executing anything from the returned HTML.
+            const challenge = new DOMParser().parseFromString(await response.text(), "text/html");
+            const otp = challenge.getElementById("otpInput");
+            if (response.ok && !response.redirected && otp?.form) {
+                pendingMfaFields = new URLSearchParams();
+                for (const field of otp.form.querySelectorAll('input[type="hidden"][name]')) {
+                    pendingMfaFields.set(field.name, field.value);
+                }
+                const qr = challenge.querySelector('img[src^="data:image/png;base64,"]');
+                if (qr) {
+                    el("oauthMfaQr").src = qr.getAttribute("src");
+                    show("oauthMfaQr");
+                } else {
+                    hide("oauthMfaQr");
+                }
+                hide("login_div");
+                show("oauthMfaForm");
+                el("oauthMfaCode").value = "";
+                el("oauthMfaCode").focus();
+                const error = challenge.getElementById("otpInputFeedback")?.textContent.trim();
+                if (error) showLoginError(error);
+                return;
+            }
+
+            pendingMfaFields = null;
+            hide("oauthMfaForm");
+            show("login_div");
+            showLoginError("Please sign in again.");
+        }
+
         window.submitCredentials = async () => {
             const username = el("username")?.value || "";
             const password = el("password")?.value || "";
@@ -149,40 +211,26 @@
             formData.set("oauth_token", oauthToken);
 
             try {
-                const res = await fetch(loginUrl, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-                    body: formData.toString(),
-                    credentials: "same-origin"
-                });
-
-                const data = await res.json();
-
-                if (data && data.success) {
-                    hide("login_div");
-                    show("scope_div");
-                    show("loggedin_div");
-                    setText("providerName", data.providerName || "");
-                } else {
-                    const msg = (data && data.error) ? data.error : "Login failed.";
-                    const err = el("login_error");
-                    if (err) {
-                        err.style.display = "";
-                        const span = err.querySelector("span span");
-                        if (span) span.textContent = msg;
-                    }
-                }
-                } catch (e) {
-                    const err = el("login_error");
-                    if (err) {
-                        err.style.display = "";
-                        const span = err.querySelector("span span");
-                        if (span) span.textContent = "Network error. Please try again.";
-                    }
+                await submitLogin(loginUrl, formData);
+            } catch (error) {
+                showLoginError("Network error. Please try again.");
             }
         };
 
         document.addEventListener("DOMContentLoaded", () => {
+            el("oauthMfaForm").addEventListener("submit", async (event) => {
+                event.preventDefault();
+                if (!pendingMfaFields) return;
+                const formData = new URLSearchParams(pendingMfaFields);
+                formData.set("code", el("oauthMfaCode").value);
+                formData.set("ajaxResponse", "true");
+                formData.set("oauth_token", el("oauth_token")?.value || "");
+                try {
+                    await submitLogin("${pageContext.request.contextPath}/mfa/loginMfa", formData);
+                } catch (error) {
+                    showLoginError("Network error. Please try again.");
+                }
+            });
             const loggedIn = ${loggedIn};
             const hasOauthOobResponse = ${not empty oauthOobResponse};
             const safeProviderName = '${carlos:forJavaScript(providerName)}';
@@ -233,18 +281,23 @@
                     <input class="form-control mb-2" placeholder="Pin"
                            type="password" id="pin">
 
-                    <div id="login_error" class="form-text" style="display:none;">
-                        <span class="text-danger">
-                            <strong>Login Failed: </strong><span></span>
-                        </span>
-                    </div>
-
                     <button class="btn btn-lg btn-primary"
                             type="button"
                             onclick="submitCredentials()">
                         Sign in
                     </button>
                 </form>
+            </div>
+            <form id="oauthMfaForm" class="form-signin" style="display:none;">
+                <fmt:setBundle basename="oscarResources"/>
+                <img id="oauthMfaQr" style="display:none;" alt="Authenticator setup QR code">
+                <label for="oauthMfaCode"><fmt:message key="mfa.otp.handler.placeholder"/></label>
+                <input class="form-control mb-2" id="oauthMfaCode" type="text" required
+                       autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="\d{6}">
+                <button class="btn btn-lg btn-primary" type="submit"><fmt:message key="mfa.otp.handler.verify.button"/></button>
+            </form>
+            <div id="login_error" class="form-text text-danger" style="display:none;" role="alert">
+                <strong>Login Failed: </strong><span id="oauthLoginErrorText"></span>
             </div>
 
             <!-- Out‐of‐band Verifier Display -->

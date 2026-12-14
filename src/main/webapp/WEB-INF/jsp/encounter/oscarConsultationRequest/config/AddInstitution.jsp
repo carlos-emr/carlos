@@ -50,6 +50,7 @@
 %>
 
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
     ResourceBundle oscarR = ResourceBundle.getBundle("oscarResources", request.getLocale());
@@ -72,6 +73,7 @@
     </head>
 
     <body>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid">
         <div class="page-header-bar">
             <h5 class="page-header-title"><%=transactionType%></h5>
@@ -105,13 +107,14 @@
                 %>
                 <div class="alert alert-success">
                     <fmt:message key="encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded">
-                        <fmt:param value="<%=added%>" />
+                        <%-- fmt:message does not escape its parameters; the name is user-entered. --%>
+                        <fmt:param value="<%= SafeEncode.forHtmlContent(added) %>" />
                     </fmt:message>
                 </div>
                 <% } %>
 
                 <form action="${pageContext.request.contextPath}/encounter/AddInstitution" method="post">
-                    <input type="hidden" name="id" id="id" value="<%= id != null ? id : "" %>"/>
+                    <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= id != null ? id : "" %>' context="htmlAttribute"/>"/>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="inst-name" class="form-label">Name</label>
@@ -141,11 +144,11 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="phone" class="form-label">Phone</label>
-                            <input type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${phone}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${phone}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="fax" class="form-label">Fax</label>
-                            <input type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${fax}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${fax}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-2">
@@ -160,7 +163,7 @@
                     </div>
                     <div class="row mb-3">
                         <div class="col-md-6">
-                            <label for="annotation" class="form-label">Annotation</label>
+                            <label for="annotation" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.Annotation"/></label>
                             <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value='${annotation}' context="html"/></textarea>
                         </div>
                     </div>

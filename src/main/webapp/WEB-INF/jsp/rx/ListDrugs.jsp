@@ -49,7 +49,8 @@
 <%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
@@ -181,7 +182,10 @@
 
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    SecurityManager securityManager = new SecurityManager();
+    String rxDemoNo = (patient != null && patient.getDemographicNo() > 0)
+            ? String.valueOf(patient.getDemographicNo()) : null;
+    boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+            loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
     PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
 
     boolean showall = false;
@@ -210,7 +214,7 @@
             <th ><b>Days to Exp</b></th>
             <th ><b>LT Med</b></th>
             <th ><b><fmt:message key="SearchDrug.msgPrescription"/></b></th>
-			<%if(securityManager.hasWriteAccess("_rx",roleName$,true)) {%>
+			<%if(hasRxWriteAccess) {%>
             <th ><b><fmt:message key="SearchDrug.msgReprescribe"/></b></th>
             	<%if(!CarlosProperties.getInstance().getProperty("rx.delete_drug.hide","false").equals("true")) {%>
             	<th ><b><fmt:message key="SearchDrug.msgDelete"/></b></th>
@@ -220,7 +224,7 @@
             <th ><b><fmt:message key="SearchDrug.msgDiscontinue"/></b></th>		
 			<th  title="<fmt:message key="SearchDrug.msgReason_help"/>"><b><fmt:message key="SearchDrug.msgReason"/></b></th>    
             <th ><b><fmt:message key="SearchDrug.msgPastMed"/></b></th>
-            <%if(securityManager.hasWriteAccess("_rx",roleName$,true)) {%>
+            <%if(hasRxWriteAccess) {%>
             	<th>&nbsp;</th>
             <% } %>
             <th ><fmt:message key="SearchDrug.msgLocationPrescribed"/></th>
@@ -312,9 +316,9 @@
                 <div class="drug-maintenance-switch" style="display: flex; align-items: baseline;">
                     <% String drugMaintenanceSwitch = "drugMaintenanceSwitch_" + prescriptIdInt + Math.abs(new Random().nextInt(10001)); %>
                     <input id="<%=drugMaintenanceSwitch%>" type="checkbox" name="checkBox_<%=prescriptIdInt%>"
-                           class="drug-maintenance-switch-input"
+                           class="drug-maintenance-switch-input" data-version="<%=java.util.Objects.toString(prescriptDrug.getRowVersion(), "")%>"
                            onclick="changeLt(this, '<%=prescriptIdInt%>');"
-                            <% if (!securityManager.hasWriteAccess("_rx", roleName$, true)) {%> disabled <%}%>
+                            <% if (!hasRxWriteAccess) {%> disabled <%}%>
                             <% if (prescriptDrug.isLongTerm()) {%> checked <%}%> />
                     <label id="drugMaintenanceSwitchLbl_<%=prescriptIdInt%>" for="<%=drugMaintenanceSwitch%>" class="drug-maintenance-switch-label">
 
@@ -332,7 +336,7 @@
 			%>
             <td ><a id="prescrip_<%=prescriptIdInt%>" <%=styleColor%><% if (!noteRow) { %> href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>&amp;atc=<carlos:encode value='<%= prescriptDrug.getAtc() %>' context="uriComponent"/>"<% } %>   <%=tComment%>   ><carlos:encode value='<%= RxPrescriptionData.getFullOutLine(prescriptDrug.getSpecial()).replaceAll(";", " ") %>'/></a></td>
 			<%            			
-	           	if(securityManager.hasWriteAccess("_rx",roleName$,true)) {            		
+	           	if(hasRxWriteAccess) {            		
            	%>
             <td>
 
@@ -359,7 +363,7 @@
             <td>
                 <%if(!prescriptDrug.isDiscontinued())
                 {
-					if(securityManager.hasWriteAccess("_rx",roleName$,true)) {
+					if(hasRxWriteAccess) {
                 %>
                 	<a id="discont_<%=prescriptIdInt%>" href="javascript:void(0);" onclick="Discontinue(event,this);" <%=styleColor%> >Discon</a>
                 <% }
@@ -372,7 +376,7 @@
             	<% 	
             		List<DrugReason> drugReasons  = drugReasonDao.getReasonsForDrugID(prescriptDrug.getId(),true);            		            					        	
 			
-            		if (securityManager.hasWriteAccess("_rx",roleName$,true) )
+            		if (hasRxWriteAccess)
             		{
             			%>
 			           	 	<a href="javascript:void(0);"  onclick="popupRxReasonWindow(<%=patient.getDemographicNo()%>,<%=prescriptIdInt%>);"  title="<%=displayDrugReason(codingSystemManager,drugReasons,true) %>">
@@ -381,7 +385,7 @@
             	%>
             	<%=StringUtils.maxLenString(displayDrugReason(codingSystemManager,drugReasons,false), 4, 3, StringUtils.ELLIPSIS)%>
 				<%
-		      		if (securityManager.hasWriteAccess("_rx",roleName$,true))
+		      		if (hasRxWriteAccess)
 		      		{
 		      			%>
 			            	</a>

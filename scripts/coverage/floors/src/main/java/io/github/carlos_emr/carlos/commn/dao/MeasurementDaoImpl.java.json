@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1d4355c44453f94be53e112fe702668bda9cb1ca"
+  },
+  "evidenceSha256": "c83f62c89274ebc2e4e70727499f3960e88163ce5c5018ee7e6cc2fd276962d9"
+}

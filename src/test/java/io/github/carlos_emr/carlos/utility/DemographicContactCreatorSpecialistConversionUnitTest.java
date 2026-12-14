@@ -60,6 +60,68 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
         ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", previousSecurity);
     }
 
+    @Test
+    void shouldDisplayTheSpecialistsOwnPrivateAndCellNumbers_inTheHealthCareTeamEditor() {
+        var specialist = new ProfessionalSpecialist();
+        specialist.setPhoneNumber("604-555-0100");
+        specialist.setPrivatePhoneNumber("604-555-0101");
+        specialist.setCellPhoneNumber("604-555-0102");
+        var shown = DemographicContactCreator.buildContact(specialist);
+        assertThat(shown.getResidencePhone()).isEqualTo("604-555-0101");
+        assertThat(shown.getCellPhone()).isEqualTo("604-555-0102");
+    }
+
+    @Test
+    void shouldCompareTheActualSplitWorkNumberAndExtension_whenThePhysicalColumnIsJoined() {
+        var row = new ProfessionalSpecialist(37);
+        row.setPhoneNumber("604-555-0100 x22");
+        var shown = DemographicContactCreator.buildContact(row);
+        assertThat(shown.getWorkPhone()).isEqualTo("604-555-0100");
+        assertThat(shown.getWorkPhoneExtension()).isEqualTo("22");
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", shown.getWorkPhone());
+        request.setParameter("pcontact.workPhoneExtension", "22");
+        assertThat(DemographicContactCreator.specialistPhones(request, row).check().toStore()).isEmpty();
+        request.setParameter("pcontact.workPhone", "604-555-0101 x33");
+        assertThat(DemographicContactCreator.specialistPhones(request, row).check().errors())
+                .containsEntry("pcontact.workPhone", "phone.error.extensionConflict");
+        request.removeParameter("pcontact.workPhone");
+        request.setParameter("pcontact.workPhoneExtension", "33");
+        var form = DemographicContactCreator.specialistPhones(request, row);
+        var checked = form.check();
+        assertThat(checked.toStore()).containsEntry("pcontact.workPhone", "+16045550100;ext=33");
+        form.save(checked, () -> {}, row::getId);
+        assertThat(row.phoneNumberAsNumber().stored()).isEqualTo("+16045550100;ext=33");
+    }
+
+    @Test
+    void shouldArchiveAJoinedSpecialistFixUnderItsPhysicalColumn() {
+        var row = new ProfessionalSpecialist(37);
+        var req = new org.springframework.mock.web.MockHttpServletRequest();
+        req.setParameter("pcontact.workPhone", "604=555-0100");
+        req.setParameter("pcontact.workPhoneExtension", "22");
+        var form = DemographicContactCreator.specialistPhones(req, row);
+        var checked = form.check();
+        assertThat(checked.serverFixes()).singleElement().satisfies(fix -> {
+            assertThat(fix.table()).isEqualTo("professionalSpecialists");
+            assertThat(fix.field()).isEqualTo("phone");
+            assertThat(fix.before()).isEqualTo("604=555-0100 ext 22");
+            assertThat(fix.after()).isEqualTo("+16045550100;ext=22");
+        });
+        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        form.save(checked, () -> {}, row::getId);
+        var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
+        var writes = org.mockito.Mockito.inOrder(tx, archive);
+        writes.verify(tx).getTransaction(any());
+        writes.verify(archive).save(records.capture(), eq("37"));
+        writes.verify(tx).commit(any());
+        assertThat(records.getValue()).singleElement().satisfies(stored -> {
+            assertThat(stored.rowKey()).isEqualTo("37");
+            assertThat(stored.after()).isEqualTo(row.phoneNumberAsNumber().stored());
+        });
+    }
+
     private static ProfessionalContact contact(Integer id) {
         ProfessionalContact contact = new ProfessionalContact();
         contact.setId(id);

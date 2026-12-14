@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/RemEForm2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "98e96467056cd3a6adec4bebd18e6efbaeb804cd"
+  },
+  "evidenceSha256": "3b00ef8160a89abc161be9748ea99fcce4294d1d3f694356ca2a6442f5815351"
+}

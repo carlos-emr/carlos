@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.fax.core.FaxImporter;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
@@ -139,6 +140,32 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(logs.messages()).anyMatch(message -> message.contains(failure.getClass().getSimpleName()));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_SCHEDULER");
             assertThat(logs.events()).isNotEmpty().allMatch(event -> event.getThrown() == null);
+        }
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,0", "true,1", "false,0", "false,1"})
+    void shouldReturnAPendingTotalOnlyAfterACompleteScan_whenListingIncomingFaxes(boolean complete, int size)
+            throws Exception {
+        setUpCommonMocks();
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax"), eq("r"), isNull()))
+                .thenReturn(true);
+        var importer = mock(FaxImporter.class);
+        registerMock(FaxImporter.class, importer);
+        var inbox = new FaxImporter.PendingInbox(
+                size == 0 ? List.of() : List.of(java.util.Map.of("fileName", "pending.pdf")), complete);
+        when(importer.listPendingIncomingFaxes()).thenReturn(inbox);
+        request.setMethod("POST");
+        request.setParameter("method", "getPendingIncomingFaxes");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            var result = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(result.get("success").asBoolean()).isEqualTo(complete);
+            assertThat(result.has("count")).isEqualTo(complete);
+            if (complete) assertThat(result.get("count").asInt()).isEqualTo(size);
+            assertThat(result.get("faxes").size()).isEqualTo(size);
         }
     }
 
@@ -384,6 +411,39 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(ConfigureFax2Action.normalizeFaxNumber("416-555-0100")).isEqualTo("4165550100");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"+6045550123", "604-555-0123 x22", "555-0123 x456", "604-555-0123 office", "310-0123"})
+    void shouldRejectNonDomesticOrAnnotatedAccounts_whenSettingANewLine(String number) {
+        assertThatThrownBy(() -> ConfigureFax2Action.normalizeFaxNumber(number))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("10-digit North American number");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveLegacyLine_onlyForUnchangedAccountBinding(boolean changeBinding) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig account = storedSrfaxAccount(1, "123456", "0116834000");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(account));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "0116834000", "test-secret-pw");
+        if (changeBinding) request.setParameter("faxUser", "654321");
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            if (changeBinding) {
+                assertThat(response.getContentAsString()).contains("10-digit North American number");
+                verify(faxConfigDao, never()).saveEntity(any());
+            } else {
+                verify(faxConfigDao).saveEntity(account);
+                assertThat(account.getFaxNumber()).isEqualTo("0116834000");
+            }
+        }
+    }
+
     @Test
     @DisplayName("should throw IllegalArgumentException for a nine digit number")
     void shouldThrowIllegalArgumentException_forNineDigitNumber() {
@@ -444,7 +504,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         FaxConfig stored = new FaxConfig();
         stored.setId(1);
         stored.setProviderType(FaxConfig.ProviderType.SRFAX);
-        stored.setFaxUser("srfax-account-1");
+        stored.setFaxUser("123456");
         stored.setFaxNumber("4165550100");
         stored.setActive(true);
         stored.setFaxPasswd("stored-secret-value");
@@ -468,6 +528,224 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(savedCaptor.getValue().getFaxPasswd()).isEqualTo("stored-secret-value");
             assertThat(savedCaptor.getValue().getFaxNumber()).isEqualTo("4165550100");
             assertThat(response.getContentAsString()).contains("\"success\":true");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a stored account the form did not post when the shown account is saved")
+    void shouldKeepAccountsTheFormDidNotPost_whenSavingTheShownAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        FaxConfig shown = storedSrfaxAccount(1, "123456", "4165550100");
+        // Configure Fax renders and posts the first account only. A second one exists when a
+        // clinic added a fax line, or kept a legacy relay, directly in the database.
+        FaxConfig notShown = storedSrfaxAccount(4, "654321", "4165550199");
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(shown, notShown)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
+            verify(faxConfigDao).saveEntity(savedCaptor.capture());
+            assertThat(savedCaptor.getValue().getId()).isEqualTo(1);
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a save that posts no account instead of deleting every stored account")
+    void shouldRefuseSaveAndKeepEveryAccount_whenNoAccountIsPosted() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"), storedSrfaxAccount(4, "654321", "4165550199"))));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        request.setParameter("method", "configure");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            assertThat(response.getContentAsString()).contains("\"success\":false")
+                    .contains("the fax account is missing");
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a save whose only posted account id is blank instead of reporting a save")
+    void shouldRefuseSaveAndSaveNothing_whenThePostedAccountIdIsBlank() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"))));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams(" ", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            verify(faxConfigDao, never()).remove(any(Object.class));
+            assertThat(response.getContentAsString()).contains("\"success\":false")
+                    .contains("the fax account is missing");
+        }
+    }
+
+    @Test
+    @DisplayName("should start fax polling for a kept active account when the shown account is saved inactive")
+    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        FaxConfig shown = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig notShownButActive = storedSrfaxAccount(4, "654321", "4165550199");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(shown, notShownButActive)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("activeState", "false");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            assertThat(shown.isActive()).isFalse();
+            verify(faxManager).startFaxSchedulerIfNotRunning(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should leave fax polling alone when no stored account is active after the save")
+    void shouldNotStartPolling_whenNoAccountIsActiveAfterTheSave() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(
+                storedSrfaxAccount(1, "123456", "4165550100"))));
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("activeState", "false");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxManager, never()).startFaxSchedulerIfNotRunning(any());
+        }
+    }
+
+    private static FaxConfig storedSrfaxAccount(int id, String accountNumber, String faxNumber) {
+        FaxConfig stored = new FaxConfig();
+        stored.setId(id);
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        stored.setFaxUser(accountNumber);
+        stored.setFaxNumber(faxNumber);
+        stored.setActive(true);
+        stored.setFaxPasswd("stored-secret-value");
+        return stored;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"relay", "provider", "siteUser", "faxUser", "plaintext"})
+    void shouldKeepStoredCredentialsBoundToTheirApprovedRelayAndAccount(String change) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = new FaxConfig();
+        stored.setId(1);
+        stored.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        stored.setUrl("https://203.0.113.10/relay");
+        stored.setFaxUser("123456");
+        stored.setFaxPasswd("synthetic-fax-password");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "4165550100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("providerType", "provider".equals(change) ? "SRFAX" : "MIDDLEWARE");
+        request.setParameter("siteUser", "siteUser".equals(change) ? "AnotherSite" : "SyntheticSite");
+        request.setParameter("faxUser", "faxUser".equals(change) ? "654321" : "123456");
+        request.setParameter("sitePasswd", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        request.setParameter("faxUrl", switch (change) {
+            case "relay" -> "https://203.0.113.10/new-relay";
+            case "plaintext" -> "http://203.0.113.10/relay";
+            default -> stored.getUrl();
+        });
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getUrl()).isEqualTo("https://203.0.113.10/relay");
+            assertThat(stored.getFaxUser()).isEqualTo("123456");
+        }
+    }
+
+    @Test
+    @DisplayName("should reject new relay accounts for both HTTP and HTTPS")
+    void shouldRejectBothSchemes_whenConfiguringRetiredAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of());
+        when(faxConfigDao.getCountAll()).thenReturn(1);
+
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "4165550100", "fresh-fax-password");
+        request.setParameter("providerType", "MIDDLEWARE");
+        request.setParameter("siteUser", "SyntheticSite");
+        request.setParameter("sitePasswd", "fresh-site-password");
+        request.setParameter("faxUser", "123456");
+        request.setParameter("faxUrl", "http://203.0.113.10/relay");
+
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+
+            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpJson.get("success").asBoolean()).isFalse();
+            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
+            verify(faxConfigDao, never()).saveEntity(any());
+
+            response = new org.springframework.mock.web.MockHttpServletResponse();
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("faxUrl", "https://203.0.113.10/relay");
+            new ConfigureFax2Action().execute();
+
+            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpsJson.get("success").asBoolean()).isFalse();
+            assertThat(httpsJson.get("message").asText()).contains("Only SRFax");
+            verify(faxConfigDao, never()).saveEntity(any());
         }
     }
 
@@ -509,13 +787,11 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should default the provider type to SRFAX when none is submitted")
-    void shouldDefaultProviderType_toSrfaxWhenNoneSubmitted() throws Exception {
+    @DisplayName("should prevent an implicit migration when the submitted provider is absent")
+    void shouldKeepRetiredAccount_whenNoProviderSubmitted() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
 
-        // A stored MIDDLEWARE row saved through the (SRFax-only) admin UI: the form posts no
-        // usable MIDDLEWARE option any more, so the resolve fallback decides the stored value.
         FaxConfig stored = new FaxConfig();
         stored.setId(1);
         stored.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
@@ -536,11 +812,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
             new ConfigureFax2Action().execute();
 
-            ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
-            verify(faxConfigDao).saveEntity(savedCaptor.capture());
-            // SRFAX is the documented default: a MIDDLEWARE row re-saved through the UI migrates.
-            assertThat(savedCaptor.getValue().getProviderType()).isEqualTo(FaxConfig.ProviderType.SRFAX);
-            assertThat(response.getContentAsString()).contains("\"success\":true");
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
+            assertThat(response.getContentAsString()).contains("\"success\":false", "manual migration");
         }
     }
 
@@ -888,8 +1162,45 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String body = response.getContentAsString();
             assertThat(body)
                     .contains("\"success\":false")
-                    .contains("Connection test is not supported for provider MIDDLEWARE");
+                    .contains("Only SRFax");
             assertThat(body).doesNotContain("test-secret-pw");
+            verifyNoInteractions(providerClientFactory, providerClient);
+        }
+    }
+
+    @Test
+    @DisplayName("should reject the retired provider regardless of the relay URL")
+    void shouldRejectRetiredProvider_whenTestingConnectionWithEitherScheme() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        stubProviderClient();
+
+        request.setMethod("POST");
+        setTestConnectionParams("", "relay-user", "fresh-fax-password");
+        request.setParameter("providerType", "MIDDLEWARE");
+        request.setParameter("faxUrl", "http://203.0.113.10/relay");
+
+        try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
+            servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ConfigureFax2Action().execute();
+
+            var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpJson.get("success").asBoolean()).isFalse();
+            assertThat(httpJson.get("message").asText()).contains("Only SRFax");
+            verifyNoInteractions(providerClientFactory, providerClient);
+
+            response = new org.springframework.mock.web.MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("faxUrl", "https://203.0.113.10/relay");
+
+            new ConfigureFax2Action().execute();
+
+            var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
+            assertThat(httpsJson.get("success").asBoolean()).isFalse();
+            assertThat(httpsJson.get("message").asText())
+                    .contains("Only SRFax");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
     }
@@ -918,7 +1229,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String body = response.getContentAsString();
             assertThat(body)
                     .contains("\"success\":false")
-                    .contains("Invalid provider type. Valid values are");
+                    .contains("Invalid provider type. Only SRFax");
             assertThat(body).doesNotContain("<script>").doesNotContain("null");
             verifyNoInteractions(providerClientFactory, providerClient);
         }
@@ -1059,7 +1370,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             "1,true,SRFAX,123456,FAKE-probed-password,true",
             "1,true,SRFAX,123456,FAKE-stored-password,false",
             "1,true,SRFAX,654321,FAKE-probed-password,false",
-            "1,true,MIDDLEWARE,123456,FAKE-probed-password,false",
+            "1,false,MIDDLEWARE,123456,FAKE-probed-password,false",
             "1,true,,,,false",
             "1,false,SRFAX,123456,FAKE-probed-password,false",
             "0,true,,,,false"
@@ -1080,7 +1391,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             stored.setFaxPasswd(storedPassword);
             when(faxConfigDao.find(1)).thenReturn(stored);
         }
-        if (!success) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE provider refusal"))
+        if (!success && storedProvider != FaxConfig.ProviderType.MIDDLEWARE) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE provider refusal"))
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams(account, "123456", "FAKE-probed-password");
@@ -1089,6 +1400,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             new ConfigureFax2Action().execute();
             assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
+            if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
             if (clearsBackoff) assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
             else assertThat(importer.getPollingFailures()).isEqualTo(original);
             assertThat(importer.getPollingFailures().get(2)).isEqualTo(original.get(2));
@@ -1157,7 +1469,9 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         stubProviderClient();
         var importer = importerWithCappedBackoff();
         var original = importer.getPollingFailures();
-        when(faxConfigDao.find(1)).thenThrow(new IllegalStateException("FAKE lookup failure"));
+        FaxConfig stored = new FaxConfig();
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        when(faxConfigDao.find(1)).thenReturn(stored).thenThrow(new IllegalStateException("FAKE lookup failure"));
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
         try (var servlet = mockStatic(ServletActionContext.class)) {
@@ -1197,7 +1511,12 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         for (String key : new String[]{"id", "faxUser", "faxPassword", "inboxQueue", "activeState",
                 "faxNumber", "senderEmail", "accountName", "downloadState", "providerType"}) {
             String first = request.getParameter(key);
-            request.setParameter(key, new String[]{first, key.equals("id") ? "2" : first});
+            String second = switch (key) {
+                case "id" -> "2";
+                case "faxNumber" -> "4165550101";
+                default -> first;
+            };
+            request.setParameter(key, new String[]{first, second});
         }
     }
 
@@ -1254,4 +1573,157 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(importer.getPollingFailures()).containsOnlyKeys(1);
     }
 
+    @Test
+    void shouldRefuseLineReuse_whenAnInactiveRetiredAccountOwnsTheNumber() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig retired = new FaxConfig();
+        retired.setId(12);
+        retired.setFaxNumber("4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(retired));
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "1-416-555-0100", "test-only");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
+            verify(faxConfigDao, never()).saveEntity(any());
+        }
+    }
+
+    @Test
+    void shouldRejectDuplicateLines_beforeSavingAnyAccount() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        submitTwoSrfaxAccounts();
+        request.setParameter("faxNumber", new String[]{"4165550100", "1-416-555-0100"});
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
+            verify(faxConfigDao, never()).saveEntity(any());
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "-1,'',password is required",
+            "-1,masked,Re-enter the password",
+            "1,masked,Re-enter the password",
+            "1,'',Re-enter the password",
+            "99,new,account changed",
+            "-1,new,already assigned"
+    })
+    void shouldRequireFreshCredentialsAndUniqueOwnership_whenSavingALine(String id, String credential,
+            String expected) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = new FaxConfig();
+        stored.setId(1);
+        stored.setFaxNumber("4165550100");
+        stored.setFaxUser("654321");
+        stored.setProviderType(FaxConfig.ProviderType.SRFAX);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
+        request.setMethod("POST");
+        setSrfaxAccountRowParams(id, "4165550100",
+                "masked".equals(credential) ? ConfigureFax2Action.PASSWORD_MASK_SENTINEL : credential);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", expected);
+            verify(faxConfigDao, never()).saveEntity(any());
+            assertThat(stored.getFaxUser()).isEqualTo("654321");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"siteUser", "sitePasswd"})
+    void shouldRejectOldRelayFields_evenWithExplicitSrfaxProvider(String field) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("-1", "4165550100", "FAKE-new");
+        request.setParameter(field, "FAKE-unused");
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
+            verify(faxConfigDao, never()).saveEntity(any());
+            verifyNoInteractions(providerClientFactory);
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"absent", "short", "blank"})
+    void shouldPreserveExistingPasswords_whenTheAccountIsUnchangedAndNoPasswordIsSupplied(String mode) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        submitTwoSrfaxAccounts();
+        FaxConfig first = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig second = storedSrfaxAccount(2, "123456", "14165550101");
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(first, second));
+        request.setParameter("faxNumber", new String[]{"4165550100", "14165550101"});
+        switch (mode) {
+            case "absent" -> request.removeParameter("faxPassword");
+            case "short" -> request.setParameter("faxPassword", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+            default -> request.setParameter("faxPassword", new String[]{"", ""});
+        }
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            for (FaxConfig account : List.of(first, second)) {
+                verify(faxConfigDao).saveEntity(account);
+                assertThat(account.getFaxPasswd()).isEqualTo("stored-secret-value");
+            }
+            assertThat(second.getFaxNumber()).isEqualTo("4165550101");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldRejectMaskedProbe_whenStoredAccountDiffersOrHasNoPassword(boolean differentUser) throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        FaxConfig stored = storedSrfaxAccount(1, "123456", "4165550100");
+        if (!differentUser) stored.setFaxPasswd("");
+        when(faxConfigDao.find(1)).thenReturn(stored);
+        request.setMethod("POST");
+        setTestConnectionParams("1", differentUser ? "654321" : "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
+            verifyNoInteractions(providerClientFactory);
+        }
+    }
+
+    @Test
+    void shouldKeepPollingBackoff_whenProviderChangesDuringConnectionTest() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        stubProviderClient();
+        var importer = importerWithCappedBackoff();
+        var original = importer.getPollingFailures();
+        FaxConfig current = storedSrfaxAccount(1, "123456", "4165550100");
+        FaxConfig retired = storedSrfaxAccount(1, "123456", "4165550100");
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        when(faxConfigDao.find(1)).thenReturn(current, retired);
+        request.setMethod("POST");
+        setTestConnectionParams("1", "123456", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            assertThat(response.getContentAsString()).contains("\"success\":true");
+            assertThat(importer.getPollingFailures()).isEqualTo(original);
+        }
+    }
 }

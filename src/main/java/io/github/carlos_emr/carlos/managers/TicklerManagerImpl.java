@@ -205,7 +205,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
         List<Tickler> results = ticklerDao.getTicklers(filter);
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             // filter based on facility
             results = ticklerFacilityFiltering(loggedInInfo, results);
 
@@ -302,17 +302,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public List<Tickler> ticklerFacilityFiltering(LoggedInInfo loggedInInfo, List<Tickler> ticklers) {
-        ArrayList<Tickler> results = new ArrayList<Tickler>();
-
-        for (Tickler tickler : ticklers) {
-            Integer programId = tickler.getProgramId();
-
-            if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) {
-                results.add(tickler);
-            }
-        }
-
-        return results;
+        return new ArrayList<Tickler>(ticklers);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -410,7 +400,27 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public int getActiveTicklerCount(LoggedInInfo loggedInInfo, String providerNo) {
-        return ticklerDao.getActiveTicklerCount(providerNo);
+        if (!securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_tickler", PRIVILEGE_READ, null)) return 0;
+        List<Object[]> groups = ticklerDao.getDueTicklerCountsByPatient(providerNo);
+        List<String> objects = new ArrayList<>();
+        objects.add("_tickler");
+        for (Object[] group : groups) {
+            if (group[0] != null) {
+                objects.add("_tickler$" + group[0]);
+                objects.add("_eChart$" + group[0]);
+                objects.add("_demographic$" + group[0]);
+            }
+        }
+        var access = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        int count = 0;
+        for (Object[] group : groups) {
+            Integer patient = (Integer) group[0];
+            if (patient == null || (access.isAllowedAccessToPatientRecord(patient)
+                    && access.hasPrivilege("_tickler", PRIVILEGE_READ, patient.toString()))) {
+                count += ((Number) group[1]).intValue();
+            }
+        }
+        return count;
     }
 
     @Override

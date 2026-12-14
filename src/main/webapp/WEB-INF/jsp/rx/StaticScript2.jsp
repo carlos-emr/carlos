@@ -55,7 +55,8 @@
 
 
 <%@page import="java.util.ArrayList" %>
-<%@ page import="io.github.carlos_emr.carlos.services.security.SecurityManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -117,7 +118,10 @@
             if (rxBean == null) {
                 rxBean = (RxSessionBean) pageContext.findAttribute("bean");
             }
-            SecurityManager securityManager = new SecurityManager();
+            String rxDemoNo = (rxBean != null && rxBean.getDemographicNo() > 0)
+                    ? String.valueOf(rxBean.getDemographicNo()) : null;
+            boolean hasRxWriteAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                    loggedInInfo, roleName2$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
         %>
 
 
@@ -148,8 +152,11 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/Oscar.js"></script>
 
+        <fmt:message key="oscarRx.favoriteNameLength" var="favoriteNameLength"/>
         <fmt:message var="staticScriptRequestError" key="global.msgSomethingWrong"/>
         <fmt:message key="StaticScript.js.reRxRefused" var="msg_reRxRefused"/>
+        <fmt:message key="SearchDrug.js.doseRangeInvalid" var="msg_staticDoseRange"/>
+        <fmt:message key="SearchDrug.js.dispensingReviewRequired" var="msg_dispensingReviewRequired"/>
         <script language="javascript">
             /**
              * The CSRF token, read when a request is sent. Reading it while <head> parses (as this
@@ -172,12 +179,18 @@
             // Every Rx request from this page names its patient; staging refuses a request that
             // does not (per-patient Rx state, #3875).
             var staticScriptReRxRefused = '<carlos:encode value="${msg_reRxRefused}" context="javaScriptBlock"/>';
+            var staticScriptDoseRange = '<carlos:encode value="${msg_staticDoseRange}" context="javaScriptBlock"/>';
+            var staticScriptDispensingReview = '<carlos:encode value="${msg_dispensingReviewRequired}" context="javaScriptBlock"/>';
             var staticScriptDemographicNo = encodeURIComponent('<carlos:encode value='<%= String.valueOf(currentDemographicNo) %>' context="javaScriptBlock"/>');
 
             async function addFavorite2(drugId, brandName) {
-                var favoriteName = window.prompt('Please enter a name for the Favorite:', brandName);
-
-                if (favoriteName !== null && favoriteName.length > 0) {
+                const suggested = Array.from(brandName || '').slice(0, 50).join('');
+                var favoriteName = window.prompt('Please enter a name for the Favorite:', suggested);
+                if (favoriteName != null && Array.from(favoriteName).length > 50) {
+                    window.alert('${carlos:forJavaScript(favoriteNameLength)}');
+                    return;
+                }
+                if (favoriteName != null && favoriteName.trim()) {
                     var url = '<%=request.getContextPath()%>' + "/rx/addFavorite2?parameterValue=addFav2";
                     oscarLog(url);
                     favoriteName = encodeURIComponent(favoriteName);
@@ -236,7 +249,9 @@
                             // A truncated error page is still a refusal; report it and stay here.
                         }
                     }
-                    alert(staticScriptReRxRefused + ' (HTTP ' + (response ? response.status : '?') + ')');
+                    var review = response && response.status === 409 && response.headers && response.headers.get('X-Carlos-Rx-Review');
+                    alert(review === 'dose-range' ? staticScriptDoseRange : review === 'dispensing' ? staticScriptDispensingReview
+                        : staticScriptReRxRefused + ' (HTTP ' + (response ? response.status : '?') + ')');
                     return;
                 }
                 // fetch resolves on headers; read the body to completion before leaving the page,
@@ -389,7 +404,7 @@
 							}
 						%>
                         </td>
-                        <%if (securityManager.hasWriteAccess("_rx", roleName2$, true)) {%>
+                        <%if (hasRxWriteAccess) {%>
                         <td>
                             <%
                                 if (drug.isLocal) {
@@ -399,7 +414,7 @@
                                    onclick="javascript:reRxDrugSearch3('<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>');"/>
                             <input type="button" align="top" value="Add to Favorites" style="width: 100px"
                                    class="ControlPushButton"
-                                   onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull((drug.customName!=null&&(!drug.customName.equalsIgnoreCase("null")))?drug.customName:drug.brandName) %>' context="javaScriptAttribute"/>');"/>
+                                   onclick="javascript:addFavorite2(<carlos:encode value='<%= String.valueOf(drug.localDrugId) %>' context="javaScriptAttribute"/>, '<carlos:encode value='<%= java.util.stream.Stream.of(drug.customName, drug.brandName, drug.genericName).filter(io.github.carlos_emr.carlos.util.StringUtils::filled).findFirst().orElse("") %>' context="javaScriptAttribute"/>');"/>
 
 
                             <%

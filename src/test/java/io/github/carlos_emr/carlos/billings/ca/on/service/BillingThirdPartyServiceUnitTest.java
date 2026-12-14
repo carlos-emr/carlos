@@ -61,6 +61,18 @@ class BillingThirdPartyServiceUnitTest {
             new BillingThirdPartyService(clinicDao, addressDao, extDao, typeDao);
 
     @Test
+    void shouldKeepAnUnchangedNativePhone_whenUpdatingAnAddressFromMachineProperties() {
+        Billing3rdPartyAddress row = new Billing3rdPartyAddress();
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "telephone", "(604) 555-0100");
+        when(addressDao.find(37)).thenReturn(row);
+        Properties values = new Properties();
+        values.setProperty("telephone", "(604) 555-0100");
+        assertThat(service.update3rdAddr("37", values)).isTrue();
+        verify(addressDao).merge(row);
+        assertThat(row.telephoneAsNumber().stored()).isEqualTo("(604) 555-0100");
+    }
+
+    @Test
     void shouldReturnFalseAndNotMerge_whenThirdPartyAddressRowIsMissing() {
         when(addressDao.find(77)).thenReturn(null);
 
@@ -161,12 +173,51 @@ class BillingThirdPartyServiceUnitTest {
         BillingONExt row = new BillingONExt();
         row.setStatus('0');
         when(extDao.findByBillingNoAndKey(42, "payment")).thenReturn(List.of(row));
+        when(extDao.findInvoiceRows(42, "payment")).thenReturn(List.of(row));
 
         assertThat(service.updateKeyValue("42", "payment", "15.00")).isTrue();
 
         assertThat(row.getValue()).isEqualTo("15.00");
         assertThat(row.getStatus()).isEqualTo('1');
         verify(extDao).merge(same(row));
+    }
+
+    @Test
+    void shouldLeavePaymentLinkedRows_whenUpdatingAccountKey() {
+        // OSCAR 19 kept each correction-page payment's amount on a row linked to that payment.
+        BillingONExt invoiceRow = new BillingONExt();
+        BillingONExt linkedRow = new BillingONExt();
+        linkedRow.setPaymentId(7);
+        linkedRow.setValue("25.00");
+        when(extDao.findByBillingNoAndKey(42, "payment")).thenReturn(List.of(invoiceRow, linkedRow));
+        when(extDao.findInvoiceRows(42, "payment")).thenReturn(List.of(invoiceRow));
+
+        assertThat(service.updateKeyValue("42", "payment", "65.00")).isTrue();
+
+        assertThat(invoiceRow.getValue()).isEqualTo("65.00");
+        assertThat(linkedRow.getValue()).isEqualTo("25.00");
+        verify(extDao, never()).merge(same(linkedRow));
+    }
+
+    @Test
+    void shouldAddInvoiceRow_whenAccountKeyHasOnlyPaymentLinkedRows() {
+        BillingONExt linkedRow = new BillingONExt();
+        linkedRow.setPaymentId(7);
+        linkedRow.setDemographicNo(9);
+        linkedRow.setValue("25.00");
+        when(extDao.findByBillingNoAndKey(42, "payment")).thenReturn(List.of(linkedRow));
+        when(extDao.findInvoiceRows(42, "payment")).thenReturn(List.of());
+
+        assertThat(service.updateKeyValue("42", "payment", "65.00")).isTrue();
+
+        ArgumentCaptor<BillingONExt> added = ArgumentCaptor.forClass(BillingONExt.class);
+        verify(extDao).persist(added.capture());
+        assertThat(added.getValue().getPaymentId()).isNull();
+        assertThat(added.getValue().getBillingNo()).isEqualTo(42);
+        assertThat(added.getValue().getDemographicNo()).isEqualTo(9);
+        assertThat(added.getValue().getValue()).isEqualTo("65.00");
+        assertThat(linkedRow.getValue()).isEqualTo("25.00");
+        verify(extDao, never()).merge(any());
     }
 
     @Test

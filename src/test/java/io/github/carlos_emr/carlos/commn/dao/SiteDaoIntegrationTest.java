@@ -79,6 +79,20 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldExposeTheInsertedRowKey_forTheInteractivePhoneOriginal() throws Exception {
+        Site form = new Site();
+        EntityDataGenerator.generateTestDataForModelClass(form);
+        form.setSiteId(null);
+        form.setShortName("FKEY");
+        form.setPhone("604-555-0100");
+        siteDao.save(form);
+        assertThat(form.getSiteId()).isNotNull();
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("select phone from site where site_id = ?1")
+                .setParameter(1, form.getSiteId()).getSingleResult()).isEqualTo("+16045550100");
+    }
+
+    @Test
     void shouldAdvanceAppointmentEditVersion_whenRenamingItsSite() throws Exception {
         Site site = createSite("edit-version");
         site.setName("FAKE old site");

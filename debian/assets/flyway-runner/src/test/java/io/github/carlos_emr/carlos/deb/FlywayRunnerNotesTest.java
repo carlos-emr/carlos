@@ -24,7 +24,9 @@ public final class FlywayRunnerNotesTest {
             + "(SQL State:  - Error Code: 1305)";
     private static final String ROSTER_PROCEDURE = "DB: PROCEDURE carlos.carlos_ensure_historical_roster_lookup "
             + "does not exist (SQL State:  - Error Code: 1305)";
-    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_54 "
+    private static final String FORM_PROCEDURE = "DB: PROCEDURE carlos.carlos_widen_form_76 does not exist "
+            + "(SQL State:  - Error Code: 1305)";
+    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_81 "
             + "does not exist (SQL State:  - Error Code: 1305)";
 
     public static void main(String[] args) {
@@ -36,11 +38,21 @@ public final class FlywayRunnerNotesTest {
         logger.warn(COLUMN);
         logger.warn(PROCEDURE);
         logger.warn(ROSTER_PROCEDURE);
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_drugs_57"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorite_field_59"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorites_59"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_note_60"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_prescription_method_61"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_o19_text_63"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711"));
+        logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711"));
+        logger.warn(FORM_PROCEDURE);
         logger.warn(ALERT_PROCEDURE);
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 3 temporary procedure(s) were already absent before creation."
+                + "schema setup: 13 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -52,7 +64,18 @@ public final class FlywayRunnerNotesTest {
                 "DB: Unknown column 'missing' (SQL State: 42S22 - Error Code: 1054)",
                 PROCEDURE.replace("carlos_cds_provider_index68", "unknown_routine"),
                 ROSTER_PROCEDURE.replace("roster_lookup", "roster_lookup_clinic"),
-                ALERT_PROCEDURE.replace("1_0_59_54", "1_0_59_54_local"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_drugs_57_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_favorites_590"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_bpmh_note_600"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_prescription_method_61_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_o19_text_63_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_71_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_contact_engine_711_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_phone_711_clinic"),
+                FORM_PROCEDURE.replace("form_76", "form_760"),
+                FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
+                FORM_PROCEDURE.replace("1305", "1304"),
+                ALERT_PROCEDURE.replace("1_0_59_81", "1_0_59_81_local"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");
@@ -68,6 +91,8 @@ public final class FlywayRunnerNotesTest {
         Exception cause = new IllegalStateException("migration failed");
         logger.error(PROCEDURE);
         require(sink.events.getLast().equals("error:" + PROCEDURE), "missing procedure errors must pass through");
+        logger.error(FORM_PROCEDURE);
+        require(sink.events.getLast().equals("error:" + FORM_PROCEDURE), "missing form procedure errors must pass through");
         logger.error(COLUMN, cause);
         require(sink.events.getLast().equals("error:" + COLUMN) && sink.cause == cause,
                 "duplicate column errors must retain their exception");

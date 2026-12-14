@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -102,7 +103,7 @@ public class EctDisplayIssues2Action extends EctDisplayAction {
 
             String strTitle = StringUtils.maxLenString(tmp, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
 
-            item.setTitle(strTitle);
+            item.setTitle(SafeEncode.forHtmlContent(strTitle));
             item.setLinkTitle(tmp);
             url = "setIssueCheckbox('" + issue.getId() + "');return filter(false);";
             item.setURL(url);

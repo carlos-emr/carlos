@@ -32,12 +32,14 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.text.DateFormat;
@@ -50,7 +52,27 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class EctDisplayDx2Action extends EctDisplayAction {
     private String cmd = "Dx";
 
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
+    final transient PartialDateDao partialDateDao;
+
+    /**
+     * Constructs an {@code EctDisplayDx2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayDx2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(PartialDateDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayDx2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param partialDateDao PartialDateDao for partial date formatting lookups
+     */
+    public EctDisplayDx2Action(SecurityInfoManager securityInfoManager,
+            PartialDateDao partialDateDao) {
+        super(securityInfoManager);
+        this.partialDateDao = partialDateDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -114,7 +136,7 @@ public class EctDisplayDx2Action extends EctDisplayAction {
 
                 String strTitle = StringUtils.maxLenString(dxBean.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
 
-                item.setTitle(strTitle);
+                item.setTitle(SafeEncode.forHtmlContent(strTitle));
                 item.setLinkTitle(dxBean.getDescription() + " " + serviceDateStr);
                 item.setURL("return false;");
                 Dao.addItem(item);

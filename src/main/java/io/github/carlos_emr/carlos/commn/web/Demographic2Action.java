@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 
@@ -87,6 +90,7 @@ public class Demographic2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getSubdivisionCodes()
             throws Exception {
+        requireDemographicRead();
 
         String selectedCountry = request.getParameter("country");
 
@@ -139,6 +143,7 @@ public class Demographic2Action extends ActionSupport {
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getCountryAndProvinceCodes()
             throws Exception {
+        requireDemographicRead();
 
         String selectedCountry = request.getParameter("country");
         //	String selectedSubDivision = request.getParameter("subdividion");
@@ -240,23 +245,29 @@ public class Demographic2Action extends ActionSupport {
                     postal = archive.getPostal();
                 }
 
-                if (!Objects.equals(phone, archive.getPhone()) || !hPhoneExt.equals(nextHomeExtension)) {
+                if (!PhoneColumn.unchanged(phone, archive.getPhone(), PhoneFieldKind.PATIENT_PHONE)
+                        || !hPhoneExt.equals(nextHomeExtension)) {
                     //new home phone
-                    items.add(new DemographicHistoryItem(archive.getPhone() + extensionSuffix(extMap.get("hPhoneExt")), "phone", archive.getLastUpdateDate()));
+                    String shown = Objects.toString(PhoneColumn.historyValue(archive.getPhone()), "");
+                    items.add(new DemographicHistoryItem(shown + extensionSuffix(extMap.get("hPhoneExt")),
+                            "phone", archive.getLastUpdateDate()));
                     phone = archive.getPhone();
                     hPhoneExt = nextHomeExtension;
                 }
 
-                if (!Objects.equals(phone2, archive.getPhone2()) || !wPhoneExt.equals(nextWorkExtension)) {
+                if (!PhoneColumn.unchanged(phone2, archive.getPhone2(), PhoneFieldKind.PATIENT_PHONE)
+                        || !wPhoneExt.equals(nextWorkExtension)) {
                     //new work phone
-                    items.add(new DemographicHistoryItem(archive.getPhone2() + extensionSuffix(extMap.get("wPhoneExt")), "phone2", archive.getLastUpdateDate()));
+                    String shown = Objects.toString(PhoneColumn.historyValue(archive.getPhone2()), "");
+                    items.add(new DemographicHistoryItem(shown + extensionSuffix(extMap.get("wPhoneExt")),
+                            "phone2", archive.getLastUpdateDate()));
                     phone2 = archive.getPhone2();
                     wPhoneExt = nextWorkExtension;
                 }
 
-                if (!cell.equals(nextCell)) {
+                if (!PhoneColumn.unchanged(cell, nextCell, PhoneFieldKind.PATIENT_PHONE)) {
                     //new cell phone
-                    items.add(new DemographicHistoryItem(nextCell, "cell", archive.getLastUpdateDate()));
+                    items.add(new DemographicHistoryItem(PhoneColumn.historyValue(nextCell), "cell", archive.getLastUpdateDate()));
                     cell = nextCell;
                 }
 
@@ -277,6 +288,18 @@ public class Demographic2Action extends ActionSupport {
     private static String extensionSuffix(DemographicExtArchive ext) {
         String value = historyExtensionValue(ext);
         return value.isEmpty() ? "" : "x" + value;
+    }
+
+    /**
+     * The country and province lookups serve only the demographic add/edit pages: they answer the same signed-in
+     * demographic reader as the other lookups of this action, never an anonymous request. A request without a
+     * session is refused before the rights lookup, which would otherwise log the missing identity as an error.
+     */
+    private void requireDemographicRead() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
     }
 
     /** Missing, null and blank extension rows all represent the same cleared value. */

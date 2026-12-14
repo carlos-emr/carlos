@@ -27,6 +27,8 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -42,6 +44,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -117,8 +120,12 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
                 warnings = result.warningMaps();
                 request.setAttribute("feeScheduleChanges", result.changes());
                 request.setAttribute("validationErrors", result.validationErrors());
+                request.setAttribute("previewLineErrors", lineErrorViews(result.validationErrors()));
                 outcome = result.validationErrors().isEmpty() ? "success" : "exception";
-                forceUpdate = result.forceUpdate();
+                // All or nothing (#7154 D3): "Force update" applies the preview without a review
+                // step, so a file with any unreadable line applies nothing. The page names the
+                // lines instead, as the selected-change apply does for refused rows.
+                forceUpdate = result.forceUpdate() && result.validationErrors().isEmpty();
             }
 
         } catch (Exception e) {
@@ -135,6 +142,22 @@ public class ScheduleOfBenefitsUpload2Action extends ActionSupport implements Up
             return "forceUpdate";
         }
         return "exception".equals(outcome) ? "exception" : SUCCESS;
+    }
+
+    /**
+     * The preview's line errors as the page shows them: the 1-based file line number as text
+     * (so the message format does not group it as "1,186") and the reason. Errors not tied to a
+     * line (an unreadable file) are covered by the page's generic upload-error banner.
+     */
+    static List<Map<String, String>> lineErrorViews(List<FeeScheduleValidationError> errors) {
+        List<Map<String, String>> views = new ArrayList<>();
+        for (FeeScheduleValidationError error : errors) {
+            if (error.lineNumber() > 0) {
+                views.add(Map.of("line", String.valueOf(error.lineNumber()),
+                        "reason", Objects.toString(error.message(), "")));
+            }
+        }
+        return views;
     }
 
     private BigDecimal getBDValue(String value) {

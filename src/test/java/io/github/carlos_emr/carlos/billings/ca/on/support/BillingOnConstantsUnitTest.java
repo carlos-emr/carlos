@@ -26,6 +26,9 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,6 +44,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 @Tag("billing")
 class BillingOnConstantsUnitTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ON", "On", "oN", "on"})
+    void shouldMatchOntario_whenTheRegionHasLegacyAsciiCasing(String region) {
+        assertThat(BillingOnConstants.isOntarioRegion(region)).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"BC", " ON", "ON ", "ＯＮ", "ΟΝ"})
+    void shouldExcludeTheRegion_whenItIsNotTheExactOntarioIdentifier(String region) {
+        assertThat(BillingOnConstants.isOntarioRegion(region)).isFalse();
+    }
 
     @Test
     void shouldExposeMonthCode_whenReadOnly() {

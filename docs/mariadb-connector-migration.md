@@ -154,8 +154,9 @@ and fail with a configuration error rather than being silently ignored.
 
 The Debian Flyway launcher extracts the MariaDB jar and these same compatibility
 classes from the CARLOS WAR. Existing `carlos-ctl` versions may continue to pass
-MySQL-style URLs. DrugRef is built from the immutable revision in
-`debian/drugref.pin`, with its separate dependency lock. Package staging rejects
+MySQL-style URLs. DrugRef is built from the release named in
+`debian/drugref.pin`, at the exact commit its tag names, with its separate
+dependency lock. Package staging rejects
 a DrugRef WAR containing MySQL Connector/J, a MariaDB connector other than
 3.5.11, or lacking the compatibility classes and property-based datasource
 credentials; supplying a prebuilt WAR does not bypass these checks.

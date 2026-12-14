@@ -1,0 +1,33 @@
+<%-- SPDX-License-Identifier: GPL-2.0-or-later. Copyright (C) 2026 CARLOS Contributors. --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources" var="phoneEntryBundle"/>
+<fmt:message key="phone.error.areaCodeNeeded" bundle="${phoneEntryBundle}" var="phoneMsgareaCodeNeeded"/>
+<fmt:message key="phone.error.digitCount" bundle="${phoneEntryBundle}" var="phoneMsgdigitCount"/>
+<fmt:message key="phone.error.noteBesideNumber" bundle="${phoneEntryBundle}" var="phoneMsgnoteBesideNumber"/>
+<fmt:message key="phone.error.noteNoNotesBox" bundle="${phoneEntryBundle}" var="phoneMsgnoteNoNotesBox"/>
+<fmt:message key="phone.error.moreThanOneNumber" bundle="${phoneEntryBundle}" var="phoneMsgmoreThanOneNumber"/>
+<fmt:message key="phone.error.notANumber" bundle="${phoneEntryBundle}" var="phoneMsgnotANumber"/>
+<fmt:message key="phone.error.extensionNotDigits" bundle="${phoneEntryBundle}" var="phoneMsgextensionNotDigits"/>
+<fmt:message key="phone.error.extensionConflict" bundle="${phoneEntryBundle}" var="phoneMsgextensionConflict"/>
+<fmt:message key="phone.error.extensionNeedsNumber" bundle="${phoneEntryBundle}" var="phoneMsgextensionNeedsNumber"/>
+<fmt:message key="phone.changedFrom" bundle="${phoneEntryBundle}" var="phoneMsgchangedFrom"/>
+<fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment" bundle="${phoneEntryBundle}" var="phoneMsgpatientNotes"/>
+<fmt:message key="demographic.contactForm.note" bundle="${phoneEntryBundle}" var="phoneMsgcontactNotes"/>
+<fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.Annotation" bundle="${phoneEntryBundle}" var="phoneMsgannotation"/>
+<fmt:message key="ManagePharmacy.txtfld.label.notes" bundle="${phoneEntryBundle}" var="phoneMsgpharmacyNotes"/>
+<span hidden id="carlosPhoneMessages"
+      data-area-code-needed="<carlos:encode value='${phoneMsgareaCodeNeeded}' context='htmlAttribute'/>"
+      data-digit-count="<carlos:encode value='${phoneMsgdigitCount}' context='htmlAttribute'/>"
+      data-note-beside-number="<carlos:encode value='${phoneMsgnoteBesideNumber}' context='htmlAttribute'/>"
+      data-note-no-notes-box="<carlos:encode value='${phoneMsgnoteNoNotesBox}' context='htmlAttribute'/>"
+      data-more-than-one-number="<carlos:encode value='${phoneMsgmoreThanOneNumber}' context='htmlAttribute'/>"
+      data-not-a-number="<carlos:encode value='${phoneMsgnotANumber}' context='htmlAttribute'/>"
+      data-extension-not-digits="<carlos:encode value='${phoneMsgextensionNotDigits}' context='htmlAttribute'/>"
+      data-extension-conflict="<carlos:encode value='${phoneMsgextensionConflict}' context='htmlAttribute'/>"
+      data-extension-needs-number="<carlos:encode value='${phoneMsgextensionNeedsNumber}' context='htmlAttribute'/>"
+      data-changed-from="<carlos:encode value='${phoneMsgchangedFrom}' context='htmlAttribute'/>"
+      data-patient-notes="<carlos:encode value='${phoneMsgpatientNotes}' context='htmlAttribute'/>"
+      data-contact-notes="<carlos:encode value='${phoneMsgcontactNotes}' context='htmlAttribute'/>"
+      data-annotation="<carlos:encode value='${phoneMsgannotation}' context='htmlAttribute'/>"
+      data-pharmacy-notes="<carlos:encode value='${phoneMsgpharmacyNotes}' context='htmlAttribute'/>"></span>

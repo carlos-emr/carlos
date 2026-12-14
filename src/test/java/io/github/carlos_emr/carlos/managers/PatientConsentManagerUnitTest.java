@@ -172,6 +172,53 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101)).isSameAs(failure);
     }
 
+    @Test
+    void shouldCheckGeneralDemographicRead_forNoPatientSentinel() {
+        // eForm template previews ask for consent on demographic -1. SecurityInfoManager refuses a
+        // non-positive patient number, so the read must fall back to the general object.
+        ConsentType type = createActiveConsentType(3, "FAKE email consent");
+
+        assertThat(manager.getConsentByDemographicAndConsentType(loggedInInfo, -1, type)).isNull();
+        assertThat(manager.getAllConsentsByDemographic(loggedInInfo, 0)).isEmpty();
+
+        verify(mockSecurityInfoManager, times(2)).hasPrivilege(loggedInInfo, "_demographic",
+                SecurityInfoManager.READ, (String) null);
+        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"),
+                anyString(), anyInt());
+    }
+
+    @Test
+    void shouldRefuseSentinelRead_whenGeneralDemographicReadDenied() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), anyString(),
+                nullable(String.class))).thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, -1))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepPatientScopedRead_forRealDemographic() {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, 101))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getAllConsentsByDemographic(loggedInInfo, 101))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
+    @Test
+    void shouldKeepSentinelWriteStrict_forAddEditConsentRecord() {
+        // Recording a consent for no patient must still go through the patient-scoped write check,
+        // which SecurityInfoManager refuses for a non-positive number.
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.WRITE, -1))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> manager.addEditConsentRecord(loggedInInfo, -1, 3, true, false))
+                .isInstanceOf(RuntimeException.class).hasMessage("Unauthorised Access. Object[_demographic]");
+        verifyNoInteractions(mockConsentDao);
+    }
+
     private void setConsentId(Consent consent, Integer id) {
         try {
             java.lang.reflect.Field idField = Consent.class.getDeclaredField("id");
@@ -191,9 +238,17 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
     class AddEditConsentRecord {
 
         @Test
+        void shouldLeaveTheArchivedProviderDecisionUntouched() {
+            ConsentType retired = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            when(mockConsentTypeDao.find(1)).thenReturn(retired);
+            assertThat(manager.addEditConsentRecord(loggedInInfo, 100, 1, true, false)).isFalse();
+            verifyNoInteractions(mockConsentDao);
+        }
+
+        @Test
         @DisplayName("should create new consent when none exists for demographic")
         void shouldCreateNewConsent_whenNoneExists() {
-            ConsentType ct = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
             when(mockConsentTypeDao.find(1)).thenReturn(ct);
             when(mockConsentDao.findByDemographicAndConsentTypeId(100, ct.getId())).thenReturn(null);
 
@@ -206,7 +261,7 @@ class PatientConsentManagerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should merge existing consent when already exists")
         void shouldMergeExistingConsent_whenAlreadyExists() {
-            ConsentType ct = createActiveConsentType(1, "PROVIDER_CONSENT_FILTER");
+            ConsentType ct = createActiveConsentType(1, "EMAIL");
             Consent existing = new Consent();
             setConsentId(existing, 10);
             existing.setConsentType(ct);

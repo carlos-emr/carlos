@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/EchartDisplaySettings2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "afc43812da3195033f6e4e6b46383be9366e2879"
+  },
+  "evidenceSha256": "cf3ff9aa7d9fd10121da7975886f7ce5128f263b20eb03d56a0a846927d55ab6"
+}

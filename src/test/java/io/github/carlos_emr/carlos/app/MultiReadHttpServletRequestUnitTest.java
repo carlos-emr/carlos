@@ -22,10 +22,16 @@
 package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest.ExposedByteArrayOutputStream;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import org.apache.logging.log4j.Level;
+import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import jakarta.servlet.ReadListener;
@@ -36,12 +42,19 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.withSettings;
 
 /**
  * Unit tests for {@link MultiReadHttpServletRequest}.
@@ -464,6 +477,243 @@ class MultiReadHttpServletRequestUnitTest {
             // Parser gracefully returns without crashing; field2 is never found
             assertThat(result).doesNotContainKey("field2");
         }
+
+        @Test
+        @DisplayName("should parse fields when the boundary is exactly the 70 characters RFC 2046 allows")
+        void shouldParseFields_whenBoundaryIsAtRfcLimit() {
+            // Every bchars punctuation mark, an inner space, and a last character from bcharsnospace.
+            String boundary = "'()+_,-./:=? " + "a".repeat(57);
+            assertThat(boundary).hasSize(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH);
+            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=\"" + boundary + "\"");
+
+            assertThat(result.get("CSRF-TOKEN")).containsExactly("abc123");
+        }
+
+        @Test
+        @DisplayName("should not parse a body whose boundary is longer than RFC 2046 allows")
+        void shouldReturnEmptyMap_whenBoundaryExceedsRfcLength() {
+            String boundary = "a".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH + 1);
+            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=" + boundary);
+
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should not parse a body whose boundary has a character RFC 2046 does not allow")
+        void shouldReturnEmptyMap_whenBoundaryHasInvalidCharacter() {
+            String boundary = "abc@def";
+            byte[] body = bodyWithBoundary(boundary, "CSRF-TOKEN", "abc123");
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(body, body.length, "multipart/form-data; boundary=" + boundary);
+
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should stop at a part whose header block is one byte longer than the part-header limit")
+        void shouldStopParsing_whenPartHeadersExceedLimit() {
+            String body = "--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"first\"\r\n\r\n"
+                    + "one\r\n"
+                    + "--" + BOUNDARY + "\r\n"
+                    + headerBlock("oversized", MultiReadHttpServletRequest.MAX_PART_HEADER_SIZE + 1) + "\r\n\r\n"
+                    + "two\r\n"
+                    + "--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"after\"\r\n\r\n"
+                    + "three\r\n"
+                    + "--" + BOUNDARY + "--\r\n";
+            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(bytes, bytes.length, CONTENT_TYPE);
+
+            assertThat(result).containsOnlyKeys("first");
+        }
+
+        @Test
+        @DisplayName("should parse a part whose header block is exactly at the part-header limit")
+        void shouldParseField_whenPartHeadersAreAtLimit() {
+            String body = "--" + BOUNDARY + "\r\n"
+                    + headerBlock("edge", MultiReadHttpServletRequest.MAX_PART_HEADER_SIZE) + "\r\n\r\n"
+                    + "value\r\n"
+                    + "--" + BOUNDARY + "--\r\n";
+            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(bytes, bytes.length, CONTENT_TYPE);
+
+            assertThat(result.get("edge")).containsExactly("value");
+        }
+
+        /** The header lines of a text part, without the blank line, padded to {@code length} bytes. */
+        private String headerBlock(String name, int length) {
+            String prefix = "X-Padding: ";
+            String disposition = "\r\nContent-Disposition: form-data; name=\"" + name + "\"";
+            String block = prefix + "p".repeat(length - prefix.length() - disposition.length()) + disposition;
+            assertThat(block).hasSize(length);
+            return block;
+        }
+
+        @Test
+        @DisplayName("should find fields after runs of near-boundary bytes and their partial matches")
+        void shouldParseFields_afterNearBoundaryRuns() {
+            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
+            String marker = "--" + boundary;
+            // Partial matches of every length, including ones that overlap the real boundary that follows.
+            StringBuilder preamble = new StringBuilder();
+            for (int i = 1; i < marker.length(); i++) {
+                preamble.append(marker, 0, i).append('y');
+            }
+            preamble.append("-".repeat(500)).append("\r\n");
+            String body = preamble
+                    + marker + "\r\n"
+                    + "Content-Disposition: form-data; name=\"CSRF-TOKEN\"\r\n\r\n"
+                    + "--" + "-".repeat(40) + "\r\n"
+                    + marker + "\r\n"
+                    + "Content-Disposition: form-data; name=\"note\"\r\n\r\n"
+                    + "\r\n\r\r\n\r\n\r\n\r\r\n"
+                    + "\r\n" + marker + "--\r\n";
+            byte[] bytes = body.getBytes(StandardCharsets.ISO_8859_1);
+
+            Map<String, List<String>> result = MultiReadHttpServletRequest
+                    .parseMultipartFormFields(bytes, bytes.length, "multipart/form-data; boundary=" + boundary);
+
+            assertThat(result.get("CSRF-TOKEN")).containsExactly("--" + "-".repeat(40));
+            assertThat(result.get("note")).containsExactly("\r\n\r\r\n\r\n\r\n\r\r\n");
+        }
+
+        /**
+         * The scan is linear because a mismatch after a partial match resumes at the longest border of
+         * what matched (KMP) instead of re-reading the body from the next byte; the body index never
+         * moves back, so each byte is compared a bounded number of times. That bound rests entirely on
+         * the fallback table, so the table is pinned here against its definition, deterministically, for
+         * the worst-case boundary marker and for patterns with every kind of border. (A wall-clock
+         * comparison of an adversarial body with an ordinary one used to stand here; it could fail on a
+         * loaded CI runner without any change to the code.)
+         */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "--" + "------------------------------------------------------------------------x",
+                "--abcabcabd", "--aaaa", "--abab--abab", "\r\n\r\n", "--x"})
+        @DisplayName("should resume a broken partial match at its longest border, never back at the start")
+        void shouldResumePartialMatch_atItsLongestBorder(String marker) {
+            byte[] pattern = marker.getBytes(StandardCharsets.ISO_8859_1);
+
+            int[] fallback = new MultiReadHttpServletRequest.BytePattern(pattern).fallback;
+
+            assertThat(fallback).hasSize(pattern.length);
+            for (int i = 0; i < pattern.length; i++) {
+                assertThat(fallback[i]).as("fallback[%d] of %s", i, marker).isEqualTo(longestBorder(pattern, i + 1));
+            }
+        }
+
+        @Test
+        @DisplayName("should keep the worst-case boundary's partial matches one byte short of the restart")
+        void shouldKeepPartialMatch_whenBoundaryIsMadeOfDashes() {
+            String boundary = "-".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH - 1) + "x";
+            byte[] marker = ("--" + boundary).getBytes(StandardCharsets.ISO_8859_1);
+
+            int[] fallback = new MultiReadHttpServletRequest.BytePattern(marker).fallback;
+
+            // A run of dashes keeps all but one byte of its partial match: a naive restart would resume at 0
+            // and compare up to the 72-byte marker again at every byte of a body made of dashes.
+            for (int i = 0; i < marker.length - 1; i++) {
+                assertThat(fallback[i]).isEqualTo(i);
+            }
+            assertThat(fallback[marker.length - 1]).isZero();
+        }
+
+        /** The length of the longest proper prefix of {@code pattern[0..length)} that is also its suffix. */
+        private int longestBorder(byte[] pattern, int length) {
+            for (int border = length - 1; border > 0; border--) {
+                if (Arrays.equals(pattern, 0, border, pattern, length - border, length)) {
+                    return border;
+                }
+            }
+            return 0;
+        }
+
+        private byte[] bodyWithBoundary(String boundary, String name, String value) {
+            return bodyWithBoundaryString(boundary, name, value).getBytes(StandardCharsets.ISO_8859_1);
+        }
+
+        private String bodyWithBoundaryString(String boundary, String name, String value) {
+            return "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n"
+                    + value + "\r\n"
+                    + "--" + boundary + "--\r\n";
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // RFC 2046 boundary validation
+    // ------------------------------------------------------------------
+
+    /**
+     * Tests {@code hasValidBoundary}, the check {@link CarlosCsrfGuardFilter} applies before it
+     * buffers a protected multipart request.
+     */
+    @Nested
+    @DisplayName("hasValidBoundary")
+    class HasValidBoundaryTest {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW",
+                "multipart/form-data; boundary=----geckoformboundary9f2b7c1e4d6a8b0c3e5f7a9b1c3d5e7f",
+                "multipart/form-data; boundary=---------------------------974767299852498929531610575",
+                "multipart/form-data; boundary=------------------------4e1f9c2b7a3d5e60",
+                "multipart/form-data; boundary=\"5b0f7c3e-0a8d-4a7e-9b1c-2d3e4f5a6b7c\"",
+                "multipart/related; type=\"application/xop+xml\"; boundary=\"uuid:7f1c0a52-3b6e-4bd5-9c2a\"",
+                "Multipart/Form-Data; BOUNDARY=abc",
+                "multipart/mixed; boundary=a"
+        })
+        @DisplayName("should accept boundaries that browsers and HTTP clients send")
+        void shouldAcceptBoundary_forRealClients(String contentType) {
+            assertThat(MultiReadHttpServletRequest.hasValidBoundary(contentType)).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "multipart/form-data",
+                "multipart/form-data; charset=UTF-8",
+                "multipart/form-data; boundary=",
+                "multipart/form-data; boundary=\"\"",
+                "multipart/form-data; boundary=\"",
+                "multipart/form-data; boundary=abc@def",
+                "multipart/form-data; boundary=abc\tdef",
+                "multipart/form-data; boundary=abcé",
+                "multipart/form-data; boundary=\"abc \"",
+                "multipart/form-data; boundary=\"ab\"c\""
+        })
+        @DisplayName("should refuse missing, empty and malformed boundaries")
+        void shouldRefuseBoundary_whenMissingOrMalformed(String contentType) {
+            assertThat(MultiReadHttpServletRequest.hasValidBoundary(contentType)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse a boundary one character longer than RFC 2046 allows")
+        void shouldRefuseBoundary_whenLongerThanSeventyCharacters() {
+            String atLimit = "b".repeat(MultiReadHttpServletRequest.MAX_BOUNDARY_LENGTH);
+
+            assertThat(MultiReadHttpServletRequest.hasValidBoundary("multipart/form-data; boundary=" + atLimit))
+                    .isTrue();
+            assertThat(MultiReadHttpServletRequest.hasValidBoundary("multipart/form-data; boundary=" + atLimit + "b"))
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse a null content type")
+        void shouldRefuseBoundary_forNullContentType() {
+            assertThat(MultiReadHttpServletRequest.hasValidBoundary(null)).isFalse();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -772,5 +1022,124 @@ class MultiReadHttpServletRequestUnitTest {
             public void setReadListener(ReadListener listener) {
             }
         };
+    }
+
+    // ------------------------------------------------------------------
+    // deleteParts
+    // ------------------------------------------------------------------
+
+    /** Covers the end-of-request removal of multipart parts spooled to disk. */
+    @Nested
+    @DisplayName("deleteParts")
+    class DeletePartsTest {
+
+        private static final String BOUNDARY = "----DeletePartsBoundary";
+        private static final int FIRST_SPOOLED_SIZE = 1_048_577;
+
+        /** A part of 1 MB + 1 byte, one over the 1 MB threshold that sends a part to disk. */
+        private MultiReadHttpServletRequest wrapperWithSpooledPart() throws IOException {
+            return wrapperWithSpooledParts("file");
+        }
+
+        private MultiReadHttpServletRequest wrapperWithSpooledParts(String... fields) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            for (int i = 0; i < fields.length; i++) {
+                out.write(("--" + BOUNDARY + "\r\n"
+                        + "Content-Disposition: form-data; name=\"" + fields[i] + "\"; filename=\"big.bin\"\r\n"
+                        + "Content-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                byte[] data = new byte[FIRST_SPOOLED_SIZE + i];
+                Arrays.fill(data, (byte) 'a');
+                out.write(data);
+                out.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
+            }
+            out.write(("--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            mock.setContent(out.toByteArray());
+            return new MultiReadHttpServletRequest(mock);
+        }
+
+        @Test
+        @DisplayName("should delete a spooled part when deleteParts is called")
+        void shouldDeleteSpooledPart_whenDeletePartsCalled() throws Exception {
+            MultiReadHttpServletRequest wrapper = wrapperWithSpooledPart();
+            Part big = wrapper.getPart("file");
+            big.getInputStream().close();
+
+            wrapper.deleteParts();
+
+            assertThatThrownBy(big::getInputStream).isInstanceOf(IOException.class);
+        }
+
+        @Test
+        @DisplayName("should do nothing when parts were never parsed or are already deleted")
+        void shouldDoNothing_whenPartsWereNeverParsedOrAlreadyDeleted() throws Exception {
+            MockHttpServletRequest mock = new MockHttpServletRequest();
+            mock.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+            MultiReadHttpServletRequest neverParsed = new MultiReadHttpServletRequest(mock);
+            assertThatCode(() -> {
+                neverParsed.deleteParts();
+                neverParsed.deleteParts();
+            }).doesNotThrowAnyException();
+
+            MultiReadHttpServletRequest parsed = wrapperWithSpooledPart();
+            parsed.getParts();
+            assertThatCode(() -> {
+                parsed.deleteParts();
+                parsed.deleteParts();
+            }).doesNotThrowAnyException();
+        }
+
+        @Test
+        void shouldDeleteTheRemainingParts_whenOneTemporaryFileCannotBeDeleted() throws Exception {
+            var wrapper = new MultiReadHttpServletRequest(new MockHttpServletRequest());
+            var unavailable = org.mockito.Mockito.mock(Part.class);
+            var available = org.mockito.Mockito.mock(Part.class);
+            org.mockito.Mockito.doThrow(new IOException("Temporary file unavailable")).when(unavailable).delete();
+            org.springframework.test.util.ReflectionTestUtils.setField(wrapper, "cachedParts", List.of(unavailable, available));
+
+            wrapper.deleteParts();
+
+            org.mockito.Mockito.verify(unavailable).delete();
+            org.mockito.Mockito.verify(available).delete();
+        }
+
+        @Test
+        void shouldContinueDeletingOtherPartsAndLogOnlyTheCount_whenOneSpoolDeletionFails(@TempDir Path spool) throws Exception {
+            DiskFileItemFactory factory = new DiskFileItemFactory();
+            factory.setRepository(spool.toFile());
+            MultiReadHttpServletRequest wrapper = wrapperWithSpooledParts("file", "other");
+            List<Part> parts;
+            try (var ignored = mockConstruction(DiskFileItemFactory.class, withSettings().defaultAnswer(delegatesTo(factory)))) {
+                parts = List.copyOf(wrapper.getParts());
+            }
+            assertThat(parts).extracting(Part::getName).containsExactly("file", "other");
+            List<Path> files;
+            try (var paths = Files.list(spool)) {
+                files = paths.toList();
+            }
+            assertThat(files).hasSize(2);
+            Path blocked = Files.size(files.getFirst()) == FIRST_SPOOLED_SIZE ? files.getFirst() : files.getLast();
+            Path removable = blocked.equals(files.getFirst()) ? files.getLast() : files.getFirst();
+            assertThat(Files.size(blocked)).isEqualTo(FIRST_SPOOLED_SIZE);
+            assertThat(Files.size(removable)).isEqualTo(FIRST_SPOOLED_SIZE + 1);
+            Files.delete(blocked);
+            Files.createDirectory(blocked);
+            Path marker = Files.writeString(blocked.resolve("fixture-marker"), "FAKE cleanup sentinel");
+            assertThatThrownBy(parts.getFirst()::delete).isInstanceOf(IOException.class);
+
+            try (LogCapture logs = LogCapture.forLogger(MultiReadHttpServletRequest.class)) {
+                wrapper.deleteParts();
+
+                assertThat(Files.readString(marker)).isEqualTo("FAKE cleanup sentinel");
+                assertThat(removable).doesNotExist();
+                assertThat(logs.events()).singleElement().satisfies(event -> {
+                    assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                    assertThat(event.getMessage().getFormattedMessage())
+                            .isEqualTo("Could not delete 1 multipart temporary file(s) at the end of the request");
+                    assertThat(event.getThrown()).isNull();
+                });
+            }
+        }
     }
 }

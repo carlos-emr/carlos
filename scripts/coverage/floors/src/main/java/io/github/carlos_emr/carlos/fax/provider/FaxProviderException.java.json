@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 18,
+    "sourceBlob": "ddb1bb0ee53909640dd67ab447ccaa67e48d9cf6"
+  },
+  "evidenceSha256": "d52bab919b0f938c2346ce363b7ef4a9a85eeda13f6579b06fedb52145624bba"
+}

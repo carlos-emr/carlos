@@ -46,7 +46,11 @@
     }
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.eformReportTool.remove" var="eformReportRemoveLabel"/>
+<fmt:message key="admin.eformReportTool.populate" var="eformReportPopulateLabel"/>
+<fmt:message key="admin.eformReportTool.markLatest" var="eformReportMarkLatestLabel"/>
 
 
 
@@ -165,13 +169,19 @@
 
             function fetchEFormsAndOpenDialog() {
                 jQuery.getJSON("${pageContext.request.contextPath}/ws/rs/forms/allEForms", {}, function (xml) {
-                    $("#eformReportToolEformId option").remove();
-                    //alert(JSON.stringify(xml));
-                    if (xml.content) {
+                    var $select = $("#eformReportToolEformId");
+                    $select.empty();
+                    if (xml && Array.isArray(xml.content)) {
                         for (var x = 0; x < xml.content.length; x++) {
-                            $("#eformReportToolEformId").append(
-                                "<option value=\"" + xml.content[x].id + "\">"
-                                + xml.content[x].formName + "</option>");
+                            var form = xml.content[x];
+                            if (!form) {
+                                continue;
+                            }
+                            $select.append(
+                                $('<option>')
+                                    .val(form.id != null ? form.id : '')
+                                    .text(form.formName != null ? form.formName : '')
+                            );
                         }
                     }
                     $('#new-report').dialog('open');
@@ -247,48 +257,52 @@
                         dataType: 'json',
                         success: function (data) {
 
-                            $("#listTable tbody").empty();
+                            var $tbody = $("#listTable tbody");
+                            $tbody.empty();
+                            var removeLabel = "(${carlos:forJavaScriptBlock(eformReportRemoveLabel)})";
+                            var populateLabel = "(${carlos:forJavaScriptBlock(eformReportPopulateLabel)})";
+                            var markLatestLabel = "(${carlos:forJavaScriptBlock(eformReportMarkLatestLabel)})";
 
-                            if (data.content) {
+                            if (data && Array.isArray(data.content)) {
                                 for (var x = 0; x < data.content.length; x++) {
-                                    var e = data.content[x];
-                                    var dateLastPopulated = "";
-                                    var expiryDate = "";
-                                    if (e.dateLastPopulated != null) {
-                                        dateLastPopulated = new Date(
-                                            e.dateLastPopulated);
+                                    (function (e) {
+                                        if (!e) {
+                                            return;
+                                        }
+                                        var dateLastPopulated = e.dateLastPopulated != null ? String(new Date(e.dateLastPopulated)) : "";
+                                        var expiryDate = e.expiryDate != null ? String(new Date(e.expiryDate)) : "";
+                                        var dateCreated = e.dateCreated != null ? String(new Date(e.dateCreated)) : "";
 
-
-                                    }
-                                    if (e.expiryDate != null) {
-                                        expiryDate = new Date(e.expiryDate);
-                                    }
-                                    $("#listTable tbody")
-                                        .append(
-                                            "<tr> <td><a onClick=\"removeItem('"
-                                            + e.id
-                                            + "')\">(<fmt:message key="admin.eformReportTool.remove"/>)</a>&nbsp;<a onClick=\"populate('"
-                                            + e.id
-                                            + "')\">(<fmt:message key="admin.eformReportTool.populate"/>)</a> &nbsp;<a onClick=\"markLatest('"
-                                            + e.id
-                                            + "')\">(<fmt:message key="admin.eformReportTool.markLatest"/>)</a></td> <td>"
-                                            + e.name
-                                            + "</td> <td>"
-                                            + e.tableName
-                                            + "</td> <td>"
-                                            + e.eformName
-                                            + "</td> <td>"
-                                            + new Date(
-                                                e.dateCreated)
-                                            + "</td> <td>"
-                                            + expiryDate
-                                            + "</td> <td>"
-                                            + dateLastPopulated
-                                            + "</td>  <td>"
-                                            + e.latestMarked
-                                            + "</td>  <td>"
-                                            + e.numRecordsInTable
-                                            + "</td></tr>");
+                                        var $tr = $('<tr>');
+                                        var $actionsTd = $('<td>');
+                                        $actionsTd.append(
+                                            $('<a>').attr('href', 'javascript:void(0)')
+                                                .text(removeLabel)
+                                                .on('click', function () { removeItem(e.id); })
+                                        );
+                                        $actionsTd.append('\u00a0');
+                                        $actionsTd.append(
+                                            $('<a>').attr('href', 'javascript:void(0)')
+                                                .text(populateLabel)
+                                                .on('click', function () { populate(e.id); })
+                                        );
+                                        $actionsTd.append('\u00a0');
+                                        $actionsTd.append(
+                                            $('<a>').attr('href', 'javascript:void(0)')
+                                                .text(markLatestLabel)
+                                                .on('click', function () { markLatest(e.id); })
+                                        );
+                                        $tr.append($actionsTd);
+                                        $tr.append($('<td>').text(e.name != null ? e.name : ''));
+                                        $tr.append($('<td>').text(e.tableName != null ? e.tableName : ''));
+                                        $tr.append($('<td>').text(e.eformName != null ? e.eformName : ''));
+                                        $tr.append($('<td>').text(dateCreated));
+                                        $tr.append($('<td>').text(expiryDate));
+                                        $tr.append($('<td>').text(dateLastPopulated));
+                                        $tr.append($('<td>').text(e.latestMarked != null ? String(e.latestMarked) : ''));
+                                        $tr.append($('<td>').text(e.numRecordsInTable != null ? String(e.numRecordsInTable) : ''));
+                                        $tbody.append($tr);
+                                    })(data.content[x]);
                                 }
                             }
 

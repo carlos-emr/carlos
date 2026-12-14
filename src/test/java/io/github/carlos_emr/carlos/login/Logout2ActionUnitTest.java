@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.login;
 
+import jakarta.servlet.http.Cookie;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -19,6 +20,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mockStatic;
 
 /**
@@ -66,6 +68,49 @@ class Logout2ActionUnitTest extends CarlosUnitTestBase {
         } finally {
             PendingMfaChallengeCache.getInstance().invalidate(token);
         }
+    }
+
+    @Test
+    @DisplayName("should expire each cookie at the context path where the session cookie lives and at the root")
+    void shouldExpireCookies_atContextPathAndRoot() {
+        request.setContextPath("/carlos");
+        request.setSecure(true);
+        Cookie session = new Cookie("JSESSIONID", "session-id");
+        session.setDomain("example.test");
+        request.setCookies(session, new Cookie("drawdata", "x"));
+
+        new Logout2Action().logout();
+
+        assertThat(response.getCookies())
+                .extracting(Cookie::getName, Cookie::getPath, Cookie::getValue, Cookie::getMaxAge)
+                .containsExactlyInAnyOrder(
+                        tuple("JSESSIONID", "/carlos", "", 0),
+                        tuple("JSESSIONID", "/", "", 0),
+                        tuple("drawdata", "/carlos", "", 0),
+                        tuple("drawdata", "/", "", 0));
+        assertThat(response.getCookies())
+                .filteredOn(cookie -> "JSESSIONID".equals(cookie.getName()))
+                .extracting(Cookie::getDomain)
+                .containsExactly("example.test", "example.test");
+        assertThat(response.getCookies()).allSatisfy(cookie -> {
+            assertThat(cookie.getSecure()).isTrue();
+            assertThat(cookie.isHttpOnly()).isTrue();
+            assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        });
+    }
+
+    @Test
+    @DisplayName("should expire each cookie once at the root when deployed as the root context")
+    void shouldExpireCookiesOnce_whenDeployedAtRootContext() {
+        request.setContextPath("");
+        request.setCookies(new Cookie("JSESSIONID", "session-id"));
+
+        new Logout2Action().logout();
+
+        assertThat(response.getCookies())
+                .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
+                        Cookie::isHttpOnly, cookie -> cookie.getAttribute("SameSite"))
+                .containsExactly(tuple("JSESSIONID", "/", 0, false, true, "Strict"));
     }
 
     private static PendingMfaChallengeCache.PendingMfaChallenge challenge() {

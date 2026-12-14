@@ -336,6 +336,17 @@ class AppointmentStatus2ActionUnitTest extends CarlosWebTestBase {
         verify(appointmentStatusMgr, never()).modifyStatus(anyInt(), anyString(), anyString());
     }
 
+    @Test
+    void shouldReturnInjectedManager_whenConstructedWithDependencies() throws Exception {
+        allowPrivilege("_admin.schedule", "r");
+        AppointmentStatus2Action directAction = new AppointmentStatus2Action(mockSecurityInfoManager, appointmentStatusMgr);
+        assertThat(directAction.getApptStatusMgr()).isSameAs(appointmentStatusMgr);
+
+        addRequestParameter("dispatch", "view");
+        assertThat(executeAction(directAction)).isEqualTo("success");
+        verify(appointmentStatusMgr).getAllStatus();
+    }
+
     private static final class TestAppointmentStatus2Action extends AppointmentStatus2Action {
         private final AppointmentStatusMgr appointmentStatusMgr;
 

@@ -33,7 +33,6 @@ import java.util.List;
 
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -45,13 +44,13 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class ProviderWs extends AbstractWs {
     @Autowired
     private ProviderManager2 providerManager;
 
     public ProviderTransfer getLoggedInProviderTransfer() {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        requirePrivilege(loggedInInfo, "_pref", "r");
         return (ProviderTransfer.toTransfer(loggedInInfo.getLoggedInProvider()));
     }
 
@@ -70,7 +69,16 @@ public class ProviderWs extends AbstractWs {
     }
 
     public ProviderPropertyTransfer[] getProviderProperties(String providerNo, String propertyName) {
-        List<Property> tempResults = providerManager.getProviderProperties(getLoggedInInfo(), providerNo, propertyName);
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        boolean selfRequest = loggedInInfo != null
+                && providerNo != null
+                && providerNo.equals(loggedInInfo.getLoggedInProviderNo());
+        if (selfRequest) {
+            requirePrivilege(loggedInInfo, "_pref", "r");
+        } else {
+            requirePrivilege(loggedInInfo, "_admin", "r");
+        }
+        List<Property> tempResults = providerManager.getProviderProperties(loggedInInfo, providerNo, propertyName);
         ProviderPropertyTransfer[] results = ProviderPropertyTransfer.toTransfers(tempResults);
         return (results);
     }

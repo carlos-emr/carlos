@@ -30,13 +30,12 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.service.ScheduleTemplateLoader" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@page import="io.github.carlos_emr.carlos.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
@@ -57,7 +56,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
@@ -205,40 +203,13 @@
 %>
 
 <!-- caisi infirmary view extension add -->
-<caisi:isModuleLoad moduleName="caisi">
-    <%
-        if (request.getParameter("year") != null && request.getParameter("month") != null && request.getParameter("day") != null) {
-            java.util.Date infirm_date = new java.util.GregorianCalendar(Integer.valueOf(request.getParameter("year")).intValue(), Integer.valueOf(request.getParameter("month")).intValue() - 1, Integer.valueOf(request.getParameter("day")).intValue()).getTime();
-            session.setAttribute("infirmaryView_date", infirm_date);
 
-        } else {
-            session.setAttribute("infirmaryView_date", null);
-        }
-        String reqstr = request.getQueryString();
-        if (reqstr == null) {
-            //Hack:: an unknown bug of struts or JSP causing the queryString to be null
-            String year_q = request.getParameter("year");
-            String month_q = request.getParameter("month");
-            String day_q = request.getParameter("day");
-            String view_q = request.getParameter("view");
-            String displayMode_q = request.getParameter("displaymode");
-            reqstr = "year=" + year_q + "&month=" + month_q
-                    + "&day=" + day_q + "&view=" + view_q + "&displaymode=" + displayMode_q;
-        }
-        session.setAttribute("infirmaryView_OscarQue", reqstr);
-    %>
-</caisi:isModuleLoad>
 
 <%
     ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreference(loggedInInfo1.getLoggedInProviderNo());
 
     String mygroupno = providerPreference.getMyGroupNo();
     if (mygroupno == null) {
-        mygroupno = ".default";
-    }
-    String caisiView = request.getParameter("GoToCaisiViewFromOscarView");
-    boolean notOscarView = "false".equals(session.getAttribute("infirmaryView_isOscar"));
-    if ((caisiView != null && "true".equals(caisiView)) || notOscarView) {
         mygroupno = ".default";
     }
     String userfirstname = (String) session.getAttribute("userfirstname");
@@ -301,10 +272,6 @@
 //    } else {
 //        tklerProviderNo = curUser_no;
 //    }
-//
-//    if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isCaisiEnable() && io.github.carlos_emr.carlos.commn.IsPropertiesOn.propertiesOn("OCAN_warning_window")) {
-//        ocanWarningWindow = (String) session.getAttribute("ocanWarningWindow");
-//    }
 
     //Hide old echart link
     boolean showOldEchartLink = true;
@@ -344,9 +311,6 @@
     boolean isWeekView = "true".equals(request.getParameter("weekView"));
     String provNum = request.getParameter("provider_no");
     if (provNum == null || provNum.isBlank()) {
-        isWeekView = false;
-    }
-    if (caisiView != null && "true".equals(caisiView)) {
         isWeekView = false;
     }
     int nProvider;
@@ -506,11 +470,7 @@
         <script type="text/javascript"
                 src="${pageContext.servletContext.contextPath}/share/javascript/carlos-ajax.js"></script>
         <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.theme-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" media="all"
               href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui-1.14.2.min.css"/>
-        <link rel="stylesheet" type="text/css" media="all"
-              href="${pageContext.servletContext.contextPath}/library/jquery/jquery-ui.structure-1.14.2.min.css"/>
         <script type="text/javascript"
                 src="${pageContext.servletContext.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
                 <script src="${pageContext.servletContext.contextPath}/library/jquery/jquery-compat.js"></script>
@@ -680,17 +640,7 @@
 
 
     </head>
-    <%
-        if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isCaisiEnable()) {
-    %>
-    <body onload="load();tooltipStart()">
-    <%
-    } else {
-    %>
     <body onLoad="showPasswordExpiryWarning();refreshAllTabAlerts();scrollOnLoad();tooltipStart()">
-    <%
-        }
-    %>
 
     <%
         boolean isTeamScheduleOnly = false;
@@ -871,11 +821,12 @@
 
 //set timecode bean
         String bgcolordef = "#486ebd";
+        ScheduleTemplateLoader scheduleTemplates = new ScheduleTemplateLoader(scheduleDateDao);
         String[] param3 = new String[2];
         param3[0] = strDate;
         for (nProvider = 0; nProvider < numProvider; nProvider++) {
             param3[1] = curProvider_no[nProvider];
-            List<Object[]> results = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+            List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
             for (Object[] result : results) {
                 ScheduleTemplate st = (ScheduleTemplate) result[0];
                 ScheduleDate sd = (ScheduleDate) result[1];
@@ -884,7 +835,8 @@
 
         }
 
-        for (ScheduleTemplateCode stc : scheduleTemplateCodeDao.findAll()) {
+        List<ScheduleTemplateCode> templateCodes = scheduleTemplateCodeDao.findAll();
+        for (ScheduleTemplateCode stc : templateCodes) {
 
             dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
             dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
@@ -917,7 +869,7 @@
             </td>
             <td id="firstMenu">
                 <ul id="navlist">
-                    <c:if test="${infirmaryView_isOscar != 'false'}">
+                    
                         <% String scheduleNavActiveClass = NavPath.requestPathMatches(request,
                                 "/provider/providercontrol", "/provider/appointmentprovideradmin",
                                 "/provider/appointmentprovideradminday") ? "nav-active" : ""; %>
@@ -935,7 +887,7 @@
                             </a>
                         </li>
                         <% } %>
-                    </c:if>
+                    
 
                     <%
                         if (isMobileOptimized) {
@@ -948,29 +900,15 @@
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                                 <li id="search">
-                                    <caisi:isModuleLoad moduleName="caisi">
-                                        <%
-                                            String caisiSearch = oscarVariables.getProperty("caisi.search.workflow", "true");
-                                            if ("true".equalsIgnoreCase(caisiSearch)) {
-                                        %>
-                                        <a href="<%= request.getContextPath() %>/PMmodule/ClientSearch2"
-                                           TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-
-                                        <%
-                                        } else {
-                                        %>
+                                    
+                                    
                                         <a HREF="#" ONCLICK="popupPage2('<%= request.getContextPath() %>/demographic/ViewSearch');return false;"
                                            TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                        <% } %>
-                                    </caisi:isModuleLoad>
-                                    <caisi:isModuleLoad moduleName="caisi" reverse="true">
-                                        <a HREF="#" ONCLICK="popupPage2('<%= request.getContextPath() %>/demographic/ViewSearch');return false;"
-                                           TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                    </caisi:isModuleLoad>
+                                    
                                 </li>
                             </security:oscarSec>
 
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
                                 <oscar:oscarPropertiesCheck property="NOT_FOR_CAISI" value="no" defaultVal="true">
                                     <c:if test="${doctorLinkRights}">
                                         <li>
@@ -986,7 +924,7 @@
                                         </li>
                                     </c:if>
                                 </oscar:oscarPropertiesCheck>
-                            </caisi:isModuleLoad>
+                            
 
                             <%
                                 String loggedInProviderNo = loggedInInfo1.getLoggedInProviderNo();
@@ -1023,7 +961,7 @@
                                 </li>
                             </security:oscarSec>
 
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1034,8 +972,8 @@
                                               </span></a>
                                     </li>
                                 </security:oscarSec>
-                            </caisi:isModuleLoad>
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
+                            
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                     <li id="con">
                                         <a HREF="#"
@@ -1044,7 +982,7 @@
                                               <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                     </li>
                                 </security:oscarSec>
-                            </caisi:isModuleLoad>
+                            
                             <%
                                 boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
                                 if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
@@ -1056,7 +994,7 @@
                             </li>
                             <% } %>
 
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1064,9 +1002,9 @@
                                            TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                     </li>
                                 </security:oscarSec>
-                            </caisi:isModuleLoad>
+                            
 
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1074,7 +1012,7 @@
                                            TITLE='<fmt:message key="global.genReport"/>'><fmt:message key="global.report"/></a>
                                     </li>
                                 </security:oscarSec>
-                            </caisi:isModuleLoad>
+                            
 
                             <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
@@ -1093,7 +1031,26 @@
                             </oscar:oscarPropertiesCheck>
 
 
-                            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                            
+                                <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
+                                    <%
+                                        long programPendingCount = 0L;
+                                        try {
+                                            io.github.carlos_emr.carlos.programs.service.ProgramReferralManager progRefMgr =
+                                                    SpringUtils.getBean(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class);
+                                            if (progRefMgr != null) {
+                                                programPendingCount = progRefMgr.countPendingWaitlistForProvider(loggedInInfo1);
+                                            }
+                                        } catch (RuntimeException ignored) {
+                                            programPendingCount = 0L;
+                                        }
+                                    %>
+                                    <li id="programsNav">
+                                        <a href="javascript:void(0)" title="Programs &amp; Waitlist"
+                                           onclick="popup(750, 1150, '<%= request.getContextPath() %>/programs/ProgramWaitlist', 'programsWaitlist'); return false;">Programs<% if (programPendingCount > 0) { %> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;"><%= programPendingCount %></span><% } %></a>
+                                    </li>
+                                </security:oscarSec>
+
                                 <%-- One oscarSec tag per object: see administration-menu-gate.jspf (issues #4238, #4623). --%>
                                 <%@ include file="/WEB-INF/jspf/administration-menu-gate.jspf" %>
                                 <c:if test="${canOpenAdministration}">
@@ -1105,7 +1062,7 @@
                                     </li>
 
                                 </c:if>
-                            </caisi:isModuleLoad>
+                            
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
                                 <%
@@ -1318,7 +1275,7 @@
                     </span>
                 </a>
 
-                <c:if test="${infirmaryView_isOscar != 'false'}">
+                
                     <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
                     <u><a href=# onClick="review('0')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.schedView"/></a></u>
@@ -1327,9 +1284,9 @@
                     <u><a href=# onClick="review('1')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.viewAll"/></a></u>
                     <%}%>
-                </c:if>
+                
 
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_day" rights="r">
                         <a class="rightButton top"
                            href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%><%=viewString%>&displaymode=day&dboperation=searchappointmentday"
@@ -1343,7 +1300,7 @@
 
                     </security:oscarSec>
 
-                </caisi:isModuleLoad>
+                
 
             </td>
 
@@ -1374,7 +1331,7 @@
 
             <td id="group">
 
-                <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                
                     <div>
                         <form method="post" name="findprovider"
                               onSubmit="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;"
@@ -1387,7 +1344,7 @@
                                    class="noprint" onClick="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;">
                         </form>
                     </div>
-                </caisi:isModuleLoad>
+                
                 <div>
                     <form name="appointmentForm">
                         <% if (isWeekView) { %>
@@ -1407,34 +1364,14 @@
                         <% } else { %>
 
                         <!-- caisi infirmary view extension add ffffffffffff-->
-                        <caisi:isModuleLoad moduleName="caisi">
-                        <table>
-                            <tr>
-                                <td align="right">
-                                    <caisi:ProgramExclusiveView providerNo="<%=loggedInInfo1.getLoggedInProviderNo()%>"
-                                                                value="appointment">
-                                        <%
-                                            session.setAttribute("infirmaryView_isOscar", "true");
-                                        %>
-                                    </caisi:ProgramExclusiveView>
-                                    <caisi:ProgramExclusiveView providerNo="<%=loggedInInfo1.getLoggedInProviderNo()%>"
-                                                                value="case-management">
-                                        <%
-                                            session.setAttribute("infirmaryView_isOscar", "false");
-                                        %>
-                                    </caisi:ProgramExclusiveView>
-                                    </caisi:isModuleLoad>
+                        
 
-                                    <caisi:isModuleLoad moduleName="TORONTO_RFQ">
-                                        <%
-                                            session.setAttribute("infirmaryView_isOscar", "false");
-                                        %>
-                                    </caisi:isModuleLoad>
+                                    
 
                                     <!-- caisi infirmary view extension add end ffffffffffffff-->
 
 
-                                    <c:if test="${infirmaryView_isOscar != 'false'}">
+                                    
                                         <%
                                             //session.setAttribute("case_program_id", null);
                                         %>
@@ -1528,7 +1465,7 @@
                                                 %>
                                             </security:oscarSec>
                                         </select>
-                                    </c:if>
+                                    
 
                                     <%
                                         }
@@ -1536,12 +1473,7 @@
 
 
                                     <!-- caisi infirmary view extension add fffffffffffff-->
-                                    <caisi:isModuleLoad moduleName="caisi">
-                                    <jsp:include page="infirmaryviewprogramlist.jsp"/>
-                                </td>
-                            </tr>
-                        </table>
-                        </caisi:isModuleLoad>
+                                    
                         <!-- caisi infirmary view extension add end fffffffffffff-->
 
 
@@ -1552,19 +1484,60 @@
     </table>
     </div><!-- end fixedHeaderWrapper -->
 
+    <%
+        io.github.carlos_emr.carlos.managers.ClinicMessageManager clinicMessageManager =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ClinicMessageManager.class);
+        java.util.List<io.github.carlos_emr.carlos.commn.model.SystemMessage> activeClinicMessages =
+                clinicMessageManager.getActiveMessagesForSchedule(loggedInInfo1, selectedSite);
+        if (activeClinicMessages != null && !activeClinicMessages.isEmpty()) {
+    %>
+    <div id="clinic_messages_banner" class="noprint" style="margin: 4px 8px;">
+        <%
+            for (io.github.carlos_emr.carlos.commn.model.SystemMessage clinicMsg : activeClinicMessages) {
+                long expiryEpoch = clinicMsg.getExpiryDate() != null ? clinicMsg.getExpiryDate().getTime() : 0L;
+                int msgHash = clinicMsg.getMessage() != null ? clinicMsg.getMessage().hashCode() : 0;
+                String dismissProvider = (loggedInInfo1 != null && loggedInInfo1.getLoggedInProviderNo() != null)
+                        ? loggedInInfo1.getLoggedInProviderNo() : "";
+                long loginEpoch = session != null ? session.getCreationTime() : 0L;
+                String dismissKey = "clinicMsgDismissed:" + dismissProvider + ":" + loginEpoch + ":" + clinicMsg.getId() + ":" + expiryEpoch + ":" + msgHash;
+        %>
+        <div class="clinic-message-item" data-dismiss-key="<%= SafeEncode.forHtmlAttribute(dismissKey) %>"
+             style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;margin-bottom:4px;background:#fff3cd;border:1px solid #ffecb5;border-radius:4px;color:#664d03;font-size:13px;">
+            <span style="white-space:pre-wrap;word-break:break-word;"><strong>Clinic Message:</strong> <carlos:encode value="<%= clinicMsg.getMessage() %>" context="html"/></span>
+            <button type="button" class="clinic-msg-dismiss-btn"
+                    onclick="dismissClinicMessage(this)"
+                    aria-label="Dismiss clinic message"
+                    style="background:transparent;border:none;color:#664d03;font-weight:bold;cursor:pointer;font-size:16px;line-height:1;">&times;</button>
+        </div>
+        <%
+            }
+        %>
+    </div>
     <script>
-        jQuery(document).ready(function () {
-            jQuery.get("<%=request.getContextPath()%>/SystemMessage?method=view", "html", function (data, textStatus) {
-                jQuery("#system_message").html(data);
-            });
-            jQuery.get("<%=request.getContextPath()%>/FacilityMessage?method=view", "html", function (data, textStatus) {
-                jQuery("#facility_message").html(data);
-            });
-        });
+        (function () {
+            try {
+                var items = document.querySelectorAll('#clinic_messages_banner .clinic-message-item');
+                for (var i = 0; i < items.length; i++) {
+                    var key = items[i].getAttribute('data-dismiss-key');
+                    if (key && sessionStorage.getItem(key) === '1') {
+                        items[i].style.display = 'none';
+                    }
+                }
+            } catch (e) { /* sessionStorage unavailable */ }
+        })();
+        function dismissClinicMessage(btn) {
+            var item = btn.closest('.clinic-message-item');
+            if (!item) return;
+            var key = item.getAttribute('data-dismiss-key');
+            try {
+                if (key) sessionStorage.setItem(key, '1');
+            } catch (e) { /* ignore */ }
+            item.style.display = 'none';
+        }
     </script>
-
-    <div id="system_message"></div>
-    <div id="facility_message"></div>
+    <%
+        }
+    %>
 
     <table id="scheduleTable" BGCOLOR="#C0C0C0">
 
@@ -1650,7 +1623,7 @@
                                     param3[1] = curProvider_no[nProvider];
                                     dateTimeCodeBean.put(String.valueOf(provNum), "");
 
-                                    List<Object[]> results = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+                                    List<Object[]> results = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
                                     for (Object[] result : results) {
                                         ScheduleTemplate st = (ScheduleTemplate) result[0];
                                         ScheduleDate sd = (ScheduleDate) result[1];
@@ -1658,7 +1631,7 @@
                                     }
 
 
-                                    for (ScheduleTemplateCode stc : scheduleTemplateCodeDao.findAll()) {
+                                    for (ScheduleTemplateCode stc : templateCodes) {
 
                                         dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
                                         dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
@@ -1683,17 +1656,6 @@
                                 param1[0] = strDate; //strYear+"-"+strMonth+"-"+strDay;
                                 param1[1] = curProvider_no[nProvider];
 
-                                List<Appointment> appointmentsToCount = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
-                                Integer appointmentCount = 0;
-
-                                for (Appointment appointment : appointmentsToCount) {
-                                    if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
-                                            && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
-                                    ) {
-                                        appointmentCount++;
-                                    }
-                                }
-
                                 ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(curProvider_no[nProvider], ConversionUtils.fromDateString(strDate));
 
                                 //viewall function - when viewall=0, hide other providers without a schedule
@@ -1703,6 +1665,17 @@
                                         if (nProvider != me) continue;
                                     }
                                 }
+                                List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
+                                Integer appointmentCount = 0;
+
+                                for (Appointment appointment : appointments) {
+                                    if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
+                                            && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
+                                    ) {
+                                        appointmentCount++;
+                                    }
+                                }
+
                                 bColor = bColor ? false : true;
                         %>
                         <td valign="top" width="<%=isWeekView?100/7:100/numProvider%>%">
@@ -1714,7 +1687,7 @@
                                     <td class="infirmaryView" NOWRAP ALIGN="center"
                                         BGCOLOR="<%=bColor?"#bfefff":"silver"%>">
                                         <!-- caisi infirmary view extension modify ffffffffffff-->
-                                        <c:if test="${infirmaryView_isOscar != 'false'}">
+                                        
                                             <%
                                                 if (isWeekView) {
                                             %>
@@ -1769,21 +1742,9 @@
                                             <%
                                                 }
                                             %>
-                                        </c:if>
+                                        
 
-                                        <c:if test="${infirmaryView_isOscar == 'false'}">
-                                            <c:set var="prID" value="1" scope="page" />
-
-                                            <c:if test="${not empty infirmaryView_programId}">
-                                                <c:set var="prID" value="${sessionScope[SessionConstants.CURRENT_PROGRAM_ID]}" />
-                                            </c:if>
-
-                                            <c:forEach var="pb" items="${infirmaryView_programBeans}">
-                                                <c:if test="${pb.value == prID}">
-                                                    <b><label>${pb.label}</label></b>
-                                                </c:if>
-                                            </c:forEach>
-                                        </c:if>
+                                        
                                         <!-- caisi infirmary view extension modify end ffffffffffffffff-->
                                     </td>
                                 </tr>
@@ -1792,47 +1753,12 @@
 
                                     <td valign="top">
 
-                                        <!-- caisi infirmary view exteion add -->
-                                        <!--  fffffffffffffffffffffffffffffffffffffffffff-->
-                                        <caisi:isModuleLoad moduleName="caisi">
-                                            <jsp:include page="infirmarydemographiclist.jsp">
-                                                <jsp:param name="userAvail" value="<%= userAvail %>"/>
-                                                <jsp:param name="strDate" value="<%= strDate %>"/>
-                                            </jsp:include>
-                                        </caisi:isModuleLoad>
-
-                                        <c:if test="${infirmaryView_isOscar != 'false'}">
-                                        <!-- caisi infirmary view exteion add end ffffffffffffffffff-->
-                                            <!-- =============== following block is the original oscar code. -->
                                             <!-- table for hours of day start -->
                                             <table id="providerSchedule" bgcolor="<%=userAvail?"#486ebd":"silver"%>">
                                                 <%
                                                     bFirstTimeRs = true;
                                                     bFirstFirstR = true;
 
-                                                    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-                                                    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-                                                    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-                                                    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
-
-                                                    int length = locationEnabled ? 4 : 3;
-
-                                                    String[] param0 = new String[length];
-
-                                                    param0[0] = curProvider_no[nProvider];
-                                                    param0[1] = year + "-" + month + "-" + day;//e.g."2001-02-02";
-                                                    param0[2] = programId_oscarView;
-                                                    if (locationEnabled) {
-                                                        ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
-                                                        ProgramProvider programProvider = programManager2.getCurrentProgramInDomain(loggedInInfo1, loggedInInfo1.getLoggedInProviderNo());
-                                                        if (programProvider != null && programProvider.getProgram() != null) {
-                                                            programProvider.getProgram().getName();
-                                                        }
-                                                        param0[3] = request.getParameter("programIdForLocation");
-//                                                        strsearchappointmentday = "searchappointmentdaywithlocation";
-                                                    }
-
-                                                    List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
                                                     Iterator<Appointment> it = appointments.iterator();
 
                                                     Appointment appointment = null;
@@ -1849,7 +1775,7 @@
                                                     if (request.getParameter("module") != null) {
                                                         module = request.getParameter("module");
                                                     }
-                                                    List<Object[]> confirmTimeCode = scheduleDateDao.search_appttimecode(ConversionUtils.fromDateString(strDate), curProvider_no[nProvider]);
+                                                    List<Object[]> confirmTimeCode = scheduleTemplates.forColumn(curProvider_no[nProvider], strDate);
 
                                                     for (ih = startHour * 60; ih <= (endHour * 60 + (60 / depth - 1) * depth); ih += depth) { // use minutes as base
                                                         hourCursor = ih / 60;
@@ -1955,7 +1881,11 @@
                                                               tickler_no = "";
                                                               tickler_note="";
 
-                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r", demographic_no)) {
+                                                             // An unassigned slot carries demographic 0, which SecurityInfoManager
+                                                             // refuses as a patient number; check the general _tickler object for it,
+                                                             // as before that check became strict.
+                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
+                                                                     demographic_no > 0 ? String.valueOf(demographic_no) : null)) {
                                                                   for(Tickler t: ticklerManager.search_tickler(loggedInInfo1, demographic_no, MyDateFormat.getSysDate(strDate))) {
                                                                       tickler_no = t.getId().toString();
                                                                       tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
@@ -2365,6 +2295,15 @@
                                                                       onClick="popupWithApptNo(800,1200,'<%=request.getContextPath()%>/rx/choosePatient?providerNo=<%=loggedInInfo1.getLoggedInProviderNo()%>&demographicNo=<%=demographic_no%>','rx',<%=appointment.getId()%>)"
                                                                       title="<fmt:message key="global.prescriptions"/>"><fmt:message key="global.rx"/>
                                                         </a>
+                                                        </c:if>
+                                                        <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="w">
+                                                            <% if (demographic_no > 0) { %>
+                                                            &#124; <a href="javascript:void(0)"
+                                                                      onClick="popupPage(680,760,'<%=request.getContextPath()%>/programs/ProgramReferral?demographicNo=<%=demographic_no%>');return false;"
+                                                                      title="Refer to Clinical Program">P</a>
+                                                            <% } %>
+                                                        </security:oscarSec>
+                                                        <c:if test="${doctorLinkRights}">
 
 
                                                             <!-- doctor color -->
@@ -2392,10 +2331,7 @@
                                                         </c:if>
 
                                                         <!-- add one link to caisi Program Management Module -->
-                                                        <caisi:isModuleLoad moduleName="caisi">
-                                                            <a href="${pageContext.servletContext.contextPath}/PMmodule/ClientManager?id=<%=demographic_no%>"
-                                                               title="<fmt:message key="provider.appointmentProviderAdminDay.programManagement"/>">|P</a>
-                                                        </caisi:isModuleLoad>
+                                                        
 
                                                         <span class="birthday-cake" data-month="<%= monthDay %>"
                                                               data-bday="<%= demBday %>" style="display:none;">
@@ -2453,7 +2389,7 @@
                                             </table>
                                             <!-- end table for each providers schedule display -->
                                             <!-- caisi infirmary view extension add fffffffffff-->
-                                        </c:if>
+                                        
                                         <!-- caisi infirmary view extension add end fffffffffffffff-->
 
                                     </td>

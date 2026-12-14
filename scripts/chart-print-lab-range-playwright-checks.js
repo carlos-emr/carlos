@@ -2,12 +2,28 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
 // Print through the installed chart dialog and inspect the downloaded PDF.
 // SQL fixtures are synthetic, owned by this run, and removed even on failure.
+// The last step signs in a throwaway login whose role holds the seeded doctor role's rights except _lab, _rx,
+// _prevention and _allergy: its print dialog offers none of those sections, and both chart prints refuse each
+// with 403 while still printing the chart's notes.
 const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const print = require('./lib/gap-clinical-print');
 const x = require('./lib/export-content-helpers');
+const { authzReadFixture } = require('./lib/authz-read-fixture');
+const { probe, forbiddenByApp, signIn } = require('./lib/authz-read-probe');
+const { failureMark } = require('./lib/concurrency-support');
+const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const q = h.sqlString;
+// The print sections a reader needs a chart panel's object for (CaseManagementPrint.unreadablePrintedSection):
+// the dialog's icon, the encounter form's flag and the REST print option of each.
+const SECTIONS = Object.freeze([
+  { label: 'Medications', object: '_rx', icon: 'imgPrintRx', flag: 'printRx', option: 'rx' },
+  { label: 'Labs', object: '_lab', icon: 'imgPrintLabs', flag: 'printLabs', option: 'labs' },
+  { label: 'Preventions', object: '_prevention', icon: 'imgPrintPreventions', flag: 'printPreventions', option: 'preventions' },
+  { label: 'Allergies', object: '_allergy', icon: 'imgPrintAllergies', flag: 'printAllergies', option: 'allergies' },
+]);
 
 function message(marker, accession, stamp, token) {
   return [
@@ -23,6 +39,9 @@ async function workflow(s) {
   const { sql, patient, provider, marker } = s;
   const scratch = print.scratchDir();
   const owned = [];
+  const fixture = authzReadFixture({ sql, marker, provider, testUser: s.config.testUser });
+  // Registered first so it runs last: notes the restricted login's chart may file go with the patient's notes below.
+  s.cleanup(() => fixture.cleanup());
   s.cleanup(() => fs.rmSync(scratch, { recursive: true, force: true }));
   s.cleanup(() => {
     const notes = `SELECT note_id FROM casemgmt_note WHERE demographic_no=${patient}`;
@@ -89,6 +108,27 @@ async function workflow(s) {
       h.assert(content.includes(token) === expected.includes(key), `Printed lab ${key}: expected ${expected.includes(key) ? 'included' : 'excluded'}`);
     }
   };
+  await s.step('the print section buttons support keyboard selection and Clear resets the dialog', async () => {
+    await print.openPrintDialog(chart);
+    for (const [flag, selector] of Object.entries(print.FLAG_ICONS)) {
+      const button = chart.getByRole('button').and(chart.locator(selector));
+      await button.press('Space');
+      h.assert((await print.flagState(chart))[flag] === 'true'
+        && await button.getAttribute('aria-pressed') === 'true', `${flag} did not select with Space`);
+    }
+    const labs = chart.locator(print.FLAG_ICONS.printLabs);
+    await labs.press('Enter');
+    h.assert((await print.flagState(chart)).printLabs === 'false'
+      && await labs.getAttribute('aria-pressed') === 'false', 'Labs did not deselect with Enter');
+    await chart.locator('#clearprintOp').click();
+    await chart.locator('#printOps').waitFor({ state: 'hidden' });
+    h.assert(Object.values(await print.flagState(chart)).every(value => value === 'false'),
+      'Clear left sections selected for printing');
+    for (const selector of Object.values(print.FLAG_ICONS)) {
+      h.assert(await chart.locator(selector).getAttribute('aria-pressed') === 'false',
+        'Clear left a section button pressed');
+    }
+  });
   await s.step('unrestricted chart print includes all dates and only the latest accession version', async () => {
     await print.openPrintDialog(chart);
     await chart.locator('#printopAll').check();
@@ -121,6 +161,126 @@ async function workflow(s) {
     const { text } = await print.pressPrint(chart, scratch);
     assertLabs(text, []);
     h.assert(Object.values(noteTokens).every(token => !text.includes(token)), 'Empty range printed an owned note');
+  });
+  await s.step('a login without lab, prescription, prevention or allergy read sees none of those print options, and both chart prints refuse each (403) but print the rest', async () => {
+    // The doctor role less the four printed sections' objects: a clinic that gives a role the chart without
+    // them, as the seeded nurse role is. Rights are copied as the seed stores them (one letter); anything else
+    // would not be a seeded doctor right.
+    const doctorRights = fixture.rolePrivileges('doctor');
+    h.assert(SECTIONS.every(section => doctorRights.includes(`${section.object}:x`)),
+      'The seeded doctor role no longer holds every printed section\'s object');
+    const withheld = new Set(SECTIONS.map(section => section.object));
+    const rights = Object.fromEntries(doctorRights
+      .map(entry => [entry.slice(0, entry.lastIndexOf(':')), entry.slice(entry.lastIndexOf(':') + 1)])
+      .filter(([object, right]) => !withheld.has(object) && /^_[A-Za-z0-9_.]{1,60}$/.test(object)
+        && /^[ruwdxo]$/.test(right)));
+    h.assert(['_demographic', '_eChart', '_casemgmt.notes', '_search'].every(object => object in rights),
+      'The doctor role without the printed sections no longer reads charts');
+    const login = fixture.addLogin(fixture.addRole(rights));
+    // The chart files and reads notes under the provider's program; a provider in none cannot open it.
+    fixture.joinTestLoginPrograms(login);
+    const reader = await signIn(s, login);
+    const pageLabels = new Map();
+    reader.context.on('page', page => {
+      const label = `chart-print-lab-range-restricted-${pageLabels.size + 1}`;
+      pageLabels.set(page, label);
+      h.wireStrictPage(page, label, s.recorder);
+    });
+    const { masterPage } = await openMasterRecord(reader.context, reader.page, s.recorder,
+      { searchTerm: marker, preferredDemographicNo: patient, timeout: 30000 });
+    h.assert(new URL(masterPage.url()).searchParams.get('demographic_no') === patient,
+      'The restricted login opened a patient other than the owned fixture');
+    const restrictedChart = await openChart(reader.context, masterPage, s.recorder, 30000);
+    await waitForNavbars(restrictedChart, 30000);
+
+    await print.openPrintDialog(restrictedChart);
+    for (const section of SECTIONS) {
+      h.assert(await restrictedChart.locator(`#${section.icon}`).count() === 0,
+        `The print dialog offers ${section.label} to a login without ${section.object} read`);
+    }
+    h.assert(await restrictedChart.locator('#imgPrintCPP').isVisible(), 'The print dialog lost its history option');
+
+    // A dialog rendered before the right was removed, or a crafted form, still posts the section's flag. Each
+    // print differs from the notes-only print below by that one flag, so its 403 is that section's refusal.
+    const endpoint = new URL(await restrictedChart.locator('#caseManagementEntryForm').evaluate(form => form.action));
+    const setFlags = flags => restrictedChart.evaluate(values => {
+      for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
+    }, flags);
+    // The print icon toggles the dialog: open it only when a print has closed it.
+    const showDialog = async () => {
+      if (!await restrictedChart.locator('#printOps').isVisible()) await print.openPrintDialog(restrictedChart);
+    };
+    const noSections = Object.fromEntries(SECTIONS.map(section => [section.flag, 'false']));
+    for (const section of SECTIONS) {
+      await showDialog();
+      await restrictedChart.locator('#printopAll').check();
+      await setFlags({ ...noSections, [section.flag]: 'true' });
+      const mark = failureMark(s.recorder);
+      const popup = reader.context.waitForEvent('page', { timeout: 40000 });
+      const refusal = reader.context.waitForEvent('response', {
+        predicate: response => response.url() === endpoint.href
+          && response.request().resourceType() === 'document'
+          && response.request().method() === 'POST'
+          && new URLSearchParams(response.request().postData() || '').get('method') === 'print'
+          && new URLSearchParams(response.request().postData() || '').get(section.flag) === 'true',
+        timeout: 40000,
+      });
+      const [refusalPage, refused] = await Promise.all([
+        popup, refusal, restrictedChart.locator('#printOp').click(),
+      ]);
+      const body = await refused.body();
+      h.assert(refused.status() === 403 && Object.hasOwn(refused.headers(), h.APPLICATION_HEADER),
+        `The encounter print with ${section.label} answered HTTP ${refused.status()} to a login without ${section.object} read`);
+      h.assert(body.subarray(0, 5).toString('latin1') !== '%PDF-'
+        && Object.values(tokens).every(token => !body.includes(token)),
+      `The refused print with ${section.label} carried a PDF or the lab reports`);
+      // The verified navigation can reach Chromium before Playwright attaches the page's
+      // response listener. Correlate any response or console notice with this popup.
+      await refusalPage.waitForURL(refused.url(), { waitUntil: 'domcontentloaded' });
+      const label = pageLabels.get(refusalPage);
+      h.assert(label, 'The refused print popup was not tracked');
+      await refusalPage.close();
+      const responses = s.recorder.badResponses.slice(mark.responses).filter(entry => entry.label === label
+        && entry.url === refused.url() && entry.status === 403 && entry.method === 'POST'
+        && entry.resourceType === 'document');
+      const notices = s.recorder.consoleIssues.slice(mark.console).filter(entry => entry.label === label
+        && entry.location?.url === refused.url()
+        && /^Failed to load resource: the server responded with a status of 403(?: \(|$)/.test(entry.text));
+      h.assert(responses.length <= 1 && notices.length <= 1, 'The print popup reported repeated refusals');
+      s.recorder.badResponses = s.recorder.badResponses.filter(entry => !responses.includes(entry));
+      s.recorder.consoleIssues = s.recorder.consoleIssues.filter(entry => !notices.includes(entry));
+    }
+
+    // The same login still prints the chart's notes from the dialog.
+    await setFlags(noSections);
+    await showDialog();
+    await restrictedChart.locator('#printopAll').check();
+    const { text } = await print.pressPrint(restrictedChart, scratch);
+    assertLabs(text, []);
+
+    const rest = asked => h.appUrl(s.config.baseUrl, `/ws/rs/recordUX/${patient}/print?${new URLSearchParams({
+      printOps: JSON.stringify({ printType: 'all', selectedList: [], cpp: false, rx: false, labs: false,
+        preventions: false, allergies: false, ...asked }),
+    })}`);
+    // Compare whitespace-free text, as assertLabs does: pdftotext can break a token across lines. The text is
+    // the synthetic fixture's own (FAKE patient, marker tokens).
+    const restPrint = async (context, asked) => {
+      const result = await probe(context, rest(asked), { keepText: true });
+      const content = x.squash(result.text || '');
+      return { ...result, labs: Object.keys(tokens).filter(key => content.includes(tokens[key])) };
+    };
+    for (const section of SECTIONS) {
+      const refused = await restPrint(reader.context, { [section.option]: true });
+      h.assert(forbiddenByApp(refused) && !refused.pdf && refused.labs.length === 0,
+        `The REST chart print with ${section.label} answered HTTP ${refused.status} to a login without ${section.object} read`);
+    }
+    const notesOnly = await restPrint(reader.context, {});
+    h.assert(notesOnly.status === 200 && notesOnly.pdf && notesOnly.labs.length === 0,
+      `The REST chart print without those sections answered HTTP ${notesOnly.status} to a login that reads the chart`);
+    const everySection = Object.fromEntries(SECTIONS.map(section => [section.option, true]));
+    const full = await restPrint(s.context, everySection);
+    h.assert(full.status === 200 && full.pdf && full.labs.includes('NEWER'),
+      `The REST chart print with every section did not give the full login its labs (HTTP ${full.status}, labs printed: ${full.labs.join(', ') || 'none'})`);
   });
 }
 

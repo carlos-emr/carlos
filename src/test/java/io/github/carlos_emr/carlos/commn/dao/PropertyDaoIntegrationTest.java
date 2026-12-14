@@ -134,6 +134,21 @@ public class PropertyDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
+        @DisplayName("should return the oldest row when a setting name has two rows (#6738)")
+        void shouldReturnOldestRow_whenSettingNameIsDuplicated() {
+            Property first = createProperty("hide_prevention_item", "Flu", null);
+            Property second = createProperty("hide_prevention_item", "Flu,HPV", null);
+            assertThat(first.getId()).isLessThan(second.getId());
+
+            Property result = propertyDao.checkByName("hide_prevention_item");
+
+            assertThat(result).isNotNull();
+            assertThat(result.getId()).isEqualTo(first.getId());
+            assertThat(result.getValue()).isEqualTo("Flu");
+        }
+
+        @Test
+        @Tag("query")
         @DisplayName("should find properties by name and value")
         void shouldFindProperties_byNameAndValue() {
             List<Property> results = propertyDao.findByNameAndValue("clinic.hours", "9-5");

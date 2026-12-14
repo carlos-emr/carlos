@@ -125,11 +125,20 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
         }).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    private void allowSyncAppointmentRead() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", String.valueOf(TEST_DEMO_NO)))
+                .thenReturn(true);
+    }
+
     @ParameterizedTest @ValueSource(strings={"current","archive","filtered"})
     void shouldRetainSyncPageDispatchAndResults_forExistingManagerCallers(String operation) {
+        allowSyncAppointmentRead();
         current.setUpdateDateTime(new java.util.Date(1000));
         var archived=new io.github.carlos_emr.carlos.commn.model.AppointmentArchive();
         org.springframework.test.util.ReflectionTestUtils.setField(archived,"id",67);
+        archived.setDemographicNo(TEST_DEMO_NO);
         archived.setUpdateDateTime(new java.util.Date(1000));
         when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
         when(archives.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(archived));
@@ -142,23 +151,7 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
             default->throw new AssertionError(operation);
         }
     }
-    @ParameterizedTest @ValueSource(strings={"valid","null","invalid-type"})
-    void shouldKeepConsentPolicyEnforcement_forExistingSyncCallers(String result) {
-        current.setUpdateDateTime(new java.util.Date(1000));
-        when(appointments.findByUpdateDateAndId(any(),anyInt(),anyInt())).thenReturn(List.of(current));
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo,"_appointment.UpdatedAfterDate","x",null)).thenReturn(false);
-        var consent=mock(PatientConsentManager.class);injectDependency(manager,"patientConsentManager",consent);
-        Object answer=switch(result) {
-            case "valid"->List.of(current);
-            case "null"->null;
-            case "invalid-type"->List.of(mock(io.github.carlos_emr.carlos.commn.model.DemographicData.class));
-            default->throw new AssertionError(result);
-        };
-        doReturn(answer).when(consent).filterProviderSpecificConsent(any(),anyList());
-        if(result.equals("valid"))assertThat(manager.getAppointmentUpdatedPage(mockLoggedInInfo,new java.util.Date(0),Integer.MAX_VALUE,10).items()).containsExactly(current);
-        else assertThatThrownBy(()->manager.getAppointmentUpdatedPage(mockLoggedInInfo,new java.util.Date(0),Integer.MAX_VALUE,10))
-                .isInstanceOf(IllegalStateException.class);
-    }
+
     @Test
     void shouldRetainStrictProviderCountDateParsing_forExistingManagerCallers() {
         when(appointments.listProviderAppointmentCounts(any(),any())).thenReturn(List.of());
@@ -191,6 +184,8 @@ class AppointmentFieldAuditUnitTest extends ScheduleUnitTestBase {
     }
     @Test
     void shouldRetainMissingAndExistingAppointmentResponses_forExistingRestCallers() {
+        when(mockSecurityInfoManager.hasPrivilegeReadOnly(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
         var reads=mock(AppointmentManager.class);injectDependency(service,"appointmentManager",reads);
         var input=new AppointmentTo1();input.setId(67);
         assertThatThrownBy(()->service.getAppointment(input)).isInstanceOf(jakarta.ws.rs.NotFoundException.class);

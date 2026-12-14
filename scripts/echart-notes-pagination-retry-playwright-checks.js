@@ -37,7 +37,8 @@
  * stays strict.
  */
 const h = require('./lib/playwright-harness');
-const {runWorkflow} = require('./lib/workflow-session');
+const {runWorkflow, expectValue} = require('./lib/workflow-session');
+const {waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
 
 const TOTAL = 45;
 const PAGE = 20;
@@ -46,6 +47,54 @@ const pad = n => String(n).padStart(2, '0');
 // Chart actions carry ?chartContext=...; match the action with or without a query.
 const NOTES_ROUTE = url => url.pathname.endsWith('/CaseManagementView');
 const NOTE_SAVE_ROUTE = url => url.pathname.endsWith('/CaseManagementEntry');
+
+/** A chart must become usable even while its print icon is still in flight. */
+async function openChartBeforePrintIcon(s, firstPage) {
+  const icon = h.appUrl(s.config.baseUrl, '/encounter/graphics/printer.png');
+  let resumeImage;
+  const pending = new Promise(resolve => { resumeImage = resolve; });
+  const holdImage = async route => {
+    await pending;
+    await route.continue();
+  };
+  await s.context.route(icon, holdImage);
+  async function verifyChart() {
+    try {
+      const request = await s.context.waitForEvent('request', {
+        predicate: request => request.url() === icon && request.resourceType() === 'image',
+        timeout: 30000,
+      });
+      const chart = request.frame().page();
+      await chart.bringToFront();
+      await waitForNavbars(chart, 30000);
+      await firstPage(chart);
+      const editor = chart.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
+      await editor.waitFor({state: 'visible', timeout: 30000});
+      h.assert(await editor.isEditable(), 'The note editor was not editable while the print icon was pending');
+      const ready = await chart.evaluate(() => ({
+        state: document.readyState, patient: String(window.demographicNo), provider: String(window.providerNo),
+        csrf: Boolean(window.CarlosAjax?.getCsrfToken()),
+      }));
+      h.assert(ready.state === 'interactive' && ready.patient === String(s.patient)
+        && ready.provider === String(s.provider) && ready.csrf,
+      'Expected the owned, authenticated chart to be ready before the image finished');
+      return chart;
+    } finally {
+      resumeImage();
+    }
+  }
+  try {
+    // The normal Master Record opener also waits for network idle. Check the
+    // requesting frame while the opener runs, then let the genuine image finish.
+    const [verified, opened] = await Promise.allSettled([verifyChart(), s.chart({navbarTimeout: 30000})]);
+    if (verified.status === 'rejected') throw verified.reason;
+    if (opened.status === 'rejected') throw opened.reason;
+    h.assert(verified.value === opened.value, 'The pending image and the owned chart came from different pages');
+    return opened.value;
+  } finally {
+    await s.context.unroute(icon, holdImage);
+  }
+}
 
 /** The pagination POST the notes pane makes, or null for any other request to the action. */
 function paginationParams(request) {
@@ -71,8 +120,15 @@ async function workflow(s) {
   const role = sql.value(`SELECT role_id FROM program_provider WHERE provider_no=${q(provider)} AND program_id=${program || 0} LIMIT 1`);
   h.assert(program && role, 'The default OSCAR program or the test provider\'s role in it is missing');
   const values = [];
+  const sharedRevision = q(sql.value('SELECT UUID()'));
+  const addNote = (number, daysOld, revision) => values.push(
+    `(NOW(),DATE_SUB(NOW(), INTERVAL ${daysOld} DAY),${patient},${q(provider)},${q(`${marker} NOTE${pad(number)}`)},1,${q(provider)},'',${q(program)},${q(role)},'x',${revision},'0',0)`);
   for (let i = 1; i <= TOTAL; i += 1) {
-    values.push(`(NOW(),DATE_SUB(NOW(), INTERVAL ${i * 10} DAY),${patient},${q(provider)},${q(`${marker} NOTE${pad(i)}`)},1,${q(provider)},'',${q(program)},${q(role)},'x',UUID(),'0',0)`);
+    // The two rows on either side of each page boundary have identical dates. NOTE99 is the
+    // older saved version of NOTE03 and must never surface as a separate timeline entry.
+    if (i === 3) addNote(99, 1000, sharedRevision);
+    const revision = i === 3 ? sharedRevision : ['NULL', "''", "'   '", 'UUID()'][i % 4];
+    addNote(i, 10 * (1 + Math.floor(i / 2)), revision);
   }
   sql.execute(`INSERT INTO casemgmt_note (update_date,observation_date,demographic_no,provider_no,note,signed,signing_provider_no,
     encounter_type,program_no,reporter_caisi_role,history,uuid,locked,archived) VALUES ${values.join(',')}`);
@@ -95,11 +151,27 @@ async function workflow(s) {
     throbber: (() => { const el = document.getElementById('notesLoading'); return el && el.offsetParent !== null; })(),
     paneText: document.getElementById('encMainDiv').innerText,
   }));
+  // All five windows edit the same patient's note. Closing a window sends its release
+  // asynchronously. Wait for that release before opening the next editor, or the old
+  // window can release the new editor's lock while the test is paging through notes.
+  const editorLocks = `SELECT COUNT(*) FROM casemgmt_note_lock
+    WHERE demographic_no=${patient} AND provider_no=${q(provider)}`;
+  async function reopenChart(previous) {
+    await expectValue(sql, editorLocks, '1', 'The open chart did not hold its note lock');
+    await Promise.all([
+      previous.waitForEvent('close', {timeout: 20000}),
+      previous.close({runBeforeUnload: true}),
+    ]);
+    await expectValue(sql, editorLocks, '0', 'The previous chart did not release its note lock');
+    return s.chart();
+  }
   const firstPage = async chart => {
-    // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
-    await chart.waitForFunction(m => (document.getElementById('encMainDiv').innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20,
-      marker, {timeout: 20000});
+    await chart.waitForFunction(m => {
+      const pane = document.getElementById('encMainDiv');
+      // m is the workflow's fixed-prefix hexadecimal fixture marker.
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+      return pane && (pane.innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= 20;
+    }, marker, {timeout: 20000});
     await chart.waitForTimeout(1500);
     const notes = await shown(chart);
     h.assert(JSON.stringify(notes) === JSON.stringify(descending(PAGE, 1)),
@@ -153,8 +225,10 @@ async function workflow(s) {
   // What CaseManagementView answers, with status 200, when the session has lost its role.
   const EXPIRED_PAGE = '<!DOCTYPE html><html><head><title>Session Expired</title></head><body><h3>Your session has expired. Please login</h3></body></html>';
 
-  let chart = await s.chart();
-  await s.step('the first render shows exactly the 20 newest notes', () => firstPage(chart));
+  let chart;
+  await s.step('the 20 newest notes, editor and both sidebars are ready while the print icon is pending', async () => {
+    chart = await openChartBeforePrintIcon(s, firstPage);
+  });
 
   let seen = [];
   await s.step('a pagination fetch answered 401 (session expired) shows the indicator, inserts nothing and keeps the poll armed', async () => {
@@ -208,8 +282,7 @@ async function workflow(s) {
   });
 
   await s.step('a 200 page that is not the fragment is taken back out of the pane and paging goes on', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     let faked = false;
     await chart.route(NOTES_ROUTE, async route => {
@@ -235,8 +308,7 @@ async function workflow(s) {
   });
 
   await s.step('a persistent 500 is retried only three times, then the poll stops and nothing is inserted into the pane', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     seen = [];
     await chart.route(NOTES_ROUTE, async route => {
@@ -297,8 +369,7 @@ async function workflow(s) {
   });
 
   await s.step('a failed Load All Notes shows the indicator and can simply be clicked again', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
     await firstPage(chart);
     let failed = false;
     seen = [];
@@ -338,28 +409,42 @@ async function workflow(s) {
   });
 
   await s.step('a note save re-renders the fragment and paging starts over, so no batch is skipped', async () => {
-    await chart.close();
-    chart = await s.chart();
+    chart = await reopenChart(chart);
+    const requestedOffsets = [];
+    chart.on('request', request => {
+      if (!NOTES_ROUTE(new URL(request.url()))) return;
+      const page = paginationParams(request);
+      if (page) requestedOffsets.push(page.offset);
+    });
     await firstPage(chart);
-    // Page in the second batch, then leave the top so the poll idles there.
+    // Scroll until the second batch has been requested. A further poll can legitimately
+    // request another batch before Playwright observes the rendered notes.
     await chart.waitForFunction(({m, want}) => {
-      document.getElementById('encMainDivWrapper').scrollTop = 0;
+      if (window.notesOffset === 0) document.getElementById('encMainDivWrapper').scrollTop = 0;
       // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
       // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
       return (document.getElementById('encMainDiv').innerText.match(new RegExp(`${m} NOTE\\d\\d`, 'g')) || []).length >= want;
     }, {m: marker, want: 2 * PAGE}, {timeout: 20000, polling: 500})
       .catch(() => { throw new Error('Scrolling to the top did not page in the second batch within 20 s'); });
     await chart.evaluate(() => { const w = document.getElementById('encMainDivWrapper'); w.scrollTop = w.scrollHeight; });
-    let state = await paneState(chart);
-    h.assert(state.offset === PAGE, `After the second batch notesOffset should be ${PAGE}, it is ${state.offset}`);
+    const beforeSave = await shown(chart);
+    h.assert(beforeSave.length >= 2 * PAGE && beforeSave.length <= TOTAL
+      && JSON.stringify(beforeSave) === JSON.stringify(descending(beforeSave.length, 1)),
+      `Paging before save must list each note in order through NOTE01, it lists ${JSON.stringify(beforeSave)}`);
+    const olderOffsets = requestedOffsets.filter(offset => offset > 0);
+    h.assert(olderOffsets.length && olderOffsets.every((offset, i) => offset === (i + 1) * PAGE),
+      `Paging before save must request consecutive batches, it requested ${JSON.stringify(requestedOffsets)}`);
     // The pagination state lives in the page script; the fragment the save renders into #notCPP
     // must start it over or the next scroll to the top asks for the third batch and the second,
     // just replaced, is never shown again.
+    await expectValue(sql, editorLocks, '1', 'The reopened chart did not hold its note lock before saving');
     await chart.locator('textarea[name="caseNote_note"]').fill(`${marker} reload probe`);
-    await Promise.all([
+    const saveIndex = requestedOffsets.length;
+    const [saveResponse] = await Promise.all([
       chart.waitForResponse(r => NOTE_SAVE_ROUTE(new URL(r.url())) && r.request().method() === 'POST', {timeout: 20000}),
       chart.locator('#saveImg').click(),
     ]);
+    h.assert(saveResponse.ok(), `The chart note save returned HTTP ${saveResponse.status()} before paging reset`);
     await chart.waitForFunction(({m, want}) => {
       // m is the workflow's fixed-prefix hexadecimal fixture marker, not application input.
       // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
@@ -370,11 +455,17 @@ async function workflow(s) {
     await chart.waitForFunction(() => {
       document.getElementById('encMainDivWrapper').scrollTop = 0;
       return window.notesLastBatchSize === 0;
-    }, null, {timeout: 15000, polling: 500}).catch(() => {});
+    }, null, {timeout: 15000, polling: 500});
+    const afterSave = requestedOffsets.slice(saveIndex);
+    const firstPageIndex = afterSave.lastIndexOf(0);
+    const reloadedOffsets = afterSave.slice(firstPageIndex);
+    h.assert(firstPageIndex >= 0 && reloadedOffsets.length === Math.ceil(TOTAL / PAGE) + 1
+      && reloadedOffsets.every((offset, i) => offset === i * PAGE),
+      `Saving must restart at offset 0 and page through the empty last batch, it requested ${JSON.stringify(afterSave)}`);
     const notes = await shown(chart);
     h.assert(JSON.stringify(notes) === JSON.stringify(descending(TOTAL, 1)),
       `After a save and re-paging the pane should list NOTE45 down to NOTE01 once each, it lists ${notes.length} notes: ${JSON.stringify(notes)}`);
-    state = await paneState(chart);
+    const state = await paneState(chart);
     h.assert(!state.pollArmed, 'The poll kept running after the server reported the chart fully loaded');
   });
 }

@@ -425,148 +425,16 @@ public final class DateUtils {
 
     }
 
+    /**
+     * Adds {@code numDays} calendar days to a start date and returns the result as an unpadded
+     * {@code year-month-day} string. A non-positive {@code numDays} returns the start date.
+     *
+     * @throws java.time.DateTimeException when the day, month and year are not a real date; the
+     *     OBEC report builds them from a parsed {@link LocalDate}, so it never passes one
+     */
     public String NextDay(int day, int month, int year, int numDays) {
-
-        int modValue = 28;
-
-        while (numDays > 0) {
-
-            int curNumDays = numDays % modValue;
-
-            if (curNumDays == 0) {
-
-                curNumDays = modValue;
-
-            }
-
-            switch (month) {
-
-                // the months with 31 days without december
-
-                case 1:
-
-                case 3:
-
-                case 5:
-
-                case 7:
-
-                case 8:
-
-                case 10:
-
-                    if (day + curNumDays < 31) {
-
-                        day = day + curNumDays;
-
-                    } else if (((day + curNumDays) % 31) == 0) {
-
-                        day = 31;
-
-                    } else {
-
-                        day = ((day + curNumDays) % 31);
-
-                        month++;
-
-                    }
-
-                    break;
-
-                case 12:
-
-                    if (day + curNumDays < 31) {
-
-                        day = day + curNumDays;
-
-                    } else if (((day + curNumDays) % 31) == 0) {
-
-                        day = 31;
-
-                    } else {
-
-                        day = ((day + curNumDays) % 31);
-
-                        month = 1;
-
-                        year++;
-
-                    }
-
-                    break;
-
-                case 2:
-
-                    if (((year % 4 == 0) && !(year % 100 == 0)) || (year % 400 == 0)) {
-
-                        if (day + curNumDays < 29) {
-
-                            day = day + curNumDays;
-
-                        } else if (((day + curNumDays) % 29) == 0) {
-
-                            day = 29;
-
-                        } else {
-
-                            day = ((day + curNumDays) % 29);
-
-                            month++;
-
-                        }
-
-                    } else {
-
-                        if (day + curNumDays < 28) {
-
-                            day = day + curNumDays;
-
-                        } else if (((day + curNumDays) % 28) == 0) {
-
-                            day = 28;
-
-                        } else {
-
-                            day = ((day + curNumDays) % 28);
-
-                            month++;
-
-                        }
-
-                    }
-
-                    break;
-
-                // these are the other month 4 6 9 11
-
-                default:
-
-                    if (day + curNumDays < 30) {
-
-                        day = day + curNumDays;
-
-                    } else if (((day + curNumDays) % 30) == 0) {
-
-                        day = 30;
-
-                    } else {
-
-                        day = ((day + curNumDays) % 30);
-
-                        month++;
-
-                    }
-
-            } // switch
-
-            numDays = numDays - curNumDays;
-
-        }
-
-        String nextDay = year + "-" + month + "-" + day;
-
-        return nextDay;
-
+        LocalDate end = LocalDate.of(year, month, day).plusDays(Math.max(0, numDays));
+        return end.getYear() + "-" + end.getMonthValue() + "-" + end.getDayOfMonth();
     }
 
     /**

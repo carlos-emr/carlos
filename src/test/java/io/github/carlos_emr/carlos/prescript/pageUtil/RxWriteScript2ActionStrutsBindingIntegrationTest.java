@@ -130,6 +130,20 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
     }
 
     @Test
+    void shouldKeepThePatientAndSkipDrugLookup_whenReturningFromFavorites() throws Exception {
+        try (var data = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.prescript.data.RxDrugData.class)) {
+            BindingResult result = bindThroughStruts("rx-searchdrug-binding-test", Map.of(
+                    "demographicNo", new String[]{"1001"}));
+
+            assertThat(result.failure()).isNull();
+            assertThat(result.code()).isEqualTo(org.apache.struts2.ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("demoNo")).isEqualTo("1001");
+            data.constructed().forEach(drugData -> org.mockito.Mockito.verifyNoInteractions(drugData));
+        }
+    }
+
+    @Test
     @DisplayName("should pass one patient number on when searchDrug receives demographicNo twice")
     void shouldExposeSinglePatient_whenSearchDrugReceivesRepeatedDemographicNo() throws Exception {
         try (var drugData = org.mockito.Mockito.mockConstruction(
@@ -142,6 +156,7 @@ class RxWriteScript2ActionStrutsBindingIntegrationTest extends CarlosWebTestBase
             assertThat(result.action().hasFieldErrors()).isFalse();
             assertThat(mockRequest.getAttribute("demoNo")).isEqualTo("1001");
             assertThat(drugData.constructed()).hasSize(1);
+            org.mockito.Mockito.verify(drugData.constructed().getFirst()).listDrug("zz");
         }
     }
 

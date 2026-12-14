@@ -79,16 +79,26 @@ public class ForwardingRules2Action extends ActionSupport {
     public ForwardingRules2Action() {
     }
 
-    public String execute()
-            throws ServletException, IOException {
+    @Override
+    public String execute() throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
+        String operation = request.getParameter("operation");
+        if (operation != null && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         String providerNo = request.getParameter("providerNo");
-        String operation = request.getParameter("operation");
+        if ((providerNo == null || !providerNo.equals(loggedInInfo.getLoggedInProviderNo()))
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin or _admin.misc)");
+        }
         if (operation == null) {
             operation = "";
         }

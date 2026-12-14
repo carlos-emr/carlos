@@ -137,7 +137,23 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public AddEditDocument2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public AddEditDocument2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Handles HTML5 multi-file document uploads. Validates file size, saves the file
@@ -538,7 +554,10 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
 
                 Date now = EDocUtil.getDmsDateTimeAsDate();
 
-                String docDesc = EDocUtil.getLastDocumentDesc();
+                // The note names and links the document saved above, not the clinic's newest one:
+                // the newest belongs to whoever uploaded last, so two uploads at once put each
+                // note on the other patient's document (#6927).
+                String savedDescription = newDoc.getDescription();
 
                 CaseManagementNote cmn = new CaseManagementNote();
                 cmn.setUpdate_date(now);
@@ -560,7 +579,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                     provLastName = provider.getLastName();
                 }
 
-                String strNote = "Document" + " " + docDesc + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
+                String strNote = "Document" + " " + savedDescription + " " + "created at " + now + " by " + provFirstName + " " + provLastName + ".";
 
                 cmn.setNote(strNote);
                 cmn.setSigned(true);
@@ -581,7 +600,7 @@ public class AddEditDocument2Action extends ActionSupport implements UploadedFil
                 // Add a noteLink to casemgmt_note_link
                 CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
                 cmnl.setTableName(CaseManagementNoteLink.DOCUMENT);
-                cmnl.setTableId(Long.parseLong(EDocUtil.getLastDocumentNo()));
+                cmnl.setTableId(Long.parseLong(doc_no));
                 cmnl.setNoteId(note_id);
 
                 EDocUtil.addCaseMgmtNoteLink(cmnl);

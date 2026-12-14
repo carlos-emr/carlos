@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/DemographicWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      72,
+      90,
+      92,
+      103,
+      104,
+      105,
+      109,
+      126,
+      128,
+      129,
+      150,
+      152,
+      153
+    ],
+    "missedBranchLines": [
+      104,
+      182
+    ],
+    "executableLines": 39,
+    "sourceBlob": "3ee991fdb41b67b371d53ee5b8d6071a4c2ea223"
+  },
+  "evidenceSha256": "73590db5940e19897509a50ccc02ed454c5cd96bf16d1e46473f2ca4930b0c37"
+}

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/PrescriptionWs.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 57.142857142857146,
+    "instructions": 67.6470588235294,
+    "branches": 50.0,
+    "missedLines": [
+      91,
+      92,
+      93,
+      97,
+      98,
+      106
+    ],
+    "missedBranchLines": [
+      69,
+      92,
+      97,
+      105
+    ],
+    "executableLines": 14,
+    "sourceBlob": "f4f400bd484bb814945311e4409ea9c208b48e05"
+  },
+  "evidenceSha256": "73590db5940e19897509a50ccc02ed454c5cd96bf16d1e46473f2ca4930b0c37"
+}

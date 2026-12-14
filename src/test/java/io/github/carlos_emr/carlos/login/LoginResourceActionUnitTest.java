@@ -30,11 +30,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.mockito.Mockito.*;
@@ -112,8 +114,7 @@ class LoginResourceActionUnitTest {
     @DisplayName("should serve image when logo file exists")
     void shouldServeImage_whenLogoFileExists() throws Exception {
         // Create a real temp image file
-        File logoFile = tempDir.resolve("clinicLogo.png").toFile();
-        logoFile.createNewFile();
+        Files.createFile(tempDir.resolve("clinicLogo.png"));
 
         when(request.getPathInfo()).thenReturn("/clinicLogo.png");
         when(servletContext.getMimeType("clinicLogo.png")).thenReturn("image/png");
@@ -130,5 +131,51 @@ class LoginResourceActionUnitTest {
         verify(response).setContentType("image/png");
         verify(response, never()).sendError(anyInt());
         verify(response, never()).setStatus(HttpServletResponse.SC_NO_CONTENT);
+    }
+
+    @Test
+    @DisplayName("should keep the security headers set upstream when serving an image")
+    void shouldKeepSecurityHeaders_whenServingImage() throws Exception {
+        Files.createFile(tempDir.resolve("clinicLogo.png"));
+        when(request.getPathInfo()).thenReturn("/clinicLogo.png");
+        when(servletContext.getMimeType("clinicLogo.png")).thenReturn("image/png");
+        when(response.getOutputStream()).thenReturn(mock(jakarta.servlet.ServletOutputStream.class));
+
+        servlet.doGet(request, response);
+
+        verify(response, never()).reset();
+        verify(response).setHeader("X-Content-Type-Options", "nosniff");
+        verify(response).setContentType("image/png");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon",
+            "image/vnd.microsoft.icon"})
+    @DisplayName("should serve raster image types")
+    void shouldServeImage_forRasterType(String mimeType) throws Exception {
+        Files.createFile(tempDir.resolve("clinicLogo.img"));
+        when(request.getPathInfo()).thenReturn("/clinicLogo.img");
+        when(servletContext.getMimeType("clinicLogo.img")).thenReturn(mimeType);
+        when(response.getOutputStream()).thenReturn(mock(jakarta.servlet.ServletOutputStream.class));
+
+        servlet.doGet(request, response);
+
+        verify(response).setContentType(mimeType);
+        verify(response, never()).sendError(anyInt());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"image/svg+xml", "image/bmp", "image/tiff", "image/x-unknown"})
+    @DisplayName("should refuse image types that are scriptable or not needed on the login page")
+    void shouldRefuseImage_forNonRasterType(String mimeType) throws Exception {
+        Files.createFile(tempDir.resolve("clinicLogo.img"));
+        when(request.getPathInfo()).thenReturn("/clinicLogo.img");
+        when(servletContext.getMimeType("clinicLogo.img")).thenReturn(mimeType);
+
+        servlet.doGet(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_NOT_FOUND);
+        verify(response, never()).setContentType(anyString());
+        verify(response, never()).getOutputStream();
     }
 }

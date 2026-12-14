@@ -36,6 +36,10 @@ import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
 import io.github.carlos_emr.carlos.PMmodule.utility.Utility;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -89,7 +93,7 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     public static final int RESIDENTIAL_PROVINCE_MAX_LENGTH = 20;
     public static final int RESIDENTIAL_POSTAL_MAX_LENGTH = 9;
     public static final int EMAIL_MAX_LENGTH = 100;
-    public static final int PHONE_MAX_LENGTH = 20;
+    public static final int PHONE_MAX_LENGTH = 32;
     public static final int HIN_MAX_LENGTH = 20;
     public static final int VER_MAX_LENGTH = 3;
     public static final int SEX_MAX_LENGTH = 1;
@@ -123,8 +127,10 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     private Integer demographicNo; // fields
     // Persist raw legacy values directly. Friendly getters and hydration setters must
     // not turn a read into an UPDATE; explicit setters retain the existing write rules.
+    // The stored form (+16045551234;ext=22) or legacy text; see getPhone() and setPhone(String).
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
-    @jakarta.persistence.Column(name = "phone", length = 20)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phone = "";
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
     @jakarta.persistence.Column(name = "patient_status", length = 50)
@@ -167,7 +173,8 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     private String postal;
     private Date hcRenewDate;
     @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
-    @jakarta.persistence.Column(name = "phone2", length = 20)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone2", length = 32)
     private String phone2 = "";
     private String pcnIndicator;
     private Date endDate;
@@ -304,9 +311,12 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
                     "known CARLOS types; no user-controlled property name reaches the sink")
     public Demographic(Demographic d) {
         try {
-            BeanUtils.copyProperties(d, this, "prefName");
-            // The getter displays the alias first. Preserve the separately mapped column.
-            prefName = org.hibernate.Hibernate.unproxy(d, Demographic.class).prefName;
+            BeanUtils.copyProperties(d, this, "prefName", "phone", "phone2");
+            // These getters return display values. Whole-record copies retain the native columns.
+            Demographic stored = org.hibernate.Hibernate.unproxy(d, Demographic.class);
+            prefName = stored.prefName;
+            phone = stored.phone;
+            phone2 = stored.phone2;
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -361,8 +371,10 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
         addFieldLengthError(errors, "Residential city", residentialCity, RESIDENTIAL_CITY_MAX_LENGTH);
         addFieldLengthError(errors, "Residential province", residentialProvince, RESIDENTIAL_PROVINCE_MAX_LENGTH);
         addFieldLengthError(errors, "Residential postal code", residentialPostal, RESIDENTIAL_POSTAL_MAX_LENGTH);
-        addFieldLengthError(errors, "Phone", phone, PHONE_MAX_LENGTH);
-        addFieldLengthError(errors, "Alternate phone", phone2, PHONE_MAX_LENGTH);
+        // The column holds the stored form, so that is what must fit, not the typed text: a
+        // typed "(604) 555-0123 extension 1234567890" is stored in 27 characters.
+        addFieldLengthError(errors, "Phone", phoneAsNumber().stored(), PHONE_MAX_LENGTH);
+        addFieldLengthError(errors, "Alternate phone", phone2AsNumber().stored(), PHONE_MAX_LENGTH);
         addFieldLengthError(errors, "Email", email, EMAIL_MAX_LENGTH);
         addFieldLengthError(errors, "Sex", sex, SEX_MAX_LENGTH);
         addFieldLengthError(errors, "Month of birth", monthOfBirth, MONTH_OF_BIRTH_MAX_LENGTH);
@@ -529,23 +541,57 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
 
 
     /**
-     * Return the value associated with the column: phone
+     * The home phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read
+     * as stored. A NULL column reads as {@code ""}, as it always has: callers rely on a non-null
+     * phone.
      */
     @jakarta.persistence.Transient
     public String getPhone() {
-        if (phone == null) {
-            return "";
-        }
-        return phone;
+        return StringUtils.defaultString(PhoneColumn.shown(phone));
+    }
+
+    /** Copy both physical contact fields into this save's readable history snapshot. */
+    void copyPhoneHistory(DemographicArchive history) {
+        history.setPhone(PhoneColumn.historyValue(phone));
+        history.setPhone2(PhoneColumn.historyValue(phone2));
     }
 
     /**
-     * Set the value related to the column: phone
+     * Sets the home phone from what was typed: a value equal to what {@link #getPhone()} shows
+     * keeps the stored value; a number is stored in the stored form; text that cannot be read is
+     * kept as typed (spec "Saving").
      *
-     * @param phone the phone value
+     * @param phone the typed value; null is stored as {@code ""}, as before
      */
     public void setPhone(String phone) {
-        this.phone = StringUtils.defaultString(phone);
+        this.phone = assignPhone(this.phone, phone);
+    }
+
+    /**
+     * The home phone as a number object, for code that needs its parts, its dial digits or its
+     * stored form. Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when no phone is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+
+    /**
+     * {@link PhoneColumn#assign} with this class's legacy null handling: the setter never stores
+     * null, so an empty value is stored as {@code ""}, over NULL too, as the untouched setter did
+     * ({@code DemographicNullableFieldsFlushIntegrationTest} pins it).
+     */
+    /** Resolve a detached whole-record edit against the existing physical columns. */
+    public void applyPhoneUpdate(Demographic previous, String home, String work) {
+        this.phone = PhoneColumn.unchanged(previous.phone, home, PhoneFieldKind.PATIENT_PHONE)
+                ? previous.phone : assignPhone(previous.phone, home);
+        this.phone2 = PhoneColumn.unchanged(previous.phone2, work, PhoneFieldKind.PATIENT_PHONE)
+                ? previous.phone2 : assignPhone(previous.phone2, work);
+    }
+
+    private static String assignPhone(String current, String typed) {
+        return StringUtils.defaultString(PhoneColumn.assign(current, typed, PhoneFieldKind.PATIENT_PHONE));
     }
 
     /**
@@ -1018,23 +1064,29 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     }
 
     /**
-     * Return the value associated with the column: phone2
+     * The work phone in its readable form; see {@link #getPhone()}. A NULL column reads as {@code ""}.
      */
     @jakarta.persistence.Transient
     public String getPhone2() {
-        if (phone2 == null) {
-            return "";
-        }
-        return phone2;
+        return StringUtils.defaultString(PhoneColumn.shown(phone2));
     }
 
     /**
-     * Set the value related to the column: phone2
+     * Sets the work phone from what was typed; see {@link #setPhone(String)}.
      *
-     * @param phone2 the phone2 value
+     * @param phone2 the typed value; null is stored as {@code ""}, as before
      */
     public void setPhone2(String phone2) {
-        this.phone2 = StringUtils.defaultString(phone2);
+        this.phone2 = assignPhone(this.phone2, phone2);
+    }
+
+    /**
+     * The work phone as a number object; see {@link #phoneAsNumber()}.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when no work phone is stored
+     */
+    public PhoneNumber phone2AsNumber() {
+        return PhoneColumn.number(phone2);
     }
 
     /**

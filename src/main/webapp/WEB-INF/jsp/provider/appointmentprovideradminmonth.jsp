@@ -75,7 +75,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -255,12 +254,6 @@
     UserProperty rbu = userPropertyDao.getProp("resource_baseurl");
     if (rbu != null) {
         resourcebaseurl = rbu.getValue();
-    }
-
-    String resourcehelpHtml = "";
-    UserProperty rbuHtml = userPropertyDao.getProp("resource_helpHtml");
-    if (rbuHtml != null) {
-        resourcehelpHtml = rbuHtml.getValue();
     }
 
     GregorianCalendar now = new GregorianCalendar();
@@ -678,9 +671,7 @@
                                     <td width="14.2%"><font SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font></td>
                                 </tr>
                                 <% String caisi = "";%>
-                                <caisi:isModuleLoad moduleName="caisi">
-                                    <% caisi = "infirmaryView_isOscar=true&GoToCaisiViewFromOscarView=fals&viewall=1&";%>
-                                </caisi:isModuleLoad>
+                                
                                 <%
                                     String[] param = new String[2];
                                     boolean bFistEntry = true;

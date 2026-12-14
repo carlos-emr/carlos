@@ -51,15 +51,6 @@
                 this.focus();
                 document.forms[1].service_code.focus();
                 document.forms[1].service_code.select();
-                <c:if test="${not empty privateCodeModel.formFields['gstFlag']}">
-                if ("<carlos:encode value='${privateCodeModel.formFields[\"gstFlag\"]}' context='javaScriptBlock'/>" == "1") {
-                    document.getElementById("gstCheck").checked = true;
-                    document.getElementById("gstFlag").value = 1;
-                } else {
-                    document.getElementById("gstCheck").checked = false;
-                    document.getElementById("gstFlag").value = 0;
-                }
-                </c:if>
             }
 
             function onSearch() {
@@ -203,9 +194,11 @@
                 Fee <small>(format: xx.xx, e.g. 18.20)</small><br>
                 <input type="text" name="value" value="<carlos:encode value='${privateCodeModel.formFields[\"value\"]}' context='htmlAttribute'/>" size='8' maxlength='8'> <br>
 
-                <input type="checkbox" name="gstCheck" id="gstCheck" onclick="setFlag()"/> Add GST <br>
+                <c:set var="gstChecked" value="${privateCodeModel.formFields['gstFlag'] == '1'}"/>
+                <input type="checkbox" name="gstCheck" id="gstCheck" onclick="setFlag()"
+                       <c:if test="${gstChecked}">checked</c:if>/> <label for="gstCheck">Add GST</label> <br>
 
-                <input type="hidden" value="" id="gstFlag" name="gstFlag"/>
+                <input type="hidden" value='<carlos:encode value="${gstChecked ? '1' : '0'}" context="htmlAttribute"/>' id="gstFlag" name="gstFlag"/>
 
                 <br>
 
@@ -213,7 +206,7 @@
 
                 <div class="input-group date" data-date="">
                     <input style="width:90px" name="billingservice_date" id="billingservice_date" size="16" type="text"
-                           value="" pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" readonly>
+                           value="<carlos:encode value='${privateCodeModel.formFields[\"billingservice_date\"]}' context='htmlAttribute'/>" pattern="^\d{4}-((0\d)|(1[012]))-(([012]\d)|3[01])$" readonly>
                     <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
                 </div>
 
@@ -235,6 +228,7 @@
     </body>
     <script type="text/javascript">
         document.addEventListener('DOMContentLoaded', function () {
+            setfocus();
             flatpickr('#billingservice_date', {dateFormat: "Y-m-d", allowInput: true});
         });
     </script>

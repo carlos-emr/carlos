@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Repository;
@@ -172,6 +171,19 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
     @Override
+    public boolean hasBooking(String providerNo, Date day, Date start, Date end) {
+        // CARLOS stores the last occupied minute, e.g. 09:29 for a 09:00–09:30 booking.
+        // Compare the first character numerically so even a case-insensitive collation
+        // distinguishes C, CS and CV from a custom lowercase c. Missing statuses still block.
+        return !entityManager.createQuery("select a.id from Appointment a where a.providerNo = :provider "
+                        + "and a.appointmentDate = :day and coalesce(ascii(a.status), 0) <> ascii(:cancelled) "
+                        + "and (a.endTime < a.startTime or (a.startTime < :end and a.endTime >= :start))", Integer.class)
+                .setParameter("provider", providerNo).setParameter("day", day)
+                .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
+                .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
     public boolean checkForConflict(Appointment appt) {
         String sb = "select a from Appointment a where a.appointmentDate = ?1 and a.startTime >= ?2 and a.endTime <= ?3" +
         "and a.providerNo = ?4 and a.status != 'N' and a.status != 'C'";
@@ -183,7 +195,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter(3, appt.getEndTime());
         query.setParameter(4, appt.getProviderNo());
 
-        List<Facility> results = query.getResultList();
+        List<Appointment> results = query.getResultList();
 
         if (!results.isEmpty())
             return true;
@@ -861,13 +873,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> searchappointmentday(String providerNo, Date appointmentDate, Integer programId) {
-        Query query = createQuery("appt",
-                "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 ORDER BY appt.startTime, appt.status DESC");
-        query.setParameter(1, providerNo);
-        query.setParameter(2, appointmentDate);
-        query.setParameter(3, programId);
-        query.setParameter(4, "D");
-        return query.getResultList();
+        return searchAppointmentDaySite(providerNo, appointmentDate, programId, null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -875,19 +881,17 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> searchAppointmentDaySite(String providerNo, Date appointmentDate, Integer programId,
                                                       String selectedSiteId) {
-        Query query;
-        if (selectedSiteId == null || selectedSiteId.equalsIgnoreCase("none")) {
-            query = createQuery("appt",
-                    "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 ORDER BY appt.startTime, appt.status DESC");
-        } else {
-            query = createQuery("appt",
-                    "appt.providerNo = ?1 AND appt.appointmentDate = ?2 AND appt.programId = ?3 AND appt.status <> ?4 AND appt.location = ?5 ORDER BY appt.startTime, appt.status DESC");
-            query.setParameter(5, selectedSiteId);
-        }
-        query.setParameter(1, providerNo);
-        query.setParameter(2, appointmentDate);
-        query.setParameter(3, programId);
-        query.setParameter(4, "D");
+        boolean bySite = selectedSiteId != null && !"none".equalsIgnoreCase(selectedSiteId);
+        boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
+        Query query = createQuery("appt",
+                "appt.providerNo = :provider AND appt.appointmentDate = :day AND appt.status <> 'D'"
+                + (byProgram ? " AND appt.programId = :program" : "")
+                + (bySite ? " AND appt.location = :site" : "")
+                + " ORDER BY appt.startTime, appt.status DESC");
+        query.setParameter("provider", providerNo);
+        query.setParameter("day", appointmentDate);
+        if (byProgram) query.setParameter("program", programId);
+        if (bySite) query.setParameter("site", selectedSiteId);
         return query.getResultList();
     }
 

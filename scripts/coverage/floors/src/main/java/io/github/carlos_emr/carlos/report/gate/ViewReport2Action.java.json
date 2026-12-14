@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "sourceBlob": "1261ea2531677e35b6523c7ce1f326f04e48f0be"
+  },
+  "evidenceSha256": "4854fd0fa6e2f6866e024b70dc525c38f7cb4e7a06878396e797264867a99bae"
+}

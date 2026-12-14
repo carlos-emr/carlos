@@ -632,7 +632,9 @@
                     },
                     error: function (jqXHR, textStatus, errorThrown) {
                         console.error('[ticklerMain] Failed to save note (HTTP ' + jqXHR.status + '):', errorThrown);
-                        alert('<carlos:encode value='<%= oscarBundle.getString("tickler.ticklerMain.errorNoteSaveFailed") %>' context="javaScriptBlock"/>');
+                        const showFailure = () => alert('<carlos:encode value='<%= oscarBundle.getString("tickler.ticklerMain.errorNoteSaveFailed") %>' context="javaScriptBlock"/>');
+                        if (jqXHR.status === 409) reloadTicklerNoteAfterConflict(ctx, showFailure);
+                        else showFailure();
                     }
                 });
             }
@@ -1034,6 +1036,9 @@
                 </div>
             </c:if>
         </form>
+        <%-- The search box ends with its form. It used to stay open around the results, so print, which
+             hides the search box, printed an empty tickler list (#6945). --%>
+        </div>
 
         <form name="ticklerform" method="post" action="DbTicklerMain">
             <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(param.parentAjaxId)}"/>
@@ -1091,7 +1096,6 @@
                     </td>
                 </tr>
             </table>
-            </div>
         </form>
 
         <div id="note-form" title="<fmt:message key='tickler.ticklerMain.noteDialogTitle'/>" style="display:none;">
@@ -1126,6 +1130,7 @@
                     </tr>
 
                 </table>
+                <%@ include file="ticklerNoteConflict.jspf" %>
                 <div class="float-end">
                     <button type="button" class="btn btn-primary" onclick="saveNoteDialog()"><fmt:message key="global.save"/></button>
                     <button type="button" class="btn btn-danger" onclick="closeNoteDialog()"><fmt:message key="global.btnCancel"/></button>

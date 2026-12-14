@@ -137,11 +137,11 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
                 else if (dispStatus.equals("H")) dispStatus = "html";
 
                 String dispDocNo = curDoc.getDocId();
-                title = StringUtils.maxLenString(curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                title = SafeEncode.forHtml(title);
-
-                if (EDocUtil.getDocUrgentFlag(dispDocNo))
-                    title = StringUtils.maxLenString("!" + curDoc.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
+                // The navbar prints titles as HTML, so the stored description is encoded after the
+                // urgent marker is added; the urgent branch used to replace the encoded title with the
+                // raw description (#7107).
+                String rawTitle = EDocUtil.getDocUrgentFlag(dispDocNo) ? "!" + curDoc.getDescription() : curDoc.getDescription();
+                title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 date = observationDate(curDoc.getObservationDate());
@@ -192,12 +192,19 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
         return type.isEmpty() ? untypedFolder : type;
     }
 
-    static void sortByDate(List<EDoc> list) {
+    /** Newest observation date first, undated last; shared with the ChartSpace Documents block. */
+    public static void sortByDate(List<EDoc> list) {
         list.sort(Comparator.comparing((EDoc doc) -> observationDate(doc.getObservationDate()),
                 Comparator.nullsLast(Comparator.reverseOrder())));
     }
 
-    private static Date observationDate(String value) {
+    /**
+     * Strictly parses a document's observation date ({@code yyyy-MM-dd}); shared with the ChartSpace
+     * Documents block.
+     *
+     * @return the date, or {@code null} for a blank or malformed value
+     */
+    public static Date observationDate(String value) {
         if (value == null || value.isBlank()) return null;
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
         format.setLenient(false);

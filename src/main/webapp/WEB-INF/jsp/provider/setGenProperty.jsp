@@ -123,7 +123,8 @@
                      preferences this page sets as text (the OntarioMD username) carry their own id. --%>
                 <input type="text"
                         id="${method eq 'saveConsultationRequestCuffOffDate' ? 'numericFormField' : 'dateProperty.value'}"
-                        name="dateProperty.value"  value="${carlos:forHtmlAttribute(dateProperty.value)}" />
+                        name="dateProperty.value"  value="${carlos:forHtmlAttribute(dateProperty.value)}"
+                        aria-label="<carlos:encode value='<%= bundle.getString(providermsgEdit) %>' context="htmlAttribute"/>" />
                 <%if (request.getAttribute("dateProperty2") != null) {%>
                 <%-- The OntarioMD password. It opens empty and an empty box keeps the stored password;
                      new-password stops the browser filling in the CARLOS sign-in password. --%>
@@ -131,11 +132,11 @@
                        aria-label="<fmt:message key='Logon.passWord'/>" />
                 <%}%>
                 <% } else { %>
-                <select name="dateProperty.value" id="dateProperty.value">
+                <select name="dateProperty.value" id="dateProperty.value" aria-label="<carlos:encode value='<%= bundle.getString(providermsgEdit) %>' context="htmlAttribute"/>">
                     <c:forEach var="dropOpt" items="${dropOpts}">
-                        <option value="${dropOpt.value}" 
+                        <option value="${carlos:forHtmlAttribute(dropOpt.value)}"
                             <c:if test="${dropOpt.value == dateProperty.value}">selected</c:if>>
-                            ${dropOpt.label}
+                            ${carlos:forHtml(dropOpt.label)}
                         </option>
                     </c:forEach>
                 </select>

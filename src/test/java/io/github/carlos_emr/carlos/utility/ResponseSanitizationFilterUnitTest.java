@@ -295,6 +295,19 @@ class ResponseSanitizationFilterUnitTest {
             assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();
         }
 
+        @ParameterizedTest
+        @DisplayName("should return true for XML/JAXB/StAX/Woodstox/Jackson diagnostic markers")
+        @ValueSource(strings = {
+                "JAXBException occurred : unexpected element",
+                "jakarta.xml.bind.UnmarshalException: unexpected element",
+                "javax.xml.stream.XMLStreamException: ParseError at [row,col]:[1,5]",
+                "com.ctc.wstx.exc.WstxParsingException: Unexpected EOF in prolog",
+                "com.fasterxml.jackson.core.JsonParseException: Unexpected character"
+        })
+        void shouldReturnTrue_forXmlAndJsonParserDiagnosticMarkers(String body) {
+            assertThat(ResponseSanitizationFilter.containsStackTrace(body)).isTrue();
+        }
+
         @Test
         @DisplayName("should return true for a realistic full stack trace body")
         void shouldReturnTrue_forRealisticFullStackTrace() {
@@ -1098,7 +1111,7 @@ class ResponseSanitizationFilterUnitTest {
             String body = response.getContentAsString();
             assertThat(body).contains("replacement é 漢 🙂").doesNotContain("STALE");
             if (html && newWriter) {
-                assertThat(body.split("BroadcastChannel\\('carlos_logout'\\)", -1)).hasSize(2);
+                assertThat(body).containsOnlyOnce("src=\"/carlos/share/javascript/logoutBroadcast.js\"");
                 assertThat(body.split("src=\"/carlos/csrfguard\"", -1)).hasSize(includeCsrf ? 2 : 1);
             } else {
                 assertThat(body).isEqualTo(replacement);

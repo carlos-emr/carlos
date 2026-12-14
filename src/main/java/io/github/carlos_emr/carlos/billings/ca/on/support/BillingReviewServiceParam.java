@@ -45,4 +45,22 @@ public record BillingReviewServiceParam(String code, String unit, String service
         return decimal.length() <= 4 && decimal.matches("-?\\d{1,4}(?:\\.\\d{1,3})?");
     }
 
+    /**
+     * Ministry claims (OHIP, WCB, bonus) carry a whole unit count from 1 to 99 in a two-digit
+     * claim-file field. Blank is allowed and means one at every step (review, save, shortcut).
+     */
+    public static boolean isMinistryServiceCount(String value) {
+        if (value == null || value.isBlank()) return true;
+        return value.trim().matches("0?[1-9]|[1-9][0-9]");
+    }
+
+    /**
+     * True for the bill types whose units go to the Ministry (ODP, WCB, BON); third-party types
+     * keep fractional units.
+     */
+    public static boolean isMinistryBillType(String billType) {
+        return billType != null
+                && billType.trim().matches("(" + BillingOnConstants.BILLTYPE_MINISTRY_PREFIXES + ").*");
+    }
+
 }

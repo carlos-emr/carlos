@@ -15,6 +15,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -31,6 +32,26 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.SecurityDao.class,
                 mock(io.github.carlos_emr.carlos.commn.dao.SecurityDao.class));
     }
+    @Test
+    void shouldRefuseToSaveGeneralPreferences_whenTheSessionIsMissing() {
+        var request = new MockHttpServletRequest("POST", "/provider/UserPreference");
+        var properties = mock(UserPropertyDAO.class);
+        registerMock(UserPropertyDAO.class, properties);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            var action = new UserPreference2Action();
+
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("missing logged-in provider");
+            assertThatThrownBy(action::saveGeneral)
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("missing logged-in provider");
+            verifyNoInteractions(properties);
+        }
+    }
+
     @Test
     void shouldRetainSubmittedPreferencesAndShowError_whenGeneralPeriodIsInvalid() {
         var request = request();
@@ -125,6 +146,8 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         var request = request();
         var properties = mock(UserPropertyDAO.class);
         registerMock(UserPropertyDAO.class, properties);
+        authorizeEndpoint("w", "_pref");
+        request.setParameter("method", "saveGeneral");
         request.setParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, " 006 ");
         var stored = new UserProperty();
         stored.setName(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -135,7 +158,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             var action = spy(new UserPreference2Action());
             doNothing().when(action).init();
-            assertThat(action.saveGeneral()).isEqualTo("form");
+            assertThat(action.execute()).isEqualTo("form");
             var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
             verify(properties).saveProp(saved.capture());
             assertThat(saved.getValue().getName()).isEqualTo(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);

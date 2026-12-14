@@ -32,24 +32,19 @@ import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Properties;
-import java.util.Vector;
 
 public class EctDisplayEpisode2Action extends EctDisplayAction {
 
     private static final String cmd = "episode";
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
-        boolean a = true;
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp("_newCasemgmt.episode");
-        String roleName = getRoleNames(request);
-        a = OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
-        if (!a) {
+        if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_newCasemgmt.episode",
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ, bean.demographicNo)) {
             return true;
         } else {
             try {
@@ -80,7 +75,7 @@ public class EctDisplayEpisode2Action extends EctDisplayAction {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     String itemHeader = StringUtils.maxLenString(episode.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                     item.setLinkTitle(itemHeader);
-                    item.setTitle(itemHeader);
+                    item.setTitle(SafeEncode.forHtmlContent(itemHeader));
                     item.setDate(episode.getStartDate());
                     int hash = Math.abs(winName.hashCode());
                     url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/Episode?method=edit&episode.id=" + episode.getId() + "'); return false;";

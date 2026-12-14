@@ -51,7 +51,9 @@
 <%@ page
         import="io.github.carlos_emr.carlos.demographic.data.*, io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -68,12 +70,12 @@
         age = d.getAge();
     }
 
-    // OWASP encode for URL query parameters - MANDATORY for security
-    String sexEncoded = (sex != null) ? SafeEncode.forUriComponent(sex) : "";
-    String ageEncoded = (age != null) ? SafeEncode.forUriComponent(age) : "";
-
-    pageContext.setAttribute("sexEncoded", sexEncoded);
-    pageContext.setAttribute("ageEncoded", ageEncoded);
+    // Raw values: EchartCalculator.url URI-component encodes them into CARLOS calculator addresses,
+    // and the menu then JavaScript-attribute encodes the whole address for the onclick handler.
+    pageContext.setAttribute("patientSex", sex);
+    pageContext.setAttribute("patientAge", age);
+    pageContext.setAttribute("enabledCalculators",
+            SpringUtils.getBean(EchartCalculatorResolver.class).enabledCalculators());
 %>
 
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
@@ -96,58 +98,26 @@
     </head>
 
     <body>
-    <table border=0 cellpadding="0" cellspacing="1" width="100%"
-           class="layerTable" bgcolor="#FFFFFF">
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(650,775,'https://www.mcw.edu/calculators/body-mass-index','BodyMassIndex');">
-                <fmt:message key="encounter.Index.bodyMass"/> </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(525,775,'${ctx}/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction?sex=${sexEncoded}&age=${ageEncoded}','CoronaryArteryDiseaseRisk');">
-                <fmt:message key="encounter.Index.coronary"/> </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(525,775,'${ctx}/encounter/calculators/riskcalc/index.html?sex=${sexEncoded}&age=${ageEncoded}','CoronaryArteryDiseaseRisk');">
-                Framingham/UKPDS Risk Calculator </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer">
-                <a href="javascript: function myFunction() {return false; }"
-                   onclick="popperup(525,775,'https://cvrisk.mvm.ed.ac.uk/calculator/calc.asp','CVRisk');">CV Risk</a>
-            </td>
-        </tr>
-
-
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(525,775,'${ctx}/encounter/calculators/ViewOsteoporoticFracture?sex=${sexEncoded}&age=${ageEncoded}','OsteoporoticFracture');">
-                <fmt:message key="encounter.Index.msgOsteoporotic"/> </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(650,775,'https://www.mcw.edu/calculators/pregnancy-date','PregancyCalculator');">
-                <fmt:message key="encounter.Index.pregnancy"/> </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(400,500,'${ctx}/encounter/calculators/ViewSimpleCalculator','SimpleCalc');">
-                <fmt:message key="encounter.Index.simpleCalculator"/> </a></td>
-        </tr>
-        <tr>
-            <td align="center" class="menuLayer"><a
-                    href="javascript: function myFunction() {return false; }"
-                    onclick="popperup(650,775,'${ctx}/encounter/calculators/ViewGeneralCalculators','GeneralConversions'); ">
-                <fmt:message key="encounter.Index.generalConversions"/> </a></td>
-        </tr>
-    </table>
+    <%-- Only the calculators the clinic has switched on (Administration > eChart > eChart Display
+         Settings); EchartCalculator holds each entry's label, address and popup size. CARLOS's own
+         calculators receive the record's sex and age; outside sites never receive patient data. --%>
+    <c:choose>
+        <c:when test="${empty enabledCalculators}">
+            <p class="menuLayer" style="padding: 8px;"><fmt:message key="encounter.calculators.noneEnabled"/></p>
+        </c:when>
+        <c:otherwise>
+            <table border=0 cellpadding="0" cellspacing="1" width="100%"
+                   class="layerTable" bgcolor="#FFFFFF">
+                <c:forEach var="calculator" items="${enabledCalculators}">
+                    <tr>
+                        <td align="center" class="menuLayer"><a
+                                href="javascript: function myFunction() {return false; }"
+                                onclick="popperup(${calculator.popupHeight},${calculator.popupWidth},'${carlos:forJavaScriptAttribute(calculator.url(ctx, patientSex, patientAge))}','${carlos:forJavaScriptAttribute(calculator.windowName)}');">
+                            <fmt:message key="${calculator.labelKey}"/> </a></td>
+                    </tr>
+                </c:forEach>
+            </table>
+        </c:otherwise>
+    </c:choose>
     </body>
 </html>

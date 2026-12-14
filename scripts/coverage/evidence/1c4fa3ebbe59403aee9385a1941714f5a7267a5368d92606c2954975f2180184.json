@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dbe1be56eec57511efea90f57a9999fb4cdef10a",
+  "comparisonSha256": "e416aec400e7289c1e64dfaea70822fd0b59899a587f9ca95af92931e5794630",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DxresearchReport2Action.java": {
+      "lines": 92.10526315789474,
+      "instructions": 93.64161849710983,
+      "branches": 85.71428571428571,
+      "sourceBlob": "5a2c998a866530bb0ff20125080df86434e8b80b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "d2e487f62728d4663c5dce7373715c296b7149db"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "397507063be6af0e142de6933019c30ff49770d9",
+  "baselineSourceTree": "dbe1be56eec57511efea90f57a9999fb4cdef10a",
+  "baselineReportSha256": "8e9fa3245a9d282c7b03e059aeeb264d2300825f99024886e031024a0228b75c",
+  "baselineLane": "Focused Ubuntu 26.04.1, OpenJDK 25.0.5.1 coverage on PR #6527 commit 397507063be6af0e142de6933019c30ff49770d9. Maven compiled the full production and test trees and ran DxresearchReport2ActionTest, UserPreference2ActionFormHtmlUnitTest, UserPreference2ActionPasswordPolicyUnitTest, ConsultationPreferenceValidationUnitTest and MutatorActionGetRejectionContractUnitTest with JaCoCo. The focused run does not replace release qualification.",
+  "baselineTestCounts": {
+    "tests": 228,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "9009a520a3fa5d3adb0604ad535bd12cdf399e9071ad5a42934e049b468677f4",
+  "baselineTestReportsHashFormat": "SHA-256 over sorted TEST-*.xml filenames, one filename, NUL, file SHA-256 in lowercase hexadecimal, newline per report."
+}

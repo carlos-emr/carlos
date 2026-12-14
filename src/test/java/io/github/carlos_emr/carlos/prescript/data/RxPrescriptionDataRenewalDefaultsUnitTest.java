@@ -73,6 +73,86 @@ class RxPrescriptionDataRenewalDefaultsUnitTest extends CarlosUnitTestBase {
         registerMock(DrugDao.class, drugDao);
     }
 
+    private RxPrescriptionData.Prescription stageFavorite(String duration, String durationUnit, int repeats) {
+        var favorite = mock(RxPrescriptionData.Favorite.class);
+        when(favorite.getDuration()).thenReturn(duration);
+        when(favorite.getDurationUnit()).thenReturn(durationUnit);
+        when(favorite.getRepeat()).thenReturn(repeats);
+        when(favorite.getRecordedRepeat()).thenReturn(repeats);
+        when(favorite.getQuantity()).thenReturn("10");
+        when(favorite.getUnitName()).thenReturn("tablets");
+        when(favorite.getSpecial()).thenReturn("Take as directed");
+        return new RxPrescriptionData().newPrescription(PROVIDER_NO, DEMOGRAPHIC_NO, favorite);
+    }
+
+    @Test
+    void shouldIssueFractionalFavoriteUntilTheLastCoveredCalendarDay() {
+        var rx = stageFavorite("1.5", "W", 0);
+        var start = LocalDate.now();
+        rx.setRxDate(Date.from(start.atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        doAnswer(invocation -> {
+            invocation.<Drug>getArgument(0).setId(DRUG_ID);
+            return null;
+        }).when(drugDao).persist(any(Drug.class));
+
+        assertThat(rx.Save()).isTrue();
+        var persisted = ArgumentCaptor.forClass(Drug.class);
+        verify(drugDao).persist(persisted.capture());
+        assertThat(persisted.getValue().getDuration()).isEqualTo("1.5");
+        assertThat(persisted.getValue().getEndDate()).isEqualTo(Date.from(start.plusDays(11).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+        assertThat(persisted.getValue().isCurrent()).isTrue();
+
+        rx.setRepeat(1);
+        rx.calcEndDate();
+        assertThat(rx.getEndDate()).isEqualTo(Date.from(start.plusDays(21).atStartOfDay(ZoneId.systemDefault()).toInstant()));
+    }
+
+    @Test
+    void shouldUseTheMitteSupplyAfterClearingAFavoriteCourseToZero() {
+        var rx = stageFavorite("1.5", "W", 1);
+        rx.setUnitName("days");
+        rx.setDuration("00");
+        rx.calcEndDate();
+
+        assertThat(rx.getDuration()).isEqualTo("10");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        assertThat(rx.getEndDate()).isEqualTo(org.apache.commons.lang3.time.DateUtils.addDays(rx.getRxDate(), 20));
+    }
+
+    @Test
+    void shouldRequireAnAuthoredEndBeforeIssuingATextualFavorite() {
+        var rx = stageFavorite("until reviewed", null, 0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(rx::Save).isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(drugDao);
+        Date end = Date.from(LocalDate.now().plusDays(8).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        rx.setEndDate(end);
+        doAnswer(invocation -> {
+            invocation.<Drug>getArgument(0).setId(DRUG_ID);
+            return null;
+        }).when(drugDao).persist(any(Drug.class));
+        assertThat(rx.copyForCalculation().Save()).isTrue();
+        var persisted = ArgumentCaptor.forClass(Drug.class);
+        verify(drugDao).persist(persisted.capture());
+        assertThat(persisted.getValue().getEndDate()).isEqualTo(end);
+        assertThat(persisted.getValue().getDuration()).isEqualTo("until reviewed");
+    }
+
+    @Test
+    void shouldDisplayTheRecordedCourseAndIssueBothDatesFromOneClockRead() {
+        var first = new Date(1000L);
+        var later = new Date(2000L);
+        try (var util = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.prescript.util.RxUtil.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            util.when(io.github.carlos_emr.carlos.prescript.util.RxUtil::Today).thenReturn(first, later);
+            var rx = stageFavorite("1.5", "W", 0);
+            assertThat(rx.getRxDate()).isEqualTo(first);
+            assertThat(rx.getWrittenDate()).isEqualTo(first);
+            assertThat(rx.getFullDuration()).isEqualTo("1.5 Weeks");
+        }
+        assertThat(stageFavorite("until reviewed", null, 0).getFullDuration()).isEqualTo("until reviewed");
+    }
+
     private Drug savedDrug(String comment, Boolean nonAuthoritative) {
         Drug drug = new Drug();
         drug.setId(DRUG_ID);

@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.webserv;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
@@ -78,6 +81,8 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
     @BeforeEach
     void setUpProvider() {
         when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(mockProvider);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(billingPolicy.hasPrivilege(mockLoggedInInfo, "_pref", "r", null)).thenReturn(true);
         when(mockProvider.getProviderNo()).thenReturn("999998");
         when(mockProvider.getFirstName()).thenReturn("Test");
         when(mockProvider.getLastName()).thenReturn("Doctor");
@@ -97,7 +102,7 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return all four billing identifiers on SOAP detail and list responses without billing read")
     void shouldReturnAllFourBillingIdentifiers_onSoapDetailAndListResponsesWithoutBillingRead() {
-        // The registered policy mock denies every privilege, _billing r included.
+        // The caller can read its own provider profile and has no billing privilege.
         when(mockProvider.getBillingNo()).thenReturn("FAKE-BILLING");
         when(mockProvider.getOhipNo()).thenReturn("FAKE-OHIP");
         when(mockProvider.getRmaNo()).thenReturn("FAKE-RMA");
@@ -112,7 +117,8 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
             assertThat(response.getRmaNo()).isEqualTo("FAKE-RMA");
             assertThat(response.getHsoNo()).isEqualTo("FAKE-HSO");
         }
-        org.mockito.Mockito.verifyNoInteractions(billingPolicy);
+        verify(billingPolicy).hasPrivilege(eq(mockLoggedInInfo), eq("_pref"), eq("r"), isNull());
+        verifyNoMoreInteractions(billingPolicy);
     }
 
     @Test
@@ -147,6 +153,7 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
     @Test
     @DisplayName("should return provider properties via SOAP")
     void shouldReturnProviderProperties_viaSoap() {
+        when(billingPolicy.hasPrivilege(mockLoggedInInfo, "_admin", "r", null)).thenReturn(true);
         Property property = new Property();
         property.setName("rxAddress");
         property.setValue("Synthetic clinic address");

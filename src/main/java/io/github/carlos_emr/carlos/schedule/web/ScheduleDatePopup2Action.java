@@ -40,7 +40,23 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ScheduleDatePopup2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ScheduleDatePopup2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ScheduleDatePopup2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Validates that the caller holds either _admin.schedule w or _appointment w.
@@ -59,6 +75,9 @@ public final class ScheduleDatePopup2Action extends ActionSupport {
         if (!hasScheduleAdmin && !hasAppointment) {
             throw new SecurityException("missing required sec object (_admin.schedule or _appointment)");
         }
+
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
 
         return SUCCESS;
     }

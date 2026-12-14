@@ -48,12 +48,16 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
-import io.github.carlos_emr.carlos.webserv.rest.util.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.rest.response.ErrorResponse;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -107,6 +111,7 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 @Tag("demographic")
 class DemographicServiceUnitTest extends CarlosUnitTestBase {
+
 
     @Mock
     private SecurityInfoManager securityInfoManager;
@@ -369,13 +374,17 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             var measurement = new Measurement();
             measurement.setDemographicId(42); measurement.setType("wt");
             measurement.setDataField("72.4"); measurement.setDateObserved(observed);
+            var other = new Measurement();
+            other.setDemographicId(42); other.setType("ht"); other.setDataField("162"); other.setDateObserved(observed);
+            when(measurements.getLatestMeasurementsByDemographicIdObservedAfter(eq(loggedInInfo), eq(42), any()))
+                    .thenReturn(List.of(other));
             when(measurements.getMeasurementByType(eq(loggedInInfo), eq(42), any()))
                     .thenAnswer(call -> List.of("wt").equals(call.getArgument(2)) ? List.of(measurement) : List.of());
             when(medications.getCurrentSingleLineMedications(loggedInInfo, 42)).thenReturn(List.of("Existing medication"));
             var result = service.getDemographicData(42, List.of("allergies", "measurements", "notes", "medications"));
-            assertThat(result.getMeasurements()).hasSize(1);
+            assertThat(result.getMeasurements()).hasSize(2);
             assertThat(result.getMeasurements().getFirst().getDateObserved()).isEqualTo(observed);
-            assertThat(result.getMeasurements().getFirst().getDataField()).isEqualTo("72.4");
+            assertThat(result.getMeasurements()).extracting(row -> row.getDataField()).containsExactly("162", "72.4");
             assertThat(result.getMedicationSummary()).containsExactly("Existing medication");
             var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             var wire = mapper.readTree(mapper.writeValueAsBytes(result.getMeasurements().getFirst()));
@@ -407,7 +416,8 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
                     .satisfies(failure -> {
                         try (Response response = new SecurityExceptionMapper().toResponse((SecurityException) failure)) {
                             assertThat(response.getStatus()).isEqualTo(403);
-                            assertThat(response.hasEntity()).isFalse();
+                            assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
+                            assertThat(((ErrorResponse) response.getEntity()).getCode()).isEqualTo("SECURITY_ERROR");
                         }
                     });
             verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
@@ -477,6 +487,66 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReturnTheExistingContactPhone_whenTheCellRowIsAbsentOrEmpty() throws Exception {
+            authorizeRecord();
+            DemographicContact relationship = new DemographicContact();
+            relationship.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            relationship.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            relationship.setConsentToContact(true);
+            relationship.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            ReflectionTestUtils.setField(contact, "phone", null);
+            ReflectionTestUtils.setField(contact, "phone2", null);
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+
+            org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 42, "demo_cell", "416-555-0101"));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference")).thenReturn(null);
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell")).thenReturn(null);
+            assertContactPhones("");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", ""));
+            assertContactPhones("");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0102");
+        }
+
+
+        @Test
+        void shouldUseTheContactsSavedPreference_beforeLegacyHomeFallback() throws Exception {
+            authorizeRecord();
+            DemographicContact link = new DemographicContact();
+            link.setType(DemographicContact.TYPE_DEMOGRAPHIC);
+            link.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            link.setConsentToContact(true);
+            link.setContactId("43");
+            Demographic contact = new Demographic(43, "Test", "Contact");
+            contact.setPhone("416-555-0100");
+            contact.setPhone2("416-555-0101");
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(link));
+            when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
+            var validated = io.github.carlos_emr.carlos.phone.PhoneFormValidator.check(List.of(
+                    new io.github.carlos_emr.carlos.phone.PhoneFormValue(
+                            io.github.carlos_emr.carlos.phone.PhoneFields.find("demographic", "phone2").orElseThrow(),
+                            "phone2", true, null, "416-555-0101*", null, null, null, "work", false)),
+                    io.github.carlos_emr.carlos.phone.PhoneRoute.FORM, null);
+            assertThat(validated.preferred()).isEqualTo("work");
+            when(demographics.getDemographicExt(loggedInInfo, 43, "phone_preference"))
+                    .thenReturn(new DemographicExt("p", 43, "phone_preference", validated.preferred()));
+            when(demographics.getDemographicExt(loggedInInfo, 43, "demo_cell"))
+                    .thenReturn(new DemographicExt("p", 43, "demo_cell", "416-555-0102"));
+            assertContactPhones("416-555-0101");
+        }
+        private void assertContactPhones(String expected) throws Exception {
+            assertThat(service.getDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
+            assertThat(service.getBasicDemographicData(42, List.of("contacts")).getDemoContacts())
+                    .singleElement().satisfies(contact -> assertThat(contact.getPhone()).isEqualTo(expected));
+        }
+
+        @Test
         void shouldRetainExistingScopeAndConsentPath_forBasicContactRepresentation() throws Exception {
             authorizeRecord();
             assertThat(service.getBasicDemographicData(42, List.of("contacts", "measurements", "medications"))
@@ -538,6 +608,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             data = new DemographicTo1();
             data.setDemographicNo(42);
             records = createAndRegisterMock(DemographicDao.class);
+            createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         }
 
         @Test
@@ -552,6 +623,22 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             assertThat(posted.getSin()).isEqualTo("FAKE-SIN");
             assertThat(posted.getHin()).isEqualTo("FAKE-HIN");
             verify(records).findFreshForUpdate(42);
+        }
+
+        @Test
+        void shouldPreserveLegacyPhoneBytes_whenWholeRecordEditDoesNotChangeThem() throws Exception {
+            Demographic stored = new Demographic();
+            ReflectionTestUtils.setField(stored, "phone", "416-555-0100");
+            ReflectionTestUtils.setField(stored, "phone2", "416.555.0101");
+            data.setPhone(stored.getPhone());
+            data.setAlternativePhone(stored.getPhone2());
+            posted.setPhone(data.getPhone());
+            posted.setPhone2(data.getAlternativePhone());
+            when(records.findFreshForUpdate(42)).thenReturn(stored);
+
+            assertThat(applyIdentifierWritePolicy()).isNull();
+            assertThat(posted.phoneAsNumber().stored()).isEqualTo("416-555-0100");
+            assertThat(posted.phone2AsNumber().stored()).isEqualTo("416.555.0101");
         }
 
         @Test
@@ -575,10 +662,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         /** Runs the private policy step on the posted record; returns what it threw, or null. */
         private Throwable applyIdentifierWritePolicy() throws Exception {
             Method policy = DemographicService.class.getDeclaredMethod(
-                    "applyIdentifierWritePolicy", DemographicTo1.class, Demographic.class);
+                    "applyIdentifierWritePolicy", LoggedInInfo.class, DemographicTo1.class, Demographic.class);
             policy.setAccessible(true);
             try {
-                policy.invoke(service, data, posted);
+                policy.invoke(service, loggedInInfo, data, posted);
                 return null;
             } catch (InvocationTargetException e) {
                 return e.getCause();

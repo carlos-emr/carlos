@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "07aacea87a0529e8797f071c381d6d55aeeb9848",
+  "comparisonSha256": "f5354cffe946f3f6d9eba8ff2b309df81323f00fe419113486fef1003c95655c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNoteComposer.java": {
+      "lines": 100.0,
+      "instructions": 95.0,
+      "branches": 64.28571428571429,
+      "sourceBlob": "00b029a2d1ce2d54681ed3c8122948abe98703fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java": {
+      "lines": 99.15254237288136,
+      "instructions": 96.70510708401977,
+      "branches": 85.8974358974359,
+      "sourceBlob": "73738e18c39c1711631bbfa29fb6d1f605951246"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ClinicSqlScan.java": {
+      "lines": 67.74193548387096,
+      "instructions": 67.2,
+      "branches": 50.0,
+      "sourceBlob": "504279d822a6964a548d8d32a5b232ae7ff6ab1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/ConversionSchema.java": {
+      "lines": 86.0,
+      "instructions": 89.96763754045307,
+      "branches": 58.333333333333336,
+      "sourceBlob": "9d87dfa01353cedef0dde5bee435be84af8f68de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionReport.java": {
+      "lines": 89.70588235294117,
+      "instructions": 90.11235955056179,
+      "branches": 88.88888888888889,
+      "sourceBlob": "07beb4e98be94106b32253135f63d542dcfc0d13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneConversionValue.java": {
+      "lines": 94.28571428571429,
+      "instructions": 94.98567335243553,
+      "branches": 88.13559322033899,
+      "sourceBlob": "3a28c8b2a5a78d64439c2a997ce8c0cc2be7d814"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversion.java": {
+      "lines": 89.11917098445596,
+      "instructions": 90.28087382969238,
+      "branches": 71.84210526315789,
+      "sourceBlob": "052bb1bb9fd4482cb6a76e9690fa9e6fbff9fadd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PhoneNumberConversionCli.java": {
+      "lines": 65.15151515151516,
+      "instructions": 74.21602787456446,
+      "branches": 50.0,
+      "sourceBlob": "47edea7b86cf48388a760e1296c901b700e7c679"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/review/PhoneReviewDao.java": {
+      "lines": 89.83050847457628,
+      "instructions": 83.95773294908741,
+      "branches": 66.66666666666667,
+      "sourceBlob": "3c255b57a1819f1db44f76789ec7c617c677601a"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "baselineCommit": "eca12beab2c0a5dfeadee79a358dfa7df34aea49",
+  "baselineSourceTree": "07aacea87a0529e8797f071c381d6d55aeeb9848",
+  "baselineReportSha256": "e9d00ba37f4efd71fb2a56bbcadce9ffbdd4692e1fdddecbc4195c3ab5ed4d87",
+  "baselineLane": "Focused measurement only. JDK 25, Maven Surefire and JaCoCo 0.8.16. The selected MariaDB integration suites exercised Ontario and BC schema, storage, phone conversion, administrator review and chart-identifier preservation. The two passing runs used the same production classes. This does not establish complete release-lane union coverage.",
+  "baselineTestCounts": {
+    "tests": 62,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "60727fe774ab07c196efda11aeafa6ca2ad9f8ada6a8433ff79fadc7a66642d0",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "MariaDB-ON": {
+      "tests": 31,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "MariaDB-BC": {
+      "tests": 31,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.managers.DemographicIdentifierPreservationMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneSchemaMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneStorageCheckMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.conversion.PhoneNumberConversionMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.review.PhoneReviewDaoMariaDbIntegrationTest"
+  ],
+  "baselineProductionClassesSha256": "088b09ebafeb0caa1122639636edab1887bce991b0c42c3303a098a9a1b5c832",
+  "baselineProductionClassesHashFormat": "SHA-256 of JSON from scripts/ci/compiled_classes.py fingerprints, indent 2 and final LF",
+  "baselineExecutionSha256": "8cfc46bde6607126bede686e43befc20d5e68dacfe69ff513bf8333f11e0aa56",
+  "baselineLaneArtifacts": {
+    "MariaDB-ON": {
+      "execSha256": "59cc84eef61d2ecfbb4c6690955b9353dc3497c1d88d85b41adb435c094784ec",
+      "mavenLogSha256": "b56c0cd1d138893732d753047fa97849535682853c9899715b1cc01ae70ca1dc"
+    },
+    "MariaDB-BC": {
+      "execSha256": "c6e2af2a1dfd990e60bfe8a853c3b2b8a65d47d9bdf0f26319e14507e68e435b",
+      "mavenLogSha256": "ef75dbb9ef7e425673537ca4385640e52636da1bb33c86a265bc4cbd4765a65b"
+    }
+  },
+  "baselineLaneTestCommits": {
+    "MariaDB-ON": "eca12beab2c0a5dfeadee79a358dfa7df34aea49",
+    "MariaDB-BC": "eca12beab2c0a5dfeadee79a358dfa7df34aea49"
+  }
+}

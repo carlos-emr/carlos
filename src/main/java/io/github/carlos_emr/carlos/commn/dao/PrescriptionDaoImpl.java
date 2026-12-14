@@ -181,6 +181,20 @@ public class PrescriptionDaoImpl extends AbstractDaoImpl<Prescription> implement
      * @return results ordered by lastUpdateDate
      */
     @Override
+    public List<Prescription> findByUpdateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Prescription x
+                where x.lastUpdateDate > :after
+                  or (x.lastUpdateDate = :after and x.id > :afterId)
+                order by x.lastUpdateDate, x.id
+                """, Prescription.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
+    @Override
     public List<Prescription> findByUpdateDate(
             Date updatedAfterThisDateExclusive, int itemsToReturn) {
         String sqlCommand =

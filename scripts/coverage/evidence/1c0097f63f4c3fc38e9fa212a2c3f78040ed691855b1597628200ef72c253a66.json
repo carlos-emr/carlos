@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6616516d77a442919fa2f3ee71ab17400230fd3c",
+  "comparisonSha256": "0d953087eb6ddad84decc44fc8c79c4da901e2fbc18791c293958308b1317a62",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+      "lines": 94.68085106382979,
+      "instructions": 94.4776119402985,
+      "branches": 88.70967741935483,
+      "sourceBlob": "cb73ada890eaaf2fbb1030dea81457bbf4e82cc3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 35.15981735159817,
+      "instructions": 34.63561232156273,
+      "branches": 32.22748815165877,
+      "sourceBlob": "d25fe806dad0c576a5575a9d2288f4e369ee4863"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
+      "lines": 87.5,
+      "instructions": 88.16120906801008,
+      "branches": 67.24137931034483,
+      "sourceBlob": "032cf73574e498760f574ccae2ce542c19dc9f91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 73.33333333333333,
+      "instructions": 77.46113989637306,
+      "branches": 81.25,
+      "sourceBlob": "82e612e913d1f9429b0ad9240e2e3f88a62231bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormErrors.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3630cba8d264aedb2089ef1d9ea7c0c3fa3c57ea"
+    }
+  },
+  "baselineCommit": "bf2bff7174a07e646d4c6e71fbff6964dde40c14",
+  "baselineSourceTree": "6616516d77a442919fa2f3ee71ab17400230fd3c",
+  "baselineReportSha256": "ebb7fb5898a9cdd7fe4a10a6205ceeb97bf54826771d6be84cbb5e092e0f7e20",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 run of Master Record form rendering, provider and pharmacy retry, international lookup, fax gating and shared phone parser regressions.",
+  "baselineTestCounts": {
+    "tests": 208,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "d14fdde99e5e1ef2d6b053de6fc8f570ce7cc6ce7c79f5ae83bdbe1cbf3734f8",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.ProviderAddARecord2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordEditPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.MasterRecordPersonalFormEncodingJspUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionStaleFormUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberCasesUnitTest",
+    "io.github.carlos_emr.carlos.prescript.RxFaxPipelineRegressionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacy2ActionTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionAppointmentCardUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ]
+}

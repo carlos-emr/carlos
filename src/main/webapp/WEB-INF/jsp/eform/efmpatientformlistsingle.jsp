@@ -29,6 +29,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     String demographic_no = request.getParameter("demographic_no");
     String deepColor = "#CCCCFF", weakColor = "#EEEEFF";
@@ -137,7 +138,7 @@
                 src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
     </head>
 
-    <body onunload="updateAjax()" class="BodyStyle" vlink="#0000FF">
+    <body onpagehide="if (!event.persisted) updateAjax()" class="BodyStyle" vlink="#0000FF">
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -168,7 +169,7 @@
                         </tr>
                         <%
                             ArrayList<HashMap<String, ? extends Object>> eForms;
-                            eForms = EFormUtil.getFormsSameFidSamePatient(fdid, orderBy, roleName$);
+                            eForms = EFormUtil.getFormsSameFidSamePatient(LoggedInInfo.getLoggedInInfoFromSession(request), fdid, orderBy);
 
                             for (int i = 0; i < eForms.size(); i++) {
                                 HashMap<String, ? extends Object> curform = eForms.get(i);

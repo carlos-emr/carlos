@@ -4,8 +4,8 @@
 
 The eighteen questionnaire tables (issue #5693) share one header -- ID, demographic_no,
 provider_no, formCreated, formEdited, studyID -- followed by hundreds of answer columns.
-Each entity maps every answer column of its unchanged table from the Flyway baseline,
-together with a static column table the Properties mapper iterates without reflection.
+Each entity maps every answer column of its table from the Flyway baseline, with the
+widenings later migrations made (LATER_WIDENINGS), together with a static column table the Properties mapper iterates without reflection.
 Tables whose answer columns are the same by design (SHARED_ANSWERS) map them once, in a
 generated @MappedSuperclass their entities extend.
 
@@ -74,8 +74,16 @@ HEADER = {
 # formCaregiver gives demographic_no a zero default; the mapping is the same.
 HEADER_ALTERNATIVES = {"demographic_no": {"int(10) NOT NULL DEFAULT 0"}}
 
+# Answer columns a later migration widened, as (table, column) -> physical type. The baseline
+# keeps the original type; RehabStudyEntitySchemaContractUnitTest allows exactly these changes,
+# each from its named migration, and fails on any other later DDL on these tables.
+LATER_WIDENINGS = {
+    # V1.0.59.71 (#7148): the readable form of a contact phone number, at most 36 characters.
+    ("formIntakeInfo", "phone"): "varchar(40)",
+}
+
 # Physical type -> (column kind, Java type). Integer and floating-point answers stay text:
-# the legacy form bound them as strings and the packaged server's empty sql_mode converts them.
+# the legacy form bound them as strings and the server converts nonblank values.
 TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^int\(\d+\)$|^double$")
 COLUMN_LINE = re.compile(r"^\s*`([^`]+)`\s+(\S+)(.*?),?\s*$")
 
@@ -84,7 +92,7 @@ def parse_tables(sql: str) -> dict[str, list[tuple[str, str, str]]]:
     """Returns each listed table's (column, type, remainder) definitions in physical order."""
     tables = {}
     for table in TABLES:
-        match = re.search(r"CREATE TABLE `" + re.escape(table) + r"` \((.*?)\n\)", sql, re.S)
+        match = re.search(r"CREATE TABLE `" + re.escape(table) + r"` \((.*?)\n\)", sql, re.DOTALL)
         if match is None:
             raise SystemExit(f"{table}: CREATE TABLE not found in {BASELINE.relative_to(ROOT)}")
         columns = []
@@ -95,8 +103,12 @@ def parse_tables(sql: str) -> dict[str, list[tuple[str, str, str]]]:
             if column is None:
                 raise SystemExit(f"{table}: unreadable column definition {line.strip()!r}")
             name, physical, rest = column.groups()
+            physical = LATER_WIDENINGS.get((table, name), physical)
             columns.append((name, physical.lower(), rest.strip()))
         tables[table] = columns
+    for table, name in LATER_WIDENINGS:
+        if name not in {column[0] for column in tables[table]}:
+            raise SystemExit(f"{table}.{name}: a later widening names a column the baseline lacks")
     return tables
 
 
@@ -177,8 +189,10 @@ def answer_members(owner: str, body) -> list[str]:
     """The column table and the mapped answer fields of the class that declares them."""
     lines = [f"    private static final List<RehabStudyColumn<{owner}>> COLUMNS = List.of("]
     entries = []
-    for name, _, kind, _, field in body:
-        reader = f'            new {kind}<>("{name}", form -> form.{field},'
+    for name, physical, kind, _, field in body:
+        is_numeric = physical.startswith("int(") or physical == "double"
+        constructor = "Text.forNumericColumn" if is_numeric else f"new {kind}<>"
+        reader = f'            {constructor}("{name}", form -> form.{field},'
         writer = f"(form, value) -> form.{field} = value)"
         single = f"{reader} {writer}"
         entries.append(single if len(single) <= 120 else f"{reader}\n                    {writer}")

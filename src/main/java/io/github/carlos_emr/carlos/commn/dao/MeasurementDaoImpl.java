@@ -41,15 +41,46 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements MeasurementDao {
+    @Override
+    public Measurement findForCorrection(int patient, int id) {
+        return entityManager.createQuery("select m from Measurement m where m.id = :id and m.demographicId = :patient",
+                        Measurement.class)
+                .setParameter("id", id).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getSingleResultOrNull();
+    }
+
+    @Override
+    public boolean isArchived(int patient, int id) {
+        // Use a current read even if a caller already opened a repeatable-read snapshot.
+        return !entityManager.createQuery("select d from MeasurementsDeleted d "
+                        + "where d.originalId = :id and d.demographicNo = :patient",
+                        MeasurementsDeleted.class)
+                .setParameter("id", id).setParameter("patient", patient)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
+    public List<MeasurementsDeleted> findArchivedForRetry(Measurement reading) {
+        return entityManager.createQuery("select d from MeasurementsDeleted d "
+                        + "where d.demographicNo = :patient and d.dateObserved = :observed "
+                        + "and d.type = :type and d.providerNo = :provider and d.dataField = :value",
+                        MeasurementsDeleted.class)
+                .setParameter("patient", reading.getDemographicId()).setParameter("observed", reading.getDateObserved())
+                .setParameter("type", reading.getType()).setParameter("provider", reading.getProviderNo())
+                .setParameter("value", reading.getDataField()).getResultList();
+    }
+
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
@@ -133,6 +164,20 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     /**
      * @return results ordered by createDate
      */
+    @Override
+    public List<Measurement> findByCreateDateAndId(Date after, int afterId, int limit) {
+        var query = entityManager.createQuery("""
+                select x from Measurement x
+                where x.createDate > :after
+                  or (x.createDate = :after and x.id > :afterId)
+                order by x.createDate, x.id
+                """, Measurement.class);
+        query.setParameter("after", after);
+        query.setParameter("afterId", afterId);
+        setLimit(query, limit);
+        return query.getResultList();
+    }
+
     @Override
     public List<Measurement> findByCreateDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
         // Entity name hardcoded to break CodeQL taint flow from modelClass.getSimpleName().
@@ -809,6 +854,14 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         query.setParameter(1, from);
         query.setParameter(2, toExclusive);
         return query.getResultList();
+    }
+
+    @Override
+    public List<Measurement> findHistoryPage(Integer demographicId, String type, int offset, int limit) {
+        return entityManager.createQuery("select m from Measurement m where m.demographicId = :patient and m.type = :type "
+                        + "order by m.dateObserved desc, m.createDate desc, m.id desc", Measurement.class)
+                .setParameter("patient", demographicId).setParameter("type", type)
+                .setFirstResult(offset).setMaxResults(limit).getResultList();
     }
 
     @Override

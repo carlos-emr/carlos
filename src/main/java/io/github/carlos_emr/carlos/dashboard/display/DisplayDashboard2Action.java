@@ -75,16 +75,27 @@ public class DisplayDashboard2Action extends ActionSupport {
         String dashboardId = request.getParameter("dashboardId");
         int id = 0;
         if (dashboardId != null && !dashboardId.isEmpty()) {
-            id = Integer.parseInt(dashboardId);
+            try {
+                id = Integer.parseInt(dashboardId);
+            } catch (NumberFormatException _) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
         }
 
         Provider preferredProvider = loggedInInfo.getLoggedInProvider();
         List<Provider> providers = new ArrayList<Provider>();
         String selectedProvider = request.getParameter("providerNo");
-        if (selectedProvider != null && !selectedProvider.isBlank()) {
-            dashboardManager.setRequestedProviderNo(loggedInInfo, selectedProvider);
+        String requestedProviderNo;
+        try {
+            if (selectedProvider != null && !selectedProvider.isBlank()) {
+                dashboardManager.setRequestedProviderNo(loggedInInfo, selectedProvider);
+            }
+            requestedProviderNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
+        } catch (IllegalArgumentException _) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
-        String requestedProviderNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
         if (requestedProviderNo != null) {
             logger.info("DashboardDisplay of provider_no {} requested by provider_no {}", LogSafe.sanitize(requestedProviderNo), LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo())); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             if (!requestedProviderNo.equals(loggedInInfo.getLoggedInProviderNo())) {

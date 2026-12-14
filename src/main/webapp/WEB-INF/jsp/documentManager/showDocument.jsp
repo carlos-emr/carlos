@@ -225,9 +225,9 @@
     }
     String ackFunc;
     if(skipComment) {
-      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + ");";
+      ackFunc = "updateStatus('acknowledgeForm_" + SafeEncode.forJavaScript(docId) + "'," + inQueueB + "); return false;";
     } else {
-      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + ");";
+      ackFunc = "getDocComment('" + SafeEncode.forJavaScript(docId) + "','" + SafeEncode.forJavaScript(providerNo) + "'," + inQueueB + "); return false;";
     }
 
     int slash = 0;
@@ -276,6 +276,9 @@
     Integer numTickler = 0;
     boolean isLinkedToDemographic = demographicID != null && !demographicID.isEmpty()
                                     && !demographicID.equals("-1") && !demographicID.equalsIgnoreCase("null");
+    boolean canChangeFiledPatient = "demographic".equals(curdoc.getModule()) && isLinkedToDemographic
+            && io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .mayChangeFiledPatient(securityInfoManager, loggedInInfo, documentNo, demographicID);
     if (isLinkedToDemographic) {
         try {
             demoI = Integer.parseInt(demographicID);
@@ -432,7 +435,9 @@
         }
     %>
     <%-- ackFunc is a whole statement whose values are JavaScript-encoded where it is built, so the attribute takes HTML-attribute
-         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941). --%>
+         encoding: JavaScript-string encoding would escape the statement's own quotes and the handler would never run (#3941).
+         It ends with "return false;": the handler posts the acknowledgement itself, and letting the submit go on to the
+         javascript:void(0) action is refused by the response's form-action 'self' policy and logged as a violation. --%>
     <form name="acknowledgeForm_<%=docId%>" id="acknowledgeForm_<%=docId%>" onsubmit="<carlos:encode value='<%= ackFunc %>' context="htmlAttribute"/>" method="post"
           action="javascript:void(0);">
         <input type="hidden" name="CSRF-TOKEN" value="">
@@ -710,25 +715,34 @@
                                 <td><%
                                     if (!demographicID.equals("-1")) {%>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="true">
+                                    <% if (canChangeFiledPatient) { %>
+                                    <input type="hidden" name="filedPatient" id="demofind<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <% } else { %>
                                     <input type="hidden" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>" name="demog"
                                            id="demofind<%=docId%>">
+                                    <% } %>
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/><%} else {%>
+                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/>
+                                    <% if (canChangeFiledPatient) { %>
+                                    <details id="changeFiledPatient<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
+                                    <% } } else { %>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="false">
+                                    <input type="hidden" name="filedPatient" value="0">
                                     <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>"
                                            id="demofind<%=docId%>">
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-
+                                    <% } if ("-1".equals(demographicID) || canChangeFiledPatient) { %>
                                     <input type="checkbox" id="activeOnly<%=docId%>" name="activeOnly" checked="checked"
                                            value="true"><fmt:message key="showDocument.lblActiveOnly"/><br>
                                     <fmt:message key="showDocument.placeholderSearchDemographic" var="placeholderSearchDemographic"/>
                                     <input type="text" id="autocompletedemo<%=docId%>"
-                                           onchange="checkSave('<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');" name="demographicKeyword"
+                                           name="demographicKeyword"
                                            placeholder="${fn:escapeXml(placeholderSearchDemographic)}">
                                     <div id="autocomplete_choices<%=docId%>" class="autocomplete"></div>
-
+                                    <% if (canChangeFiledPatient) { %></details><% } %>
                                     <%}%>
                                     <input type="button" class=" btn btn-light btn-sm" id="createNewDemo" value="<fmt:message key="dms.incomingDocs.createNewDemographic"/>"
                                            onclick="popup(700,960,'${pageContext.servletContext.contextPath}/demographic/ViewDemographicAddARecordHtm','demographic')">
@@ -961,94 +975,7 @@
         showPDF('<%=docId%>', contextpath);
     }
 
-    function setupDemoAutoCompletion() {
-        var inputEl = document.getElementById('autocompletedemo<%=docId%>');
-        var dropdownEl = document.getElementById('autocomplete_choices<%=docId%>');
-        var activeOnlyEl = document.getElementById('activeOnly<%=docId%>');
-        if (!inputEl || !dropdownEl) return;
-
-        inputEl.setAttribute('autocomplete', 'off');
-        var abortCtrl = null;
-
-        inputEl.addEventListener('input', function () {
-            var term = inputEl.value.trim();
-            // Clear any previous demographic selection to prevent saving against wrong chart
-            document.getElementById('demofind<%=docId%>').value = '';
-            document.getElementById('demofindName<%=docId%>').value = '';
-            ['save<%=docId%>', 'saveNext<%=docId%>', 'msgBtn_<%=docId%>', 'mainTickler_<%=docId%>', 'mainEchart_<%=docId%>', 'mainMaster_<%=docId%>', 'mainApptHistory_<%=docId%>']
-                .forEach(function(id) {
-                    var el = document.getElementById(id);
-                    if (el) el.disabled = true;
-                });
-            if (term.length < 2) {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-                return;
-            }
-            var activeOnly = activeOnlyEl ? activeOnlyEl.checked : true;
-            var url = '${pageContext.servletContext.contextPath}/demographic/SearchDemographic';
-            var csrfToken = getCsrfToken();
-            var body = 'jqueryJSON=true&activeOnly=' + encodeURIComponent(String(activeOnly)) + '&term=' + encodeURIComponent(term);
-            if (abortCtrl) { abortCtrl.abort(); }
-            abortCtrl = new AbortController();
-            fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'CSRF-TOKEN': csrfToken
-                },
-                body: body,
-                credentials: 'same-origin',
-                signal: abortCtrl.signal
-            })
-                .then(function (r) { return r.json(); })
-                .then(function (items) {
-                    dropdownEl.innerHTML = '';
-                    if (!items || items.length === 0) {
-                        dropdownEl.style.display = 'none';
-                        return;
-                    }
-                    items.forEach(function (item) {
-                        var div = document.createElement('div');
-                        div.className = 'ac-item';
-                        div.textContent = item.label;
-                        div.addEventListener('mousedown', function (e) {
-                            e.preventDefault();
-                            inputEl.value = item.label;
-                            document.getElementById('demofind<%=docId%>').value = item.value;
-                            document.getElementById('demofindName<%=docId%>').value = item.formattedName;
-                            selectedDemos.push(item.label);
-                            if (item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
-                                addDocToList(item.providerNo, item.provider + ' (MRP)', '<%=docId%>');
-                            }
-                            // enable Save button whenever a selection is made
-                            document.getElementById('save<%=docId%>').disabled = false;
-                            document.getElementById('saveNext<%=docId%>').disabled = false;
-                            document.getElementById('msgBtn_<%=docId%>').disabled = false;
-                            document.getElementById('mainTickler_<%=docId%>').disabled = false;
-                            document.getElementById('mainEchart_<%=docId%>').disabled = false;
-                            document.getElementById('mainMaster_<%=docId%>').disabled = false;
-                            document.getElementById('mainApptHistory_<%=docId%>').disabled = false;
-                            dropdownEl.innerHTML = '';
-                            dropdownEl.style.display = 'none';
-                        });
-                        dropdownEl.appendChild(div);
-                    });
-                    dropdownEl.style.display = 'block';
-                })
-                .catch(function () {});
-        });
-
-        inputEl.addEventListener('blur', function () {
-            setTimeout(function () {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-            }, 200);
-        });
-    }
-
-    setupDemoAutoCompletion();
+    setupDemoAutoCompletion('<carlos:encode value='<%= docId %>' context="javaScriptBlock"/>', contextpath);
 
     function setupProviderAutoCompletion() {
         var inputEl = document.getElementById('autocompleteprov<%=docId%>');
@@ -1109,7 +1036,12 @@
     // Macro support: check if document is linked to patient, then apply macro
     function runDocMacro(name, formid, closeOnSuccess) {
         var url = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScript"/>/documentManager/inboxManage';
-        var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: '<carlos:encode value='<%= docId %>' context="javaScript"/>'});
+        // Several documents can be open on one page (the inbox, Pending Docs), and each one's
+        // fragment defines this function again. The document to check is therefore read from the
+        // clicked document's own form id, never from the fragment that happened to load last:
+        // otherwise the macro would run on one document with another document's patient.
+        var macroDocId = String(formid).replace(/^acknowledgeForm_/, '');
+        var params = new URLSearchParams({method: 'isDocumentLinkedToDemographic', docId: macroDocId});
         // The macro's link check is a POST too; it must not go out with an empty token either (#1408).
         carlosEnsureCsrfParam(params, '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>').then(function () {
             return fetch(url, {

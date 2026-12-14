@@ -18,17 +18,20 @@ package io.github.carlos_emr.carlos.lab.ca.all;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -37,25 +40,23 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoChainLockDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 
 /**
  * One report's measurements filed against the real tables (#6391): all or nothing, once however
- * often it runs, and a correction replaces the version before it. Each test uses lab numbers of its
- * own, so a test that commits (the rollback one) leaves nothing another reads.
+ * often it runs, and a correction replaces the version before it.
  */
 @DisplayName("LabMeasurementFilingService Integration Tests")
 @Tag("integration")
 @Tag("service")
 @Tag("lab")
-public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
+public class LabMeasurementFilingServiceIntegrationTest extends LabMeasurementFilingTestBase {
 
     private static final int PATIENT = 90_001;
 
-    @Autowired
-    private PlatformTransactionManager transactions;
     @Autowired
     private Hl7TextInfoChainLockDao locks;
     @Autowired
@@ -65,30 +66,16 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private MeasurementsDeletedDao measurementsDeletedDao;
 
+    @Override
+    protected int fixturePatient() {
+        return PATIENT;
+    }
+
     private LabMeasurementFilingService service(String chain) {
-        return new LabMeasurementFilingService(transactions, locks, measurementDao, measurementsExtDao,
-                measurementsDeletedDao, lab -> chain);
+        return new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, measurementsExtDao,
+                measurementsDeletedDao, filingQueue, (lab, include) -> Hl7textResultsData.filterMatchingLabs(chain, include));
     }
 
-    private static final java.util.concurrent.atomic.AtomicInteger LAB_NUMBERS =
-            new java.util.concurrent.atomic.AtomicInteger(7_200_000);
-
-    /** Committed in a transaction of its own: these tests run outside the test transaction. */
-    private int storedReport(String accession) {
-        return new TransactionTemplate(transactions).execute(status -> {
-            Hl7TextInfo info = new Hl7TextInfo();
-            info.setLabNumber(LAB_NUMBERS.incrementAndGet());
-            info.setAccessionNumber(accession);
-            info.setFirstName("FAKE");
-            info.setLastName("FAKE");
-            info.setObrDate("2026-11-27 12:00:00");
-            info.setReportStatus("F");
-            info.setFinalResultCount(0);
-            hibernateTemplate.save(info);
-            hibernateTemplate.flush();
-            return info.getLabNumber();
-        });
-    }
 
     private static FiledMeasurementDto result(int lab, String value, String extensionValue) {
         return result(lab, PATIENT, value, extensionValue);
@@ -117,6 +104,34 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRemoveCommittedFixtureRowsWithoutTouchingAnotherReportForTheSamePatient() {
+        String accession = "ACC-INT-CLEANUP";
+        int original = storedReport(accession);
+        int correction = storedReport(accession);
+        String otherAccession = "ACC-INT-CONTROL";
+        int other = storedReport(otherAccession);
+        service(String.valueOf(original)).file(filing(original, accession, result(original, "5.1", "3767")));
+        int archivedId = filed(original).getFirst().getId();
+        service(original + "," + correction).file(filing(correction, accession, result(correction, "6.9", "3767")));
+        int currentId = filed(correction).getFirst().getId();
+        service(String.valueOf(other)).file(filing(other, otherAccession, result(other, "4.4", "3767")));
+
+        removeFilings(Set.of(original, correction));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThat(measurementDao.find(currentId)).isNull();
+            assertThat(entityManager.createQuery("select d.id from MeasurementsDeleted d where d.originalId=:id", Integer.class)
+                    .setParameter("id", archivedId).getResultList()).isEmpty();
+            assertThat(entityManager.createQuery("select e.id from MeasurementsExt e where e.measurementId in :ids", Integer.class)
+                    .setParameter("ids", List.of(archivedId, currentId)).getResultList()).isEmpty();
+            assertThat(entityManager.createQuery("select h.id from Hl7TextInfo h where h.labNumber in :labs", Integer.class)
+                    .setParameter("labs", List.of(original, correction)).getResultList()).isEmpty();
+        });
+        assertThat(filed(other)).extracting(Measurement::getDataField).containsExactly("4.4");
+    }
+
+    @Test
     void shouldBuildTheServiceFromTheApplicationContext_withItsDaosAndOneTransactionManager() {
         // Two constructors and no @Autowired would stop the application starting; this builds the bean the
         // way production does, which also shows the chain-lock DAO bean exists and that the transaction
@@ -135,17 +150,22 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void shouldFileAfterTheUploadCommits_notBefore_whenCalledInsideTheUploadsTransaction() {
+    void shouldFileAfterTheUploadTransactionReleasesItsConnection() {
         int lab = storedReport("ACC-INT-AFTER");
         var service = service(String.valueOf(lab));
-        List<Measurement> beforeCommit = new TransactionTemplate(transactions).execute(status -> {
+        var upload = new TransactionTemplate(transactions) {
+            @Override
+            public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> callback) {
+                T result = super.execute(callback);
+                assertThat(filedElsewhere(lab)).isEmpty();
+                return result;
+            }
+        };
+        LabMeasurementFilingService.executeWithFiling(upload, status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-AFTER", result(lab, "5.1", "3767")));
-            return filedElsewhere(lab);
+            return null;
         });
 
-        // Not while the upload's transaction was open; and, read from another connection, there once it ended:
-        // the filing committed in a transaction of its own.
-        assertThat(beforeCommit).isEmpty();
         assertThat(filedElsewhere(lab)).extracting(Measurement::getDataField).containsExactly("5.1");
     }
 
@@ -155,12 +175,14 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
         int lab = storedReport("ACC-INT-ROLLEDBACK");
         var service = service(String.valueOf(lab));
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        LabMeasurementFilingService.executeWithFiling(new TransactionTemplate(transactions), status -> {
             service.fileAfterCommit(filing(lab, "ACC-INT-ROLLEDBACK", result(lab, "5.1", "3767")));
             status.setRollbackOnly();
+            return null;
         });
 
         assertThat(filedElsewhere(lab)).isEmpty();
+        assertThat(filingQueue.find(lab)).isNull();
     }
 
     @Test
@@ -174,6 +196,80 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
                 filing(lab, "ACC-INT-BROKEN", result(lab, "5.1", "3767"), result(lab, "5.2", "x".repeat(70_000)))));
 
         assertThat(filedElsewhere(lab)).isEmpty();
+        assertThat(filingQueue.find(lab)).isNotNull();
+        var now = java.time.Instant.now();
+        assertThat(filingQueue.pendingAfter(lab - 1, now, 10)).noneMatch(row -> row.getId() == lab);
+        assertThat(filingQueue.pendingAfter(lab - 1, now.plusSeconds(901), 10)).anyMatch(row -> row.getId() == lab);
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var row = entityManager.createQuery("select p.lastUpdateUser, p.lastUpdateDate "
+                            + "from PendingLabMeasurementFiling p where p.labNo = :lab", Object[].class)
+                    .setParameter("lab", lab).getSingleResult();
+            assertThat(row[0]).isEqualTo("system");
+            assertThat(row[1]).isInstanceOf(java.time.Instant.class);
+            filingQueue.enqueue(lab, PATIENT + 1);
+        });
+        assertThat(filingQueue.pendingAfter(lab - 1, java.time.Instant.now(), 10))
+                .anyMatch(row -> row.getId() == lab && row.getPatient() == PATIENT + 1);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldDiscardPendingFiling_whenTheReportInformationWasRemoved() {
+        int lab = storedReport("ACC-INT-MISSING-REPORT");
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            filingQueue.enqueue(lab, PATIENT);
+            entityManager.createQuery("delete from Hl7TextInfo h where h.labNumber = :lab")
+                    .setParameter("lab", lab).executeUpdate();
+        });
+
+        service(String.valueOf(lab)).recoverPendingFilings();
+
+        assertThat(filingQueue.find(lab)).isNull();
+        assertThat(filedElsewhere(lab)).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRetryAnOlderFiling_whenNewReportsKeepEveryRecoveryPageFull() {
+        var transaction = new TransactionTemplate(transactions);
+        int older = enqueueRecoveryReports(1);
+        var now = java.time.Instant.now();
+        transaction.executeWithoutResult(status -> filingQueue.deferAfterFailure(older, PATIENT, now, now.plusSeconds(900)));
+        int originalTail = enqueueRecoveryReports(65);
+        var service = new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao,
+                measurementsExtDao, measurementsDeletedDao, filingQueue, (lab, include) -> lab);
+        var handler = mock(MessageHandler.class);
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(() -> Factory.getHandler(anyString())).thenReturn(handler);
+            service.recoverPendingFilings();
+            assertThat(filingQueue.find(older)).isNotNull();
+            assertThat(filingQueue.find(originalTail)).isNotNull();
+
+            // The deferred report becomes due while the worker is partway through this queue.
+            transaction.executeWithoutResult(status -> entityManager.createQuery(
+                            "update PendingLabMeasurementFiling p set p.nextAttemptAt = :due where p.labNo = :lab")
+                    .setParameter("due", now.minusSeconds(1)).setParameter("lab", older).executeUpdate());
+            enqueueRecoveryReports(64);
+            service.recoverPendingFilings();
+            assertThat(filingQueue.find(originalTail)).isNull();
+
+            int newest = enqueueRecoveryReports(64);
+            service.recoverPendingFilings();
+            assertThat(filingQueue.find(older)).isNull();
+            assertThat(filingQueue.find(newest)).isNotNull();
+        }
+    }
+
+    private int enqueueRecoveryReports(int count) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            int lab = 0;
+            for (int i = 0; i < count; i++) {
+                lab = persistReport(null).getLabNumber();
+                filingQueue.enqueue(lab, PATIENT);
+            }
+            return lab;
+        });
     }
 
     @Test
@@ -233,8 +329,8 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
             }
             return invocation.getMethod().invoke(measurementsExtDao, invocation.getArguments());
         });
-        var flakyService = new LabMeasurementFilingService(transactions, locks, measurementDao, flakyExtDao,
-                measurementsDeletedDao, id -> String.valueOf(lab));
+        var flakyService = new LabMeasurementFilingService(transactions, locks, routingLocks, patientRoutings, measurementDao, flakyExtDao,
+                measurementsDeletedDao, filingQueue, (id, include) -> Hl7textResultsData.filterMatchingLabs(String.valueOf(lab), include));
 
         var outcome = flakyService.file(filing(lab, "ACC-INT-LOCK-RETRY",
                 result(lab, "5.1", "3767"), result(lab, "5.2", "3767")));
@@ -260,6 +356,36 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldArchiveOnlyThisChartsSupersededReading_whenLegacyUnlinksLeftMeasurementsActive() {
+        String accession = "ACC-INT-LEGACY-UNLINK";
+        int original = storedReport(accession);
+        int correction = storedReport(accession);
+        int otherPatient = PATIENT + 1;
+        int unrelated = storedReport(accession, otherPatient);
+        service(String.valueOf(original)).file(filing(original, accession, result(original, "5.1", "3767")));
+        int originalMeasurement = filed(original).getFirst().getId();
+        service(String.valueOf(unrelated)).file(new LabMeasurementFilingDto(String.valueOf(unrelated), otherPatient,
+                false, accession, null, List.of(result(unrelated, otherPatient, "4.4", "3767"))));
+        // Legacy unlinking could clear the route without taking the measurement off its chart.
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> entityManager.createQuery(
+                        "update PatientLabRouting r set r.demographicNo = :unmatched where r.labType = :type and r.labNo in :labs")
+                .setParameter("unmatched", PatientLabRoutingDao.UNMATCHED).setParameter("type", PatientLabRoutingDao.HL7)
+                .setParameter("labs", List.of(original, unrelated)).executeUpdate());
+
+        service(original + "," + correction + "," + unrelated)
+                .file(filing(correction, accession, result(correction, "6.9", "3767")));
+
+        assertThat(filed(original)).isEmpty();
+        assertThat(filed(correction)).extracting(Measurement::getDataField).containsExactly("6.9");
+        assertThat(filed(unrelated)).extracting(Measurement::getDataField).containsExactly("4.4");
+        transaction.executeWithoutResult(status -> assertThat(entityManager.createQuery(
+                        "select d.dataField from MeasurementsDeleted d where d.originalId = :id", String.class)
+                .setParameter("id", originalMeasurement).getResultList()).containsExactly("5.1"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldFileNothingForTheOlderVersion_whenItArrivesAfterTheCorrection() {
         int original = storedReport("ACC-INT-LATE");
         int correction = storedReport("ACC-INT-LATE");
@@ -275,7 +401,7 @@ public class LabMeasurementFilingServiceIntegrationTest extends CarlosTestBase {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldLeaveAnotherPatientsValuesAlone_whenARecycledAccessionPutsTheirReportInTheChain() {
-        int theirs = storedReport("ACC-INT-RECYCLED");
+        int theirs = storedReport("ACC-INT-RECYCLED", PATIENT + 1);
         int mine = storedReport("ACC-INT-RECYCLED");
         String chain = theirs + "," + mine;
         FiledMeasurementDto other = result(theirs, PATIENT + 1, "4.4", "3767");

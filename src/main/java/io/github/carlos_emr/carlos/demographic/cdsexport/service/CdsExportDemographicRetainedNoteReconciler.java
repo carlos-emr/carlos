@@ -192,7 +192,7 @@ public final class CdsExportDemographicRetainedNoteReconciler {
             else if (!witness.partial()) {
                 if (reference.reason() == Reason.UNCHANGED_ROW) baseline = witness.state();
                 else {
-                    // Receipted before V1.0.59.54 widened the alert: the row is unchanged when,
+                    // Receipted before V1.0.59.81 widened the alert: the row is unchanged when,
                     // described as it was then, it has the receipt's digest.
                     var before = CdsExportPatientAlertColumnHistory.beforeWidening(witness.state());
                     if (before != null && before.digest().equals(reference.expected().digest()))

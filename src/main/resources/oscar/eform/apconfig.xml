@@ -88,13 +88,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_phone</ap-name>
-		<ap-sql>SELECT phone FROM provider WHERE provider_no='${provider}' </ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-sql>SELECT phone AS carlos_contact_phone FROM provider WHERE provider_no='${provider}' </ap-sql>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_workphone</ap-name>
-		<ap-sql>SELECT work_phone FROM provider WHERE provider_no='${provider}' </ap-sql>
-		<ap-output>${work_phone}</ap-output>
+		<ap-sql>SELECT work_phone AS carlos_contact_phone FROM provider WHERE provider_no='${provider}' </ap-sql>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_email</ap-name>
@@ -107,9 +107,9 @@
 			MID( comments,
 			INSTR(comments,'&lt;xml_p_fax&gt;')+11,
 			INSTR(comments,'&lt;/xml_p_fax&gt;')-INSTR(comments,'&lt;xml_p_fax&gt;')-11
-			) AS fax
+			) AS carlos_contact_fax
 			FROM provider WHERE provider_no='${provider}' </ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_team</ap-name>
@@ -170,10 +170,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>label</ap-name>
-		<ap-sql>SELECT * FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-sql>SELECT last_name, first_name, address, city, province, postal,
+            phone AS carlos_label_home_phone, phone2 AS carlos_label_work_phone,
+            date_of_birth, month_of_birth, year_of_birth, sex, hin, ver
+            FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<!-- Brackets keep the home/work/sex markers legible without triggering CRS 933210
 		     on a saved eForm field containing this generated label. -->
-		<ap-output>${last_name}, ${first_name} \n${address}, ${city}, ${province} ${postal} \nTel:${phone}[H]  ${phone2}[W] \n${date_of_birth}/${month_of_birth}/${year_of_birth}[${sex}] HIN:${hin}${ver}
+		<ap-output>${last_name}, ${first_name} \n${address}, ${city}, ${province} ${postal} \nTel:${carlos_label_home_phone}[H]  ${carlos_label_work_phone}[W] \n${date_of_birth}/${month_of_birth}/${year_of_birth}[${sex}] HIN:${hin}${ver}
 		</ap-output>
 	</databaseap>
 	<databaseap>
@@ -312,18 +315,18 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>phone</ap-name>
-		<ap-sql>SELECT phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-sql>SELECT phone AS carlos_patient_phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>phone2</ap-name>
-		<ap-sql>SELECT phone2 FROM demographic WHERE demographic_no=${demographic}</ap-sql>
-		<ap-output>${phone2}</ap-output>
+		<ap-sql>SELECT phone2 AS carlos_patient_phone FROM demographic WHERE demographic_no=${demographic}</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>cell</ap-name>
-		<ap-sql>SELECT value FROM demographicExt WHERE demographic_no=${demographic} and key_val ='demo_cell';</ap-sql>
-		<ap-output>${value}</ap-output>
+		<ap-sql>SELECT value AS carlos_patient_phone FROM demographicExt WHERE demographic_no=${demographic} and BINARY key_val ='demo_cell' ORDER BY date_time DESC, id DESC LIMIT 1;</ap-sql>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>phone_extension</ap-name>
@@ -338,21 +341,18 @@
 	<databaseap>
 		<ap-name>preferredPhone</ap-name>
 		<ap-sql>
-			SELECT
-			(CASE
-			WHEN LOCATE("*", d.phone) > 0 THEN d.phone
-			WHEN LOCATE("*", COALESCE(de.value, '')) > 0 THEN de.value
-			WHEN LOCATE("*", d.phone2) > 0 THEN d.phone
-			WHEN TRIM(d.phone) &lt;> '' THEN d.phone
-			WHEN TRIM(COALESCE(de.value, '')) &lt;> '' THEN de.value
-			WHEN TRIM(d.phone2) &lt;> '' THEN d.phone2
-			ELSE ''
-			END) AS preferredPhone
+			SELECT JSON_OBJECT('home', d.phone, 'work', d.phone2, 'cell', de.value,
+				'preference', IF(pref.id IS NULL, NULL, IFNULL(pref.value, ''))) AS carlos_preferred_phone_json
 			FROM demographic d
-			LEFT JOIN demographicExt de ON d.demographic_no = de.demographic_no AND de.key_val = 'demo_cell'
+			LEFT JOIN demographicExt de ON de.id = (SELECT cell.id FROM demographicExt cell
+				WHERE cell.demographic_no = d.demographic_no AND BINARY cell.key_val = 'demo_cell'
+				ORDER BY cell.date_time DESC, cell.id DESC LIMIT 1)
+			LEFT JOIN demographicExt pref ON pref.id = (SELECT p.id FROM demographicExt p
+				WHERE p.demographic_no = d.demographic_no AND BINARY p.key_val = 'phone_preference'
+				ORDER BY p.date_time DESC, p.id DESC LIMIT 1)
 			WHERE d.demographic_no=${demographic}
 		</ap-sql>
-		<ap-output>${preferredPhone}</ap-output>
+		<ap-output>${carlos_preferred_phone_json}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>age</ap-name>
@@ -492,11 +492,11 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>partner_phone</ap-name>
-		<ap-sql>SELECT phone FROM demographic WHERE demographic_no IN (SELECT relation_demographic_no FROM relationships
+		<ap-sql>SELECT phone AS carlos_patient_phone FROM demographic WHERE demographic_no IN (SELECT relation_demographic_no FROM relationships
 			WHERE demographic_no=${demographic} AND relation in ('Partner', 'Husband', 'Wife') AND (deleted='0' or
 			deleted is null) ) LIMIT 1
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_patient_phone}</ap-output>
 	</databaseap>
 
 	<!-- PATIENTS MRP -->
@@ -530,21 +530,21 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>doctor_work_phone</ap-name>
-		<ap-sql>SELECT provider.work_phone FROM provider, demographic
+		<ap-sql>SELECT provider.work_phone AS carlos_contact_phone FROM provider, demographic
 			WHERE demographic.demographic_no=${demographic} AND demographic.provider_no=provider.provider_no
 		</ap-sql>
-		<ap-output>${work_phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>doctor_fax</ap-name>
 		<ap-sql>SELECT SUBSTR(p.comments,
 			LOCATE('&lt;xml_p_fax&gt;', p.comments )+11,
 			LOCATE('&lt;/xml_p_fax&gt;', p.comments )-(LOCATE('&lt;xml_p_fax&gt;', p.comments )+11)
-			) as fax
+			) AS carlos_contact_fax
 			FROM provider p JOIN demographic d ON(d.provider_no=p.provider_no)
 			WHERE d.demographic_no = ${demographic};
 		</ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>doctor_signature</ap-name>
@@ -629,10 +629,10 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>audiologist_work_phone</ap-name>
-		<ap-sql>SELECT provider.work_phone FROM provider, demographiccust
+		<ap-sql>SELECT provider.work_phone AS carlos_contact_phone FROM provider, demographiccust
 			WHERE demographiccust.demographic_no=${demographic} AND demographiccust.cust4=provider.provider_no
 		</ap-sql>
-		<ap-output>${work_phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>provider_name_first_init</ap-name>
@@ -756,19 +756,20 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>clinic_phone</ap-name>
-		<ap-sql>SELECT clinic_phone FROM clinic</ap-sql>
-		<ap-output>${clinic_phone}</ap-output>
+		<ap-sql>SELECT clinic_phone AS carlos_contact_phone FROM clinic</ap-sql>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>clinic_fax</ap-name>
-		<ap-sql>SELECT clinic_fax FROM clinic</ap-sql>
-		<ap-output>${clinic_fax}</ap-output>
+		<ap-sql>SELECT clinic_fax AS carlos_contact_fax FROM clinic</ap-sql>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>clinic_label</ap-name>
-		<ap-sql>SELECT * FROM clinic</ap-sql>
+		<ap-sql>SELECT clinic_name, clinic_address, clinic_city, clinic_province, clinic_postal,
+			clinic_phone AS carlos_contact_phone, clinic_fax AS carlos_contact_fax FROM clinic</ap-sql>
 		<ap-output>${clinic_name} \n${clinic_address} \n${clinic_city},${clinic_province},${clinic_postal}
-			\nTel:${clinic_phone} \nFax:${clinic_fax}
+			\nTel:${carlos_contact_phone} \nFax:${carlos_contact_fax}
 		</ap-output>
 	</databaseap>
 	<databaseap>
@@ -803,13 +804,13 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>clinic_multi_phone</ap-name>
-		<ap-sql>SELECT clinic_delim_phone AS clinic_multi_phone FROM clinic</ap-sql>
-		<ap-output>${clinic_multi_phone}</ap-output>
+		<ap-sql>SELECT clinic_delim_phone AS carlos_delimited_phone FROM clinic</ap-sql>
+		<ap-output>${carlos_delimited_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>clinic_multi_fax</ap-name>
-		<ap-sql>SELECT clinic_delim_fax AS clinic_multi_fax FROM clinic</ap-sql>
-		<ap-output>${clinic_multi_fax}</ap-output>
+		<ap-sql>SELECT clinic_delim_fax AS carlos_delimited_fax FROM clinic</ap-sql>
+		<ap-output>${carlos_delimited_fax}</ap-output>
 	</databaseap>
 	<!-- Multisite Information -->
 	<databaseap>
@@ -821,17 +822,17 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_fax_list</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(REPLACE(fax,';','') SEPARATOR ';') AS
-			fax_list FROM site WHERE status=1 ORDER BY site_id;
+		<ap-sql>SELECT JSON_ARRAYAGG(fax ORDER BY site_id) AS
+			carlos_fax_list_json FROM site WHERE status=1;
 		</ap-sql>
-		<ap-output>${fax_list}</ap-output>
+		<ap-output>${carlos_fax_list_json}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_phone_list</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(REPLACE(phone,';','') SEPARATOR ';') AS
-			phone_list FROM site WHERE status=1 ORDER BY site_id;
+		<ap-sql>SELECT JSON_ARRAYAGG(phone ORDER BY site_id) AS
+			carlos_phone_list_json FROM site WHERE status=1;
 		</ap-sql>
-		<ap-output>${phone_list}</ap-output>
+		<ap-output>${carlos_phone_list_json}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>multisite_full_address_list</ap-name>
@@ -971,8 +972,8 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_work_phone</ap-name>
-		<ap-sql>SELECT provider.work_phone FROM provider WHERE provider.provider_no='${provider}'</ap-sql>
-		<ap-output>${work_phone}</ap-output>
+		<ap-sql>SELECT provider.work_phone AS carlos_contact_phone FROM provider WHERE provider.provider_no='${provider}'</ap-sql>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>current_user_email</ap-name>
@@ -985,10 +986,10 @@
 			MID( comments,
 			INSTR(comments,'&lt;xml_p_fax&gt;')+11,
 			INSTR(comments,'&lt;/xml_p_fax&gt;')-INSTR(comments,'&lt;xml_p_fax&gt;')-11
-			) AS fax
+			) AS carlos_contact_fax
 			FROM provider WHERE provider_no='${provider}'
 		</ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<!-- REFFERAL INFORMATION -->
 	<databaseap>
@@ -1038,23 +1039,23 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>referral_phone</ap-name>
-		<ap-sql>SELECT professionalSpecialists.phone
+		<ap-sql>SELECT professionalSpecialists.phone AS carlos_contact_phone
 			FROM professionalSpecialists, demographic
 			WHERE demographic.demographic_no=${demographic} AND LENGTH(professionalSpecialists.referralNo) > 0
 			AND
 			SUBSTRING(demographic.family_doctor,9,(LENGTH(professionalSpecialists.referralNo)))=professionalSpecialists.referralNo
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>referral_fax</ap-name>
-		<ap-sql>SELECT professionalSpecialists.fax
+		<ap-sql>SELECT professionalSpecialists.fax AS carlos_contact_fax
 			FROM professionalSpecialists, demographic
 			WHERE demographic.demographic_no=${demographic} AND LENGTH(professionalSpecialists.referralNo) > 0
 			AND
 			SUBSTRING(demographic.family_doctor,9,(LENGTH(professionalSpecialists.referralNo)))=professionalSpecialists.referralNo
 		</ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>referral_no</ap-name>
@@ -1091,23 +1092,23 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_referral_phone</ap-name>
-		<ap-sql>SELECT b.phone
+		<ap-sql>SELECT b.phone AS carlos_contact_phone
 			FROM billingreferral b, demographic d
 			WHERE d.demographic_no=${demographic}
 			AND LENGTH(b.referral_no) > 0
 			AND SUBSTRING(d.family_doctor,9,(LENGTH(b.referral_no)))=b.referral_no
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_referral_fax</ap-name>
-		<ap-sql>SELECT b.fax
+		<ap-sql>SELECT b.fax AS carlos_contact_fax
 			FROM billingreferral b, demographic d
 			WHERE d.demographic_no=${demographic}
 			AND LENGTH(b.referral_no) > 0
 			AND SUBSTRING(d.family_doctor,9,(LENGTH(b.referral_no)))=b.referral_no
 		</ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_referral_no</ap-name>
@@ -1144,25 +1145,25 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_family_doctor_phone</ap-name>
-		<ap-sql>SELECT b.phone
+		<ap-sql>SELECT b.phone AS carlos_contact_phone
 			FROM billingreferral b, demographic d
 			WHERE d.demographic_no=${demographic}
 			AND LENGTH(b.referral_no) > 0
 			AND
 			EXTRACTVALUE(d.family_doctor_2, '/fd') = b.referral_no
 		</ap-sql>
-		<ap-output>${phone}</ap-output>
+		<ap-output>${carlos_contact_phone}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_family_doctor_fax</ap-name>
-		<ap-sql>SELECT b.fax
+		<ap-sql>SELECT b.fax AS carlos_contact_fax
 			FROM billingreferral b, demographic d
 			WHERE d.demographic_no=${demographic}
 			AND LENGTH(b.referral_no) > 0
 			AND
 			EXTRACTVALUE(d.family_doctor_2, '/fd') = b.referral_no
 		</ap-sql>
-		<ap-output>${fax}</ap-output>
+		<ap-output>${carlos_contact_fax}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>bc_family_doctor_no</ap-name>
@@ -1571,7 +1572,20 @@
 	</databaseap>
 
 
-	<!-- PREVENTIONS -->
+	<!-- PREVENTIONS
+		Each tag reads exact prevention_type codes: the code CARLOS records today (an item name in
+		oscar/prevention/PreventionItems.xml) and then the older names of the same product, so a record
+		kept under its OSCAR 19 code and the same record renamed by the import both fill the field (#6478).
+		A tag that matched any code containing a name (LIKE '%CHOLERA%') keeps that match next to its
+		exact codes, so a prevention type that a clinic created and named still fills the field.
+		Do not match a code with a bracket pattern such as '[Inf]%': MariaDB and MySQL give brackets no
+		meaning in LIKE, so that branch only matches text that literally starts with a bracket.
+		Comparisons follow the column collation and ignore case. That is why tdap_immunization_date does
+		not list the legacy dTap / dTaP spellings: they would also match the paediatric DTaP.
+		tdp_immunization_date still reads only TdP until #6476 decides what that code meant.
+		BundledPreventionApCoverageUnitTest runs every tag below against every code in PreventionItems.xml
+		and the import's rename map, and fails when they drift apart.
+	-->
 	<databaseap>
 		<ap-name>bcg_immunization_date</ap-name>
 		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
@@ -1582,17 +1596,17 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>rmenb_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'r' OR p.prevention_type = 'BEXSERO') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('rMenB', 'Men-B', 'BEXSERO') and p.deleted = '0' and p.demographic_no = ${demographic} order by
 			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>cholera_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
-			LIKE '%CHOLERA%' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
-			limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type
+			IN ('Chol-O', 'Dukoral') OR p.prevention_type LIKE '%CHOLERA%') and p.deleted = '0' and p.demographic_no =
+			${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1630,9 +1644,8 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>dtap_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'DTaP' OR p.prevention_type LIKE '[DTaP]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'DTaP' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1654,17 +1667,17 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>dtap_ipv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'DTaP-IPV' OR p.prevention_type LIKE '[DTaP-IPV]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'DTaP-IPV' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>dtap_ipv_hb_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type
-			LIKE '[DTaP-HB-IPV]%' OR p.prevention_type ='DTaP-IPV-HB') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('DTaP-IPV-HB', 'DTaP-HB-IPV') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1678,9 +1691,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>dtap_ipv_hib_hb_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'DTaP-IPV-Hib-HB' OR p.prevention_type LIKE '[DTaP-HB-IPV-Hib]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'DTaP-IPV-Hib-HB' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date
+			desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1700,65 +1713,71 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>hpv_vaccine_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'HPV Vaccine' OR p.prevention_type LIKE '[HPV]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('HPV', 'HPV Vaccine') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>hpv_vaccine_9_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'HPV Vaccine 9' OR p.prevention_type LIKE '[HPV-9]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('HPV-9', 'HPV Vaccine 9') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>hepa_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'HepA' OR p.prevention_type LIKE '[HA]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('HA', 'HepA') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>hepab_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'HepAB' OR p.prevention_type LIKE '[HAHB]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('HAHB', 'HepAB', 'HepA+B') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
+		</ap-sql>
+		<ap-output>${the_date}</ap-output>
+	</databaseap>
+	<databaseap>
+		<ap-name>ha_typh_i_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'HA-Typh-I' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>hepb_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'HepB' OR p.prevention_type LIKE '[HB]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('HB', 'HepB') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>hib_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Hib' OR p.prevention_type LIKE '[Hib]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Hib' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>ipv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'IPV' OR p.prevention_type LIKE '[IPV]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('IPV', 'fIPV') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>je_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'JE' OR p.prevention_type LIKE '[JE]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'JE' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1772,89 +1791,85 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>mmr_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'MMR' OR p.prevention_type LIKE '[MMR]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'MMR' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>mmrv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'MMRV' OR p.prevention_type LIKE '[MMR-Var]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('MMR-Var', 'MMRV') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date
+			desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>mr_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'MR' OR p.prevention_type LIKE '[MR]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'MR' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>mantoux_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type =
-			'Mantoux' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Tuberculosis', 'Mantoux') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>measles_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Measles' OR p.prevention_type = 'M' OR p.prevention_type LIKE '[M]%') and p.deleted = '0' and
-			p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('M', 'Measles') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date
+			desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>men_p_ac_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Men-P-AC' OR p.prevention_type LIKE '[Men-P-AC]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Men-P-AC' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>men_p_acwy_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Men-P-ACWY' OR p.prevention_type LIKE '[Men-P-ACYW%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Men-P-ACWY', 'Men-P-ACYW-135') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>menb_b_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'MenB-B' OR p.prevention_type LIKE '[Men-B]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('rMenB', 'Men-B', 'MenB-B') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>menc_c_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'MenC-C' OR p.prevention_type LIKE '[Men-C-C]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Men-C-C', 'MenC-C') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>mumps_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Mumps' OR p.prevention_type LIKE '[Mu]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Mumps' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>opv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p
-			where (p.prevention_type = 'OPV' OR p.prevention_type LIKE '[%OPV]%')
-			and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'OPV' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1882,33 +1897,33 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>pneu_c_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Pneu-C' OR p.prevention_type LIKE '[Pneu-C%' ) and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Pneu-C', 'Pneu-C-13', 'Pneu-C-15', 'Pneu-C-20', 'Pneu-C-7') and p.deleted = '0' and p.demographic_no =
+			${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>pneumovax_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Pneumovax' OR p.prevention_type LIKE '[Pneu-P-23]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Pneu-P-23', 'Pneumovax') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>prevnar_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Prevnar' OR p.prevention_type LIKE '[Pneu-C-7]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Prevnar' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>prevnar_13_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Prevnar 13' OR p.prevention_type LIKE '[Pneu-C-13]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Pneu-C-13', 'Prevnar 13') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -1920,90 +1935,84 @@
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
-		<ap-name>RABIES_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'RABIES' OR p.prevention_type LIKE '[Rab]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-name>rsv_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('RSVAb', 'RSV (Synagis)') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
-		<ap-name>rsv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'RSV (Synagis)' OR p.prevention_type LIKE '[RSVAb]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-name>rsv_vaccine_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'RSV' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>rabies_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Rabies' OR p.prevention_type LIKE '[Rab]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Rab', 'Rabies') and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date
+			desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>rot_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Rot' OR p.prevention_type LIKE '[Rota%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Rota', 'Rota-1', 'Rota-5', 'Rot', 'Rotavirus') and p.deleted = '0' and p.demographic_no =
+			${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>rubella_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Rubella' OR p.prevention_type LIKE '[R]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Rubella' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>shingles_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'SHINGLES' OR p.prevention_type = 'HZV' OR p.prevention_type = 'RZV' OR p.prevention_type LIKE '[Zos]%') and
-			p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('RZV', 'LZV', 'SHINGLES', 'HZV', 'Zostavax', 'Zos') and p.deleted = '0' and p.demographic_no =
+			${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>t_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'T' OR p.prevention_type LIKE '[T]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'T' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>tbe_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'TBE' OR p.prevention_type LIKE '[TBE]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'TBE' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>td_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Td' OR p.prevention_type LIKE '[Td]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Td' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>td_ipv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Td-IPV' OR p.prevention_type LIKE '[Td-IPV]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Td-IPV' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>tdp_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'TdP' OR p.prevention_type LIKE '[TdP]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
-			p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'TdP' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -2017,9 +2026,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>tdap_ipv_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Tdap-IPV' OR p.prevention_type LIKE '[Tdap-IPV]%') and p.deleted = '0' and p.demographic_no =
-			${demographic} order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Tdap-IPV' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
+			limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -2033,56 +2042,54 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>typh-o_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Typh-O' OR p.prevention_type LIKE '[Typh-O]%') and p.deleted = '0' and p.demographic_no = ${demographic}
-			order by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Typh-O' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>typhoid_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Typhoid' OR p.prevention_type LIKE '[Typh%') and p.deleted = '0' and p.demographic_no = ${demographic}
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Typh-I', 'Typhoid', 'Typhoid-I', 'Typh') and p.deleted = '0' and p.demographic_no = ${demographic}
 			order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>vz_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type =
-			'VZ' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
-		</ap-sql>
-		<ap-output>${the_date}</ap-output>
-	</databaseap>
-	<databaseap>
-		<ap-name>varicella_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Varicella' OR p.prevention_type = 'VZ' OR p.prevention_type LIKE '[Var]%') and p.deleted = '0' and
-			p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
-		</ap-sql>
-		<ap-output>${the_date}</ap-output>
-	</databaseap>
-	<databaseap>
-		<ap-name>yf_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'YF' OR p.prevention_type LIKE '[YF]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Var', 'VZ', 'Varicella') and p.deleted = '0' and p.demographic_no = ${demographic} order by
 			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
-		<ap-name>dtap_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'dTap' OR p.prevention_type LIKE '[Tdap]%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-name>varicella_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Var', 'VZ', 'Varicella') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
+		</ap-sql>
+		<ap-output>${the_date}</ap-output>
+	</databaseap>
+	<databaseap>
+		<ap-name>yf_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'YF' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
+		</ap-sql>
+		<ap-output>${the_date}</ap-output>
+	</databaseap>
+	<databaseap>
+		<ap-name>tdap_immunization_date</ap-name>
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			= 'Tdap' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>covid_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'COVID' OR p.prevention_type LIKE '[COVID%') and p.deleted = '0' and p.demographic_no = ${demographic} order
-			by p.prevention_date desc limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('COVID-19', 'COVID') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -2134,8 +2141,8 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>flu_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where (p.prevention_type =
-			'Flu' OR p.prevention_type LIKE '[Inf]%') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('Inf', 'Flu', 'Influenza') and p.deleted = '0' and p.demographic_no = ${demographic} order by
 			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
@@ -2194,9 +2201,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>abdo_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type =
-			'Abdo U/S for AAA' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
-			limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('AAA', 'Abdo U/S for AAA') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -2282,9 +2289,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>gonorrhea_pcr_immunization_date</ap-name>
-		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type =
-			'Gonorrhea PCR' and p.deleted = '0' and p.demographic_no = ${demographic} order by p.prevention_date desc
-			limit 1
+		<ap-sql>select DATE_FORMAT(prevention_date,'%Y-%m-%d') AS the_date from preventions p where p.prevention_type
+			IN ('ghonorrhea PCR', 'Gonorrhea PCR') and p.deleted = '0' and p.demographic_no = ${demographic} order by
+			p.prevention_date desc limit 1
 		</ap-sql>
 		<ap-output>${the_date}</ap-output>
 	</databaseap>
@@ -2552,6 +2559,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type='Td'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2561,6 +2569,7 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND prevention_type='MMR'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2571,6 +2580,7 @@
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND
 			prevention_type='Tdap-IPV'
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2579,7 +2589,8 @@
 		<ap-name>td_ipv_lastdate</ap-name>
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
-			WHERE demographic_no= ${demographic} AND prevention_type='Td_IPV'
+			WHERE demographic_no= ${demographic} AND prevention_type IN ('Td-IPV', 'Td_IPV')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2589,7 +2600,8 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic}
-			AND prevention_type='VZ'
+			AND prevention_type IN ('Var', 'VZ', 'Varicella')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2598,7 +2610,8 @@
 		<ap-name>hepb_lastdate</ap-name>
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
-			WHERE demographic_no= ${demographic} AND prevention_type='HepB'
+			WHERE demographic_no= ${demographic} AND prevention_type IN ('HB', 'HepB')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2608,7 +2621,8 @@
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
 			WHERE demographic_no= ${demographic} AND
-			prevention_type='Pneumovax'
+			prevention_type IN ('Pneu-P-23', 'Pneumovax')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2617,7 +2631,8 @@
 		<ap-name>hepa_lastdate</ap-name>
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
-			WHERE demographic_no= ${demographic} AND prevention_type='HepA'
+			WHERE demographic_no= ${demographic} AND prevention_type IN ('HA', 'HepA')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2626,7 +2641,8 @@
 		<ap-name>flu_lastdate</ap-name>
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
-			WHERE demographic_no= ${demographic} AND prevention_type='Flu'
+			WHERE demographic_no= ${demographic} AND prevention_type IN ('Inf', 'Flu', 'Influenza')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2635,7 +2651,8 @@
 		<ap-name>hepab_lastdate</ap-name>
 		<ap-sql>SELECT lastUpdateDate
 			FROM preventions
-			WHERE demographic_no= ${demographic} AND prevention_type='HepAB'
+			WHERE demographic_no= ${demographic} AND prevention_type IN ('HAHB', 'HepAB', 'HepA+B')
+			AND deleted = '0'
 			ORDER BY lastUpdateDate DESC LIMIT 1
 		</ap-sql>
 		<ap-output>${lastUpdateDate}</ap-output>
@@ -2855,28 +2872,51 @@
 		</ap-sql>
 		<ap-output>${fees}</ap-output>
 	</databaseap>
+	<!-- Invoice account values (payment, refund, discount, credit). An invoice's value is its newest
+	     invoice-level row (payment_id null or 0), which CARLOS keeps as a running total. Invoice
+	     creation links its rows to the creation payment, and the first later write adds an
+	     invoice-level row beside them, so summing every row would count the creation value twice.
+	     Without an invoice-level row the rows are summed, as OSCAR 19 invoices were read before. -->
 	<databaseap>
 		<ap-name>payment_total</ap-name>
-		<ap-sql>select ifnull((select format(sum(value),2) from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='payment'),'0.00') as payment
+		<ap-sql>select format(coalesce(
+			(select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo} and status='1'
+				and key_val='payment' and (payment_id is null or payment_id = 0) order by id desc limit 1),
+			(select sum(value) from billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='payment'),
+			0), 2) as payment
 		</ap-sql>
 		<ap-output>${payment}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>refund_total</ap-name>
-		<ap-sql>select ifnull((select format(sum(value),2) from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='refund'),'0.00') as refund
+		<ap-sql>select format(coalesce(
+			(select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo} and status='1'
+				and key_val='refund' and (payment_id is null or payment_id = 0) order by id desc limit 1),
+			(select sum(value) from billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='refund'),
+			0), 2) as refund
 		</ap-sql>
 		<ap-output>${refund}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>balance_owing</ap-name>
-		<ap-sql>select format((select ifnull((select format(sum(fee),2) as fees from billing_on_item where
-			ch1_id=${invoiceNo} and status !='D'),'0.00') - (select ifnull((select format(sum(value),2) as payment from
-			billing_on_ext where billing_no=${invoiceNo} and status='1' and key_val='payment'),'0.00')) - (select
-			ifnull((select format(sum(value),2) as refund from billing_on_ext where billing_no=${invoiceNo} and
-			status='1' and key_val='refund'),'0.00'))),2) as balance_owing
-		</ap-sql>
+		<ap-sql>select format(
+            coalesce((select sum(fee) from billing_on_item where ch1_id=${invoiceNo} and status != 'D'), 0)
+            - coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='payment' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='payment'), 0)
+            - coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='discount' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='discount'), 0)
+            + coalesce((select cast(value as decimal(19,2)) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='credit' and (payment_id is null or payment_id = 0)
+                        order by id desc limit 1),
+                       (select sum(cast(value as decimal(19,2))) from billing_on_ext where billing_no=${invoiceNo}
+                          and status='1' and key_val='credit'), 0), 2) as balance_owing
+        </ap-sql>
 		<ap-output>${balance_owing}</ap-output>
 	</databaseap>
 	<databaseap>

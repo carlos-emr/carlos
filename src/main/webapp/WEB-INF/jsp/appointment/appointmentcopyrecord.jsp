@@ -54,14 +54,21 @@
             </tr>
         </table>
         <%
-            ApptUtil.copyAppointmentIntoSession(request);
-            if (true) {
+            boolean copied = true;
+            try {
+                ApptUtil.copyAppointmentIntoSession(request);
+            } catch (io.github.carlos_emr.carlos.appt.AppointmentClipboardValidationException invalid) {
+                response.setStatus(409);
+                copied = false;
+            }
+            if (copied) {
         %>
         <p>
         <h1><fmt:message key="appointment.appointmentupdatearecord.msgUpdateSuccess"/></h1>
         </p>
         <script LANGUAGE="JavaScript">
-            self.opener.refresh();
+            localStorage.setItem('copyPaste', '1');
+            try { self.opener.refresh(); } catch (e) { /* opener may be closed or cross-origin */ }
             self.close();
         </script>
         <%

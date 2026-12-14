@@ -5,6 +5,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * One answer column of a rehabilitation-study questionnaire table, bound to its entity field.
@@ -39,10 +40,10 @@ public sealed interface RehabStudyColumn<E extends RehabStudyAssessment>
     static <S extends RehabStudyAssessment, E extends S> List<RehabStudyColumn<E>> narrow(
             List<RehabStudyColumn<S>> columns) {
         return columns.stream().<RehabStudyColumn<E>>map(column -> switch (column) {
-            case Checkbox<S> checkbox -> new Checkbox<E>(checkbox.name(), checkbox.reader()::apply,
-                    checkbox.writer()::accept);
-            case Text<S> text -> new Text<E>(text.name(), text.reader()::apply, text.writer()::accept);
-            case Day<S> day -> new Day<E>(day.name(), day.reader()::apply, day.writer()::accept);
+            case Checkbox<S>(String name, var reader, var writer) -> new Checkbox<E>(name, reader::apply,
+                    writer::accept);
+            case Text<S>(String name, var reader, var writer) -> new Text<E>(name, reader::apply, writer::accept);
+            case Day<S>(String name, var reader, var writer) -> new Day<E>(name, reader::apply, writer::accept);
         }).toList();
     }
 
@@ -58,7 +59,7 @@ public sealed interface RehabStudyColumn<E extends RehabStudyAssessment>
             BiConsumer<E, Byte> writer) implements RehabStudyColumn<E> { }
 
     /**
-     * A {@code varchar}, {@code char}, {@code int} or {@code double} answer kept as posted text.
+     * A {@code varchar}, {@code char}, {@code int} or {@code double} answer read as text.
      *
      * @param name the column and form field name
      * @param reader reads the stored value
@@ -66,7 +67,13 @@ public sealed interface RehabStudyColumn<E extends RehabStudyAssessment>
      * @param <E> the owning entity
      */
     record Text<E extends RehabStudyAssessment>(String name, Function<E, String> reader,
-            BiConsumer<E, String> writer) implements RehabStudyColumn<E> { }
+            BiConsumer<E, String> writer) implements RehabStudyColumn<E> {
+        /** Blank answers to nullable numeric columns represent missing values. */
+        static <E extends RehabStudyAssessment> Text<E> forNumericColumn(String name, Function<E, String> reader,
+                BiConsumer<E, String> writer) {
+            return new Text<>(name, reader, (form, value) -> writer.accept(form, StringUtils.defaultIfBlank(value, null)));
+        }
+    }
 
     /**
      * A {@code date} answer.

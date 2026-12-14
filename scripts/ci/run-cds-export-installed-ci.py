@@ -257,9 +257,8 @@ def main() -> int:
             )
             helper = "/workspace/target/" + base.name + "/bootstrap"
             build(
-                [
-                    "mvn",
-                    "-B",
+                maven
+                + [
                     "-q",
                     "dependency:build-classpath",
                     "-Dmdep.outputFile=target/cds-export-installed-dependencies.txt",

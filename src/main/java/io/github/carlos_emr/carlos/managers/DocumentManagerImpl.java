@@ -53,17 +53,22 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ImagePDFCreator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -77,8 +82,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * OpenPDF's {@link ImagePDFCreator} or resolving PDF document paths).
  *
  * <p>All document operations are protected by {@link SecurityInfoManager} privilege checks
- * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects. Patient consent
- * is verified for provider-specific document access.
+ * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects.
  *
  * <p>Documents are stored on the file system in the directory configured by the
  * {@code DOCUMENT_DIR} property, with metadata persisted in the {@code document} and
@@ -116,9 +120,6 @@ public class DocumentManagerImpl implements DocumentManager {
 
     @Autowired
     private ProviderInboxRoutingDao providerInboxRoutingDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private ProviderLabRoutingDao providerLabRoutingDao;
@@ -181,11 +182,18 @@ public class DocumentManagerImpl implements DocumentManager {
      * @param documentData  The document byte data
      * @return Document record from the database once it has been created
      * @throws IOException If actions related to getting document data fail
+     * @throws SecurityException if the caller cannot write documents to the specified patient record
      */
+    @Transactional(rollbackFor = IOException.class)
     public Document createDocument(LoggedInInfo loggedInInfo, Document document, Integer demographicNo, String providerNo, byte[] documentData) throws IOException {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
             throw new RuntimeException("Write Access Denied _edoc for provider " + loggedInInfo.getLoggedInProviderNo());
+        }
+        // Authorize patient filing before creating any file or database record.
+        if (demographicNo != null && demographicNo > 0) {
+            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(
+                    securityInfoManager, loggedInInfo, demographicNo.toString());
         }
 
         // Generates filename and path data and saves the document data to the file system
@@ -200,6 +208,25 @@ public class DocumentManagerImpl implements DocumentManager {
         } catch (SecurityException e) {
             logger.error("Document filename failed path validation");
             throw new IOException("Document filename failed path validation", e);
+        }
+
+        // The file was created exclusively for this row. A flush or commit can still
+        // fail after this method returns, so use the actual transaction outcome.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        try {
+                            Files.deleteIfExists(file.toPath());
+                        } catch (IOException failure) {
+                            logger.error("Could not remove a rolled-back document file");
+                        }
+                    } else if (status == STATUS_UNKNOWN) {
+                        logger.warn("Document transaction outcome unknown, retaining the file");
+                    }
+                }
+            });
         }
 
         // Gets the number of pages for the document
@@ -280,6 +307,22 @@ public class DocumentManagerImpl implements DocumentManager {
         return String.format("%s_%05d_%s", timestamp, sequence, validatedFileName);
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsUpdateAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilege(caller, "_edoc", "r", "")) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        LogAction.addLog(caller, "DocumentManager.getUpdateAfterDate", "updatedAfterThisDateExclusive=" + after,
+                "", "", "Number items " + limit);
+        return results;
+    }
+
     public List<Document> getDocumentsUpdateAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn) {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", "")) {
@@ -294,14 +337,10 @@ public class DocumentManagerImpl implements DocumentManager {
     }
 
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Document> results = new ArrayList<Document>();
-        //If the consent type does not exist in the table assume this consent type is not being managed by the clinic, otherwise ensure patient has consented
-        boolean hasConsent = patientConsentManager.hasProviderSpecificConsent(loggedInInfo) || patientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER) == null;
-        if (hasConsent) {
-            results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
-            LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
-        return (results);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_edoc", "r");
+        List<Document> results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
+        return results;
     }
 
     public List<Document> getDocumentsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
@@ -312,9 +351,31 @@ public class DocumentManagerImpl implements DocumentManager {
 
         List<Document> results = documentDao.findByProgramProviderDemographicUpdateDate(programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime(), itemsToReturn);
 
-        LogAction.addLog(loggedInInfo, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId, "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive.getTime());
+        logScopedDocumentFeed(loggedInInfo, programId, providerNo, demographicId, updatedAfterThisDateExclusive.getTime());
+        return results;
+    }
 
-        return (results);
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Document> getDocumentsByProgramProviderDemographicDateForSync(LoggedInInfo caller, Integer programId,
+            String providerNo, Integer demographicId, Date after, int limit,
+            java.util.function.Function<List<Document>, List<Document>> visible) {
+        if (!securityInfoManager.hasPrivilegeReadOnlyOrThrow(caller, "_edoc", "r", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        List<Document> results = AppointmentUpdatePages.soapFeed(after, false, limit,
+                (position, batch) -> documentDao.findByProgramProviderDemographicUpdateDateAndId(
+                        programId, providerNo, demographicId, new Date(position.millis()), position.id(), batch),
+                visible, Document::getUpdatedatetime, Document::getId);
+        logScopedDocumentFeed(caller, programId, providerNo, demographicId, after);
+        return results;
+    }
+
+    private void logScopedDocumentFeed(LoggedInInfo caller, Integer programId, String providerNo,
+            Integer demographicId, Date after) {
+        LogAction.addLog(caller, "DocumentManager.getDocumentsByProgramProviderDemographicDate", "programId=" + programId,
+                "providerNo=" + providerNo, demographicId + "", "updatedAfterThisDateExclusive=" + after);
     }
 
     public Integer saveDocument(LoggedInInfo loggedInInfo, EDoc edoc) {

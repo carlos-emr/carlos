@@ -34,6 +34,9 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -61,7 +64,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
@@ -69,6 +71,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -91,6 +94,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
     private AppointmentArchiveDao appointmentArchiveDao;
 
     @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
     private ScheduleHolidayDao scheduleHolidayDao;
 
     @Autowired
@@ -110,9 +116,6 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private AppointmentManager appointmentManager;
@@ -152,15 +155,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
         }
         String scheduleTemplateName = scheduleDate.getHour();
 
-        // okay this is a mess, the ScheduleTemplate is messed up because no one links there via a PK, they only link there via the name column
-        // and the name column isn't unique... so... we will have to do a search for the right template.
-        // first we'll check under the providersId, if not we'll check under the public id.
-        ScheduleTemplatePrimaryKey scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(providerNo, scheduleTemplateName);
-        ScheduleTemplate scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        if (scheduleTemplate == null) {
-            scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, scheduleTemplateName);
-            scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        }
+        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleTemplateName);
 
         //  if it's still null, then ignore it as there's no schedule for the day.
         if (scheduleTemplate != null) {
@@ -189,6 +184,43 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
         // This method will not log access as the schedule is not private medical data.
         return (dayWorkSchedule);
+    }
+
+    private ScheduleTemplate resolveTemplate(String providerNo, String name) {
+        ScheduleTemplate template = scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(providerNo, name));
+        if (template != null) return template;
+        return scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(
+                ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, name));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        if (!start.isBefore(end)) return false;
+        var provider = providerDao.getProvider(providerNo);
+        if (provider == null || !"1".equals(provider.getStatus())) return false;
+        var date = java.sql.Date.valueOf(day);
+        if (scheduleHolidayDao.find(date) != null) return false;
+        ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
+        // The editor writes 1/0. Existing clinics also use Y/N.
+        if (schedule == null || (schedule.getAvailable() != '1' && schedule.getAvailable() != 'Y')
+                || schedule.getHour() == null || schedule.getHour().isBlank()) return false;
+        ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
+        if (template == null || !coversWindow(template.getTimecode(), start, end)) return false;
+        return !oscarAppointmentDao.hasBooking(providerNo, date, java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
+    }
+
+    private static boolean coversWindow(String codes, LocalTime start, LocalTime end) {
+        // Templates are indexed by wall-clock time, including on daylight saving transition days.
+        int minutesPerDay = 24 * 60;
+        if (codes == null || codes.isEmpty() || minutesPerDay % codes.length() != 0) return false;
+        int secondsPerSlot = 60 * (minutesPerDay / codes.length());
+        int first = start.toSecondOfDay() / secondsPerSlot;
+        int last = (end.toSecondOfDay() - 1) / secondsPerSlot;
+        for (int slot = first; slot <= last; slot++) {
+            if (codes.charAt(slot) == '_' || Character.isWhitespace(codes.charAt(slot))) return false;
+        }
+        return true;
     }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date) {
@@ -239,9 +271,10 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<Appointment> getAppointmentsByProgramProviderDemographicDate(LoggedInInfo actor, Integer programId,
             String providerNo, Integer demographicId, Calendar after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
         if (after == null) throw new IllegalArgumentException("Schedule update timestamp is required");
-        List<Appointment> rows = filteredUpdates(programId, providerNo, demographicId).timestampOnly(after.getTime(), limit);
+        List<Appointment> rows = filteredUpdates(actor, programId, providerNo, demographicId).timestampOnly(after.getTime(), limit);
         logFilteredUpdates(actor, programId, providerNo, demographicId, after.getTime());
         return rows;
     }
@@ -257,17 +290,6 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return (result);
     }
 
-    public void updateAppointment(LoggedInInfo loggedInInfo, Appointment appointment) {
-        //--- log action ---
-        auditUpdate(loggedInInfo, appointment, null);
-
-        // generate archive object
-        oscarAppointmentDao.archiveAppointment(appointment.getId());
-
-        // save new changes
-        oscarAppointmentDao.merge(appointment);
-    }
-
     /**
      * Audits an appointment edit under the appointment and its patient, with the client address.
      * REST clients and the classic Edit Appointment form both save through this manager; a row
@@ -279,10 +301,6 @@ public class ScheduleManagerImpl implements ScheduleManager {
      *
      * @param newStatus the status the edit set, or {@code null} when it left the status as it was
      */
-    private static void auditUpdate(LoggedInInfo loggedInInfo, Appointment appointment, String newStatus) {
-        auditUpdate(loggedInInfo, appointment, newStatus, AppointmentUpdateAction.UPDATE);
-    }
-
     private static void auditUpdate(LoggedInInfo loggedInInfo, Appointment appointment, String newStatus,
             AppointmentUpdateAction auditAction) {
         String appointmentId = String.valueOf(appointment.getId());
@@ -358,6 +376,13 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     @Transactional
     public Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion) {
+        return removeAppointment(loggedInInfo, appointmentId, expectedVersion, null);
+    }
+
+    @Override
+    @Transactional
+    public Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion,
+                                         java.util.function.Consumer<Appointment> beforeRemoval) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "d", null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
@@ -369,6 +394,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
         AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, current.getDemographicNo(), "d");
         if (hasVersion && !current.getEditVersion().equals(expectedVersion)) {
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
+        }
+        if (beforeRemoval != null) {
+            beforeRemoval.accept(current);
         }
         // The archive row names who removed an appointment nobody had edited since it was booked.
         if (current.getLastUpdateUser() == null || current.getLastUpdateUser().isEmpty()) {
@@ -391,6 +419,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo actor, Date after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
         List<Appointment> rows = currentUpdates(actor).timestampOnly(after, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
@@ -398,20 +427,18 @@ public class ScheduleManagerImpl implements ScheduleManager {
     }
 
     public List<Appointment> getAppointmentByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Appointment> results = new ArrayList<Appointment>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
-            LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_appointment", "r");
+        List<Appointment> results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return (results);
     }
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW,
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public List<AppointmentArchive> getAppointmentArchiveUpdatedAfterDate(LoggedInInfo actor, Date after, int limit) {
+        requireAppointmentRead(actor);
         if (limit == 0) return new ArrayList<>();
-        List<AppointmentArchive> rows = archiveUpdates().timestampOnly(after, limit);
+        List<AppointmentArchive> rows = archiveUpdates(actor).timestampOnly(after, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentArchiveUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
         return rows;
     }
@@ -551,6 +578,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     @Override
     public AppointmentUpdatePage<Appointment> getAppointmentUpdatedPage(LoggedInInfo actor, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return currentUpdatePage(actor, after, afterId, limit);
     }
 
@@ -558,6 +586,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
             isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     @Override
     public AppointmentUpdatePage<AppointmentArchive> getAppointmentArchiveUpdatedPage(LoggedInInfo actor, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return archiveUpdatePage(actor, after, afterId, limit);
     }
 
@@ -566,6 +595,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Override
     public AppointmentUpdatePage<Appointment> getAppointmentsByProgramProviderDemographicPage(LoggedInInfo actor,
             Integer programId, String providerNo, Integer demographicId, Date after, int afterId, int limit) {
+        requireAppointmentRead(actor);
         return filteredUpdatePage(actor, programId, providerNo, demographicId, after, afterId, limit);
     }
 
@@ -575,50 +605,47 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return page;
     }
 
-    /** Current appointments in update order; the consent policy applies unless the caller holds the bypass right. */
+    /** Current appointments in update order, filtered by patient access. */
     private AppointmentUpdatePages.Source<Appointment> currentUpdates(LoggedInInfo actor) {
-        boolean unrestrictedConsent = securityInfoManager.hasPrivilege(actor, "_appointment.UpdatedAfterDate", "x", null);
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                rows -> unrestrictedConsent ? rows : consentFiltered(actor, rows), Appointment::getUpdateDateTime, Appointment::getId);
-    }
-
-    private List<Appointment> consentFiltered(LoggedInInfo actor, List<Appointment> rows) {
-        List<? extends io.github.carlos_emr.carlos.commn.model.DemographicData> permitted =
-                patientConsentManager.filterProviderSpecificConsent(actor, rows);
-        if (permitted == null) throw new IllegalStateException("Schedule consent policy returned no result");
-        List<Appointment> result = new ArrayList<>(permitted.size());
-        for (var row : permitted) {
-            if (!(row instanceof Appointment appointment)) throw new IllegalStateException("Invalid schedule consent result type");
-            result.add(appointment);
-        }
-        return result;
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager,
+                        rows, Appointment::getDemographicNo),
+                Appointment::getUpdateDateTime, Appointment::getId);
     }
 
     private AppointmentUpdatePage<AppointmentArchive> archiveUpdatePage(LoggedInInfo actor, Date after, int afterId, int limit) {
-        var page = archiveUpdates().page(after, afterId, limit);
+        var page = archiveUpdates(actor).page(after, afterId, limit);
         LogAction.addLogSynchronous(actor, "ScheduleManager.getAppointmentArchiveUpdatedAfterDate", "updatedAfterThisDateExclusive=" + after);
         return page;
     }
 
-    private AppointmentUpdatePages.Source<AppointmentArchive> archiveUpdates() {
+    private AppointmentUpdatePages.Source<AppointmentArchive> archiveUpdates(LoggedInInfo actor) {
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> appointmentArchiveDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
-                java.util.function.Function.identity(), AppointmentArchive::getUpdateDateTime, AppointmentArchive::getId);
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager, rows, AppointmentArchive::getDemographicNo),
+                AppointmentArchive::getUpdateDateTime, AppointmentArchive::getId);
     }
 
     private AppointmentUpdatePage<Appointment> filteredUpdatePage(LoggedInInfo actor, Integer programId, String providerNo,
             Integer demographicId, Date after, int afterId, int limit) {
-        var page = filteredUpdates(programId, providerNo, demographicId).page(after, afterId, limit);
+        var page = filteredUpdates(actor, programId, providerNo, demographicId).page(after, afterId, limit);
         logFilteredUpdates(actor, programId, providerNo, demographicId, after);
         return page;
     }
 
-    private AppointmentUpdatePages.Source<Appointment> filteredUpdates(Integer programId, String providerNo, Integer demographicId) {
+    private AppointmentUpdatePages.Source<Appointment> filteredUpdates(LoggedInInfo actor, Integer programId, String providerNo, Integer demographicId) {
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByProgramProviderDemographicDateAndId(
                         programId, providerNo, demographicId, new Date(position.millis()), position.id(), batch),
-                java.util.function.Function.identity(), Appointment::getUpdateDateTime, Appointment::getId);
+                rows -> AppointmentPatientAccess.readable(actor, securityInfoManager, rows, Appointment::getDemographicNo),
+                Appointment::getUpdateDateTime, Appointment::getId);
+    }
+
+    private void requireAppointmentRead(LoggedInInfo actor) {
+        if (actor == null || !securityInfoManager.hasPrivilege(actor, "_appointment", "r", null)) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
     }
 
     private void logFilteredUpdates(LoggedInInfo actor, Integer programId, String providerNo, Integer demographicId, Date after) {

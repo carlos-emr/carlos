@@ -124,6 +124,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Trust the tagged checkout for later git commands
+        # Steps here run as root, but the runner created the workspace as its
+        # own user, so once actions/checkout (which trusts it only inside its
+        # own step) is done, git refuses it as "dubious ownership": the final
+        # asset check's git worktree failed that way for 2026.08.0-beta10.
+        # Trust exactly this checkout, by its path inside the container: the
+        # github.workspace expression gives the host's path in a container job.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Refuse tags that predate the packaging
         run: |
           set -euo pipefail
@@ -200,6 +210,15 @@ jobs:
                 missing_pkgs="$missing_pkgs carlos-ctl($ctl_tag)"
               fi
             fi
+            if [ -f debian/modsecurity.pin ]; then
+              backports=$(python3 scripts/ci/modsecurity_packages.py)
+              for name in $backports; do
+                if ! printf '%s\n' "$info" | tail -n +2 | grep -Fxq -e "$name" -e "${name//\~/.}"; then
+                  state=missing
+                  missing_pkgs="$missing_pkgs $name"
+                fi
+              done
+            fi
           fi
           case "$state" in
             draft|none)
@@ -231,9 +250,13 @@ jobs:
           # partial downloads. The ATTESTATION is the tamper control: it
           # binds these exact bytes to the publish-release workflow run that
           # built them, and nobody with mere contents:write can forge it.
+          # Read the commit on its own line, so a git failure stops this step:
+          # inside the gh call it left --source-digest empty, and gh then
+          # verified the attestation without checking its source commit.
+          source_commit=$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)
           gh attestation verify "carlos-$RELEASE_TAG.war" --repo "$REPO" \
             --signer-workflow "$REPO/.github/workflows/publish-release.yml" \
-            --source-digest "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+            --source-digest "$source_commit"
           echo "CARLOS_WAR=/tmp/release-war/carlos-$RELEASE_TAG.war" >> "$GITHUB_ENV"
 
       - name: Stamp the package version from the release tag
@@ -305,6 +328,15 @@ jobs:
           for deb in $built; do
             cp "../$deb" release-assets/
           done
+          if [ -f debian/modsecurity.pin ]; then
+            apt-get install -y --no-install-recommends pkgconf libyajl-dev libgeoip-dev \
+              libxml2-dev libpcre2-dev libcurl4-gnutls-dev liblua5.3-dev libmaxminddb-dev libfuzzy-dev
+            debian/build-modsecurity.sh release-assets
+            backports=$(python3 scripts/ci/modsecurity_packages.py)
+            for name in $backports; do
+              test -s "release-assets/$name"
+            done
+          fi
           cd release-assets
           # The name recorded INSIDE the .sha256 must be the name the operator
           # actually has on disk. GitHub rewrites the '~' of a Debian
@@ -338,6 +370,7 @@ jobs:
           # here would claim this run built bytes it merely downloaded.
           subject-path: |
             release-assets/carlos-emr*.deb
+            release-assets/libmodsecurity*.deb
 
       - name: Add the pinned carlos-ctl package to the release assets
         if: env.SKIP != 'true' && env.QUALIFICATION_RUN == ''

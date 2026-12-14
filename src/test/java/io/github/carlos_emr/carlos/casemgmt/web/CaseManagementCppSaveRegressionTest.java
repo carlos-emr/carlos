@@ -94,25 +94,15 @@ class CaseManagementCppSaveRegressionTest {
     void shouldScopeFragmentVariables_whenIssueUpdatesRepeat() throws IOException {
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
-        String noteTextAssignment = "var noteTxt = \"${carlos:forJavaScriptBlock(noteTxt)}\";";
-        int noteTextStart = jsp.indexOf(noteTextAssignment);
-        assertThat(noteTextStart).as("the AJAX note-text assignment must exist").isGreaterThanOrEqualTo(0);
-        int fragmentScriptStart = jsp.lastIndexOf("<script type=\"text/javascript\">", noteTextStart);
-        assertThat(fragmentScriptStart).as("the AJAX note text must be inside a script block").isGreaterThanOrEqualTo(0);
-        int fragmentScriptEnd = jsp.indexOf("</script>", fragmentScriptStart);
-        assertThat(fragmentScriptEnd)
-                .as("the AJAX note text must be inside the same script block being tested")
-                .isGreaterThan(noteTextStart);
-        String fragmentScript = jsp.substring(fragmentScriptStart, fragmentScriptEnd + "</script>".length());
-
-        assertThat(fragmentScript)
-                .as("the script containing the AJAX note text may run repeatedly and must isolate all declarations")
-                .containsPattern("<script type=\"text/javascript\">\\s*\\(function \\(\\) \\{")
-                .containsPattern("\\}\\(\\)\\);\\s*</script>")
-                .as("stored clinical text in the fragment must use JavaScript-block encoding")
-                .doesNotContain("fn:escapeXml(noteTxt)")
-                .contains(noteTextAssignment)
-                .contains("${carlos:forJavaScriptBlock(caseManagementEntryForm.caseNote.encounter_type)}");
+        assertThat(jsp)
+                .doesNotContain("<script", "fn:escapeXml(noteTxt)")
+                .contains("data-note-text=\"${carlos:forHtmlAttribute(noteTxt)}\"")
+                .contains("${carlos:forHtmlAttribute(caseManagementEntryForm.caseNote.encounter_type)}");
+        String linked = read(Path.of("src/main/webapp/js/chartNotes.js"));
+        int initializer = linked.indexOf("function initializeNoteIssues() {");
+        assertThat(initializer).isPositive();
+        assertThat(linked.substring(initializer)).contains("marker.remove();", "var noteTxt = data.noteText;",
+                "completeChangeToView(noteTxt, newId);");
     }
 
     @Test
@@ -126,8 +116,9 @@ class CaseManagementCppSaveRegressionTest {
         // note colour styling silently no-opped.
         assertThat(jsp)
                 .doesNotContain("<%=noteIndex%>")
-                .contains("\"bgColour\" + \"${carlos:forJavaScriptBlock(noteIndex)}\"")
-                .contains("\"summary\" + \"${carlos:forJavaScriptBlock(noteIndex)}\"");
+                .contains("data-index=\"${carlos:forHtmlAttribute(noteIndex)}\"");
+        assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
+                .contains("\"bgColour\" + data.index", "\"summary\" + data.index");
     }
 
     @Test
@@ -221,8 +212,7 @@ class CaseManagementCppSaveRegressionTest {
     @Test
     @DisplayName("the save-on-switch view should HTML-escape the note before splicing it into markup")
     void shouldEscapeNoteText_beforeInsertingSavedNote() throws IOException {
-        // noteIssueList.jsp hands completeChangeToView() the typed note as a JavaScript
-        // string, and the function used to splice it straight into a <span> via
+        // noteIssueList.jsp hands completeChangeToView() the typed note as encoded data, and the function used to splice it straight into a <span> via
         // insertAdjacentHTML/update. With attack-xss off ARGS:noteTxt, that was a DOM XSS.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
 
@@ -237,12 +227,19 @@ class CaseManagementCppSaveRegressionTest {
     void shouldDecodeRenderedNote_whenReopenedForEditing() throws IOException {
         // editNote() used to take the view's innerHTML into the textarea, so a note holding
         // "A&B" (or, once the view escapes, "<") came back as literal "&amp;B" and was resaved
-        // corrupted. It now reads the text of the rendered note with <br> as newlines.
+        // corrupted. The editor uses the fetched note text when available and decodes the
+        // fallback from the rendered note, preserving <br> as newlines.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
 
         assertThat(js)
                 .contains("function renderedNoteText(el)")
-                .contains("payload = renderedNoteText($(txtId));")
+                // Every editor the read opens gets the fetched text: the lock check after the read only
+                // decides which lock it opens on.
+                .contains("fetchNote(nId, el, function (text, stillCurrent) {")
+                .contains("editNote(e, text, lockHeld, afterFailedMove);")
+                .contains("editNote(e, text, nId, afterFailedMove);")
+                .contains("editNote(e, text, undefined, afterFailedMove);")
+                .contains("var payload = typeof storedText === \"string\" ? storedText : renderedNoteText($(txtId));")
                 .doesNotContain("payload = $(txtId).innerHTML;");
     }
 
@@ -268,7 +265,7 @@ class CaseManagementCppSaveRegressionTest {
         // and Chromium checks exercise literal closing tags, leading newlines and submission.
         String js = Files.readString(CASE_MGMT_VIEW_JS_JSP, StandardCharsets.UTF_8);
         int createTextarea = js.indexOf("function createNoteTextarea(id, value, editing)");
-        int editNote = js.indexOf("function editNote(e)");
+        int editNote = js.indexOf("function editNote(", createTextarea);
         assertThat(createTextarea).as("the shared editor builder is defined").isGreaterThanOrEqualTo(0);
         assertThat(editNote).as("editNote() follows the builder").isGreaterThan(createTextarea);
         assertThat(js.substring(createTextarea, editNote))
@@ -290,7 +287,8 @@ class CaseManagementCppSaveRegressionTest {
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
         assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
-        assertThat(jsp)
+        assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
+        assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")
                 .contains("noteContainer.id = \"nc\" + maxNcId;")
                 .doesNotContain("$(\"nc\" + origId)");
@@ -328,9 +326,10 @@ class CaseManagementCppSaveRegressionTest {
         assertThat(blockStart)
                 .as("issueNoteSave still reads the note's existing extensions for change detection")
                 .isGreaterThan(-1);
-        int blockEnd = action.indexOf("// if note has not changed don't save", blockStart);
+        int blockEnd = action.indexOf("if (strNote.equals(note.getNote())", blockStart);
         String block = action.substring(blockStart, blockEnd);
-        assertThat(action.substring(blockEnd, action.indexOf("note.setNote(strNote);", blockEnd)))
+        int actionStart = action.indexOf("public String issueNoteSave()");
+        assertThat(action.substring(actionStart, blockStart))
                 .as("the existing note named by the request's noteId must belong to the chart whose "
                         + "lock was checked before anything rewrites it")
                 .containsPattern("!\\s*Objects\\.equals\\(\\s*demo\\s*,\\s*note\\.getDemographic_no\\(\\)\\s*\\)")

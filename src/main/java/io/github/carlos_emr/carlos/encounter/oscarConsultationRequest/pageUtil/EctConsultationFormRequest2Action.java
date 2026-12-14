@@ -120,6 +120,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     private static final String ATTR_SIGNATURE_IMG = "signatureImg";
     // Preview-only request attribute used to substitute a just-persisted signature id while rendering the PDF.
     private static final String ATTR_PREVIEW_SIGNATURE_IMG = "consultPreviewSignatureImg";
+    private static final String EDIT_VERSION_HEADER = "X-Consultation-Version";
     private static final String SIGNATURE_NOT_APPLIED_WARNING = "The captured signature could not be saved and will not appear on the PDF.";
     private static final String INVALID_DEMOGRAPHIC_NUMBER = "Invalid demographic number";
     private static final String INVALID_CONSULTATION_REQUEST_ID = "Invalid consultation request id";
@@ -184,24 +185,29 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
                 demographicId, getSpecialist(), healthCareTeam);
         if (selection == null) {
-            request.setAttribute("demographicId", String.valueOf(demographicId));
-            if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
-            request.setAttribute("validateError", Boolean.TRUE);
-            Map<String, Object> values = new HashMap<>();
-            org.springframework.beans.BeanWrapper submitted = new org.springframework.beans.BeanWrapperImpl(this);
-            for (String field : List.of("allergies", "appointmentDate", "appointmentHour", "appointmentMinute",
-                    "appointmentNotes", "appointmentPm", "clinicalInformation", "concurrentProblems",
-                    "currentMedications", "patientWillBook", "providerNo", "reasonForConsultation",
-                    "referalDate", "sendTo", "service", "status", "urgency", "siteName", "signatureImg",
-                    "followUpDate", "letterheadName", "letterheadAddress", "letterheadPhone", "letterheadFax",
-                    "appointmentInstructions", "docNo", "labNo", "formNo", "eFormNo", "hrmNo", "faxAccount")) {
-                values.put(field, submitted.getPropertyValue(field));
-            }
-            request.setAttribute("consultationSubmittedValues", values);
-            rejectInput("Please select an active consultant from the consultant directory before saving.");
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+            rejectForm(demographicId, consultationRequestId,
+                    "Please select an active consultant from the consultant directory before saving.");
         }
         return selection;
+    }
+
+    private void rejectForm(int demographicId, Integer consultationRequestId, String message) {
+        request.setAttribute("demographicId", String.valueOf(demographicId));
+        if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
+        request.setAttribute("validateError", Boolean.TRUE);
+        Map<String, Object> values = new HashMap<>();
+        org.springframework.beans.BeanWrapper submitted = new org.springframework.beans.BeanWrapperImpl(this);
+        for (String field : List.of("allergies", "appointmentDate", "appointmentHour", "appointmentMinute",
+                "appointmentNotes", "appointmentPm", "clinicalInformation", "concurrentProblems",
+                "currentMedications", "patientWillBook", "providerNo", "reasonForConsultation",
+                "referalDate", "sendTo", "service", "status", "urgency", "siteName", "signatureImg",
+                "followUpDate", "letterheadName", "letterheadAddress", "letterheadPhone", "letterheadFax",
+                "appointmentInstructions", "specialist", "docNo", "labNo", "formNo", "eFormNo", "hrmNo", "faxAccount")) {
+            values.put(field, submitted.getPropertyValue(field));
+        }
+        request.setAttribute("consultationSubmittedValues", values);
+        rejectInput(message);
+        request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
     }
 
     private Integer parseUpdateInteger(String rawValue, String logMessage, String actionErrorMessage) {
@@ -389,29 +395,183 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return null;
     }
 
-    /** Saves the consultation fields, extras and every attachment family in one transaction. */
-    private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
-        return new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
-            ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
-            ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
-            if (create) requests.persist(consult);
-            else requests.merge(consult);
-            int id = consult.getId();
-            if (!create) extras.clear(id);
-            Enumeration<String> names = request.getParameterNames();
-            while (names.hasMoreElements()) {
-                String name = names.nextElement();
-                if (name.startsWith("ext_")) extras.persist(createExtEntry(id, name.substring(4), request.getParameter(name)));
+    private String storedEditVersion(ConsultationRequest current) {
+        return ConsultationEditVersion.current(current, SpringUtils.getBean(ConsultationRequestExtDao.class),
+                SpringUtils.getBean(ConsultDocsDao.class));
+    }
+
+    /** Called only with the current consultation locked and its form version verified. */
+    private void applyConsultationUpdate(LoggedInInfo loggedInInfo, ConsultationRequest consult,
+            ConsultationConsultantSelection consultant, SignatureReference signatureRef, String manualSignatureRequestId,
+            String signatureProviderNo, String appointmentHour, String[] format) throws ParseException {
+        int consultationRequestId = consult.getId();
+        int demographicId = consult.getDemographicId();
+        String signatureId;
+        consultationManager.archiveConsultationRequest(consultationRequestId);
+
+        String existingSignatureId = consult.getSignatureImg();
+        String preservedStoredSignatureId = SignatureReference.isStoredId(existingSignatureId)
+                ? existingSignatureId
+                : null;
+
+        if (signatureRef.isManual()) {
+            // Manual re-sign from tablet/signature pad. See create-path note: warn only when a
+            // signature was actually collected but failed to persist.
+            boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(manualSignatureRequestId);
+            DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(loggedInInfo, manualSignatureRequestId, demographicId, ModuleType.CONSULTATION);
+            if (signature != null) {
+                signatureId = "" + signature.getId();
+            } else if (preservedStoredSignatureId != null) {
+                // Manual capture failed - fall back to the existing stored signature already on the
+                // consultation record; do not trust the submitted field value.
+                signatureId = preservedStoredSignatureId;
+            } else if (manualCaptured) {
+                // A signature was collected but could not be persisted and there is nothing to fall
+                // back to; the update still saves. Log at error and warn the provider.
+                signatureId = null;
+                logger.error("Captured manual signature could not be persisted for provider {} on consultation update (requestId={})", LogSafe.sanitize(signatureProviderNo), consultationRequestId);
+                request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+            } else {
+                // No signature was collected - benign, leave the update unsigned silently.
+                signatureId = null;
+                logger.debug("No manual signature captured for consultation update (requestId={}); saved without a signature", consultationRequestId);
             }
-            int patient = consult.getDemographicId();
-            String provider = consult.getProviderNo();
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
-            documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
-            return id;
+        } else if (signatureRef.isStamp()) {
+            // Stamp signature with no existing DigitalSignature - create immutable copy.
+            ConsultationStampOutcome outcome = consultationSignatureService.saveConsultationStamp(
+                    loggedInInfo, signatureProviderNo, demographicId);
+            if (outcome.isSaved()) {
+                signatureId = "" + outcome.signature().getId();
+            } else {
+                signatureId = preservedStoredSignatureId;
+                if (outcome.isGenuineFailure()) {
+                    // Update is still persisted; the service logged the specific failure at error.
+                    // Warn the provider that the stamp was not applied.
+                    request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                }
+            }
+        } else {
+            // Already has a DigitalSignature ID - preserve the DB-stored value, not the submitted field.
+            signatureId = existingSignatureId;
+        }
+        Date date = null;
+
+        // By default, the referral date will not have a value on edit, so we need to make sure
+        // that the newly inputted date is parsed, or pulled from the previous date value
+        if (StringUtils.isNotBlank(this.getReferalDate())) {
+            date = DateUtils.parseDateStrictly(this.getReferalDate(), format);
+        } else {
+            date = consult.getReferralDate();
+        }
+
+        consult.setReferralDate(date);
+        consult.setServiceId(parseOptionalId(this.getService()));
+        consult.setSignatureImg(signatureId);
+        consult.setProviderNo(this.getProviderNo());
+        consult.setLetterheadName(this.getLetterheadName());
+        consult.setLetterheadAddress(this.getLetterheadAddress());
+        consult.setLetterheadPhone(this.getLetterheadPhone());
+        consult.setLetterheadFax(this.getLetterheadFax());
+
+        consult.setProfessionalSpecialist(consultant.specialist());
+        consult.setDemographicContact(consultant.contact());
+        request.setAttribute("professionalSpecialistName", consultant.displayName());
+
+        if (StringUtils.isNotBlank(this.getAppointmentDate())) {
+            date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
+            consult.setAppointmentDate(date);
+            try {
+                date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
+                date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
+                consult.setAppointmentTime(date);
+            } catch (NumberFormatException nfEx) {
+                MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+            }
+        } else {
+            consult.setAppointmentDate(null);
+            consult.setAppointmentTime(null);
+        }
+        consult.setReasonForReferral(this.getReasonForConsultation());
+        consult.setClinicalInfo(this.getClinicalInformation());
+        consult.setCurrentMeds(this.getCurrentMedications());
+        consult.setAllergies(this.getAllergies());
+        consult.setDemographicId(demographicId);
+        consult.setStatus(this.getStatus());
+        consult.setStatusText(this.getAppointmentNotes());
+        consult.setSendTo(this.getSendTo());
+        consult.setConcurrentProblems(this.getConcurrentProblems());
+        consult.setUrgency(this.getUrgency());
+        consult.setAppointmentInstructions(this.getAppointmentInstructions());
+        consult.setSiteName(this.getSiteName());
+        Boolean pWillBook = false;
+        if (this.getPatientWillBook() != null) {
+            pWillBook = this.getPatientWillBook().equals("1");
+        }
+        consult.setPatientWillBook(pWillBook);
+
+        if (StringUtils.isNotBlank(this.getFollowUpDate())) {
+            date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);
+            consult.setFollowUpDate(date);
+        } else if (request.getParameter("followUpDate") != null) {
+            // The form posted Last Follow-up empty: the clinician cleared it. Keeping the
+            // stored date here made the field impossible to clear (issue #5272). A client
+            // that does not post the field at all still keeps the stored date.
+            consult.setFollowUpDate(null);
+        }
+        saveConsultationWithAttachments(loggedInInfo, consult, false);
+    }
+
+    /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
+    private static boolean lockConsultationPatient(int patient) {
+        return SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) != null;
+    }
+
+    /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
+    private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
+        int patient = consult.getDemographicId();
+        ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
+        ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
+        if (create) requests.persist(consult);
+        else requests.merge(consult);
+        int id = consult.getId();
+        saveFormExtensions(extras, id, create);
+        String provider = consult.getProviderNo();
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
+        return id;
+    }
+
+    private void saveFormExtensions(ConsultationRequestExtDao extras, int id, boolean create) {
+        Map<String, String> posted = new LinkedHashMap<>();
+        // An unchecked box is omitted from a POST. Some clinicians do not see this box at all.
+        if (request.getParameter("letterheadTitleShown") != null) posted.put("letterheadTitle", null);
+        for (String name : Collections.list(request.getParameterNames())) {
+            if (!name.startsWith("ext_")) continue;
+            String key = name.substring(4);
+            String value = request.getParameter(name);
+            // An existing appointment link isn't editable in the consultation form.
+            if (!create && "appNo".equals(key) && StringUtils.isBlank(value)) continue;
+            posted.put(key, value);
+        }
+        Set<String> retained = new HashSet<>();
+        if (!create && !posted.isEmpty()) {
+            for (ConsultationRequestExt stored : extras.getConsultationRequestExts(id)) {
+                String key = stored.getKey();
+                if (!posted.containsKey(key)) continue;
+                String value = posted.get(key);
+                if (value == null || !retained.add(key)) {
+                    extras.remove(stored);
+                } else if (!Objects.equals(stored.getValue(), value)) {
+                    stored.setValue(value);
+                    extras.merge(stored);
+                }
+            }
+        }
+        posted.forEach((key, value) -> {
+            if (value != null && !retained.contains(key)) extras.persist(createExtEntry(id, key, value));
         });
     }
 
@@ -458,7 +618,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
         String appointmentHour = this.getAppointmentHour();
         String appointmentPm = this.getAppointmentPm();
-        List<String> documents = new ArrayList<String>();
+
 
         if (appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
             appointmentHour = Integer.toString(Integer.parseInt(appointmentHour) + 12);
@@ -615,7 +775,14 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 consult.setDemographicContact(consultant.contact());
                 request.setAttribute("professionalSpecialistName", consultant.displayName());
 
-                int consultationRequestId = saveConsultationWithAttachments(loggedInInfo, consult, true);
+                var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                        SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                int consultationRequestId = transaction.execute(status -> {
+                    if (!lockConsultationPatient(demographicId)) {
+                        throw new IllegalArgumentException("Missing consultation patient");
+                    }
+                    return saveConsultationWithAttachments(loggedInInfo, consult, true);
+                });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
             } catch (ParseException | IllegalArgumentException e) {
@@ -638,7 +805,6 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 return consultationWriteTargetFailureResult(verification);
             }
             ConsultationWriteTarget target = verification.target();
-            ConsultationRequest consult = target.consult();
             int consultationRequestId = target.consultationRequestId();
             int demographicId = target.demographicId();
             demographicNo = target.demographicNo();
@@ -661,120 +827,42 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 return refuseInvalidDates();
             }
 
+            String updateHour = appointmentHour;
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             try {
-                consultationManager.archiveConsultationRequest(consultationRequestId);
-
-                String existingSignatureId = consult.getSignatureImg();
-                String preservedStoredSignatureId = SignatureReference.isStoredId(existingSignatureId)
-                        ? existingSignatureId
-                        : null;
-
-                if (newSignature) {
-                    // Manual re-sign from tablet/signature pad. See create-path note: warn only when a
-                    // signature was actually collected but failed to persist.
-                    boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(manualSignatureRequestId);
-                    DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(loggedInInfo, manualSignatureRequestId, demographicId, ModuleType.CONSULTATION);
-                    if (signature != null) {
-                        signatureId = "" + signature.getId();
-                    } else if (preservedStoredSignatureId != null) {
-                        // Manual capture failed - fall back to the existing stored signature already on the
-                        // consultation record; do not trust the submitted field value.
-                        signatureId = preservedStoredSignatureId;
-                    } else if (manualCaptured) {
-                        // A signature was collected but could not be persisted and there is nothing to fall
-                        // back to; the update still saves. Log at error and warn the provider.
-                        signatureId = null;
-                        logger.error("Captured manual signature could not be persisted for provider {} on consultation update (requestId={})", LogSafe.sanitize(signatureProviderNo), LogSafe.sanitize(requestId));
-                        request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
-                    } else {
-                        // No signature was collected - benign, leave the update unsigned silently.
-                        signatureId = null;
-                        logger.debug("No manual signature captured for consultation update (requestId={}); saved without a signature", requestId);
+                boolean saved = Boolean.TRUE.equals(transaction.execute(status -> {
+                    if (!lockConsultationPatient(demographicId)) {
+                        throw new IllegalArgumentException("Missing consultation patient");
                     }
-                } else if (signatureRef.isStamp()) {
-                    // Stamp signature with no existing DigitalSignature - create immutable copy.
-                    ConsultationStampOutcome outcome = consultationSignatureService.saveConsultationStamp(
-                            loggedInInfo, signatureProviderNo, demographicId);
-                    if (outcome.isSaved()) {
-                        signatureId = "" + outcome.signature().getId();
-                    } else {
-                        signatureId = preservedStoredSignatureId;
-                        if (outcome.isGenuineFailure()) {
-                            // Update is still persisted; the service logged the specific failure at error.
-                            // Warn the provider that the stamp was not applied.
-                            request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
-                        }
+                    ConsultationRequest current = consultationRequestDao.lockForEdit(consultationRequestId);
+                    if (current == null || !Objects.equals(current.getDemographicId(), demographicId)) {
+                        throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
                     }
-                } else {
-                    // Already has a DigitalSignature ID - preserve the DB-stored value, not the submitted field.
-                    signatureId = existingSignatureId;
-                }
-                Date date = null;
-
-                // By default, the referral date will not have a value on edit, so we need to make sure
-                // that the newly inputted date is parsed, or pulled from the previous date value
-                if (StringUtils.isNotBlank(this.getReferalDate())) {
-                    date = DateUtils.parseDateStrictly(this.getReferalDate(), format);
-                } else {
-                    date = consult.getReferralDate();
-                }
-
-                consult.setReferralDate(date);
-                consult.setServiceId(parseOptionalId(this.getService()));
-                consult.setSignatureImg(signatureId);
-                consult.setProviderNo(this.getProviderNo());
-                consult.setLetterheadName(this.getLetterheadName());
-                consult.setLetterheadAddress(this.getLetterheadAddress());
-                consult.setLetterheadPhone(this.getLetterheadPhone());
-                consult.setLetterheadFax(this.getLetterheadFax());
-
-                consult.setProfessionalSpecialist(consultant.specialist());
-                consult.setDemographicContact(consultant.contact());
-                request.setAttribute("professionalSpecialistName", consultant.displayName());
-
-                if (StringUtils.isNotBlank(this.getAppointmentDate())) {
-                    date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
-                    consult.setAppointmentDate(date);
+                    String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
+                    if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) {
+                        return false;
+                    }
                     try {
-                        date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
-                        date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
-                        consult.setAppointmentTime(date);
-                    } catch (NumberFormatException nfEx) {
-                        MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
+                        applyConsultationUpdate(loggedInInfo, current, consultant, signatureRef, manualSignatureRequestId,
+                                signatureProviderNo, updateHour, format);
+                    } catch (ParseException invalidDate) {
+                        throw new IllegalArgumentException("Invalid consultation date", invalidDate);
                     }
-                } else {
-                    consult.setAppointmentDate(null);
-                    consult.setAppointmentTime(null);
+                    io.github.carlos_emr.carlos.log.LogAction.addLogStrict(loggedInInfo, "update", "consultationRequest",
+                            current.getId().toString(), Integer.toString(demographicId), "Consultation edited");
+                    return true;
+                }));
+                if (!saved) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.setHeader("Cache-Control", "no-store");
+                    request.setAttribute("consultationEditConflict", Boolean.TRUE);
+                    rejectForm(demographicId, consultationRequestId,
+                            ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("consultation.editConflict.message"));
+                    return INPUT;
                 }
-                consult.setReasonForReferral(this.getReasonForConsultation());
-                consult.setClinicalInfo(this.getClinicalInformation());
-                consult.setCurrentMeds(this.getCurrentMedications());
-                consult.setAllergies(this.getAllergies());
-                consult.setDemographicId(demographicId);
-                consult.setStatus(this.getStatus());
-                consult.setStatusText(this.getAppointmentNotes());
-                consult.setSendTo(this.getSendTo());
-                consult.setConcurrentProblems(this.getConcurrentProblems());
-                consult.setUrgency(this.getUrgency());
-                consult.setAppointmentInstructions(this.getAppointmentInstructions());
-                consult.setSiteName(this.getSiteName());
-                Boolean pWillBook = false;
-                if (this.getPatientWillBook() != null) {
-                    pWillBook = this.getPatientWillBook().equals("1");
-                }
-                consult.setPatientWillBook(pWillBook);
-
-                if (StringUtils.isNotBlank(this.getFollowUpDate())) {
-                    date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);
-                    consult.setFollowUpDate(date);
-                } else if (request.getParameter("followUpDate") != null) {
-                    // The form posted Last Follow-up empty: the clinician cleared it. Keeping the
-                    // stored date here made the field impossible to clear (issue #5272). A client
-                    // that does not post the field at all still keeps the stored date.
-                    consult.setFollowUpDate(null);
-                }
-                saveConsultationWithAttachments(loggedInInfo, consult, false);
-            } catch (ParseException | IllegalArgumentException e) {
+            } catch (IllegalArgumentException e) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid consultation date or attachment selection");
                 return NONE;
             }
@@ -855,20 +943,14 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
 
             // call-back document descriptions into documents parameter.
-            FaxCoverAttachments coverAttachments = faxCoverAttachments(loggedInInfo, requestId, demographicNo,
-                    LocaleUtils.resolveBundleLocale(request));
-            documents.addAll(coverAttachments.documents());
-            // Issue #4693: the attached labs the faxed PDF cannot draw, named apart on the cover page.
-            request.setAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE, coverAttachments.labsNotIncluded());
-            request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, coverAttachments.attachmentsNotIncluded());
+            describeFaxCoverAttachments(request, loggedInInfo, requestId, demographicNo, consultationManager);
 
-			List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
+            List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
 
 			// fax number that will display on the letterhead
 	        request.setAttribute("letterheadFax", this.getLetterheadFax());
 			// fax account that will be used to send the fax
 			request.setAttribute("faxAccount", this.getFaxAccount());
-		  	request.setAttribute("documents", documents);			
 			request.setAttribute("copyToRecipients", copytoRecipients);
 			request.setAttribute("reqId", requestId);
 			request.setAttribute("accounts", accounts);
@@ -952,6 +1034,15 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     record FaxCoverAttachments(List<String> documents, List<String> labsNotIncluded, List<String> attachmentsNotIncluded) {
     }
 
+    static void describeFaxCoverAttachments(HttpServletRequest request, LoggedInInfo info, String requestId,
+                                            String demographicNo, ConsultationManager manager) {
+        FaxCoverAttachments attachments = faxCoverAttachments(info, requestId, demographicNo,
+                LocaleUtils.resolveBundleLocale(request), manager);
+        request.setAttribute("documents", attachments.documents());
+        request.setAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE, attachments.labsNotIncluded());
+        request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachments.attachmentsNotIncluded());
+    }
+
     /**
      * Names of the consultation's attachments for the fax cover page: what the faxed packet
      * contains, and, apart from those, the attached labs it cannot include.
@@ -969,8 +1060,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
      * @param demographicNo the consultation's verified (stored) patient
      * @param locale the reader's locale for the lab names
      */
-    FaxCoverAttachments faxCoverAttachments(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
-                                            Locale locale) {
+    static FaxCoverAttachments faxCoverAttachments(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
+                                                  Locale locale, ConsultationManager consultationManager) {
         AttachmentOwnershipService ownership = SpringUtils.getBean(AttachmentOwnershipService.class);
         Integer ownerDemographicNo = Integer.valueOf(demographicNo);
         List<String> documents = new ArrayList<>();
@@ -1054,11 +1145,44 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         }
         int consultationRequestId = parsedConsultationRequestId;
 
+        // The signature pad's Print Preview can itself update the parent row. Serialize it with
+        // ordinary saves and return a fresh token only for this form's own successful mutation.
+        record SignaturePreview(ConsultationPreviewSignatureOutcome outcome, String refreshedVersion) { }
         ConsultationPreviewSignatureOutcome outcome;
         try {
-            outcome = consultationSignatureService.saveManualSignatureForPreview(
-                    loggedInInfo, consultationRequestId, demographicId, submittedSignatureImg,
-                    manualSignatureRequestId, signatureProviderNo);
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+            Optional<SignaturePreview> result = transaction.execute(status -> {
+                if (!lockConsultationPatient(demographicId)) return Optional.empty();
+                var requests = SpringUtils.getBean(ConsultationRequestDao.class);
+                ConsultationRequest current = requests.lockForEdit(consultationRequestId);
+                if (current == null || !demographicId.equals(current.getDemographicId())) {
+                    throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
+                }
+                String[] posted = request.getParameterValues(ConsultationEditVersion.PARAMETER);
+                if (posted == null || posted.length != 1 || !storedEditVersion(current).equals(posted[0])) {
+                    return Optional.empty();
+                }
+                var saved = consultationSignatureService.saveManualSignatureForPreview(loggedInInfo, consultationRequestId,
+                        demographicId, submittedSignatureImg, manualSignatureRequestId, signatureProviderNo);
+                String version = null;
+                if (saved.isSaved()) {
+                    // lastUpdateDate is assigned during flush and stored with the database's precision.
+                    requests.flush();
+                    version = storedEditVersion(requests.lockForEdit(consultationRequestId));
+                }
+                return Optional.of(new SignaturePreview(saved, version));
+            });
+            if (result.isEmpty()) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute(ATTR_ERROR_MESSAGE, ResourceBundle.getBundle("oscarResources", request.getLocale())
+                        .getString("consultation.editConflict.message"));
+                return false;
+            }
+            SignaturePreview preview = result.orElseThrow();
+            outcome = preview.outcome();
+            if (preview.refreshedVersion() != null) response.setHeader(EDIT_VERSION_HEADER, preview.refreshedVersion());
         } catch (DataAccessException | PersistenceException | TransactionException e) {
             logger.error("Unable to persist captured consultation signature before print preview (requestId={}, provider={})",
                     consultationRequestId, LogSafe.sanitize(signatureProviderNo), e);

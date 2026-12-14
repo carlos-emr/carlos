@@ -418,18 +418,11 @@
                 return true;
             }
 
-            function grabEnter(event, callb) {
-                if ((window.event && window.event.keyCode == 13) || (event && event.which == 13)) {
-                    eval(callb);
-                    return false;
-                }
-            }
-
-            var WCBFeeItemCall = "popFeeItemList('WCBForm','w_feeitem')";
-            var extraFeeItemCall = "popFeeItemList('WCBForm','w_extrafeeitem')";
-            var icd9Call = "popICD9List('WCBForm','w_icd9')";
-            var bodyPartCall = "popBodyPartList('WCBForm','w_bp')";
-            var natureOfInjuryCall = "popNOIList('WCBForm','w_noi')";
+            var WCBFeeItemCall = function() { popFeeItemList('WCBForm', 'w_feeitem'); };
+            var extraFeeItemCall = function() { popFeeItemList('WCBForm', 'w_extrafeeitem'); };
+            var icd9Call = function() { popICD9List('WCBForm', 'w_icd9'); };
+            var bodyPartCall = function() { popBodyPartList('WCBForm', 'w_bp'); };
+            var natureOfInjuryCall = function() { popNOIList('WCBForm', 'w_noi'); };
 
 
         </script>

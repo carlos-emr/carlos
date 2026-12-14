@@ -54,7 +54,7 @@ class BillingOnHistoryBalanceServiceUnitTest {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setTotal(new BigDecimal("200.00"));
         when(headerDao.find(42)).thenReturn(header);
-        when(paymentDao.find3rdPartyPaymentsByBillingNo(42)).thenReturn(List.of(
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(
                 payment("50.00", "10.00", "5.00"),
                 payment("25.00", null, "2.50")));
 
@@ -109,6 +109,23 @@ class BillingOnHistoryBalanceServiceUnitTest {
         assertThat(result.balance()).isEqualTo(new BigDecimal("0.00"));
         assertThat(result.partial()).isTrue();
         verify(headerDao, never()).find(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void shouldSubtractRefundedPayments_whenComputingHistoryBalance() {
+        // A refunded payment is owed again: 100 - (60 - 10) - 5 = 45, not 35 (#7154 C1).
+        BillingONCHeader1 header = new BillingONCHeader1();
+        header.setTotal(new BigDecimal("100.00"));
+        when(headerDao.find(42)).thenReturn(header);
+        BillingONPayment refund = new BillingONPayment();
+        refund.setTotal_refund(new BigDecimal("10.00"));
+        when(paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(
+                payment("60.00", "5.00", null), refund));
+
+        BillingOnHistoryBalanceCalculator.Result result = service.calculate("42");
+
+        assertThat(result.partial()).isFalse();
+        assertThat(result.balance()).isEqualTo(new BigDecimal("45.00"));
     }
 
     private static BillingONPayment payment(String paid, String discount, String credit) {

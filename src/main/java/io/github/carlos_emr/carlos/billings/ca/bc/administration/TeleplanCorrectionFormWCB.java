@@ -29,6 +29,8 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
+
 import java.sql.ResultSet;
 import java.util.List;
 
@@ -693,6 +695,7 @@ public class TeleplanCorrectionFormWCB {
 
         DemographicData demoData = new DemographicData();
         Demographic demo = demoData.getDemographic(loggedInInfo, this.demographicNumber);
+        var phone = WcbContactPhone.read(demo.getPhone2());
 
         return new String[]{
                 Misc.mysqlEscape(this.w_reportype),
@@ -705,8 +708,8 @@ public class TeleplanCorrectionFormWCB {
                 demo.getAddress(),
                 demo.getCity(),
                 demo.getPostal(),
-                Misc.areaCode(demo.getPhone2()),
-                Misc.phoneNumber(demo.getPhone2()),
+                phone.area(),
+                phone.number(),
                 demo.getHin() + demo.getVer(),
                 Misc.mysqlEscape(this.w_empname),
                 Misc.mysqlEscape(this.w_emparea),

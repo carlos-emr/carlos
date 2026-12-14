@@ -105,12 +105,8 @@ NON_FORM_ROUTE_PAGES = {
     "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
                           "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
     "formlabreqprint.jsp": "print view of the lab requisition; it has no form and posts nothing",
-    "pharmaForms/formBPMH.jsp": "posts to /formBPMH, not a /form/ route, so it is outside this "
-                                "generator's scope. It also posts no prose today: no page links to it, "
-                                "its fetch path dereferences a handler only the save path constructs "
-                                "(HTTP 500 measured on the packaged install), and its prose widgets are "
-                                "<form:textarea> tags with no such taglib declared, so they render as "
-                                "inert text. Exempt its cells on /formBPMH once the page is repaired",
+    "pharmaForms/formBPMH.jsp": "posts to /formBPMH. Rule 1146 covers its four fixed clinical text names on POST. "
+                                "Chart names are displayed from the reviewed record",
 }
 INCLUDE_RE = re.compile(r"""<jsp:include\s+page\s*=\s*["']([^"']+)["']|<%@\s*include\s+file\s*=\s*["']([^"']+)["']""",
                         re.IGNORECASE)
@@ -351,11 +347,12 @@ def render(groups):
                      f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
                      '    SecRule REQUEST_METHOD "@streq POST" \\']
             if form_class:
-                lines += ['        "chain"',
-                          f'        SecRule ARGS:form_class "@streq {form_class}" \\']
+                lines += ['        "t:none,chain"',
+                          '        SecRule &ARGS:form_class "@eq 1" "t:none,chain"',
+                          f'        SecRule ARGS:/\\A(?-i:form_class)\\z/ "@streq {form_class}" \\']
                 indent = "            "
                 if level:
-                    lines += ['            "chain"',
+                    lines += ['            "t:none,chain"',
                               f'            SecRule TX:executing_paranoia_level "@ge {level}" \\']
                     indent += "    "
             else:

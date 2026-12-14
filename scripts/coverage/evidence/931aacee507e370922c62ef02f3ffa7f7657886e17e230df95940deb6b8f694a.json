@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ad49f39d663f3c4ff54545fa0a96655fe979fa3f",
+  "comparisonSha256": "355ceeff8c9c5f08b36e351ecc19d7bcfde577e6117d194329fb09a5027d3096",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "5cb5a65ffc3fe1d8dc98f72abd236afc30f09fca",
+  "baselineSourceTree": "ad49f39d663f3c4ff54545fa0a96655fe979fa3f",
+  "baselineReportSha256": "1b0a3d64624639a5b6615b60a09d5f7bf3b754cef39e2a38ea230408d480b879",
+  "baselineLane": "Focused run, not a complete release lane: the two Java sources that commit 5cb5a65ffc3 changed for SonarCloud's analysis of b0e70c8120 on #7019, TeleplanService (S2093: the sequence probe's writer is now a try-with-resources) and ApCacheLookupParameterResolver (S1192: the fid/efmfid pair is read through one helper). Measured on commit 5cb5a65ffc3, run locally and not in CI. Production and test classes were compiled from 5cb5a65ffc3 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 6 test classes that name TeleplanService or ApCacheLookupParameterResolver: ApCacheLookupParameterResolverUnitTest, ApCacheLookupPatientContextIntegrationTest, ManageTeleplan2ActionUnitTest, TeleplanApiSendFailureUnitTest, TeleplanServiceSequenceNumberUnitTest and TeleplanServiceUnitTest (H2; Ubuntu OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 162 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the two sources have 43 changed executable lines (14 in TeleplanService, 29 in ApCacheLookupParameterResolver), and the run executed all of them and every branch on them. Only these two sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 162,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "1d30c7af2de7fac5f8b3df8ba1b1461b199a46b90ff868ffcebe78003287c297",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "5cb5a65ffc3fe1d8dc98f72abd236afc30f09fca",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "44bd5292a63577b02dbb55ad5bd9687258d013bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ddebffb2e8093f5712a9b90d6f717ea1deb6000"
+    }
+  }
+}

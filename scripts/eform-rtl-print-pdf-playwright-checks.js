@@ -29,8 +29,8 @@
  *      (PrintSaveButton, also hidden by the toolbar) prints the iframe and submits through the CSP
  *      timer shim;
  *   6. the Preventions sidebar button loads through eform/rtlPreventions.do (unmapped before);
- *   7. a clinic .rtl template loads into the editor unsandboxed and stays editable (any template
- *      other than blank.rtl used to be served with a sandbox CSP). By default the check uses
+ *   7. a clinic .rtl template loads with a script-free CSP and stays editable by the parent.
+ *      By default the check uses
  *      clinic_letter.rtl, which EFormAssetDeployer seeds into the eForm images directory on every
  *      install, so this step needs no fixture (#4412). RTL_TEMPLATE_NAME names a different one,
  *      e.g. a clinic-uploaded template (deb-install-validation.md fixture c); if that template is
@@ -114,7 +114,12 @@ function isKnownConsoleIssue(issue) {
     || (/Refused to execute script from .*imagefile=stamps\.js/.test(text) && /MIME type/.test(text));
   // The site root's favicon is nginx's concern, not the letter's.
   const missingFavicon = /\/favicon\.ico$/.test(where) && /Failed to load resource/.test(text);
-  return missingStamps || missingFavicon;
+  // The installed upgrade fixture still has the old designMode handler. The policy
+  // blocks it while the parent enables editing and expands the template.
+  const blockedLegacyHandler = issue.label === 'rtl-template-MissedAppointment.rtl'
+    && /[?&]imagefile=MissedAppointment\.rtl(?:&|$)/.test(where)
+    && text.startsWith("Executing inline event handler violates the following Content Security Policy directive 'script-src 'none''.");
+  return missingStamps || missingFavicon || blockedLegacyHandler;
 }
 
 async function waitForEditor(page) {
@@ -126,9 +131,11 @@ async function waitForEditor(page) {
   }, null, { timeout: 30000 });
   await page.waitForFunction(() => {
     const f = document.getElementById('edit');
-    try { return f && f.contentWindow.document.readyState === 'complete' && f.contentWindow.document.body != null; } catch (e) { return false; }
+    const doc = f?.contentDocument;
+    return doc?.readyState === 'complete' && doc.body && doc.designMode === 'on'
+      && typeof measureInitialTemplateLoading === 'boolean' && !measureInitialTemplateLoading
+      && measureTemplateLookupsPending === 0;
   }, null, { timeout: 30000 });
-  await page.waitForTimeout(500);
 }
 
 function editorFrame(page) {
@@ -451,12 +458,15 @@ legacyHarness.runLegacyCheck('eform-rtl-print-pdf',async({cancellation})=>{
         const tr = await templateResponse;
         cancellation?.throwIfCancelled();
         const csp = tr.headers()['content-security-policy'] || '';
-        step(`${templateName} is served without the sandbox CSP`, tr.status() === 200 && !/sandbox/.test(csp), `${tr.status()} csp="${csp}"`);
-        const ready = await page.waitForFunction(() => {
+        step(`${templateName} is served with a script-free, same-origin policy`,
+          tr.status() === 200 && csp.includes("script-src 'none'") && !/sandbox/.test(csp), `${tr.status()} csp="${csp}"`);
+        const ready = await page.waitForFunction(name => {
           const frame = document.getElementById('edit');
           return !measureInitialTemplateLoading && measureTemplateLookupsPending === 0
-            && frame?.contentDocument?.body && !frame.contentDocument.body.textContent.includes('##');
-        }, null, {timeout: 30000}).then(() => true, () => false);
+            && frame?.contentDocument?.readyState === 'complete'
+            && new URL(frame.contentDocument.URL).searchParams.get('imagefile') === name
+            && !frame.contentDocument.body.textContent.includes('##');
+        }, templateName, {timeout: 30000}).then(() => true, () => false);
         cancellation?.throwIfCancelled();
         const expanded = await page.evaluate(name => {
           try {
@@ -480,9 +490,11 @@ legacyHarness.runLegacyCheck('eform-rtl-print-pdf',async({cancellation})=>{
         const composites = ['letterhead', '_ClosingSalutation', '_age', 'gender', 'ageGender'];
         // A configured default may already have warmed every field in this template.
         step(`${templateName} requests no composite names from the server`, !lookupKeys.some(key => composites.includes(key)), lookupKeys.join(', '));
-        // Closing a template while its signature image is still streaming logs a
-        // client-abort ERROR on the server and obscures the lookup log assertion.
-        const imagesSettled = await page.waitForLoadState('networkidle', {timeout: 30000}).then(() => true, () => false);
+        // Wait for the letter's images. Polling from the parent page does not
+        // affect when these files finish loading.
+        const imagesSettled = await editorFrame(page).waitForFunction(
+          () => Array.from(document.images).every(image => image.complete),
+          null, {timeout: 30000}).then(() => true, () => false);
         cancellation?.throwIfCancelled();
         if (!imagesSettled) step(`${templateName} image requests finish before close`, false, 'timed out after 30 seconds');
       }

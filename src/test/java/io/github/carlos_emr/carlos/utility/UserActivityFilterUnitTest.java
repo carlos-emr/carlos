@@ -146,7 +146,7 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet",
-            "/provider/ViewTabAlertsRefresh", "/provider/providercontrol", "/SystemMessage", "/FacilityMessage",
+            "/provider/ViewTabAlertsRefresh", "/provider/providercontrol",
             "/library/jquery/jquery-3.7.1.min.js"})
     @DisplayName("should not count polls, LoginFilter's timer-exempt paths or CSRF script requests as activity")
     void shouldNotRecordActivity_forBackgroundPaths(String path) throws Exception {
@@ -159,6 +159,46 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
         filter.doFilter(request, new MockHttpServletResponse(), chain);
 
         assertThat(chain.getRequest()).isSameAs(request);
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
+    }
+
+    /**
+     * The activity timer and LoginFilter must agree on what is exempt (issue #5305). LoginFilter
+     * judges the path the container runs, so a percent-encoded alias of an exempt resource must not
+     * count as activity here either.
+     */
+    @Test
+    @DisplayName("should not count a percent-encoded alias of a timer-exempt path as activity")
+    void shouldNotRecordActivity_whenExemptPathIsPercentEncoded() throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long recent = System.currentTimeMillis() - 60_000L;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, recent);
+        MockHttpServletRequest request = request("/library/jquery/jquery-3.7.1.min.js", session);
+        request.setRequestURI(CONTEXT + "/library/%6aquery/jquery-3.7.1.min.js");
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
+    }
+
+    @Test
+    @DisplayName("should treat a missing context path as the root context when judging exemptions")
+    void shouldNotRecordActivity_whenContextPathIsNullForExemptPath() throws Exception {
+        MockHttpSession session = authenticatedSession();
+        long recent = System.currentTimeMillis() - 60_000L;
+        session.setAttribute(UserActivityFilter.LAST_USER_ACTIVITY, recent);
+        // Tomcat reports "" for the root context; a request double may report null instead.
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/library/jquery/jquery-3.7.1.min.js") {
+            @Override
+            public String getContextPath() {
+                return null;
+            }
+        };
+        request.setServletPath("/library/jquery/jquery-3.7.1.min.js");
+        request.setSession(session);
+
+        filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
         assertThat(session.getAttribute(UserActivityFilter.LAST_USER_ACTIVITY)).isEqualTo(recent);
     }
 

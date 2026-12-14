@@ -159,9 +159,16 @@ public class OhipReportGenerationService {
      * BillActivity rows and writes the OHIP+HTML files for each
      * eligible provider.
      *
-     * @return providers whose reports could not be generated, for display on the results page
+     * @param loggedInInfo the acting user, recorded as the creator of the
+     *                     persisted BillActivity rows
+     * @param request the report request carrying the selection parameters
+     * @param mode SOLO_REPORT or GROUP_REPORT
+     * @return list of providers whose per-provider tx rolled back; empty
+     *         when all selected providers were processed cleanly. Caller
+     *         should stash this on the request for the JSP banner.
      */
-    public java.util.List<FailedProvider> generateReport(HttpServletRequest request, Mode mode) {
+    public java.util.List<FailedProvider> generateReport(LoggedInInfo loggedInInfo,
+                                                         HttpServletRequest request, Mode mode) {
         if (mode == Mode.SIMULATION) {
             throw new IllegalArgumentException("Use generateSimulation for SIMULATION mode");
         }
@@ -184,11 +191,12 @@ public class OhipReportGenerationService {
         }
         Optional<Set<String>> eligible = eligibleProviders(request);
         String selection = providerParam.trim();
-        return BillingOutputLock.call(() -> generateReportLocked(request, mode, monthCode, selection, eligible));
+        return BillingOutputLock.call(() -> generateReportLocked(loggedInInfo, request, mode, monthCode, selection, eligible));
     }
 
-    private List<FailedProvider> generateReportLocked(HttpServletRequest request, Mode mode, String monthCode,
-                                                      String providerParam, Optional<Set<String>> eligible) {
+    private List<FailedProvider> generateReportLocked(LoggedInInfo loggedInInfo, HttpServletRequest request,
+                                                       Mode mode, String monthCode, String providerParam,
+                                                       Optional<Set<String>> eligible) {
         List<FailedProvider> skipped = new ArrayList<>();
         boolean hybridBilling = isHybridBilling();
         List<String> hybridProviders = hybridProviderList();
@@ -196,6 +204,7 @@ public class OhipReportGenerationService {
 
         List<Provider> providersToProcess = resolveProviders(providerParam, eligible);
 
+        String creator = loggedInInfo.getLoggedInProviderNo();
         int batchOrdinal = 1;
         for (Provider p : providersToProcess) {
             if (p.getOhipNo() == null || p.getOhipNo().isEmpty()) continue;
@@ -240,7 +249,6 @@ public class OhipReportGenerationService {
                 // succeeds correctly tears down setAsBilled but leaves the
                 // file on disk — the operator finds the orphan via the
                 // missing BillActivity row and re-runs for that provider.
-                String curUser = request.getParameter("curUser");
                 perProviderTx.executeWithoutResult(status -> {
                     // Throwing a RuntimeException out of the lambda is the
                     // load-bearing rollback trigger; TransactionTemplate calls
@@ -249,7 +257,7 @@ public class OhipReportGenerationService {
                     extract.writeFile(extract.getValue());
                     extract.writeHtml(extract.getHtmlCode());
                     persistBillActivity(monthCode, batchCount, filenames[0], filenames[1],
-                            proOHIP, groupNo, curUser, extract);
+                            proOHIP, groupNo, creator, extract);
                 });
             } catch (RuntimeException ex) {
                 String causeClass = ex.getClass().getSimpleName();

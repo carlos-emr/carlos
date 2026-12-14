@@ -74,6 +74,7 @@
         <action name="billing/CA/BC/SaveBilling" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBilling2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingSaved.jsp</result>
             <result name="anotherBill">/WEB-INF/jsp/billing/CA/BC/billingBC.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/BC/billingView" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingView2Action">
@@ -177,11 +178,13 @@
         </action>
 
         <action name="billing/CA/BC/AddReferralDoc" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp</result>
             <result name="error">/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp</result>
         </action>
 
         <action name="billing/CA/BC/receivePaymentAction" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action">
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
             <result name="success">/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp</result>
         </action>
 
@@ -263,6 +266,7 @@
                 class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
             <result name="error">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/BC/DeletePrivateCode"
@@ -299,6 +303,7 @@
 
         <action name="billing/CA/BC/ViewBillingCorrectionReview" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionReview2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingCorrectionReview.jsp</result>
+            <result name="error">/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewBillingCorrectionValid" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action">
@@ -341,8 +346,8 @@
             <result name="success">/WEB-INF/jsp/billing/CA/BC/billingReportControl.jsp</result>
         </action>
 
-        <action name="billing/CA/BC/ViewBillingSim" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingSim2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/billingSim.jsp</result>
+        <action name="billing/CA/BC/ViewBillingSim" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SimulateTeleplanFile2Action">
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewBillingTA" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTA2Action">
@@ -350,11 +355,11 @@
         </action>
 
         <action name="billing/CA/BC/ViewBillingTeleplanGroupReport" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp</result>
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp</result>
         </action>
 
-        <action name="billing/CA/BC/ViewGenSimulation" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenSimulation2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp</result>
+        <action name="billing/CA/BC/ViewGenSimulation" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SimulateTeleplanFile2Action">
+            <result name="success">/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp</result>
         </action>
 
         <action name="billing/CA/BC/ViewGenTA" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTA2Action">
@@ -375,10 +380,6 @@
 
         <action name="billing/CA/BC/ViewGenTAS22" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTAS222Action">
             <result name="success">/WEB-INF/jsp/billing/CA/BC/genTAS22.jsp</result>
-        </action>
-
-        <action name="billing/CA/BC/ViewGenTeleplanGroupReport" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewGenTeleplanGroupReport2Action">
-            <result name="success">/WEB-INF/jsp/billing/CA/BC/genTeleplanGroupReport.jsp</result>
         </action>
 
         <action name="billing/CA/BC/OnAddEdit3rdAddr" class="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.OnAddEdit3rdAddr2Action">
@@ -457,8 +458,10 @@
               a "no records exist" empty grid — the canonical "clean
               books" misread that the typed-exception conversion was
               supposed to close. The JSP is shared with the file-write
-              banner because the operator-facing message is the same:
-              "operation failed; do not trust the displayed list".
+              banner but words the two differently: a failure during claim-file
+              generation (CLAIM_EXTRACT, BATCH_HEADER_LOOKUP) gets the claim-file
+              wording, any other load failure gets "Billing data could not be
+              loaded".
             -->
             <result name="billingDataLoadError">/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp</result>
             <!-- A refused request renders the shared refusal page (HTTP 403, incident id), as in the other modules. -->
@@ -603,12 +606,16 @@
             <result name="loadOnly">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
             <result name="closeReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=</result>
             <result name="adminReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=&amp;admin&amp;success</result>
+            <!-- correctionRefused: BillingCorrectionService refused the
+                 correction (HTTP 409 set by the action); nothing was saved. -->
+            <result name="correctionRefused">/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp</result>
         </action>
 
         <!-- POST-only 3rd-party payment endpoint. Replaces the legacy
              method=add3rdPartyPayment dispatch on /BillingONCorrection. -->
         <action name="billing/CA/ON/Add3rdPartyPayment" class="io.github.carlos_emr.carlos.billings.ca.on.web.AddThirdPartyPayment2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 
         <action name="billing/CA/ON/billingON3rdPayments" class="io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action" method="execute">
@@ -997,7 +1004,11 @@
 
         <action name="billing/CA/ON/ViewInrGenINRbilling" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action">
             <!-- Action persists Billing/BillingDetail rows and writes a
-                 self.close() script directly; returns NONE. -->
+                 self.close() script directly; returns NONE. A repeated or
+                 untokened post, or a batch with a row already billed on the
+                 service date, bills nothing (#7154 A8). -->
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="refused">/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp</result>
         </action>
 
         <action name="billing/CA/ON/ViewInrOnGenINRbilling" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action">
@@ -1005,6 +1016,8 @@
                 <param name="actionName">billing/CA/ON/ViewInrReportINR</param>
                 <param name="provider_no">all</param>
             </result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+            <result name="refused">/WEB-INF/jsp/billing/CA/ON/inr/reportINR.jsp</result>
         </action>
 
         <action name="billing/CA/ON/ViewInrReportINR" class="io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrReport2Action">

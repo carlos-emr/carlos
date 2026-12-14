@@ -78,15 +78,15 @@ class DrilldownQueryHandlerUnitTest {
             + "AS 'Date of Birth',a1c9number AS 'A1C 9 Months' FROM demographic d INNER JOIN dxresearch dxr "
             + "ON ( d.demographic_no = dxr.demographic_no) LEFT JOIN ( SELECT COUNT(*) "
             + "AS a1cnumber, demographicNo FROM measurements WHERE type LIKE \"A1C\" "
-            + "AND ( DATE(dateObserved) BETWEEN DATE('12-12-2012') AND now() ) AND demographicNo > 0 "
-            + "AND providerNo LIKE '' GROUP BY demographicNo HAVING COUNT(demographicNo) > -1 ) A1C "
+            + "AND ( DATE(dateObserved) BETWEEN DATE(?) AND now() ) AND demographicNo > 0 "
+            + "AND providerNo LIKE ? GROUP BY demographicNo HAVING COUNT(demographicNo) > -1 ) A1C "
             + "ON (d.demographic_no = A1C.demographicNo) LEFT JOIN ( SELECT COUNT(*) AS 'a1c9number', demographicNo "
             + "FROM measurements WHERE type LIKE \"A1C\" AND demographicNo > 0 GROUP BY demographicNo "
             + "HAVING COUNT(demographicNo) > -1 ) A1C9 ON (d.demographic_no = A1C9.demographicNo) "
-            + "WHERE d.patient_status LIKE \"%AC%\" AND dxr.coding_system LIKE \"icd9\" AND dxr.dxresearch_code "
-            + "IN ('250','430') AND dxr.status NOT LIKE \"%D%\" AND d.demographic_no > 0 AND d.last_name LIKE 'test' "
-            + "AND ( 30 <= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
-            + "DATE( now() ) ) / 365.25 ) ) AND 75 >= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
+            + "WHERE d.patient_status LIKE ? AND dxr.coding_system LIKE \"icd9\" AND dxr.dxresearch_code "
+            + "IN (?,?) AND dxr.status NOT LIKE \"%D%\" AND d.demographic_no > 0 AND d.last_name LIKE 'test' "
+            + "AND ( ? <= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
+            + "DATE( now() ) ) / 365.25 ) ) AND ? >= ROUND( ABS( DATEDIFF( DATE( CONCAT(d.year_of_birth,\"-\",d.month_of_birth,\"-\",d.date_of_birth) ), "
             + "DATE( now() ) ) / 365.25 ) ) )";
 
     @AfterAll
@@ -128,6 +128,16 @@ class DrilldownQueryHandlerUnitTest {
     }
 
     @Test
+    void shouldFormatOnlyMarkedContactColumns_whenBuildingTheDisplayTable() {
+        String stored = "+14165550100;ext=02";
+        var raw = java.util.Map.of("ID", "10", "Home", stored, "Note", stored);
+        String[] visible = DrilldownQueryHandler.tableRow(raw, new String[]{"ID", "Home", "Note"},
+                java.util.Set.of("Home"));
+        assertThat(visible).containsExactly("10", "416-555-0100 ext. 02", stored);
+        assertThat(raw.get("Home")).isEqualTo(stored);
+    }
+
+    @Test
     @DisplayName("should return columns matching those set from template")
     void shouldReturnColumns_matchingThoseSetFromTemplate() {
         assertThat(drilldownQueryHandler.getColumns()).isEqualTo(columns);
@@ -149,5 +159,7 @@ class DrilldownQueryHandlerUnitTest {
     @DisplayName("should return built query matching expected SQL string")
     void shouldReturnBuiltQuery_matchingExpectedSqlString() {
         assertThat(drilldownQueryHandler.getQuery()).isEqualTo(FINAL_QUERY_STRING);
+        assertThat(drilldownQueryHandler.getBoundQuery().parameters())
+                .containsExactly("12-12-2012", "", "%AC%", "250", "430", 30L, 75L);
     }
 }

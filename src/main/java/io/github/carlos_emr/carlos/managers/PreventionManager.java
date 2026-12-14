@@ -44,6 +44,10 @@ public interface PreventionManager {
     public List<Prevention> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive,
                                                 int itemsToReturn);
 
+    /** Reads the next visible SOAP sync page, including any tie at its final timestamp. */
+    List<Prevention> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Prevention>, List<Prevention>> visible);
+
     public List<Prevention> getByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId,
                                                                Date updatedAfterThisDateExclusive);
 

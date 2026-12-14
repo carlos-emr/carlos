@@ -35,12 +35,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -109,6 +114,52 @@ class LabPDFCreatorIntegrationTest {
             Path path = Paths.get(createPDF(zipEntry, handler));
             assertThat(Files.exists(path)).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("should print a two-exam radiology report's text once, under its own exam's heading")
+    void shouldPrintReportTextOnce_forTwoExamMeditechReport() throws IOException {
+        // Two OBRs, the first (ABDOMEN) with no result lines, the second (CHEST) with the report text. Each
+        // OBR prints its own heading, and the report text prints once, after the CHEST heading.
+        Enumeration<? extends ZipEntry> entries = openZipFile("MEDITECH_test_data.zip");
+        ZipEntry report = null;
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            if (entry.getName().endsWith("POI_RESULTS_TO_0029_TEST-334838.txt")) {
+                report = entry;
+            }
+        }
+        assertThat(report).isNotNull();
+
+        Path pdf = Paths.get(createPDF(report, new MEDITECHHandler()));
+        String text;
+        try (PDDocument document = Loader.loadPDF(pdf.toFile())) {
+            text = new PDFTextStripper().getText(document);
+        }
+
+        String marker = "Testing POI for Sunset Family Health Team";
+        assertThat(StringUtils.countMatches(text, marker)).isEqualTo(1);
+
+        // Headings are lines of their own; the report's "PROCEDURE:" line names both exams and is not one.
+        List<String> lines = text.lines().map(String::strip).toList();
+        int abdomenHeading = lines.indexOf("ABDOMEN 2-3 VIEWS");
+        int chestHeading = indexOfLineStartingWith(lines, "CHEST 2 VIEWS");
+        int reportText = indexOfLineStartingWith(lines, marker);
+        assertThat(abdomenHeading).as("ABDOMEN heading line").isNotNegative();
+        assertThat(chestHeading).as("CHEST heading after the ABDOMEN heading").isGreaterThan(abdomenHeading);
+        assertThat(reportText).as("report text after the CHEST heading").isGreaterThan(chestHeading);
+        assertThat(lines.subList(chestHeading, reportText))
+                .as("no ABDOMEN heading between the CHEST heading and the report text")
+                .doesNotContain("ABDOMEN 2-3 VIEWS");
+    }
+
+    private static int indexOfLineStartingWith(List<String> lines, String prefix) {
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith(prefix)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     @Test

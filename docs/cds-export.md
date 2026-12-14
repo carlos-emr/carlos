@@ -44,7 +44,7 @@ reaches it, is listed under "Prevention holds that remain" below.
 
 Every value the demographic add and edit screens write is exported, never held. Values with a
 Demographics element map to it. The patient alert (`demographiccust.cust3`, the forms' Alert
-box, widened to `TEXT` in V1.0.59.54 with a 16,383-character limit, #6264) is one
+box, widened to `TEXT` in V1.0.59.81 with a 16,383-character limit, #6264) is one
 AlertsAndSpecialNeeds occurrence: alerts up to 1,000 characters carry the exact text in
 AlertDescription (a carriage return is a character reference), and longer alerts leave
 AlertDescription out and travel whole in `CARLOS.PatientAlert.v1` in ResidualInfo; the CARLOS
@@ -309,7 +309,7 @@ provider row). A screen can reach it.
 **Imports made before the native baseline.** An import made on 2026.08.0-beta7 or an earlier build
 recorded no native baseline (V1.0.59.40), only its receipt's digest of each row it wrote; a
 missing baseline is never backfilled from today's rows. An unchanged row is proved by its
-digest, as before (and a `demographiccust` row receipted before V1.0.59.54 widened `cust3` from
+digest, as before (and a `demographiccust` row receipted before V1.0.59.81 widened `cust3` from
 `VARCHAR(255)` to `TEXT` is proved unchanged when, restated with its pre-widening `cust3`
 definition via `CdsExportPatientAlertColumnHistory`, its digest still equals the receipt). Once a row of an imported personal contact changed, the contact is decided
 from its current rows as any contact added in CARLOS (`Result.current`): the imported element is
@@ -4037,7 +4037,7 @@ An original full-row baseline can qualify comparisons of those five fields; `cus
 omitted and unverified. Missing legacy baselines and changed column definitions remain
 unqualified, with one historical exception: when `AlertsAndSpecialNeeds` is selected and the full
 `demographiccust` row is witnessed, `CdsExportPatientAlertColumnHistory` restates a baseline
-`cust3` receipted before V1.0.59.54 (`VARCHAR(255)`) to the shipped post-migration `TEXT`
+`cust3` receipted before V1.0.59.81 (`VARCHAR(255)`) to the shipped post-migration `TEXT`
 definition (and proves an unchanged pre-baseline row by restating the current row to
 `VARCHAR(255)`). Any other column definition change remains unqualified. A partial comparison always leaves the import unit in the review set and cannot
 be promoted to a whole-row match, even when every selected field is unchanged. Original
@@ -5205,7 +5205,10 @@ LifeStage, a labelled `Life Stage:` line in Notes and the exact value in the ext
 (`CDS_EXPORT_NATIVE_HISTORY_LIFE_STAGE_REQUIRES_REVIEW` held the patient). A note or a CPP field pasted with a
 character XML cannot carry is written with U+FFFD in its place and its exact text travels in
 the revision details (`exactNarrative`); a CARLOS importer restores it once the element proves
-to be its U+FFFD form (see `docs/cds-import.md`). An encounter note's type (`encounter_type`,
+to be its U+FFFD form (see `docs/cds-import.md`). An encounter note with Markdown formatting
+marks (`**bold**`, `## heading`, lists, links; the note editor's formatting bar, #4349) is
+written as typed, marks included, as OSCAR 19 exports a formatted note: the marks are part of
+the note's text, and the note is written exactly as any other. An encounter note's type (`encounter_type`,
 which the encounter screen and the REST API store as sent, up to 100 characters) is its NoteType
 when it is an `xs:token` of at most 50 characters; otherwise NoteType is left out and the exact
 type travels in the revision details (`encounterType`), where every note already states it. It

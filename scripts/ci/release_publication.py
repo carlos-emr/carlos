@@ -12,6 +12,7 @@ import zipfile
 from candidate_cli_package import specification as cli_specification, verify_package as verify_cli_package
 from cds_war_manifest import build_manifest
 from junit_evidence import EvidenceError
+from modsecurity_packages import versions as modsecurity_versions
 from release_deployment import PACKAGE_TRANSFORMS, package_contents
 from release_verification import DEFAULT_PLAN, ROOT, digest, read_json, source_identity, verify, write_json
 
@@ -75,20 +76,23 @@ def candidate(assets, tag, source, root=ROOT):
     for name, filename in PACKAGE_TRANSFORMS.items():
         file = root / filename
         expected[name] = {"bytes": file.stat().st_size, "sha256": digest(file)}
-    packages = set(re.findall(r"^Package:\s*(\S+)", (root / "debian/control").read_text(), re.M))
+    packages = {name: (version, "amd64" if name == "carlos-emr" else "all")
+                for name in re.findall(r"^Package:\s*(\S+)", (root / "debian/control").read_text(), re.M)}
     ctl = cli_specification(root)
     verify_cli_package(assets / ctl['name'], ctl)
-    packages.add("carlos-ctl")
+    packages["carlos-ctl"] = (ctl['version'], "all")
+    packages.update({name: (version, "amd64") for name, version in modsecurity_versions(root).items()})
     seen = set()
     payload_names = {war.name}
     emr_package_hash = None
     for deb in sorted(assets.glob("*.deb")):
-        fields = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Package", "Version", "Architecture"], text=True)
+        fields = subprocess.check_output(
+            ["dpkg-deb", "-f", "--", str(deb), "Package", "Version", "Architecture"], text=True)
         fields = dict(line.split(": ", 1) for line in fields.splitlines())
         package = fields.get("Package")
-        if package not in packages or package in seen or fields.get("Version") != (ctl['version'] if package == "carlos-ctl" else version):
+        if package not in packages or package in seen or fields.get("Version") != packages[package][0]:
             raise EvidenceError("Candidate package set has a duplicate, missing or incorrect version")
-        if fields.get("Architecture") != ("amd64" if package == "carlos-emr" else "all"):
+        if fields.get("Architecture") != packages[package][1]:
             raise EvidenceError("Candidate package architecture differs from the supported release")
         debian_name = f"{package}_{fields['Version']}_{fields['Architecture']}.deb"
         # GitHub stores a Debian prerelease separator (~) as a dot in asset names.
@@ -100,7 +104,7 @@ def candidate(assets, tag, source, root=ROOT):
             emr_package_hash = digest(deb)
             if package_contents(deb, emr_package_hash)["entries"] != expected:
                 raise EvidenceError("Final Debian application differs from the qualified WAR and reviewed transforms")
-    if seen != packages:
+    if seen != packages.keys():
         raise EvidenceError("Candidate is missing required Debian packages")
     sbom = assets / f"carlos-{tag}-cyclonedx.json"
     if read_json(sbom).get("bomFormat") != "CycloneDX":

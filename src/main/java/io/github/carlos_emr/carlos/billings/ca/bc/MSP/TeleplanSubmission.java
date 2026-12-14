@@ -30,18 +30,16 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
-import java.io.BufferedOutputStream;
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.PrintStream;
+import java.io.OutputStreamWriter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -56,8 +54,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
  */
 public class TeleplanSubmission {
 
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
-
     private String mspFileStr = null;
     private String mspHtmlStr = null;
     private int sequenceNum = 0;
@@ -66,16 +62,35 @@ public class TeleplanSubmission {
     private BigDecimal bigTotal = null;
     private ArrayList logList = null;
     private int totalClaims = 0;
+    private final java.util.Set<String> mspPractitioners;
+    private final java.util.Set<String> htmlPractitioners;
 
 
     /**
      * Creates a new instance of TeleplanSubmission
      */
     public TeleplanSubmission() {
+        mspPractitioners = java.util.Set.of();
+        htmlPractitioners = java.util.Set.of();
     }
 
     public TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
                               ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled, BigDecimal bigTotal, ArrayList logList, int totalClaims) {
+        this(mspFileStr, mspHtmlStr, sequenceNum, billingToBeMarkedAsBilled, billingmasterToBeMarkedAsBilled,
+                bigTotal, logList, totalClaims, java.util.Set.of(), java.util.Set.of());
+    }
+
+    /**
+     * Creates a submission that records which practitioners each published file covers.
+     *
+     * @param mspPractitioners Set the practitioner numbers of the claim lines in the MSP file
+     * @param htmlPractitioners Set the practitioner numbers the HTML report shows: the claim lines'
+     *                          and each contributing provider section's
+     */
+    TeleplanSubmission(String mspFileStr, String mspHtmlStr, int sequenceNum,
+                       ArrayList<String> billingToBeMarkedAsBilled, ArrayList billingmasterToBeMarkedAsBilled,
+                       BigDecimal bigTotal, ArrayList logList, int totalClaims,
+                       java.util.Set<String> mspPractitioners, java.util.Set<String> htmlPractitioners) {
         this.mspFileStr = mspFileStr;
         this.mspHtmlStr = mspHtmlStr;
         this.sequenceNum = sequenceNum;
@@ -84,6 +99,22 @@ public class TeleplanSubmission {
         this.bigTotal = bigTotal;
         this.logList = logList;
         this.totalClaims = totalClaims;
+        this.mspPractitioners = new java.util.LinkedHashSet<>(mspPractitioners);
+        this.htmlPractitioners = new java.util.LinkedHashSet<>(htmlPractitioners);
+    }
+
+    /**
+     * Returns every practitioner number the published files will cover: the MSP file's claim-line
+     * practitioners and the HTML report's provider sections. A blank practitioner is kept as
+     * {@code null}, so a scope check sees it and refuses it unless the caller is unrestricted.
+     *
+     * @return {@code Set<String>} an unmodifiable view of the covered practitioner numbers
+     * @since 2026-12-07
+     */
+    public java.util.Set<String> getCoveredPractitioners() {
+        java.util.Set<String> covered = new java.util.LinkedHashSet<>(htmlPractitioners);
+        covered.addAll(mspPractitioners);
+        return java.util.Collections.unmodifiableSet(covered);
     }
 
 
@@ -127,48 +158,22 @@ public class TeleplanSubmission {
     }
 
 
-    // -commit log
-    // +commit billing
-    // +commit billingmaster
-    // +Save the File
-    // +Save the HTML
-    // -It would be nice to know what claims went on what submission!
-    //
-    //Create the file objects, two for the file and the html file
-    //If would be nice 
-    public void commit(String fileName, String dirToSaveFiles, String monthCode, String batchCount, String providerNo) throws Exception {
-        File htmlFile = null;
-        File mspFile = null;
-        try {
-            File directory = PathValidationUtils.validateConfiguredDirectory(dirToSaveFiles, "Teleplan output directory");
-            String safeFileName = PathValidationUtils.validateGeneratedFileName(fileName);
-            fileName = safeFileName;
+    /** Called by the publisher while the source rows are locked. */
+    public TeleplanBatchPublisher.Batch prepareBatch(String fileName, String monthCode, String batchCount, String providerNo) {
+        String name = PathValidationUtils.validateGeneratedFileName(fileName);
+        return new TeleplanBatchPublisher.Batch(name, mspFileStr, mspHtmlStr,
+                () -> recordBatch(name, monthCode, batchCount, providerNo));
+    }
 
-            htmlFile = PathValidationUtils.validateGeneratedChildPath(safeFileName + ".html", directory);
-            mspFile = PathValidationUtils.validateGeneratedChildPath(safeFileName, directory);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            throw new Exception("Could not open file " + dirToSaveFiles + fileName + " does " + dirToSaveFiles + " exist ?", e);
-        }
-
-        try {
-            writeFile(mspFile);
-        } catch (Exception e) {
-            throw new Exception("Could not write to file " + mspFile.getAbsolutePath() + " are permissions set correctly to " + dirToSaveFiles + "  ?", e);
-        }
-
-        try {
-            writeHtml(htmlFile);
-        } catch (Exception e) {
-            throw new Exception("Could not write to file " + htmlFile.getAbsolutePath() + " are permissions set correctly to " + dirToSaveFiles + "  ?", e);
-        }
-
+    private int recordBatch(String fileName, String monthCode, String batchCount, String providerNo) {
         BillActivityDAO bActDao = new BillActivityDAO();
 
         int bActId = bActDao.saveBillactivity(monthCode, batchCount,
                 fileName + ".html",
                 fileName,
                 providerNo,
+                mspPractitioners,
+                htmlPractitioners,
                 this.getHtmlFile(),
                 this.getMspFile(),
                 new Date(),
@@ -177,9 +182,12 @@ public class TeleplanSubmission {
 
 
         BillingmasterDAO billingmaster = SpringUtils.getBean(BillingmasterDAO.class);
-        billingmaster.markListAsBilled(billingmasterToBeMarkedAsBilled);
-
-        markListAsBilled(billingToBeMarkedAsBilled);
+        for (Object id : billingmasterToBeMarkedAsBilled) {
+            billingmaster.markBcMasterBilled(Integer.parseInt((String) id));
+        }
+        for (String id : billingToBeMarkedAsBilled) {
+            billingmaster.markBcBillBilled(Integer.parseInt(id));
+        }
 
         TeleplanLogDAO logDAO = new TeleplanLogDAO();
         logDAO.save(logList);
@@ -189,21 +197,13 @@ public class TeleplanSubmission {
 
         TeleplanSequenceDAO sequenceDAO = new TeleplanSequenceDAO();
         sequenceDAO.saveUpdateSequence(sequenceNum);
+        return bActId;
     }
 
     public void commitLog() {
         TeleplanLogDAO logDAO = new TeleplanLogDAO();
         logDAO.save(logList);
 
-    }
-
-
-    //NEEDS TO BE MOVED OUT OF HERE    
-    private void markListAsBilled(List<String> list) {
-        for (Billing b : billingDao.findSet(list)) {
-            b.setStatus("B");
-            billingDao.merge(b);
-        }
     }
 
 
@@ -227,10 +227,12 @@ public class TeleplanSubmission {
 
     private void write(File file, String fileValue) throws Exception {
         File validatedFile = PathValidationUtils.resolveTrustedPath(file);
+        // A failed flush or close must stop commit before the invoices are marked billed.
         try (FileOutputStream out = new FileOutputStream(validatedFile);
-                BufferedOutputStream bufout = new BufferedOutputStream(out);
-                PrintStream p = new PrintStream(bufout)) {
-            p.println(fileValue); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- MSP billing data stream
+                BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, java.nio.charset.Charset.defaultCharset()))) {
+            writer.write(fileValue);
+            // The wire formatter already supplied the final CR. Complete it with exactly one LF.
+            writer.write(fileValue.endsWith("\r") ? "\n" : System.lineSeparator());
         }
     }
 

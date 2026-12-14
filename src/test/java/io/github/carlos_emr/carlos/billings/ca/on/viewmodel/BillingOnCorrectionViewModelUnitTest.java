@@ -84,6 +84,14 @@ class BillingOnCorrectionViewModelUnitTest {
     }
 
     @Test
+    void shouldRoundTripTheCorrectionVersion_whenTheBuilderSetsIt() {
+        String version = "ab".repeat(32);
+
+        assertThat(BillingOnCorrectionViewModel.builder().correctionVersion(version).build().getCorrectionVersion())
+                .isEqualTo(version);
+    }
+
+    @Test
     void shouldReturnImmutableProviderAccessList_whenAccessed() {
         BillingOnCorrectionViewModel m = BillingOnCorrectionViewModel.builder()
                 .providerAccessList(Set.of("999998"))
@@ -229,6 +237,7 @@ class BillingOnCorrectionViewModelUnitTest {
                 .manReview(null)
                 .comment(null)
                 .clinicSite(null)
+                .correctionVersion(null)
                 .build();
 
         assertThat(m.getUserProviderNo()).isEmpty();
@@ -258,6 +267,7 @@ class BillingOnCorrectionViewModelUnitTest {
         assertThat(m.getReferralDoctor()).isEmpty();
         assertThat(m.getManReview()).isEmpty();
         assertThat(m.getComment()).isEmpty();
+        assertThat(m.getCorrectionVersion()).isEmpty();
         assertThat(m.getClinicSite()).isEmpty();
     }
 }

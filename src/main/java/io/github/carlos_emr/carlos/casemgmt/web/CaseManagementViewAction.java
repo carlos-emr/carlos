@@ -261,10 +261,10 @@ public class CaseManagementViewAction {
     }
 
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public boolean hasPrivilege(String objectName, String roleName) {
-        Vector v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-        return OscarRoleObjectPrivilege.checkPrivilege(roleName, (Properties) v.get(0), (Vector) v.get(1));
+        Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
+        return OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
+                io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
     }
 
     public static String getNoteColour(NoteDisplay noteDisplay) {

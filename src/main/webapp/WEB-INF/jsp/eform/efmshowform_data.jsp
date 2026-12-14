@@ -30,6 +30,7 @@
 --%>
 
 
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.util.LegacyMeasurementHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormSubmissionGuard" %>
@@ -57,7 +58,13 @@
         List<String> attachedEFormIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo);
         List<String> attachedHRMDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo);
         List<String> attachedLabIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo);
-        List<EctFormData.PatientForm> attachedForms = documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo);
+        // Encounter forms have their own read privilege. A clinician can still
+        // reopen the saved eForm when that attachment type is unavailable.
+        SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
+        List<EctFormData.PatientForm> attachedForms = security.hasPrivilege(
+                loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
+                ? documentAttachmentManager.getFormsAttachedToEForms(loggedInInfo, fdid, DocumentType.FORM, demographicNo)
+                : List.of();
         eForm.addHiddenAttachments(attachedDocumentIds, attachedEFormIds, attachedHRMDocumentIds, attachedLabIds, attachedForms);
     }
 
@@ -135,7 +142,8 @@
     // replaces enforces _measurement, while this page requires only _eform read. Without the check a
     // user with eForm access alone received the patient's full dated HT/WT/HEAD series.
     boolean measurementsPermitted = SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(
-            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r", eForm.getDemographicNo());
+            LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "r",
+            LegacyMeasurementHistory.measurementPrivilegeDemographic(eForm.getDemographicNo()));
     eForm.setFormHtml(LegacyMeasurementHistory.embed(
             eForm.getFormHtml(), eForm, measurementsPermitted));
 
@@ -151,7 +159,15 @@
      */
 
     eForm.addHeadJavascript(request.getContextPath()+"/js/jquery.are-you-sure.js");
+    // "First is last": emitted directly after jQuery UI, before the template's own scripts. It keeps
+    // this jQuery (the one with jQuery UI) for the toolbar, because a form that loads its own jQuery
+    // replaces window.jQuery with a copy that has no .dialog(); see eform_page_jquery.js.
+    eForm.addHeadJavascript(request.getContextPath()+"/eform/eformFloatingToolbar/eform_page_jquery.js");
     eForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-ui-1.14.2.min.js");
+    // The jQuery 1.x APIs OSCAR-era eForm scripts still call; see the matching note in
+    // efmformadd_data.jsp. A saved form runs the same script as a new one, so it needs the same
+    // jQuery. "First is last": registered BEFORE jQuery so that it is emitted directly AFTER it.
+    eForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-compat.js");
     eForm.addHeadJavascript(request.getContextPath()+"/library/jquery/jquery-3.7.1.min.js");
     // DOMPurify is editControl2.js's sanitize gate for loading a saved letter back into the editor.
     // Without it sanitizeHtml() returns null and the editor falls back to textContent, so the
@@ -172,6 +188,7 @@
 
     // Load fax compatibility before template ready/onload handlers and before the asynchronous toolbar.
     eForm.addHeadJavascript(request.getContextPath()+"/library/eforms/faxControl.js");
+    eForm.addHeadJavascript(request.getContextPath()+"/share/javascript/carlosPhoneInput.js");
     eForm.addHeadJavascript(request.getContextPath()+"/js/faxRecipientAutocomplete.js");
     eForm.addCSS(request.getContextPath()+"/eform/eformFloatingToolbar/eform_floating_toolbar_custom.css", "all");
 
@@ -213,34 +230,9 @@
     // Add email consent properties
     addHiddenEmailProperties(loggedInInfo, eForm, eForm.getDemographicNo());
 
-    // EForms are an intentional HTML rendering system — provider-authored templates are
-    // output unencoded and routinely contain inline <script> blocks, inline event
-    // handlers (onload=, onclick=, onchange=), inline <style> blocks, and inline
-    // style="position:absolute; ..." attributes used to lay fields over a background
-    // image. 'unsafe-inline' is therefore required for both script-src and style-src.
-    // As a result, CSP does not block inline script or inline style injection on these
-    // pages. Its defense-in-depth benefit here is restricting external script sources
-    // to 'self' via script-src, external style sources to 'self' via style-src, and
-    // other resource types without explicit directives (for example, connect-src) to
-    // 'self' via default-src; permitting data: URIs only for inline images and fonts
-    // that eForms commonly embed (patient label barcodes, signature bitmaps, DejaVu
-    // font), blocking object/embed via object-src 'none', preventing <base> injection
-    // via base-uri 'none', and reducing clickjacking exposure via frame-ancestors
-    // 'self'.
-    String cspHeaderValue = String.join("; ",
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data:",
-        "font-src 'self' data:",
-        "object-src 'none'",
-        // blob: frames carry the attachment-preview PDFs (attachDocument.jsp builds a Blob from the
-        // preview bytes); without an explicit frame-src the default-src 'self' fallback blocks them.
-        "frame-src 'self' blob:",
-        "base-uri 'none'",
-        "frame-ancestors 'self'"
-    );
-    response.setHeader("Content-Security-Policy", cspHeaderValue);
+    // Existing templates use inline scripts, handlers, and styles. Library write access
+    // controls who can author templates. The shared policy limits the resources they can load.
+    response.setHeader("Content-Security-Policy", EFormContentSecurityPolicy.RENDERED_FORM);
     response.setHeader("X-Content-Type-Options", "nosniff");
     out.print(eForm.getFormHtml()); // CodeQL[java/xss] eform HTML is intentionally unencoded
 %>

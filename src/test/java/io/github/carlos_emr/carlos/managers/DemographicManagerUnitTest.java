@@ -447,6 +447,30 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
         }
 
         @Test
+        @DisplayName("should check the general object for a no-patient sentinel and find no record")
+        void shouldUseGeneralPrivilege_forNonPositiveDemographicNo() {
+            reset(mockSecurityInfoManager);
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(true);
+
+            // An eForm template preview asks for the email of patient 0; no patient has that number.
+            assertThat(manager.getDemographic(mockLoggedInInfo, 0)).isNull();
+            assertThat(manager.getDemographicEmail(mockLoggedInInfo, -1)).isNull();
+
+            verify(mockSecurityInfoManager, times(2))
+                .hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull());
+            verify(mockSecurityInfoManager, never())
+                .hasPrivilege(any(), anyString(), anyString(), anyInt());
+
+            // The sentinel is still refused without the general right.
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(false);
+            assertThatThrownBy(() -> manager.checkPrivilege(mockLoggedInInfo, "r", 0))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        }
+
+        @Test
         @DisplayName("should throw exception from checkPrivilege when privilege denied")
         void shouldThrowExceptionFromCheckPrivilege_whenPrivilegeDenied() {
             // Test the public checkPrivilege(LoggedInInfo, String) method directly
@@ -994,14 +1018,14 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
 
         @Test
         @DisplayName("should create demographic with admission")
-        void shouldCreateDemographic_withAdmission() {
+        void shouldCreateDemographicWithoutAdmission_evenWhenCallerSuppliesLegacyProgram() {
             Demographic demographic = createTestDemographic();
             demographic.setDemographicNo(null);
 
             manager.createDemographic(mockLoggedInInfo, demographic, TEST_PROGRAM_ID);
 
             verify(mockDemographicDao).save(demographic);
-            verify(mockAdmissionDao).saveAdmission(any(Admission.class));
+            verifyNoInteractions(mockAdmissionDao);
         }
 
         @Test
@@ -1787,9 +1811,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     @DisplayName("Merge Operations")
     @Tag("merge")
     class MergeOperationsTests {
+        @Mock private io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao chartPrivilegeDao;
 
         @BeforeEach
         void provideExistingMergeParticipants() {
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "secObjPrivilegeDao", chartPrivilegeDao);
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                    eq(mockLoggedInInfo), anyInt())).thenReturn(true);
             org.mockito.Mockito.lenient().when(mockDemographicDao.lockForMerge(anyInt())).thenReturn(true);
         }
 
@@ -1811,6 +1839,15 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             manager.mergeDemographics(mockLoggedInInfo, parentId, children);
 
             verify(mockDemographicMergedDao, times(3)).persist(any(DemographicMerged.class));
+        }
+
+        @Test
+        void shouldKeepExistingSourceHistoryVisible_whenAHeadWithChildrenIsSelectedAsASource() {
+            when(mockDemographicMergedDao.findCurrentByMergedTo(1002)).thenReturn(List.of(new DemographicMerged()));
+
+            assertThatThrownBy(() -> manager.mergeDemographics(mockLoggedInInfo, 1000, List.of(1001, 1002)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(mockDemographicMergedDao, never()).persist(any(DemographicMerged.class));
         }
 
         @Test

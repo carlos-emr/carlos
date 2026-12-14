@@ -1,0 +1,1301 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "496e144ac83dd1e66e42ed8e2a6c3729033b479c",
+  "comparisonSha256": "c56f6fd14e57a160d59915f20109354d6c566544c575ef37eadf5ec1d0dccf99",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "lines": 98.562874251497,
+      "instructions": 98.41890790546047,
+      "branches": 83.13458262350937,
+      "sourceBlob": "6db01fe3640b11e3e46259db0210172c885c2c26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "66dacb4a942a3d2afd584654d1f7260826f64bf4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "lines": 94.73684210526316,
+      "instructions": 93.97590361445783,
+      "branches": 82.14285714285714,
+      "sourceBlob": "81d3b4b1a129b7ecc893bf5f01cb1bd9a13d41fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ee3ad61628b9d3eec08cd721ff7064db6d440d48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "317fe65530d392f9324888114f93d1b9bf45fb8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoriteDaoImpl.java": {
+      "lines": 97.14285714285714,
+      "instructions": 97.23756906077348,
+      "branches": 88.23529411764706,
+      "sourceBlob": "a34d62f25ebf60a04d1e54230ea4bb130b4ea8cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "39b824b977d3ca772abbc46609dd897b8fa4885b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.54054054054055,
+      "sourceBlob": "62fd985063b5fddb079a113dff7b35ece1d2f35e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorite.java": {
+      "lines": 100.0,
+      "instructions": 94.44444444444444,
+      "branches": 50.0,
+      "sourceBlob": "33aaca6fe0bfe15ed2946c291552ecffeec46e11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Favorites.java": {
+      "lines": 100.0,
+      "instructions": 93.61702127659575,
+      "branches": 50.0,
+      "sourceBlob": "e353fa9f29457046fcae7d1cd86fe7f811db7ee6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/FormBPMH.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9636f64c2eb18d2c9ddd7dcda0fdcc9a42c71dce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java": {
+      "lines": 100.0,
+      "instructions": 99.03846153846153,
+      "branches": 87.03703703703704,
+      "sourceBlob": "4bb33b990148512abb4f003693b16aa37ffe1244"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "lines": 90.44585987261146,
+      "instructions": 91.63179916317992,
+      "branches": 68.08510638297872,
+      "sourceBlob": "e403e746b636fb0129557035409e4e49ebb49349"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationProjectionEvidence.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "b431d40caff9e7a0ae97a7f59c1746d824825e0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "lines": 50.0,
+      "instructions": 50.87719298245614,
+      "branches": 70.0,
+      "sourceBlob": "e490bffa4cd2066115ecd508a86066687558c780"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java": {
+      "lines": 95.60810810810811,
+      "instructions": 95.66250742721331,
+      "branches": 84.86238532110092,
+      "sourceBlob": "535824b7d6ef6f8b8ba03134b4eb39c227e96292"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationPersister.java": {
+      "lines": 91.04477611940298,
+      "instructions": 90.49180327868852,
+      "branches": 80.76923076923077,
+      "sourceBlob": "809eba3191ebd1ed2b5f3776031a48362ffe642a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "lines": 83.78378378378379,
+      "instructions": 87.4087591240876,
+      "branches": 73.77049180327869,
+      "sourceBlob": "8674d9e86e2b0981bd51a451c70693eea3ff3819"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": {
+      "lines": 97.53086419753086,
+      "instructions": 93.71980676328502,
+      "branches": 83.9080459770115,
+      "sourceBlob": "fc183971152b4fe533959d40ed525fa34d5e4c7e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e48a8ee680adfcf78c0ae2bd679b37e0515fe18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "lines": 84.84848484848484,
+      "instructions": 86.65955176093917,
+      "branches": 80.8,
+      "sourceBlob": "4a21280e6ced7e3f02d49d2d1de901fdd2e08ba4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e4bd379e1ee953758bfff8e630c2aff16e165d5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ab84b89b90cdeec1d9be46f0280c0d13bc6798e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "lines": 100.0,
+      "instructions": 99.49152542372882,
+      "branches": 95.09803921568627,
+      "sourceBlob": "7d272c1cf413f0c3ff0264a4cf34e716ead03ad0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhForm2Bean.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9632628f5662921f2906b17e5a0e561c907943f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": {
+      "lines": 92.6829268292683,
+      "instructions": 94.11764705882354,
+      "branches": 83.33333333333333,
+      "sourceBlob": "7c52c3dc2db3d904ba2b332018aa64680cf6938f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "lines": 95.13888888888889,
+      "instructions": 98.0719794344473,
+      "branches": 91.66666666666667,
+      "sourceBlob": "09e5222c567aaca9990362a08dbe33a3b4e20b33"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "lines": 84.6774193548387,
+      "instructions": 81.27090301003345,
+      "branches": 66.66666666666667,
+      "sourceBlob": "354f145eea0ef493d4c8b7cd585866eb7c6df92e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DrugLookUpManager.java": {
+      "lines": 77.41935483870968,
+      "instructions": 70.7182320441989,
+      "branches": 52.17391304347826,
+      "sourceBlob": "374db9ac62a0caa27bfadd7cedfc43c73d53ae9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.609375,
+      "branches": 95.83333333333333,
+      "sourceBlob": "2c9a1be340bf258974ce0156422bb880ccf4fef6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "lines": 100.0,
+      "instructions": 98.11881188118812,
+      "branches": 85.0,
+      "sourceBlob": "30d76df593afe02b094e028ad4d755a329d0f6b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRx2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "423b443a2f7867f41640393c602767f60299834c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribe2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d89c7db8486c03940e0ba7d8ac27f2c4e6aadc6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxUpdateFavorite2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "72e34a4aba4020d4485e577636ca7a3e8bc37cce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 92.3076923076923,
+      "instructions": 90.92250922509226,
+      "branches": 81.60377358490567,
+      "sourceBlob": "66b8d5bd3535cf9863f6d3de00868cba95b676e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "lines": 97.33333333333333,
+      "instructions": 95.68261376896149,
+      "branches": 78.16091954022988,
+      "sourceBlob": "ebbeb086a9d949f69e170535b810f85d6d1cd8c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 94.8936170212766,
+      "instructions": 94.53517587939699,
+      "branches": 81.37535816618912,
+      "sourceBlob": "429b0e79d625bbb8ec28307a7aa20d3f5794f837"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescription/util/RxUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fa015f2f86f53a800d6d435dab0e4a30aeaf63f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DoseText.java": {
+      "lines": 78.46153846153847,
+      "instructions": 81.02893890675242,
+      "branches": 70.0,
+      "sourceBlob": "9eaf9580517d432a238e401e8453fa84435bdf16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "80abce9546f46e6313a7be1252dfa3387e92c86e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DrugConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "65d65a045b863f7d177949a06576ab5eba74025e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "sourceBlob": "d35c1e5a699e7db8bacefb1a27d8c9818e516161"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugSearchTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2c97c6f3d0cc2c94ca4395c3263c484554a88d0e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/DrugTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e1d25feae51da1392bfb99c61bdc12017219eb45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5478826646eb726c9f0fe8a51209ebdaea78bb65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "lines": 91.66666666666667,
+      "instructions": 92.23880597014926,
+      "branches": 72.41379310344827,
+      "sourceBlob": "9c9d3adbce16a18fb62bbd0a6ce834dd3a11b3fe"
+    }
+  },
+  "baselineCommit": "477464cf54f65fc2d048ee40167d3b470ddb9ef2",
+  "baselineSourceTree": "496e144ac83dd1e66e42ed8e2a6c3729033b479c",
+  "baselineReportSha256": "25acedc28f2d101ae0e95e19750aa2d91984022255d40b17b1f933dc45888383",
+  "baselineLane": "PR #6424 changed Java sources, JaCoCo union of passing Java 25 H2, unprivileged permissions, physical MariaDB (generated, ON and BC Flyway), CDS native and coordinated import/export/shared, browser/PDF, Toronto/Tokyo and pinned legacy-compatibility executions.",
+  "prCoverageAcceptance": {
+    "ready": true,
+    "comparedSources": 46,
+    "changedExecutableLines": 4665,
+    "problems": [],
+    "method": "check-coverage-floors.check_floors using the fixed historical comparison restricted to Java paths changed by this PR against its release base."
+  },
+  "reviewDiscussion": "https://github.com/carlos-emr/carlos/pull/6424#discussion_r4729862008",
+  "comparisonCounters": {
+    "fixedBaseChangedLinesInTheseSources": {
+      "coveredLines": 4382,
+      "totalLines": 4665,
+      "coveredInstructions": 25108,
+      "totalInstructions": 26660,
+      "coveredBranches": 3029,
+      "totalBranches": 3716
+    },
+    "changesAgainstPRBase": {
+      "coveredLines": 1963,
+      "totalLines": 2057,
+      "coveredInstructions": 10547,
+      "totalInstructions": 11145,
+      "coveredBranches": 1568,
+      "totalBranches": 1875
+    }
+  },
+  "githubPullRequestCheckout": {
+    "mergeCommit": "cf40bcb9c093509f7cf25a1b84cb187e53560775",
+    "fullGitTree": "03335f2e9829233ad71e1e9bcf6cb0d2aa7d1a4f",
+    "matchesPullRequestHead": true
+  },
+  "prBaseCommit": "4d2e866d7d077b88568ce51671300d7f5740b919",
+  "baselineTestSourceTree": "b0813f34e3df4377a05f3ccb2fe78d5ce128ac6b",
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "mergedExecutionDataSha256": "d2df337995657863255b891ba55999a9f111d4e470a65bc543025c9488e75531",
+  "additionalLegacyJdbcUrlVerification": {
+    "source": "jacoco-mariadb-legacy-url.exec",
+    "ready": true,
+    "unionReportSha256": "63a98161c7bc1c0f30481be73def22e6995f5621e5837c536dc62ff58b82fae6",
+    "unionExecutionSha256": "81b2a9b6cb85f35f15fe7e00ba737b7f709cd2baf25ae00326776cbb5842218b",
+    "increasedMeasurements": {},
+    "details": "The optional packaged JDBC URL was exercised independently. The primary floor uses the execution families named by the release verification plan."
+  },
+  "productionClasses": {
+    "count": 7812,
+    "manifestSha256": "c4c2691e40be64ed48693284ba11336b8ccb073016c4b5c69b4700e012432c5e",
+    "manifestFormat": "SHA-256 of sorted compact UTF-8 JSON mapping class paths under target/classes to byte SHA-256, followed by LF. The independent clean build supplies the classes for both reports."
+  },
+  "h2CounterVerification": {
+    "githubXmlSha256": "f40961b9f46668d94d23a172b41e319e6bc4c44160489dc96db9d07a6683bc46",
+    "cleanBuildXmlSha256": "b8c6027d33830f8e2b054f6b54420f24b209092c26bbef6df429d22b19cbf950",
+    "comparedSources": 46,
+    "differences": 0
+  },
+  "legacyCdsExportMethodCoverage": {
+    "execute": {
+      "INSTRUCTION": {
+        "covered": 2315,
+        "missed": 5722
+      },
+      "BRANCH": {
+        "covered": 257,
+        "missed": 945
+      },
+      "LINE": {
+        "covered": 545,
+        "missed": 1218
+      }
+    },
+    "writeMedicationRegimen": {
+      "INSTRUCTION": {
+        "covered": 145,
+        "missed": 4
+      },
+      "BRANCH": {
+        "covered": 17,
+        "missed": 3
+      },
+      "LINE": {
+        "covered": 31,
+        "missed": 0
+      }
+    },
+    "writeMedicationStrength": {
+      "INSTRUCTION": {
+        "covered": 100,
+        "missed": 4
+      },
+      "BRANCH": {
+        "covered": 12,
+        "missed": 4
+      },
+      "LINE": {
+        "covered": 17,
+        "missed": 1
+      }
+    },
+    "writeMedicationDuration": {
+      "INSTRUCTION": {
+        "covered": 41,
+        "missed": 0
+      },
+      "BRANCH": {
+        "covered": 6,
+        "missed": 0
+      },
+      "LINE": {
+        "covered": 11,
+        "missed": 0
+      }
+    }
+  },
+  "jobs": [
+    {
+      "name": "CDS transfer / export",
+      "id": 141255409761,
+      "conclusion": "success",
+      "runId": 46233834455,
+      "workflow": "CDS coordinated import and export",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834455/job/141255409761"
+    },
+    {
+      "name": "CDS transfer / shared",
+      "id": 141255409816,
+      "conclusion": "success",
+      "runId": 46233834455,
+      "workflow": "CDS coordinated import and export",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834455/job/141255409816"
+    },
+    {
+      "name": "CDS transfer / import",
+      "id": 141255409832,
+      "conclusion": "success",
+      "runId": 46233834455,
+      "workflow": "CDS coordinated import and export",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834455/job/141255409832"
+    },
+    {
+      "name": "native-contracts",
+      "id": 141255406787,
+      "conclusion": "success",
+      "runId": 46233834528,
+      "workflow": "CDS import native contracts",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834528/job/141255406787"
+    },
+    {
+      "name": "MariaDB DAO integration tests",
+      "id": 141257604159,
+      "conclusion": "success",
+      "runId": 46233834400,
+      "workflow": "Check Carlos EMR",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834400/job/141257604159"
+    },
+    {
+      "name": "build",
+      "id": 141257604494,
+      "conclusion": "success",
+      "runId": 46233834400,
+      "workflow": "Check Carlos EMR",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834400/job/141257604494"
+    },
+    {
+      "name": "tests",
+      "id": 141262316005,
+      "conclusion": "success",
+      "runId": 46233834400,
+      "workflow": "Check Carlos EMR",
+      "url": "https://github.com/carlos-emr/carlos/actions/runs/46233834400/job/141262316005"
+    }
+  ],
+  "probeInputs": [
+    {
+      "id": 15298703739,
+      "name": "cds-transfer-shared-reports",
+      "runId": 46233834455,
+      "jobRunAttempt": 1,
+      "archiveSha256": "0e0902dfdedc0f4a4469cf11f38a58005aa6b17cd190f51836fe0889258579e9",
+      "testCounts": {
+        "tests": 447,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "cds-native-977f101a0eb049a0a129f2bb8f8762e0/jacoco.exec": "06385b5c0347ffc3a747ccc8b0e0c6d72d07b751938a400fe4f5d66cc741c09b"
+      }
+    },
+    {
+      "id": 15299088553,
+      "name": "cds-transfer-import-reports",
+      "runId": 46233834455,
+      "jobRunAttempt": 1,
+      "archiveSha256": "6024f4a8a24c74bc3f442c7a65f4e9448629dfe2a0271deb8ab25c7a5f1ea95d",
+      "testCounts": {
+        "tests": 1534,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "cds-native-c5f332d8e0654522bc6343f059ffeb0b/jacoco.exec": "bdb904430c3b527206809de037b067fcc31fcf3139373a5bd3f621888142a173"
+      }
+    },
+    {
+      "id": 15298883920,
+      "name": "cds-transfer-export-reports",
+      "runId": 46233834455,
+      "jobRunAttempt": 1,
+      "archiveSha256": "409851e5c9fae53fce1aafb93e4af712a38c02b27b761487817e921a088143f6",
+      "testCounts": {
+        "tests": 3648,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "cds-native-d7f15e1c54444f68bddc1e274598b27f/jacoco.exec": "8e207bcd72067ae3d5b081651ba556ab82f38303363441a90c4df342f802ff24"
+      }
+    },
+    {
+      "id": 15299512134,
+      "name": "cds-native-contract-reports",
+      "runId": 46233834528,
+      "jobRunAttempt": 1,
+      "archiveSha256": "50651656bca9fc76a54d158e1fad2e000cdb9627e115c937ee8dbf223cac9317",
+      "testCounts": {
+        "tests": 105,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "cds-native-6dbdea6613a6435fa99d293e95a333d6/jacoco.exec": "fd4241850681a454f11ca6d6c39e77eab8021e7998c1c88987cc544d9aa15d74"
+      }
+    },
+    {
+      "id": 15300007529,
+      "name": "mariadb-dao-test-results",
+      "runId": 46233834400,
+      "jobRunAttempt": 1,
+      "archiveSha256": "e25994e13dc3b94abf47a57614bd25197077080bde7d338d0256b8c9851dabcc",
+      "probes": {
+        "carlos/carlos/target/jacoco-mariadb-bc-flyway.exec": "cc89bc495e194de090d958620a05954cb30fced422ac60adc5d1c2d768c15089",
+        "carlos/carlos/target/jacoco-mariadb-flyway.exec": "a6102c0847b1e8853de1d5680af84fb33ad284b515585cc8d72a1a816c542818",
+        "carlos/carlos/target/jacoco-mariadb-generated.exec": "0ce10273024dd801cb542e7a8590ec9ba9e4316e6f7e7ef5f3d37fa2cbfc4239",
+        "carlos/carlos/target/jacoco-mariadb-legacy-url.exec": "b9789de1a5731e3b9db43083b43a84683893e40a5ea28ff9373d35bc25b6f9fa"
+      },
+      "nativeProfiles": {
+        "generated": {
+          "tests": 3456,
+          "failures": 0,
+          "skipped": 0
+        },
+        "flyway": {
+          "tests": 529,
+          "failures": 0,
+          "skipped": 0
+        },
+        "bc-flyway": {
+          "tests": 400,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "prescriptionCasesByProfile": {
+        "generated": 7,
+        "flyway": 7,
+        "bc-flyway": 7
+      },
+      "billedProviderReportCasesByProfile": {
+        "generated": [
+          "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+          "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb"
+        ],
+        "flyway": [
+          "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+          "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb"
+        ]
+      }
+    },
+    {
+      "id": 15301620561,
+      "name": "java-coverage-46233834400-1",
+      "runId": 46233834400,
+      "jobRunAttempt": 1,
+      "archiveSha256": "a7b79095e3586ca6bbf6a5c3c0544b163b2eb0a479d31a5b5e003a82ac06adcf",
+      "probes": {
+        "jacoco.exec": "aaec89963b082e077870629925d66a16ab38fd240abb13d4a74b377fe548318c",
+        "ci-permission-reports/jacoco.exec": "8638083c5ac974dd80e1a4bbb89b5bb8fd0e434edf7e54d7885cb21af45c8b91"
+      }
+    },
+    {
+      "id": 15301106697,
+      "name": "java-test-reports",
+      "runId": 46233834400,
+      "jobRunAttempt": 1,
+      "archiveSha256": "84452453a932f4c5b85f2d7ed59bfe994de38b746b16c9eeee2d5b748136503c",
+      "testCounts": {
+        "tests": 44921,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 527
+      },
+      "reportGroups": {
+        "ci-legacy-reports": {
+          "tests": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "ci-permission-reports": {
+          "tests": 5,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "h2": {
+          "tests": 44912,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 527
+        }
+      },
+      "verifiedCaseIdentities": {
+        "tests": 45056,
+        "failed": 0,
+        "skipped": 527,
+        "ready": true,
+        "legacyCases": 4
+      },
+      "countMethod": "testCounts and reportGroups sum Surefire suite counters. verifiedCaseIdentities.tests counts individual H2 test cases, including parameterized cases whose display labels share a Surefire counter.",
+      "probes": {}
+    },
+    {
+      "name": "java-browser-pdf-all",
+      "testCounts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "jacoco.exec": "ff5b71ec0d8a1a8e0215173e0db4247f4cdc3b7f8e2ad9875b42107893f9ce2d"
+      }
+    },
+    {
+      "name": "java-date-zones-America-Toronto",
+      "testCounts": {
+        "tests": 156,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "jacoco.exec": "e538d6d646b499cec6be53e8b148825377009df5dc416ec88fb42c3600c5b6c1"
+      }
+    },
+    {
+      "name": "java-date-zones-Asia-Tokyo",
+      "testCounts": {
+        "tests": 156,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "jacoco.exec": "178f9a9f07fbd50920f83920115c696639c3068dd10a90e4516ddf6179343256"
+      }
+    },
+    {
+      "name": "java-legacy-compat-all",
+      "testCounts": {
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "probes": {
+        "jacoco.exec": "77315cd7a8b02facd647c12b0f197e6f88e713e14696da4b8a510beb23444eaf"
+      }
+    }
+  ],
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportPatientTableReadSupport.java": {
+      "previouslyRequired": {
+        "lines": 98.67172675521822,
+        "instructions": 98.78132904115888,
+        "branches": 83.13458262350937
+      },
+      "previousSourceBlob": "6db01fe3640b11e3e46259db0210172c885c2c26",
+      "previousEvidenceCommit": "d3268a9859d7e6a3ede2f5d4d6128a417ec4d366",
+      "previousEvidenceSha256": "3acff2320708367d9d00001323f29412e92a7a058487c1f5f51de3a08a8bbbc4",
+      "previousMeasurement": {
+        "lines": 17.24550898203593,
+        "instructions": 49.92665036674816,
+        "branches": 0.8517887563884157
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 823,
+        "totalLines": 835,
+        "coveredInstructions": 6038,
+        "totalInstructions": 6135,
+        "coveredBranches": 488,
+        "totalBranches": 587
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 0,
+        "totalLines": 0,
+        "coveredInstructions": 0,
+        "totalInstructions": 0,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "prePRReleaseFloor": {
+        "lines": 98.67172675521822,
+        "instructions": 98.78132904115888,
+        "branches": 83.13458262350937
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "89f24c7d69a421d290851a3ccbd5ad5df3528e03",
+      "previousEvidenceCommit": "d3268a9859d7e6a3ede2f5d4d6128a417ec4d366",
+      "previousEvidenceSha256": "3acff2320708367d9d00001323f29412e92a7a058487c1f5f51de3a08a8bbbc4",
+      "previousMeasurement": {
+        "lines": 4.166666666666667,
+        "instructions": 4.57516339869281,
+        "branches": 0.0
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 21,
+        "totalLines": 23,
+        "coveredInstructions": 131,
+        "totalInstructions": 146,
+        "coveredBranches": 11,
+        "totalBranches": 16
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 15,
+        "totalLines": 15,
+        "coveredInstructions": 103,
+        "totalInstructions": 103,
+        "coveredBranches": 12,
+        "totalBranches": 12
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "33c237c8e5f2953adbf5f856c020ac816c9b75c8",
+      "previousEvidenceCommit": "773a96a361d1860309ab4c1e29832387817a88c8",
+      "previousEvidenceSha256": "585af76a25f9a9467ea09d3b62d5baa6d6a64095778628983542d5cfa8786bb9",
+      "previousMeasurement": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "recomputedMetrics": [
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 3,
+        "totalLines": 3,
+        "coveredInstructions": 10,
+        "totalInstructions": 10,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 99,
+        "totalLines": 99,
+        "coveredInstructions": 617,
+        "totalInstructions": 617,
+        "coveredBranches": 134,
+        "totalBranches": 148
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsPreparedMedicationDefaults.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 89.58333333333333
+      },
+      "previousSourceBlob": "8274f6f544cd8912fdaa1aa086933b1b3304cdf5",
+      "previousEvidenceCommit": "e70af66939da6fde78f8b2bf844f9b0abe820c17",
+      "previousEvidenceSha256": "357ba036e880387690350a01b687da38be49c3bc709c0a6c04852b85fdce2d1a",
+      "previousMeasurement": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 89.58333333333333
+      },
+      "recomputedMetrics": [
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 37,
+        "totalLines": 37,
+        "coveredInstructions": 187,
+        "totalInstructions": 187,
+        "coveredBranches": 43,
+        "totalBranches": 48
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 3,
+        "totalLines": 3,
+        "coveredInstructions": 19,
+        "totalInstructions": 21,
+        "coveredBranches": 4,
+        "totalBranches": 6
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 89.58333333333333
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": {
+      "previouslyRequired": {
+        "lines": 89.80891719745223,
+        "instructions": 91.63636363636364,
+        "branches": 67.55319148936171
+      },
+      "previousSourceBlob": "e403e746b636fb0129557035409e4e49ebb49349",
+      "previousEvidenceCommit": "51bff6836243c6018120c86f86b404888910ac46",
+      "previousEvidenceSha256": "343bc77086855e364ad8f161ce6d8d532295207097aad9ecce08df71fbadeaf5",
+      "previousMeasurement": {
+        "lines": 89.80891719745223,
+        "instructions": 91.10878661087867,
+        "branches": 67.55319148936171
+      },
+      "recomputedMetrics": [
+        "instructions"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 423,
+        "totalLines": 467,
+        "coveredInstructions": 2619,
+        "totalInstructions": 2856,
+        "coveredBranches": 254,
+        "totalBranches": 374
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 3,
+        "totalLines": 4,
+        "coveredInstructions": 9,
+        "totalInstructions": 12,
+        "coveredBranches": 2,
+        "totalBranches": 2
+      },
+      "prePRReleaseFloor": {
+        "lines": 89.76545842217485,
+        "instructions": 91.63636363636364,
+        "branches": 67.55319148936171
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsMedicationDto.java": {
+      "previouslyRequired": {
+        "lines": 66.66666666666667,
+        "instructions": 85.07462686567165,
+        "branches": 70.0
+      },
+      "previousSourceBlob": "f7d5f38c41260fca742569c12ac7474db75b0dab",
+      "previousEvidenceCommit": "e70af66939da6fde78f8b2bf844f9b0abe820c17",
+      "previousEvidenceSha256": "357ba036e880387690350a01b687da38be49c3bc709c0a6c04852b85fdce2d1a",
+      "previousMeasurement": {
+        "lines": 66.66666666666667,
+        "instructions": 85.07462686567165,
+        "branches": 70.0
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 3,
+        "totalLines": 6,
+        "coveredInstructions": 57,
+        "totalInstructions": 68,
+        "coveredBranches": 7,
+        "totalBranches": 10
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 1,
+        "totalLines": 2,
+        "coveredInstructions": 1,
+        "totalInstructions": 46,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "prePRReleaseFloor": {
+        "lines": 66.66666666666667,
+        "instructions": 85.07462686567165,
+        "branches": 70.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsMedicationResidualReader.java": {
+      "previouslyRequired": {
+        "lines": 84.15841584158416,
+        "instructions": 87.65957446808511,
+        "branches": 74.50980392156863
+      },
+      "previousSourceBlob": "d2ae12948d71e6dda83d8ef3de52faa6bc4cebc0",
+      "previousEvidenceCommit": "e70af66939da6fde78f8b2bf844f9b0abe820c17",
+      "previousEvidenceSha256": "357ba036e880387690350a01b687da38be49c3bc709c0a6c04852b85fdce2d1a",
+      "previousMeasurement": {
+        "lines": 84.15841584158416,
+        "instructions": 87.65957446808511,
+        "branches": 74.50980392156863
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 80,
+        "totalLines": 94,
+        "coveredInstructions": 370,
+        "totalInstructions": 418,
+        "coveredBranches": 36,
+        "totalBranches": 49
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 13,
+        "totalLines": 17,
+        "coveredInstructions": 109,
+        "totalInstructions": 130,
+        "coveredBranches": 9,
+        "totalBranches": 12
+      },
+      "prePRReleaseFloor": {
+        "lines": 84.15841584158416,
+        "instructions": 87.65957446808511,
+        "branches": 74.50980392156863
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicExportAction42Action.java": {
+      "previouslyRequired": {
+        "lines": 1.6528925619834711,
+        "instructions": 1.6097875080489374,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "ff3b06c901a8e3384ee662e32fc5d38a1c777e3f",
+      "previousEvidenceCommit": "51bff6836243c6018120c86f86b404888910ac46",
+      "previousEvidenceSha256": "343bc77086855e364ad8f161ce6d8d532295207097aad9ecce08df71fbadeaf5",
+      "previousMeasurement": {
+        "lines": 1.0781671159029649,
+        "instructions": 1.3182674199623352,
+        "branches": 0.0
+      },
+      "recomputedMetrics": [
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 304,
+        "totalLines": 368,
+        "coveredInstructions": 1331,
+        "totalInstructions": 1573,
+        "coveredBranches": 167,
+        "totalBranches": 208
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 60,
+        "totalLines": 61,
+        "coveredInstructions": 293,
+        "totalInstructions": 301,
+        "coveredBranches": 35,
+        "totalBranches": 42
+      },
+      "prePRReleaseFloor": {
+        "lines": 1.6528925619834711,
+        "instructions": 1.6097875080489374,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/bean/BpmhDrug.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "2a5f54894b4902246b8d9303c89f70d837ca11c2",
+      "previousEvidenceCommit": "7544479c8ae9b5aa38414b6d514d03c25f5b4fc6",
+      "previousEvidenceSha256": "6e3840da1d52c49ac7d99f9eae6c506132fbd8ab835ca93af35172584663f67f",
+      "previousMeasurement": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "recomputedMetrics": [
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 1,
+        "totalLines": 1,
+        "coveredInstructions": 5,
+        "totalInstructions": 5,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 102,
+        "totalLines": 102,
+        "coveredInstructions": 582,
+        "totalInstructions": 585,
+        "coveredBranches": 97,
+        "totalBranches": 102
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "previouslyRequired": {
+        "lines": 95.13888888888889,
+        "instructions": 98.0719794344473,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "09e5222c567aaca9990362a08dbe33a3b4e20b33",
+      "previousEvidenceCommit": "12ef2062f6e5e4e739c5f2152d339fcf3207931c",
+      "previousEvidenceSha256": "9f3e4f84bbd23b23b47d1344ca140a2c86be0f30f32318eaed1a6272e929d1a8",
+      "previousMeasurement": {
+        "lines": 95.13888888888889,
+        "instructions": 98.0719794344473,
+        "branches": 90.0
+      },
+      "recomputedMetrics": [
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 6,
+        "totalLines": 8,
+        "coveredInstructions": 19,
+        "totalInstructions": 26,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 131,
+        "totalLines": 136,
+        "coveredInstructions": 744,
+        "totalInstructions": 752,
+        "coveredBranches": 110,
+        "totalBranches": 120
+      },
+      "prePRReleaseFloor": {
+        "lines": 75.0,
+        "instructions": 73.07692307692308,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "ccba0500cc88f647d482c767a4232c2ddf35850c",
+      "previousEvidenceCommit": "12ef2062f6e5e4e739c5f2152d339fcf3207931c",
+      "previousEvidenceSha256": "9f3e4f84bbd23b23b47d1344ca140a2c86be0f30f32318eaed1a6272e929d1a8",
+      "previousMeasurement": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "recomputedMetrics": [
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 13,
+        "totalLines": 13,
+        "coveredInstructions": 86,
+        "totalInstructions": 86,
+        "coveredBranches": 22,
+        "totalBranches": 22
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 20,
+        "totalLines": 20,
+        "coveredInstructions": 169,
+        "totalInstructions": 170,
+        "coveredBranches": 24,
+        "totalBranches": 26
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "5fbc235d1aa031ff8ec6432cfdbb4fe8af80e7ba",
+      "previousEvidenceCommit": "27bf666e1881e6d9367ebf3676fee2015bd26248",
+      "previousEvidenceSha256": "26b3ef5cf8db5bf8b92a127bce26bb7f8f06a524ee4870118fce75ea262a29fd",
+      "previousMeasurement": {
+        "lines": 96.8609865470852,
+        "instructions": 95.22862823061631,
+        "branches": 81.66666666666667
+      },
+      "recomputedMetrics": [
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 9,
+        "totalLines": 9,
+        "coveredInstructions": 35,
+        "totalInstructions": 35,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 215,
+        "totalLines": 215,
+        "coveredInstructions": 956,
+        "totalInstructions": 975,
+        "coveredBranches": 51,
+        "totalBranches": 60
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "previouslyRequired": {
+        "lines": 93.37474120082815,
+        "instructions": 91.92418623815409,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "6b67c2219f58fad33524453efec1ddd53787a74f",
+      "previousEvidenceCommit": "27bf666e1881e6d9367ebf3676fee2015bd26248",
+      "previousEvidenceSha256": "26b3ef5cf8db5bf8b92a127bce26bb7f8f06a524ee4870118fce75ea262a29fd",
+      "previousMeasurement": {
+        "lines": 93.37474120082815,
+        "instructions": 91.92418623815409,
+        "branches": 81.25
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 202,
+        "totalLines": 229,
+        "coveredInstructions": 1038,
+        "totalInstructions": 1209,
+        "coveredBranches": 126,
+        "totalBranches": 164
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 278,
+        "totalLines": 291,
+        "coveredInstructions": 1426,
+        "totalInstructions": 1501,
+        "coveredBranches": 220,
+        "totalBranches": 260
+      },
+      "prePRReleaseFloor": {
+        "lines": 87.87878787878788,
+        "instructions": 86.13782051282051,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java": {
+      "previouslyRequired": {
+        "lines": 97.22222222222223,
+        "instructions": 96.00967351874245,
+        "branches": 79.62962962962963
+      },
+      "previousSourceBlob": "86ca03812cbf2408453193a7c075c299454fbc92",
+      "previousEvidenceCommit": "2e37ca05abfa74cac43142c117ecd3f9e666367d",
+      "previousEvidenceSha256": "5175956343b2cfac584999cfaa91fc5c7c0f9ab365aecba11d78515e2cc1b356",
+      "previousMeasurement": {
+        "lines": 97.22222222222223,
+        "instructions": 96.00967351874245,
+        "branches": 79.62962962962963
+      },
+      "recomputedMetrics": [
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 0,
+        "totalLines": 0,
+        "coveredInstructions": 0,
+        "totalInstructions": 0,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 146,
+        "totalLines": 150,
+        "coveredInstructions": 820,
+        "totalInstructions": 857,
+        "coveredBranches": 136,
+        "totalBranches": 174
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "previouslyRequired": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      },
+      "previousSourceBlob": "4918d25a3cb13b29f615951029b227d04d0b5fb8",
+      "previousEvidenceCommit": "51bff6836243c6018120c86f86b404888910ac46",
+      "previousEvidenceSha256": "343bc77086855e364ad8f161ce6d8d532295207097aad9ecce08df71fbadeaf5",
+      "previousMeasurement": {
+        "lines": 99.2063492063492,
+        "instructions": 98.12680115273776,
+        "branches": 78.42105263157895
+      },
+      "recomputedMetrics": [
+        "lines",
+        "instructions",
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 3,
+        "totalLines": 3,
+        "coveredInstructions": 18,
+        "totalInstructions": 18,
+        "coveredBranches": 2,
+        "totalBranches": 2
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 220,
+        "totalLines": 232,
+        "coveredInstructions": 1487,
+        "totalInstructions": 1574,
+        "coveredBranches": 282,
+        "totalBranches": 347
+      },
+      "prePRReleaseFloor": {
+        "lines": 100.0,
+        "instructions": 100.0,
+        "branches": 100.0
+      }
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java": {
+      "previouslyRequired": {
+        "lines": 88.40579710144928,
+        "instructions": 90.18987341772151,
+        "branches": 73.21428571428571
+      },
+      "previousSourceBlob": "505f645da50c557fb37b904527f1b10da5bc6f8a",
+      "previousEvidenceCommit": "773a96a361d1860309ab4c1e29832387817a88c8",
+      "previousEvidenceSha256": "f2f017f872637baed964affd58e213abce68de90bca7be6aa1e75b073b868691",
+      "previousMeasurement": {
+        "lines": 88.40579710144928,
+        "instructions": 90.18987341772151,
+        "branches": 73.21428571428571
+      },
+      "recomputedMetrics": [
+        "branches"
+      ],
+      "unchangedLinesFromReleaseComparison": {
+        "coveredLines": 0,
+        "totalLines": 0,
+        "coveredInstructions": 0,
+        "totalInstructions": 0,
+        "coveredBranches": 0,
+        "totalBranches": 0
+      },
+      "newOrRevisedLinesInPRComparison": {
+        "coveredLines": 66,
+        "totalLines": 72,
+        "coveredInstructions": 309,
+        "totalInstructions": 335,
+        "coveredBranches": 42,
+        "totalBranches": 58
+      }
+    }
+  }
+}

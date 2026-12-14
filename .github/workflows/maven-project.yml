@@ -2,10 +2,12 @@
 #
 # Description:
 # This workflow automates the build and testing for the CARLOS EMR Maven project.
-# Build, font/cache and JSP-compilation jobs compile independently. The Java
-# test job requires the font/cache result so its established required status
-# includes that matrix; it still compiles from a clean tree. The build job is the fail-fast signal and the only
-# job that saves the shared Maven dependency cache.
+# Build, H2 Java tests (`tests-h2`), font/cache matrix (`report-fonts`), MariaDB
+# DAO tests and JSP-compilation jobs compile and run independently in parallel.
+# A lightweight `tests` gate job requires both `tests-h2` and `report-fonts` so
+# the established required `tests` status covers the font/cache matrix without
+# delaying `tests-h2`. The build job is the fail-fast signal and the only job
+# that saves the shared Maven dependency cache.
 #
 # Container Images:
 # Every Maven job starts the dev container through the local composite action
@@ -27,9 +29,11 @@
 #   - Runs `make install` to verify the project builds successfully
 #   - The only job that SAVES the Maven dependency cache (the others restore)
 #
-# - tests (gates font/cache success, does not wait for build):
+# - tests-h2 (parallel, does not wait for build or report-fonts):
 #   - Restores Maven dependencies from cache (graceful fallback if miss)
 #   - Runs tests (JUnit 5) using H2 in-memory database
+# - tests (gate):
+#   - Requires both `tests-h2` and `report-fonts` to succeed under the required `tests` status
 # - mariadb-dao-tests (parallel):
 #   - Runs existing Spring DAO suites and patient-match regressions on MariaDB
 #   - Uses the production dialect with the existing generated test schema
@@ -109,13 +113,16 @@ jobs:
           maven-cache: save
 
       - name: Build project (no tests)
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
-          docker exec carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Building project without tests'
-            echo '========================================='
+          docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            echo "========================================="
+            echo "Building project without tests"
+            echo "========================================="
             make install
-          "
+          '
 
       - name: Verify native XML objects and unchanged published clients
         run: |
@@ -129,7 +136,7 @@ jobs:
             shopt -s nullglob
             wars=(target/*.war)
             test "${#wars[@]}" -eq 1
-            mvn -B -ntp dependency:get -Dartifact=org.apache.tomcat:tomcat-jsp-api:11.0.27 -Dtransitive=false
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:get -Dartifact=org.apache.tomcat:tomcat-jsp-api:11.0.27 -Dtransitive=false
             python3 scripts/ci/run-native-xml-binary-contracts.py \
               --main-package target/native-xml-input/main.deb \
               --candidate "${wars[0]}" \
@@ -140,6 +147,7 @@ jobs:
       - name: Compile packaged Edit Appointment servlet
         run: |
           docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
             bash scripts/compile-edit-appointment-jsp.sh /usr/local/tomcat/webapps/carlos
           '
 
@@ -162,27 +170,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  tests:
-    # Keep the established required test check red if the separate font/cache job fails.
-    # always() prevents a failed dependency from turning this gate into an accepted skip.
-    needs: [report-fonts]
-    if: always()
-    # No dependency on the build job: make install --run-tests compiles from
-    # scratch itself, and the Maven cache it restores has a prefix fallback, so
-    # waiting for build only added its ~4.5 min to the critical path.
+  tests-h2:
+    # Runs in parallel with build and report-fonts; the lightweight `tests` gate
+    # job below requires both `tests-h2` and `report-fonts` under the established
+    # `tests` check name.
+    name: H2 unit and integration tests
     runs-on: ubuntu-24.04
-    # Includes the full suite, permission/compatibility/time-zone retakes,
-    # the renderer font matrix and retained PDF evidence.
+    # Includes the full H2 suite plus synthetic billing, permission, compatibility
+    # and time-zone retakes.
     timeout-minutes: 60
     permissions:
       contents: read
       packages: read
     steps:
-      - name: Require successful report font and cache qualification
-        env:
-          FONT_RESULT: ${{ needs.report-fonts.result }}
-        run: test "$FONT_RESULT" = "success"
-
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,18 +200,52 @@ jobs:
           # Native-file unit contracts need ancestry owned by the process or root;
           # the host checkout is runner-owned. Keep the real trust checks intact.
           docker exec carlos-tomcat-dev install -d -m 0700 /opt/cds-export-test-documents
-          docker exec -e JAVA_TOOL_OPTIONS=-Dcds.export.test.documentRoot=/opt/cds-export-test-documents carlos-tomcat-dev bash -c "
-            echo '========================================='
-            echo 'Running Tests (JUnit 5 with H2)'
-            echo '========================================='
-            make install --run-tests
-          "
+          docker exec -e JAVA_TOOL_OPTIONS=-Dcds.export.test.documentRoot=/opt/cds-export-test-documents carlos-tomcat-dev bash -euc '
+            # Match make install bootstrap without building an unused WAR or starting Tomcat.
+            if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
+              cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
+            fi
+            echo "Running Tests (JUnit 5 with H2)"
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test
+          '
 
-      - name: Exercise and verify permission-sensitive startup refusal
+      - name: Validate CARLOS EMR Ontario outgoing files from 10,000 fictional H2 claims
+        # Reuse compiled tests. Never cache or upload these files or the large SQL logs.
         run: |
-          docker exec carlos-tomcat-dev bash scripts/check-ci-permission-test.sh
-          python3 -m pip install --require-hashes -r scripts/ci/requirements.txt
-          python3 scripts/ci/verify-h2-reports.py --reports target/surefire-reports --permission-reports target/ci-permission-reports
+          docker exec -e OHIP_SYNTHETIC_LARGE=true carlos-tomcat-dev bash -euc '
+            python3 scripts/test_ohip_outgoing.py
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp surefire:test \
+              -Dtest=OhipOutgoingSyntheticIntegrationTest -Dtest.forkCount=1 \
+              -Dmaven.test.redirectTestOutputToFile=true -Dtest.reportsDirectory=target/ohip-reports
+            python3 scripts/check_ohip_synthetic.py
+          '
+
+      - name: Validate CARLOS EMR BC Teleplan files from 10,000 fictional H2 claims
+        # Keep synthetic files and SQL logs out of the ordinary Surefire reports.
+        run: |
+          docker exec -e BC_TELEPLAN_SYNTHETIC_LARGE=true carlos-tomcat-dev bash -euc '
+            test ! -e target/bc-teleplan-synthetic
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp surefire:test \
+              -Dtest=BcTeleplanOutgoingSyntheticIntegrationTest -Dtest.forkCount=1 \
+              -Dmaven.test.redirectTestOutputToFile=true -Dtest.reportsDirectory=target/bc-teleplan-reports
+            python3 scripts/check_bc_teleplan_synthetic.py
+            python3 scripts/test_bc_teleplan_synthetic.py
+          '
+
+      - name: Exercise permission-sensitive startup refusal
+        run: |
+          docker exec carlos-tomcat-dev bash -c '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            exec bash scripts/check-ci-permission-test.sh
+          '
+
+      - name: Verify H2 and permission test evidence
+        run: |
+          python3 -m venv "$RUNNER_TEMP/h2-report-venv"
+          "$RUNNER_TEMP/h2-report-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+          "$RUNNER_TEMP/h2-report-venv/bin/python" scripts/ci/verify-h2-reports.py \
+            --reports target/surefire-reports --permission-reports target/ci-permission-reports
           test -s target/ci-permission-reports/jacoco.exec
           test -s target/ci-permission-reports/coverage/jacoco.xml
 
@@ -219,18 +253,18 @@ jobs:
         run: |
           docker exec carlos-tomcat-dev bash -euc '
             for artifact in com.eatthepath:java-otp:0.4.0 org.apache.ant:ant:1.10.18 com.google.zxing:javase:3.5.4 org.apache.velocity.tools:velocity-tools-generic:3.1; do
-              mvn -B -ntp dependency:get -Dartifact="$artifact" -Dtransitive=false
+              /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:get -Dartifact="$artifact" -Dtransitive=false
             done
-            mvn -B -ntp test -Dtest=LegacyDependencyCompatibilityUnitTest -Dtest.forkCount=1 \
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp jacoco:prepare-agent surefire:test -Dtest=LegacyDependencyCompatibilityUnitTest -Dtest.forkCount=1 \
               -Dlegacy.compatibility.repo=/root/.m2/repository -Dtest.reportsDirectory=target/ci-legacy-reports
           '
-          python3 scripts/ci/verify-h2-reports.py --legacy-reports target/ci-legacy-reports
+          "$RUNNER_TEMP/h2-report-venv/bin/python" scripts/ci/verify-h2-reports.py --legacy-reports target/ci-legacy-reports
 
       - name: Verify demographic dates in non-UTC JVMs
         run: |
           for timezone in America/Toronto Asia/Tokyo; do
             docker exec -e JAVA_TOOL_OPTIONS="-Duser.timezone=$timezone" carlos-tomcat-dev \
-              mvn --batch-mode test -Dtest.forkCount=1 \
+              /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test -Dtest.forkCount=1 \
               -Dtest=DemographicBirthDayTimezoneUnitTest,DemographicBirthDayPropertyUnitTest,DemographicServiceEndpointTest,DemographicConverterUnitTest,SmartDateModuleRoundTripUnitTest,RestBirthDateMapperConfigurationUnitTest
           done
 
@@ -299,15 +333,14 @@ jobs:
           retention-days: 14
 
       - name: Generate and require the successful Java run's coverage counters
-        # make install packages before running tests; the prepare-package report
-        # goal therefore runs before any execution data exists on a clean CI tree.
-        # Render the counters explicitly after the successful tests and retakes.
+        # Render the coverage counters explicitly after the full H2 suite and
+        # follow-up retakes have appended to target/jacoco.exec.
         run: |
           docker exec carlos-tomcat-dev test -s target/jacoco.exec
           docker exec carlos-tomcat-dev test -s target/ci-permission-reports/jacoco.exec
           docker exec carlos-tomcat-dev test -s target/ci-permission-reports/coverage/jacoco.xml
           docker exec carlos-tomcat-dev rm -f target/site/jacoco/jacoco.xml
-          docker exec carlos-tomcat-dev mvn --batch-mode --no-transfer-progress jacoco:report
+          docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:report
           docker exec carlos-tomcat-dev test -s target/site/jacoco/jacoco.xml
 
       - name: Preserve Java coverage counters
@@ -322,6 +355,24 @@ jobs:
             target/ci-permission-reports/coverage/jacoco.xml
           if-no-files-found: error
           retention-days: 14
+
+  tests:
+    # Gate both parallel Java verification jobs under the established required
+    # `tests` check name while letting superseded PR runs cancel cleanly.
+    needs: [tests-h2, report-fonts]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require successful H2 suite and report font matrix
+        env:
+          TESTS_H2_RESULT: ${{ needs.tests-h2.result }}
+          FONT_RESULT: ${{ needs.report-fonts.result }}
+        run: |
+          test "$TESTS_H2_RESULT" = "success"
+          test "$FONT_RESULT" = "success"
 
   report-fonts:
     # The complete Java suite and six fresh-JVM font scenarios exceeded the
@@ -346,7 +397,12 @@ jobs:
           maven-cache: restore
 
       - name: Verify every report renderer with alternate fonts and cache permissions
-        run: docker exec carlos-tomcat-dev bash scripts/check-rourke-fonts.sh
+        # The skipped-test build need not have cached Surefire's JUnit Platform provider.
+        run: |
+          docker exec carlos-tomcat-dev bash -ec '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            exec bash scripts/check-rourke-fonts.sh -s .github/report-font-maven-settings.xml
+          '
 
       - name: Preserve synthetic Rourke rendering evidence
         if: always()
@@ -362,7 +418,9 @@ jobs:
   mariadb-dao-tests:
     name: MariaDB DAO integration tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # Rebuilding isolated Ontario and BC schemas with the phone conversion can take
+    # over an hour on hosted runners. Leave time for the legacy JDBC tests and evidence.
+    timeout-minutes: 100
     permissions:
       contents: read
       packages: read
@@ -403,8 +461,8 @@ jobs:
           docker exec -e CARLOS_TEST_MARIADB_DAO=true \
             -e CARLOS_TEST_MARIADB_SCHEMA=generated \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
-            carlos-tomcat-dev mvn --batch-mode --no-transfer-progress test jacoco:report \
-            '-Dtest=*Dao*IntegrationTest,*DAO*IntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,QueryReturnTypeIntegrationTest,JdbcConnectorMariaDbIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest' \
+            carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress test jacoco:report \
+            '-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,QueryReturnTypeIntegrationTest,JdbcConnectorMariaDbIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleTemplateLoaderIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest' \
             '-Dgroups=spring-context | mariadb-native' -DexcludedGroups=flyway-schema -Dtest.forkCount=3 \
             -Djacoco.destFile=target/jacoco-mariadb-generated.exec -Djacoco.dataFile=target/jacoco-mariadb-generated.exec \
             -Dtest.coverageDirectory=target/coverage-mariadb/generated
@@ -416,8 +474,8 @@ jobs:
           docker exec -e CARLOS_TEST_MARIADB_DAO=true -e CARLOS_TEST_MARIADB_SCHEMA=flyway \
             -e CARLOS_TEST_MARIADB_PROVINCE=on \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
-            carlos-tomcat-dev mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
-            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,BillingOnSiteVisibilityIntegrationTest,CaseManagementIssueDAOIntegrationTest,ConsultationListProjectionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
+            carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
+            -Dtest=Oscar19ImportedTextMariaDbIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,StoredLabUploadIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,BillingOnSiteVisibilityIntegrationTest,CaseManagementIssueDAOIntegrationTest,ConsultationListProjectionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleTemplateLoaderIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest \
             '-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 -Dcarlos.test.schema.expected=flyway \
             -Dsurefire.reportNameSuffix=flyway \
             -Djacoco.destFile=target/jacoco-mariadb-flyway.exec -Djacoco.dataFile=target/jacoco-mariadb-flyway.exec \
@@ -430,8 +488,8 @@ jobs:
           docker exec -e CARLOS_TEST_MARIADB_DAO=true -e CARLOS_TEST_MARIADB_SCHEMA=flyway \
             -e CARLOS_TEST_MARIADB_PROVINCE=bc \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ \
-            carlos-tomcat-dev mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
-            -Dtest=EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LabRoutingLookupDaoIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,LegacyBcTeleplanExportMariaDbIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ProgramAdmissionAuditMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest \
+            carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test jacoco:report \
+            -Dtest=Oscar19ImportedTextMariaDbIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,StoredLabUploadIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ConsultationArchiveDaoIntegrationTest,ArchiveAuditTimestampIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleTemplateLoaderIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest \
             '-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 \
             -Dsurefire.reportNameSuffix=bc-flyway \
             -Djacoco.destFile=target/jacoco-mariadb-bc-flyway.exec -Djacoco.dataFile=target/jacoco-mariadb-bc-flyway.exec \
@@ -442,8 +500,8 @@ jobs:
         run: |
           docker exec -e CARLOS_TEST_MARIADB_DAO=true -e CARLOS_TEST_MARIADB_SCHEMA=flyway \
             -e CARLOS_TEST_MARIADB_URL=jdbc:mysql://host.docker.internal:3306/ \
-            carlos-tomcat-dev mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test \
-            -Dtest=MariaDbDaoHarnessIntegrationTest,AppointmentUpdateDaoIntegrationTest,ScheduleSyncMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest \
+            carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn --batch-mode --no-transfer-progress jacoco:prepare-agent surefire:test \
+            -Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,AppointmentUpdateDaoIntegrationTest,ScheduleTemplateLoaderIntegrationTest,ScheduleSyncMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest \
             '-Dgroups=spring-context | mariadb-native' -Dtest.forkCount=1 -Dcarlos.test.schema.expected=flyway \
             -Dtest.reportsDirectory=target/surefire-mariadb-legacy-url \
             -Djacoco.destFile=target/jacoco-mariadb-legacy-url.exec
@@ -457,6 +515,8 @@ jobs:
           "$RUNNER_TEMP/mariadb-report-venv/bin/python" -m pip install \
             --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
           "$RUNNER_TEMP/mariadb-report-venv/bin/python" scripts/ci/verify-mariadb-dao-reports.py \
+            --timeline-legacy-reports target/surefire-mariadb-legacy-url \
+            --schedule-legacy-reports target/surefire-mariadb-legacy-url \
             --output "$RUNNER_TEMP/mariadb-dao-test-summary.txt"
 
       - name: Preserve sanitized MariaDB test results
@@ -467,6 +527,7 @@ jobs:
           path: |
             ${{ runner.temp }}/mariadb-dao-test-summary.txt
             target/coverage-mariadb/**/jacoco.xml
+            target/jacoco-mariadb-*.exec
           if-no-files-found: ignore
           retention-days: 14
 
@@ -492,7 +553,7 @@ jobs:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
       - name: Set up JDK 25 for hermetic source checks
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v4.7.1
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
         with:
           distribution: temurin
           java-version: '25'
@@ -527,12 +588,15 @@ jobs:
           maven-cache: restore
 
       - name: Compile JSPs
+        # make looks Maven up on PATH: put the Central rate-limit wrapper first on the
+        # container's PATH (single quotes, so $PATH is expanded in the container).
         run: |
-          docker exec carlos-tomcat-dev bash -ec "
-            echo '========================================='
-            echo 'Compiling JSPs (jspc profile)'
-            echo '========================================='
+          docker exec carlos-tomcat-dev bash -ec '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            echo "========================================="
+            echo "Compiling JSPs (jspc profile)"
+            echo "========================================="
             make jspc
-            mvn -B -ntp dependency:build-classpath -DincludeScope=compile -Dmdep.outputFile=target/jsp-classpath.txt
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:build-classpath -DincludeScope=compile -Dmdep.outputFile=target/jsp-classpath.txt
             python3 scripts/check-jsp-directives.py --classpath-file target/jsp-classpath.txt
-          "
+          '

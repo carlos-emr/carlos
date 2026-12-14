@@ -75,8 +75,27 @@ public final class DbTicklerDemoMain2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient TicklerManager ticklerManager;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public DbTicklerDemoMain2Action() {
+        this(SpringUtils.getBean(TicklerManager.class),
+                SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param ticklerManager TicklerManager the injected collaborator
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public DbTicklerDemoMain2Action(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager) {
+        this.ticklerManager = ticklerManager;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Updates tickler statuses from the submitted checkboxes and redirects to the

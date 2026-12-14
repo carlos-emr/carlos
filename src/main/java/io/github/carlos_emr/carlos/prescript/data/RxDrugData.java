@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
+import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -37,9 +38,11 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.Vector;
 
 public class RxDrugData {
+    private static final String STRENGTH = "strength";
 
     /**
      * Suggest Alias description here.
@@ -56,6 +59,32 @@ public class RxDrugData {
         d.suggestAlias(alias, aliasComment, id, name, provider);
     }
 
+
+    /**
+     * The strength of an ingredient as DrugRef sent it, written without a trailing zero.
+     *
+     * <p>DrugRef holds the strength as a float and sends that float's text, so a 250 mg capsule
+     * arrives as "250.0"; an older service sent an XML-RPC double. The Rx pages copy this text
+     * into the staged generic name and dosage, which are stored with the prescription, so it is
+     * written here once as a plain decimal (#6185). Text that is not a single number is kept as
+     * sent.
+     *
+     * @param sent the value of the component's {@code strength} member
+     * @return the strength text
+     * @throws NullPointerException if DrugRef sent no strength member. Such a component was always
+     *     refused (the line this replaces called {@code toString()} on it); it still is, so that
+     *     no page stages a product whose strength is unknown as if it had none
+     */
+    static String strengthText(Object sent) {
+        Objects.requireNonNull(sent, "DrugRef sent a component with no strength");
+        if (sent instanceof Float number) {
+            return DoseText.of(number.floatValue());
+        }
+        if (sent instanceof Number number) {
+            return DoseText.of(number.doubleValue());
+        }
+        return DoseText.ofNumericText(sent.toString());
+    }
 
     /**
      * Full Drug Monograph.
@@ -216,7 +245,7 @@ public class RxDrugData {
 
             public DrugComponent(Hashtable h) {
                 name = (String) h.get("name");
-				strength = h.get("strength").toString();
+                strength = strengthText(h.get(STRENGTH));
                 unit = (String) h.get("unit");
             }
 
@@ -799,29 +828,19 @@ public class RxDrugData {
      */
     @Deprecated
     public Hashtable getStrengths(String drugCode) {
-        Hashtable retHash = new Hashtable();
-        String dosage = "";
-        String dosageDef = "";
-        ArrayList lst = new ArrayList();
-        Vector v = new Vector();
-        RxDrugRef d = new RxDrugRef();
-        v = d.getStrengths(drugCode);
-        for (int i = 0; i < v.size(); i++) {
-            Hashtable h = (Hashtable) v.get(i);
-            dosage = dosage + ((String) h.get("strength")) + " " + ((String) h.get("strength_unit"));
-            dosageDef = dosageDef + ((String) h.get("ingredient"));
-            if (i < (v.size() - 1)) {
-                dosage = dosage + "/";
-                dosageDef = dosageDef + "/";
-            }
+        StringJoiner dosages = new StringJoiner("/");
+        StringJoiner ingredients = new StringJoiner("/");
+        for (Object entry : new RxDrugRef().getStrengths(drugCode)) {
+            Hashtable<?, ?> row = (Hashtable<?, ?>) entry;
+            String amount = (String) row.get(STRENGTH);
+            String unit = (String) row.get("strength_unit");
+            dosages.add(amount + " " + unit);
+            ingredients.add((String) row.get("ingredient"));
         }
-
-        //select ingredient, strength, strength_unit
-        retHash.put("dosage", dosage);
-        retHash.put("dosageDef", dosageDef);
-
-        return retHash;
-
+        Hashtable<String, String> result = new Hashtable<>();
+        result.put("dosage", dosages.toString());
+        result.put("dosageDef", ingredients.toString());
+        return result;
     }
 
 
@@ -843,7 +862,7 @@ public class RxDrugData {
         ArrayList dosageDef = new ArrayList();
         for (int i = 0; i < v.size(); i++) {
             Hashtable h = (Hashtable) v.get(i);
-            dosage.add(((String) h.get("strength")) + " " + ((String) h.get("strength_unit")));
+            dosage.add(((String) h.get(STRENGTH)) + " " + ((String) h.get("strength_unit")));
             dosageDef.add((h.get("ingredient")));
 
         }

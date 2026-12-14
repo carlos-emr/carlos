@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6d33e6136e8436e77ce743c426e82a9b807a67a6",
+  "comparisonSha256": "4f5aa1ea1f2cb8b66705dcb9f54a5e23ef5ba3a38715101ddf7b7bb9cf1d89e2",
+  "baselineCommit": "d9db3423847c959b2bae56e66560d06aa63b7283",
+  "baselineSourceTree": "6d33e6136e8436e77ce743c426e82a9b807a67a6",
+  "baselineReportSha256": "f1eb5978f763221ba3a86432691c91a304d7a10135b29a598e122ca7258afbd7",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 310,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilterUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.OscarSpringContextLoaderUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.SpringXmlClassReferenceUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.DownloadInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.DynamicWSS4JInInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderTransportUnitTest",
+    "io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtWsSecurityWithoutJasyptUnitTest",
+    "io.github.carlos_emr.carlos.webserv.SoapInboundHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.SpringWsBusLimitsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorAuditLoggingUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFailureAuditBudgetUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorFaultResponseUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorScopeEnforcementUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptorUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptorUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "963f50ab7479c8156f4b80ac7fbf15ff76bf7ff1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestGuardInInterceptor.java": {
+      "lines": 81.85328185328186,
+      "instructions": 84.10886742756804,
+      "branches": 66.33663366336634,
+      "sourceBlob": "791cd410c55c30b77776b6a51392a53b878e1d80"
+    }
+  },
+  "exclusions": {}
+}

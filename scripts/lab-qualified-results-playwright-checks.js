@@ -92,6 +92,36 @@ async function workflow(s){
     const reportLinks=index.locator('#labResultsTbl tbody a[href*="ViewLabDisplay?"]');await index.locator('#labResultsTbl').waitFor();const ids=await reportLinks.evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('segmentID')));assert.deepEqual(ids.slice().sort(),labs.map(lab=>lab.id).sort(),'Patient lab list has missing, duplicate or foreign reports');
     async function openReport(lab){const position=ids.indexOf(lab.id);h.assert(position>=0,'Native patient lab list omitted its source report');const report=await s.popup(index,reportLinks.nth(position),'qualified-native-report');h.assert(new URL(report.url()).searchParams.get('segmentID')===lab.id,'Native report selected another lab');return report;}
 
+    await checks.check('concurrent reports keep their own hemoglobin result', async () => {
+      const cases = [labs[1], labs[2]];
+      const pages = [];
+      try {
+        for (const lab of cases) {
+          const link = reportLinks.nth(ids.indexOf(lab.id));
+          const url = new URL(await link.getAttribute('href'), index.url());
+          assert.equal(url.origin, new URL(index.url()).origin);
+          assert.equal(url.searchParams.get('segmentID'), lab.id);
+          assert.equal(url.searchParams.get('demographicId'), patient);
+          pages.push({page: await context.newPage(), url, lab});
+        }
+        const responses = await Promise.all(pages.map(({page, url}) => page.goto(url.href)));
+        for (const [i, {page, lab}] of pages.entries()) {
+          assert.equal(responses[i]?.status(), 200);
+          assert.equal(new URL(page.url()).searchParams.get('segmentID'), lab.id);
+          const history = page.locator('a[href*="CA/ON/ViewLabValues"]').filter({hasText: HGB.name});
+          await history.first().waitFor({state: 'visible'});
+          const cells = (await history.first().locator('xpath=ancestor::tr[1]').locator('td').allInnerTexts())
+            .map(text => text.trim());
+          assert.ok(cells.includes(lab.tests[0].value), 'Hemoglobin row lost its own result');
+          assert.ok(!cells.includes(cases[1-i].tests[0].value), 'Hemoglobin row included the other report result');
+          const body = await page.locator('body').innerText();
+          assert.ok(body.includes(marker) && !body.includes(controlMarker), 'Concurrent report patient changed');
+        }
+      } finally {
+        await Promise.all(pages.map(({page}) => page.close()));
+      }
+    });
+
     async function values(report,test){const link=report.locator('a[href*="CA/ON/ViewLabValues"]').filter({hasText:test.name}).first();const value=await s.popup(report,link,'qualified-native-values');const url=new URL(value.url());h.assert(url.searchParams.get('demo')===patient&&url.searchParams.get('identifier')===test.code,'Native value history selected another patient/test');return value;}
     await checks.check('unmatched history keeps its message and malformed identities fail closed',async()=>{
       for(const demo of [null,'','0','null','undefined','bad','-1','2147483648']){
@@ -130,6 +160,36 @@ async function workflow(s){
       for(const expected of history){const column=headers.indexOf(labs.find(lab=>lab.date===expected.date).id);h.assert(column>=0&&cells[column+3]===expected.value,'Grid changed a historical literal: '+test.name+' '+expected.date+' expected '+JSON.stringify(expected.value)+' actual '+JSON.stringify(cells[column+3]));}
     });await grid.close();
     const rows=await menu('Row Display');for(const test of PANEL)await checks.check(test.name+(isUnfiledLiteral(test)?' visibly unsupported cumulative row history':' cumulative row literal history'),async()=>{const button=rows.getByRole('button',{name:test.name,exact:true});h.assert(await button.count()===1,'Row Display omitted a qualitative test');await Promise.all([rows.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/lab/ViewDisplayLabValue')),button.click()]);const section=rows.locator('#cumulativeLab .preventionSection').filter({hasText:test.name.slice(0,8)}).last();await section.waitFor();const actual=await section.locator('.preventionProcedure').evaluateAll(nodes=>nodes.map(node=>({text:node.innerText.replace(/\s+/g,' ').trim()})));const history=labs.flatMap(lab=>lab.tests.filter(row=>row.code===test.code).map(row=>({...row,date:lab.date})));if(isUnfiledLiteral(test)){await assertUnavailableHistory(section,actual);return;}h.assert(actual.length===history.length,'Row history lost or duplicated observations');for(const expected of history){h.assert(actual.some(row=>row.text.startsWith(expected.value+' '+expected.date)),'Row history lost literal/time association: '+test.name+' '+expected.date);const procedure=section.locator('.preventionProcedure').filter({hasText:expected.value}).filter({hasText:expected.date});h.assert(await procedure.count()===1,'Native row history identity is ambiguous');await procedure.hover();await rows.waitForFunction(({value,units,range})=>typeof oDv!=='undefined'&&getComputedStyle(oDv).visibility==='visible'&&dvHdr.textContent.trim()===value&&dvBdy.textContent.trim()===units+' '+range,{value:expected.value,units:expected.unit,range:expected.low+' - '+expected.high},{timeout:10000});}});await rows.close();
+    await checks.check('one report shows its two collections with their own values and flags', async () => {
+      const earlier = labs.at(-2);
+      const newer = labs.at(-1);
+      const [reference] = sql.rows(`SELECT e.id FROM measurements m JOIN measurementsExt e ON e.measurement_id=m.id
+        WHERE m.demographicNo=? AND m.dataField=? AND e.keyval='lab_no' AND e.val=?`, [patient, earlier.tests[0].value, earlier.id]).flat();
+      h.assert(/^[1-9]\d*$/.test(reference), 'The owned earlier measurement reference is missing');
+      sql.execute("UPDATE measurementsExt SET val=? WHERE id=? AND keyval='lab_no' AND val=?", [newer.id, reference, earlier.id]);
+      try {
+        const splitGrid = await menu('Grid Display');
+        try {
+          const columns = await splitGrid.locator('#cumulativeLabTable thead a[data-seg-id]').evaluateAll(links =>
+            links.map(link => ({id: link.dataset.segId, date: link.title.slice(0, 10)})));
+          const result = splitGrid.locator('#cumulativeLabTable tbody tr').filter({has: splitGrid.locator('td:first-child', {hasText: HGB.name})});
+          const cells = result.locator('td');
+          assert.equal(await cells.nth(1).innerText(), newer.tests[0].value);
+          assert.equal(await cells.nth(2).innerText(), newer.date);
+          for (const collection of [earlier, newer]) {
+            const index = columns.findIndex(column => column.id === newer.id && column.date === collection.date);
+            h.assert(index >= 0, 'A collection was omitted from its report column');
+            const cell = cells.nth(index + 3);
+            assert.equal(await cell.innerText(), collection.tests[0].value);
+            assert.match(await cell.getAttribute('class'), new RegExp('\\babn-' + collection.tests[0].flag + '\\b'));
+          }
+        } finally {
+          await splitGrid.close();
+        }
+      } finally {
+        sql.execute("UPDATE measurementsExt SET val=? WHERE id=? AND keyval='lab_no' AND val=?", [earlier.id, reference, newer.id]);
+      }
+    });
     await checks.check('read/print/plot preserve exact owned and unrelated clinical state',unchanged);await checks.check('strict browser diagnostics',()=>h.assertStrictPage(s.recorder));checks.finish();
   }catch(error){try{if(!error.labAcceptance)checks.finish();}catch(findings){if(findings!==error)primary=new AggregateError([error,findings],error.message+'; '+findings.message);}primary||=error;}
   try{if(guard)await guard.shutdown();}catch(error){primary=primary?new AggregateError([primary,error],primary.message+'; native request drain: '+error.message):error;}

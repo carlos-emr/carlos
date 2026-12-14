@@ -35,9 +35,11 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -109,15 +111,14 @@ public class DefaultNoteService implements NoteService {
         // Gets some of the note data, no relationships, not the note/history..just
         // enough
         List<Map<String, Object>> notes = caseManagementNoteDao.getRawNoteInfoMapByDemographic(demoNo);
-        Map<String, Object> filteredNotes = new LinkedHashMap<String, Object>();
+        Set<String> revisionUuids = new HashSet<>();
 
-        // This gets rid of old revisions (better than left join on a computed subset of
-        // itself
+        // Rows are newest revision first. Each migrated row without a UUID is its own note.
         for (Map<String, Object> note : notes) {
-            if (filteredNotes.get(note.get("uuid")) != null) {
+            String uuid = (String) note.get("uuid");
+            if (uuid != null && !uuid.isBlank() && !revisionUuids.add(uuid)) {
                 continue;
             }
-            filteredNotes.put((String) note.get("uuid"), true);
 
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(note.get("id"));
@@ -151,8 +152,7 @@ public class DefaultNoteService implements NoteService {
         }
         intTime = System.currentTimeMillis();
 
-        String roleName = criteria.getUserRole() + "," + criteria.getUserName();
-        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(demoNo, roleName);
+        ArrayList<HashMap<String, ? extends Object>> eForms = EFormUtil.listPatientEFormsNoData(loggedInInfo, demoNo);
         for (HashMap<String, ? extends Object> eform : eForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(eform.get("fdid"));
@@ -230,7 +230,7 @@ public class DefaultNoteService implements NoteService {
         String programId = criteria.getProgramId();
 
         // apply CAISI permission filter - local notes
-        entries = caseManagementManager.filterNotes1(loggedInInfo.getLoggedInProviderNo(), entries, programId);
+        entries = caseManagementManager.filterNotes1(loggedInInfo, entries, programId);
         logger.debug(
                 "FILTER NOTES (CAISI) " + (System.currentTimeMillis() - intTime) + "ms entries size " + entries.size());
         intTime = System.currentTimeMillis();
@@ -308,11 +308,19 @@ public class DefaultNoteService implements NoteService {
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            caseManagementManager.getEditors(localNotes);
+            var editors = caseManagementNoteDao.getTimelineEditors(localNotes);
+            for (CaseManagementNote note : localNotes) {
+                note.setEditors(Objects.requireNonNull(editors.get(note.getId()), "Missing editor result for a selected note"));
+            }
+            List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
+            pageNoteIds.addAll(groupNoteIds);
+            var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
-                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, findNote((Long) entry.getId(), localNotes)));
+                    Long noteId = (Long) entry.getId();
+                    notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, findNote(noteId, localNotes),
+                            pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
                 } else if (entry.getType().equals("encounter_form")) {
@@ -322,7 +330,8 @@ public class DefaultNoteService implements NoteService {
                     notesToDisplay.add(new NoteDisplayNonNote(findInvoice((Integer) entry.getId(), invoices)));
                 } else if (entry.getType().equals("group_note")) {
                     CaseManagementNote note = findNote(((Integer) entry.getId()).longValue(), groupNotes);
-                    NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, note);
+                    NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, note,
+                            pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
@@ -351,12 +360,12 @@ public class DefaultNoteService implements NoteService {
         if (endingPoint > (entries.size())) {
             endingPoint = entries.size();
         }
-        logger.error("number of entries " + entries.size() + " starting " + startingPoint + " endpoint " + endingPoint
-                + " offset " + offset + " numToReturn " + numToReturn);
+        logger.debug("Timeline entries {} start {} end {} offset {} limit {}", entries.size(), startingPoint, endingPoint,
+                offset, numToReturn);
         for (int x = startingPoint; x < endingPoint; x++) {
             slice.add(entries.get(x));
         }
-        logger.error("slice " + slice.size() + " max size " + criteria.getMaxResults());
+        logger.debug("Timeline slice size {} limit {}", slice.size(), criteria.getMaxResults());
         if (slice.size() == criteria.getMaxResults()) {
             result.setMoreNotes(true);
         }
@@ -424,8 +433,18 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<GroupNoteLink> getGroupNoteIds(LoggedInInfo loggedInInfo, int demographicNo) {
-        // Facility may be null for OAuth authentication - group notes disabled in that case
-        if (loggedInInfo == null || loggedInInfo.getCurrentFacility() == null || !loggedInInfo.getCurrentFacility().isEnableGroupNotes()) {
+        if (loggedInInfo == null) {
+            return new ArrayList<GroupNoteLink>();
+        }
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs = null;
+        try {
+            prefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        } catch (RuntimeException ignored) {
+            return new ArrayList<GroupNoteLink>();
+        }
+        if (prefs == null || !prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
             return new ArrayList<GroupNoteLink>();
         }
 

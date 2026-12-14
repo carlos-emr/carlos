@@ -186,7 +186,7 @@ public class LabService extends AbstractServiceImpl {
                 return Response.status(Response.Status.CONFLICT).entity(createResponseMap(labT.getFileName(), "Failed", "The lab already exists", null, type)).build();
             }
             if (outcome != FileUploadCheck.StoreOutcome.STORED) {
-                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", "File processing failed. Invalid file", null, type)).build();
+                return Response.status(Response.Status.BAD_REQUEST).entity(createResponseMap(labT.getFileName(), "Failed", java.util.Objects.requireNonNullElse(msgHandler.getRejectionReason(), "File processing failed. Invalid file"), null, type)).build();
             }
         } catch (Exception e) {
             logger.error("Lab import failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));

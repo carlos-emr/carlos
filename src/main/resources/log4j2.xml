@@ -5,7 +5,7 @@
 <!--            <Log4j1XmlLayout />-->
 <!--        </File>-->
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %m%n"/>
+            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%m%n"/>
         </Console>
 <!--        <RollingFile name="rollingFile"-->
 <!--                     fileName="logs/openo.log" filePattern="logs/oscar-%d{yyyy-MM-dd-HH-mm}-%i.log">-->
@@ -65,6 +65,10 @@
              probe line also propagated to the Root logger's Console appender and printed twice. -->
         <Logger name="io.github.carlos_emr.carlos.eform.util.EFormBrowserRendererStartupValidator"
                 level="info" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
+        <!-- A committed phone correction logs only its table, field and fix. -->
+        <Logger name="io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao" level="info" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
         <!-- Hibernate's deprecation channel. HHH90000033 (the deprecated @Temporal annotation)

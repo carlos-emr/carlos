@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import java.io.*;
@@ -43,7 +45,6 @@ import java.util.*;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,6 +84,7 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
@@ -141,6 +143,76 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             "patientName", "patientDOB", "patientAddress", "patientCityPostal",
             "patientHIN", "patientPhone", "patientChartNo");
 
+    /**
+     * The fax reply for a prescription that is unsigned, does not exist, or is not the caller's to
+     * read: one wording for all three, so it cannot be used to tell an existing script from a
+     * missing one.
+     */
+    private static final String FAX_NOT_SIGNED_REPLY =
+            "<div id='fax-failure'><h3>Error: the prescription is not signed. Sign it before faxing.</h3></div>";
+
+    /**
+     * Sends 401 for a request without a session and 403 for a caller without {@code _rx} read, each
+     * with a refusal key the error page shows as the reason, as {@link PrescriptionPdfServlet}'s input
+     * check does. The per-patient checks (patient gate, signature, fax rights, identity binding) still
+     * follow for a caller who passes.
+     *
+     * @return true when the refusal has been sent
+     */
+    private boolean refusesCaller(HttpServletRequest req, LoggedInInfo loggedInInfo, HttpServletResponse res)
+            throws java.io.IOException {
+        if (loggedInInfo == null) {
+            RefusalNotice.send(req, res, HttpServletResponse.SC_UNAUTHORIZED, "error.refusal.loginRequired",
+                    "Login required");
+            return true;
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, null)) {
+            RefusalNotice.send(req, res, HttpServletResponse.SC_FORBIDDEN, "error.refusal.prescriptionReadRequired",
+                    "Prescription read privilege required");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the caller may read prescriptions of the loaded prescription's own patient and open that
+     * patient's record: the gate the Rx preview and print pages ({@code RxRequestedPatientAccess}) and
+     * {@code ImageRenderingServlet} apply. Both paths render the prescription's page, and a print also
+     * its QR code, an HL7 message with the patient's identity and medications, so neither may start
+     * without it. A missing prescription, or one with no patient, never passes.
+     *
+     * <p>A patient directive that refuses the patient is a refusal like any other. Any other failure of
+     * the check propagates: the print answers it as a server error and the fax reports it as a failed
+     * preparation, never as a missing prescription.</p>
+     */
+    private boolean mayReadPrescriptionPatient(Prescription prescription, LoggedInInfo loggedInInfo) {
+        Integer patient = prescription == null ? null : prescription.getDemographicId();
+        if (patient == null || patient <= 0) {
+            return false;
+        }
+        try {
+            return securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, String.valueOf(patient))
+                    && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient);
+        } catch (PatientDirectiveException e) {
+            logger.warn("A directive refused the prescription's patient; refusing the render ({})",
+                    e.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Lets a subclass refuse a request's input once the caller is authorized and before any record
+     * is read or anything is rendered. This renderer accepts every input here.
+     *
+     * @param req the render or fax request
+     * @param res the response to send a refusal on
+     * @return true when the subclass has sent a refusal
+     * @throws java.io.IOException if sending the refusal fails
+     */
+    protected boolean refusesRenderInput(HttpServletRequest req, HttpServletResponse res) throws java.io.IOException {
+        return false;
+    }
+
     /** Parses a positive script number (prescription.script_no is a signed int); -1 when invalid. */
     private static int parsePositiveInt(String value) {
         if (value == null || !value.matches("\\d{1,10}")) {
@@ -198,6 +270,13 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return;
         }
 
+        // Defence in depth: LoginFilter answers an anonymous request first, but both paths read the
+        // prescription, its signature and the patient, so the renderer refuses on its own before any
+        // of that (and before a subclass's input check) should the filter ever be bypassed.
+        if (refusesCaller(req, loggedInInfo, res) || refusesRenderInput(req, res)) {
+            return;
+        }
+
         byte[] signatureImage;
         Prescription prescription;
         HttpServletRequest pdfRequest = req;
@@ -206,11 +285,26 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // pre-check, the signature gate and the fax content binding below.
             prescription = requestedPrescription(req);
 
+            // Neither PDF is generated for a prescription whose own patient the caller may not read, or
+            // that does not exist. Withholding the signature alone left a print rendering the rest of the
+            // page and the prescription's QR code. The print answers as for a missing prescription; the
+            // fax keeps its single "not signed" reply, which never told the two apart.
+            if (!mayReadPrescriptionPatient(prescription, loggedInInfo)) {
+                if (isFax) {
+                    res.setContentType("text/html");
+                    res.getWriter().println(FAX_NOT_SIGNED_REPLY);
+                } else {
+                    RefusalNotice.send(req, res, HttpServletResponse.SC_NOT_FOUND,
+                            "error.refusal.prescriptionUnavailable", "Prescription not found");
+                }
+                return;
+            }
+
             // An authorization refusal must be reported as one. resolveSignatureImage withholds the
             // signature for a caller without _rx write on the patient, and reporting that as "not
             // signed" would send a read-only user to sign a script that IS signed (and that they could
             // not sign anyway). Only a caller who may already READ the script gets that specific
-            // message. A caller WITHOUT read falls through to the "not signed" reply below — the very
+            // message. A caller WITHOUT read has already had the "not signed" reply above — the very
             // same answer an id that matches no prescription produces — so the wording cannot be used
             // to tell an existing script from one that does not exist.
             if (isFax && isFaxDeniedByPrivilege(prescription, loggedInInfo)) {
@@ -224,7 +318,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             signatureImage = resolveSignatureImage(req, loggedInInfo, prescription);
             if (isFax && signatureImage == null) {
                 res.setContentType("text/html");
-                res.getWriter().println("<div id='fax-failure'><h3>Error: the prescription is not signed. Sign it before faxing.</h3></div>");
+                res.getWriter().println(FAX_NOT_SIGNED_REPLY);
                 return;
             }
 
@@ -251,7 +345,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             return;
         }
 
-        try (ByteArrayOutputStream baosPDF = generatePDFDocumentBytesOrReportFaxFailure(pdfRequest, signatureImage, isFax, res)) {
+        try (ByteArrayOutputStream baosPDF =
+                     generatePDFDocumentBytesOrReportFaxFailure(pdfRequest, loggedInInfo, signatureImage, isFax, res)) {
             if (baosPDF == null) {
                 return;
             }
@@ -260,17 +355,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 // this fax method shouldn't be here and will be removed in future edits.
                 res.setContentType("text/html");
                 PrintWriter writer = res.getWriter();
-                String faxNo = req.getParameter("pharmaFax");
-                String rawFaxNo = faxNo;
-                if (faxNo != null) {
-                    faxNo = faxNo.trim().replaceAll("\\D", "");
-                }
+                String rawFaxNo = req.getParameter("pharmaFax");
+                String faxNo;
                 String pharmaName = req.getParameter("pharmaName");
-                String faxNumber = req.getParameter("clinicFax");
-                if (faxNumber != null) {
-                    faxNumber = faxNumber.trim().replaceAll("\\D", "");
-                }
-                if (faxNo == null || faxNo.length() < 7) {
+                String faxNumber = FaxDestination.accountNumber(req.getParameter("clinicFax"));
+                if (rawFaxNo == null || rawFaxNo.isBlank()) {
                     res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                 } else {
@@ -300,9 +389,30 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     }
 
                     try {
-                        faxNo = io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                                rawFaxNo, selectedFaxConfig.getProviderType());
-                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException _) {
+                        String pharmacyId = req.getParameter("faxPharmacyId");
+                        PhoneNumber destination;
+                        if (pharmacyId == null) {
+                            // Older open previews have no verified pharmacy id.
+                            destination = FaxDestination.readTyped(rawFaxNo);
+                        } else {
+                            PharmacyInfo selected;
+                            try {
+                                selected = new RxPharmacyData().getPharmacy(pharmacyId);
+                            } catch (RuntimeException failure) {
+                                reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
+                                return;
+                            }
+                            if (selected == null || !java.util.Objects.equals(selected.getFax(), rawFaxNo)) {
+                                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                                writer.println("<div id='fax-failure'><h3>Error: Pharmacy fax changed. Reload the preview.</h3></div>");
+                                writer.flush();
+                                return;
+                            }
+                            destination = selected.faxAsNumber();
+                            pharmaName = selected.getName();
+                        }
+                        faxNo = FaxDestination.forQueue(destination, selectedFaxConfig.getProviderType());
+                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
                         res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                         writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                         writer.flush();
@@ -328,7 +438,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
                         FaxJob faxJob = new FaxJob();
                         faxJob.setDestination(faxNo);
-                        faxJob.setFax_line(faxNumber);
+                        faxJob.setFax_line(selectedFaxConfig.getFaxNumber());
                         faxJob.setFile_name(pdfFile);
                         faxJob.setUser(selectedFaxConfig.getFaxUser());
                         faxJob.setRecipient(pharmaName);
@@ -425,9 +535,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     }
 
     private ByteArrayOutputStream generatePDFDocumentBytesOrReportFaxFailure(HttpServletRequest request,
-            byte[] signatureImage, boolean isFax, HttpServletResponse response) throws DocumentException, IOException {
+            LoggedInInfo loggedInInfo, byte[] signatureImage, boolean isFax, HttpServletResponse response)
+            throws DocumentException, IOException {
         try {
-            return generatePDFDocumentBytes(request, getServletContext(), signatureImage);
+            return generatePDFDocumentBytes(request, loggedInInfo, signatureImage);
         } catch (IOException | RuntimeException failure) {
             // org.openpdf.text.DocumentException in OpenPDF 3 is a RuntimeException,
             // so this includes it (unlike the separate legacy com.lowagie API).
@@ -1676,7 +1787,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * page frame rendering.
      *
      * @param req HttpServletRequest containing all prescription form parameters
-     * @param ctx ServletContext for resource resolution
+     * @param loggedInInfo authorized caller's session context
      * @param signatureImage decoded signature image bytes to draw above the signature line, or
      *                       {@code null} to leave the line blank (see {@link #resolveSignatureImage})
      * @return ByteArrayOutputStream containing the generated PDF bytes
@@ -1685,10 +1796,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req, final ServletContext ctx, final byte[] signatureImage) throws DocumentException, IOException {
+    private ByteArrayOutputStream generatePDFDocumentBytes(final HttpServletRequest req,
+            final LoggedInInfo loggedInInfo, final byte[] signatureImage) throws DocumentException, IOException {
         logger.debug("***in generatePDFDocumentBytes2 FrmCustomedPDFServlet.java***");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
         String newline = System.getProperty("line.separator");
         String method = req.getParameter("__method");
         String origPrintDate = null;

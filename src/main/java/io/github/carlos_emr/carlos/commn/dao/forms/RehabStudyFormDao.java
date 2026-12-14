@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.commn.dao.forms;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
+import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyEnrolment;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,6 +13,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import javax.xml.parsers.ParserConfigurationException;
 import org.hibernate.Session;
@@ -46,27 +48,23 @@ public class RehabStudyFormDao {
         var query = builder.createQuery(type);
         var form = query.from(type);
         query.select(form).where(builder.equal(form.get("demographicNo"), patient), builder.equal(form.get("id"), id));
+        // Typed JPA CriteriaQuery (not a SQL string); patient and id are Criteria bind parameters.
+        // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep
         var rows = entityManager.createQuery(query).getResultList();
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
     /**
-     * The latest edit time of the patient's versions of a questionnaire, including versions the
-     * caller's transaction has saved but not committed (the query flushes them first). A new
-     * version's edit time is taken after it, so each version keeps its own XML archive identity.
+     * Serializes version allocation for the patient until the caller's transaction completes.
      *
      * @param type the questionnaire entity
      * @param patient the patient's demographic number
-     * @return the latest {@code formEdited}, or {@code null} when the patient has no version
+     * @param from the earliest whole second considered for the new version
+     * @return stored edit times at or after {@code from}, including the caller's pending saves
      */
-    @Transactional(readOnly = true)
-    public Date findLatestEdited(Class<? extends RehabStudyAssessment> type, int patient) {
-        var builder = entityManager.getCriteriaBuilder();
-        var query = builder.createQuery(Date.class);
-        var form = query.from(type);
-        query.select(builder.greatest(form.<Date>get("formEdited")))
-                .where(builder.equal(form.get("demographicNo"), patient));
-        return entityManager.createQuery(query).getSingleResult();
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Date> lockAndFindEditsSince(Class<? extends RehabStudyAssessment> type, int patient, Date from) {
+        return FormVersionEdits.lockAndFindEditsSince(entityManager, type, patient, from);
     }
 
     /**
@@ -95,8 +93,7 @@ public class RehabStudyFormDao {
      */
     @Transactional(readOnly = true)
     public Optional<String> findStudyId(int patient) {
-        return entityManager.createQuery("SELECT e.studyId FROM RehabStudyEnrolment e"
-                        + " WHERE e.demographicNo = :patient ORDER BY e.studyId", Integer.class)
+        return entityManager.createNamedQuery(RehabStudyEnrolment.FIND_STUDY_ID_BY_PATIENT, Integer.class)
                 .setParameter("patient", patient).setMaxResults(1).getResultList().stream()
                 .findFirst().map(String::valueOf);
     }

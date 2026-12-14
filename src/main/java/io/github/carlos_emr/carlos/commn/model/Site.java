@@ -26,6 +26,10 @@ package io.github.carlos_emr.carlos.commn.model;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -75,7 +79,13 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
     private String name;
     @Column(name = "short_name")
     private String shortName;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 50)
     private String phone;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "fax", length = 50)
     private String fax;
     @Column(name = "bg_color")
     private String bgColor;
@@ -176,20 +186,61 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
         this.shortName = shortName;
     }
 
+    /** Begin an entity-bound form save with the native columns from the previously displayed row. */
+    public void restorePhoneColumns(Site stored) {
+        Site nativeRow = org.hibernate.Hibernate.unproxy(stored, Site.class);
+        phone = nativeRow == null ? null : nativeRow.phone;
+        fax = nativeRow == null ? null : nativeRow.fax;
+    }
+
+    /** @return the site phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPhone() {
-        return this.phone;
+        return PhoneColumn.shown(phone);
     }
 
+    /**
+     * Sets the site phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
+     */
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The site phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+
+    /** @return the site fax in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getFax() {
-        return this.fax;
+        return PhoneColumn.shown(fax);
     }
 
+    /**
+     * Sets the site fax from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param fax the typed value
+     */
     public void setFax(String fax) {
-        this.fax = fax;
+        this.fax = PhoneColumn.assign(this.fax, fax, PhoneFieldKind.FAX);
+    }
+
+    /**
+     * The site fax as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber faxAsNumber() {
+        return PhoneColumn.number(fax);
     }
 
     public String getBgColor() {

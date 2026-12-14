@@ -36,7 +36,7 @@
 
 
 <%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
+        import="java.util.List, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.MeasurementMap" %>
 <%
 
@@ -53,69 +53,21 @@
 %>
 
 <link rel="stylesheet" type="text/css"
-      href="<%= request.getContextPath() %>/oscarMDS/encounterStyles.css">
+      href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarMDS/encounterStyles.css">
 
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <title>Measurement Mapping Configuration</title>
 
-    <script type="text/javascript" language=javascript>
-
-        function popupStart(vheight, vwidth, varpage, windowname) {
-            var page = varpage;
-            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
-            var popup = window.open(varpage, windowname, windowprops);
-        }
-
-        function newWindow(varpage, windowname) {
-            var page = varpage;
-            windowprops = "fullscreen=yes,toolbar=yes,directories=no,resizable=yes,dependent=yes,scrollbars=yes,location=yes,status=yes,menubar=yes";
-            var popup = window.open(varpage, windowname, windowprops);
-        }
-
-        // Search only reads: it reloads this page by GET through the read-only view gate,
-        // carrying just the search fields. Re-submitting the mapping form instead would POST to
-        // that GET-only gate (HTTP 405), and the form's CSRF token must not end up in a URL
-        // (issue #3335).
-        function reloadPage() {
-            var form = document.CONFIG;
-            window.location.href = '<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewRemapMeasurementMap'
-                + '?id=' + encodeURIComponent(form.elements['id'].value)
-                + '&identifier=' + encodeURIComponent(form.elements['identifier'].value)
-                + '&name=' + encodeURIComponent(form.elements['name'].value)
-                + '&type=' + encodeURIComponent(form.elements['type'].value)
-                + '&searchstring=' + encodeURIComponent(form.elements['searchstring'].value);
-            return false;
-        }
-
-
-        <%String outcome = request.getParameter("outcome");
-        if (outcome != null){
-            if (outcome.equals("success")){
-                %>
-        alert("Successfully remapped the measurement");
-        window.opener.location.reload()
-        window.close();
-        <%
-    }else if (outcome.equals("failedcheck")){
-        %>
-        alert("Unable to remap the measurement: A measurement is already mapped to the specified code for that measurement type");
-        <%
-    }else{
-        %>
-        alert("Failed to remap the measurement");
-        <%
-    }
-}%>
-
-    </script>
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
+    <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/measurementMapPopup.js" integrity="sha384-NpvQRLkHZ1ETg86MiFHPfOTLnY1JGYAFpo+Eph/Slqia0kCD1gRNqBkew/JVBpjE"></script>
+    <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/extractedFromPages.css"/>
 </head>
 
 <body>
-<form method="post" name="CONFIG" action="RemapMeasurementMap">
+<form id="measurementMapForm" data-outcome="${carlos:forHtmlAttribute(param.outcome)}"
+      method="post" name="CONFIG" action="RemapMeasurementMap">
     <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"> <input
         type="hidden" name="identifier" value="<carlos:encode value='<%= identifier %>' context="htmlAttribute"/>"> <input
         type="hidden" name="name" value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"> <input
@@ -127,10 +79,10 @@
                     <tr>
                         <td align="left"><input type="button"
                                                 value=" <fmt:message key="global.btnClose"/> "
-                                                onClick="window.close()"></td>
+                                                id="closeMapping"></td>
                         <td align="right"><a
-                                href="<%= request.getContextPath() %>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%= request.getContextPath() %>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                     </tr>
                 </table>
             </td>
@@ -168,8 +120,7 @@
                                         searchstring = "";
                                 %>
                                 <input type="text" size="30" name="searchstring"
-                                       value="<carlos:encode value='<%= searchstring %>' context="htmlAttribute"/>"/> <input type="submit" value="Search"
-                                                                            onclick="return reloadPage()"/></td>
+                                       value="<carlos:encode value='<%= searchstring %>' context="htmlAttribute"/>"/> <input type="submit" value="Search" id="searchCodes"/></td>
                         <tr>
                             <td class="Cell" width="20%">Select code to map to:</td>
                             <td class="Cell" width="80%"><select name="loinc_code">
@@ -177,8 +128,9 @@
                                 <%
                                     List<MeasurementMap> loincCodes = mmc.getLoincCodes(searchstring);
                                     for (MeasurementMap loincCode : loincCodes) {
+                                        String loincDisplay = loincCode.getLoincCode() + " - " + loincCode.getName();
                                 %>
-                                <option value="<%= loincCode.getLoincCode() %>"><%= loincCode.getLoincCode() + " - " + loincCode.getName()%>
+                                <option value="<carlos:encode value='<%= loincCode.getLoincCode() %>' context="htmlAttribute"/>"><carlos:encode value='<%= loincDisplay %>' context="html"/>
                                 </option>
                                 <% }%>
                             </select></td>
@@ -186,13 +138,12 @@
                         <tr>
                             <td colspan="2" class="Cell" align="center"><input
                                     type="submit" value=" Remap Measurement "> <input
-                                    type="button" value=" Add New Loinc Code "
-                                    onclick="javascript:popupStart('300','600','<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewNewMeasurementMap','Add New Loinc Code')">
+                                    type="button" value=" Add New Loinc Code " id="addCode">
                             </td>
                         </tr>
                         <tr>
                             <td colspan="2" class="Cell" align="center">NOTE: <a
-                                    href="javascript:newWindow('http://www.regenstrief.org/medinformatics/loinc/relma','RELMA')">It
+                                    href="https://loinc.org" target="RELMA" rel="noopener">It
                                 is suggested that you use the RELMA application to help determine
                                 correct loinc codes.</a></td>
                         </tr>

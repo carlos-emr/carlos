@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -12,6 +13,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
@@ -84,6 +86,45 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
                 (frm, asOf) -> new RptDemographicQuery2Builder().buildQuery(mock(LoggedInInfo.class), frm, asOf);
         return Stream.of(Arguments.of("RptDemographicQueryBuilder", first),
                 Arguments.of("RptDemographicQuery2Builder", second));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("builders")
+    void shouldUseFixedProjectionAndWholeMonths_forKnownReportCriteria(
+            String name, BiFunction<RptDemographicReport2Form, String, List<?>> build) {
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
+        RptDemographicReport2Form criteria = form();
+        criteria.setSelect(new String[]{"demographic_no", "ver", "provider_name", "last_name"});
+        criteria.setAge("4");
+        criteria.setAgeStyle("1");
+        criteria.setStartYear("18m");
+        criteria.setEndYear("24M");
+
+        build.apply(criteria, null);
+
+        assertThat(capturedSql())
+                .contains("select d.demographic_no, CAST(d.ver as CHAR), concat(p.last_name,', ',p.first_name) provider_name, d.last_name")
+                .contains("inner join provider p on d.provider_no = p.provider_no")
+                .contains("interval 18 month)", "interval 24 month)");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("builders")
+    void shouldRefuseBeforeQuerying_whenSavedCriteriaAreInvalid(
+            String name, BiFunction<RptDemographicReport2Form, String, List<?>> build) {
+        RptDemographicReport2Form criteria = form();
+        criteria.setSelect(new String[]{"demographic_no", "unlisted_column"});
+        assertThatThrownBy(() -> build.apply(criteria, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown demographic report column");
+
+        criteria.setSelect(new String[]{"demographic_no"});
+        criteria.setAge("4");
+        criteria.setAgeStyle("1");
+        criteria.setStartYear("18.5m");
+        criteria.setEndYear("24m");
+        assertThatThrownBy(() -> build.apply(criteria, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid age criterion");
+        verifyNoInteractions(formsDao);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -188,7 +229,7 @@ class RptDemographicQueryAsOfRosterUnitTest extends CarlosUnitTestBase {
 
         List<?> result = build.apply(frm, AS_OF);
 
-        assertThat(capturedSql()).contains(" d.last_name , d.demographic_no  from demographic d ");
+        assertThat(capturedSql()).containsPattern("d\\.last_name\\s*,\\s*d\\.demographic_no\\s+from demographic d\\b");
         assertThat(result).hasSize(1);
         assertThat(new ArrayList<Object>((List<?>) result.get(0)))
                 .as("the hidden patient number is not part of the returned row")

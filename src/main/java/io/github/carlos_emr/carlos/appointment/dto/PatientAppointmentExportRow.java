@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.appointment.dto;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import java.util.Date;
 
 /**
@@ -44,6 +45,8 @@ public record PatientAppointmentExportRow(
         String location) {
 
     public PatientAppointmentExportRow {
+        phone = PhoneColumn.shown(phone);
+        alternatePhone = PhoneColumn.shown(alternatePhone);
         startTime = copy(startTime);
         appointmentDate = copy(appointmentDate);
     }

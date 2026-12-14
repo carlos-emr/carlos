@@ -23,6 +23,9 @@
 <%--
   Purpose: Supports reportINR in the Ontario billing workflow.
   Expected request model data includes: reportInrModel.
+  The generate form posts reportInrModel.formSubmissionToken as carlosFormSubmission
+  (FormSubmissionGuard.Scope.INR_BATCH); a refused batch renders this page again with
+  reportInrModel.refusalMessage in the banner (#7154 A8).
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
@@ -43,8 +46,14 @@
         }
 
         function jumpMenu(targ, selObj, restore) {
-            eval(targ + ".location='" + selObj.options[selObj.selectedIndex].value + "'");
-            if (restore) selObj.selectedIndex = 0;
+            var targets = { 'parent': window.parent, 'self': window, 'top': window.top };
+            var targetWindow = Object.prototype.hasOwnProperty.call(targets, targ) ? targets[targ] : null;
+            var dest = selObj && selObj.options && selObj.selectedIndex >= 0
+                ? selObj.options[selObj.selectedIndex].value : '';
+            if (targetWindow && dest && dest !== '#' && dest.charAt(0) === '/' && dest.charAt(1) !== '/') {
+                targetWindow.location.assign(dest);
+            }
+            if (restore && selObj) selObj.selectedIndex = 0;
         }
 
         var remote = null;
@@ -73,6 +82,7 @@
 
 <body>
 <h3><fmt:message key="admin.admin.btnINRBatchBilling"/></h3>
+<c:if test="${not empty reportInrModel.refusalMessage}"><div class="alert alert-warning" role="alert" id="inr-billing-refused"><carlos:encode value="${reportInrModel.refusalMessage}"/></div></c:if>
 
 <div class="container-fluid card card-body bg-body-tertiary">
     <button class="btn btn-secondary" type='button' name='print' value='Print' onClick='window.print()'><i
@@ -81,6 +91,7 @@
 
     <form name="serviceform" method="post"
           action="${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}">
+        <input type="hidden" name="provider_no" value="${carlos:forHtmlAttribute(reportInrModel.providerView)}">
         Select provider
         <select name="provider" onChange="jumpMenu('parent',this,0)" class="form-select">
             <option value="#">Select Provider</option>
@@ -104,6 +115,7 @@
         </select>
         <input type="hidden" name="verCode" value="V03">
         <input type="hidden" name="curUser" value="${carlos:forHtmlAttribute(reportInrModel.userNo)}">
+        <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(reportInrModel.formSubmissionToken)}">
         <input type="hidden" name="curDate" value="${carlos:forHtmlAttribute(reportInrModel.nowDate)}">
         <input type="hidden" name="curTime" value="${carlos:forHtmlAttribute(reportInrModel.nowTime)}">
 
@@ -124,7 +136,7 @@
                     <td width="12%" height="16"><input type="checkbox"
                                                        name="inrbilling${carlos:forHtmlAttribute(row.billingInrNo)}"></td>
                     <td width="22%" height="16"><a href="#"
-                                                   onClick='rs("billinginrupdate","${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forJavaScript(row.demoNo)}&billinginr_no=${carlos:forJavaScript(row.billingInrNo)}&servicecode=${carlos:forJavaScript(row.serviceCode)}&billingamount=${carlos:forJavaScript(row.billingAmount)}&dxcode=${carlos:forJavaScript(row.diagnosticCode)}&demo_name=${carlos:forJavaScript(row.demoNameUrlEncoded)}&provider_name=${carlos:forJavaScript(row.providerNameUrlEncoded)}","380","300","0")'><carlos:encode value="${row.demoName}"/>
+                                                   onClick='rs("billinginrupdate","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/InrUpdateINRbilling?demono=${carlos:forJavaScriptAttribute(row.demoNo)}&billinginr_no=${carlos:forJavaScriptAttribute(row.billingInrNo)}&servicecode=${carlos:forJavaScriptAttribute(row.serviceCode)}&billingamount=${carlos:forJavaScriptAttribute(row.billingAmount)}&dxcode=${carlos:forJavaScriptAttribute(row.diagnosticCode)}&demo_name=${carlos:forJavaScriptAttribute(row.demoNameUrlEncoded)}&provider_name=${carlos:forJavaScriptAttribute(row.providerNameUrlEncoded)}","380","300","0")'><carlos:encode value="${row.demoName}"/>
                     </a></td>
                     <td width="22%" height="16"><carlos:encode value="${row.providerName}"/>
                     </td>
@@ -148,7 +160,7 @@
                     <tr>
                         <td>
                             <a href="#"
-                               onClick='rs("billingcalendar","${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forJavaScript(reportInrModel.curYear)}&month=${carlos:forJavaScript(reportInrModel.curMonth)}&type=service","380","300","0")'>Service
+                               onClick='rs("billingcalendar","${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/billing/CA/ON/ViewBillingCalendarPopup?year=${carlos:forJavaScriptAttribute(reportInrModel.curYear)}&month=${carlos:forJavaScriptAttribute(reportInrModel.curMonth)}&type=service","380","300","0")'>Service
                                 Date:</a>
                             <input type="text" name="xml_appointment_date"
                                    value="${carlos:forHtmlAttribute(reportInrModel.defaultServiceDate)}"

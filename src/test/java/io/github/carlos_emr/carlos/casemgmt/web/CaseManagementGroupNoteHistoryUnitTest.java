@@ -4,7 +4,8 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -33,7 +34,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private GroupNoteDao groups;
     private LoggedInInfo user;
-    private Facility facility;
+    private SystemPreferencesDao sysPrefs;
     private CaseManagementNote selected;
 
     @BeforeEach
@@ -48,9 +49,8 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         request.setParameter("noteId", "502");
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
-        facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         manager = mock(CaseManagementManager.class);
         action.caseManagementMgr = manager;
@@ -202,7 +202,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseHistory_whenTheCurrentFacilityDisablesGroupNotes() {
-        facility.setEnableGroupNotes(false);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         refused();
         verifyNoInteractions(groups);
     }

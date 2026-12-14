@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -164,8 +165,8 @@ class AllergyWsEndpointTest extends CarlosSoapTestBase {
             a1.setDemographicNo(100);
             a1.setDescription("Peanut");
             allergies.add(a1);
-            when(allergyManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(allergies);
+            when(allergyManager.getUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Allergy>, List<Allergy>>>getArgument(3).apply(allergies));
 
             AllergyWs proxy = createClient(AllergyWs.class);
             AllergyTransfer[] result = proxy.getAllergiesUpdatedAfterDate(new Date(), 10);
@@ -177,8 +178,8 @@ class AllergyWsEndpointTest extends CarlosSoapTestBase {
         @Test
         @DisplayName("should return null or empty array when no results (JAXB empty array serialization)")
         void shouldReturnEmptyArray_whenNoResults() {
-            when(allergyManager.getUpdatedAfterDate(any(LoggedInInfo.class), any(Date.class), anyInt()))
-                .thenReturn(new ArrayList<>());
+            when(allergyManager.getUpdatedAfterDateForSync(any(LoggedInInfo.class), any(Date.class), anyInt(), any()))
+                .thenAnswer(call -> call.<Function<List<Allergy>, List<Allergy>>>getArgument(3).apply(new ArrayList<>()));
 
             AllergyWs proxy = createClient(AllergyWs.class);
             AllergyTransfer[] result = proxy.getAllergiesUpdatedAfterDate(new Date(), 10);

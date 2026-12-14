@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1ef64b46bb612696ca9d77f6eade3eec40b2d319",
+  "comparisonSha256": "918d522b681a5e264305cb59b3977f3b97f76a8292d0a3c4ca9e64adc8f30b75",
+  "baselineCommit": "480b779313ba8e155d6a35712ef310ef9e2b6c7a",
+  "baselineSourceTree": "1ef64b46bb612696ca9d77f6eade3eec40b2d319",
+  "baselineReportSha256": "ca10deec821240f09819635cd778e65bf28582c4bb080338273fb6be8118d67b",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 61,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugSearchResponseUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInactiveDateUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClientTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefFailurePrivacyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefDinLookupUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefInteractionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefStatusStructUnitTest"
+  ],
+  "baselineTestReportsSha256": "7bea33b0620b819ebe6eb916f903bb9ccbbf41c2ffd2693c04e2824ee5826899",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSearchDrug2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "cb4983f8526a673c60e75fb47100723464533e79",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "lines": 100.0,
+      "sourceBlob": "d66ed839f12f7760c84d4b1205f301dfeec9c6a4",
+      "instructions": 100.0,
+      "branches": 87.5
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/SimpleXmlRpcClient.java": {
+      "lines": 100.0,
+      "sourceBlob": "1f2d9ae6e32f455f169c22999dae5ddeb05103b2",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

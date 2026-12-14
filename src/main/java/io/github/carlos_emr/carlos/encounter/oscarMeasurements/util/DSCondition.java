@@ -30,66 +30,61 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
+import java.util.List;
+import java.util.Set;
+import java.util.StringJoiner;
+
 /**
- * Stores Simple Decision Support Data
- *
- * @author jaygallagher
+ * A method call on the rule fact followed by an optional numeric or boolean comparison.
  */
-public class DSCondition {
-    private String type = null;
-    private String param = null;
-    private String comparision = null;
-    private String value = null;
+public final class DSCondition {
+    private static final Set<String> OPERATORS = Set.of(">=", ">", "<=", "<", "==", "!=");
 
-    public DSCondition() {
+    private final String methodCall;
+    private final String comparison;
+    private final String value;
 
+    public DSCondition(String type, String param, String comparison, String value) {
+        this(param == null || param.isBlank() ? List.of() : List.of(param), type, comparison, value);
     }
 
-    public DSCondition(String type, String param, String comparision, String value) {
-        this.type = type;
-        this.param = param;
-        this.comparision = comparision;
-        this.value = value;
+    public static DSCondition withArguments(String type, List<?> arguments, String comparison, String value) {
+        return new DSCondition(arguments, type, comparison, value);
+    }
+
+    private DSCondition(List<?> arguments, String type, String comparison, String value) {
+        StringJoiner call = new StringJoiner(",", DrlLiteral.identifier(type) + "(", ")");
+        for (Object argument : arguments) {
+            if (argument instanceof String text) {
+                call.add(DrlLiteral.string(text));
+            } else if (argument instanceof Integer number) {
+                call.add(number.toString());
+            } else {
+                throw new InvalidRuleDefinitionException("Invalid rule method argument");
+            }
+        }
+        methodCall = call.toString();
+
+        if ("".equals(comparison) && "".equals(value)) {
+            this.comparison = "";
+            this.value = "";
+        } else if (comparison != null && OPERATORS.contains(comparison) && value != null) {
+            this.comparison = comparison;
+            this.value = "true".equals(value) || "false".equals(value) ? value : DrlLiteral.number(value);
+        } else {
+            throw new InvalidRuleDefinitionException("Invalid rule comparison");
+        }
     }
 
     public String getType() {
-        if (param == null || param.trim().equals("")) {
-            if (type.charAt(type.length() - 1) == ')') {
-                return type;
-            }
-            return type + "()";
-        }
-
-        return type + "(\"" + param + "\")";
-    }
-
-    public void setType(String type) {
-        this.type = type;
-    }
-
-    public String getParam() {
-        return param;
-    }
-
-    public void setParam(String param) {
-        this.param = param;
+        return methodCall;
     }
 
     public String getComparision() {
-        return comparision;
-    }
-
-    public void setComparision(String comparision) {
-        this.comparision = comparision;
+        return comparison;
     }
 
     public String getValue() {
         return value;
     }
-
-    public void setValue(String value) {
-        this.value = value;
-    }
-
-
 }

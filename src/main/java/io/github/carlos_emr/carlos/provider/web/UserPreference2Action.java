@@ -30,6 +30,9 @@
 
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.util.Collections;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.entities.Provider;
 import org.apache.struts2.ActionSupport;
@@ -42,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
@@ -102,8 +106,9 @@ public class UserPreference2Action extends ActionSupport {
                 String key = (String) i.next();
                 String value = p.getProperty(key);
                 this.siteDefaults.put(key, value);
-                logger.info("site default:" + key + "=" + value);
+
             }
+            inited = true;
         } catch (IOException e) {
             logger.info("Error", e);
         }
@@ -111,7 +116,7 @@ public class UserPreference2Action extends ActionSupport {
 
     @Override
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
@@ -126,15 +131,13 @@ public class UserPreference2Action extends ActionSupport {
         if (!inited) init();
         Map<String, String> prefs = new HashMap<String, String>();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         List<UserProperty> userProperties = userPropertyDao.getDemographicProperties(providerNo);
         prefs.putAll(defaults);
         prefs.putAll(siteDefaults);
-        for (UserProperty up : userProperties) {
-            prefs.put(up.getName(), up.getValue());
-        }
+        prefs.putAll(UserProperty.displayedValues(userProperties));
         // This field is shared with the schedule and REST preferences. Prefer its
         // canonical key while retaining old prefixed values until the next save.
         if (prefs.containsKey(UserProperty.CONSULTATION_TIME_PERIOD_WARNING)) {
@@ -146,7 +149,12 @@ public class UserPreference2Action extends ActionSupport {
     }
 
     public String saveGeneral() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
@@ -167,19 +175,54 @@ public class UserPreference2Action extends ActionSupport {
             }
         }
 
+        ProviderPhoneProperties phones = new ProviderPhoneProperties(userPropertyDao, providerNo);
+        // The database may match a differently spelled parameter to an existing contact key.
+        // Resolve aliases before any password or preference write, including a mixed-name request.
+        var faxInputs = new LinkedHashSet<String>();
+        var faxValues = new ArrayList<String>();
+        for (var parameter : request.getParameterMap().entrySet()) {
+            String input = parameter.getKey();
+            if (!input.startsWith("pref.")) continue;
+            if (!input.equals("pref.fax")) {
+                UserProperty matched = userPropertyDao.getProp(providerNo, input);
+                if (matched == null || !"pref.fax".equals(matched.getName())) continue;
+            }
+            faxInputs.add(input);
+            Collections.addAll(faxValues, parameter.getValue());
+        }
+        if (!faxInputs.isEmpty()) {
+            if (!inited) init();
+            phones.add("pref.fax", faxInputs.iterator().next(), String.join(",", faxValues),
+                    siteDefaults.getOrDefault("pref.fax", defaults.get("pref.fax")));
+        }
+        var phoneResult = phones.check();
+        if (phoneResult.refused()) {
+            phones.refuse(request, response, phoneResult);
+            @SuppressWarnings("unchecked")
+            List<String> messages = (List<String>) request.getAttribute("phoneFormMessages");
+            String page = refuseSave(String.join(" ", messages));
+            @SuppressWarnings("unchecked")
+            Map<String, String> prefs = (Map<String, String>) request.getAttribute("prefs");
+            prefs.put("pref.fax", String.join(",", faxValues));
+            return page;
+        }
+
         //Is there a password change?
         if (!getParameter(request, "new_password").isEmpty()) {
             try {
                 changePassword(request);
-            } catch (Exception e) {
-                logger.error("Error", e);
+            } catch (IllegalArgumentException e) {
+                return refuseSave("Current password did not match.");
+            } catch (RuntimeException e) {
+                logger.error("Unable to save changed login credentials", e);
+                return refuseSave("The password change could not be saved. Please retry.");
             }
         }
 
         Iterator<String> iter = request.getParameterMap().keySet().iterator();
         while (iter.hasNext()) {
             String key = iter.next();
-            if (!key.startsWith("pref.")) continue;
+            if (!key.startsWith("pref.") || faxInputs.contains(key)) continue;
 
             String value = request.getParameter(key);
             if (key.equals("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING)) {
@@ -212,6 +255,7 @@ public class UserPreference2Action extends ActionSupport {
             }
         }
 
+        phones.save(phoneResult);
         return form();
     }
 
@@ -228,24 +272,30 @@ public class UserPreference2Action extends ActionSupport {
         return "form";
     }
 
-    private void changePassword(HttpServletRequest request) throws Exception {
+    private static LoggedInInfo requireLoggedInInfo(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (loggedInInfo == null) {
+            throw new SecurityException("missing logged-in provider");
+        }
+        return loggedInInfo;
+    }
 
+    private void changePassword(HttpServletRequest request) {
+        LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
+        Security signedIn = loggedInInfo.getLoggedInSecurity();
+        Security current = signedIn == null ? null : securityDao.find(signedIn.getId());
         String currentPassword = getParameter(request, "current_password");
         String newPassword = getParameter(request, "new_password");
-
-        //get password from db
-        Security secRecord = securityDao.getByProviderNo(providerNo);
-
-        if (Objects.nonNull(secRecord) && this.securityManager.matchesPassword(currentPassword, secRecord.getPassword())) {
-            secRecord.setPassword(this.securityManager.encodePassword(newPassword));
-            securityDao.merge(secRecord);
-
-            logger.info("password changed for providers");
-        } else {					
-            throw new Exception("Current password did not match.");   
+        if (current == null || !Objects.equals(loggedInInfo.getLoggedInProviderNo(), current.getProviderNo())
+                || !securityManager.matchesPassword(currentPassword, current.getPassword())) {
+            throw new IllegalArgumentException("Current password did not match.");
         }
+        String passwordHash = securityManager.encodePassword(newPassword);
+        if (!SpringUtils.getBean(AccountAccessRevocationService.class)
+                .updateOwnCredentials(loggedInInfo, current, passwordHash, null, request)) {
+            throw new IllegalStateException("Login credentials changed. Please retry.");
+        }
+        logger.info("Provider changed their password");
     }
 
     public static String getTextData(Map<String, String> prefs, String key) {
@@ -265,10 +315,13 @@ public class UserPreference2Action extends ActionSupport {
         if (selectedValue == null) {
             selectedValue = new String();
         }
-        sb.append("<select name=\"" + key + "\">");
+        sb.append("<select name=\"").append(SafeEncode.forHtmlAttribute(key)).append("\">");
         for (LabelValueBean option : options) {
-            String selected = (option.getValue().equals(selectedValue)) ? "selected=\"selected\"" : "";
-            sb.append("<option value=\"" + option.getValue() + "\" " + selected + ">" + option.getLabel() + "</option>\n");
+            String value = option.getValue();
+            String selected = Objects.equals(value, selectedValue) ? "selected=\"selected\"" : "";
+            sb.append("<option value=\"").append(SafeEncode.forHtmlAttribute(value))
+                    .append("\" ").append(selected).append(">")
+                    .append(SafeEncode.forHtmlContent(option.getLabel())).append("</option>\n");
         }
         sb.append("</select>");
         return sb.toString();
@@ -568,7 +621,9 @@ public class UserPreference2Action extends ActionSupport {
         ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
         List<String> teams = providerDao.getUniqueTeams();
         for (String team : teams) {
-            if (team.length() > 0) {
+            // provider.team is nullable and "select distinct" returns that NULL: one provider with no
+            // team threw here and cut the User Preferences page off mid-render.
+            if (team != null && !team.isBlank()) {
                 results.add(new LabelValueBean(team, team));
             }
         }

@@ -30,7 +30,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
-import io.github.carlos_emr.carlos.services.security.SecurityManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
@@ -48,6 +49,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -57,19 +59,39 @@ import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {
     private static final String cmd = "measurements";
-    FlowsheetDao flowsheetDao = (FlowsheetDao) SpringUtils.getBean(FlowsheetDao.class);
+    final transient FlowsheetDao flowsheetDao;
     Logger logger = MiscUtils.getLogger();
+
+    /**
+     * Constructs an {@code EctDisplayMeasurements2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayMeasurements2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(FlowsheetDao.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayMeasurements2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param flowsheetDao FlowsheetDao for flowsheet configuration lookups
+     */
+    public EctDisplayMeasurements2Action(SecurityInfoManager securityInfoManager,
+            FlowsheetDao flowsheetDao) {
+        super(securityInfoManager);
+        this.flowsheetDao = flowsheetDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
+        String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(bean.demographicNo);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
+        if (patient == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
             return true; //Messurement link won't show up on new CME screen.
         } else {
 
             String menuId = "3"; //div id for popup menu
-            String roleName$ = getRoleNames(request);
 
             //set text for lefthand module title
             Dao.setLeftHeading(getText("encounter.Index.measurements"));
@@ -85,8 +107,6 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             Dao.setMenuHeader(getText("encounter.LeftNavBar.InputGrps"));
             Dao.setMenuCallback("measurementLoaded");
             Dao.setRightURL("return !showMenu('" + menuId + "', event);");
-
-            SecurityManager securityMgr = new SecurityManager();
 
             ArrayList<String> flowsheets = MeasurementTemplateFlowSheetConfig.getInstance().getUniveralFlowsheets();
 
@@ -105,7 +125,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             // "true" means "the property is set to an active value", so an absent property
             // leaves the tracker off. Passing "false" would invert the switch.
             if (CarlosProperties.getInstance().getBooleanProperty("health_tracker", "true")
-                    && securityMgr.hasReadAccess("_flowsheet.tracker", roleName$)) {
+                    && canReadFlowsheet(loggedInInfo, "tracker", patient)) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String dispname = getText("encounter.LeftNavBar.Tracker");
 
@@ -118,7 +138,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                         + Encode.forUriComponent(bean.demographicNo) + "&template=tracker');return false;";
                 item.setLinkTitle(dispname);
                 dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                item.setTitle(dispname);
+                item.setTitle(SafeEncode.forHtmlContent(dispname));
                 item.setURL(url);
                 Dao.addItem(item);
             }
@@ -126,7 +146,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (securityMgr.hasReadAccess("_flowsheet." + flowsheetName, roleName$)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -140,7 +160,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -156,7 +176,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (securityMgr.hasReadAccess("_flowsheet." + flowsheetName, roleName$)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -170,7 +190,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -195,7 +215,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 					url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&name=" + Encode.forUriComponent(flowsheetName) + "');return false;";
 					item.setLinkTitle(dispname);
 					dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-					item.setTitle(dispname);
+					item.setTitle(SafeEncode.forHtmlContent(dispname));
 					item.setURL(url);
 					Dao.addItem(item);
 				}
@@ -212,7 +232,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
             for (int f = 0; f < flowsheets.size(); f++) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                 String flowsheetName = flowsheets.get(f);
-                if (securityMgr.hasReadAccess("_flowsheet." + flowsheetName, roleName$)) {
+                if (canReadFlowsheet(loggedInInfo, flowsheetName, patient)) {
                     Flowsheet fs = null;
                     if ((fs = flowsheetDao.findByName(flowsheetName)) != null) {
                         if (!fs.isEnabled()) {
@@ -226,7 +246,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                     url = "popupPage(700,1000,'" + hash + "','" + request.getContextPath() + "/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=" + Encode.forUriComponent(bean.demographicNo) + "&template=" + Encode.forUriComponent(flowsheetName) + "');return false;";
                     item.setLinkTitle(dispname);
                     dispname = StringUtils.maxLenString(dispname, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    item.setTitle(dispname);
+                    item.setTitle(SafeEncode.forHtmlContent(dispname));
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -265,7 +285,7 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
                 winName = type + bean.demographicNo;
                 hash = Math.abs(winName.hashCode());
 
-                hd = new EctMeasurementsDataBeanHandler(demo, data.getType());
+                hd = new EctMeasurementsDataBeanHandler(demo, data.getType(), 0, true);
                 Vector measures = (Vector) hd.getMeasurementsDataVector();
 
                 if (measures.size() > 0) {
@@ -278,10 +298,13 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 
                     String formattedDate = DateUtils.formatDate(date, request.getLocale());
                     item.setLinkTitle(title + " " + data.getDataField() + " " + formattedDate);
-                    title = padd(title, data.getDataField());
-                    String tmp = "<span class=\"measureCol1\">" + title + "</span>";
+                    String preview = preview(data.getDataField());
+                    // Sized against the preview shown, not the stored value: a long text value
+                    // (an OCR'd ECG report) must not crop the type's name away.
+                    title = padd(title, preview);
+                    String tmp = "<span class=\"measureCol1\">" + SafeEncode.forHtmlContent(title) + "</span>";
                     //tmp += "<span class=\"measureCol2\">" + data.getDataField() + "&nbsp;</span>";
-                    item.setValue(StringUtils.maxLenString(data.getDataField(), 6, 5, ELLIPSES));
+                    item.setValue(preview);
                     //tmp += "<span class=\"measureCol3\">" + formattedDate + "</span><br style=\"clear:both\">";
                     item.setTitle(tmp);
                     item.setDate(date);
@@ -297,6 +320,23 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
 
     public String getCmd() {
         return cmd;
+    }
+
+    /** Longest value the Measurements box shows whole; a longer one is cut to {@link #PREVIEW_CROP_LEN}. */
+    static final int PREVIEW_MAX_LEN = 12;
+    static final int PREVIEW_CROP_LEN = 10;
+
+    /**
+     * The value as the Measurements box previews it: line breaks and runs of spaces become one
+     * space, and a value longer than {@link #PREVIEW_MAX_LEN} is cut with an ellipsis. The full
+     * value stays in the row's tooltip and the type's history. The page encodes it for HTML.
+     *
+     * @param dataField the stored value; may be null
+     * @return the plain-text preview, never null
+     */
+    static String preview(String dataField) {
+        String flat = dataField == null ? "" : dataField.trim().replaceAll("\\s+", " ");
+        return StringUtils.maxLenString(flat, PREVIEW_MAX_LEN, PREVIEW_CROP_LEN, ELLIPSES);
     }
 
     /**
@@ -316,6 +356,12 @@ public class EctDisplayMeasurements2Action extends EctDisplayAction {
         } else tmp = str;
 
         return tmp;
+    }
+
+    private boolean canReadFlowsheet(LoggedInInfo loggedInInfo, String flowsheetName, String patient) {
+        return OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
+                securityInfoManager, loggedInInfo, "_measurement",
+                "_flowsheet." + flowsheetName, SecurityInfoManager.READ, patient);
     }
 
 }

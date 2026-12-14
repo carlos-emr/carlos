@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramAccessService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 70.14218009478672,
+    "instructions": 72.31096911608094,
+    "branches": 49.15966386554622,
+    "sourceBlob": "462b804a9d9287ab0da1f44590580d59f32a2ea5"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

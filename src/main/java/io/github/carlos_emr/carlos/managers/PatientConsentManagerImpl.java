@@ -33,13 +33,11 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.util.Date;
 import java.util.List;
-import java.util.ListIterator;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.commn.model.DemographicData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -170,7 +168,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
 
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);
 
-        if (consentType != null && consentType.isActive()) {
+        if (consentType != null && consentType.isActive() && !consentType.isRetiredProviderFilter()) {
             Consent consent = getConsentByDemographicAndConsentType(loggedinInfo, demographic_no, consentType);
             Date currentDate = null;
 
@@ -256,7 +254,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
 
         Consent consent = consentDao.find(consentId);
 
-        if (consent != null) {
+        if (consent != null && (consent.getConsentType() == null || !consent.getConsentType().isRetiredProviderFilter())) {
             Date date = new Date(System.currentTimeMillis());
             consent.setOptout(Boolean.TRUE);
             consent.setOptoutDate(date);
@@ -276,6 +274,9 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
+        if (consentType.isRetiredProviderFilter()) {
+            throw new IllegalArgumentException("Provider-specific consent filters are retired");
+        }
         consentTypeDao.persist(consentType);
         LogAction.addLog(loggedinInfo.getLoggedInProviderNo(), "PatientConsentManager.addConsentType",
                 consentType.getType(), "consentTypeId=" + consentType.getId());
@@ -301,7 +302,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      * @return the list of consent types that are currently marked as active
      */
     public List<ConsentType> getActiveConsentTypes() {
-        return consentTypeDao.findAllActive();
+        return consentTypeDao.findAllActive().stream().filter(type -> !type.isRetiredProviderFilter()).toList();
     }
 
     /**
@@ -333,11 +334,24 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     }
 
     /**
+     * Read access to a patient's consents. A number of zero or below names no patient (the "no
+     * patient" sentinel of eForm template previews and the new-patient intake form) and has no
+     * consents, so it is checked against the general {@code _demographic} object, as it was before
+     * {@link SecurityInfoManager} began refusing non-positive patient numbers. Writes stay
+     * patient-scoped: there is no patient to record a consent for.
+     */
+    private boolean canReadConsents(LoggedInInfo loggedinInfo, int demographic_no) {
+        return demographic_no <= 0
+                ? securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, null)
+                : securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no);
+    }
+
+    /**
      * Returns a list of patient consents given by a specified patient for a specific ConsentType program.
      * Find the ConsentType object first with getConsentType( String type )
      */
     public Consent getConsentByDemographicAndConsentType(LoggedInInfo loggedinInfo, int demographic_no, ConsentType consentType) {
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
             throw new ConsentPermissionException();
         }
 
@@ -356,7 +370,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      */
     public List<Consent> getAllConsentsByDemographic(LoggedInInfo loggedinInfo, int demographic_no) {
 
-        if (!securityInfoManager.hasPrivilege(loggedinInfo, "_demographic", SecurityInfoManager.READ, demographic_no)) {
+        if (!canReadConsents(loggedinInfo, demographic_no)) {
             throw new ConsentPermissionException();
         }
 
@@ -419,7 +433,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         LogAction.addLogSynchronous(loggedinInfo, "PatientConsentManager.deleteConsent()", " Demographic: " + demographic_no);
 
         Consent consent = getConsentByDemographicAndConsentType(loggedinInfo, demographic_no, consentTypeId);
-        if (consent != null) {
+        if (consent != null && (consent.getConsentType() == null || !consent.getConsentType().isRetiredProviderFilter())) {
             consent.setDeleted(Boolean.TRUE);
             consent.setEditDate(new Date(System.currentTimeMillis()));
             consent.setLastEnteredBy(loggedinInfo.getLoggedInProviderNo());
@@ -427,32 +441,9 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         }
     }
 
-    public boolean hasProviderSpecificConsent(LoggedInInfo loggedInInfo) {
-        ConsentType conType = consentTypeDao.findConsentTypeForProvider(ConsentType.PROVIDER_CONSENT_FILTER, loggedInInfo.getLoggedInProviderNo());
-        if (conType == null) {
-            return false;
-        }
-        return true;
-    }
-
     public ConsentType getProviderSpecificConsent(LoggedInInfo loggedInInfo) {
         ConsentType conType = consentTypeDao.findConsentTypeForProvider(ConsentType.PROVIDER_CONSENT_FILTER, loggedInInfo.getLoggedInProviderNo());
         return conType;
-    }
-
-    public List<? extends DemographicData> filterProviderSpecificConsent(LoggedInInfo loggedInInfo, List<? extends DemographicData> demographicResults) {
-        ConsentType consentType = getProviderSpecificConsent(loggedInInfo);
-        if (consentType != null) {
-            ListIterator<? extends DemographicData> iter = demographicResults.listIterator();
-            while (iter.hasNext()) {
-                int demographicNo = iter.next().getDemographicNo();
-                if (!hasPatientConsented(demographicNo, consentType)) {
-                    iter.remove();
-                }
-            }
-        }
-
-        return demographicResults;
     }
 
     public List<Integer> getAllDemographicsWithOptinConsentByType(LoggedInInfo loggedinInfo, ConsentType consentTypeId) {

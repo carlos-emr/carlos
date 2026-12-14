@@ -21,11 +21,14 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportDemographicRowDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Outcome;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportFieldAssessmentDto.Presence;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import java.io.IOException;
 import java.util.*;
 
@@ -177,7 +180,9 @@ public final class CdsExportDemographicPhonesMapper {
         for (var phone : base.phones()) {
             String key = phone.type().equals("R") ? "hPhoneExt" : "wPhoneExt";
             var row = known.get(key);
-            String extension = null;
+            String extension = phone.extension();
+            String raw = current.fields().get(phone.type().equals("R") ? "phone" : "phone2");
+            String inline = PhoneColumn.number(raw).extension();
             if (row != null) {
                 String value = row.fields().get("value");
                 if (value == null || value.isEmpty()) {
@@ -195,6 +200,8 @@ public final class CdsExportDemographicPhonesMapper {
                             Outcome.OPERATIONAL,
                             "",
                             "PROPERTY_KEY_OF_AN_ABSENT_EXTENSION");
+                } else if (!inline.isEmpty()) {
+                    carry(row, fields);
                 } else
                     try {
                         new CdsExportDemographicMappingDto.Phone(
@@ -263,14 +270,19 @@ public final class CdsExportDemographicPhonesMapper {
                         "PROPERTY_KEY_OF_AN_ABSENT_MOBILE_NUMBER");
             } else
                 try {
-                    phones.add(new CdsExportDemographicMappingDto.Phone("C", value, null));
+                    var stored = PhoneColumn.number(value);
+                    String extension = stored.extension();
+                    boolean oversized = extension.length() > CdsPhoneComposer.MAX_EXTENSION;
+                    phones.add(new CdsExportDemographicMappingDto.Phone("C",
+                            CdsPhoneComposer.phoneNumberText(stored), extension.isEmpty() || oversized ? null : extension));
                     mark(
                             mobile,
                             fields,
                             "value",
                             Outcome.MAPPED,
                             path("demo_cell"),
-                            "EXACT_CURRENT_MOBILE_NUMBER");
+                            stored.isNumber() ? "NORMALIZED_NATIVE_PHONE" : "EXACT_CURRENT_MOBILE_NUMBER");
+                    if (oversized) carry(mobile, fields);
                 } catch (IllegalArgumentException review) {
                     // The mobile box has no length limit; a number the CDS 25-character token
                     // cannot hold travels exactly in the record.

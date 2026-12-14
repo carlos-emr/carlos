@@ -193,7 +193,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doReturn("").when(fixture.action).getDemoDOB(anyString());
         var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
         var properties = mock(io.github.carlos_emr.CarlosProperties.class);
-        when(properties.isCaisiLoaded()).thenReturn(true);
         try (var config = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
 
@@ -202,7 +201,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(200);
         verify(fixture.manager).deleteIssueById(issue);
-        verify(fixture.manager).removeIssueFromCPP("101", issue);
         assertThat(fixture.form.getIssueCheckList()).isEmpty();
         assertThat(note.getNote()).isEqualTo("Unsaved editor text");
         verify(fixture.manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
@@ -299,7 +297,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var fresh = spy(new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue());
         fresh.setId(91L);
         fresh.setDemographic_no(101);
-        doReturn(false).when(fresh).isWriteAccess("999998", 23);
         var issues = (io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO)
                 org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "caseManagementIssueDao");
         when(issues.findById(91L)).thenReturn(fresh);
@@ -321,8 +318,8 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         };
         assertThatThrownBy(mutation).isInstanceOf(SecurityException.class);
 
-        verify(fresh).isWriteAccess("999998", 23);
-        verifyNoInteractions(fixture.manager);
+        verify(fixture.manager).canWriteIssue(any(), same(fresh), eq(23));
+        verifyNoMoreInteractions(fixture.manager);
         assertThat(fresh.isResolved()).isFalse();
         assertThat(rendered.isResolved()).isFalse();
         assertThat(fixture.form.getIssueCheckList().get(0).getIssue()).isSameAs(rendered);
@@ -333,7 +330,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
-    void shouldUseAuthenticatedDefaultProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
+    void shouldUseClinicProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
         var fixture = diagnosisFixture();
         var request = (MockHttpServletRequest) fixture.action.request;
         request.getSession().removeAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".101");
@@ -346,11 +343,11 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        doReturn(true).when(issue).isWriteAccess("999998", 23);
         fixture.action.setNewIssueCheckList(null);
         assertThat(fixture.action.submitChangeDiagnosis()).isEqualTo("view");
-        verify(issue).isWriteAccess("999998", 23);
-        verify(issue, never()).isWriteAccess("999998", 0);
+        verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
+        verify(fixture.manager, never()).canWriteIssue(any(), same(issue), eq(23));
+        verifyNoInteractions(programs);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -368,7 +365,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
 
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        verify(issue).isWriteAccess("999998", 0);
+        verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
         verify(fixture.manager).saveCaseIssue(issue);
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
@@ -385,7 +382,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         otherIssue.setId(92L);
         otherIssue.setDemographic_no(101);
         otherIssue.setIssue(clicked.getIssue().getIssue());
-        doReturn(true).when(otherIssue).isWriteAccess("999998", 0);
+        when(fixture.manager.canWriteIssue(any(), same(otherIssue), anyInt())).thenReturn(true);
         other.setIssue(otherIssue);
         var issues = (io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO)
                 org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "caseManagementIssueDao");
@@ -456,16 +453,8 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
     private Fixture diagnosisFixture() {
         var fixture = issueFixture(true);
-        var memberships = createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO.class);
-        var access = createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO.class);
-        var role = new io.github.carlos_emr.carlos.model.security.Secrole();
-        role.setId(22L);
-        role.setRoleName("nurse");
-        var membership = new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
-        membership.setRole(role);
-        when(memberships.getProgramProviderByProviderProgramId("999998", 0L)).thenReturn(List.of(membership));
-        when(access.getAccessListByProgramId(0L)).thenReturn(List.of());
+        when(fixture.manager.canWriteIssue(any(), argThat(issue -> issue != null
+                && issue.getIssue() != null && "nurse".equals(issue.getIssue().getRole())), anyInt())).thenReturn(true);
         fixture.form.setCaseNote(new CaseManagementNote());
         fixture.form.getIssueCheckList().get(0).setChecked("on");
         var original = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
@@ -485,6 +474,19 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         return fixture;
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"cancel", "issueSearch"})
+    void shouldRefuseWithoutTouchingTheChart_whenTheSessionHasNoLogin(String method) {
+        var fixture = issueFixture(true);
+        fixture.action.request.getSession().removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
+        ThrowingCallable call = "cancel".equals(method) ? fixture.action::cancel : fixture.action::issueSearch;
+
+        assertThatThrownBy(call).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        verifyNoInteractions(fixture.manager);
+        assertThat(fixture.action.request.getSession().getAttribute("caseManagementEntryForm101")).isSameAs(fixture.form);
+    }
+
     Fixture issueFixture(boolean accessible) {
         var action=mock(CaseManagementEntry2Action.class,CALLS_REAL_METHODS);
         var request=new MockHttpServletRequest("POST","/CaseManagementEntry");action.request=request;
@@ -502,7 +504,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var issue = spy(box.getIssue());
         issue.setId(91L);
         issue.setDemographic_no(101);
-        doReturn(true).when(issue).isWriteAccess("999998", 0);
+        when(manager.canWriteIssue(eq(user), same(issue), anyInt())).thenReturn(true);
         box.setIssue(issue);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(91L)).thenReturn(issue);

@@ -80,20 +80,10 @@ class DemographicMergeRecord2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepDomainRestriction_withoutOutsideDomainPrivilege() throws Exception {
+    void shouldSearchAllClinicPatients_afterCaisiDomainRestrictionRetired() throws Exception {
         request.setParameter("keyword", "synthetic");
-        request.setParameter("outofdomain", "true");
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(dao).searchForMerge(new DemographicMergeSearch("search_name", "synthetic", "last_name", 0, 10, false),
-                "999998", false);
-    }
-
-    @Test
-    void shouldAllowExplicitDomainOverride_withOutsideDomainPrivilege() throws Exception {
-        when(security.hasPrivilege(info, "_search.outofdomain", "r", null)).thenReturn(true);
-        request.setParameter("keyword", "synthetic");
-        request.setParameter("outofdomain", "true");
-        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(dao).searchForMerge(any(), eq("999998"), eq(true));
+                "999998", true);
     }
 }

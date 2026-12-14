@@ -28,7 +28,6 @@
 <!DOCTYPE html>
 <%
 	if(session.getAttribute("userrole") == null )  response.sendRedirect(request.getContextPath() + "/logoutPage");
-	String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
 	String demographic_no = request.getParameter("demographic_no");
 	String deepColor = "#CCCCFF" , weakColor = "#EEEEFF" ;
@@ -36,9 +35,9 @@
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.eform.*"%>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -181,7 +180,7 @@
 			}
 		</script>
 	</head>
-	<body onunload="updateAjax()" >
+	<body onpagehide="if (!event.persisted) updateAjax()" >
 	<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 	<div class="container">
 	<div id="heading">
@@ -206,10 +205,10 @@
                     <fmt:message key="eform.calldeletedformdata.btnGoToForm"/></a>
 <%--			<a href="efmpatientformlistdeleted?demographic_no=<e:forUriComponent value='<%= demographic_no %>' />&appointment=<%=appointment%>&parentAjaxId=<%=parentAjaxId%>">
                     <fmt:message key="eform.showmyform.btnDeleted"/></a>--%>
-				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r" reverse="<%=false%>" >
+				<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo)) { %>
 					<a href="#" onclick="javascript: return popup(600, 1200, '${pageContext.request.contextPath}/administration?show=Forms', 'manageeforms');" style="color: #835921;">
                         <fmt:message key="eform.showmyform.msgManageEFrm"/></a>
-				</security:oscarSec>
+				<% } %>
 			</div>
 			<div class="right-column">
 				
@@ -233,7 +232,7 @@
 					</thead>
 					<tbody>
 					<%
-						ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listPatientEForms(orderBy, EFormUtil.DELETED, demographic_no, null);
+						ArrayList<HashMap<String, ? extends Object>> forms = EFormUtil.listPatientEForms(loggedInInfo, orderBy, EFormUtil.DELETED, demographic_no, null);
 						for (int i=0; i< forms.size(); i++) {
 							HashMap<String, ? extends Object> curform = forms.get(i);
 					%>
@@ -244,9 +243,15 @@
 						       onmouseover="window.status='View This Form'; return true"><carlos:encode value='<%= (String)curform.get("formName") %>' context="html"/></a></td>
 						<td><carlos:encode value='<%= (String)curform.get("formSubject") %>' context="html"/></td>
 						<td ><%=curform.get("formDate")%></td>
-						<td ><a
+						<td>
+                            <% if (Boolean.TRUE.equals(curform.get("replaced"))) { %>
+                                <fmt:message key="eform.history.replaced" />
+                            <% } else { %>
+                                <a
 								href="javascript:void(0);" onClick="if(confirm('Are you sure you want to restore this eform?')){unRemoveEForm('<%=curform.get("fdid")%>','<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= parentAjaxId %>' context="javaScriptAttribute"/>');}">
-                                    <fmt:message key="global.btnRestore" /></a></td>
+                                    <fmt:message key="global.btnRestore" /></a>
+                            <% } %>
+                        </td>
 					</tr>
 					<%
 						}

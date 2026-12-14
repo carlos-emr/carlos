@@ -42,9 +42,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.FileWriter;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -54,14 +52,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -94,25 +90,11 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-10-14
  */
-@Isolated("Replaces the static security managers of the consultation configuration 2Actions")
 @DisplayName("Consultation configuration 2Actions without the legacy specialists script")
 @Tag("unit")
 @Tag("fast")
 @Tag("consultation")
 class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
-
-    /** The actions under test that hold their security manager in a static field initialised at class load. */
-    private static final List<Class<?>> ACTIONS = List.of(
-            EctConAddService2Action.class,
-            EctConDeleteServices2Action.class,
-            EctConDisplayService2Action.class,
-            EctConDisplayInstitution2Action.class,
-            EctConAddSpecialist2Action.class,
-            EctConEditSpecialists2Action.class,
-            EctConEditInstitutions2Action.class,
-            EctConEditDepartments2Action.class);
-
-    private final Map<Class<?>, Object> previousSecurity = new HashMap<>();
 
     /** A transaction manager that begins and ends nothing, for actions that open a transaction. */
     static final class NoOpTransactionManager extends AbstractPlatformTransactionManager {
@@ -146,18 +128,10 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
-
-        // The static field is bound once per JVM; point it at this test's mock and put it back afterwards.
-        for (Class<?> action : ACTIONS) {
-            previousSecurity.put(action, ReflectionTestUtils.getField(action, "securityInfoManager"));
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        }
     }
 
     @AfterEach
     void tearDown() {
-        previousSecurity.forEach((action, previous) -> ReflectionTestUtils.setField(action, "securityInfoManager", previous));
-        previousSecurity.clear();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
     }
@@ -346,6 +320,62 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("consultant editor")
     class ConsultantEditor {
 
+        private EctConAddSpecialist2Action newForm() {
+            var form = new EctConAddSpecialist2Action();
+            form.setWhichType(1);
+            form.setInstitution("0");
+            form.setDepartment("0");
+            form.setHideFromView(false);
+            return form;
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
+        void shouldSaveTheStoredForm_forEachUsualStyle(String posted, String stored) throws Exception {
+            createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            request.setParameter("phone", posted);
+            var action = newForm();
+            action.setPhone(posted);
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
+            verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
+            assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
+        }
+
+        @Test
+        void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var action = newForm();
+            request.setParameter("fax", "604-555-0100 (mom)");
+            request.setParameter("firstName", "FAKE-Posted");
+            action.setFax(request.getParameter("fax"));
+            assertThat(action.execute()).isEqualTo("phoneError");
+            assertThat(request.getAttribute("phoneFormErrors").toString()).contains("fax");
+            assertThat(request.getParameter("firstName")).isEqualTo("FAKE-Posted");
+            org.mockito.Mockito.verifyNoInteractions(manager, dao);
+        }
+
+        @Test
+        void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+            var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+            createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var existing = org.mockito.Mockito.spy(new ProfessionalSpecialist());
+            org.springframework.test.util.ReflectionTestUtils.setField(existing, "phoneNumber", "legacy");
+            when(dao.find(Integer.valueOf(7))).thenReturn(existing);
+            request.setParameter("phone", "legacy");
+            request.setParameter("fax", "");
+            var action = newForm();
+            action.setPhone("legacy");
+            action.setWhichType(2);
+            action.setSpecId("7");
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(existing.getFaxNumber()).isNull();
+            verify(existing, never()).setPhoneNumber(any());
+            verify(existing, never()).setFaxNumber(any());
+        }
+
         @Test
         @DisplayName("opening a consultant only reads it and attempts no script file")
         void shouldOnlyReadTheConsultant_whenOpenedForEditing() throws Exception {
@@ -400,7 +430,8 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             action.setSpecId("7");
             action.setFirstName("Ann");
             action.setLastName("FAKE-Consultant");
-            action.setPhone("555-0152");
+            request.setParameter("phone", "604-555-0152");
+            action.setPhone("604-555-0152");
             action.setInstitution("0");
             action.setDepartment("0");
             // AddSpecialist.jsp always posts these selects; the action unboxes hideFromView.
@@ -412,7 +443,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             verify(specialists).detach(consultant);
             verify(manager).saveProfessionalSpecialist(any(LoggedInInfo.class), eq(consultant));
             verifyNoMoreInteractions(specialists, manager);
-            assertThat(consultant.getPhoneNumber()).isEqualTo("555-0152");
+            assertThat(consultant.getPhoneNumber()).isEqualTo("604-555-0152");
             assertThat(request.getAttribute("Added")).isEqualTo("Ann FAKE-Consultant");
         }
     }

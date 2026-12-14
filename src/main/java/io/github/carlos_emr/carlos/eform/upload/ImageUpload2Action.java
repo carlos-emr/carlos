@@ -35,8 +35,10 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -78,10 +80,13 @@ public class ImageUpload2Action extends ActionSupport implements UploadedFilesAw
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute() {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
-            throw new SecurityException("missing required sec object (_eform)");
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
         }
+
+        EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
         if (uploadValidationError != null) {
             addActionError(uploadValidationError);
             return ERROR;
@@ -152,6 +157,10 @@ public class ImageUpload2Action extends ActionSupport implements UploadedFilesAw
         boolean linux = "Linux".equals(System.getProperty("os.name"));
         // Atomic rename checks the directory, so retain the target-write refusal under the lease.
         if (Files.exists(destination)) {
+            if (EFormPdfPages.isPageName(destination.getFileName().toString())) {
+                addActionError("Cannot replace a generated PDF page. Import the new page in the Visual eForm Editor.");
+                return false;
+            }
             if (!Files.isWritable(destination)) {
                 throw new java.nio.file.AccessDeniedException(destination.toString(), null,
                         "Existing image is not writable");
@@ -247,8 +256,10 @@ public class ImageUpload2Action extends ActionSupport implements UploadedFilesAw
         }
     }
 
+    @SuppressFBWarnings(value = "COMMAND_INJECTION", justification = "Direct /usr/bin/cp invocation with fixed "
+            + "options and an option terminator. The validated regular source and server-generated staging path "
+            + "are separate arguments within the image directory. The staging directory is mode 0700 on POSIX stores.")
     private static void copyLinuxMetadata(Path existing, Path staged) throws IOException {
-        // Both paths are contained in the image directory, and the staged path is private.
         Process copy = new ProcessBuilder("/usr/bin/cp", "--attributes-only", "--preserve=mode,ownership,xattr",
                 "--no-dereference", "--", existing.toAbsolutePath().toString(), staged.toAbsolutePath().toString())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)

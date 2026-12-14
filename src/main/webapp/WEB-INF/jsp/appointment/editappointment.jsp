@@ -98,6 +98,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
@@ -176,9 +177,8 @@
     }
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -201,12 +201,7 @@
     String apptStatusHere = pros.getProperty("appt_status_here");
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
-    List allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
+    List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
 
     CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
 
@@ -234,9 +229,10 @@
 
     int curSelect = -1;
     String signOrVerify = "";
-    if (statusCode.length() >= 2) {
-        signOrVerify = statusCode.substring(1, 2);
-        statusCode = statusCode.substring(0, 1);
+    if (statusEditable && statusCode != null && statusCode.length() > 1 && (statusCode.endsWith("S") || statusCode.endsWith("V"))
+            && !statusCode.equals(ApptUtil.activeClipboardStatus(statusCode, allStatus))) {
+        signOrVerify = statusCode.substring(statusCode.length() - 1);
+        statusCode = statusCode.substring(0, statusCode.length() - 1);
     }
     if (bFirstDisp) {
         demono = String.valueOf(appt.getDemographicNo());
@@ -271,6 +267,7 @@
 
 <html lang="<carlos:encode value='<%= request.getLocale().getLanguage() %>' context="htmlAttribute"/>">
     <head>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js"></script>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
         <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -353,25 +350,29 @@
 
         <% if (bMultisites) { %>
         <style>
-            <% for (Site s:sites) { %>
-            .<%=s.getShortName()%> {
-                background-color: <%=s.getBgColor()%>;
+            <% for (Site s:sites) {
+                String safeSiteClass = s.getShortName() != null ? s.getShortName().trim() : "";
+                String safeSiteBg = SiteChoice.cssColor(s.getBgColor(), "");
+                if (safeSiteClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeSiteBg.isEmpty()) { %>
+            .<%= SafeEncode.forHtmlContent(safeSiteClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeSiteBg) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <% if (statusEditable) { %>
         <style>
             <% for (int i = 0; i < allStatus.size(); i++) {
-                if (((AppointmentStatus)allStatus.get(i)).getStatus().equals(statusCode)) { curSelect=i;}
-
+                AppointmentStatus apptStatus = (AppointmentStatus) allStatus.get(i);
+                if (java.util.Objects.equals(apptStatus.getStatus(), statusCode)) { curSelect=i;}
+                String safeStatusClass = apptStatus.getStatus() != null ? apptStatus.getStatus().trim() : "";
+                String safeStatusColor = SiteChoice.cssColor(apptStatus.getColor(), "");
+                if (safeStatusClass.matches("[A-Za-z_][A-Za-z0-9_-]{0,63}") && !safeStatusColor.isEmpty()) {
 %>
-            .<%=((AppointmentStatus)allStatus.get(i)).getStatus()%> {
-                background-color: <%=((AppointmentStatus)allStatus.get(i)).getColor()%>;
+            .<%= SafeEncode.forHtmlContent(safeStatusClass) %> {
+                background-color: <%= SafeEncode.forHtmlContent(safeStatusColor) %>;
             }
-
-            <% } %>
+            <% } } %>
         </style>
         <% } %>
         <script>
@@ -637,19 +638,22 @@
                 //}
                 document.EDITAPPT.status.value = "<carlos:encode value='<%= apptObj.getStatus() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.duration.value = "<carlos:encode value='<%= apptObj.getDuration() %>' context="javaScriptBlock"/>";
-                document.EDITAPPT.chart_no.value = "<carlos:encode value='<%= apptObj.getChart_no() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.keyword.value = "<carlos:encode value='<%= apptObj.getName() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.demographic_no.value = "<carlos:encode value='<%= apptObj.getDemographic_no() %>' context="javaScriptBlock"/>";
                 // The pasted name and link belong together; make them the new baseline. ApptData
                 // carries no alert/status/MRP, so a different patient clears the MRP and hides
                 // the previous patient's banners rather than leave them describing the wrong chart.
                 CarlosAppointmentPatientLink.rebase(document.EDITAPPT.keyword);
+                // The clipboard carries its own chart number. Restore it after clearing stale details.
+                document.EDITAPPT.chart_no.value = document.EDITAPPT.demographic_no.value
+                        && document.EDITAPPT.demographic_no.value !== "0"
+                        ? "<carlos:encode value='<%= apptObj.getChart_no() %>' context="javaScriptBlock"/>" : "";
                 document.forms[0].reason.value = "<carlos:encode value='<%= apptObj.getReason() %>' context="javaScriptBlock"/>";
                 document.forms[0].notes.value = "<carlos:encode value='<%= apptObj.getNotes() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.location.value = "<carlos:encode value='<%= apptObj.getLocation() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.resources.value = "<carlos:encode value='<%= apptObj.getResources() %>' context="javaScriptBlock"/>";
                 document.EDITAPPT.type.value = "<carlos:encode value='<%= apptObj.getType() %>' context="javaScriptBlock"/>";
-                if ('<%=apptObj.getUrgency()%>' === 'critical') {
+                if ('<carlos:encode value='<%= apptObj.getUrgency() %>' context="javaScriptBlock"/>' === 'critical') {
                     document.EDITAPPT.urgency.checked = "checked";
                 }
             }
@@ -674,10 +678,15 @@
 
             function setType(typeSel, reasonSel, locSel, durSel, notesSel, resSel) {
                 document.forms['EDITAPPT'].type.value = typeSel;
+                // The blank entry, and a type kept because the list no longer holds it, carry no settings:
+                // choosing one changes the type only. Their missing settings were written into the notes,
+                // resources and location as "undefined", and an empty duration left no end time (#6921).
+                if (durSel === undefined || durSel === '') {
+                    return;
+                }
                 document.forms['EDITAPPT'].reason.value = reasonSel;
                 document.forms['EDITAPPT'].duration.value = durSel;
                 document.forms['EDITAPPT'].notes.value = notesSel;
-                document.forms['EDITAPPT'].duration.value = durSel;
                 document.forms['EDITAPPT'].resources.value = resSel;
                 var loc = document.forms['EDITAPPT'].location;
                 if (loc.nodeName.toUpperCase() === 'SELECT') {
@@ -718,13 +727,9 @@
                     document.getElementById("search_mode").value = "search_hin";
                 }
 
-                //phone xxx-xxx-xxxx with varying delimiters
-                const rePhone = /^\d{3}[-\s.]\d{3}[-\s.]\d{4}$/;
-                if (rePhone.exec(keyVal)) {
-                    const area = keyVal.substring(0, 3);
-                    const p1 = keyVal.substring(4, 7);
-                    const p2 = keyVal.substring(8);
-                    const phone = area + "-" + p1 + "-" + p2;
+                // Unseparated nine- and ten-digit terms are health numbers in this search.
+                const phone = window.carlosPhoneInput?.searchTerm(keyVal);
+                if (!reHIN.test(keyVal) && phone) {
                     keyObj.value = phone;
                     document.getElementById("search_mode").value = "search_phone";
                 }
@@ -771,7 +776,7 @@
                         jQuery.ajax({
                             url: searchDemoUrl,
                             type: 'POST',
-                            data: { jqueryJSON: 'true', activeOnly: 'true', term: req.term },
+                            data: { jqueryJSON: 'true', activeOnly: 'true', includeChartNo: 'true', term: req.term },
                             success: function (data) { res(data); },
                             error: function () { res([]); }
                         });
@@ -1174,28 +1179,10 @@
                         </select>
                         <% } else {
                             isSiteSelected = true;
-                            if (locationEnabled) {
                         %>
-		<label for="locationProgram" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
-		<select name="location" id="locationProgram" class="form-select">
-                            <%
-                                String location = SafeEncode.forJava(bFirstDisp ? (appt.getLocation()) : (request.getParameter("location") != null ? request.getParameter("location") : ""));
-                                if (programs != null && !programs.isEmpty()) {
-                                    for (Program program : programs) {
-                                        String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                            %>
-                            <option value="<%=program.getId()%>" <%=(program.getId().toString().equals(location) ? "selected='selected'" : "") %>><carlos:encode value='<%= description %>' context="html"/>
-                            </option>
-
-                            <% }
-                            }
-                            %>
-                        </select>
-                        <% } else { %>
 		        <label for="locationText" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
 		        <input type="text" class="form-control" name="location" id="locationText"
                        value="<carlos:encode value='<%= bFirstDisp?appt.getLocation():(request.getParameter("location") != null ? request.getParameter("location") : "") %>' context="htmlAttribute"/>" >
-                        <% } %>
                         <% } %>
                     </td>
                 </tr>
@@ -1311,7 +1298,19 @@
 
         <% AppointmentTypeDao appDao = SpringUtils.getBean(AppointmentTypeDao.class);
                                 List<AppointmentType> types = appDao.listAll();
-                                String currentType = (bFirstDisp && appt != null) ? appt.getType() : StringUtils.trimToEmpty(request.getParameter("type"));
+                                String currentType = StringUtils.defaultString((bFirstDisp && appt != null) ? appt.getType() : StringUtils.trimToEmpty(request.getParameter("type")));
+                                boolean currentTypeListed = currentType.isEmpty();
+                                for (AppointmentType type : types) {
+                                    currentTypeListed |= currentType.equalsIgnoreCase(type.getName());
+                                }
+                                if (!currentTypeListed) {
+                                    // A type since removed or renamed in the type list, or typed as free text in
+                                    // OSCAR 19: offered as it is stored, selected, so a save keeps it (#6921). Like
+                                    // the blank entry it carries empty settings, which the Type menu reads.
+                            %>
+                    <option selected data-dur="" data-reason="" value="<carlos:encode value='<%= currentType %>' context="htmlAttribute"/>"><carlos:encode value='<%= currentType %>' context="html"/></option>
+                            <%
+                                }
                 for(AppointmentType type : types) {
                             %>
                     <option data-dur="<%= type.getDuration() %>"
@@ -1319,7 +1318,7 @@
                             data-loc="<carlos:encode value='<%= type.getLocation() %>' context="htmlAttribute"/>"
                             data-notes="<carlos:encode value='<%= type.getNotes() %>' context="htmlAttribute"/>"
                             data-resources="<carlos:encode value='<%= type.getResources() %>' context="htmlAttribute"/>"
-                            <%= type.getName().equalsIgnoreCase(currentType) ? "selected" : ""%>>
+                            <%= currentType.equalsIgnoreCase(type.getName()) ? "selected" : ""%>>
                         <carlos:encode value='<%= type.getName() %>' context="html"/>
                             </option>
                             <% } %>
@@ -1349,11 +1348,11 @@
                 </tr>
                 <tr>
                     <td>
-                        <label><fmt:message key="Appointment.formChartNo"/>:</label>
+                        <label for="chart_no"><fmt:message key="Appointment.formChartNo"/>:</label>
                     </td>
                     <td>
-                <input type="text" name="chart_no" class="form-control"
-                    readonly value="<carlos:encode value='<%= bFirstDisp?StringUtils.trimToEmpty(chartno):io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("chart_no")) %>' context="htmlAttribute"/>"
+                <input type="text" name="chart_no" id="chart_no" class="form-control"
+                    readonly value="<carlos:encode value='<%= StringUtils.trimToEmpty(chartno) %>' context="htmlAttribute"/>"
                         >
                     </td>
                 </tr>
@@ -1485,10 +1484,10 @@
                        onClick="window.open('<%=request.getContextPath() %>/demographic/ViewDemographicLabelPrintSetting?demographic_no=' + encodeURIComponent(document.EDITAPPT.demographic_no.value), 'labelprint','height=850,width=1000,resizable=yes,location=no,scrollbars=yes,menubars=no,toolbars=no')">
                         <i class="fa-solid fa-print"></i>&nbsp;<fmt:message key="appointment.editappointment.btnLabelPrint"/></a>
                     <a class="btn"
-                       onclick="document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';document.forms['EDITAPPT'].displaymode.value='Cut';localStorage.setItem('copyPaste','1');CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';document.forms['EDITAPPT'].displaymode.value='Cut';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-scissors"></i>&nbsp;<fmt:message key="appointment.appointmentedit.cut"/></a>
                     <a class="btn"
-                       onclick="document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';document.forms['EDITAPPT'].displaymode.value='Copy';localStorage.setItem('copyPaste','1');CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';document.forms['EDITAPPT'].displaymode.value='Copy';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-copy"></i>&nbsp;<fmt:message key="appointment.appointmentedit.copy"/> </a>
                     <% if (!props.getProperty("allowMultipleSameDayGroupAppt", "").equalsIgnoreCase("no")) {%>
                     <input type="button" id="repeatButton" class="btn"
@@ -1509,9 +1508,9 @@
     <div id="bottomInfo">
         <table style="width:95%;">
             <tr>
-                <td style="padding-left:10px;"><label><fmt:message key="Appointment.msgTelephone"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/>
+                <td style="padding-left:10px;"><strong><fmt:message key="Appointment.msgTelephone"/>:</strong> <span id="appointmentPatientPhone"><carlos:encode value='<%= StringUtils.trimToEmpty(phone) %>' context="html"/></span>
                     <br>
-                    <label><fmt:message key="Appointment.msgRosterStatus"/>:</label> <carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/>
+                    <strong><fmt:message key="Appointment.msgRosterStatus"/>:</strong> <span id="appointmentPatientRoster"><carlos:encode value='<%= StringUtils.trimToEmpty(rosterstatus) %>' context="html"/></span>
                 </td>
             </tr>
         </table>
@@ -1548,7 +1547,9 @@
                 for (int i = 0; i < cheader1s.size(); i++) {
                     String payProgram = cheader1s.get(i).getPayProgram();
                     if (payProgram != null && payProgram.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-                        BigDecimal payment = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_PAYMENT);
+                        // The header's paid (payments less refunds) is current on OSCAR 19 invoices too,
+                        // whose correction-page payments never updated the invoice's payment row.
+                        BigDecimal payment = cheader1s.get(i).getPaid() == null ? BigDecimal.ZERO : cheader1s.get(i).getPaid();
                         BigDecimal discount = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_DISCOUNT);
                         BigDecimal credit = billingOnExtDao.getAccountVal(cheader1s.get(i).getId(), billingOnExtDao.KEY_CREDIT);
                         BigDecimal total = cheader1s.get(i).getTotal();

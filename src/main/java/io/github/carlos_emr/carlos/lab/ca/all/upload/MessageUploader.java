@@ -104,13 +104,19 @@ public final class MessageUploader {
         if (h == null) {
             throw new Exception("Unabled to continue. No valid handler found.");
         }
+        if ("PATHL7".equals(type) && h.getOBRCount() == 0) {
+            throw new IllegalArgumentException("A PATHL7 report must contain an order");
+        }
+        if (h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler ontario) {
+            // New Ontario uploads only; stored reports are read without these checks.
+            ontario.requireUploadableReport();
+        }
         
         String firstName = h.getFirstName();
         String lastName = h.getLastName();
         String dob = h.getDOB();
         String sex = h.getSex();
         String hin = h.getHealthNum();
-        String resultStatus = "";
         String priority = h.getMsgPriority();
         String requestingClient = h.getDocName();
         String reportStatus = h.getOrderStatus();
@@ -180,51 +186,9 @@ public final class MessageUploader {
             throw e;
         }
 
-        int i = 0;
-        int j = 0;
-        while (resultStatus.equals("") && i < h.getOBRCount()) {
-            j = 0;
-            while (resultStatus.equals("") && j < h.getOBXCount(i)) {
-                if (h.isOBXAbnormal(i, j)) resultStatus = "A";
-                j++;
-            }
-            i++;
-        }
-
-        ArrayList<String> disciplineArray = h.getHeaders();
-        String next = "";
-
-        if (disciplineArray != null && disciplineArray.size() > 0) {
-            next = disciplineArray.get(0);
-        }
-
-        int sepMark;
-        if ((sepMark = next.indexOf("<br />")) < 0) {
-            if ((sepMark = next.indexOf(" ")) < 0) sepMark = next.length();
-        }
-
-        String discipline = next.substring(0, sepMark).trim();
-
-        for (i = 1; i < disciplineArray.size(); i++) {
-
-            next = disciplineArray.get(i);
-            if ((sepMark = next.indexOf("<br />")) < 0) {
-                if ((sepMark = next.indexOf(" ")) < 0) sepMark = next.length();
-            }
-
-            if (!next.trim().equals("")) {
-                discipline = discipline + "/" + next.substring(0, sepMark);
-            }
-        }
-
+        String discipline = disciplineForStorage(h);
         Hl7TextMessage hl7TextMessage = new Hl7TextMessage();
         Hl7TextInfo hl7TextInfo = new Hl7TextInfo();
-
-
-        if (h instanceof MEDITECHHandler) {
-            discipline = ((MEDITECHHandler) h).getDiscipline();
-        }
-
         int insertID = 0;
         hl7TextMessage.setFileUploadCheckId(fileId);
         hl7TextMessage.setType(type);
@@ -238,18 +202,19 @@ public final class MessageUploader {
         hl7TextInfo.setFirstName(firstName);
         hl7TextInfo.setSex(sex);
         hl7TextInfo.setHealthNumber(hin);
-        hl7TextInfo.setResultStatus(resultStatus);
+        hl7TextInfo.setResultStatus(MessageHandler.hasCurrentAbnormalResult(h) ? "A" : "");
         hl7TextInfo.setFinalResultCount(finalResultCount);
         hl7TextInfo.setObrDate(obrDate.trim());
         hl7TextInfo.setPriority(priority);
         hl7TextInfo.setRequestingProvider(requestingClient);
-        hl7TextInfo.setDiscipline(discipline);
+        if ("ExcellerisON".equals(type)) hl7TextInfo.setReportedDiscipline(discipline);
+        else hl7TextInfo.setDiscipline(discipline);
         hl7TextInfo.setReportStatus(reportStatus);
         hl7TextInfo.setAccessionNumber(accessionNum);
         hl7TextInfo.setSendingFacility(sendingFacility);
         hl7TextInfo.setFillerOrderNum(fillerOrderNum);
 
-        label = mergeLabLabels(hl7TextInfoDao.searchByAccessionNumberOrderByObrDate(accessionNum), label);
+        label = mergeLabLabels(hl7TextInfoDao.findLabelHistory(accessionNum, type, sendingFacility, hin), label);
         hl7TextInfo.setLabel(label);
 
         hl7TextInfoDao.persist(hl7TextInfo);
@@ -284,6 +249,25 @@ public final class MessageUploader {
 
         return (retVal);
 
+    }
+
+    static String disciplineForStorage(MessageHandler handler) {
+        if (handler instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler ontario) {
+            return ontario.getDiscipline();
+        }
+        if (handler instanceof MEDITECHHandler meditech) return meditech.getDiscipline();
+        java.util.StringJoiner sections = new java.util.StringJoiner("/");
+        List<String> headers = handler.getHeaders();
+        if (headers != null) {
+            for (String header : headers) {
+                if (header == null) continue;
+                int end = header.indexOf("<br />");
+                if (end < 0) end = header.indexOf(' ');
+                String section = (end < 0 ? header : header.substring(0, end)).trim();
+                if (!section.isEmpty()) sections.add(section);
+            }
+        }
+        return sections.toString();
     }
 
     /**
@@ -382,7 +366,12 @@ public final class MessageUploader {
     /**
      * Routes an uploaded HL7 lab to the providers matched from the message.
      *
-     * <p>When nothing in the message matched a provider, the lab goes to the matched patient's
+     * <p>A matched provider counts only when routing to them reaches an inbox someone opens: their
+     * record is active, or their forwarding rules lead to a provider whose record is
+     * ({@link MrpRoutingService#reachesActiveInbox}). A deactivated provider with no such rule never
+     * opens the inbox, so a result routed only to them was seen by nobody (#7112); one whose rule
+     * forwards to a covering physician is still routed, because the router applies that rule only
+     * when the lab is routed to them. When no matched provider counts, the lab goes to the matched patient's
      * MRP ({@code altProviderNo}), or to the unassigned inbox ({@code 0}) when no patient matched
      * either. When providers did match and the clinic has Provider Linking Rules on, the lab goes
      * to the MRP as well, so the family physician sees a result a specialist or locum ordered.
@@ -399,14 +388,24 @@ public final class MessageUploader {
     static void routeToProviders(String labId, Set<String> providerNums, String altProviderNo,
                                  ProviderLabRouting routing, MrpRoutingService mrpRouting,
                                  String uploaderProviderNo) throws SQLException {
-        if (!providerNums.isEmpty()) {
-            for (String provider_no : providerNums) {
+        Set<String> activeProviders = new LinkedHashSet<>();
+        for (String providerNo : providerNums) {
+            if (mrpRouting.reachesActiveInbox(providerNo, "HL7")) {
+                activeProviders.add(providerNo);
+            }
+        }
+        if (activeProviders.size() < providerNums.size()) {
+            logger.info("Lab {} matched {} provider(s) who are not active and forward to no active provider; they are not routed",
+                    LogSafe.sanitize(labId), providerNums.size() - activeProviders.size());
+        }
+        if (!activeProviders.isEmpty()) {
+            for (String provider_no : activeProviders) {
                 routing.route(labId, provider_no, "HL7");
             }
             if (mrpRouting.shouldRouteUploadToMrp(altProviderNo)) {
                 String mrp = altProviderNo.trim();
                 // An MRP who ordered the test was routed above; this is not a linking-rule routing.
-                if (!providerNums.contains(mrp)) {
+                if (!activeProviders.contains(mrp)) {
                     mrpRouting.routeUploadedLabToMrp(labId, uploaderProviderNo);
                 }
             }
@@ -461,10 +460,6 @@ public final class MessageUploader {
         if (result == null) {
             logger.info("Could not find patient for lab: " + labId);
         } else {
-            Hl7textResultsData.populateMeasurementsTable("" + labId, result.getDemographicNo().toString());
-        }
-
-        if (result != null) {
             PatientLabRouting patientLabRouting = new PatientLabRouting();
             PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
             String demographicNo = result.getDemographicNo() != null ? result.getDemographicNo().toString() : "0";
@@ -476,7 +471,7 @@ public final class MessageUploader {
             patientLabRouting.setCreated(new Date());
 
             patientLabRoutingDao.persist(patientLabRouting);
-
+            Hl7textResultsData.populateMeasurementsTable(Integer.toString(labId), demographicNo);
         }
 
         return (result != null) ? result.getProviderNo() : "0";
@@ -493,9 +488,9 @@ public final class MessageUploader {
      * handler before it logged the real cause (#4436). Nothing a rollback-only transaction wrote can
      * commit, so there is nothing to clean: this returns without touching the session.</p>
      *
-     * <p>A transaction that is still healthy is cleaned as before, because {@code IHAPOIHandler}
-     * returns a per-message failure string, which the caller commits, and relies on this to undo its
-     * rows first; so is a call with no transaction at all. A failing cleanup is logged at WARN rather
+     * <p>A transaction that is still healthy is cleaned as before, and so is a call with no transaction
+     * at all. ({@code IHAPOIHandler} no longer relies on this: since #7113 it rejects the whole file when
+     * any message fails, and the enclosing transaction's rollback removes its rows.) A failing cleanup is logged at WARN rather
      * than thrown, so it cannot replace the failure that brought the caller here. It does mark the
      * enclosing transaction rollback-only, because a half-finished cleanup that the caller then commits
      * would leave some rows removed and others stored; only if the transaction cannot be marked is the

@@ -66,11 +66,12 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
     private TeleplanS00Dao teleplanDao;
     private MSPReconcile reconcile;
     private BillingmasterDAO billingmasterDao;
+    private BillingDao invoices;
 
     @BeforeEach
     void setUp() throws Exception {
         createAndRegisterMock(BillRecipientsDao.class);
-        createAndRegisterMock(BillingDao.class);
+        invoices = createAndRegisterMock(BillingDao.class);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         historyDao = createAndRegisterMock(BillingHistoryDao.class);
         teleplanDao = createAndRegisterMock(TeleplanS00Dao.class);
@@ -81,6 +82,36 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         provider.setFirstName("Test");
         provider.setLastName("Provider");
         doReturn(provider).when(reconcile).getProvider(anyString(), anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldApplyTheSameSettlementRules_toLockedAndStandaloneClaims(boolean privateBill) {
+        var claim = new io.github.carlos_emr.carlos.entities.Billingmaster();
+        var invoice = new io.github.carlos_emr.carlos.commn.model.Billing();
+        invoice.setBillingtype(privateBill ? MSPReconcile.BILLTYPE_PRI : "WCB");
+        claim.setBillAmount("25.00");
+        when(invoices.findByBillingMasterNo(41)).thenReturn(List.<Object[]>of(new Object[]{claim, invoice}));
+        doReturn(1.0, 0.0, 0.0).when(reconcile).getAmountOwing("41", "25.00", invoice.getBillingtype());
+        String expected = privateBill ? MSPReconcile.PAIDPRIVATE : MSPReconcile.SETTLED;
+        claim.setBillingstatus("O");
+        reconcile.settleIfBalanced("41", claim::setBillingstatus);
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        reconcile.settleIfBalanced("41", claim::setBillingstatus);
+        assertThat(claim.getBillingstatus()).isEqualTo(expected);
+        verifyNoInteractions(billingmasterDao);
+
+        when(billingmasterDao.getBillingmaster(41)).thenReturn(claim);
+        claim.setBillingstatus("O");
+        reconcile.settleIfBalanced("41");
+        verify(billingmasterDao).update(claim);
+        assertThat(claim.getBillingstatus()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldIncreaseOutstandingBalance_whenPaymentIsNegative() {
+        assertThat(reconcile.getAmountOwing("7", "100.00", MSPReconcile.BILLTYPE_PRI,
+                new BillingHistoryDao.PaymentTotals(-25, -25))).isEqualTo(125.0);
     }
 
     @ParameterizedTest
@@ -248,7 +279,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
             TeleplanC12Dao rejections = createAndRegisterMock(TeleplanC12Dao.class);
             when(rejections.findRejected()).thenReturn(List.of());
             when(billingmasterDao.findReportPhones(anyCollection())).thenReturn(
-                    Map.of("", new BillingmasterDAO.PatientPhones("555-0100", "555-0101")));
+                    Map.of("", new BillingmasterDAO.PatientPhones("+14165550100;ext=22", "+14165550101")));
         }
 
         MSPReconcile.BillSearch report = report(type);
@@ -259,7 +290,16 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(bill.getProvName()).isEqualTo(appointment.getInitials());
         assertThat(bill.getExpString()).contains("FAKE-EXPLANATION");
         if (MSPReconcile.REP_INVOICE.equals(type)) assertThat(bill.getReason()).contains("FAKE-INVOICE-REASON");
-        if (MSPReconcile.REP_REJ.equals(type)) assertThat(bill.getDemoPhone()).isEqualTo("555-0100");
+        if (MSPReconcile.REP_REJ.equals(type)) {
+            assertThat(bill.getDemoPhone()).isEqualTo("416-555-0100 ext. 22");
+            assertThat(bill.getDemoPhone2()).isEqualTo("416-555-0101");
+            var csv = new java.io.ByteArrayOutputStream();
+            io.github.carlos_emr.carlos.report.export.BcBillingCsv.write(csv, type, List.of(bill));
+            assertThat(csv.toString(java.nio.charset.StandardCharsets.UTF_8))
+                    .contains("416-555-0100 ext. 22", "416-555-0101").doesNotContain(";ext=");
+            assertThat(RejectionReportTemplateUnitTest.render("pdf", bill))
+                    .contains("416-555-0100", "416-555-0101").doesNotContain(";ext=");
+        }
         if (MSPReconcile.REP_WO.equals(type)) {
             var output = new java.io.ByteArrayOutputStream();
             io.github.carlos_emr.carlos.report.export.BcBillingCsv.write(output, type, List.of(bill));
@@ -432,7 +472,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(result.count).isEqualTo(2);
         assertThat(result.justBillingMaster).containsExactly("42", "43");
         assertThat(result.list).extracting(b -> ((MSPBill) b).amtOwing)
-                .containsExactly("87.66", "100.0");
+                .containsExactly("112.34", "100.0");
         verify(historyDao, never()).getTotalPaidFromHistory(anyInt(), anyBoolean());
     }
 

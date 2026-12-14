@@ -9,7 +9,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
 
-/** Keyset scan within a request-owned repeatable-read transaction, including consent-filtered gaps. */
+/** Keyset scan within a request-owned repeatable-read transaction, including gaps caused by patient access restrictions. */
 final class AppointmentUpdatePages {
     private static final org.apache.logging.log4j.Logger logger = io.github.carlos_emr.carlos.utility.MiscUtils.getLogger();
     static final int RAW_BATCH = 500;
@@ -24,7 +24,7 @@ final class AppointmentUpdatePages {
     static <T> AppointmentUpdatePage<T> read(Date after, int afterId, int limit,
             BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
             Function<T, Date> updated, ToIntFunction<T> identity) {
-        if (after == null || afterId < 1 || limit < 1
+        if (after == null || afterId < 0 || limit < 1
                 || limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
             throw new IllegalArgumentException("Invalid schedule sync position or page size");
         }
@@ -43,12 +43,12 @@ final class AppointmentUpdatePages {
                 position = next;
             }
             List<T> readable = filter.apply(new ArrayList<>(raw));
-            if (readable == null) throw new IllegalStateException("Schedule consent policy returned no result");
+            if (readable == null) throw new IllegalStateException("Schedule visibility filter returned no result");
             Position previous = null;
             for (T row : readable) {
                 Position current = position(row, updated, identity);
                 if (!current.equals(originals.get(row)) || previous != null && current.compareTo(previous) <= 0) {
-                    throw new IllegalStateException("Schedule consent policy changed the selected records");
+                    throw new IllegalStateException("Schedule visibility filter changed the selected records");
                 }
                 previous = current;
                 selected.add(row);
@@ -88,8 +88,29 @@ final class AppointmentUpdatePages {
     static <T> List<T> legacy(Date after, int limit,
             BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
             Function<T, Date> updated, ToIntFunction<T> identity) {
-        // No row has an id above Integer.MAX_VALUE, so this position means "strictly after the timestamp".
-        AppointmentUpdatePage<T> page = read(after, Integer.MAX_VALUE, limit, fetch, filter, updated, identity);
+        return timestampOnly(after, Integer.MAX_VALUE, limit, fetch, filter, updated, identity, true);
+    }
+
+    /** Reads a SOAP feed, including the last visible timestamp group, using stable raw batches. */
+    static <T> List<T> soapFeed(Date after, boolean inclusive, int limit,
+            BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
+            Function<T, Date> updated, ToIntFunction<T> identity) {
+        if (limit > io.github.carlos_emr.carlos.commn.dao.AbstractDao.MAX_LIST_RETURN_SIZE) {
+            throw new IllegalArgumentException("Requested too large of a result list size : " + limit);
+        }
+        if (limit < 0) {
+            throw new IllegalArgumentException("Max results cannot be negative");
+        }
+        if (after == null || limit == 0) return List.of();
+        // All persisted IDs are positive. These two sentinels include or exclude the starting second.
+        int afterId = inclusive ? 0 : Integer.MAX_VALUE;
+        return timestampOnly(after, afterId, limit, fetch, filter, updated, identity, false);
+    }
+
+    private static <T> List<T> timestampOnly(Date after, int initialAfterId, int limit,
+            BiFunction<Position, Integer, List<T>> fetch, Function<List<T>, List<T>> filter,
+            Function<T, Date> updated, ToIntFunction<T> identity, boolean allowPartialBoundary) {
+        AppointmentUpdatePage<T> page = read(after, initialAfterId, limit, fetch, filter, updated, identity);
         List<T> requested = new ArrayList<>(page.items());
         if (!page.hasMore() || !java.util.Objects.equals(page.updatedMillis(), page.nextUpdatedMillis())) {
             return requested;
@@ -108,6 +129,13 @@ final class AppointmentUpdatePages {
             }
             if (!rest.hasMore() || rest.nextUpdatedMillis() != shared) return complete;
             afterId = rest.afterId();
+        }
+        if (!allowPartialBoundary) {
+            List<T> earlier = requested.stream().filter(row -> updated.apply(row).getTime() < shared).toList();
+            if (!earlier.isEmpty()) {
+                return earlier;
+            }
+            throw new IllegalStateException("SOAP sync timestamp group exceeds the maximum page size");
         }
         // Counts only: the rows are appointments and must not be described in the log.
         logger.warn("Timestamp-only schedule page could not reach the end of the rows sharing its last update "

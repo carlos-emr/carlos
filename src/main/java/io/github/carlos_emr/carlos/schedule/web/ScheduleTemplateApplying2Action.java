@@ -41,7 +41,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class ScheduleTemplateApplying2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the action with Spring-managed collaborators for Struts instantiation.
+     */
+    public ScheduleTemplateApplying2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class));
+    }
+
+    /**
+     * Creates the action with explicit collaborators for dependency injection and testing.
+     *
+     * @param securityInfoManager SecurityInfoManager the injected collaborator
+     */
+    public ScheduleTemplateApplying2Action(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Validates schedule admin write privilege and enforces POST-only access for delete operations.
@@ -68,6 +84,9 @@ public final class ScheduleTemplateApplying2Action extends ActionSupport {
             ServletActionContext.getResponse().sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+
+        ScheduleSiteAccessValidator.requireProviderAccess(
+                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
 
         return SUCCESS;
     }

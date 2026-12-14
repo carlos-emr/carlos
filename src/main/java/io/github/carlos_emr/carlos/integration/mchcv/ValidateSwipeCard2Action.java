@@ -87,20 +87,9 @@ public class ValidateSwipeCard2Action extends ActionSupport {
         }
 
         // Struts merges query and body parameters; track data must only arrive in the body.
-        String query = request.getQueryString();
-        if (query != null) {
-            try {
-                for (String parameter : query.split("&")) {
-                    String key = parameter.split("=", 2)[0];
-                    if ("magneticStripe".equals(java.net.URLDecoder.decode(key, java.nio.charset.StandardCharsets.UTF_8))) {
-                        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                        return NONE;
-                    }
-                }
-            } catch (IllegalArgumentException invalidQueryEncoding) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
+        if (SwipeCardQueryGuard.hasInvalidOrTrackQueryString(request)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
 
         String magneticStripe = this.getMagneticStripe();
@@ -116,6 +105,7 @@ public class ValidateSwipeCard2Action extends ActionSupport {
         HCValidationResult validationResult = validator.validate(hcMagneticStripe.getHealthNumber(), hcMagneticStripe.getCardVersion());
 
         request.setAttribute("hcMagneticStripe", hcMagneticStripe);
+        request.setAttribute("localCardCheck", validator instanceof SimpleHCValidator);
         request.setAttribute("validationResult", validationResult);
         return SUCCESS;
     }

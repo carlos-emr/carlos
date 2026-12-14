@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5a6f84990e2ebce90b9e51dd5a185911603f442c"
+  },
+  "evidenceSha256": "e523619cad39a413b6fb44a07904bc254e0162e1ca3c542835fcf8009ca9c4b5"
+}

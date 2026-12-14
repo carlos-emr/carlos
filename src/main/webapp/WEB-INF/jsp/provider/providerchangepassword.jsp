@@ -43,9 +43,14 @@
 
     String curUser_no = (String) session.getAttribute("user");
     SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-    List<Security> ss = securityDao.findByProviderNo(curUser_no);
-
-    Security s = ss.get(0);
+    io.github.carlos_emr.carlos.utility.LoggedInInfo actor =
+            io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
+    Security signedIn = actor == null ? null : actor.getLoggedInSecurity();
+    Security s = signedIn == null ? null : securityDao.find(signedIn.getId());
+    if (s == null || !curUser_no.equals(s.getProviderNo())) {
+        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
+        return;
+    }
 
     Integer BLocallockset = s.getBLocallockset();
     Integer BRemotelockset = s.getBRemotelockset();
@@ -57,7 +62,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page
-        import="java.lang.*, java.util.*, io.github.carlos_emr.*"
+        import="java.lang.*, io.github.carlos_emr.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <%!

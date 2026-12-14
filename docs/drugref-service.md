@@ -28,7 +28,7 @@ The `drugref2` database (separate from CARLOS's `carlos` database) is created on
 
 ### The problem
 
-The upstream `drugref2.war` ships with a `META-INF/context.xml` that hardcodes a `RemoteAddrValve` allowing only `127.0.0.1`:
+Older `drugref2.war` builds shipped a `META-INF/context.xml` that hardcoded a `RemoteAddrValve` allowing only `127.0.0.1`:
 
 ```xml
 <Valve className="org.apache.catalina.valves.RemoteAddrValve"
@@ -37,6 +37,8 @@ The upstream `drugref2.war` ships with a `META-INF/context.xml` that hardcodes a
 
 This is safe for single-host bare-metal installs (CARLOS and DrugRef on the same machine, both reaching each other over loopback) but **breaks any container or multi-host deployment**: requests from the CARLOS container's bridge IP receive `HTTP 403 Forbidden`.
 
+DrugRef builds that check every caller in their servlet (see below) ship a `META-INF/context.xml` with no valve. The external descriptor still matters with those builds. It is the deployment's own address gate, which Tomcat applies before the servlet, so an address it does not list gets 403 whatever DrugRef's properties say.
+
 The container checks the DrugRef servlet over loopback. Check access from the CARLOS container as well because the address filter evaluates each client separately.
 
 ### The fix (no upstream change required)
@@ -44,7 +46,7 @@ The container checks the DrugRef servlet over loopback. Check access from the CA
 CARLOS ships an external Tomcat context descriptor that overrides the WAR's embedded one. Tomcat resolves context descriptors in this order, **first match wins**:
 
 1. `$CATALINA_BASE/conf/[engine]/[host]/[contextpath].xml` ← our override
-2. `META-INF/context.xml` inside the WAR ← upstream's restrictive valve
+2. `META-INF/context.xml` inside the WAR ← a loopback-only valve in older builds, a placeholder valve in interim ones, no valve in builds that check callers in the servlet
 
 Files involved:
 
@@ -59,18 +61,25 @@ Default allow list (covers loopback, RFC 1918, CGNAT, link-local, and IPv6 ULA/l
 
 ### Customizing the allow list
 
-The allow list is **hardcoded** in the descriptor. Tomcat's `RemoteCIDRValve` splits the `allow` attribute on commas before system-property substitution runs, so `${name:a,b,c}` style placeholders with comma-separated defaults fail to parse — there is no `CATALINA_OPTS` / `-D...` override for this list.
+The valve's allow list is **hardcoded** in the descriptor, so it does not depend on a system property. (An interim WAR descriptor wrote its valve's list as a placeholder, `${name:a,b}`, which Tomcat never resolved, because its default separator is `:-`; DrugRef builds that check callers in the servlet removed that valve.)
 
-To change the allow list, edit `.devcontainer/drugref/drugref2.xml` directly (the file is bind-mounted, so changes take effect on the next container restart — no image rebuild needed):
+DrugRef also checks the caller inside its servlet: loopback is always allowed, and any other caller must be inside `drugref.allowedRemoteAddresses`; `updateDB` and `getUpdateStatus` additionally need `drugref.adminAllowedRemoteAddresses`. The Compose service sets both, in `CATALINA_OPTS`, to the same ranges as the valve. Change the descriptor and those two properties together. DrugRef builds that predate the servlet check ignore the properties.
 
-```xml
-<Valve className="org.apache.catalina.valves.RemoteCIDRValve"
-       allow="127.0.0.0/8,10.0.0.0/8,..." />
-```
+To change the allow list:
 
-`RemoteCIDRValve` takes CIDR notation (not regex), comma-separated. Both IPv4 and IPv6 entries are supported in the same list.
+1. Edit the `allow` attribute in `.devcontainer/drugref/drugref2.xml` (the file is bind-mounted, so a container restart picks it up; no image rebuild needed):
 
-`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.) but does **not** influence the allow list.
+   ```xml
+   <Valve className="org.apache.catalina.valves.RemoteCIDRValve"
+          allow="127.0.0.0/8,10.0.0.0/8,..." />
+   ```
+
+   `RemoteCIDRValve` takes CIDR notation (not regex), comma-separated. Both IPv4 and IPv6 entries are supported in the same list.
+
+2. Edit `-Ddrugref.allowedRemoteAddresses=` and `-Ddrugref.adminAllowedRemoteAddresses=` in the `CATALINA_OPTS` of the `drugref` service in `.devcontainer/docker-compose.yml` to match.
+3. Recreate the container (`docker compose up -d drugref` from `.devcontainer/`). A restart alone keeps the old environment, so the servlet would still use the old lists.
+
+`DRUGREF_CATALINA_OPTS` is still exposed on the container for unrelated Tomcat tuning (heap sizing, GC flags, etc.). It is appended after the settings above, so it never changes the valve's list, but a `-Ddrugref.allowedRemoteAddresses=` or `-Ddrugref.adminAllowedRemoteAddresses=` placed in it overrides the servlet's list (the JVM keeps the last `-D` of a name). Leave those two out of it, or keep them in step with the valve.
 
 ### Verifying
 
@@ -111,11 +120,14 @@ Browser regression: `scripts/rx-interaction-warnings-playwright-checks.js`.
 
 ## Bare-Metal Deployment
 
-For a single-host install where CARLOS and DrugRef run on the same machine, the upstream localhost-only default already works — no override needed. For split deployments, drop an equivalent `drugref2.xml` under your Tomcat's `conf/Catalina/localhost/` with the desired CIDR ranges hardcoded in the `allow` attribute.
+For a single-host install where CARLOS and DrugRef run on the same machine, the upstream localhost-only default already works — no override needed, except with interim builds, whose placeholder valve stops the context from deploying until an external descriptor replaces it. For split deployments, DrugRef must admit the CARLOS host at both of its checks:
+
+1. **The address valve.** Drop an equivalent `drugref2.xml` under your Tomcat's `conf/Catalina/localhost/` with the desired CIDR ranges hardcoded in the `allow` attribute. Builds whose WAR carries a valve need it; with builds that ship none it is optional, but a descriptor you add must list the CARLOS host too.
+2. **The servlet.** DrugRef builds that check callers in the servlet also need `drugref.allowedRemoteAddresses` covering the CARLOS host. If CARLOS's Update DrugRef Database page should work (it calls `updateDB` and `getUpdateStatus`), also list the host in `drugref.adminAllowedRemoteAddresses`; an administrative caller must be in both lists. Set them as JVM options in DrugRef's Tomcat (`CATALINA_OPTS="-Ddrugref.allowedRemoteAddresses=... -Ddrugref.adminAllowedRemoteAddresses=..."`) or in `${user.home}/drugref2.properties`; the JVM option wins. DrugRef reads them once, when the servlet starts, so restart its Tomcat after changing them. Without them the valve admits CARLOS and the servlet still answers 403.
 
 ## Running the Standalone Image
 
-The image built from `.devcontainer/drugref/Dockerfile` (published as `carlos-drugref-dev`) holds Tomcat and `drugref2.war` and nothing else. Started on its own, Tomcat comes up and answers on port 8080, but the `drugref2` context fails to deploy. Current WARs declare a `RemoteCIDRValve` whose `allow` value is a placeholder with a comma-separated default, which the valve cannot parse, and the image carries no database settings. An answer from Tomcat therefore says nothing about DrugRef.
+The image built from `.devcontainer/drugref/Dockerfile` (published as `carlos-drugref-dev`) holds Tomcat and `drugref2.war` and nothing else. Started on its own, Tomcat comes up and answers on port 8080, but the `drugref2` context fails to deploy: the image carries no database settings, and WARs from before DrugRef's servlet check also declare a `RemoteCIDRValve` whose `allow` value is a placeholder with a comma-separated default, which the valve cannot parse. An answer from Tomcat therefore says nothing about DrugRef.
 
 The supported configuration is the one the Compose `drugref` service applies:
 
@@ -124,6 +136,7 @@ The supported configuration is the one the Compose `drugref` service applies:
 | External context descriptor | `.devcontainer/drugref/drugref2.xml` mounted at `/usr/local/tomcat/conf/Catalina/localhost/drugref2.xml` |
 | Database settings | `drugref2.properties` mounted at `/root/drugref2.properties` (DrugRef reads `${user.home}/drugref2.properties`) |
 | Hibernate dialect | `CATALINA_OPTS=-Dhibernate.dialect=org.hibernate.dialect.MariaDBDialect` |
+| Callers from the CARLOS container | `-Ddrugref.allowedRemoteAddresses=...` and `-Ddrugref.adminAllowedRemoteAddresses=...` in the same `CATALINA_OPTS`, naming the descriptor's ranges |
 | Database | MariaDB at the `db_url` host with the `drugref2` schema loaded from `database/mysql/development-drugref.sql` and then `database/mysql/drugref/*.sql`, as `populate_db.sh` does |
 
 Start the database first. Hibernate validates the schema while the context starts, so a database that is missing or still loading takes the whole context down, and it does not retry. DrugRef is ready when `GET /drugref2/DrugrefService` answers HTTP 405, because the XML-RPC servlet accepts only POST. An HTTP 404 there means the context did not deploy; the cause is in `/usr/local/tomcat/logs/localhost.*.log` inside the container, not in `docker logs`.

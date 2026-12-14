@@ -70,8 +70,10 @@
         <script type="text/javascript" language="JavaScript"
                 src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
 
+        <fmt:message key="admin.api.clients.revokeTitle" var="apiClientsRevokeTitleMsg"/>
         <script>
             const apiClientsDeleteTitle = "<fmt:message key='admin.api.clients.deleteTitle'/>";
+            const apiClientsRevokeTitle = "<carlos:encode value='${apiClientsRevokeTitleMsg}' context='javaScript'/>";
             const apiClientsAddClient = "<fmt:message key='admin.api.clients.addClient'/>";
             const apiClientsCancel = "<fmt:message key='admin.api.clients.cancel'/>";
 
@@ -124,10 +126,27 @@
                             $trow.append($('<td>').text(lifetime));
                             $trow.append($('<td>').text(issued));
                             $trow.append($('<td>').text(providerNo));
-                            $trow.append($('<td>'));
+                            var $revokeLink = $('<a>').attr('href', 'javascript:void(0);')
+                                .on('click', (function(revokeId) { return function() { revokeToken(revokeId); }; })(id))
+                                .append($('<img>').attr({border: '0', title: apiClientsRevokeTitle, src: '${carlos:forJavaScript(pageContext.request.contextPath)}/images/Delete16.gif'}));
+                            $trow.append($('<td>').append($revokeLink));
                             $('#tokenTable > tbody:last').append($trow);
                         }
                     });
+            }
+
+
+            function revokeToken(id) {
+                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManage", {
+                        method: "revokeToken",
+                        id: id
+                    },
+                    function (xml) {
+                        if (xml.success)
+                            listTokens();
+                        else
+                            alert(xml.error);
+                    }, "json");
             }
 
 
@@ -137,10 +156,12 @@
                         id: id
                     },
                     function (xml) {
-                        if (xml.success)
+                        if (xml.success) {
                             listClients();
-                        else
+                            listTokens();
+                        } else {
                             alert(xml.error);
+                        }
                     }, "json");
             }
 

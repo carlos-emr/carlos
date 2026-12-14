@@ -56,6 +56,8 @@ test('an empty stash is refused before any confirmation or save', () => {
 const refusedSave = slice('var RX_SAVE_PRE_WRITE_ERRORS', 'function setPharmacyId(');
 const refusedMessages = {
     alreadySaved: 'already saved; review the profile', staleDraft: 'review the current draft', saveRefused: 'reopen the session',
+    dispensingReviewRequired: 'check the written quantity and repeats against the chart',
+    doseRangeInvalid: 'review dose range', invalidDraft: 'review the entered medication fields',
     saveIncomplete: 'review the chart before retrying', saveUncertain: 'it may be saved; check the profile',
 };
 
@@ -104,6 +106,26 @@ for (const [transport, expected] of [
     });
 }
 
+test('a marked dispensing conflict explains what to check on save and renewal', () => {
+    const alerts = [];
+    const context = {jsMsg: {...refusedMessages, requestRefused: 'request refused', cdsReviewRequired: 'review the imported source'}, alert: value => alerts.push(value)};
+    vm.runInNewContext(slice('function reportRefusedRequest(', 'function reportRefusedDelete('), context);
+    for (const [status, marker, expectedRenewal, expectedSave] of [
+        [409, 'dispensing', refusedMessages.dispensingReviewRequired, refusedMessages.dispensingReviewRequired],
+        [409, 'cds-reconciliation', 'review the imported source', refusedMessages.saveRefused],
+        [409, 'dose-range', refusedMessages.doseRangeInvalid, refusedMessages.saveRefused],
+        [409, 'unknown', 'request refused', refusedMessages.saveRefused],
+    ]) {
+        const transport = {status, getResponseHeader(name) {
+            assert.equal(name, 'X-Carlos-Rx-Review');
+            return marker;
+        }};
+        context.reportRefusedRequest(transport);
+        assert.equal(alerts.pop(), expectedRenewal);
+        assert.deepEqual(reportRefused(transport), {alerts: [expectedSave], refreshed: 0});
+    }
+});
+
 // #5686: only a refusal proves nothing was written. A 4xx is refused before any write, and so is a
 // 5xx that names one of the action's pre-write refusal codes, and a 2xx page that a login or
 // facility-selection redirect answered instead of the save action.
@@ -114,7 +136,6 @@ for (const transport of [
     { status: 403, responseJSON: null, responseText: 'CSRF validation failed' },
     { status: 405, responseJSON: null, responseText: '' },
     { status: 413, responseJSON: null, responseText: '<html>Request Entity Too Large</html>' },
-    { status: 400, responseJSON: { error: 'INVALID_RX_DRAFT' } },
     { status: 500, responseJSON: { error: 'RX_DRAFT_VALIDATION_FAILED' } },
 ]) {
     test(`a definite refusal still says the prescription was not saved: ${JSON.stringify(transport)}`, () => {
@@ -275,6 +296,11 @@ for (const [error, message] of [['RX_ALREADY_SAVED', refusedMessages.alreadySave
     });
 }
 
+test('a definite refusal identifies an invalid dose range or draft', () => {
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DOSE_RANGE'}}).alerts, ['review dose range']);
+    assert.deepEqual(reportRefused({status: 400, responseJSON: {error: 'INVALID_RX_DRAFT'}}).alerts, ['review the entered medication fields']);
+});
+
 test('a later login, CSRF, empty or stale refusal cannot erase an earlier uncertain save outcome', () => {
     const alerts=[]; let refreshes=0;
     const context={jsMsg: refusedMessages, alert: message=>alerts.push(message), refreshDrugProfile:()=>refreshes++};
@@ -343,6 +369,8 @@ for (const earlier of [null, { status: 0 }, { status: 504 }]) {
 
 test('an exact replay of Save And Print takes the acknowledged card versions and offers the saved prescription', () => {
     const page = recoveryPage({ 42: 'rendered', 43: 'rendered too' });
+    page.elements.calculationAck_42 = { value: '3' };
+    page.elements.set_42 = { _rxSequence: 3, _rxObservedSequence: 3, dataset: { calculationSequence: '3' } };
     page.context.reportRefusedSave({ status: 0 });
     page.context.reportRefusedSave({ status: 409, responseJSON: { error: 'RX_ALREADY_SAVED', scriptId: 91,
         draftRevisions: { 42: 'acknowledged', 43: 'acknowledged too', 'not a key': 'ignored', 99: 'no such card' } } });
@@ -352,6 +380,10 @@ test('an exact replay of Save And Print takes the acknowledged card versions and
     // As the lost reply would have left them: still staged, and saveable or removable again.
     assert.deepEqual([page.fields.draftRevision_42.value, page.fields.draftRevision_43.value],
         ['acknowledged', 'acknowledged too']);
+    assert.equal(page.elements.calculationAck_42.value, '0');
+    assert.equal(page.elements.set_42._rxSequence, 0);
+    assert.equal(page.elements.set_42._rxObservedSequence, 0);
+    assert.equal(page.elements.set_42.dataset.calculationSequence, '0');
     assert.equal(page.cleared, 0);
     assert.equal(page.elements.rxRecoveryNotice.style.display, '');
     assert.equal(page.elements.rxRecoveryMessage.textContent, recoveryMessages.alreadySaved);

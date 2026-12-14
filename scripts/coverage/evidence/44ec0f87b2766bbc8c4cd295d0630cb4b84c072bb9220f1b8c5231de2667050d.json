@@ -1,0 +1,50 @@
+{
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "baselineCommit": "4f5a932ea101762430d7bfe9465ee9f5dcaed3c7",
+  "baselineLane": "Java 25 medication history submission, persistence, rendered forms, and form field policy tests. All 142 cases across 4 suites passed. The measured production class files match a separate compilation. Existing release thresholds are retained.",
+  "baselineReportSha256": "15488aa1856e6103b866cd59b73c0875874e155aec814c0fa0ea8abd01c0cb38",
+  "baselineSourceTree": "9fc6ffc765cd94af1036f18f13fda797bf54abbe",
+  "baselineTestSourceTree": "c20d52b272d50f243293f6ceda65ae02a46e2089",
+  "comparisonSha256": "643935b475aa078267e56683da076942cf4cc3a657c87022daa3b1eb920de464",
+  "exclusions": {},
+  "executionDataSha256": "7bccd7d1e9e16be685c8b276fb5d132dad0094add7b22a3a55d15175b5a11b2e",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "branches": 74.75247524752476,
+      "instructions": 87.13850837138509,
+      "lines": 88.0952380952381,
+      "sourceBlob": "3cc963c8f69f54553ead647cc2cf4231eb58e236"
+    }
+  },
+  "jacocoCliSha256": "1f2a806225623fbd9f53d1ee0e42a6975323de0adebe01c12fc464ed147d756a",
+  "reconciledPriorFloors": {
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/web/BpmhFormRetrieve2Action.java": {
+      "previousEvidenceSha256": "be758199b56ebf0db7b302c2b26278c3413f1b9f4f7dd2dcd7218e0c23d725d5",
+      "previousSourceBlob": "e2820f83451560f0450f6f802a6438e62141802f",
+      "previouslyRequired": {
+        "branches": 77.46478873239437,
+        "instructions": 87.53993610223642,
+        "lines": 88.95027624309392
+      }
+    }
+  },
+  "releaseComparisonCommit": "3de4b7e87c5ba3f44099ceaeb3cb4cbe31dd1f26",
+  "schemaVersion": 1,
+  "sourceTree": "9fc6ffc765cd94af1036f18f13fda797bf54abbe",
+  "verificationInputs": [
+    {
+      "name": "Medication history clinical text controls, chart association, review, capacity and installed JSP rendering",
+      "selectedProductionClassCount": 5,
+      "selectedProductionClassSetSha256": "3a9b21e158eadf4a7471e2f5c705439fa57c926e1e1aafb96c74898dfdc22cb6",
+      "surefireCaseCounts": {
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0,
+        "tests": 142
+      },
+      "surefireReportSetSha256": "8961a44f8bc21112ce64a6ab271b99104e99fc75f8cd05d0dc015e476211c424",
+      "surefireXmlFiles": 4
+    }
+  ],
+  "zeroCoverageWaivers": {}
+}

@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Service;
 
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,9 +69,7 @@ public class UserSessionManagerImpl implements UserSessionManager {
         });
         // nosemgrep: tainted-session-from-http-request -- userSecurityCode is an internally generated security token, not user input
         session.setAttribute(KEY_USER_SECURITY_CODE, userSecurityCode);
-        if (logger.isDebugEnabled()) {
-            logger.debug("User Session successfully registered: {}", sessionIdForLog(session));
-        }
+        logger.debug("User session registered for security code: {}", userSecurityCode);
     }
 
     /**
@@ -109,9 +109,7 @@ public class UserSessionManagerImpl implements UserSessionManager {
         }
 
         removeSecurityCodeAttribute(session);
-        if (logger.isDebugEnabled()) {
-            logger.debug("User Session successfully unregistered: {}", sessionIdForLog(session));
-        }
+        logger.debug("User session unregistered for security code: {}", userSecurityCode);
         return session;
     }
 
@@ -129,16 +127,51 @@ public class UserSessionManagerImpl implements UserSessionManager {
         return sessions.iterator().next();
     }
 
+    @Override
+    public int invalidateUserSessions(Integer userSecurityCode, HttpSession keep) {
+        if (userSecurityCode == null) {
+            return 0;
+        }
+        String keepSessionId = keep != null ? sessionIdForComparison(keep) : null;
+        List<HttpSession> toInvalidate = new ArrayList<>();
+
+        userSessionMap.computeIfPresent(userSecurityCode, (key, sessions) -> {
+            sessions.removeIf(registeredSession -> {
+                if (keep != null && isSameSession(registeredSession, keep, keepSessionId)) {
+                    return false;
+                }
+                toInvalidate.add(registeredSession);
+                return true;
+            });
+            return sessions.isEmpty() ? null : sessions;
+        });
+
+        for (HttpSession session : toInvalidate) {
+            removeSecurityCodeAttribute(session);
+            invalidateSession(session);
+        }
+
+        if (!toInvalidate.isEmpty()) {
+            logger.debug("Invalidated {} user session(s) for security code: {}", toInvalidate.size(), userSecurityCode);
+        }
+        return toInvalidate.size();
+    }
+
     /**
      * Removes entries for HttpSessions that have been invalidated by the container.
      * Safety net for sessions that expire without triggering OscarSessionListener.
+     *
+     * <p>Uses {@link HttpSession#getCreationTime()}, which the Jakarta Servlet specification
+     * requires to throw {@link IllegalStateException} on an invalidated session. Probing with
+     * {@link HttpSession#getId()} is unreliable because Tomcat's {@code StandardSession#getId()}
+     * continues to return the identifier after expiry/invalidation.</p>
      */
     private void purgeInvalidSessions() {
         for (Integer userSecurityCode : userSessionMap.keySet()) {
             userSessionMap.computeIfPresent(userSecurityCode, (key, sessions) -> {
                 sessions.removeIf(session -> {
                     try {
-                        session.getId(); // throws IllegalStateException if invalidated
+                        session.getCreationTime();
                         return false;
                     } catch (IllegalStateException e) {
                         logger.debug("Purging invalidated session for security code: {}", key);
@@ -178,14 +211,6 @@ public class UserSessionManagerImpl implements UserSessionManager {
             session.removeAttribute(KEY_USER_SECURITY_CODE);
         } catch (IllegalStateException e) {
             logger.debug("Session already invalidated: {}", e.getMessage());
-        }
-    }
-
-    private String sessionIdForLog(HttpSession session) {
-        try {
-            return session.getId();
-        } catch (IllegalStateException e) {
-            return "invalidated";
         }
     }
 }

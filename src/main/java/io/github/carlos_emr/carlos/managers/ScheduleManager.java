@@ -32,6 +32,8 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -61,6 +63,11 @@ public interface ScheduleManager {
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
 
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    default boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        throw new UnsupportedOperationException("This manager cannot check provider availability");
+    }
+
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Calendar date);
@@ -81,12 +88,6 @@ public interface ScheduleManager {
     public List<Appointment> getAppointmentsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn);
 
     public Appointment getAppointment(LoggedInInfo loggedInInfo, Integer appointmentId);
-
-    /**
-     * Legacy server-entity update used by SOAP; does not validate a client's read version.
-     * Read/echo clients must use the versioned overload below to reject lost updates.
-     */
-    public void updateAppointment(LoggedInInfo loggedInInfo, Appointment appointment);
 
     /**
      * Archives and edits the locked current row, validating the client's read version when supplied.
@@ -161,6 +162,10 @@ public interface ScheduleManager {
      */
     Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion);
 
+    /** Run the cut preparation on the authorized, locked row before archiving or removing it. */
+    Appointment removeAppointment(LoggedInInfo loggedInInfo, Integer appointmentId, String expectedVersion,
+                                  java.util.function.Consumer<Appointment> beforeRemoval);
+
     public List<Appointment> getAppointmentsForDateRangeAndProvider(LoggedInInfo loggedInInfo, Date startTime, Date endTime, String providerNo);
 
     /**
@@ -178,7 +183,7 @@ public interface ScheduleManager {
      * @param loggedInInfo LoggedInInfo the authenticated caller
      * @param updatedAfterThisDateExclusive Date exclusive lower bound on the update timestamp
      * @param itemsToReturn int requested page size; zero returns an empty list
-     * @return List&lt;Appointment&gt; the page, after the provider-specific consent policy
+     * @return List&lt;Appointment&gt; the page, after patient access checks
      */
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn);
 

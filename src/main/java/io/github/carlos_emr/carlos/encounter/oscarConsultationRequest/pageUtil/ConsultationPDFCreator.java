@@ -14,6 +14,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -836,7 +837,7 @@ public class ConsultationPDFCreator extends PdfPageEventHelper {
             Set<FaxRecipient> copiedTo = ectConsultationFaxForm.getCopiedTo();
 
             for (FaxRecipient faxRecipient : copiedTo) {
-                infoTable.addCell(setDataCell(cell, faxRecipient.getFax()));
+                infoTable.addCell(setDataCell(cell, FaxDestination.storedContact(faxRecipient.getRawFax()).toString()));
                 infoTable.addCell(setInfoCell(cell, faxRecipient.getName()));
             }
         }

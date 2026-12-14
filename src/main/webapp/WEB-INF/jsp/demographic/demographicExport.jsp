@@ -525,7 +525,7 @@
                         for (int i = 0; i < sets.size(); i++) {
                             String setName = sets.get(i);
                     %>
-                    <option value="<%=setName%>"><%=setName%>
+                    <option value="<carlos:encode value='<%= setName %>' context="htmlAttribute"/>"><carlos:encode value='<%= setName %>' context="html"/>
                     </option>
                     <%}%>
                 </select>
@@ -546,7 +546,7 @@
                         for (int i = 0; i < providers.size(); i++) {
                             Provider p = providers.get(i);
                     %>
-                    <option value="<%=p.getProviderNo()%>"><%=p.getFormattedName()%>
+                    <option value="<carlos:encode value='<%= p.getProviderNo() %>' context="htmlAttribute"/>"><carlos:encode value='<%= p.getFormattedName() %>' context="html"/>
                     </option>
                     <%}%>
                 </select>
@@ -590,7 +590,7 @@
                 <input type="checkbox" name="exAlertsAndSpecialNeeds" value="true" /><fmt:message key="demographic.demographicexport.alertsandspecialneeds"/>
 
                 <br>
-                <input type="hidden" name="pgpReady" id="pgpReady" value="<%=pgp_ready%>"/>
+                <input type="hidden" name="pgpReady" id="pgpReady" value="<carlos:encode value='<%= pgp_ready %>' context="htmlAttribute"/>"/>
 
                 <% boolean pgpReady = pgp_ready.equals("Yes") ? true : false;
 //    pgpReady = true; //To be removed after CMS4

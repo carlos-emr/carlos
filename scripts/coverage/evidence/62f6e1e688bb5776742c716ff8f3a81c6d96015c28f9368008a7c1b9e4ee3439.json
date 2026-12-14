@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2f89861f57cf13daec86c2e24b37fa9706de7dac",
+  "comparisonSha256": "82fd36e35cf5cbf6ae6dfff79b2c378076423eb34c51bebc0f48e82171354138",
+  "baselineCommit": "0065ac1c9f8002c0ef62384359644653b7140cc5",
+  "baselineSourceTree": "2f89861f57cf13daec86c2e24b37fa9706de7dac",
+  "baselineReportSha256": "26ed17003310b90d71d79707e6271f668f9bbc0d3cf4cb0f964b1f6637428a55",
+  "baselineLane": "Focused JDK 25 and JaCoCo 0.8.16 verification of PR #6443 review fixes using local unit and H2 integration suites. Complete release-lane coverage was outside this run.",
+  "baselineTestCounts": {
+    "tests": 1748,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "009212dac285a5d4c8c03ce94e77d528f21a45a50a653ff5e39444d4b07f17c2",
+  "baselineTestReportsHashFormat": "SHA-256 of a report-relative-name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoConsultantFilterIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DashboardDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09MedicationUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.DrugMedicationHistoryUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.BillingreferralEdit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.config.PackagedReportLeaseCheckUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerJspIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDrugReferenceLookupServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeMedicationMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.spec.CdsSpecificationCrosswalkUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormSelectApPrefillIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormConstructorsUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectApPrefillUnitTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormSelectValueRestoreUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmAttachmentPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmAttachmentPersisterUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrugUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2HandlerUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.pdf.PDFControllerUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingConcurrencyIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.DashboardManagerAdministrationUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxFavoriteSaveUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteWriteUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCardCorrectionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCreateNewRxUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionCustomNoteTextUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionStrutsBindingIntegrationTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2ActionWriteIsolationUnitTest",
+    "io.github.carlos_emr.carlos.utility.DoseTextUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.FavoriteConverterQuantityUnitTest",
+    "io.github.carlos_emr.carlos.webserv.conversion.MedicationDetailsUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapperUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f79aeff5b6927625b2bd94fc8234037760a54c1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDaoImpl.java": {
+      "lines": 56.25,
+      "instructions": 53.75,
+      "branches": 33.333333333333336,
+      "sourceBlob": "658f65c43f2ea784de6f77f83178711d918d1faa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DashboardDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0a3de6b1ba28a5452395a683477bdb161a803ca9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java": {
+      "lines": 94.23868312757202,
+      "instructions": 94.3874058863792,
+      "branches": 84.26966292134831,
+      "sourceBlob": "9c03f1ac1dd679d34419226a294859e9b2dd6ea6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.07724425887265,
+      "branches": 89.28571428571429,
+      "sourceBlob": "fecefaf6b9d01e949062537055c711e0e39dd57b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.java": {
+      "lines": 96.32768361581921,
+      "instructions": 95.0100806451613,
+      "branches": 89.93506493506493,
+      "sourceBlob": "80eb5ca482faa218008dd77668fb0f1e0106acbb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/DashboardManager2Action.java": {
+      "lines": 97.3913043478261,
+      "instructions": 96.5376782077393,
+      "branches": 93.90243902439025,
+      "sourceBlob": "905d898d8e4a27c2b296828237e7906c60448f18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": {
+      "lines": 94.33962264150944,
+      "instructions": 93.80530973451327,
+      "branches": 92.85714285714286,
+      "sourceBlob": "9b9a9f4bf0a70c836fec3c4b3866dd7db878c1de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 98.93617021276596,
+      "instructions": 97.61431411530815,
+      "branches": 94.28571428571429,
+      "sourceBlob": "0ecedb99d8899da49b5416761ceaf087aba283c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationHrmAttachmentPersister.java": {
+      "lines": 97.05882352941177,
+      "instructions": 92.65536723163842,
+      "branches": 78.57142857142857,
+      "sourceBlob": "c6573c0ba670f4a657bdadf840476b6836ff0ff3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/pdf/PDFController.java": {
+      "lines": 98.0,
+      "instructions": 98.73203719357565,
+      "branches": 92.71844660194175,
+      "sourceBlob": "bce08d37cbb294cf10d055651a3a7338c5e30ede"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/FiledMeasurementDto.java": {
+      "lines": 94.73684210526316,
+      "instructions": 96.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "ca5675cd250ae37090705e99a8c0851c94b2c77c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ff76d642b687b90d01b9a9cbfcd64cf0622ccd13"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/LabMeasurementFilingService.java": {
+      "lines": 99.15966386554622,
+      "instructions": 99.81060606060606,
+      "branches": 100.0,
+      "sourceBlob": "43b9c5f095ea4ac55d506d3764cc6ad24d8b5967"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DashboardManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "38b2864aca1ac1e58f3e4da4c75abe7bb78f13d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": {
+      "lines": 82.01342281879195,
+      "instructions": 82.86147623862487,
+      "branches": 75.64841498559078,
+      "sourceBlob": "3597ecabf4ef4fa29b65138be77f2560f07533ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DoseText.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 99.01960784313725,
+      "sourceBlob": "6d3bec177fafef5d32684ecb34dac671f94c0bd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/exceptionMapping/IllegalArgumentExceptionMapper.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d781fd89a7487da5e2f87ea61d340e617f8aeb51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/FavoriteTo1.java": {
+      "lines": 100.0,
+      "instructions": 92.3076923076923,
+      "branches": 75.0,
+      "sourceBlob": "9a48a1014cc4e01f7b061592dd3ac968d506ce61"
+    }
+  },
+  "baselineTestCountFormat": "Surefire testcase elements reconciled to the Maven summary."
+}

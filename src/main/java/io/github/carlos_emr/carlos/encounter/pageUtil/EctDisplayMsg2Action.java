@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -45,7 +46,27 @@ import java.util.List;
 public class EctDisplayMsg2Action extends EctDisplayAction {
 
     private static final String cmd = "msgs";
-    private static MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
+    private final transient MessagingManager messagingManager;
+
+    /**
+     * Constructs an {@code EctDisplayMsg2Action} resolving collaborators via {@link SpringUtils}.
+     */
+    public EctDisplayMsg2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(MessagingManager.class));
+    }
+
+    /**
+     * Constructs an {@code EctDisplayMsg2Action} with explicit collaborator dependencies.
+     *
+     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
+     * @param messagingManager MessagingManager for demographic message lookups
+     */
+    public EctDisplayMsg2Action(SecurityInfoManager securityInfoManager,
+            MessagingManager messagingManager) {
+        super(securityInfoManager);
+        this.messagingManager = messagingManager;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
@@ -65,7 +86,8 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
             Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
 
             // set lefthand data link
-            List<MessageTbl> messageTblList = messagingManager.getMessagesLinkedToDemographic(loggedInInfo, Integer.parseInt(bean.demographicNo));
+            int demographicNo = Integer.parseInt(bean.demographicNo);
+            List<MessageTbl> messageTblList = messagingManager.getMessagesLinkedToDemographic(loggedInInfo, demographicNo);
             int msgId;
             String msgSubject;
             String msgDate;
@@ -83,9 +105,14 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
 
                 msgDate = new SimpleDateFormat("dd-M-yyyy", request.getLocale()).format(date);
 
-                url = "popupPage(600,900,'" + hash + "','" + request.getContextPath() + "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + msgId + "'); return false;";
+                // The chart's patient goes with the message: a provider who is neither its sender nor a
+                // recipient may read a message linked to a chart they can open, and ViewMessage checks
+                // that link against the patient named here (#6934).
+                url = "popupPage(600,900,'" + hash + "','" + request.getContextPath() + "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + msgId
+                        + "&demographic_no=" + demographicNo + "'); return false;";
                 item.setURL(url);
-                item.setTitle(StringUtils.maxLenString(msgSubject, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
+                // The navbar prints titles as HTML; a subject is typed by whoever sent the message (#7107).
+                item.setTitle(SafeEncode.forHtmlContent(StringUtils.maxLenString(msgSubject, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
                 item.setLinkTitle(msgSubject + " " + msgDate);
                 Dao.addItem(item);
             }

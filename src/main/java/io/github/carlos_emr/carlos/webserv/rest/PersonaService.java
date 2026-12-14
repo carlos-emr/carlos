@@ -27,6 +27,10 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -269,7 +273,7 @@ public class PersonaService extends AbstractServiceImpl {
                 .add(idCounter++, bundle.getString("navbar.menu.documents"), null, "../documentManager/ViewDocumentReport?function=providers&functionid=" + SafeEncode.forUriComponent(String.valueOf(provider.getPractitionerNo())), "edocView");
 
 
-        List<Dashboard> dashboards = dashboardManager.getDashboards(getLoggedInInfo());
+        List<Dashboard> dashboards = dashboardManager.getActiveDashboards(getLoggedInInfo());
 
         if (dashboards != null) {
             if (!dashboards.isEmpty()) {
@@ -452,6 +456,7 @@ public class PersonaService extends AbstractServiceImpl {
     @Path("/updatePreference")
     @Produces("application/json")
     @Consumes("application/json")
+    @Transactional
     public RestResponse<String> updatePreference(ObjectNode json) {
         Provider provider = getCurrentProvider();
 
@@ -462,8 +467,21 @@ public class PersonaService extends AbstractServiceImpl {
         UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty up = userPropertyDao.getProp(provider.getProviderNo(), json.get("key") != null ? json.get("key").asText() : null);
         if (up != null) {
-            up.setValue(json.get("value") != null ? json.get("value").asText() : null);
-            userPropertyDao.merge(up);
+            String value = json.hasNonNull("value") ? json.get("value").asText() : null;
+            if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", up.getName())) {
+                var input = MachinePhoneInput.read("property", up.getName(), up.storedValue(), value);
+                if (input.changed()) {
+                    up.setValue(input.normalized());
+                    userPropertyDao.merge(up);
+                    var originals = new java.util.ArrayList<PhoneOriginalRow>();
+                    input.archive(originals, up.getId(), up.storedValue(), false);
+                    if (!originals.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class)
+                            .save(originals, up.getId().toString());
+                }
+            } else {
+                up.setValue(value);
+                userPropertyDao.merge(up);
+            }
             return RestResponse.successResponse(null);
         }
 
@@ -515,7 +533,7 @@ public class PersonaService extends AbstractServiceImpl {
     @Produces("application/json")
     public NavbarResponse getDashboardMenu() {
 
-        List<Dashboard> dashboards = dashboardManager.getDashboards(getLoggedInInfo());
+        List<Dashboard> dashboards = dashboardManager.getActiveDashboards(getLoggedInInfo());
 
         ResourceBundle bundle = getResourceBundle();
 

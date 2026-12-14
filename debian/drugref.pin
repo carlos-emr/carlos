@@ -1,19 +1,27 @@
-# Immutable DrugRef source revision used by carlos-emr-drugref builds.
-# This revision migrates DrugRef to MariaDB Connector/J 3.5.11, preserving
-# legacy driver/URL configuration, temporal and alias metadata behavior,
-# DPD recovery, and orderly pool/driver shutdown. It is paired with
-# debian/drugref-dependencies-lock.json and the staged-WAR JDBC contract.
-# It also keeps Connector/J's yes/no values for every MariaDB Boolean option
-# in jdbc:mysql: configuration (#5969) and Connector/J's floating, BIT and
-# TINYINT(1) reads (#5968): zero-filled text, unsigned TINYINT(1) integers
-# and metadata, flag signedness and the strict float range, matching the
-# CARLOS driver. This is on top of the MariaDB migration (93775a0,
-# carlos-emr/drugref2026#18).
+# The DrugRef release carlos-emr-drugref is built from: tag= is the release
+# and ref= the full commit that tag names (drugref2026 docs/release.md).
+# debian/fetch-drugref.sh refuses a published tag that names another commit,
+# and debian/check-drugref-release.py a WAR whose Implementation-Version is
+# not the tag. The pin is paired with debian/drugref-dependencies-lock.json
+# and the staged-WAR JDBC contract (debian/check-drugref-jdbc.py).
 #
-# It descends from master 57c8642 and retains the earlier allergy safety,
-# recoverable DPD replacement, missing-DIN lookup, SQL-date XML-RPC, and
-# EntityManager lifecycle fixes. Do not move the pin behind those changes.
-# DIN monographs and generic product labels now resolve by DPD drug code,
-# independently of the database-generated product and search row IDs.
+# 1.0.2 preserves interaction-service failures during prescribing.
+# 1.0.1 is the second release cut under that contract, from the head of
+# drugref2026's main. It changes only libraries, so that none it bundles has
+# a published advisory (#6597, carlos-emr/drugref2026#27): it drops
+# commons-beanutils, which nothing used, with the commons-collections only it
+# pulled in, and updates commons-lang3, the PostgreSQL JDBC driver, Spring and
+# Log4j.
+#
+# 1.0.0, the first, holds everything the previous pin (f94a6e67) did:
+# MariaDB Connector/J 3.5.11 with its compatibility layer for legacy MySQL
+# driver and URL settings, Connector/J's Boolean option, floating, BIT and
+# TINYINT(1) behaviour (#5968, #5969), DIN monographs resolved by DPD drug
+# code, and the allergy safety, recoverable DPD replacement, missing-DIN
+# lookup, SQL-date XML-RPC and EntityManager lifecycle fixes. It adds the
+# XML-RPC caller gate (carlos-emr/drugref2026#22), which always admits
+# loopback callers: the packaged CARLOS reaches DrugRef on loopback.
+#
 # Build from this full commit SHA; branch names are not reproducible.
-ref=f94a6e67542e3929fff94e30814a4304fe5a82ad
+tag=1.0.2
+ref=bae19b0127a951e151ecb07280a881fab99dcd8d

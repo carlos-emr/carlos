@@ -142,6 +142,10 @@ class CdsPathInventoryTest(unittest.TestCase):
         patterns = SELECT.related_paths()
         paths = [
             'src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugStrength.java',
+            'src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java',
+            'src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java',
             'src/main/java/io/github/carlos_emr/carlos/utility/OscarTrackingBasicDataSource.java',
             'src/main/resources/cds-import/schema/EMR_Data_Migration_Schema.xsd',
             'src/main/resources/spring_cds_export.xml',

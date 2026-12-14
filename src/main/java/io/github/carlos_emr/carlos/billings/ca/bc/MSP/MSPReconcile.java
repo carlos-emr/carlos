@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.*;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.*;
 import io.github.carlos_emr.carlos.entities.S21;
@@ -380,9 +381,9 @@ public class MSPReconcile {
     public int getSkippedC12Count() { return skippedC12Count; }
 
     public Properties currentC12Records() {
-        skippedC12Count = 0;
         Properties p = new Properties();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
+        skippedC12Count = dao.countInvalidCurrentFolios();
 
         for (TeleplanC12 tc : dao.findCurrent()) {
 
@@ -470,7 +471,7 @@ public class MSPReconcile {
     public ArrayList<String> getSequenceNumbers(String billingNo) {
         ArrayList<String> retval = new ArrayList<String>();
         TeleplanC12Dao cDao = SpringUtils.getBean(TeleplanC12Dao.class);
-        for (TeleplanC12 c : cDao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 c : cDao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             retval.add(c.getDataSeq());
         }
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
@@ -492,6 +493,7 @@ public class MSPReconcile {
         HashMap<String, String> map = new HashMap<String, String>();
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
         for (TeleplanS00 s : sDao.findAll()) {
+            if ("S00".equals(s.getS00Type())) continue; // §3.2.5, not a local folio
             String value = s.getDataSeq() != null ? s.getDataSeq() : "";
             String key = s.getOfficeNo();
             map.put(key, value);
@@ -810,7 +812,7 @@ public class MSPReconcile {
         Properties p = new MspErrorCodes();
         TeleplanC12Dao dao = SpringUtils.getBean(TeleplanC12Dao.class);
 
-        for (TeleplanC12 t : dao.findByOfficeClaimNo(forwardZero(billingNo, 7))) {
+        for (TeleplanC12 t : dao.findByLocalClaimNo(forwardZero(billingNo, 7))) {
             String exp[] = t.getExps();
             String seq = t.getDataSeq();
 
@@ -1126,6 +1128,19 @@ public class MSPReconcile {
     }
 
     /**
+     * Apply the S01–S04 status using the import transaction. A missing or settled
+     * claim keeps its remittance detail without an automatic status change.
+     * Archive failures must reach the transaction boundary.
+     */
+    void applyRemittanceStatus(String status, String billingNo, String sequence) {
+        Billingmaster claim = billingmasterDao.lockForRemittance(Integer.parseInt(billingNo));
+        if (claim != null && !SETTLED.equals(claim.getBillingstatus())) {
+            claim.setBillingstatus(status);
+            dao.createBillingHistoryArchive(billingNo, sequence);
+        }
+    }
+
+    /**
      * Updates the status of the specified billingmaster record
      *
      * @param billingMasterNo String
@@ -1340,8 +1355,8 @@ public class MSPReconcile {
 
                     var phone = reportPhones.get(b.demoNo);
                     if (phone != null) {
-                        b.demoPhone = phone.phone();
-                        b.demoPhone2 = phone.phone2();
+                        b.demoPhone = PhoneColumn.shown(phone.phone());
+                        b.demoPhone2 = PhoneColumn.shown(phone.phone2());
                     }
                 } else if (MSPReconcile.REP_INVOICE.equals(type)) {
                     b.amtOwing = "";
@@ -1476,7 +1491,7 @@ public class MSPReconcile {
         if (!failOnReadError) log.debug("amtPaid = totalPaidFromHistory + totalPaidFromS00; " + totalPaidFromHistory + "+" + totalPaidFromS00);
         double amtPaid = totalPaidFromHistory + totalPaidFromS00;
         if (!failOnReadError) log.debug("amtPaid " + amtPaid);
-        double dblAmountOwing = amtPaid < 0 ? dbltBilled + amtPaid : dbltBilled - amtPaid;
+        double dblAmountOwing = dbltBilled - amtPaid;
         dblAmountOwing = UtilMisc.toCurrencyDouble(dblAmountOwing);
         if (!Double.isFinite(dblAmountOwing)) throw new NumberFormatException("Billing balance is unavailable");
         return dblAmountOwing;
@@ -2053,6 +2068,11 @@ public class MSPReconcile {
      * @param billingmasterNo String
      */
     public void settleIfBalanced(String billingmasterNo) {
+        settleIfBalanced(billingmasterNo, status -> updateBillingMasterStatus(billingmasterNo, status));
+    }
+
+    /** A correction can apply the result to its locked claim instead of opening an independent update. */
+    public void settleIfBalanced(String billingmasterNo, java.util.function.Consumer<String> setStatus) {
         BillingDao dao = SpringUtils.getBean(BillingDao.class);
         for (Object[] o : dao.findByBillingMasterNo(ConversionUtils.fromIntString(billingmasterNo))) {
             Billingmaster b = (Billingmaster) o[0];
@@ -2063,9 +2083,9 @@ public class MSPReconcile {
             double amountOwing = Double.parseDouble(strOwing);
             if (amountOwing <= 0) {
                 if (MSPReconcile.BILLTYPE_PRI.equals(b1.getBillingtype())) { // Warning: This was probably a bug, as row[0] referred to bill amount...
-                    this.updateBillingMasterStatus(billingmasterNo, MSPReconcile.PAIDPRIVATE);
+                    setStatus.accept(MSPReconcile.PAIDPRIVATE);
                 } else {
-                    this.updateBillingMasterStatus(billingmasterNo, MSPReconcile.SETTLED);
+                    setStatus.accept(MSPReconcile.SETTLED);
                 }
             } else {
                 log.debug("amount owing is less than or equal to 0");
@@ -2080,7 +2100,15 @@ public class MSPReconcile {
      * amount owing is $0.00.
      */
     public void settleBGBills() {
-        BillingHistoryDAO dao = new BillingHistoryDAO();
+        List<Integer> skipped = settleBGBillsWithReport();
+        if (!skipped.isEmpty()) {
+            log.warn("Skipped {} BG adjustments with missing billing records", skipped.size());
+        }
+    }
+
+    /** Returns billing line numbers needing reconciliation after the other claims have run. */
+    public List<Integer> settleBGBillsWithReport() {
+        List<Integer> skipped = new ArrayList<>();
         //get all bills with explanation of type 'BG'
         TeleplanS00Dao sDao = SpringUtils.getBean(TeleplanS00Dao.class);
         BillingmasterDAO bDao = SpringUtils.getBean(BillingmasterDAO.class);
@@ -2088,6 +2116,10 @@ public class MSPReconcile {
         for (TeleplanS00 s : sDao.findBgs()) {
             int billingmaster_no = UtilMisc.safeParseInt(s.getOfficeNo());
             Billingmaster billingMaster = bDao.getBillingmaster(billingmaster_no);
+            if (billingmaster_no > 0 && billingMaster == null) {
+                skipped.add(billingmaster_no);
+                continue;
+            }
             //if billingmaster_no = 0 indicates corrupt record id
             if (shouldMakeInternalAdjustment(billingmaster_no, billingMaster)) {
                 String strBmNo = String.valueOf(billingmaster_no);
@@ -2096,11 +2128,17 @@ public class MSPReconcile {
                 //if the the amount owing is not zero
                 if (amountOwing != 0) {
                     //then apply an adjustment that is equal to the difference
-                    dao.createBillingHistoryArchive(strBmNo, amountOwing, MSPReconcile.PAYTYPE_IA);
+                    try {
+                        dao.createBillingHistoryArchive(strBmNo, amountOwing, MSPReconcile.PAYTYPE_IA);
+                    } catch (BillingHistoryDAO.MissingBillingLineException missingLine) {
+                        skipped.add(billingmaster_no);
+                        continue;
+                    }
                     settleIfBalanced(strBmNo);
                 }
             }
         }
+        return skipped;
     }
 
     private boolean shouldMakeInternalAdjustment(int billingMasterNumber,

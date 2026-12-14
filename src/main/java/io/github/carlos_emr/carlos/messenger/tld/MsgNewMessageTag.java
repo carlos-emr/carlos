@@ -83,23 +83,23 @@ public class MsgNewMessageTag extends TagSupport {
     /**
      * Service for managing messages and message counts.
      */
-    private static MessagingManager messagingManager = SpringUtils.getBean(MessagingManager.class);
-    
+    private final transient MessagingManager messagingManager;
+
     /**
      * Service for managing provider information.
      */
-    private static ProviderManager providerManager = SpringUtils.getBean(ProviderManager.class);
-    
+    private final transient ProviderManager providerManager;
+
     /**
      * The provider number to check for messages.
      */
     private String providerNo;
-    
+
     /**
      * Total count of new messages for the provider.
      */
     private int numNewMessages;
-    
+
     /**
      * Count of new messages linked to patient demographics.
      */
@@ -111,12 +111,24 @@ public class MsgNewMessageTag extends TagSupport {
     private LoggedInInfo loggedInInfo;
 
     /**
-     * Constructs a new message tag with initialized counters.
-     * 
+     * Constructs a new message tag with initialized counters and runtime Spring resolution.
+     *
      * <p>Initializes all message counts to zero and creates a new
      * LoggedInInfo object for tracking session information.</p>
      */
     public MsgNewMessageTag() {
+        this(null, null);
+    }
+
+    /**
+     * Constructs a new message tag with explicit collaborator dependencies.
+     *
+     * @param messagingManager MessagingManager service used to query inbox message counts
+     * @param providerManager ProviderManager service used to resolve provider details
+     */
+    public MsgNewMessageTag(MessagingManager messagingManager, ProviderManager providerManager) {
+        this.messagingManager = messagingManager;
+        this.providerManager = providerManager;
         numNewMessages = 0;
         numNewDemographicMessages = 0;
         loggedInInfo = new LoggedInInfo();
@@ -166,15 +178,25 @@ public class MsgNewMessageTag extends TagSupport {
      * @throws JspException if there's an error during processing
      */
     public int doStartTag() throws JspException {
+        ProviderManager resolvedProviderManager = this.providerManager != null
+                ? this.providerManager
+                : SpringUtils.getBean(ProviderManager.class);
+        MessagingManager resolvedMessagingManager = this.messagingManager != null
+                ? this.messagingManager
+                : SpringUtils.getBean(MessagingManager.class);
+
+        numNewMessages = 0;
+        numNewDemographicMessages = 0;
+        loggedInInfo = new LoggedInInfo();
 
         // Set up provider context for message queries
-        Provider provider = providerManager.getProvider(providerNo);
+        Provider provider = resolvedProviderManager.getProvider(providerNo);
         loggedInInfo.setLoggedInProvider(provider);
         loggedInInfo.setLoggedInSecurity(new Security());
 
         // Count different categories of new messages
-        numNewMessages = messagingManager.getMyInboxMessageCount(loggedInInfo, providerNo, false);
-        numNewDemographicMessages = messagingManager.getMyInboxMessageCount(loggedInInfo, providerNo, true);
+        numNewMessages = resolvedMessagingManager.getMyInboxMessageCount(loggedInInfo, providerNo, false);
+        numNewDemographicMessages = resolvedMessagingManager.getMyInboxMessageCount(loggedInInfo, providerNo, true);
 
         try {
             JspWriter out = super.pageContext.getOut();

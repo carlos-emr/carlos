@@ -69,4 +69,14 @@ public interface UserSessionManager {
      * @return The registered HTTP session object, or null if not found.
      */
     HttpSession getRegisteredSession(Integer userSecurityCode);
+
+    /**
+     * Invalidates every registered session of the login except {@code keep} (may be {@code null}).
+     * Never throws when no sessions are registered for the login.
+     *
+     * @param userSecurityCode Integer the user's security code
+     * @param keep HttpSession the caller's current session to preserve, or {@code null} to invalidate all
+     * @return int number of sessions invalidated
+     */
+    int invalidateUserSessions(Integer userSecurityCode, HttpSession keep);
 }

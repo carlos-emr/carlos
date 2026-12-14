@@ -38,7 +38,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
 
 /**
  * Resolves the patient a document is filed against, if any.
@@ -57,6 +59,15 @@ import java.util.Set;
  */
 public final class DocumentPatientLink {
 
+    /** A deliberate denial by the stored-document policy. */
+    public static final class AccessDenied extends SecurityException {
+        private static final long serialVersionUID = 1L;
+
+        private AccessDenied(String message) {
+            super(message);
+        }
+    }
+
     /** Module value under which {@code module_id} is a demographic number. */
     private static final String DEMOGRAPHIC_MODULE = "demographic";
 
@@ -71,7 +82,7 @@ public final class DocumentPatientLink {
      */
     public static void requireAccess(LoggedInInfo info, int documentNo, SecurityInfoManager security,
                                      CtlDocumentDao links) {
-        if (info == null || documentNo <= 0) throw new SecurityException("Document access denied");
+        if (info == null || documentNo <= 0) throw new AccessDenied("Document access denied");
         Set<Integer> checkedPatients = new HashSet<>();
         for (CtlDocument link : links.findByDocumentNoAndModule(documentNo, DEMOGRAPHIC_MODULE)) {
             requirePatientAccess(info, link.getId().getModuleId(), security, checkedPatients);
@@ -83,42 +94,60 @@ public final class DocumentPatientLink {
                 .findByLabNoAndLabType(documentNo, "DOC")) {
             requirePatientAccess(info, route.getDemographicNo(), security, checkedPatients);
         }
-        requireProgramAccess(info, documentNo);
-        requireQueueAccess(info, documentNo, security);
+        requireProgramAccess(info, SpringUtils.getBean(DocumentDao.class).find(documentNo));
+        requireQueueAccess(SpringUtils.getBean(QueueDocumentLinkDao.class).getQueueFromDocument(documentNo),
+                queue -> security.hasPrivilege(info, "_queue." + queue, SecurityInfoManager.READ, (String) null));
+    }
+
+    /** Applies the same source gate to document ownership and routing loaded in a batch. */
+    public static Set<Integer> requireAccess(LoggedInInfo info, Document document, SecurityInfoManager security,
+            List<CtlDocument> links, List<PatientLabRouting> routes, List<QueueDocumentLink> queues) {
+        if (info == null || document == null || document.getId() == null || document.getId() <= 0) {
+            throw new AccessDenied("Document access denied");
+        }
+        Set<Integer> checkedPatients = new HashSet<>();
+        for (CtlDocument link : links) {
+            requirePatientAccess(info, link.getId().getModuleId(), security, checkedPatients);
+        }
+        for (PatientLabRouting route : routes) {
+            requirePatientAccess(info, route.getDemographicNo(), security, checkedPatients);
+        }
+        requireProgramAccess(info, document);
+        requireQueueAccess(queues, queue ->
+                security.hasPrivilegeReadOnlyOrThrow(info, "_queue." + queue, SecurityInfoManager.READ, null));
+        return checkedPatients;
     }
 
     private static void requirePatientAccess(LoggedInInfo info, Integer patient, SecurityInfoManager security,
                                               Set<Integer> checkedPatients) {
         if (patient != null && patient > 0 && checkedPatients.add(patient)
                 && !security.isAllowedAccessToPatientRecord(info, patient)) {
-            throw new SecurityException("Unauthorized access to patient record");
+            throw new AccessDenied("Unauthorized access to patient record");
         }
     }
 
     /** Match inbox visibility: one visible active queue suffices; no active queue is unrestricted. */
-    private static void requireQueueAccess(LoggedInInfo info, int documentNo, SecurityInfoManager security) {
+    private static void requireQueueAccess(List<QueueDocumentLink> queues, IntPredicate canReadQueue) {
         boolean hasActiveQueue = false;
-        for (QueueDocumentLink link : SpringUtils.getBean(QueueDocumentLinkDao.class).getQueueFromDocument(documentNo)) {
+        for (QueueDocumentLink link : queues) {
             if (!"A".equals(link.getStatus())) continue;
             hasActiveQueue = true;
-            if (link.getQueueId() == Queue.DEFAULT_QUEUE_ID
-                    || security.hasPrivilege(info, "_queue." + link.getQueueId(), SecurityInfoManager.READ, (String) null)) return;
+            if (link.getQueueId() == Queue.DEFAULT_QUEUE_ID || canReadQueue.test(link.getQueueId())) return;
         }
-        if (hasActiveQueue) throw new SecurityException("You do not have access to the source document queue.");
+        if (hasActiveQueue) throw new AccessDenied("You do not have access to the source document queue.");
     }
 
     /** Match the persisted restriction used by EDocUtil's document-list filtering. */
-    private static void requireProgramAccess(LoggedInInfo info, int documentNo) {
-        Document document = SpringUtils.getBean(DocumentDao.class).find(documentNo);
+    private static void requireProgramAccess(LoggedInInfo info, Document document) {
         if (document == null) {
-            throw new SecurityException("Document is not available");
+            throw new AccessDenied("Document is not available");
         }
         Integer program = document.getProgramId();
         if (!Boolean.TRUE.equals(document.isRestrictToProgram()) || program == null || program == -1) return;
         var domain = SpringUtils.getBean(ProgramManager2.class).getProgramDomain(info, info.getLoggedInProviderNo());
         if (domain != null && domain.stream().anyMatch(link -> link.getProgramId() != null
                 && program.longValue() == link.getProgramId().longValue())) return;
-        throw new SecurityException("Document program access denied");
+        throw new AccessDenied("Document program access denied");
     }
 
     /**

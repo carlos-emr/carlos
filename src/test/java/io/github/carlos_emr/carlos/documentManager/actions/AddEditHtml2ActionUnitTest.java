@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,6 +78,8 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
+    private io.github.carlos_emr.carlos.commn.dao.DocumentDao storedDocuments;
+    private io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager transactions;
 
     @BeforeEach
     void setUp() {
@@ -89,7 +92,7 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class, mock(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class, mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class));
-        var storedDocuments = mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+        storedDocuments = mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
         var stored = new io.github.carlos_emr.carlos.commn.model.Document(123); stored.setStatus('H');
         when(storedDocuments.find(123)).thenReturn(stored); when(storedDocuments.findForPageMutation(123)).thenReturn(stored);
         var edited = new io.github.carlos_emr.carlos.commn.model.Document(777); edited.setStatus('H');
@@ -98,12 +101,13 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
 
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("42"))).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        transactions = new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager();
         registerMock(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class,
             new io.github.carlos_emr.carlos.documentManager.DocumentReviewService(
                 storedDocuments,
                 mock(io.github.carlos_emr.carlos.commn.dao.DocumentExtraReviewerDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class), securityInfoManager,
-                new io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager()));
+                transactions));
         request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest((Object) null));
         request.setParameter("metadataRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.metadata(edited));
         response = new MockHttpServletResponse();
@@ -486,6 +490,112 @@ class AddEditHtml2ActionUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
         return saved.getValue();
+    }
+
+    @Test
+    @DisplayName("should reject invalid target modules and allow provider module saves")
+    void shouldRejectInvalidTargetModule_andAllowProviderModule() {
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), isNull())).thenReturn(true);
+
+        for (String badModule : new String[]{null, "clinic"}) {
+            AddEditHtml2Action action = newAddLinkAction("https://example.org/report");
+            action.setFunction(badModule);
+            try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+                 MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+                stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+                assertThatThrownBy(action::execute)
+                        .isInstanceOf(SecurityException.class)
+                        .hasMessage("Invalid document target module");
+            }
+        }
+
+        AddEditHtml2Action providerAction = newAddLinkAction("https://example.org/report");
+        providerAction.setFunction("provider");
+        providerAction.setFunctionId("");
+        request.setParameter("function", "provider");
+        request.setParameter("functionid", "");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
+            assertThat(providerAction.execute()).isEqualTo(AddEditHtml2Action.NONE);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("should map DocumentReviewService SaveFailure causes and rethrow SecurityException on edit")
+    void shouldMapDocumentReviewServiceSaveFailures_onEdit() {
+        // MissingDocument -> dms.error.documentMissing (present on initial access check, gone before mutation)
+        var missingDoc = new io.github.carlos_emr.carlos.commn.model.Document(999);
+        missingDoc.setStatus('H');
+        when(storedDocuments.find(999)).thenReturn(missingDoc);
+        when(storedDocuments.findForPageMutation(999)).thenReturn(null);
+        AddEditHtml2Action missing = newAddLinkAction("<p>FAKE edit</p>");
+        missing.setMode("999");
+        missing.setFunction("provider");
+        missing.setFunctionId("");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
+            assertThat(missing.execute()).isEqualTo("failed");
+            assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
+                    .containsEntry("savefailure", "dms.error.documentMissing");
+        }
+
+        // Conflict (stale contentRevision) -> dms.error.documentChanged
+        AddEditHtml2Action conflict = newAddLinkAction("<p>FAKE edit</p>");
+        conflict.setMode("777");
+        conflict.setFunction("provider");
+        conflict.setFunctionId("");
+        request.setParameter("contentRevision", "stale-revision");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
+            assertThat(conflict.execute()).isEqualTo("failed");
+            assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
+                    .containsEntry("savefailure", "dms.error.documentChanged");
+        }
+
+        // SecurityException cause -> rethrown
+        var deniedDoc = new io.github.carlos_emr.carlos.commn.model.Document(778);
+        deniedDoc.setStatus('H');
+        when(storedDocuments.find(778)).thenReturn(deniedDoc);
+        when(storedDocuments.findForPageMutation(778)).thenThrow(new SecurityException("denied"));
+        AddEditHtml2Action denied = newAddLinkAction("<p>FAKE edit</p>");
+        denied.setMode("778");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            assertThatThrownBy(denied::execute).isInstanceOf(SecurityException.class).hasMessage("denied");
+        }
+
+        // Rollback confirmed -> dms.error.saveFailed; unconfirmed commit -> dms.error.saveUnconfirmed
+        request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest((Object) null));
+        AddEditHtml2Action rollbackFail = newAddLinkAction("<p>FAKE edit</p>");
+        rollbackFail.setMode("777");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            eDocUtilMock.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()))
+                    .thenThrow(new IllegalStateException("disk full"));
+            assertThat(rollbackFail.execute()).isEqualTo("failed");
+            assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
+                    .containsEntry("savefailure", "dms.error.saveFailed");
+        }
+
+        transactions.failCommit = true;
+        AddEditHtml2Action unconfirmedFail = newAddLinkAction("<p>FAKE edit</p>");
+        unconfirmedFail.setMode("777");
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
+            stubLinkStatics(loggedInInfoMock, eDocUtilMock);
+            assertThat(unconfirmedFail.execute()).isEqualTo("failed");
+            assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
+                    .containsEntry("savefailure", "dms.error.saveUnconfirmed");
+        }
     }
 
     private AddEditHtml2Action newAddLinkAction(String url) {

@@ -121,7 +121,9 @@ Comprehensive billing management for various Canadian provinces.
 | billing/CA/ON/ViewBenefitScheduleUpload | io.github.carlos_emr.carlos.billings.ca.on.web.ViewBenefitScheduleUpload2Action | Displays the OHIP benefit-schedule upload form |
 | billing/CA/ON/ViewBillingOB2 | io.github.carlos_emr.carlos.billings.ca.on.web.BillingOB2View2Action | Displays the Ontario obstetrics billing view |
 | billing/CA/ON/ViewBillingONReview | io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnReview2Action | Reviews Ontario billing submissions |
-| BillingInvoice | io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action | Generates billing invoices |
+| BillingInvoice | io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action | Legacy invoice print dispatcher. Requires POST. |
+| BillingInvoicePrint | io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action | Prints one invoice by POST. GET and HEAD return 405. |
+| BillingInvoiceListPrint | io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action | Prints up to 100 selected invoices by POST. A larger list returns 400. GET and HEAD return 405. |
 | billing | io.github.carlos_emr.carlos.billings.ca.pageUtil.Billing2Action | Cross-province billing entry router (BC → billing/CA/BC/billingSetup; ON → billing/CA/ON/billingView) |
 | billing/CA/BC/billingSetup | io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2Action | BC-only billing entry setup (BillingSessionBean + BillingGuidelines DS) |
 
@@ -538,6 +540,8 @@ Clinical encounter management and workflow.
 | encounter/displayConReport | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConReport2Action | Displays consultation reports |
 | encounter/displayConsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayConsult2Action | Displays consultations |
 | encounter/displayContacts | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContacts2Action | Displays patient contacts |
+| encounter/displayFamilyDoctor | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayFamilyDoctor2Action | eChart Family Doctor panel (provider eChart preference) |
+| encounter/displayReferringDoctor | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayReferringDoctor2Action | eChart Referring Doctor panel (provider eChart preference) |
 | encounter/displayDecisionSupportAlerts | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDecisionSupportAlerts2Action | Displays decision support alerts |
 | encounter/displayDiagrams | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDiagram2Action | Displays clinical diagrams |
 | encounter/displayDisease | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action | Displays diagnoses |
@@ -900,17 +904,19 @@ General reporting functionality.
 |-------------|------------|-------------|
 | report/CreateDemographicSet | io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSet2Action | Creates demographic report sets |
 | report/DeleteDemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographQueryFavouriteDelete2Action | Deletes demographic reports |
-| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Deletes patient letters |
+| report/DeleteLetter | io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLetters2Action | Archives patient letter templates (`_admin` / `_admin.reporting` write) |
 | report/DemographicReport | io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Action | Generates demographic reports |
 | report/DemographicSetEdit | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEdit2Action | Edits demographic sets |
-| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads patient letters |
+| report/DownloadLetter | io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLetters2Action | Downloads stored or starter HTML letter templates as attachments (`_admin` / `_admin.reporting` write) |
 | report/DxresearchReport | io.github.carlos_emr.carlos.commn.web.DxresearchReport2Action | Generates diagnostic research reports |
 | report/GenerateEnvelopes | io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopes2Action | Generates mailing envelopes |
-| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters |
-| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Manages patient letters |
+| report/GenerateLetters | io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLetters2Action | Generates patient letters as PDFs from validated HTML templates (`_report` read) |
+| report/ManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLetters2Action | Validates and stores uploaded HTML patient letter templates (`_admin` / `_admin.reporting` write) |
+| report/PreviewLetter | io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action | Streams an inline PDF preview of a validated HTML letter template (`_admin` / `_admin.reporting` write) |
 | report/printLabDaySheetAction | io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action | Prints lab day sheets |
 | report/RemoveClinicalReport | io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistory2Action | Removes clinical reports from history |
 | report/SetEligibility | io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibility2Action | Sets demographic eligibility |
+| report/ViewManageLetters | io.github.carlos_emr.carlos.report.pageUtil.ViewManageLetters2Action | Displays Manage Letters template library and placeholder reference (`_admin` / `_admin.reporting` write) |
 
 ## Run Clinical Report Module
 

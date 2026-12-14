@@ -17,6 +17,7 @@ import installed_package_state as state
 import release_verification as gate
 from junit_evidence import EvidenceError
 from lifecycle_baselines import candidate_cli, select_baseline
+from modsecurity_packages import verify_package as verify_backport, versions as modsecurity_versions
 from release_deployment import attest, attest_package, local_target, package_contents
 from process_group import ProcessGroupFailure, run_process_group
 
@@ -27,7 +28,7 @@ ASSERTIONS = ('package-pins-and-version-order', 'predecessor-application-bound',
 
 
 def package_field(path, field):
-    result = subprocess.run(['dpkg-deb', '-f', str(path), field], capture_output=True, text=True, timeout=20)
+    result = subprocess.run(['dpkg-deb', '-f', '--', str(path), field], capture_output=True, text=True, timeout=20)
     if result.returncode or not result.stdout.strip() or '\n' in result.stdout.strip():
         raise EvidenceError('Candidate package metadata is incomplete')
     return result.stdout.strip()
@@ -70,6 +71,7 @@ def main():
     parser.add_argument('--drugref', type=Path, required=True)
     parser.add_argument('--drugref-sha256', required=True)
     parser.add_argument('--ctl', type=Path, required=True)
+    parser.add_argument('--modsecurity-deb', nargs=2, action='append', default=[], metavar=('PATH', 'SHA256'))
     parser.add_argument('--before-package', type=Path)
     parser.add_argument('--baseline-tag', help='Reviewed predecessor tag; defaults to current main')
     parser.add_argument('--candidate-war', type=Path, required=True)
@@ -100,6 +102,19 @@ def main():
                 or package_field(args.ctl, 'Version') != ctl_pin['version']):
             raise EvidenceError('Package transition inputs do not match their named pins')
         version = package_field(args.emr, 'Version')
+        expected_waf = modsecurity_versions()
+        waf_packages = {}
+        for filename, sha256 in args.modsecurity_deb:
+            path = Path(filename)
+            if not pinned(path, sha256):
+                raise EvidenceError('ModSecurity backport differs from its supplied digest')
+            name = package_field(path, 'Package')
+            if name not in expected_waf or name in waf_packages:
+                raise EvidenceError('Unexpected ModSecurity backport package')
+            verify_backport(path, name, expected_waf[name])
+            waf_packages[name] = path
+        if waf_packages.keys() != expected_waf.keys():
+            raise EvidenceError('Supply both ModSecurity backport packages together')
         prior_version = installed_version('carlos-emr')
         if (package_field(args.drugref, 'Version') != version
                 or not state.version_allowed(args.mode, prior_version, version)):
@@ -156,11 +171,13 @@ def main():
         with log.open('xb') as output:
             command = ['apt-get', 'install', '-y', '--no-remove']
             if args.mode == 'reinstall': command.append('--reinstall')
-            result = run_process_group(command + list(map(str, (args.emr, args.drugref, args.ctl))),
+            packages = (args.emr, args.drugref, args.ctl, *waf_packages.values())
+            result = run_process_group(command + [str(package.absolute()) for package in packages],
                 env={**environment, 'DEBIAN_FRONTEND': 'noninteractive'}, stdout=output, stderr=output, timeout=1200)
         assertions['package-transaction-succeeded'] = (result.returncode == 0
             and installed_version('carlos-emr') == version and installed_version('carlos-emr-drugref') == version
-            and installed_version('carlos-ctl') == package_field(args.ctl, 'Version'))
+            and installed_version('carlos-ctl') == package_field(args.ctl, 'Version')
+            and all(installed_version(name) == expected_waf[name] for name in waf_packages))
         after = {'clinical': state.clinical_state({table: row['columns'] for table, row in clinical.items()}),
                  'files': state.stored_files(), 'keySha256': state.encryption_key()}
         after_file = directory / 'private-state-after.json'; gate.write_json(after_file, after); inputs.append(after_file)

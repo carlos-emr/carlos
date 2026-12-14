@@ -90,7 +90,7 @@ async function workflow(s) {
     probe.own('CME note', noteId);
     await probe.settle(2000);
     const before = probe.mark();
-    const rev = chart.locator('#encMainDiv a[onclick^="return showHistory("]').first();
+    const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     const history = await s.popup(chart, rev, 'note-history');
     await history.locator('h3', { hasText: 'Note Revision History' }).waitFor();
     h.assert((await history.locator('body').innerText()).includes(text), 'The history popup does not show the note');

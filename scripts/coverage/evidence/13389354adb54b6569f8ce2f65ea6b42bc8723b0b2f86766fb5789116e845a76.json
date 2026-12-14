@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "924f5ad96ce31873d8167f2461a5a80ec6b11109",
+  "comparisonSha256": "d65768b12762b0871c1fa3520e9f6f3f44caf903f5ef065a188e53890b3f4d2d",
+  "baselineCommit": "7dc335bf6e097b3754ea319e7c718de0da64caf7",
+  "baselineSourceTree": "924f5ad96ce31873d8167f2461a5a80ec6b11109",
+  "baselineReportSha256": "5ea20bc57ed5fe0bfa2f6d1dae259d337bd4e70b47d511a1d08c957c8a0a349a",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25.0.5, focused Maven tests with fresh JaCoCo execution for PR #6905 CodeRabbit follow-up",
+  "baselineTestCounts": {
+    "tests": 156,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.schedule.web.Schedule2ActionsTest",
+    "io.github.carlos_emr.carlos.schedule.web.ScheduleSiteAccessPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.SessionRestSecurityIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "67fdcf991baa4caf724c2aea5be3bcf6f9dca24c505accf54595cf066b141b30",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleSiteAccessValidator.java": {
+      "lines": 88.89,
+      "sourceBlob": "8f7f93eaa352b2e63b5517c2dbc39b250d6dace7",
+      "instructions": 87.83,
+      "branches": 67.57
+    }
+  }
+}

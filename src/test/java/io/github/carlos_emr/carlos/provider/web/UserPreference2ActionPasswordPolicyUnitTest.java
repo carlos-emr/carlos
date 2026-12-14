@@ -20,6 +20,13 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
@@ -74,6 +81,8 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     private final SecurityManager securityManager = mock(SecurityManager.class);
     private final SecurityDao securityDao = mock(SecurityDao.class);
     private final UserPropertyDAO userPropertyDao = mock(UserPropertyDAO.class);
+    private final io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocationService =
+            mock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class);
     private final Security stored = new Security();
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockHttpServletRequest request;
@@ -86,9 +95,14 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityManager.class, securityManager);
         registerMock(SecurityDao.class, securityDao);
         registerMock(UserPropertyDAO.class, userPropertyDao);
+        registerMock(PlatformTransactionManager.class,
+                new RecordingTransactionManager());
+        registerMock(io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class, revocationService);
 
+        stored.setId(202);
+        stored.setProviderNo("999998");
         stored.setPassword("{bcrypt}FAKE-stored-hash");
-        when(securityDao.getByProviderNo("999998")).thenReturn(stored);
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(stored);
         when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(true);
         when(securityManager.encodePassword(any())).thenReturn("{bcrypt}FAKE-new-hash");
         when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of());
@@ -97,6 +111,9 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         request.addPreferredLocale(Locale.ENGLISH);
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
+        when(user.getLoggedInSecurity()).thenReturn(stored);
+        when(revocationService.updateOwnCredentials(user, stored, "{bcrypt}FAKE-new-hash", null, request))
+                .thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         request.setParameter("current_password", CURRENT);
         request.setParameter("pref.colour", "blue");
@@ -112,17 +129,68 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should store a new password that meets the policy")
+    @DisplayName("should store a new password that meets the policy and revoke sibling access")
     void shouldStorePassword_whenNewPasswordMeetsPolicy() {
         request.setParameter("new_password", COMPLIANT);
 
         assertThat(save()).isEqualTo("form");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(stored.getPassword()).isEqualTo("{bcrypt}FAKE-new-hash");
-        verify(securityDao).merge(stored);
+        verify(securityDao).find(Integer.valueOf(202));
+        verify(securityDao, never()).getByProviderNo("999998");
+        verify(revocationService).updateOwnCredentials(any(LoggedInInfo.class),
+                ArgumentMatchers.eq(stored), ArgumentMatchers.eq("{bcrypt}FAKE-new-hash"),
+                ArgumentMatchers.isNull(), ArgumentMatchers.eq(request));
         verify(userPropertyDao).saveProp(any(UserProperty.class));
         assertThat(request.getAttribute("preferenceValidationError")).isNull();
+    }
+
+    @Test
+    void shouldRejectPreferenceChanges_whenGrantDeletionAbortsTheCredentialTransaction() {
+        request.setParameter("new_password", COMPLIANT);
+        when(revocationService.updateOwnCredentials(any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE-grant-deletion-failure"));
+
+        assertThat(save()).isEqualTo("form");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(stored.getPassword()).isEqualTo("{bcrypt}FAKE-stored-hash");
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+    }
+
+    @Test
+    void shouldRefuseTheChange_whenTheSignedInLoginIsMissingOrBelongsToAnotherProvider() {
+        request.setParameter("new_password", COMPLIANT);
+        var signedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
+        when(signedIn.getLoggedInSecurity()).thenReturn(null);
+        assertRefusedPasswordChange();
+
+        when(signedIn.getLoggedInSecurity()).thenReturn(stored);
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(null);
+        assertRefusedPasswordChange();
+
+        var rebound = new Security();
+        rebound.setProviderNo("222");
+        when(securityDao.find(Integer.valueOf(202))).thenReturn(rebound);
+        assertRefusedPasswordChange();
+    }
+
+    @Test
+    void shouldRefuseTheChange_whenPasswordVerificationOrTheLockedSnapshotFails() {
+        request.setParameter("new_password", COMPLIANT);
+        when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(false);
+        assertRefusedPasswordChange();
+        when(securityManager.matchesPassword(CURRENT, "{bcrypt}FAKE-stored-hash")).thenReturn(true);
+        when(revocationService.updateOwnCredentials(any(), any(), any(), any(), any())).thenReturn(false);
+        assertRefusedPasswordChange();
+
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+    }
+
+    private void assertRefusedPasswordChange() {
+        assertThat(save()).isEqualTo("form");
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
     }
 
     @Test
@@ -167,6 +235,36 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         verify(securityDao, never()).merge(any(Security.class));
     }
 
+    @Test
+    void shouldKeepExplicitlyClearedInheritedFaxOnReload() {
+        var context = mock(jakarta.servlet.ServletContext.class);
+        servletActionContextMock.when(ServletActionContext::getServletContext).thenReturn(context);
+        when(context.getResourceAsStream("/WEB-INF/classes/pref.defaults"))
+                .thenAnswer(invocation -> UserPreference2Action.class.getResourceAsStream("/pref.defaults"));
+        request.removeParameter("pref.colour");
+        new UserPreference2Action().form();
+        String inherited = (String) ((java.util.Map<?, ?>) request.getAttribute("prefs")).get("pref.fax");
+        assertThat(inherited).isNotBlank();
+
+        request.setParameter("pref.fax", inherited);
+        assertThat(new UserPreference2Action().saveGeneral()).isEqualTo("form");
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+
+        request.setParameter("pref.fax", "");
+        assertThat(new UserPreference2Action().saveGeneral()).isEqualTo("form");
+        var saved = ArgumentCaptor.forClass(UserProperty.class);
+        verify(userPropertyDao).saveProp(saved.capture());
+        assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(saved.getValue().getName()).isEqualTo("pref.fax");
+        assertThat(saved.getValue().getValue()).isEmpty();
+
+        when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of(saved.getValue()));
+        request.removeParameter("pref.fax");
+        new UserPreference2Action().form();
+        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("pref.fax", "");
+    }
+
     private String save() {
         UserPreference2Action action = spy(new UserPreference2Action());
         doNothing().when(action).init();
@@ -180,5 +278,58 @@ class UserPreference2ActionPasswordPolicyUnitTest extends CarlosUnitTestBase {
         verify(securityManager, never()).encodePassword(any());
         verify(securityDao, never()).merge(any(Security.class));
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+    }
+
+    @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
+        request.setParameter("pref.fax", "604-555-0123 (mom)");
+        request.setParameter("new_password", COMPLIANT);
+        assertThat(save()).isEqualTo("form");
+        assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
+        assertThat(request.getParameter("pref.colour")).isEqualTo("blue");
+        Mockito.verifyNoInteractions(securityManager, securityDao);
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
+
+        request.setParameter("pref.fax", number);
+        save();
+        ArgumentCaptor<UserProperty> rows = ArgumentCaptor.forClass(UserProperty.class);
+        Mockito.verify(userPropertyDao, Mockito.atLeastOnce()).saveProp(rows.capture());
+        assertThat(rows.getAllValues()).filteredOn(row -> "pref.fax".equals(row.getName())).singleElement()
+                .satisfies(row -> assertThat(row.valueAsNumber().stored())
+                        .isEqualTo("+16045550123" + (number.endsWith("22") ? ";ext=22" : "")));
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+
+        UserProperty old = new UserProperty();
+        old.setName("pref.fax");
+        old.setValue("old desk");
+        Mockito.when(userPropertyDao.getProp(ArgumentMatchers.anyString(),
+                ArgumentMatchers.eq("pref.fax"))).thenReturn(old);
+        request.setParameter("pref.fax", "old desk");
+        save();
+        Mockito.verify(userPropertyDao, Mockito.never()).saveProp(old);
+        assertThat(old.getValue()).isEqualTo("old desk");
+    }
+
+
+    @Test
+    void shouldValidateThePhysicalFaxProperty_whenTheDatabaseResolvesASpellingVariant() {
+        UserProperty row = new UserProperty();
+        row.setName("pref.fax");
+        row.setValue("6045550123");
+        when(userPropertyDao.getProp("999998", "pref.FAX")).thenReturn(row);
+        when(userPropertyDao.getProp("999998", "pref.fax")).thenReturn(row);
+        request.setParameter("pref.FAX", "604-555-0124 (mom)");
+        request.setParameter("new_password", COMPLIANT);
+        assertThat(save()).isEqualTo("form");
+        verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
+        Mockito.verifyNoInteractions(securityManager, securityDao);
     }
 }

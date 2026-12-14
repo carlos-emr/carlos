@@ -12,8 +12,12 @@ Top navigation bar for Report by Template
 	    <a class="navbar-brand" href="#">Report By Template</a> <!-- oscarreport.reportbytemplate=Report By Template -->
 	    <ul class="nav gap-3">
 		    <li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewHomePage" class="contentLink">Template Library</a></li>
+            <% if (rbtCanViewGroups) { %>
 		    <li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/rbtGroup" class="contentLink">Template Groups</a></li>
+            <% } %>
+            <% if (rbtCanAuthor) { %>
 			<li><a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewAddEditTemplate" class="contentLink">Add Template</a></li>
+            <% } %>
 	    </ul>
    	</div>
 </div>

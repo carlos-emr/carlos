@@ -114,4 +114,106 @@ class ViewShareCalendarPopup2ActionTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
+
+    @Test
+    void shouldAcceptValidFormDateBoxTarget_whenGrammarMatches() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("urlfrom", "/carlos/billing/CA/BC/ViewBillingSim");
+        mockRequest.setParameter("param", "&formdatebox=document.forms[0].xml_vdate.value");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("calendarFormDateBoxTarget"))
+                .isEqualTo(new ViewShareCalendarPopup2Action.FormDateBoxTarget(0, "xml_vdate"));
+    }
+
+    @Test
+    void shouldReturn400_whenFormDateBoxContainsJavaScriptInjection() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("param", "&formdatebox=alert(document.domain);//");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void shouldReturn400_whenUrlFromIsJavascriptOrExternalUrl() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("urlfrom", "javascript:alert(1)//");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+
+        mockResponse = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
+        mockRequest.setParameter("urlfrom", "https://evil.example/phish");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void shouldReturn400_whenQueryTailContainsInjectionCharacters() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
+        mockRequest.setParameter("param", "&view=0\";alert(1);//");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void shouldAcceptValidRelativeUrlFromAndQueryTail_whenSafe() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
+        mockRequest.setParameter("param", "&view=0&displaymode=day&dboperation=searchappointmentday");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldHandleNullAndEmptyHelperInputs_whenValidatingCalendarParams() throws Exception {
+        assertThat(ViewShareCalendarPopup2Action.parseFormDateBoxTarget(null)).isEmpty();
+        assertThat(ViewShareCalendarPopup2Action.parseFormDateBoxTarget("&view=0")).isEmpty();
+        assertThat(ViewShareCalendarPopup2Action.isValidUrlFrom(null)).isTrue();
+        assertThat(ViewShareCalendarPopup2Action.isValidUrlFrom("")).isTrue();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail(null)).isTrue();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("")).isTrue();
+
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("urlfrom", "");
+        mockRequest.setParameter("param", "");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldRejectReservedPropertyNames_inFormDateBoxTarget() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
+                .thenReturn(true);
+        for (String reserved : new String[]{"__proto__", "constructor", "prototype", "item", "namedItem"}) {
+            assertThat(ViewShareCalendarPopup2Action.parseFormDateBoxTarget(
+                    "&formdatebox=document.forms[0]." + reserved + ".value")).isEmpty();
+        }
+        mockRequest.setParameter("param", "&formdatebox=document.forms[0].__proto__.value");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+    }
+
+    @Test
+    void shouldValidateQueryTailEdgeCases_inLinearTime() {
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("view=0")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&novalue")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&=val")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&bad key=1")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&k=bad\"val")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a=1&")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a&b=1")).isFalse();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&k=")).isTrue();
+        assertThat(ViewShareCalendarPopup2Action.isValidQueryTail("&a=1&b=2%203")).isTrue();
+    }
 }

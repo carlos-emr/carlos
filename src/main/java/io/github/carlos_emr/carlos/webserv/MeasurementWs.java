@@ -37,7 +37,8 @@ import java.util.List;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
 
-import org.apache.cxf.annotations.GZIP;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
@@ -48,8 +49,9 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class MeasurementWs extends AbstractWs {
+    private static final String MEASUREMENT_OBJECT = "_measurement";
+
     @Autowired
     private MeasurementManager measurementManager;
 
@@ -62,19 +64,37 @@ public class MeasurementWs extends AbstractWs {
         this.projections = java.util.Objects.requireNonNull(service);
     }
 
+    /**
+     * Unscoped gate first, then the loaded record's own patient scope.
+     *
+     * <p>The patient is not knowable before the load, and the manager performs no privilege check
+     * of its own, so a caller holding general {@code _measurement r} plus a per-patient denial could
+     * otherwise read any measurement by id.</p>
+     */
     public MeasurementTransfer getMeasurement(Integer measurementId) {
+        requirePrivilege(MEASUREMENT_OBJECT, "r");
         Measurement measurement = measurementManager.getMeasurement(getLoggedInInfo(), measurementId);
-        if (measurement!=null) projections.requireSoapSupported(measurement.getDemographicId(), java.util.Set.of("CareElements"));
+        if (measurement != null) {
+            if (!checkPatientAccess(MEASUREMENT_OBJECT, "r", measurement.getDemographicId())) {
+                return null;
+            }
+            projections.requireSoapSupported(measurement.getDemographicId(), java.util.Set.of("CareElements"));
+        }
         return (MeasurementTransfer.toTransfer(measurement));
     }
 
     public MeasurementTransfer[] getMeasurementsCreatedAfterDate(Date updatedAfterThisDateExclusive, int itemsToReturn) {
-        List<Measurement> results = measurementManager.getCreatedAfterDate(getLoggedInInfo(), updatedAfterThisDateExclusive, itemsToReturn);
+        requirePrivilege(MEASUREMENT_OBJECT, "r");
+        LoggedInInfo caller = getLoggedInInfo();
+        List<Measurement> results = measurementManager.getCreatedAfterDateForSync(caller,
+                updatedAfterThisDateExclusive, itemsToReturn,
+                rows -> readableRows(MEASUREMENT_OBJECT, rows, Measurement::getDemographicId));
         projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));
         return (MeasurementTransfer.toTransfers(results));
     }
 
     public MeasurementMapTransfer[] getMeasurementMaps() {
+        requirePrivilege(MEASUREMENT_OBJECT, "r");
         List<MeasurementMap> measurementMaps = measurementManager.getMeasurementMaps();
         return (MeasurementMapTransfer.toTransfers(measurementMaps));
     }
@@ -83,6 +103,9 @@ public class MeasurementWs extends AbstractWs {
      * @return the ID of the added measurement
      */
     public Integer addMeasurement(MeasurementTransfer measurementTransfer) {
+        requirePrivilege(MEASUREMENT_OBJECT, "w");
+        requirePatientAccess(MEASUREMENT_OBJECT, "w",
+                measurementTransfer == null ? null : measurementTransfer.getDemographicId());
         Measurement measurement = new Measurement();
         measurementTransfer.copyTo(measurement);
         measurementManager.addMeasurement(getLoggedInInfo(), measurement);
@@ -90,16 +113,28 @@ public class MeasurementWs extends AbstractWs {
     }
 
     public MeasurementTransfer[] getMeasurementsByProgramProviderDemographicDate(Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
+        requirePrivilege(MEASUREMENT_OBJECT, "r");
+        if (demographicId != null) {
+            requirePatientAccess(MEASUREMENT_OBJECT, "r", demographicId);
+        }
         List<Measurement> measurements = measurementManager.getMeasurementsByProgramProviderDemographicDate(getLoggedInInfo(), programId, providerNo, demographicId, updatedAfterThisDateExclusive, itemsToReturn);
-        if (demographicId==null) projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));
-        else projections.requireSoapSupported(demographicId, java.util.Set.of("CareElements"));
+        if (demographicId == null) {
+            projections.requireSoapFeedSupported(java.util.Set.of("CareElements"));
+            measurements = readableRows(MEASUREMENT_OBJECT, measurements, Measurement::getDemographicId);
+        } else {
+            projections.requireSoapSupported(demographicId, java.util.Set.of("CareElements"));
+        }
         return (MeasurementTransfer.toTransfers(measurements));
     }
 
     public MeasurementTransfer[] getMeasurementsByDemographicIdAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate, @WebParam(name = "demographicId") Integer demographicId) {
+        requirePrivilege(MEASUREMENT_OBJECT, "r");
+        if (demographicId == null || demographicId <= 0) {
+            return new MeasurementTransfer[0];
+        }
+        requirePatientAccess(MEASUREMENT_OBJECT, "r", demographicId);
         List<Measurement> measurements = measurementManager.getMeasurementByDemographicIdAfter(getLoggedInInfo(), demographicId, lastUpdate.getTime());
         projections.requireSoapSupported(demographicId, java.util.Set.of("CareElements"));
         return (MeasurementTransfer.toTransfers(measurements));
     }
-
 }

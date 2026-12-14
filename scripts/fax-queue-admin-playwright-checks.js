@@ -9,7 +9,7 @@
  * only act on a fax line that has an active account, keeps it INACTIVE except around the three
  * mutating steps, and the owned jobs point at files that do not exist, so even a scheduler cycle
  * during that window fails before any provider call (SRFaxProviderClient reads the file first).
- * Asserts: seeded owned rows (WAITING, ERROR x2, SENT, COMPLETE, inbound RECEIVED) render with
+ * Asserts: seeded owned rows (WAITING, ERROR x2, SENT, UNKNOWN x2, COMPLETE, inbound RECEIVED) render with
  * type, status, message, timestamp and the right action buttons under the patient filter; the
  * status, date, provider and team filters partition the list exactly like SQL; cancel (confirm)
  * moves WAITING -> CANCELLED; resend (prompt) moves ERROR -> RESENT and queues one WAITING clone
@@ -46,6 +46,8 @@ async function workflow(s) {
     {key: 'error2', status: 'ERROR', days: 0, file: `${marker}-prescription.pdf`, type: 'PRESCRIPTION', direction: 'OUT'},
     {key: 'sent', status: 'SENT', days: 3, file: `${marker}-eform2.pdf`, type: 'EFORM', direction: 'OUT'},
     {key: 'complete', status: 'COMPLETE', days: 10, file: `${marker}-eform3.pdf`, type: 'EFORM', direction: 'OUT'},
+    {key: 'delivered', status: 'UNKNOWN', days: 2, file: `${marker}-eform4.pdf`, type: 'EFORM', direction: 'OUT'},
+    {key: 'notDelivered', status: 'UNKNOWN', days: 2, file: `${marker}-eform5.pdf`, type: 'EFORM', direction: 'OUT'},
     {key: 'received', status: 'RECEIVED', days: 8, file: `${marker}-inbound.pdf`, type: 'RECEIVED FAX', direction: 'IN'},
   ];
   let account;
@@ -169,11 +171,11 @@ async function workflow(s) {
         `Seeded ${seed.key} row rendered a different type, status or message`);
       h.assert(row.date === sql.value(`SELECT DATE_FORMAT(stamp,'%Y-%m-%d %H:%i:%s') FROM faxes WHERE id=${seed.id}`),
         `Seeded ${seed.key} row rendered a different timestamp than it stores`);
-      // Resend renders only while some fax account is active; the owned one is not, but a
-      // clinic account left active by an operator (or fax-configure) still counts.
-      const resend = sql.value('SELECT COUNT(*) FROM fax_config WHERE active=1') !== '0' ? ['resend'] : [];
-      const expected = {WAITING: ['view', 'cancel'], SENT: ['view', 'cancel'], ERROR: ['view', ...resend, 'resolve'],
-        COMPLETE: ['view', ...resend], RECEIVED: ['view']}[seed.status];
+      // The inactive line cannot cancel or resend. Verification only records the operator's findings.
+      const expected = {
+        ERROR: ['view', 'resolve'],
+        UNKNOWN: ['view', 'verify delivered', 'verify not delivered'],
+      }[seed.status] || ['view'];
       h.assert(JSON.stringify(row.actions) === JSON.stringify(expected),
         `Seeded ${seed.key} row offers ${row.actions.join('/')}; expected ${expected.join('/')}`);
     }
@@ -213,6 +215,37 @@ async function workflow(s) {
     }
   } finally { await probe.dispose(); }
   console.log(`  fax scheduler running: ${schedulerRunning === null ? 'unknown' : schedulerRunning}`);
+  await s.step('a retired line offers no transport actions even with the active flag set', async () => {
+    sql.execute("UPDATE fax_config SET providerType='MIDDLEWARE',active=1 WHERE id=? AND faxNumber=?", [Number(account.id), faxNumber]);
+    try {
+      const rows = await ownedRendered(await fetchQueue());
+      h.assert(rows.length === seeds.length && rows.every(row => !row.actions.includes('cancel') && !row.actions.includes('resend')),
+        'The retired account was offered for delivery or remote cancellation');
+      const manualId = h.insertId(sql, `INSERT INTO faxes
+        (filename,faxline,destination,recipient,status,statusString,numPages,stamp,user,jobId,oscarUser,demographicNo,direction)
+        SELECT filename,faxline,destination,recipient,status,statusString,numPages,stamp,user,jobId,oscarUser,demographicNo,direction
+        FROM faxes WHERE id=? AND demographicNo=?`, 'manual disposition', [Number(byKey('waiting').id), Number(patient)]);
+      const snapshot = await fetchQueue();
+      h.assert(await snapshot.locator(`#cancel_${byKey('sent').id}`).count() === 0, 'Already submitted work offered cancellation');
+      const button = snapshot.locator(`#cancel_${manualId}[data-local-only="true"]`);
+      h.assert((await button.innerText()).trim() === 'Cancel locally', 'Missing local cancellation label in queue results');
+      let response;
+      const dialogs = await h.withExpectedDialogs(admin, async () => {
+        [response] = await Promise.all([admin.waitForResponse(isMutation('CancelFax'), {timeout: TIMEOUT}), button.click()]);
+      });
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Local cancellation omitted confirmation');
+      h.assert(response.status() === 200 && (await response.json()).success === true, 'Local cancellation failed');
+      await button.waitFor({state: 'detached', timeout: TIMEOUT});
+      const updated = (await renderedRows(snapshot)).find(row => row.id === String(manualId));
+      h.assert(updated?.status === 'CANCELLED' && updated.message.includes('Remote delivery not verified'),
+        'The queue did not show the local-only outcome');
+      h.assert(stored(manualId) === 'CANCELLED|Cancelled locally only. Remote delivery not verified.|1',
+        'Local cancellation did not retain delivery uncertainty');
+      sql.execute("DELETE FROM faxes WHERE id=? AND demographicNo=? AND status='CANCELLED'", [Number(manualId), Number(patient)]);
+    } finally {
+      sql.execute("UPDATE fax_config SET providerType='SRFAX',active=0 WHERE id=? AND faxNumber=?", [Number(account.id), faxNumber]);
+    }
+  });
   setActive(true);
   let table = await fetchQueue();
   const maxSeeded = Math.max(...seeds.map(seed => Number(seed.id)));
@@ -283,6 +316,27 @@ async function workflow(s) {
     setActive(false);
   });
 
+  await s.step('verification records the checked outcome without sending an UNKNOWN fax', async () => {
+    for (const [key, label, status] of [['notDelivered', 'verify not delivered', 'ERROR'], ['delivered', 'verify delivered', 'COMPLETE']]) {
+      const {id} = byKey(key);
+      const row = table.locator(`tr:has(#patientName_${id})`);
+      const verify = row.getByRole('button', {name: label, exact: true});
+      const before = stored(id);
+      const dismissed = await h.withExpectedDialogs(admin, () => verify.click(), {accept: false});
+      h.assert(dismissed.length === 1 && stored(id) === before, 'Dismissing verification changed the fax');
+      let response;
+      const accepted = await h.withExpectedDialogs(admin, async () => {
+        [response] = await Promise.all([admin.waitForResponse(isMutation('VerifyDelivery'), {timeout: TIMEOUT}), verify.click()]);
+      });
+      h.assert(accepted.length === 1 && accepted[0].type === 'confirm', 'Delivery verification needs explicit confirmation');
+      h.assert(response.status() === 200 && (await response.json()).success === true, 'The verified outcome was not recorded');
+      await verify.waitFor({state: 'detached', timeout: TIMEOUT});
+      h.assert((await row.locator('td').nth(4).innerText()).trim() === status, 'Verification did not refresh the stored status');
+      h.assert(stored(id).startsWith(`${status}|`) && stored(id).includes(`verified by provider ${provider}`), 'The outcome or verifier was lost');
+      h.assert(ownedCount(`id>${maxSeeded}`) === '1', 'Verification queued a second fax');
+    }
+  });
+
   await s.step('a refetch shows every owned row with its stored status and nothing was handed to a provider', async () => {
     table = await fetchQueue();
     const rows = await ownedRendered(table);
@@ -305,17 +359,18 @@ async function workflow(s) {
   await s.step('GET and a tokenless POST on the mutators are refused and change nothing', async () => {
     const sent = byKey('sent');
     const complete = byKey('complete');
-    const before = [stored(sent.id), stored(complete.id)].join(';');
-    for (const [method, jobId] of [['CancelFax', sent.id], ['ResendFax', complete.id], ['SetCompleted', sent.id]]) {
+    const verified = byKey('notDelivered');
+    const snapshot = () => [stored(sent.id), stored(complete.id), stored(verified.id)].join(';');
+    const before = snapshot();
+    for (const [method, jobId] of [['CancelFax', sent.id], ['ResendFax', complete.id], ['SetCompleted', sent.id], ['VerifyDelivery', verified.id]]) {
       const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ManageFaxes'), {params: {method, jobId, faxNumber: DESTINATION}, maxRedirects: 0});
       h.assert(response.status() === 405 && response.headers().allow === 'POST', `GET ${method} was not rejected with Allow: POST`);
     }
-    // SetCompleted resolves any row unconditionally (no account or status gate), so only the
-    // CSRF gate can stop this POST from turning the SENT row RESOLVED with the account inactive.
+    // The verified non-delivery is an eligible ERROR even while the account is inactive.
     const tokenless = await context.request.post(h.appUrl(config.baseUrl, '/admin/ManageFaxes'),
-      {form: {method: 'SetCompleted', jobId: sent.id}, maxRedirects: 0});
+      {form: {method: 'SetCompleted', jobId: verified.id}, maxRedirects: 0});
     await tokenless.dispose();
-    h.assert([stored(sent.id), stored(complete.id)].join(';') === before, 'A POST without a CSRF token changed a fax row');
+    h.assert(snapshot() === before, 'A POST without a CSRF token changed a fax row');
     h.assert(ownedCount(`id>${maxSeeded}`) === '1', 'A refused request queued a fax');
   });
 }

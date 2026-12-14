@@ -57,6 +57,8 @@
 #                 refused, and SKIP/known-fail/unexpected-pass fail the run.
 #                 Uses the installed province unless ARGS name one; copies
 #                 JUnit to LOG_DIR. Checks NRestarts except for managed profiles.
+#                 Start ARGS with --expect-all to require one passing JUnit
+#                 case for every --only on the installed province.
 #                 For diagnostics, invoke run-playwright-suite.js directly.
 #   audit [ARGS]  run scripts/deb-server-log-audit.sh ARGS in the container
 #   upgrade TAG   install the published TAG package set in a fresh container,
@@ -76,8 +78,8 @@
 #
 # Environment:
 #   DEBS_DIR            directory holding carlos-emr_*_amd64.deb,
-#                       carlos-emr-drugref_*_all.deb and carlos-ctl_*_all.deb
-#                       (required by `up`; exactly one of each)
+#                       carlos-emr-drugref_*_all.deb, carlos-ctl_*_all.deb,
+#                       and the release's ModSecurity backport pair, if shipped
 #   CARLOS_PROVINCE     on | bc | other (default on)
 #   INSTALL_DEMO_DATA   true | false (default true; the suite needs it)
 #   RESET_PASSWORD      password installed by the first-login reset
@@ -263,6 +265,20 @@ find_one_deb() {
   basename "$matches"
 }
 
+modsecurity_debs() (
+  shopt -s nullglob
+  local library=("$DEBS_DIR"/libmodsecurity3t64_*_amd64.deb)
+  local headers=("$DEBS_DIR"/libmodsecurity-dev_*_amd64.deb)
+  if (( ${#library[@]} == 0 && ${#headers[@]} == 0 )); then
+    return 0 # Older releases used the Ubuntu archive packages.
+  fi
+  if (( ${#library[@]} != 1 || ${#headers[@]} != 1 )); then
+    die 'DEBS_DIR must contain both ModSecurity backport packages, exactly once'
+  fi
+  basename -- "${library[0]}"
+  basename -- "${headers[0]}"
+)
+
 cmd_up() {
   require_disposable
   if [ -n "$BUILD_CA_BUNDLE" ]; then
@@ -271,10 +287,15 @@ cmd_up() {
   fi
   [ -n "${DEBS_DIR:-}" ] && [ -d "$DEBS_DIR" ] || die "DEBS_DIR must name the directory holding the .debs"
   DEBS_DIR="$(cd "$DEBS_DIR" && pwd)"
-  local emr drugref ctl port
+  local emr drugref ctl port waf_debs
   emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local install_debs=("/debs/$emr" "/debs/$drugref" "/debs/$ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do install_debs+=("/debs/$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   docker inspect "$CONTAINER" >/dev/null 2>&1 && die "container $CONTAINER already exists; run 'down' first"
   local extra=() cgroup_args
@@ -316,7 +337,7 @@ cmd_up() {
     bash /root/carlos/scripts/ci/prepare-container-securityfs.sh
 
   preseed | docker exec -i "$CONTAINER" debconf-set-selections
-  say "installing $emr, $drugref and $ctl (log: $LOG_DIR/install.log)"
+  say "installing ${install_debs[*]} (log: $LOG_DIR/install.log)"
   # The proxy is exported only for apt here; the running EMR never sees it.
   if ! docker exec -e DEBIAN_FRONTEND=noninteractive "$CONTAINER" bash -c "
       set -e
@@ -325,7 +346,7 @@ cmd_up() {
       fi
       printf 'Acquire::https::CaInfo \"/run/carlos-validation-ca.pem\";\\n' > /etc/apt/apt.conf.d/98carlos-validation-ca
       apt-get -o APT::Update::Error-Mode=any update
-      apt-get install -y --no-remove /debs/$emr /debs/$drugref /debs/$ctl" >"$LOG_DIR/install.log" 2>&1; then
+      apt-get install -y --no-remove \"\$@\"" bash "${install_debs[@]}" >"$LOG_DIR/install.log" 2>&1; then
     die "apt-get install failed; see $LOG_DIR/install.log"
   fi
   # A transaction can finish with exit 0 and still leave provisioning pending;
@@ -555,6 +576,9 @@ EOF
 cmd_suite() {
   require_disposable
   mkdir -p "$LOG_DIR"
+  local expect_all=false
+  local -a required_cases=()
+  if [ "${1:-}" = --expect-all ]; then expect_all=true; shift; fi
   [ "$#" -gt 0 ] || set -- --tier smoke
   # Packaged validation is qualification: missing prerequisites and known-fail
   # pins must remain failures. Local diagnostics can invoke the runner directly.
@@ -563,7 +587,18 @@ cmd_suite() {
   # profile may skip checks it cannot run; strict qualification rejects those skips.
   local active requested='' prev='' arg
   active=$(active_profile)
-  for arg in "$@"; do [ "$prev" = --profile ] && requested=$arg; prev=$arg; done
+  local requested_province=''
+  for arg in "$@"; do
+    case "$prev" in
+      --profile) requested=$arg ;;
+      --province) requested_province=$arg ;;
+      --only) required_cases+=("$arg") ;;
+    esac
+    prev=$arg
+  done
+  if [ "$expect_all" = true ] && [ "${#required_cases[@]}" -eq 0 ]; then
+    die "--expect-all requires an explicit --only selection"
+  fi
   local managed=false
   case "$requested" in
     address-lock|no-pin|multisite|caisi-admin|legacy-contacts|consult-health-care-team|private-consent|appointment-options|appointment-lock-expiry|native-pathnet|first-nations|first-nations-encoding) managed=true ;;
@@ -578,6 +613,12 @@ cmd_suite() {
   # unless the caller chose a province.
   local province
   province=$(in_container '. /root/suite-env.sh; printf %s "${CARLOS_SUITE_PROVINCE:-}"' 2>/dev/null || true)
+  if [ "$expect_all" = true ]; then
+    case "${province^^}" in ON|BC) ;; *) die "could not verify the installed province" ;; esac
+    if [ -n "$requested_province" ] && [ "${requested_province^^}" != "${province^^}" ]; then
+      die "requested province differs from the installed province"
+    fi
+  fi
   case " $* " in
     *" --province "*) ;;
     *) [ -z "$province" ] || set -- "$@" --province "$province" ;;
@@ -585,6 +626,13 @@ cmd_suite() {
   local quoted before after rc=0 stamp
   quoted=$(printf '%q ' "$@")
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  if [ "$expect_all" = true ]; then
+    # A rapid retry must only be able to retain its own report.
+    local reserved_log
+    reserved_log=$(mktemp "$LOG_DIR/suite-$stamp-XXXXXX.log")
+    stamp=${reserved_log##*/suite-}
+    stamp=${stamp%.log}
+  fi
   before=$(in_container 'systemctl show carlos-emr -p NRestarts --value')
   in_container ". /root/suite-env.sh; CARLOS_DISPOSABLE_HOST=true node scripts/run-playwright-suite.js $quoted --junit /root/suite-$stamp.xml" \
     2>&1 | tee "$LOG_DIR/suite-$stamp.log" || rc=$?
@@ -592,6 +640,11 @@ cmd_suite() {
     echo "FAIL required suite JUnit report could not be retained" >&2
     rc=1
   }
+  if [ "$expect_all" = true ]; then
+    local verify_args
+    verify_args=$(printf '%q ' --junit "/root/suite-$stamp.xml" --province "$province" --profile "$requested" -- "${required_cases[@]}")
+    in_container ". /root/suite-env.sh; python3 scripts/ci/verify-release-evidence.py verify-browser-selection $verify_args" || rc=1
+  fi
   after=$(in_container 'systemctl show carlos-emr -p NRestarts --value')
   # A browser failure can be the first symptom of the JVM being killed and
   # restarted; a run that tested two processes must not finish green.
@@ -622,7 +675,7 @@ PYBUILD
 
 cmd_upgrade() {
   require_disposable
-  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous rc=0
+  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous waf_debs rc=0
   if ! [[ "$#" == 1 && "$from" =~ ^2026\.08\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
     printf '%s\n' 'upgrade requires exactly one from-version release tag (for example 2026.08.0-beta2)' >&2
     return 2
@@ -632,13 +685,21 @@ cmd_upgrade() {
   target_emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   target_drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   target_ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local target_debs=("$target_emr" "$target_drugref" "$target_ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do target_debs+=("$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   previous="$LOG_DIR/from-$from"
   python3 "$REPO_ROOT/scripts/lib/deb-release-assets.py" "$from" "$previous"
   DEBS_DIR="$previous" cmd_up
+  if [ "${VERIFY_CHART_FILTER_UPGRADE:-0}" = 1 ]; then
+    in_container 'printf "%s\n" "export VERIFY_CHART_FILTER_UPGRADE=1" >> /root/suite-env.sh'
+  fi
   docker exec "$CONTAINER" mkdir -m 0700 /root/upgrade-target
   local package
-  for package in "$target_emr" "$target_drugref" "$target_ctl"; do
+  for package in "${target_debs[@]}"; do
     docker cp "$target_dir/$package" "$CONTAINER:/root/upgrade-target/$package" >/dev/null
   done
   # This process owns the canaries from creation until final cleanup, including
@@ -649,7 +710,12 @@ cmd_upgrade() {
   for artifact in upgrade-before.txt upgrade-after.txt upgrade.log; do
     docker cp "$CONTAINER:/root/$artifact" "$LOG_DIR/$artifact" >/dev/null 2>&1 || true
   done
-  [[ $rc == 0 ]] || die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  if [[ $rc != 0 ]]; then
+    # The disposable workflow uses synthetic records. Show its failing step even
+    # when downloading the larger package diagnostics is unavailable.
+    tail -n 70 "$LOG_DIR/upgrade-canaries.log" >&2
+    die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  fi
   refresh_suite_build_identity
   cmd_suite --tier smoke --residue-audit
   # Core readers do not create clinical rows; compare their installation

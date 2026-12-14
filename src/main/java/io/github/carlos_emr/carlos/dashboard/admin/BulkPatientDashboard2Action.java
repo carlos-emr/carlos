@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.dashboard.admin;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
 import io.github.carlos_emr.carlos.dashboard.handler.MessageHandler;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -102,8 +104,6 @@ public class BulkPatientDashboard2Action extends ActionSupport {
 
         if (!isPostRequest()) return NONE;
 
-        excludeDemographicHandler.setLoggedinInfo(loggedInInfo);
-
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String patientIdsParam = request.getParameter("patientIds");
@@ -117,11 +117,18 @@ public class BulkPatientDashboard2Action extends ActionSupport {
             return null;
         }
 
+        List<Integer> patientIdList = parsePatientIds(patientIdsParam);
+        List<Integer> authorizedPatientIds = filterAuthorizedPatients(
+                loggedInInfo, patientIdList, "_demographic", SecurityInfoManager.WRITE);
+        if (authorizedPatientIds.size() < patientIdList.size()) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
+
+        excludeDemographicHandler.setLoggedinInfo(loggedInInfo);
         String indicatorName = excludeDemographicHandler.getDrilldownIdentifier(
                 indicatorId);
-
-        List<Integer> patientIdList = parsePatientIds(patientIdsParam);
-        List<Integer> excludedPatientIds = excludeDemographicHandler.excludeDemoIds(patientIdList, indicatorName);
+        List<Integer> excludedPatientIds = excludeDemographicHandler.excludeDemoIds(authorizedPatientIds, indicatorName);
         if (excludedPatientIds.isEmpty()) return null;
 
         String subject = "Patient exclusion report.";
@@ -167,10 +174,16 @@ public class BulkPatientDashboard2Action extends ActionSupport {
 
         String patientIdsParam = request.getParameter("patientIds");
         List<Integer> patientIdList = parsePatientIds(patientIdsParam);
+        List<Integer> authorizedPatientIds = filterAuthorizedPatients(
+                loggedInInfo, patientIdList, "_dxresearch", SecurityInfoManager.WRITE);
+        if (authorizedPatientIds.size() < patientIdList.size()) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
 
         String ip = request.getRemoteAddr();
         List<Integer> addedPatientIds = new ArrayList<>();
-        for (int patientId : patientIdList) {
+        for (int patientId : authorizedPatientIds) {
 
             Integer drId = diseaseRegistryHandler.addToDiseaseRegistry(
                     patientId,
@@ -238,15 +251,21 @@ public class BulkPatientDashboard2Action extends ActionSupport {
 
         if (!isPostRequest()) return NONE;
 
-        demographicPatientStatusRosterStatusHandler.setLoggedinInfo(loggedInInfo);
-
         String patientIdsParam = request.getParameter("patientIds");
         List<Integer> patientIdList = parsePatientIds(patientIdsParam);
+        List<Integer> authorizedPatientIds = filterAuthorizedPatients(
+                loggedInInfo, patientIdList, "_demographic", SecurityInfoManager.WRITE);
+        if (authorizedPatientIds.size() < patientIdList.size()) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
+
+        demographicPatientStatusRosterStatusHandler.setLoggedinInfo(loggedInInfo);
 
         String ip = request.getRemoteAddr();
         List<Integer> inactivePatientIds = new ArrayList<>();
         boolean allUpdated = true;
-        for (int patientId : patientIdList) {
+        for (int patientId : authorizedPatientIds) {
             if (!Boolean.TRUE.equals(demographicPatientStatusRosterStatusHandler.setPatientStatusInactive("" + patientId))) {
                 allUpdated = false;
                 continue;
@@ -313,6 +332,24 @@ public class BulkPatientDashboard2Action extends ActionSupport {
             }
         }
         return ids;
+    }
+
+    private List<Integer> filterAuthorizedPatients(LoggedInInfo loggedInInfo,
+                                                   List<Integer> requestedIds,
+                                                   String securityObject,
+                                                   String privilege) {
+        if (requestedIds.isEmpty()) {
+            return requestedIds;
+        }
+        Set<Integer> allowed = ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, requestedIds, securityObject, privilege);
+        List<Integer> filtered = new ArrayList<>(allowed.size());
+        for (Integer id : requestedIds) {
+            if (allowed.contains(id)) {
+                filtered.add(id);
+            }
+        }
+        return filtered;
     }
 
     private String getProviderNo(LoggedInInfo loggedInInfo) {

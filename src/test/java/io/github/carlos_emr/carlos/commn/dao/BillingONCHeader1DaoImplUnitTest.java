@@ -76,4 +76,26 @@ class BillingONCHeader1DaoImplUnitTest {
         assertThat(dao.findForUpdate(null)).isNull();
         verify(entityManager, never()).createNativeQuery(eq(FIND_FOR_UPDATE_SQL), eq(BillingONCHeader1.class));
     }
+
+    @Test
+    void shouldLockTheAppointmentsClaimsInIdOrder_whenFindingThemForUpdate() {
+        BillingONCHeader1 first = new BillingONCHeader1();
+        BillingONCHeader1 second = new BillingONCHeader1();
+        when(entityManager.createNativeQuery(FIND_BY_APPOINTMENT_FOR_UPDATE_SQL, BillingONCHeader1.class))
+                .thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of(first, second));
+
+        assertThat(dao.findForUpdateByAppointmentNo(7)).containsExactly(first, second);
+        verify(query).setParameter(1, 7);
+    }
+
+    @Test
+    void shouldLockNothing_whenFindingTheClaimsOfNoAppointmentForUpdate() {
+        assertThat(dao.findForUpdateByAppointmentNo(null)).isEmpty();
+        verify(entityManager, never())
+                .createNativeQuery(eq(FIND_BY_APPOINTMENT_FOR_UPDATE_SQL), eq(BillingONCHeader1.class));
+    }
+
+    private static final String FIND_BY_APPOINTMENT_FOR_UPDATE_SQL =
+            "SELECT * FROM billing_on_cheader1 WHERE appointment_no = ?1 ORDER BY id FOR UPDATE";
 }

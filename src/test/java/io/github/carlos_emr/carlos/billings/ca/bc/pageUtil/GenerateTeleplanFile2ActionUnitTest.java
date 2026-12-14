@@ -29,8 +29,13 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -48,6 +53,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -64,6 +70,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -83,6 +90,8 @@ import static org.mockito.Mockito.when;
 class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
     private static final String PRACTITIONER = "12345";
+    private static final String OTHER_PRACTITIONER = "54321";
+    private static final String CALLER = "999998";
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -90,10 +99,11 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     private BillingmasterDAO billingmasterDao;
     private DemographicManager demographicManager;
     private MockedStatic<ServletActionContext> servlet;
-    private MockedConstruction<ProviderData> providerData;
+    private ProviderDataDao providerDataDao;
     private MockedConstruction<TeleplanFileWriter> writer;
     private MockedConstruction<BillActivityDAO> billActivity;
     private TeleplanSubmission submission;
+    private boolean hasMoreInvoices;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -104,9 +114,30 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
-        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(info, "_billing", "r", null)).thenReturn(true);
+        when(info.getLoggedInProviderNo()).thenReturn(CALLER);
+        // A _billing-only caller's write scope is their own practitioner number, held by no other provider.
+        var callerRecord = new io.github.carlos_emr.carlos.commn.model.ProviderData();
+        callerRecord.set(CALLER);
+        callerRecord.setOhipNo(PRACTITIONER);
+        callerRecord.setProviderType("nurse");
+        var doctor = new io.github.carlos_emr.carlos.commn.model.ProviderData();
+        doctor.set("102");
+        doctor.setOhipNo(OTHER_PRACTITIONER);
+        doctor.setProviderType("doctor");
+        providerDataDao = createAndRegisterMock(ProviderDataDao.class);
+        when(providerDataDao.findByProviderNo(CALLER)).thenReturn(callerRecord);
+        when(providerDataDao.findAllBilling("1")).thenReturn(List.of(callerRecord, doctor));
+        var holder = new Provider();
+        holder.setProviderNo(CALLER);
+        when(createAndRegisterMock(ProviderDao.class).getBillableProvidersByOHIPNo(PRACTITIONER)).thenReturn(List.of(holder));
         var coordinator=createAndRegisterMock(io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator.class);
         when(coordinator.generate(any())).thenAnswer(call -> ((java.util.concurrent.Callable<?>) call.getArgument(0)).call());
+        var publisher = createAndRegisterMock(TeleplanBatchPublisher.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            call.<java.util.function.Supplier<TeleplanBatchPublisher.Batch>>getArgument(1).get();
+            return null;
+        }).when(publisher).publish(nullable(String.class), any());
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         demographicManager = createAndRegisterMock(DemographicManager.class);
         servlet = mockStatic(ServletActionContext.class);
@@ -114,10 +145,13 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
 
         submission = mock(TeleplanSubmission.class);
-        providerData = mockConstruction(ProviderData.class, (mock, context) ->
-                when(mock.getProviderListWithInsuranceNo(anyString())).thenReturn(List.of("101")));
-        writer = mockConstruction(TeleplanFileWriter.class, (mock, context) ->
-                when(mock.getSubmission(any(), anyBoolean(), any(), any())).thenReturn(submission));
+        when(submission.getNumClaims()).thenReturn(1);
+        when(submission.getCoveredPractitioners()).thenReturn(java.util.Set.of(PRACTITIONER));
+        writer = mockConstruction(TeleplanFileWriter.class, (mock, context) -> {
+            when(mock.getSubmission(any(), anyBoolean(), any(), any())).thenReturn(submission);
+            when(mock.hasMoreInvoices()).thenReturn(hasMoreInvoices);
+            when(mock.preview(any(), any(), any(), any(), any())).thenReturn(submission);
+        });
         billActivity = mockConstruction(BillActivityDAO.class, (mock, context) -> {
             when(mock.getNextMonthlySequence("")).thenReturn("1");
             when(mock.getMonthCode()).thenReturn("J");
@@ -128,8 +162,78 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         billActivity.close();
         writer.close();
-        providerData.close();
         servlet.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "2026-11-01"})
+    void shouldUseTheSameWriterWithoutCommitting_whenPreviewingBillingDates(String from) throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.addParameter("providers", PRACTITIONER);
+        request.addParameter("xml_vdate", from);
+        request.addParameter("xml_appointment_date", "2026-11-01");
+        when(submission.getHtmlFile()).thenReturn("preview");
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        var through = java.time.LocalDate.of(2026, 11, 1);
+        verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(from.isEmpty() ? null : through), eq(through));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER);
+        assertThat(request.getAttribute("TeleplanHtmlFile")).isEqualTo("preview");
+        verify(submission, never()).prepareBatch(any(), any(), any(), any());
+        assertThat(billActivity.constructed()).isEmpty();
+    }
+
+    @Test
+    void shouldSupportAnOlderSimulationBookmark_withNoDates() throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin"), eq("w"), nullable(String.class))).thenReturn(true);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertNothingRead();
+        request.addParameter("providers", "all");
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).preview(any(), providers.capture(), any(), eq(null), eq(null));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", "2026-11-02"})
+    void shouldRejectInvalidSimulationDates_beforeReadingClaims(String from) throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.addParameter("providers", PRACTITIONER);
+        request.addParameter("xml_vdate", from);
+        request.addParameter("curDate", "2026-11-01");
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldRequireBillingRead_evenForABillingAdministratorPreviewingClaims() {
+        when(security.hasPrivilege(any(), eq("_billing"), eq("r"), nullable(String.class))).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.addParameter("providers", PRACTITIONER);
+        assertThatThrownBy(() -> new SimulateTeleplanFile2Action().execute()).isInstanceOf(SecurityException.class);
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldWaitForAProviderAndAllowAnOpenEndDate_whenPreviewingFromTheForm() throws Exception {
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+        request.setParameter("providers", " ");
+        request.setParameter("xml_vdate", "2026-11-01");
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertNothingRead();
+
+        request.setParameter("providers", PRACTITIONER);
+        assertThat(new SimulateTeleplanFile2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(writer.constructed().getFirst()).preview(any(), any(), any(), eq(java.time.LocalDate.of(2026, 11, 1)), eq(null));
+        verify(submission, never()).prepareBatch(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTheAdminGate_whenOpeningTheSimulationDirectly() {
+        assertThatThrownBy(() -> new SimulateTeleplanFile2Action().execute()).isInstanceOf(SecurityException.class);
+        assertNothingRead();
     }
 
     private String execute() throws Exception {
@@ -137,7 +241,7 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertNothingRead() {
-        assertThat(providerData.constructed()).isEmpty();
+        verify(providerDataDao, never()).findAllBilling(anyString());
         assertThat(writer.constructed()).isEmpty();
         assertThat(billActivity.constructed()).isEmpty();
         verifyNoInteractions(billingmasterDao, demographicManager, submission);
@@ -188,10 +292,34 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo(PRACTITIONER);
-        verify(writer.constructed().get(0)).getSubmission(any(), eq(false), any(ProviderData[].class), nullable(String.class));
-        verify(submission).commit(startsWith("HJ"), nullable(String.class), eq("J"), eq("1"), nullable(String.class));
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).getSubmission(any(), eq(false), providers.capture(), nullable(String.class));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER);
+        verify(submission).prepareBatch(startsWith("HJ"), eq("J"), eq("1"), nullable(String.class));
         assertThat(request.getAttribute("error")).isNull();
+    }
+
+    @Test
+    void shouldTellTheOperatorToRepeatTheProvider_whenTheBatchHasMoreInvoices() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        hasMoreInvoices = true;
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("teleplanMoreInvoices")).isEqualTo(true);
+        assertThat(request.getAttribute("error")).isNull();
+    }
+
+    @Test
+    void shouldPreserveTheSequence_whenTheSelectionHasNoEligibleLines() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        when(submission.getNumClaims()).thenReturn(0);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("error")).isEqualTo("No eligible claims in the selected Teleplan batch");
+        assertThat(billActivity.constructed()).isEmpty();
     }
 
     @Test
@@ -209,13 +337,18 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldGenerateForEveryProvider_whenAllIsPosted() throws Exception {
+        grantClinicWideBillingAdmin();
+        // An unrestricted billing administrator may commit any practitioner's claims.
+        when(submission.getCoveredPractitioners()).thenReturn(java.util.Set.of(PRACTITIONER, OTHER_PRACTITIONER));
         request.setMethod("POST");
         request.addParameter("providers", "all");
 
         execute();
 
-        verify(providerData.constructed().get(0)).getProviderListWithInsuranceNo("%");
-        verify(submission).commit(anyString(), nullable(String.class), anyString(), anyString(), nullable(String.class));
+        var providers = ArgumentCaptor.forClass(ProviderData[].class);
+        verify(writer.constructed().getFirst()).getSubmission(any(), eq(false), providers.capture(), nullable(String.class));
+        assertThat(providers.getValue()).extracting(ProviderData::getOhip_no).containsExactly(PRACTITIONER, OTHER_PRACTITIONER);
+        verify(submission).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
     }
 
     /** With no physician the lookup matched none, and the commit still wrote an empty batch. */
@@ -232,6 +365,19 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldListTheArchiveWithoutGenerationChoices_forABillingReader() throws Exception {
+        when(security.hasPrivilege(any(), eq("_billing"), eq("w"), nullable(String.class))).thenReturn(false);
+        request.setMethod("GET");
+        request.addParameter("year", "2025");
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(
+                ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+        assertThat(scope.permitsOhipNo(PRACTITIONER)).isFalse();
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        assertNothingRead();
+    }
+
+    @Test
     void shouldRefuse_withoutBillingWrite() {
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), nullable(String.class))).thenReturn(false);
         request.setMethod("POST");
@@ -240,6 +386,105 @@ class GenerateTeleplanFile2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         assertNothingRead();
+    }
+
+    /** "All providers" would mark every physician's claims billed; only an unrestricted billing admin may. */
+    @Test
+    void shouldRefuseClinicWideGeneration_withoutBillingAdmin() {
+        request.setMethod("POST");
+        request.addParameter("providers", "all");
+
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldRefuseAnotherPractitionersSelection_withoutBillingAdmin() {
+        request.setMethod("POST");
+        request.addParameter("providers", OTHER_PRACTITIONER);
+
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+        assertNothingRead();
+    }
+
+    /** A corrected invoice can carry another practitioner's claim line under the caller's own selection. */
+    @Test
+    void shouldRefuseBeforeCommitting_whenAnOutOfScopePractitionerContributes() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        when(submission.getCoveredPractitioners()).thenReturn(java.util.Set.of(PRACTITIONER, OTHER_PRACTITIONER));
+
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+        verify(submission, never()).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
+        assertThat(billActivity.constructed()).isEmpty();
+    }
+
+    /** A claim line with no practitioner cannot be attributed, so only an unrestricted scope may commit it. */
+    @Test
+    void shouldRefuseBeforeCommitting_whenAContributingPractitionerIsBlank() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providers", PRACTITIONER);
+        var covered = new java.util.LinkedHashSet<String>();
+        covered.add(PRACTITIONER);
+        covered.add(null);
+        when(submission.getCoveredPractitioners()).thenReturn(covered);
+
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
+        verify(submission, never()).prepareBatch(anyString(), anyString(), anyString(), nullable(String.class));
+    }
+
+    private void grantClinicWideBillingAdmin() {
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
+    }
+
+    /**
+     * Opening the page tells it what to offer: a billing writer scoped to its own practitioner number is not offered
+     * All Providers, nor any other practitioner, nor a batch file outside its scope.
+     */
+    @Test
+    void shouldPublishTheCallersOwnScope_whenThePageOpensForABillingWriter() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.FALSE);
+        var generate = (BcTeleplanAccessValidator.Scope)
+                request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+        assertThat(generate.unrestricted()).isFalse();
+        assertThat(generate.permitsOhipNo(PRACTITIONER)).isTrue();
+        assertThat(generate.permitsOhipNo(OTHER_PRACTITIONER)).isFalse();
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE)).isNotNull();
+        assertNothingRead();
+    }
+
+    @Test
+    void shouldOfferAllProviders_whenThePageOpensForAClinicWideBillingAdministrator() throws Exception {
+        grantClinicWideBillingAdmin();
+        request.setMethod("GET");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE))
+                .isEqualTo(Boolean.TRUE);
+    }
+
+    /** The page offers only what publishPageScopes allows, and nothing when it allows nothing. */
+    @Test
+    void shouldOfferOnlyScopedChoices_onTheGenerationPage() throws IOException {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp"),
+                StandardCharsets.UTF_8);
+        assertThat(page)
+                .contains("<% if (canGenerateAll) { %>\n            <option value=\"all\">All Providers</option>")
+                .contains("if (!generateScope.permitsOhipNo(provider.getOhip_no())) {")
+                .contains("<c:when test=\"${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}\">")
+                .contains("<c:when test=\"${downloadableMsp.contains(billAct.ohipfilename)}\">")
+                .contains("<c:when test=\"${downloadableHtml.contains(billAct.htmlfilename)}\">")
+                .contains("readScope = noScope;")
+                .contains("generateScope = noScope;");
     }
 
     /** Each archive year reopens this page for that year; they opened the simulation, which has no Activity List. */

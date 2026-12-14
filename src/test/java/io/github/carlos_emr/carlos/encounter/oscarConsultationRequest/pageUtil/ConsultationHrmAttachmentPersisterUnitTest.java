@@ -36,7 +36,8 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         info = mock(LoggedInInfo.class);
         var owner = new ConsultationRequest();
         owner.setDemographicId(42);
-        when(requests.lockForAttachmentSync(11)).thenReturn(owner);
+        when(requests.findAttachmentPatient(11)).thenReturn(42);
+        lenient().when(requests.lockForAttachmentSync(11)).thenReturn(owner);
         lenient().when(security.hasPrivilege(info, "_con", "w", 42)).thenReturn(true);
         lenient().when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(true);
         lenient().when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
@@ -47,6 +48,25 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
         var row = new ConsultDocs(parent, report, ConsultDocs.DOCTYPE_HRM, "999998");
         row.setId(id);
         return row;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void returnsTheVersionAfterOwnDetachOnlyForACurrentEditForm(boolean stale) {
+        var owner = new ConsultationRequest();
+        org.springframework.test.util.ReflectionTestUtils.setField(owner, "id", 11);
+        owner.setDemographicId(42);
+        var attached = row(7, 11, 128);
+        String openedVersion = ConsultationEditVersion.of(owner, List.of(), List.of(attached));
+        if (stale) owner.setStatus("4");
+        when(requests.lockForEdit(11)).thenReturn(owner);
+        when(attachments.find(7)).thenReturn(attached);
+        when(attachments.findByRequestIdDocTypeForUpdate(11, ConsultDocs.DOCTYPE_HRM)).thenReturn(List.of(attached));
+        when(attachments.findByRequestId(11)).thenAnswer(call -> attached.getDeleted() == null ? List.of(attached) : List.of());
+        String updatedVersion = persister.detach(info, 11, 7, openedVersion);
+        assertThat(attached.getDeleted()).isEqualTo("Y");
+        if (stale) assertThat(updatedVersion).isNull();
+        else assertThat(updatedVersion).isEqualTo(ConsultationEditVersion.of(owner, List.of(), List.of())).isNotEqualTo(openedVersion);
     }
 
     @Test
@@ -72,6 +92,19 @@ class ConsultationHrmAttachmentPersisterUnitTest extends CarlosUnitTestBase {
     void shouldKeepRelationshipsAndPendingQueue_whenPatientRecordAccessIsDenied() {
         when(security.isAllowedAccessToPatientRecord(info, 42)).thenReturn(false);
         assertThatThrownBy(() -> persister.detach(info, 11, 7)).isInstanceOf(SecurityException.class);
+        verify(requests, never()).lockForAttachmentSync(any());
+        verifyNoInteractions(attachments, extensions);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldKeepRelationships_whenConsultationOwnerChangesBeforeLock() {
+        var reassigned = new ConsultationRequest();
+        reassigned.setDemographicId(43);
+        when(requests.lockForAttachmentSync(11)).thenReturn(reassigned);
+
+        assertThatThrownBy(() -> persister.detach(info, 11, 7)).isInstanceOf(NoSuchElementException.class);
+
         verifyNoInteractions(attachments, extensions);
         logActionMock.verifyNoInteractions();
     }

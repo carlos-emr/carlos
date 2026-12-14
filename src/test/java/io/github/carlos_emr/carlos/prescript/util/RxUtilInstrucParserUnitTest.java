@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -55,6 +56,13 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 @Tag("prescription")
 @DisplayName("RxUtil.instrucParser unit tests")
 class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "then resume", "bottle (unknown)"})
+    void shouldRejectMissingOrUnrecognizedUnits_whenReadingRecordedDispenseText(String unit) {
+        assertThat(RxUtil.isDispenseUnit(unit)).isFalse();
+    }
+
 
     // -------------------------------------------------------------------------
     // helpers
@@ -63,6 +71,12 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     private static RxPrescriptionData.Prescription prescriptionWithSpecial(String special) {
         RxPrescriptionData.Prescription rx = new RxPrescriptionData.Prescription(0, "000000", 0);
         rx.setSpecial(special);
+        return rx;
+    }
+
+    private static RxPrescriptionData.Prescription stagedDispense(String quantity) {
+        RxPrescriptionData.Prescription rx = prescriptionWithSpecial("");
+        RxUtil.applyQuantityText(rx, quantity);
         return rx;
     }
 
@@ -185,7 +199,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 5 mL tid x 7 days | 5 | 5 | 105",
             "1/2mL po tid x 8 days | 0.5 | 0.5 | 12",
             "5-10mL po tid x 7 days | 5 | 10 | 210",
-            "10-5mL po tid x 7 days | 5 | 10 | 210",
             "20 units po tid x 7 days | 20 | 20 | 420",
             "20units po tid x 7 days | 20 | 20 | 420",
             "Apply 2 g BID x 7 days | 2 | 2 | 28",
@@ -197,7 +210,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Apply 0.5g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 1/2g BID x 7 days | 0.5 | 0.5 | 7",
             "Apply 2-5g BID x 7 days | 2 | 5 | 70",
-            "Apply 5-2g BID x 7 days | 2 | 5 | 70",
             "Apply 5mg BID x 7 days | 1 | 1 | 14",
             "2 g TOP. BID x 7 days | 2 | 2 | 28",
             "2g top. BID x 7 days | 2 | 2 | 28",
@@ -231,7 +243,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "0.5IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "1/2IU SC BID x 8 days | 0.5 | 0.5 | 8",
             "10-20IU SC BID x 7 days | 10 | 20 | 280",
-            "20-10IU IM BID x 7 days | 10 | 20 | 280",
             "0IU SC BID x 7 days | 0 | 0 | 0",
             "100IU/mL SC 2 tid x 7 days | 2 | 2 | 42",
             "20IU/dose SC BID x 7 days | 20 | 20 | 280",
@@ -272,7 +283,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "50 mcg 1 spray OD x 7 days | 1 | 1 | 7",
             "500 mg PO 1 cap BID x 7 days | 1 | 1 | 14",
             "5 mg TD 2 patches daily x 7 days | 2 | 2 | 14",
-            "5 mg/mL OU 2 drops BID x 7 days | 2 | 2 | 28",
+            "5 mg/mL OU 2 drops BID x 7 days | 2 | 2 | 56",
             "250 mg/5 mL PO 1/2 tablet BID x 8 days | 0.5 | 0.5 | 8",
             "Take 1 sachet in 125 mL BID x 7 days | 1 | 1 | 14",
             "Take 1 tab PO with 250 mL BID x 7 days | 1 | 1 | 14",
@@ -289,6 +300,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1 tab po Q1Week x 7 days | 1 | 1 | 1",
             "1 tab po Q2Week x 14 days | 1 | 1 | 1",
             "1 tab po Q1Month x 30 days | 1 | 1 | 1",
+            "1 tab po once a month x 90 days | 1 | 1 | 3",
             "1 tab po Q3Month x 90 days | 1 | 1 | 1",
             "1 tab po Q3Month x 3 months | 1 | 1 | 1",
             "2 mgtablets po tid x 7 days | 2 | 2 | 42"
@@ -296,6 +308,34 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         void shouldPreserveDoseCounts_whenInstructionsSpecifyAdministeredAmounts(String instructions,
                 float minimum, float maximum, String quantity) {
             assertParsedDose(instructions, minimum, maximum, quantity);
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(ints = {0, -3})
+        void shouldPreserveTheStagedFraction_whenAnInvalidDenominatorIsSubmitted(int denominator) {
+            var rx = prescriptionWithSpecial("1/3 tab PO daily x 90 days");
+            RxUtil.instrucParser(rx);
+            var invalid = java.math.BigDecimal.valueOf(denominator);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMin(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rx.setTakeMax(java.math.BigDecimal.ONE, invalid))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(rx.getExactTakeMin()).isEqualTo("1/3");
+            assertThat(rx.getExactTakeMax()).isEqualTo("1/3");
+            assertThat(rx.getQuantity()).isEqualTo("30");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"10-5mL po tid x 7 days | 10 | 5", "Apply 5-2g BID x 7 days | 5 | 2",
+                "20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
+        void shouldKeepTheWrittenRangeForReview_whenTheUpperDoseIsSmaller(String instructions, float lower, float upper) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getTakeMin()).isEqualTo(lower);
+            assertThat(rx.getTakeMax()).isEqualTo(upper);
+            assertThat(rx.getPolicyViolations()).anyMatch(issue -> issue.contains("below the minimum"));
+            org.assertj.core.api.Assertions.assertThatThrownBy(rx::requireOrderedDose).isInstanceOf(IllegalArgumentException.class);
         }
 
         /**
@@ -313,6 +353,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1/2 tab PO daily x 7 days | 1 | 2 | 4",
             "1/3 tab PO Q1Week x 3 weeks | 1 | 3 | 1",
             "1/3 tab PO daily x 7 days | 1 | 3 | 3",
+            "1/3 tab PO daily x 90 days | 1 | 3 | 30",
             "1/4 tab PO daily x 9 days | 1 | 4 | 3",
             "2/3 tab PO Q1Week x 6 weeks | 2 | 3 | 4"
         })
@@ -324,14 +365,64 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             float dose = (float) numerator / denominator;
             assertThat(rx.getTakeMin()).isCloseTo(dose, within(1e-6f));
             assertThat(rx.getTakeMax()).isCloseTo(dose, within(1e-6f));
+            var staged = rx.copyForCalculation();
+            assertThat(staged.getExactTakeMin()).isEqualTo(numerator + "/" + denominator);
+            assertThat(staged.getExactTakeMax()).isEqualTo(staged.getExactTakeMin());
+            staged.setTakeMin(2f);
+            staged.setTakeMax(3f);
+            assertThat(staged.getExactTakeMin()).isNull();
+            assertThat(staged.getExactTakeMax()).isNull();
             assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet every day x 7 days | 1 | 1 | 7",
+            "Take 1 tablet every 7 days for 2 weeks | 1 | 1 | 2",
+            "Take 1 tablet every month for 3 months | 1 | 1 | 3",
+            "Take 1 tablet every 3 months for 6 months | 1 | 1 | 2",
+            "Take 1 tablet every 5 hours x 7 days | 1 | 1 | 0",
+            "Take 1 tablet every 2 days x 7 days | 1 | 1 | 0",
+            "Take 1 tablet every 3 weeks x 6 weeks | 1 | 1 | 0",
+            "Take 1 tablet every 2 months x 6 months | 1 | 1 | 0",
+            "Take 1 tablet BID (twice daily) x 7 days | 1 | 1 | 14",
+            "Take 1 tablet BID, QID x 7 days | 1 | 1 | 0",
+            "for 7 days take 1 tablet twice daily | 1 | 1 | 14",
+            "Take 1 tab PO 3/7 BID | 1 | 1 | 0",
+            "Take 1 tablet BID in 2/52 | 1 | 1 | 0",
+            "Take 1 tablet BID max 3 daily | 1 | 1 | 0",
+            "Take 1 to 2 times daily x 7 days | 0 | 0 | 0",
+            // As for "1tablet", keep the no-whitespace count manual. Attached mL is supported.
+            "Take 1-2tabs PO daily x 7 days | 0 | 0 | 0",
+            "Take 1-2mL PO daily x 7 days | 1 | 2 | 14",
+            "Take 1-2unknown PO daily x 7 days | 0 | 0 | 0",
+            "Take 1 to relieve pain BID x 7 days | 1 | 1 | 14",
+            "Inhale 1 to 2 puffs every 4 hours for 7 days | 1 | 2 | 84",
+            "Inhale 2 puffs via spacer q6h x 10 days | 2 | 2 | 80",
+            "Inhale one puff BID x 14 days | 1 | 1 | 28",
+            "2 puffs INH q6h x 10 days | 2 | 2 | 80",
+            "Apply 1 patch every twenty-four hours x 2 weeks | 1 | 1 | 14",
+            "Apply 2 grams topically twice daily for 7 days | 2 | 2 | 28",
+            "10 units SC BID x 14 days | 10 | 10 | 280",
+            "Use 1 test strip daily x 30 days | 1 | 1 | 30",
+            "Insert 1 suppository PR daily for 7 days | 1 | 1 | 7",
+            "Instill 3 drops in left ear twice daily for 7 days | 3 | 3 | 42",
+            "Instill 3 drops in each ear twice daily for 7 days | 3 | 3 | 0",
+            "Use 1 spray in each nostril BID x 7 days | 1 | 1 | 0",
+            "Use 1 bottle daily x 7 days | 0 | 0 | 0",
+            "Take 30 to 60 minutes before breakfast 1 tablet daily for 7 days | 1 | 1 | 7",
+            "Take 15-30 minutes before food daily for 7 days | 0 | 0 | 0"
+        })
+        void shouldCountExplicitAdministeredUnits_whenRoutesAndTimingVary(String text,
+                float minimum, float maximum, String quantity) {
+            assertParsedDose(text, minimum, maximum, quantity);
         }
 
         /**
          * A whole number written before a fraction is one mixed amount: "1 1/2" is one and a
          * half units, so the fraction found just before the frequency must not drop the whole
-         * part. A whole number that ends a range ("1-1 1/2") is not read as a mixed number; the
-         * leading range is kept instead of the trailing half. A fraction written as a schedule or
+         * part. In a range such as "1-1 1/2", the fraction belongs to the upper bound, just as
+         * it does after an explicit product strength. A fraction written as a schedule or
          * a ratio ("x 3/7", "140/90") never replaces an explicit leading count, and after a strength a
          * date or a comparison ("starting 3/15", "on 1/4", "> 90/140") is not the dose either, whether
          * the route is written before it or right after it ("starting 3/15 PO"), a hyphenated date
@@ -348,7 +439,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg po 1 1/2 tid x 10 days | 1.5 | 1.5 | 45",
             "Take 1/2 TID x 10 days | 0.5 | 0.5 | 15",
             "1 1/4 BID x 30 days | 1.25 | 1.25 | 75",
-            "Take 1-1 1/2 TID x 10 days | 1 | 1 | 30",
+            "Take 1-1 1/2 TID x 10 days | 1 | 1.5 | 45",
             "Take 1 tab x 3/7 BID x 3 days | 1 | 1 | 6",
             "1 tab po for 3/7 bid x 3 days | 1 | 1 | 6",
             "Take 6 tabs po 1/7 weekly x 12 weeks | 6 | 6 | 72",
@@ -377,7 +468,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg po if BP over 140 bid x 30 days | 1 | 1 | 60",
             "1000 mg if glucose above 10 PO bid x 30 days | 1 | 1 | 60",
             "Take 1 tab po if HR below 60 daily x 30 days | 1 | 1 | 30",
-            "Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days | 1 | 2 | 60",
+            // Twelve per day at the maximum would exceed the written limit of eight.
+            "Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days | 1 | 2 | 0",
             "Take 1 tab po q4h prn max 6 daily x 5 days | 1 | 1 | 30",
             "1000 mg = 2 tabs po bid x 7 days | 2 | 2 | 28",
             "Take 1000 mg (= 2 tabs) po bid x 7 days | 2 | 2 | 28",
@@ -451,6 +543,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 30 min before meals 1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
             "1000 mg #30 tabs po tid x 7 days | 1 | 1 | 21",
             "1000 mg dispense 30 tabs po tid x 7 days | 1 | 1 | 21",
+            "1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days | 1 | 1 | 84",
             "1000 mg po tid x 7 days (2 tabs) | 1 | 1 | 21",
             "1000 mg 1 tab or 2 tabs po tid x 7 days | 1 | 1 | 21"
         })
@@ -634,6 +727,34 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         }
 
         /**
+         * Product strengths are staged without a trailing zero since #6185 ("500mg", "500 mg",
+         * "5 mg / 325 mg"), while prescriptions written before it keep "500.0mg". The typed strength
+         * is divided by the product strength the same way in both shapes.
+         */
+        @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
+        @CsvSource(delimiter = '|', value = {
+            "1000 mg po tid x 7 days | 500mg | TABLET | 2 | 2 | 42",
+            "1000 mg po tid x 7 days | 500 mg | TABLET | 2 | 2 | 42",
+            "Take 1 g po tid x 7 days | 500mg | CAPSULE | 2 | 2 | 42",
+            "Take 0.5 mg po qhs x 30 days | 1mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 250 mg po daily x 30 days | 500mg | TABLET | 0.5 | 0.5 | 15",
+            "Take 20 mg po daily x 30 days | 20mg tablet | TABLET | 1 | 1 | 30",
+            "Take 2000 IU po daily x 90 days | 1000unit | TABLET | 2 | 2 | 180",
+            "Take 325 mg po q4h x 5 days | 325mg 30mg | TABLET | 1 | 1 | 30",
+            "Take 5 mg po q4h prn x 5 days | 5 mg / 325 mg | TABLET | 1 | 1 | 30",
+            "Take 250 mg po tid x 10 days | 250mg/5ml | SUSPENSION | 0 | 0 | 0",
+            "Take 5 mL po tid x 7 days | 250mg/5ml | SUSPENSION | 5 | 5 | 105",
+            "Take 25 mcg daily x 30 days | 25mcg/hr | PATCH | 0 | 0 | 0",
+            "Take 100 mcg INH BID x 30 days | 50mcg/act | METERED-DOSE AEROSOL | 2 | 2 | 120",
+            "Take 125 mg po tid x 10 days | 125 mg / 31.25 mg | SUSPENSION | 0 | 0 | 0",
+            "Apply 50 mg bid x 14 days | 50mg/1g | CREAM | 0 | 0 | 0"
+        })
+        void shouldDivideByProductStrength_whenStrengthHasNoTrailingZero(String instructions,
+                String dosage, String drugForm, float minimum, float maximum, String quantity) {
+            assertParsedDose(instructions, dosage, drugForm, minimum, maximum, quantity);
+        }
+
+        /**
          * IU taken by mouth is a strength even when no PO/SL token is parsed ("by mouth", "orally",
          * or the method Take with no other route), the vitamin D form of issue #3876. IU with no
          * route at all, or given by injection, stays the administered amount (insulin).
@@ -752,6 +873,391 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("normal frequency parsing")
     class NormalFrequency {
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet PO (twice daily) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (2 times daily) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (BID) x 7 days | PO | BID | 14",
+                "Take 1 tablet PO (daily for 7 days) | PO | OD | 7",
+                "Take 1 tablet PO (BID x 7/7) | PO | BID | 14",
+                "Take 1 tablet PO (in the morning daily) x 7 days | PO | OD | 7",
+                "(Take 1 tablet PO twice daily) x 7 days | PO | BID | 14",
+                "1 drop OD QID x 7 days | OD | QID | 28",
+                "1 drop OD QID x 7 days; check pressure daily | OD | QID | 28",
+                "1 drop QID OD x 7 days | OD | QID | 28",
+                "1 drop O.D. twice daily x 7 days | OD | BID | 14",
+                "1 drop OD (BID) x 7 days | OD | BID | 14",
+                "1 drop OD 3 times a day x 7 days | OD | TID | 21",
+                "1 drop OD 3 times every day x 7 days | OD | TID | 21",
+                "1 drop OD twice-daily x 7 days | OD | BID | 14",
+                "1 drop OD b.i.d. x 7 days | OD | BID | 14",
+                "1 drop OD BID x 7 days, follow up weekly | OD | BID | 14",
+                "1 drop OD BID x 7 days, test blood sugar daily | OD | BID | 14",
+                "1 drop OS BID x 7 days | OS | BID | 14",
+                "1 drop OS, BID x 7 days | OS | BID | 14",
+                "1 OS, (BID) x 7 days | OS | BID | 14",
+                "1 drop OU, BID x 7 days | OU | BID | 28",
+                "Take 1 tablet per os, BID x 7 days | PO | BID | 14",
+                "Instill 1 drop OS BID x 7 days. Monitor glucose OD | OS | BID | 14",
+                "1 drop OS BID x 7 days; dispense a labeled bottle for each eye | OS | BID | 14",
+                "Take 1 tablet OD x 7 days; monitor eye pressure daily | '' | OD | 7",
+                "Take 1 tablet PO daily for 7 days. Check blood pressure 2-3 times daily | PO | OD | 7",
+                "Take 1 tablet PO BID for 7 days (monitor glucose 2 or 3 times a day) | PO | BID | 14",
+                "Instill 1 drop OD twice daily for 7 days; check pressure once or twice daily | OD | BID | 14",
+                "2 drops total OU daily x 7 days | OU | OD | 14",
+                "1 drop in each eye BID x 7 days | OU | BID | 28",
+                "2 gtts per eye BID x 7 days | OU | BID | 56",
+                "1 per eye BID x 7 days | OU | BID | 28",
+                "2 drops total (1 in each eye) BID x 7 days | OU | BID | 28",
+                "2 drops (one per eye) BID x 7 days | OU | BID | 28",
+                "2 drops (1 into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split evenly (1 drop in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split between eyes (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops split into (1 drop in each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops divided as 1 drop in each eye BID x 7 days | OU | BID | 28",
+                "Instill 4 drops, giving 2 in each eye BID x 7 days | OU | BID | 56",
+                "1 drop in the right eye BID x 7 days then review in 2 weeks | OD | BID | 14",
+                "1 drop OS BID x 7 days (14 drops total) then follow up in 2 weeks | OS | BID | 14",
+                "1 drop into the right eye BID x 7 days, do not use in left eye | OD | BID | 14",
+                "1 drop in the left eye BID x 7 days. Do not instill in the right eye. | OS | BID | 14",
+                "1 drop OD BID x 7 days (14 drops total), then stop | OD | BID | 14",
+                "1 drop OD BID x 7 days (14 drops total) | OD | BID | 14",
+                "1 drop OS BID for 7 days (14 drops) | OS | BID | 14",
+                "1 drop in the right eye and 1 in the left BID x 7 days (28 drops total) | OU | BID | 28",
+                "1 drop in the left eye BID x 7 days. Wash hands right away. | OS | BID | 14",
+                "1 drop in the left eye BID x 7 days. Lie on the right side. | OS | BID | 14",
+                "1 drop OD BID x 7 days. Do not use in the left eye. | OD | BID | 14",
+                "1 drop OS BID x 7 days. Do not use in the right eye. | OS | BID | 14",
+                "Instill 1 drop in the right eye and 1 in the left twice daily for 7 days | OU | BID | 28",
+                "Instill 1 drop in the right and 1 drop in the left eye twice daily for 7 days | OU | BID | 28",
+                "Instill one drop left eye and one drop right BID x 7 days | OU | BID | 28",
+                "Instill 1 drop in the right eye and 1 drop in the left eye twice daily for 7 days | OU | BID | 28",
+                "Instill 2 drops left eye and 2 drops right eye BID x 7 days | OU | BID | 56",
+                "one drop into the left eye & 1 drop into the right eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops (1 drop into each eye) BID x 7 days | OU | BID | 28",
+                "Instill 2 drops, one drop to each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops, 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops: 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops; 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops - 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops – 1 in each eye BID x 7 days | OU | BID | 28",
+                "Instill 2 drops — 1 in each eye BID x 7 days | OU | BID | 28",
+                "4 drops (2 in each eye) BID x 7 days | OU | BID | 56",
+                "Instill four drops (two drops in each eye) BID x 7 days | OU | BID | 56",
+                "Instill 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill two drops (one drop in each eye) BID x 7 days | OU | BID | 28",
+                "Instill a total of 2 drops (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill a total of two drops (1 in each eye) BID x 7 days | OU | BID | 28",
+                "1 drop (dispense 28 drops total) in each eye BID x 7 days | OU | BID | 28",
+                "1 drop in each eye BID x 7 days; dispense 28 drops total | OU | BID | 28",
+                "2 gtts per eye BID x 7 days, dispense a total of 56 gtts | OU | BID | 56",
+                "Instill 2 drops in total (1 in each eye) BID x 7 days | OU | BID | 28",
+                "Instill two drops in each eye (four drops in total) BID x 7 days | OU | BID | 56",
+                "Instill 1 drop in each eye (a total of 2 drops) BID x 7 days | OU | BID | 28",
+                "1 drop per eye (2 drops total per dose) BID x 7 days | OU | BID | 28",
+                "1 drop right eye once daily x 7 days | OD | OD | 7",
+                "1 drop in the left eye OD x 7 days | OS | OD | 7",
+                "1 drop in the left eye OD, 7 days | OS | OD | 7",
+                "1 drop OS OD, 7 days | OS | OD | 7",
+                "1 tablet PO OD x 7 days | PO | OD | 7",
+                "Take 1 tablet PO OD once daily x 7 days | PO | OD | 7",
+                "Take 1 tablet PO OD once daily x 7 days, monitor blood pressure BID | PO | OD | 7",
+                "Take 1 tablet PO once a day O.D. x 7 days | PO | OD | 7",
+                "Take 1 drop by mouth OD once daily x 7 days | PO | OD | 7",
+                "Take 1 drop per os O.D. daily x 7 days | PO | OD | 7"
+        })
+        void shouldKeepSiteAndFrequency_whenDirectionsStateBoth(String text, String route, String frequency, String quantity) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getFullOutLine()).contains(text);
+            assertThat(rx.getRoute()).isEqualTo(route);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(RxUtil.eyeDirectionClarification(text, rx.getDrugForm())).isNull();
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"follow up in 7 days", "follow up in 7d", "follow up in 3/12", "return in 7 days",
+                "return for review in 3 days", "f/u in 2 weeks", "review in 7 days",
+                "see me in 7 days", "visit in 3/12", "see doctor in 7d"})
+        void shouldLeaveDurationUnspecified_whenOnlyTheFollowUpHasAnInterval(String followUp) {
+            var rx = prescriptionWithSpecial("Instill 1 drop OD twice weekly; " + followUp);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "1 drop OD twice weekly x 4 weeks followed by recheck in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; follow up in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; review in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; see me in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4/52, visit in 7d | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4 weeks; return in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4/52, return to clinic in 7 days | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4w; RTC in 7d | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4w; follow up in 7d | twice weekly | 8",
+                "Instill 1 drop OD twice weekly x 4/52; follow up in 7 days | twice weekly | 8",
+                "Instill 1 drop in the right eye twice a week for 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD twice per week for 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD 2x/week x 4 weeks | twice weekly | 8",
+                "2 times weekly instill 1 drop OD x 4 weeks | twice weekly | 8",
+                "Instill 1 drop OD once weekly x 4 weeks | Q1Week | 4",
+                "Instill 1 drop OD Q2Week x 4 weeks | Q2Week | 2"
+        })
+        void shouldRoundTripWeeklySchedules_whenCalculatingQuantityAndDuration(
+                String text, String frequency, String quantity) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getRoute()).isEqualTo("OD");
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getDuration()).isEqualTo("4");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            assertThat(RxUtil.eyeDirectionClarification(text, null)).isNull();
+            assertThat(RxUtil.wholeDurationUnits(quantity, rx, "W")).isEqualTo("4");
+            assertThat(RxUtil.wholeDurationUnits(quantity, 1f, frequency, "D")).isEqualTo("28");
+        }
+
+        @Test
+        void shouldUseTheAllocatedTotal_whenInferringDurationOrCombiningWeeklySteps() {
+            var rx = prescriptionWithSpecial("Instill 2 drops (1 into each eye) twice weekly");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(RxUtil.wholeDurationUnits("16", rx, "W")).isEqualTo("4");
+            assertThat(RxUtil.findNPerDay(rx.getFrequencyCode())).isEqualTo(2.0 / 7);
+            rx.setSpecial("1 drop in each eye twice weekly x 4 weeks then 1 drop weekly x 2 weeks");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getDuration()).isEqualTo("42");
+            assertThat(rx.getQuantity()).isEqualTo("20");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD x 7 days", "1 gtt O.D. x 7 days", "1 OD x 7 days",
+                "1 drop OD x 7 days; check pressure daily",
+                "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
+                "1 drop right eye (OD) x 7 days", "1 drop OD BID x 7 days then 1 drop OD x 3 days",
+                "1 drop OD BID x 7 days then 1 OD x 3 days"})
+        void shouldRequestClarification_whenEyeDirectionsUseAmbiguousOd(String text) {
+            var rx = prescriptionWithSpecial(text);
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("site and frequency"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD 5 times daily x 7 days", "1 drop OS BID QID x 7 days",
+                "1 drop OD 2-3 times daily x 7 days", "1 drop OD two to three times daily x 7 days",
+                "Instill 1 drop OD 2 or 3 times a day for 7 days",
+                "1 drop OS two OR three times daily x 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
+                "1 drop OD once to twice a day x 7 days", "1 drop OD 2x or 3x/day x 7 days",
+                "1 drop OS BID/TID x 7 days", "1 drop in each eye twice/three times daily x 7 days",
+                "1 drop OD BID x 7 days then 1 drop daily or twice daily x 3 days",
+                "1 drop OS 3 times a week for 4 weeks", "1 drop OD 3 times weekly x 4 weeks", "1 drop OD twice monthly x 4 months",
+                "3 drops (1 into each eye) BID x 7 days",
+                "Instill a total of 3 drops (1 in each eye) BID x 7 days",
+                "Instill 1 drop twice daily in the right and left eyes for 7 days",
+                "Instill 1 drop twice daily in the left and right eyes for 7 days",
+                "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
+                "Instill 2 drops divided as 2 drops in each eye BID x 7 days",
+                "Instill 2 drops with 2 drops in each eye BID x 7 days",
+                "Instill 2 drops allocated as follows (2 drops in each eye) BID x 7 days",
+                "Instill 2 drops allocated as follows (2 in each eye) BID x 7 days",
+                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (12 drops total)",
+                "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)",
+                "1 drop OD x 7 days then check pressure daily",
+                "1 drop in the right and left eyes BID x 7 days",
+                "1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.",
+                "1 drop OD BID x 7 days (28 drops total); follow up in 3 days",
+                "1 drop OD BID x 7 days (28 drops total) do not use in left eye",
+                "1 drop OS x 7 days (14 drops total)",
+                "1 drop OD BID x 7 days (28 drops total) then stop",
+                "1 drop BID x 7 days. Do not use in the left eye.",
+                "1 drop OD BID x 7 days (28 drops total)",
+                "1 drop in each eye BID x 7 days (14 drops total)",
+                "1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days",
+                "1 drop right eye BID x 7 days. Do not use in the right eye.",
+                "1 drop OD BID x 7 days (2 drops per dose)",
+                "Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days",
+                "Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days",
+                "Instill 2 drops in the left eye and 1 in the right BID x 7 days",
+                "Instill 2 drops left and 1 drop right eye BID x 7 days",
+                "Instill 1 drop right and 2 drops left BID x 7 days",
+                "Instill 1 drop OS and 2 OD x 7 days",
+                "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days",
+                "Instill 2 drops left eye and 1 drop right eye BID x 7 days",
+                "1 drop OS and 1 drop OD x 7 days",
+                "Instill 3 drops in total (1 in each eye) BID x 7 days",
+                "Instill 1 drop in each eye (a total of 3 drops) BID x 7 days",
+                "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
+                "Instill 3 drops: 1 in each eye BID x 7 days",
+                "Instill 2 drops - 2 in each eye BID x 7 days",
+                "1 drop OU BID QID x 7 days", "1 drop in the left eye BID QID x 7 days",
+                "1 drop OD x 7 days and check pressure twice daily", "1 drop OD x 7 days; recheck pressure daily",
+                "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})
+        void shouldRefuseAFrequencyOrTaperThatCannotBeCalculatedOrSaved(String text) {
+            var rx = prescriptionWithSpecial(text);
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            String clarification = RxUtil.eyeDirectionClarification(text, rx.getDrugForm());
+            assertThat(clarification).isNotBlank();
+            assertThat(rx.getPolicyViolations()).contains(clarification);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop right eye BID and 1 drop left eye QID x 7 days",
+                "1 drop right eye and 1 drop left ear BID x 7 days",
+                "1 drop in R eye and 2 drops in L eye BID x 7 days",
+                "1 drop in one eye and 2 drops in the other BID x 7 days",
+                "1 drop in the right eye and 2 in the other BID x 7 days",
+                "1 drop OS 2 OD x 7 days",
+                "1 drop right eye and 2 in the left BID x 7 days",
+                "1 in right and 2 drops left eye BID x 7 days",
+                "1 drop right eye and 1 drop right eye BID x 7 days",
+                "1 drop right eye and left eye BID x 7 days",
+                "1 drop right eye and 2 drops OS BID x 7 days",
+                "1 drop OD and 2 drops OS BID x 7 days",
+                "1 drop right eye and 1 drop left eye and 1 drop right eye BID x 7 days",
+                "1 drop right eye and 1 drop left eye (3 drops total) BID x 7 days",
+                "Right eye 1 drop and left eye 2 drops BID x 7 days"})
+        void shouldRequestClarification_whenNamedEyeDosesCannotShareOneSchedule(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.eyeDirectionClarification(directions, null)).contains("separate directions");
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Take 1 tablet PO 2 or 3 times a week for 4 weeks",
+                "7 tablets (1 daily) x 7 days", "14 tablets (one BID) for 7 days",
+                "14 tablets (1 tablet PO twice daily) x 7 days",
+                "Take 1 tablet PO 2-3 times daily as needed", "Take 1 tablet PO once or twice daily as needed",
+                "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly",
+                "Take 1 tablet PO every Monday for 4 weeks (check blood pressure twice weekly)",
+                "Take 1 tablet PO every Monday for 4 weeks. BP checks twice weekly",
+                "Take 1 tablet PO every Monday for 4 weeks; monitoring twice weekly",
+                "Take 1 tablet PO BID or TID as needed",
+                "Take 1 tablet PO every Monday for 4 weeks; dispense weekly",
+                "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily",
+                "Take 1 tablet PO every morning for 7 days then review weekly"})
+        void shouldLeaveQuantityForManualEntry_whenAnOralScheduleHasNoFrequencyCode(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(RxUtil.eyeDirectionClarification(directions, "TABLET")).isNull();
+        }
+
+        @Test
+        void shouldCountBothWrittenSites_whenDerivingDurationFromQuantity() {
+            var rx = prescriptionWithSpecial("1 drop in the left eye, 1 drop in the right eye BID");
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isEqualTo("7");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye twice weekly x 4 weeks | 2 | 16",
+                "Instill 1 drop in the right eye and 1 in the left twice weekly x 4 weeks | 2 | 16",
+                "Instill 2 drops total (1 in each eye) twice weekly x 4 weeks | 1 | 16",
+                "Instill 1 drop OD twice weekly x 4 weeks | 1 | 8",
+                "Take 1 tablet PO twice weekly x 4 weeks | 1 | 8"})
+        void shouldUseTheSameDoseOnReopen_whenTheStoredTextIncludesAHeadingAndFooter(
+                String directions, int sites, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            rx.setBrandName("Synthetic drug");
+            rx.setRepeat(0);
+            rx.setSpecial("Synthetic drug\n" + directions + "\nQty:" + quantity + " Repeats:0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(sites);
+            assertThat(RxUtil.wholeDurationUnits(quantity, rx, "W")).isEqualTo("4");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 drop OD twice weekly x 4 weeks then 1 drop daily x 2 days",
+                "1 drop in each eye twice daily x 7 days then 1 drop daily x 3 days",
+                "1 drop OD 2 or 3 times a day for 7 days", "3 drops (1 in each eye) BID x 7 days"})
+        void shouldWithholdSingleScheduleSuggestions_whenOneDoseCannotDescribeTheCourse(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            rx.setTakeMax(1);
+            rx.setFrequencyCode("BID");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isNull();
+        }
+
+        @Test
+        void shouldTreatRepeatedWhitespaceAsPartOfTheWrittenFrequency() {
+            var rx = prescriptionWithSpecial("1 drop OD twice  daily x 7 days then stop");
+            rx.setDrugForm("OPHTHALMIC SOLUTION");
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), rx.getDrugForm())).isNull();
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1 BID x 3 days", "1 OD BID x 3 days", "1 in the left eye BID x 3 days"})
+        void shouldKeepOphthalmicContext_whenALaterTaperStepOmitsTheDosageForm(String laterStep) {
+            String text = "1 drop OD QID x 7 days then " + laterStep;
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(RxUtil.eyeDirectionClarification(text, null)).isNull();
+            assertThat(rx.getSpecial()).isEqualTo(text);
+            assertThat(rx.getRoute()).isEqualTo("OD");
+            assertThat(rx.getFrequencyCode()).isEqualTo("QID");
+            assertThat(rx.getDuration()).isEqualTo("10");
+            assertThat(rx.getQuantity()).isEqualTo("34");
+        }
+
+        @Test
+        void shouldKeepThePerEyeDoseAndUseBothSites_whenCalculatingDispenseOrDuration() {
+            var rx = prescriptionWithSpecial("1 drop per eye BID x 7 days; dispense 28 drops total");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getTakeMin()).isEqualTo(1f);
+            assertThat(rx.getTakeMax()).isEqualTo(1f);
+            assertThat(RxUtil.wholeDurationUnits("28", rx, "D")).isEqualTo("7");
+
+            rx.setSpecial("1 drop in each eye BID x 7 days then 1 daily x 3 days");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getDuration()).isEqualTo("10");
+            assertThat(rx.getQuantity()).isEqualTo("34");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (6 drops total) | OU | 10 | 34",
+                "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | OD | 10 | 17",
+                "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | OU | 10 | 34",
+                "Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days | OU | 10 | 34",
+                "1 drop per eye BID x 7 days then instill 1 drop daily x 3 days; check the left eye daily | OU | 10 | 34",
+                "1 drop in each eye BID x 7 days then instill 1 drop OS, daily x 3 days then 1 drop daily x 2 days | OU | 12 | 33",
+                "1 drop OD BID x 7 days then 1 drop per eye QID x 3 days then instill 1 drop QID x 2 days | OD | 12 | 54",
+                "1 drop in each eye BID x 7 days then instill 1 drop in the left ear daily x 3 days | OU | 10 | 31"
+        })
+        void shouldCarryTheMostRecentEyeSite_whenCalculatingEachTaperStep(String directions, String firstSite,
+                String duration, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getRoute()).isEqualTo(firstSite);
+            assertThat(rx.getDuration()).isEqualTo(duration);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
 
         @Test
         @DisplayName("should parse OD frequency from instructions ending with OD")
@@ -897,7 +1403,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         @CsvSource(delimiter = '|', value = {
             "Take 1 tab po tid x 7 days | 21 | 7",
             "Take 1 tab po tid | 21 | 7",
-            "Take 2 tabs po bid | 28 | 7"
+            "Take 0.5 tab po tid | 7.5 | 5",
+            "Take 1 tab po tid | 0.5 | 0",
+            "Take 2 tabs po bid | 28 | 7",
+            "Take 1/3 tab po od | 30 | 90",
+            "Take 2/3 tab po od | 30 | 45"
         })
         @DisplayName("should return the stated duration or derive it by dividing the quantity by the daily amount")
         void shouldFindDuration_fromStatedDurationOrQuantity(String instructions, String quantity, String duration) {
@@ -916,6 +1426,174 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
             assertThat(RxUtil.findDuration(rx)).isEqualTo("7");
             assertThat(rx.getQuantity()).isEqualTo("30");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1,000 mL", "1/2 bottle", "2–4 bottles", "1 bottle (120 mL)", "2.5 mL"})
+        void shouldKeepUnavailableDurationAndOriginalQuantity(String quantity) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po tid");
+            rx.setQuantity(quantity);
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getDispenseQuantityText()).isEqualTo(quantity);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"7 dispense weekly", "7 hold", "7 then stop", "7 tablets (1 daily)", "7 tablets (1 day)", "7 days (10 tablets)", "7 tablets (5 mg) daily"})
+        void shouldKeepClinicalProseInTheRecordedQuantity(String text) {
+            assertThat(stagedDispense(text).getRecordedQuantity()).isEqualTo(text);
+            assertThat(stagedDispense(text).getRecordedUnitName()).isNull();
+        }
+
+        @Test
+        void shouldSplitACompleteDecimalAndKeepThePackagingDetail() {
+            assertThat(stagedDispense("2.5 mL").getRecordedQuantity()).isEqualTo("2.5");
+            assertThat(stagedDispense("2.5 mL").getRecordedUnitName()).isEqualTo("mL");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedQuantity()).isEqualTo("1");
+            assertThat(stagedDispense("1 bottle (120 mL)").getRecordedUnitName()).isEqualTo("bottle (120 mL)");
+        }
+
+        /**
+         * The typed quantity was split at its first run of digits, so "2.5" was read as the amount 2
+         * with the unit ".5": the duration was left unset and ".5" was saved as the quantity's unit,
+         * which printed as {@code Qty:2.5 .5} (#6185).
+         */
+        @Test
+        @DisplayName("should derive the duration from a decimal quantity without inventing a unit")
+        void shouldDeriveDuration_whenTypedQuantityIsADecimal() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.5 tab po bid");
+            rx.setQuantity("2.5");
+
+            // Half a tablet twice a day is one a day: two and a half tablets last two whole days.
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("2");
+            assertThat(rx.getUnitName()).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"7.5, 75", "12.5, 125", "7.49, 74", "7.49999999, 74"})
+        void shouldFloorDurationAfterDecimalDivision_whenDoseAndQuantityAreDecimal(String quantity, String days) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 0.1 tab po od");
+            rx.setQuantity(quantity);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(days);
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+        }
+
+        @Test
+        void shouldUseExactParsedFraction_whenDerivingDurationFromQuantity() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2/3 tab po daily");
+            rx.setQuantity("2");
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("3");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", value = {
+            "NaN, OD, D", "Infinity, OD, D", "0.1, NULL, D", "0.1, OD, NULL", "0.1, PRN, D", "0, OD, D"
+        })
+        void shouldLeaveDurationUnknown_whenDoseOrScheduleCannotDetermineIt(String dose, String frequency, String unit) {
+            assertThat(RxUtil.wholeDurationUnits("7.5", Float.parseFloat(dose), frequency, unit)).isNull();
+        }
+
+        /** Without a number in the typed quantity there is nothing to divide; no unit is invented. */
+        @ParameterizedTest(name = "typed quantity \"{0}\"")
+        @ValueSource(strings = {"as directed", "one bottle"})
+        @DisplayName("should derive no duration from a quantity that states no number")
+        void shouldDeriveNoDuration_whenTypedQuantityHasNoNumber(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        /** A quantity typed with its own unit leaves the duration incalculable; the unit is split off cleanly. */
+        @Test
+        @DisplayName("should separate the plain amount and unit when a decimal quantity is typed with a unit")
+        void shouldKeepOnlyTheUnit_whenDecimalQuantityIsTypedWithUnit() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 2.5 mL po bid");
+            rx.setQuantity("2.5 mL");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("2.5");
+            assertThat(rx.getUnitName()).isEqualTo("mL");
+        }
+
+        @ParameterizedTest(name = "ambiguous quantity \"{0}\"")
+        @ValueSource(strings = {"1/2", "1 to 2 bottles", "1 tab to 2 tabs"})
+        @DisplayName("should derive no duration or invented unit for bare fractional or range quantities")
+        void shouldLeaveAmbiguousQuantityUnmodified_whenDerivingDuration(String typed) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo(typed);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @Test
+        @DisplayName("should split fractional dispense quantity and unit when deriving duration")
+        void shouldSplitFractionAndUnit_whenDerivingDuration() {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity("1/2 bottle");
+
+            assertThat(RxUtil.findDuration(rx)).isNull();
+            assertThat(rx.getQuantity()).isEqualTo("1/2");
+            assertThat(rx.getUnitName()).isEqualTo("bottle");
+        }
+
+        @ParameterizedTest(name = "unitless quantity \"{0}\" -> \"{1}\" (duration {2})")
+        @CsvSource({"30.0, 30, 15", ".5, 0.5, 0"})
+        @DisplayName("should normalize unitless decimal quantity on the staged card when deriving duration")
+        void shouldNormalizeUnitlessQuantity_whenDerivingDuration(String typed, String expectedQuantity, String expectedDuration) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setQuantity(typed);
+
+            assertThat(RxUtil.findDuration(rx)).isEqualTo(expectedDuration);
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isNull();
+        }
+
+        @ParameterizedTest(name = "applyQuantityText(\"{0}\") -> quantity=\"{1}\", unitName={2}")
+        @CsvSource(nullValues = "NULL", value = {
+                "'', 0, NULL",
+                "'  ', 0, NULL",
+                "30.0, 30, NULL",
+                ".5, 0.5, NULL",
+                "2.5 mL, 2.5, mL",
+                "1 bottle (120 mL), 1, bottle (120 mL)",
+                "1/2 bottle, 1/2, bottle",
+                "1/2, 1/2, NULL",
+                "1/2/3, 1/2/3, NULL",
+                "1/2.5 bottle, 1/2.5 bottle, NULL",
+                "1.5/2 mL, 1.5/2 mL, NULL",
+                "1/ bottle, 1/ bottle, NULL",
+                "one bottle, one bottle, NULL",
+                "1 tab to 2 tabs, 1 tab to 2 tabs, NULL"
+        })
+        @DisplayName("should split clean dispense units and preserve ambiguous quantities unsplit")
+        void shouldApplyQuantityTextSafely_forCleanAndAmbiguousValues(String input, String expectedQuantity, String expectedUnit) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid");
+            rx.setUnitName("oldUnit");
+
+            RxUtil.applyQuantityText(rx, input);
+
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getUnitName()).isEqualTo(expectedUnit);
+        }
+
+        @Test
+        @DisplayName("should strip duplicate embedded unit while keeping distinct stored unitName")
+        void shouldNormalizeCarriedQuantity_withoutDroppingDistinctUnit() {
+            RxPrescriptionData.Prescription sameUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(sameUnit, "100.0 mL", "mL");
+            assertThat(sameUnit.getQuantity()).isEqualTo("100");
+            assertThat(sameUnit.getUnitName()).isEqualTo("mL");
+
+            RxPrescriptionData.Prescription distinctUnit = prescriptionWithSpecial("Take 5 mL po bid");
+            RxUtil.normalizeCarriedQuantity(distinctUnit, "100 mL", "bottle");
+            assertThat(distinctUnit.getQuantity()).isEqualTo("100 mL");
+            assertThat(distinctUnit.getUnitName()).isEqualTo("bottle");
         }
 
         /** Periodic frequencies divide by their exact interval, so three doses every three months last nine months. */
@@ -1046,26 +1724,411 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo("0");
         }
 
-        /**
-         * A unit letter that is not a duration ("M-F", Monday to Friday) sets no duration unit: the
-         * unit of a duration derived from the quantity still follows the frequency.
-         */
         @Test
-        @DisplayName("should not read M-F as a month unit")
-        void shouldKeepFrequencyUnit_whenMondayToFridayIsWritten() {
+        @DisplayName("M-F limits dosing to weekdays and cannot imply a continuous duration")
+        void shouldWithholdDuration_whenMondayToFridayIsWritten() {
             RxPrescriptionData.Prescription rx = prescriptionWithSpecial("Take 1 tab po bid M-F");
             rx.setQuantity("20");
 
             String derived = RxUtil.findDuration(rx);
 
-            assertThat(rx.getDurationUnit()).isEqualTo("D");
-            assertThat(derived).isEqualTo("10");
+            assertThat(rx.getDurationUnit()).isEmpty();
+            assertThat(derived).isNull();
         }
     }
 
     @Nested
     @DisplayName("frequency phrases")
     class FrequencyPhrases {
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet once only. INR 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Have INR checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only INR is checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR to be checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Repeat INR OD for 3 days. | 0",
+            "Take 1 tablet once only. Repeat INR: 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Home BP readings twice daily for 7 days. | 0",
+            "Take 1 tablet once only. BP at home twice daily for 7 days. | 0",
+            "Take 1 tablet once only. BP should be checked twice daily for 7 days. | 0",
+            "Take 1 tablet once only. INR to be repeated 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR drawn twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. INR is to be checked twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. Have your blood pressure taken twice daily for 1 week | 0",
+            "Take 1 tablet once only. Repeat INR in clinic twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Repeat INR at the lab twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. INR 2.0 - 3.0 twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. INR and CBC twice weekly for 2 weeks | 0",
+            "Take 1 tablet once only. BP sitting and standing twice daily for 7 days | 0",
+            "Take 1 tablet once only. BP (sitting) twice daily for 7 days | 0",
+            "Take 1 tablet once only. Repeat INR (twice weekly for 4 weeks) | 0",
+            "Take 1 tablet once only and INR 2.0-3.0 twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only if needed and INR 2.0-3.0 twice weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Blood work every morning twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Go for blood work twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only, go for blood work twice weekly for 2 weeks. | 0",
+            "Take 1 tablet once only. Go for BP twice daily for 7 days. | 0",
+            "Take 1 tablet once only. Use test strips for fasting blood glucose monitoring daily for 7 days. | 0",
+            "Take 1 tablet once only. Use test strips for glucose daily for 7 days. | 0",
+            "Take 1 tablet now, BP twice daily for 7 days | 0",
+            "Take 1 tablet now. BP:  5 times daily for 7 days | 0",
+            "Take 1 tablet tonight. INR, 3 times weekly for 4 weeks | 0",
+            "Take 1 tablet once only. Blood pressure OD for 3 days | 0",
+            "Take 1 tablet once. INR is checked 3 times weekly for 2 weeks. | 0",
+            "Take 1 tablet every morning for 7 days. BP x 5 times daily. | 7",
+            "Take 1 tablet once only INR 3 times weekly for 2 weeks | 0",
+            "Take 1 tablet now for BP monitoring twice daily for 1 week | 0",
+            "Take 1 tablet as needed with glucose checks 4 times daily for 2 weeks | 0",
+            "Take 1 tablet every morning for 7 days. BP 5 times daily. | 7"
+        })
+        void shouldExcludeMonitoringSchedule_whenMedicationHasNoRecognizedFrequency(String instructions, String duration) {
+            var rx = prescriptionWithSpecial(instructions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getDuration()).isEqualTo(duration);
+            assertThat(rx.getDurationUnit()).isEqualTo("0".equals(duration) ? "" : "D");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0 times weekly", "100 times daily", "1.5 times weekly"})
+        void shouldRejectInvalidDoseCountsInBothDirections(String rate) {
+            var rx = prescriptionWithSpecial("Take 1 tablet " + rate + " for 4 weeks");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.wholeDurationUnits("28", 1f, rate, "D")).isNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"Dispense 7 tablets for 7 days", "Take 1 tablet. BP checks in 7 days"})
+        void shouldLeaveTheFrequencyUnset_whenOnlyASupplyOrCheckIsScheduled(String text) {
+            var rx = prescriptionWithSpecial(text);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getSpecial()).isEqualTo(text);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"daily,1", "BID,2", "TID,3", "QID,4"})
+        void shouldReconcileTheRoundedCourseAcrossSupplyAndMonitoringNotes(String rate, int perDay) {
+            for (int days : new int[] {1, 3, 7, 14}) {
+                int count = (days * perDay + 1) / 2;
+                String dose = "Take 1/2 tablet " + rate;
+                for (String pattern : new String[] {
+                        dose + " (check BP (sitting) before each dose) (dispense %d tabs for " + days + " days)",
+                        "Monitor glucose twice weekly. " + dose + " for " + days + " days. Dispense %d tablets.",
+                        dose + " for " + days + " days (dispense %d tablets). INR twice weekly"
+                }) {
+                    for (int written : new int[] {count - 1, count, count + 1}) {
+                        String directions = pattern.formatted(written);
+                        var rx = prescriptionWithSpecial(directions);
+                        RxUtil.instrucParser(rx);
+                        assertThat(rx.getSpecial()).isEqualTo(directions);
+                        assertThat(rx.getDuration()).as(directions).isEqualTo(Integer.toString(days));
+                        assertThat(rx.getQuantity()).as(directions).isEqualTo(written == count ? Integer.toString(count) : "0");
+                        assertThat(rx.getPolicyViolations().isEmpty()).as(directions).isEqualTo(written == count);
+                    }
+                }
+            }
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet daily for 7 days (check BP, then take 2 tablets daily for 7 days) | 14 | 21",
+            "Take 1 tablet daily for 7 days (check BP (sitting), then take 2 tablets BID x 3 days) | 10 | 19",
+            "Take 1 tablet daily x 2 days (monitor glucose, followed by 1 tablet BID x 3 days) | 5 | 8",
+            "Take 1 tablet BID for 7 days (check BP, then 2 BID x 7 days) | 14 | 42",
+            "Take 1 tablet daily x 2 days (check BP, then 2 tablets BID x 3 days) then stop | 5 | 14",
+            "Take 1/2 tablet daily x 1 day (check BP, then take 1/2 tablet daily x 1 day) | 2 | 1"
+        })
+        void shouldIncludeEveryDosingStepInsideAMonitoringNote(String directions, String days, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getDuration()).isEqualTo(days);
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160",
+            "Take 1 tablet daily for 7 days if pulse >60 and BP 100-110 twice daily if higher",
+            "Take 1 tablet daily for 7 days if HR >60 and BP >100, hold on weekends.",
+            "Take 1 tablet daily for 7 days if HR >60 and BP at home >100, hold on weekends.",
+            "Take 1 tablet daily for 7 days. If your BP readings remain high, increase to BID after 3 days.",
+            "Take 1 tablet daily for 7 days. INR is checked weekly. Increase to BID after 3 days.",
+            "Take 1 tablet daily for 7 days. BP permitting, increase to twice daily after 3 days.",
+            "Take 1 tablet daily for 7 days if BP 140–160, BID if higher",
+            "Take 1 tablet daily for 7 days when INR 2.0-3.0, twice daily otherwise",
+            "Take 1 tablet daily for 7 days (BP >160 take 2 tablets BID instead)",
+            "Take 1 tablet daily for 7 days (check BP and take 2 tablets if high)",
+            "Take 1 tablet BID x 7 days. BP daily. Take 1 extra tablet QHS x 7 days.",
+            "Take 1 tablet BID x 7 days. Monitor BP weekly, 2 tablets daily if high.",
+            "Take 1 tablet daily x 7 days (check BP, then take 2 tablets daily)",
+            "Take 1 tablet daily x 7 days (BP >160 then take 2 tablets daily x 7 days)",
+            "Take 1 tablet daily x 7 days (if BP high then take 2 tablets daily x 7 days)",
+            "Take 1 tablet daily x 7 days (check BP, then 2 tablets daily x 7 days if BP high)",
+            "Take 1 tablet daily x 7 days (BP >160, twice daily instead)",
+            "Take 1 tablet daily x 7 days (BP >160, twice daily)",
+            "Take 1 tablet daily x 7 days (BP >160, BID)",
+            "Take 1 tablet daily x 7 days (BP below 100: 1/2 tablet daily)",
+            "Take 1 tablet daily x 7 days if BP 140-160, 2 daily if BP above 160",
+            "Take 1 tablet daily x 7 days (check BP, then take 2 tablets daily x 7 days if high)",
+            "Take 1 tablet daily x 7 days if BP 140-160 twice daily if higher",
+            "Take 1 tablet daily if BP 140-160. Take 2 tablets if BP above 160. For 7 days.",
+            "Check BP twice daily. Take 1 tablet.",
+            "Monitor glucose twice daily. Take 1 tablet for 7 days",
+            "Check BP, 3 times daily. Take 1 tablet for 7 days",
+            "Monitor BP weekly; 1 tablet for 7 days",
+            "Take 1 tablet daily x 7 days (check BP and take 2 tablets if high then stop)",
+            "Take 1 tablet daily x 7 days (check BP, take 1 extra tablet, then take 2 tablets daily for 7 days)",
+            "Take 1 tablet BID x 7 days. BP daily. Take an extra tablet QHS x 7 days."
+        })
+        void shouldNotSuggestTheFirstDoseAloneForMixedInstructions(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "Take 1 tablet BID (dispense 7 tablets for 7 days)",
+            "Take 1 tablet BID for 7 days (dispense 7 tablets)",
+            "Take 1 tablet BID for 7 days. Dispense 7 tablets.",
+            "Take 1 tablet BID for 7 days. Dispense 7 tablets, no repeats.",
+            "Take 1 tablet BID for 7 days. Dispense 7 tabs, 1 refill.",
+            "Take 1 tablet BID, dispense 15 tabs for 7 days",
+            "Take 1 cap BID and dispense 13 capsules for 1 week",
+            "Take 1 capsule BID to be dispensed 1 cap for 1 week",
+            "Take 1/2 tablet daily (dispense 3 tablets for 7 days)",
+            "Take 1 tablet daily x 2 days then 1 tablet BID x 3 days (dispense 6 tablets for 5 days)"
+        })
+        void shouldFlagDispensingCountsThatDisagreeWithTheFullCourse(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+            assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("dispensing quantity"));
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "Take 1 tab TWICE\tdaily x 1.5days | BID | 3",
+            "Take 1 tab twice a week for 4 weeks | twice weekly | 8",
+            "Take 1 tablet thrice weekly for 4 weeks | 3 times weekly | 12",
+            "Take 1 tablet thrice daily for 7 days | TID | 21",
+            "Take 1 tablet PO OD x 7 days. BP checks in 2 days. | OD | 7",
+            "Monitor glucose twice weekly; take 1 tablet BID for 7 days | BID | 14",
+            "Monitor glucose twice weekly. Take half a tablet BID for 7 days | BID | 7",
+            "Monitor BP daily. Inhale 2 puffs BID x 7 days | BID | 28",
+            "Monitor BP weekly; 1 time daily if high. Take 1 tablet BID for 7 days | BID | 14",
+            "Check BP, 3 times daily. Take 1 tablet BID for 7 days | BID | 14",
+            "Check BP, 4 times daily. 1 tablet BID for 7 days | BID | 14",
+            "Take 1 tablet bid twice daily for 7 days | bid | 14",
+            "Take 1 tablet BID if BP 120-140 for 7 days | BID | 14",
+            "Take 1 tablet daily if INR 2.0-3.0 for 7 days | OD | 7",
+            "Take 1 tablet BID (check BP now then daily) x 7 days | BID | 14",
+            "Take 1 tablet BID (check BP twice daily if BP high) x 7 days | BID | 14",
+            "Take 1 tablet BID if BP above 160 for 7 days. INR twice weekly | BID | 14",
+            "Take 1 tablet BID for 7 days. Dispense 7 tablets at a time. | BID | 14",
+            "Take 1 tablet BID for 7 days. Dispense 7 tablets, every 3 days. | BID | 14",
+            "Take 1 tablet BID (INR in 2 days then twice weekly) x 7 days | BID | 14",
+            "Take 1/2 tablet daily (dispense 4 tablets for 7 days) | OD | 4",
+            "Take 1 cap BID, dispense 14 caps for 7 days | BID | 14",
+            "Take 1 tablet daily x 2 days then 1 tablet BID x 3 days (dispense 8 tablets for 5 days) | OD | 8",
+            "Take 1 tablet daily x 2 days then 1 tablet BID x 3 days (dispense 8 tablets) | OD | 8",
+            "Take 1 tablet BID x 7 days. Follow up in 2 weeks unless otherwise instructed. | BID | 14",
+            "Check pressure twice weekly for 4 weeks, take 1 tablet BID for 7 days | BID | 14",
+            "500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days | TID | 21",
+            "Dispense twice weekly; take 1 tablet BID for 4 weeks | BID | 56",
+            "Take 1 tablet BID x 7 days and check pressure twice weekly | BID | 14",
+            "Take 1 tablet BID and dispense twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID, dispense twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID; dispense weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID (dispense twice weekly for 4 weeks) | BID | 56",
+            "Take 1 tablet BID (dispense 28 tablets for 2 weeks) | BID | 28",
+            "Take 1 tablet BID and dispense 28 tablets for 2 weeks | BID | 28",
+            "Take 1 tablet twice weekly for 4 weeks | twice weekly | 8",
+            "Take 1 tab twice daily for 3 days; monitor glucose 4 times daily | BID | 6",
+            "Take 1 tab BID and check pressure twice weekly for 4 weeks | BID | 0",
+            "Take 1 tablet QHS. BP checks 4 times daily for 7 days. | QHS | 0",
+            "Take 1 tablet QHS. Take your blood pressure twice daily. | QHS | 0",
+            "Take 1 tablet BID, for 7 days. BP checks 4 times daily | BID | 14",
+            "Take 1 tablet if BP high BID for 7 days. INR twice weekly | BID | 14",
+            "Take 1 tablet for BP daily x 7 days | OD | 7",
+            "Take 1 tablet for high blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet p.o. for high blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet to control BP daily for 7 days | OD | 7",
+            "Take 1 tablet for your high blood pressure daily for 7 days | OD | 7",
+            "For high blood pressure daily | OD | 0",
+            "Take 1 tablet for elevated BP twice daily for 7 days | BID | 14",
+            "Take 1 tablet to control your blood pressure twice daily for 7 days | BID | 14",
+            "Take 1 tablet for low BP OD for 7 days | OD | 7",
+            "Take 1 tablet twice daily for 7 days. Check glucose daily. Do not skip meals. | BID | 14",
+            "Take 1 tablet twice daily for 7 days. Check glucose daily. Skip meals if nauseous. | BID | 14",
+            "Take 1 tablet daily for 7 days. Check glucose daily. Do not skip doses. | OD | 7",
+            "Take 1 tablet daily for 7 days. Call if bleeding. PT and INR 2.0-3.0 twice weekly. | OD | 7",
+            "Take 1 tablet BID x 7 days. Use test strips for fasting blood glucose monitoring daily for 7 days. | BID | 14",
+            "Use 1 test strip to check fasting blood glucose daily for 30 days | OD | 30",
+            "Take 1 tablet BID x 7 days for BP monitoring twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days for BP twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days and BP twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days INR twice weekly | BID | 14",
+            "Take 1 tablet BID x 7 days (INR twice weekly) | BID | 14",
+            "Take 1 tablet QHS for 7 days BP checks 4 times daily | QHS | 7",
+            "BP checks 4 times daily. Take 1 tablet QHS for 7 days | QHS | 7",
+            "INR twice weekly. 1 tablet BID x 7 days | BID | 14",
+            "INR twice weekly. 1 tablet BID x 1.5 weeks. Weigh yourself daily. | BID | 21",
+            "Monitor glucose weekly, 2 hours after meals. 1 tablet BID x 7 days | BID | 14",
+            "Take 1 tablet QHS for 7 days. Check BP 2 hours after dose twice daily | QHS | 7",
+            "1 strip to measure INR twice weekly for 4 weeks | twice weekly | 8",
+            "1 test strip to check glucose twice daily x 30 days. Monitor results weekly | BID | 60",
+            "Monitor BP weekly; 1 strip to test glucose BID for 30 days | BID | 60",
+            "1 drop OD, use twice daily x 7 days | BID | 14",
+            "1 drop OD, twice daily x 7 days | BID | 14",
+            "1 drop OD twice daily x 7 days | BID | 14",
+            "Take 1 tablet OD x 7 days with BP monitoring twice weekly | OD | 7",
+            "Take 1 tablet daily x 7 days with glucose checks 4 times daily | OD | 7",
+            "Take 1 tablet weekly for 4 weeks with blood tests twice weekly | Q1Week | 4",
+            "Take 1 tablet BID with glucose checks 4 times daily for 2 weeks | BID | 0",
+            "Take 1 tablet QHS with BP monitoring twice weekly for 4 weeks | QHS | 0",
+            "Take 1 tablet BID to be dispensed twice weekly for 4 weeks | BID | 56",
+            "Take 1 tablet BID x 7 days with BP monitoring twice weekly. Maximum 1 tablet daily | BID | 0",
+            "Take 1 tablet BID for 7 days then 1 tablet QHS for 7 days with BP monitoring twice weekly | BID | 21",
+            "Take 1 tab BID x1.5w | BID | 21",
+            "Take 1 tab 3x day x 2 days | TID | 6",
+            "Take 1 tab 4x day for .5 weeks | QID | 14",
+            "Take 1 tab BID for .5 days | BID | 1",
+            "Take 1 tab five times a day x 2 days | 5 times daily | 10",
+            "Take 1 tab 2x weekly x 14 days | twice weekly | 4",
+            "Take 1 tablet PO 3 times a week for 4 weeks | 3 times weekly | 12",
+            "Take 1/3 tab three times weekly x 7 days | 3 times weekly | 1",
+            "Take 1 tab 2 times per month x 3 months | 2 times monthly | 6",
+            "Take 2 weekly x 4 weeks | Q1Week | 8",
+            "Take 1 tab Q2Week x 4 weeks | Q2Week | 2",
+            "Take 1 tab BID x 1.2.5 days | BID | 0"
+        })
+        void shouldReadCountedPeriodsAndDecimalCourses(String directions, String frequency, String amount) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getQuantity()).isEqualTo(amount);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "Take 1 tablet BID x 7 days with BP monitoring twice weekly",
+            "Take 1 tablet BID x 7 days with glucose checks 4 times daily",
+            "Take 1 tablet BID x 7 days with INR testing twice weekly",
+            "Take 1 tablet BID for 7 days to be dispensed twice weekly",
+            "Take 1 tablet BID x 7 days - blood work twice weekly",
+            "Take 1 tablet BID x 7 days - take your temperature three times daily",
+            "Take 1 tablet BID x 7 days (check pressure twice weekly)",
+            "Take 1 tablet BID (check BP before each dose) x 7 days",
+            "Take 1 tablet (check BP first) BID for 7 days",
+            "Take 1 tablet BID (check BP (sitting) before each dose) x 7 days",
+            "Take 1 tablet BID for 7 days. INR 2.0-3.0 twice weekly",
+            "Take 1 tablet BID for 7 days and INR 2.0-3.0 twice weekly",
+            "Take 1 tablet BID for 7 days. Weigh at 2pm three times daily",
+            "Take 1 tablet BID for 7 days. Blood work in 2 days then twice weekly",
+            "Take 1 tablet BID for 7 days. Record symptoms twice weekly",
+            "Take 1 tablet BID for 7 days. Repeat labs 2 hours later twice weekly",
+            "Take 1 tablet BID x 7 days (dispense in blister packs twice weekly)",
+            "Take 1 tablet BID for 7 days. SpO2 three times daily",
+            "SpO2 twice weekly. Take 1 tablet BID for 7 days",
+            "Monitor BP daily.\r\n\r\n Take 1 tablet BID for 7 days",
+            "Take 1 tablet BID for 7 days. O2 sats twice weekly",
+            "Take 1 tablet BID for 7 days. BP checks 2 hours after dose twice weekly",
+            "Take 1 tablet BID for 7 days. INR in 2 days then twice weekly",
+            "Take 1 tablet BID x 7 days. BP in 3 days and twice weekly thereafter",
+            "Take 1 tablet BID x 7 days blood glucose twice weekly",
+            "Take 1 tablet BID x 7 days. BP\ntwice weekly for 4 weeks",
+            "Take 1 tablet BID x 7 days. BP:\r\ntwice weekly for 4 weeks",
+            "Take 1 tablet BID x 7 days. INR 2.0-3.0\ntwice weekly for 4 weeks",
+            "Take 1 tablet BID x 7 days SpO2 three times daily"
+        })
+        void shouldKeepTheSevenDayCourse_whenOtherInstructionsHaveTheirOwnSchedule(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            "1 test strip, check glucose BID x 7 days",
+            "1 strip for glucose BID x 7 days. BP twice weekly",
+            "1 test strip, check glucose twice daily x 7 days",
+            "1 strip - check glucose BID x 7 days",
+            "1 lancet to test blood glucose BID x 7 days",
+            "Use 1 lancet to check blood glucose twice daily x 7 days",
+            "Use 1 lancet to test capillary blood glucose twice daily for 7 days",
+            "Use 1 test strip to check your blood glucose twice daily x 7 days",
+            "Use 1 test strip to check your fasting blood glucose BID x 7 days. BP twice weekly",
+            "Use one strip to test urine glucose twice daily x 7 days",
+            "Use one strip to test fasting capillary blood glucose twice daily x 7 days. BP twice weekly",
+            "Use 1 strip to test blood sugar twice daily x 7 days",
+            "Use 1 test strip for glucose monitoring twice daily x 7 days",
+            "Use 1 test strip for fasting blood glucose monitoring twice daily x 7 days",
+            "1 test strip, check glucose BID x 7 days. INR twice weekly",
+            "1 test strip to check glucose BID x 7 days. Monitor results weekly"
+        })
+        void shouldKeepTheTestingSchedule_whenItDescribesHowToUseTheSupply(String directions) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertDoseAndQuantity(rx, 1f, 1f, "14");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"3x day,TID", "4x day,QID", "2x week,twice weekly", "5 times daily,5 times daily"})
+        void shouldLeaveCourseUnspecified_whenOnlyAFrequencyIsWritten(String schedule, String code) {
+            var rx = prescriptionWithSpecial("Take 1 tablet " + schedule);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getFrequencyCode()).isEqualTo(code);
+            assertThat(rx.isDurationSpecifiedByUser()).isFalse();
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @Test
+        void shouldKeepExplicitDecimalCourse_whenDispenseIsTimeBased() {
+            var rx = stagedDispense("30 days");
+            rx.setDuration("1.5");
+            rx.setDurationUnit("W");
+            rx.setDurationSpecifiedByUser(true);
+            assertThat(RxUtil.applyMitteDuration(rx)).isTrue();
+            assertThat(rx.getDuration()).isEqualTo("1.5");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+        }
+
+        @Test
+        void shouldUseTheSameRate_whenCalculatingDurationFromQuantity() {
+            var rx = prescriptionWithSpecial("Take 1 tablet twice weekly");
+            rx.setQuantity("8");
+            assertThat(RxUtil.findDuration(rx)).isEqualTo("4");
+            assertThat(rx.getDurationUnit()).isEqualTo("W");
+            assertThat(RxUtil.wholeDurationUnits("8", 1f, rx.getFrequencyCode(), "D")).isEqualTo("28");
+            assertThat(RxUtil.findNPerDay(rx.getFrequencyCode())).isEqualTo(2d / 7d);
+            assertThat(RxUtil.wholeDurationUnits("8", 1f, "2 times weekly", "D")).isEqualTo("28");
+        }
 
         @ParameterizedTest(name = "{0} is {1}")
         @CsvSource(delimiter = '|', value = {
@@ -1105,6 +2168,33 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getTakeMin()).isEqualTo(1f);
             assertThat(rx.getTakeMax()).isEqualTo(1f);
             assertThat(rx.getQuantity()).isEqualTo("14");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days | 1 | 14",
+            "Monitor glucose twice weekly. 1 BID x 7 days. Take with food. | 1 | 14",
+            "1 BID x 7 days. Dispense twice weekly. Take with food. | 1 | 14",
+            "1 BID, dispense twice weekly for 7 days. Take with food. | 1 | 14",
+            "Monitor glucose twice weekly; 1 BID x 7 days and check pressure daily | 1 | 14",
+            "Dispense twice weekly; 1 tablet BID x 7 days | 1 | 14",
+            "Monitor glucose 2 times weekly for 4 weeks, 1.5 tablets twice daily x 7 days | 1.5 | 21",
+            "Check pressure weekly and 1/2 tablet BID x 7 days | 0.5 | 7"
+        })
+        void shouldPreserveShorthandDose_whenOtherInstructionsHaveTheirOwnSchedule(
+                String directions, float dose, String quantity) {
+            var rx = prescriptionWithSpecial(directions);
+            RxUtil.instrucParser(rx);
+
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            assertThat(rx.getMethod()).isEmpty();
+            assertThat(rx.getTakeMin()).isEqualTo(dose);
+            assertThat(rx.getTakeMax()).isEqualTo(dose);
+            assertThat(rx.getFrequencyCode()).isEqualTo("BID");
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getQuantity()).isEqualTo(quantity);
         }
 
         @Test
@@ -1179,6 +2269,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take three times daily x 7 days",
             "apply 3 times daily x 7 days",
             "3 times daily x 7 days",
+            "3 times daily x 7 days, take with food",
             "2 x daily x 7 days",
             "3 times daily 1 tab x 7 days",
             "Take once daily 7 days",
@@ -1238,6 +2329,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
+            "Take 2 tabs daily x 1.5 days then 1 tab daily x 1.5 days | 2 | 2 | OD | 3 | 5",
             "Take 3 tabs po daily x 3 days, then 2 tabs daily x 3 days, then 1 tab daily x 3 days | 3 | 3 | OD | 9 | 18",
             "Take 2 tabs BID x 5 days then 1 tab BID x 5 days | 2 | 2 | BID | 10 | 30",
             "Take 1 tab daily x 1 week then 1/2 tab daily x 1 week | 1 | 1 | OD | 14 | 11",
@@ -1332,5 +2424,345 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getPrn()).isTrue();
             assertThat(rx.getQuantity()).isEqualTo("26");
         }
+
+        @Test
+        @DisplayName("should treat legacy null unitName as absent in findDuration while excluding real units")
+        void shouldTreatLegacyNullUnitAsAbsent_whenFindingDuration() {
+            RxPrescriptionData.Prescription withNullUnit = prescriptionWithSpecial("Take 1 tab BID");
+            withNullUnit.setQuantity("30");
+            withNullUnit.setUnitName("null");
+
+            assertThat(RxUtil.findDuration(withNullUnit)).isEqualTo("15");
+
+            RxPrescriptionData.Prescription withRealUnit = prescriptionWithSpecial("Take 1 tab BID");
+            withRealUnit.setQuantity("30");
+            withRealUnit.setUnitName("mL");
+
+            assertThat(RxUtil.findDuration(withRealUnit)).isNull();
+
+            assertThat(RxUtil.wholeDurationUnits("9", 0.1f, "OD", "D")).isEqualTo("90");
+            RxPrescriptionData.Prescription pointOneDaily = prescriptionWithSpecial("Take 0.1 mL PO OD");
+            pointOneDaily.setQuantity("9");
+            assertThat(RxUtil.findDuration(pointOneDaily)).isEqualTo("90");
+        }
     }
+
+    @Nested
+    @DisplayName("discontinued medication matching (#6403)")
+    class DiscontinuedMedicationMatching {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"allergy", "cds:Aborted", "stopped for dizziness"})
+        void shouldShowRecentDiscontinuation_whenHigherIdCourseExpiredAndSourceLacksDin(String reason) {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();
+            stopped.setId(100);
+            stopped.setBrandName("Synthetic brand");
+            stopped.setDrugForm("Tablet");
+            stopped.setDosage("5 mg");
+            stopped.archive(reason, new java.util.Date());
+            var expired = new io.github.carlos_emr.carlos.commn.model.Drug();
+            expired.setId(200);
+            expired.setRegionalIdentifier("01234567");
+            expired.setEndDate(RxUtil.StringToDate("2020-01-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(expired, stopped));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            rx.setBrandName("Synthetic brand");
+            rx.setGenericName("Synthetic ingredient");
+            rx.setDrugForm("TAB");
+            rx.setDosage("5 mg");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(reason);
+        }
+
+        @Test
+        void shouldUseTheDatedDiscontinuation_whenAnOlderLongTermOrderHasNoEventDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            var undated = new io.github.carlos_emr.carlos.commn.model.Drug();
+            undated.setId(20);
+            undated.setRegionalIdentifier("01234567");
+            undated.setLongTerm(true);
+            undated.setCreateDate(null);
+            undated.setWrittenDate(null);
+            undated.setRxDate(null);
+            undated.setEndDate(RxUtil.StringToDate("2000-01-01", "yyyy-MM-dd"));
+            var withdrawn = new io.github.carlos_emr.carlos.commn.model.Drug();
+            withdrawn.setId(10);
+            withdrawn.setRegionalIdentifier("01234567");
+            withdrawn.archive("allergy", RxUtil.StringToDate("2025-05-01", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001))
+                    .thenReturn(java.util.List.of(undated, withdrawn), java.util.List.of(withdrawn, undated));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("allergy");
+            assertThat(undated.getCreateDate()).isNull();
+        }
+
+        @Test
+        @DisplayName("should match discontinued custom drugs when staged dosage and form are blank strings")
+        void shouldMatchDiscontinuedCustomDrug_whenStagedDosageAndFormAreBlank() {
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug discontinued = new io.github.carlos_emr.carlos.commn.model.Drug();
+            discontinued.setId(41);
+            discontinued.setCustomName("Magic Mouthwash");
+            discontinued.setArchived(true);
+            discontinued.setArchivedReason("allergy");
+            discontinued.setArchivedDate(RxUtil.StringToDate("2026-03-10", "yyyy-MM-dd"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(discontinued));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            customRx.setCustomName("Magic Mouthwash");
+            customRx.setDosage("");
+            customRx.setDrugForm("");
+            customRx.setGCN_SEQNO("0");
+
+            assertThat(RxUtil.checkDiscontinuedBefore(customRx)).isTrue();
+            assertThat(customRx.getLastArchReason()).isEqualTo("allergy");
+            assertThat(customRx.getLastArchDate()).isNotBlank();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"extended release tablet,extended release tablet", "TAB,tablet", "caps,capsule"})
+        void shouldMatchTheRecordedIngredient_whenTheCatalogueAddsADosageForm(String suffix, String form) {
+            var staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setGenericName("Test ingredient 50 mg " + suffix);
+            staged.setDosage("50 mg");
+            staged.setDrugForm(form);
+            var source = new io.github.carlos_emr.carlos.commn.model.Drug();
+            source.setGenericName("Test ingredient");
+            source.setDosage("50 mg");
+            source.setDrugForm(form);
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isTrue();
+            source.setGenericName("Different ingredient");
+            assertThat(RxUtil.sameMedicationProduct(staged, source)).isFalse();
+        }
+
+        @Test
+        @DisplayName("should match legacy DIN-less discontinued drug by strength and form while distinguishing different strengths")
+        void shouldMatchLegacyDinlessDiscontinuedDrug_byStrengthAndFormOnlyWhenIdentical() {
+            io.github.carlos_emr.carlos.commn.model.Drug legacySameStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
+            legacySameStrength.setRegionalIdentifier("null");
+            legacySameStrength.setGenericName("AMOXICILLIN 500 MG");
+            legacySameStrength.setBrandName("AMOXIL");
+            legacySameStrength.setDosage("500.0 mg");
+            legacySameStrength.setDrugForm("Capsule");
+
+            RxPrescriptionData.Prescription staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setRegionalIdentifier("02242964");
+            staged.setGenericName("Amoxicillin 500 mg");
+            staged.setBrandName("Amoxil");
+            staged.setDosage("500 mg");
+            staged.setDrugForm("Capsule");
+
+            assertThat(RxUtil.sameMedicationProduct(staged, legacySameStrength)).isTrue();
+
+            io.github.carlos_emr.carlos.commn.model.Drug differentStrength = new io.github.carlos_emr.carlos.commn.model.Drug();
+            differentStrength.setGenericName("AMOXICILLIN 250 MG");
+            differentStrength.setBrandName("AMOXIL");
+            differentStrength.setDosage("250 mg");
+            differentStrength.setDrugForm("Capsule");
+            assertThat(RxUtil.sameMedicationProduct(staged, differentStrength)).isFalse();
+
+            io.github.carlos_emr.carlos.commn.model.Drug differentDin = new io.github.carlos_emr.carlos.commn.model.Drug();
+            differentDin.setRegionalIdentifier("99999999");
+            differentDin.setGenericName("AMOXICILLIN 500 MG");
+            differentDin.setBrandName("AMOXIL");
+            differentDin.setDosage("500 mg");
+            differentDin.setDrugForm("Capsule");
+            assertThat(RxUtil.sameMedicationProduct(staged, differentDin)).isFalse();
+        }
+
+        @Test
+        void shouldOrderDiscontinuationsAtTheirRecordedPrecisionAndAvoidInventingAnArchiveDate() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var archived = new io.github.carlos_emr.carlos.commn.model.Drug();
+            archived.setId(20);
+            archived.setRegionalIdentifier(rx.getRegionalIdentifier());
+            archived.setArchived(true);
+            archived.setArchivedReason("cds:Aborted");
+            archived.setArchivedDate(java.sql.Timestamp.valueOf("2026-11-29 09:30:00"));
+            var active = new io.github.carlos_emr.carlos.commn.model.Drug();
+            active.setRegionalIdentifier(rx.getRegionalIdentifier());
+            active.setCdsCurrentness("CURRENT");
+            active.setId(21);
+            active.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(archived, active));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setId(19);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            active.setWrittenDate(null);
+            active.setRxDate(null);
+            active.setCreateDate(java.sql.Timestamp.valueOf("2026-11-29 10:30:00"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isFalse();
+            active.setWrittenDate(java.sql.Date.valueOf("2020-05-10"));
+            archived.setArchivedDate(null);
+            archived.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo("cds:Aborted");
+            assertThat(rx.getLastArchDate()).isNull();
+        }
+
+        @Test
+        void shouldChooseTheSameDiscontinuation_whenEventsHaveMixedDatePrecision() {
+            var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+            var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            rx.setRegionalIdentifier("01234567");
+            var rows = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.Drug>();
+            for (int id : new int[]{30, 10, 20}) {
+                var row = new io.github.carlos_emr.carlos.commn.model.Drug();
+                row.setId(id);
+                row.setRegionalIdentifier(rx.getRegionalIdentifier());
+                row.setArchived(true);
+                row.setArchivedReason(id == 30 ? io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY : id == 10
+                        ? io.github.carlos_emr.carlos.commn.model.Drug.COST : "cds:Aborted");
+                row.setWrittenDate(java.sql.Date.valueOf("2026-11-29"));
+                if (id != 20) row.setArchivedDate(java.sql.Timestamp.valueOf(id == 30 ? "2026-11-29 09:00:00" : "2026-11-29 17:00:00"));
+                rows.add(row);
+            }
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(rows);
+            for (int order = 0; order < 6; order++) {
+                java.util.Collections.swap(rows, order % 2, order % 2 + 1);
+                assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+                assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.ALLERGY);
+            }
+            rows.removeIf(row -> row.getId() == 20);
+            assertThat(RxUtil.checkDiscontinuedBefore(rx)).isTrue();
+            assertThat(rx.getLastArchReason()).isEqualTo(io.github.carlos_emr.carlos.commn.model.Drug.COST);
+        }
+
+        @Test
+        @DisplayName("should suppress discontinued warning when a newer active prescription exists for the same DIN")
+        void shouldSuppressDiscontinuedWarning_whenNewerActiveOrderExists() {
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug oldDiscontinued = new io.github.carlos_emr.carlos.commn.model.Drug();
+            oldDiscontinued.setId(10);
+            oldDiscontinued.setRegionalIdentifier("02242964");
+            oldDiscontinued.setArchived(true);
+            oldDiscontinued.setArchivedReason("ineffective");
+
+            io.github.carlos_emr.carlos.commn.model.Drug newerActive = new io.github.carlos_emr.carlos.commn.model.Drug();
+            newerActive.setId(25);
+            newerActive.setRegionalIdentifier("02242964");
+            newerActive.setArchived(false);
+
+            org.mockito.Mockito.when(dao.findByDemographicId(1001)).thenReturn(java.util.List.of(oldDiscontinued, newerActive));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription staged = new RxPrescriptionData.Prescription(0, "999998", 1001);
+            staged.setRegionalIdentifier("02242964");
+
+            assertThat(RxUtil.checkDiscontinuedBefore(staged)).isFalse();
+            assertThat(staged.getLastArchReason()).isNull();
+            assertThat(staged.getLastArchDate()).isNull();
+        }
+
+        @Test
+        void shouldCalculatePositiveCreatinineClearance_forBothSexFactors() throws Exception {
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, false)).isPositive();
+            assertThat(RxUtil.getClcr(60, 70.0, 80.0, true)).isPositive();
+
+        }
+
+        @Test
+        void shouldRetainAmbiguousQuantities_andExtractOnlyAnUnambiguousDispenseAmount() throws Exception {
+            assertThat(RxUtil.getQuantityFromQuantityText(null)).isNull();
+            assertThat(RxUtil.getQuantityFromQuantityText("   ")).isNull();
+            assertThat(stagedDispense("as directed").getRecordedQuantity()).isEqualTo("as directed");
+            assertThat(stagedDispense("30 tabs) bad").getRecordedQuantity()).isEqualTo("30 tabs) bad");
+            assertThat(stagedDispense("30 tabs 5").getRecordedQuantity()).isEqualTo("30 tabs 5");
+            assertThat(stagedDispense("30 (120 mL)").getRecordedQuantity()).isEqualTo("30 (120 mL)");
+            assertThat(stagedDispense("30 bottles (120 mL)").getRecordedQuantity()).isEqualTo("30");
+
+        }
+
+        @Test
+        void shouldCalculateOnlyWholeDurationPeriods_whenTheAmountAndDoseAreUsable() throws Exception {
+            assertThat(RxUtil.wholeDurationUnits(30.0, 1.0, "OD", "D")).isEqualTo("30");
+            assertThat(RxUtil.wholeDurationUnits(Double.NaN, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(-1.0, 1.0, "OD", "D")).isNull();
+            assertThat(RxUtil.wholeDurationUnits(30.0, 0.0, "OD", "D")).isNull();
+            RxPrescriptionData.Prescription fracRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            fracRx.setTakeMax(java.math.BigDecimal.ONE, java.math.BigDecimal.valueOf(3));
+            fracRx.setFrequencyCode("OD");
+            assertThat(RxUtil.wholeDurationUnits("not-a-number", fracRx, "D")).isNull();
+
+        }
+
+        @Test
+        void shouldKeepTheFirstWholeDoseAndTotalQuantity_whenParsingATaper() throws Exception {
+            // Non-fractional taper segment 1 keeps whole takeMax via float setter branch.
+            RxPrescriptionData.Prescription taper = prescriptionWithSpecial("Take 2 tabs daily x 5 days then 1 tab daily x 5 days");
+            RxUtil.instrucParser(taper);
+            assertThat(taper.getTakeMin()).isEqualTo(2f);
+            assertThat(taper.getTakeMax()).isEqualTo(2f);
+            assertThat(taper.getQuantity()).isEqualTo("15");
+
+        }
+
+        @Test
+        void shouldSelectTheLatestDiscontinuedPrescription_forTheSameCustomProduct() throws Exception {
+            // Custom vs non-custom product matching and multiple discontinued orders picking highest id.
+            io.github.carlos_emr.carlos.commn.dao.DrugDao dao =
+                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
+            io.github.carlos_emr.carlos.commn.model.Drug disc1 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc1.setId(5);
+            disc1.setCustomName("Custom Cream");
+            disc1.setArchived(true);
+            disc1.setArchivedReason("allergy");
+            disc1.setArchivedDate(new java.util.Date(1704067200000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug disc2 = new io.github.carlos_emr.carlos.commn.model.Drug();
+            disc2.setId(12);
+            disc2.setCustomName("Custom Cream");
+            disc2.setArchived(true);
+            disc2.setArchivedReason("ineffectiveTreatment");
+            disc2.setArchivedDate(new java.util.Date(1704153600000L));
+
+            io.github.carlos_emr.carlos.commn.model.Drug nonCustom = new io.github.carlos_emr.carlos.commn.model.Drug();
+            nonCustom.setId(20);
+            nonCustom.setGenericName("Standard Drug");
+            nonCustom.setArchived(true);
+            nonCustom.setArchivedReason("cost");
+
+            org.mockito.Mockito.when(dao.findByDemographicId(1002)).thenReturn(java.util.List.of(disc1, disc2, nonCustom));
+            registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
+
+            RxPrescriptionData.Prescription customRx = new RxPrescriptionData.Prescription(0, "999998", 1002);
+            customRx.setCustomName("Custom Cream");
+            assertThat(RxUtil.checkDiscontinuedBefore(customRx)).isTrue();
+            assertThat(customRx.getLastArchReason()).isEqualTo("ineffectiveTreatment");
+            assertThat(RxUtil.sameMedicationProduct(customRx, nonCustom)).isFalse();
+        }
+    }
+
+    @Test
+    void shouldRecognizeTheDrugRefIngredientInAnOtherwiseMatchingLegacyDiscontinuation() {
+        var staged = new RxPrescriptionData.Prescription(0, null, 0);
+        staged.setGenericName("amoxicillin 500mg capsule");
+        staged.setDosage("500 mg");
+        staged.setDrugForm("capsule");
+        var legacy = new io.github.carlos_emr.carlos.commn.model.Drug();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("500mg");
+        legacy.setDrugForm("CAP");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isTrue();
+        legacy.setCustomName("Amoxicillin / clavulanate");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+        legacy.setCustomName("Amoxicillin");
+        legacy.setDosage("250mg");
+        assertThat(RxUtil.sameMedicationProduct(staged, legacy)).isFalse();
+    }
+
 }

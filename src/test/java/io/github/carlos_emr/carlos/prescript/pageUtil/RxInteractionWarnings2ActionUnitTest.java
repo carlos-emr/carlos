@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,8 @@ import java.util.Collection;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Vector;
+import java.util.stream.IntStream;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -53,6 +56,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver;
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService;
+import io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClient;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -122,10 +126,13 @@ class RxInteractionWarnings2ActionUnitTest {
     }
 
     private RxInteractionWarnings2Action action() {
-        RxInteractionWarningService service = new RxInteractionWarningService(codes -> {
+        return action(new RxInteractionWarningService(codes -> {
             lookups.add(codes);
             return drugRefAnswer;
-        });
+        }));
+    }
+
+    private RxInteractionWarnings2Action action(RxInteractionWarningService service) {
         return new RxInteractionWarnings2Action(securityInfoManager,
                 new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
                 service, demographicNo -> {
@@ -151,6 +158,35 @@ class RxInteractionWarnings2ActionUnitTest {
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         return mapper.readTree(response.getContentAsByteArray());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {128, 129})
+    void shouldReportTheCatalogueLimit_whenCheckingTheCompleteMedicationList(int count) throws Exception {
+        stageCipro();
+        request.setParameter("demographicNo", String.valueOf(PATIENT));
+        currentMedications = IntStream.range(1, count).mapToObj(i -> "A" + i).toList();
+        try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
+                when(client.execute(eq("fetch"), any())).thenAnswer(call -> {
+                    Vector<?> parameters = call.getArgument(1);
+                    assertThat((List<?>) parameters.get(1)).hasSize(count);
+                    var sources = new Hashtable<String, Object>();
+                    sources.put("Holbrook Drug Interactions", count == 128 ? new Vector<>()
+                            : Map.of("Code", "ATC_LIST_TOO_LARGE", "MaxCodes", 128));
+                    return sources;
+                }))) {
+            assertThat(action(new RxInteractionWarningService()).execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(clients.constructed()).hasSize(1);
+        }
+        JsonNode result = json();
+        assertThat(result.get("warnings")).isEmpty();
+        if (count == 128) {
+            assertThat(result.get("status").asText()).isEqualTo("checked");
+            assertThat(result.has("maxCodes")).isFalse();
+        } else {
+            assertThat(result.get("status").asText()).isEqualTo("too_many_codes");
+            assertThat(result.get("maxCodes").intValue()).isEqualTo(128);
+        }
     }
 
     @Test

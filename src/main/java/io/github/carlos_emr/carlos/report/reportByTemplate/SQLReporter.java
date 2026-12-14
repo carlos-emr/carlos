@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -63,6 +62,7 @@ public class SQLReporter implements Reporter {
 
     private final ReportResultBudget.Limits limits;
     private final LongSupplier nanoTime;
+    private final ReportTemplateQueryService queries;
 
     /** Runs reports under the limits set in carlos.properties (#5849); see {@link ReportResultBudget.Limits}. */
     public SQLReporter() {
@@ -76,8 +76,13 @@ public class SQLReporter implements Reporter {
 
     /** Tests pass a clock to check the time limit without waiting for it. */
     SQLReporter(ReportResultBudget.Limits limits, LongSupplier nanoTime) {
+        this(limits, nanoTime, new ReportTemplateQueryService());
+    }
+
+    SQLReporter(ReportResultBudget.Limits limits, LongSupplier nanoTime, ReportTemplateQueryService queries) {
         this.limits = limits;
         this.nanoTime = nanoTime;
+        this.queries = queries;
     }
 
     /**
@@ -160,7 +165,12 @@ public class SQLReporter implements Reporter {
         ParameterizedSql query;
 
         if (curReport instanceof ReportObjectGeneric) {
-            query = ((ReportObjectGeneric) curReport).buildParameterizedSql(parameterMap);
+            try {
+                query = ((ReportObjectGeneric) curReport).buildParameterizedSql(parameterMap);
+            } catch (IllegalArgumentException invalidParameters) {
+                logParameterMismatch(templateId);
+                query = null;
+            }
             if (query == null || query.getSql().trim().isEmpty()) {
                 request.setAttribute("errormsg", "Error: Cannot find all parameters for the query.  Check the template.");
                 request.setAttribute("templateid", templateId);
@@ -173,7 +183,10 @@ public class SQLReporter implements Reporter {
             return false;
         }
 
-        QueryResult result = executeQuery(query, false, new ReportResultBudget(limits, nanoTime));
+        QueryResult result;
+        try (ReportTemplateQueryService.Run run = queries.open(limits.timeoutSeconds())) {
+            result = executeQuery(run, query, false, new ReportResultBudget(limits, nanoTime), templateId);
+        }
         if (result.csv() == null) {
             showRefusal(request, result);
             request.setAttribute("templateid", templateId);
@@ -207,17 +220,35 @@ public class SQLReporter implements Reporter {
 
         int x = 0;
         ReportResultBudget budget = new ReportResultBudget(limits, nanoTime);
-        if (curReport instanceof ReportObjectGeneric) {
-            ReportObjectGeneric genericReport = (ReportObjectGeneric) curReport;
-            ParameterizedSql query;
-            while ((query = genericReport.buildParameterizedSql(x, parameterMap)) != null) {
-                if (query.getSql().isEmpty()) {
+        if (!(curReport instanceof ReportObjectGeneric genericReport)) {
+            MiscUtils.getLogger().error("Sequenced report template {} uses an unsupported legacy format",
+                    LogSafe.sanitize(templateId));
+            request.setAttribute("errormsg", "Error: This report template uses a legacy format that is no longer supported. Please contact your administrator to update the template.");
+            request.setAttribute("templateid", templateId);
+            return false;
+        }
+        try (ReportTemplateQueryService.Run run = queries.open(limits.timeoutSeconds())) {
+            while (true) {
+                ParameterizedSql query;
+                try {
+                    query = genericReport.buildParameterizedSql(x, parameterMap);
+                } catch (IllegalArgumentException invalidParameters) {
+                    logParameterMismatch(templateId);
                     clearSequenceOutput(request, x);
                     request.setAttribute("errormsg", "Error: Cannot find all parameters for the query.  Check the template.");
                     request.setAttribute("templateid", templateId);
                     return false;
                 }
-                QueryResult result = executeQuery(query, true, budget);
+                if (query == null) {
+                    break;
+                }
+                if (query.getSql().isBlank()) {
+                    clearSequenceOutput(request, x);
+                    request.setAttribute("errormsg", "Error: Cannot find all parameters for the query.  Check the template.");
+                    request.setAttribute("templateid", templateId);
+                    return false;
+                }
+                QueryResult result = executeQuery(run, query, true, budget, templateId);
                 if (result.csv() == null) {
                     // Do not retain earlier successful subreports after the sequence fails.
                     clearSequenceOutput(request, x);
@@ -234,17 +265,17 @@ public class SQLReporter implements Reporter {
                 request.setAttribute("resultsethtml-" + x, result.html());
                 x++;
             }
-        } else {
-            MiscUtils.getLogger().error("Report template {} uses unsupported legacy non-parameterized report type (sequenced). Refusing to execute.", LogSafe.sanitize(templateId)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            request.setAttribute("errormsg", "Error: This report template uses a legacy format that is no longer supported. Please contact your administrator to update the template.");
-            request.setAttribute("templateid", templateId);
-            return false;
         }
 
         request.setAttribute("sequenceLength", x);
         request.setAttribute("reportobject", curReport);
 
         return true;
+    }
+
+    private static void logParameterMismatch(String templateId) {
+        MiscUtils.getLogger().warn("Report template {} has mismatched parameter placeholders",
+                LogSafe.sanitize(templateId));
     }
 
     private void clearSequenceOutput(HttpServletRequest request, int count) {
@@ -259,8 +290,9 @@ public class SQLReporter implements Reporter {
     }
 
     /** Null CSV denotes a limit refusal or a failed sequence; ordinary single-query errors retain result navigation. */
-    private QueryResult executeQuery(ParameterizedSql query, boolean sequenced, ReportResultBudget budget) {
-        try (ResultSet rs = openReportQuery(query, budget)) {
+    private QueryResult executeQuery(ReportTemplateQueryService.Run run, ParameterizedSql query,
+            boolean sequenced, ReportResultBudget budget, String templateId) {
+        try (ResultSet rs = openReportQuery(run, query, budget)) {
             ReportResultBudget.Rendered out = budget.render(rs, sequenced ? query.getSql() : null);
             return new QueryResult(out.html(), out.csv(), out.csvWithheld(), null);
         } catch (ReportResultBudget.LimitExceededException e) {
@@ -270,15 +302,21 @@ public class SQLReporter implements Reporter {
             // while streaming. The time limit's message names both a large report and a busy server.
             return timeLimit(budget);
         } catch (SQLException | IOException e) {
-            MiscUtils.getLogger().error("Error generating template report", e);
+            if (e instanceof SQLException sqlFailure) {
+                String refusal = ReportTemplateQueryService.refusalMessage(sqlFailure);
+                if (refusal != null) {
+                    MiscUtils.getLogger().warn("Refused query for report template {} ({})",
+                            LogSafe.sanitize(templateId), ReportTemplateQueryService.diagnostic(e));
+                    return new QueryResult("Error: " + refusal, null, false, null);
+                }
+            }
+            MiscUtils.getLogger().error("Could not generate report template {} ({})",
+                    LogSafe.sanitize(templateId), ReportTemplateQueryService.diagnostic(e));
             if (budget.pastDeadline()) {
-                // Any failure once the time limit has run out, such as an exhausted connection pool that kept
-                // the report waiting longer than its limit, is shown as the time limit too.
                 return timeLimit(budget);
             }
-            // Both destination JSPs encode error text. Keep it unencoded here so
-            // diagnostic characters are displayed once, not as HTML entities.
-            return new QueryResult("An SQL query error has occured " + e.getMessage(), sequenced ? null : "", false, null);
+            return new QueryResult("An SQL query error has occurred. Contact your administrator.",
+                    sequenced ? null : "", false, null);
         }
     }
 
@@ -287,9 +325,10 @@ public class SQLReporter implements Reporter {
         return new QueryResult(time.getMessage(), null, false, time);
     }
 
-    private ResultSet openReportQuery(ParameterizedSql query, ReportResultBudget budget) throws IOException, SQLException {
+    private ResultSet openReportQuery(ReportTemplateQueryService.Run run, ParameterizedSql query,
+            ReportResultBudget budget) throws IOException, SQLException {
         budget.startQuery();
-        return LegacyJdbcQuery.getBoundedReportResultSet(query, budget.remainingRows() + 1, budget.deadlineNanos());
+        return run.query(query.getSql(), query.getParamsArray(), budget.remainingRows() + 1, budget.deadlineNanos());
     }
 
 }
