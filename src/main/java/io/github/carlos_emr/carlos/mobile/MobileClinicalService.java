@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao.VisitRow;
 import io.github.carlos_emr.carlos.demographic.dto.DemographicHeaderDTO;
@@ -16,6 +17,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mobile.MobileVisits.Visit;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
@@ -24,24 +26,27 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Date;
 import java.sql.Time;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 /**
  * Read-only clinical projections for CARLOS Mobile.
- * Uses SQL keyset pagination for bounded O(page) queries, enforces live chart/scope/facility checks,
+ * Scans bounded SQL keyset batches, enforces live chart/scope/facility checks,
  * translates both Spring and JPA storage failures into audited 503 cooldowns, and withholds results
  * if the independent read audit fails.
  */
@@ -79,12 +84,12 @@ public class MobileClinicalService {
         this.snapshot.setTimeout(5);
     }
 
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Scheduled(String appointmentRef, String start, long durationMinutes, String status, String patientLabel) {}
-    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Card(String patientRef, String name, String birthDate, String secondaryIdentifier) {}
     record History(String start, String status) {}
-    record Page<T>(List<T> items, String nextCursor) {}
+    record Page<T>(List<T> items, @JsonInclude(JsonInclude.Include.ALWAYS) String nextCursor) {}
     private record ReadResult(Object body, String demographic, LocalDate clinicDay) {}
 
     boolean isCircuitOpen() {
@@ -228,46 +233,46 @@ public class MobileClinicalService {
                 throw new MobileError(400, "invalid_date");
             }
             if (!inRange(day)) throw new MobileError(400, "invalid_date");
-            var boundary = MobileReferences.openKeyset(cursor, grant, date, day);
-            Time afterStart = boundary == null ? null : Time.valueOf(boundary.start());
-            Integer afterId = boundary == null ? null : boundary.id();
-
-            var collected = new ArrayList<Visit>(PAGE + 1);
-            var visible = new HashSet<Integer>();
-            for (int batchIndex = 0; collected.size() <= PAGE; batchIndex++) {
-                if (batchIndex >= MAX_BATCHES) throw new MobileError(503, "schedule_unavailable");
-                List<VisitRow> source;
+            var page = new VisitPage<>(date, day, cursor, (visit, label) -> new Scheduled(
+                    MobileReferences.reference("visit", grant, visit.id(), visit.patient(), keyId),
+                    visit.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+                    visit.duration(), visit.status(), label));
+            Time afterStart = null;
+            Integer afterId = null;
+            for (int i = 0; i < MAX_BATCHES; i++) {
+                ScheduleManager.DayPage batch;
                 try {
-                    source = schedule.getOwnDayPage(actor, Date.valueOf(day), afterStart, afterId, BATCH);
+                    batch = schedule.getOwnDayPage(actor, Date.valueOf(day), afterStart, afterId, BATCH);
                 } catch (UnsupportedOperationException unsupported) {
                     throw new MobileError(503, "schedule_unavailable");
                 }
-                if (source == null || source.size() > BATCH) throw new MobileError(503, "schedule_unavailable");
-                if (source.isEmpty()) break;
-                var candidates = new HashSet<Integer>();
-                for (var row : source) {
-                    if (row == null) throw new MobileError(503, "invalid_appointment");
-                    if (row.patient() != null && row.patient() > 0) candidates.add(row.patient());
-                }
-                var hidden = candidates.isEmpty() ? Set.<Integer>of() : merged.findCurrentMergedIds(candidates);
-                for (var row : source) {
-                    if (row.patient() == null || hidden.contains(row.patient())) continue;
-                    var visit = eligible(row, false);
-                    if (visit == null) continue;
-                    if (!day.equals(visit.start().toLocalDate())) throw new MobileError(503, "invalid_visit_date");
-                    collected.add(visit);
-                    if (collected.size() <= PAGE) visible.add(visit.patient());
-                    if (collected.size() > PAGE) break;
-                }
-                if (source.size() < BATCH) break;
-                var tail = source.getLast();
-                if (tail.id() == null || tail.start() == null) throw new MobileError(503, "invalid_appointment");
-                afterStart = Time.valueOf(LocalTime.parse(tail.start()));
-                afterId = tail.id();
+                if (batch == null || batch.rows().size() > BATCH) throw new MobileError(503, "schedule_unavailable");
+                addScheduleBatch(page, day, batch.rows());
+                if (batch.next() == null) return new ReadResult(page.finish(), null, day);
+                afterStart = Time.valueOf(MobileVisits.time(batch.next().start()));
+                afterId = batch.next().id();
             }
+            throw new MobileError(503, "schedule_unavailable");
+        }
 
-            boolean hasMore = collected.size() > PAGE;
-            var pageRows = hasMore ? collected.subList(0, PAGE) : collected;
+        private void addScheduleBatch(VisitPage<Scheduled> page, LocalDate day, List<VisitRow> source) {
+            var candidates = new HashSet<Integer>();
+            for (var row : source) {
+                if (row == null) throw new MobileError(503, "invalid_appointment");
+                if (row.patient() != null && row.patient() > 0) candidates.add(row.patient());
+            }
+            if (candidates.isEmpty()) return;
+            var hidden = merged.findCurrentMergedIds(candidates);
+            var visits = new ArrayList<Visit>();
+            var visible = new HashSet<Integer>();
+            for (var row : source) {
+                if (row.patient() == null || hidden.contains(row.patient())) continue;
+                var visit = eligible(row, false);
+                if (visit == null) continue;
+                if (!day.equals(visit.start().toLocalDate())) throw new MobileError(503, "invalid_visit_date");
+                visits.add(visit);
+                visible.add(visit.patient());
+            }
             Map<Integer, String> names;
             try {
                 names = visible.isEmpty() || !named() ? Map.of() : patients.getReadablePatientLabels(actor, visible);
@@ -278,17 +283,7 @@ public class MobileClinicalService {
                     || names.values().stream().anyMatch(v -> v != null && v.isBlank())) {
                 throw new MobileError(503, "patient_lookup_unavailable");
             }
-            var items = pageRows.stream().map(v -> new Scheduled(
-                    MobileReferences.reference("visit", grant, v.id(), v.patient(), keyId),
-                    v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
-                    v.duration(), v.status(), names.get(v.patient()))).toList();
-            String next = null;
-            if (hasMore) {
-                var last = pageRows.getLast();
-                next = MobileReferences.keysetCursor(grant, date, day,
-                        last.start().toLocalDate(), last.start().toLocalTime(), last.id(), keyId);
-            }
-            return new ReadResult(new Page<>(items, next), null, day);
+            for (var visit : visits) page.add(visit, names.get(visit.patient()));
         }
 
         ReadResult linked(String ref, boolean history, String cursor) {
@@ -324,15 +319,13 @@ public class MobileClinicalService {
                         settings.chartNumberApproved() ? header.getChartNo() : null);
                 return new ReadResult(card, Integer.toString(patient), null);
             }
-            var boundary = MobileReferences.openKeyset(cursor, grant, ref, today);
+            var page = new VisitPage<>(ref, today, cursor, (visitEntry, label) -> new History(
+                    visitEntry.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), visitEntry.status()));
             LocalDate start = today.minusMonths(12);
-            Date beforeDate = boundary == null ? null : Date.valueOf(boundary.date());
-            Time beforeStart = boundary == null ? null : Time.valueOf(boundary.start());
-            Integer beforeId = boundary == null ? null : boundary.id();
-
-            var collected = new ArrayList<Visit>(PAGE + 1);
-            for (int batchIndex = 0; collected.size() <= PAGE; batchIndex++) {
-                if (batchIndex >= MAX_BATCHES) throw new MobileError(503, "history_unavailable");
+            Date beforeDate = null;
+            Time beforeStart = null;
+            Integer beforeId = null;
+            for (int i = 0; i < MAX_BATCHES; i++) {
                 List<VisitRow> batch;
                 try {
                     batch = appointments.getOwnHistoryPage(actor, patient, Date.valueOf(start), Date.valueOf(today),
@@ -341,7 +334,6 @@ public class MobileClinicalService {
                     throw new MobileError(503, "history_unavailable");
                 }
                 if (batch == null || batch.size() > BATCH) throw new MobileError(503, "history_unavailable");
-                if (batch.isEmpty()) break;
                 for (var row : batch) {
                     if (row == null || !Integer.valueOf(patient).equals(row.patient())) {
                         throw new MobileError(503, "history_unavailable");
@@ -350,31 +342,72 @@ public class MobileClinicalService {
                     if (entry != null) {
                         LocalDate date = entry.start().toLocalDate();
                         if (date.isBefore(start) || date.isAfter(today)) throw new MobileError(503, "invalid_visit_date");
-                        collected.add(entry);
-                        if (collected.size() > PAGE) break;
+                        page.add(entry, null);
                     }
                 }
-                if (batch.size() < BATCH) break;
+                if (batch.size() < BATCH) return new ReadResult(page.finish(), Integer.toString(patient), null);
                 var tail = batch.getLast();
-                if (tail.id() == null || tail.date() == null || tail.start() == null) {
-                    throw new MobileError(503, "history_unavailable");
-                }
-                beforeDate = Date.valueOf(LocalDate.parse(tail.date()));
-                beforeStart = Time.valueOf(LocalTime.parse(tail.start()));
+                if (tail.id() == null) throw new MobileError(503, "history_unavailable");
+                beforeDate = Date.valueOf(MobileVisits.day(tail.date()));
+                beforeStart = Time.valueOf(MobileVisits.time(tail.start()));
                 beforeId = tail.id();
             }
-            boolean hasMore = collected.size() > PAGE;
-            var pageRows = hasMore ? collected.subList(0, PAGE) : collected;
-            var items = pageRows.stream()
-                    .map(v -> new History(v.start().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), v.status()))
-                    .toList();
-            String next = null;
-            if (hasMore) {
-                var last = pageRows.getLast();
-                next = MobileReferences.keysetCursor(grant, ref, today,
-                        last.start().toLocalDate(), last.start().toLocalTime(), last.id(), keyId);
+            throw new MobileError(503, "history_unavailable");
+        }
+
+        /**
+         * Scan from the beginning in the current read transaction. A visit can move across a
+         * keyset boundary in either direction. Fingerprint the ordered authorized results on both
+         * sides, keeping only the requested page. Randomized references never enter the digest.
+         */
+        private final class VisitPage<T> {
+            private final String query;
+            private final LocalDate window;
+            private final MobileReferences.Keyset boundary;
+            private final BiFunction<Visit, String, T> project;
+            private final MessageDigest digest = DigestUtils.getSha256Digest();
+            private final List<T> items = new ArrayList<>(PAGE);
+            private boolean pastBoundary;
+            private Visit last;
+            private boolean more;
+
+            VisitPage(String query, LocalDate window, String cursor, BiFunction<Visit, String, T> project) {
+                this.query = query;
+                this.window = window;
+                this.boundary = MobileReferences.openKeyset(cursor, grant, query, window);
+                this.pastBoundary = boundary == null;
+                this.project = project;
             }
-            return new ReadResult(new Page<>(items, next), Integer.toString(patient), null);
+
+            void add(Visit visit, String label) {
+                // The free-text label may itself contain delimiters.
+                String row = visit.id() + "|" + visit.patient() + "|" + visit.start() + "|" + visit.duration()
+                        + "|" + visit.status() + "|" + (label == null ? "" : MobileProof.digest(label)) + "\n";
+                digest.update(row.getBytes(StandardCharsets.UTF_8));
+                if (!pastBoundary) {
+                    pastBoundary = visit.id() == boundary.id() && visit.start().toLocalDate().equals(boundary.date())
+                            && visit.start().toLocalTime().equals(boundary.start());
+                } else if (items.size() < PAGE) {
+                    items.add(project.apply(visit, label));
+                    last = visit;
+                } else {
+                    more = true;
+                }
+            }
+
+            Page<T> finish() {
+                String fingerprint = Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest());
+                if (!pastBoundary || boundary != null && !MobileProof.matches(fingerprint, boundary.snapshot())) {
+                    throw new MobileError(409, "snapshot_changed");
+                }
+                String next = null;
+                if (more) {
+                    var position = new MobileReferences.Keyset(last.start().toLocalDate(), last.start().toLocalTime(),
+                            last.id(), fingerprint);
+                    next = MobileReferences.keysetCursor(grant, query, window, position, keyId);
+                }
+                return new Page<>(List.copyOf(items), next);
+            }
         }
     }
 

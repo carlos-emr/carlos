@@ -26,8 +26,8 @@ final class MobileReferences {
 
     record Link(int visit, int patient) {}
 
-    /** Decoded SQL keyset pagination boundary, bound to grant, query and clinic day window. */
-    record Keyset(LocalDate date, LocalTime start, int id) {}
+    /** Decoded SQL keyset pagination boundary, bound to grant, query, clinic day window and authorized results. */
+    record Keyset(LocalDate date, LocalTime start, int id, String snapshot) {}
 
     static String reference(String type, String grant, int visit, int patient) {
         return reference(type, grant, visit, patient, DEFAULT_KEY_ID);
@@ -48,31 +48,26 @@ final class MobileReferences {
         }
     }
 
-    static String keysetCursor(String grant, String query, LocalDate window, LocalDate boundaryDate,
-                               LocalTime boundaryStart, int boundaryId) {
-        return keysetCursor(grant, query, window, boundaryDate, boundaryStart, boundaryId, DEFAULT_KEY_ID);
-    }
-
-    static String keysetCursor(String grant, String query, LocalDate window, LocalDate boundaryDate,
-                               LocalTime boundaryStart, int boundaryId, String keyId) {
+    static String keysetCursor(String grant, String query, LocalDate window, Keyset boundary, String keyId) {
         String payload = "mobile-ks|" + grant + "|" + MobileProof.digest(query) + "|" + window
-                + "|" + boundaryDate + "|" + boundaryStart + "|" + boundaryId;
+                + "|" + boundary.date() + "|" + boundary.start() + "|" + boundary.id() + "|" + boundary.snapshot();
         return seal(payload, keyId);
     }
 
     static Keyset openKeyset(String cursor, String grant, String query, LocalDate window) {
         if (cursor == null) return null;
         String[] fields = open(cursor, 400).split("\\|", -1);
-        if (fields.length != 7 || !"mobile-ks".equals(fields[0])
+        if ((fields.length != 7 && fields.length != 8) || !"mobile-ks".equals(fields[0])
                 || !MobileProof.matches(grant, fields[1])
                 || !MobileProof.matches(MobileProof.digest(query), fields[2])) {
             throw new MobileError(400, "invalid_cursor");
         }
-        if (!MobileProof.matches(window.toString(), fields[3])) {
+        // Cursors issued before snapshot binding cannot establish a consistent continuation.
+        if (fields.length == 7 || !MobileProof.matches(window.toString(), fields[3])) {
             throw new MobileError(409, "snapshot_changed");
         }
         try {
-            return new Keyset(LocalDate.parse(fields[4]), LocalTime.parse(fields[5]), Integer.parseInt(fields[6]));
+            return new Keyset(LocalDate.parse(fields[4]), LocalTime.parse(fields[5]), Integer.parseInt(fields[6]), fields[7]);
         } catch (RuntimeException invalid) {
             throw new MobileError(400, "invalid_cursor");
         }

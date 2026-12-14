@@ -310,7 +310,7 @@ class SpringXmlClassReferenceUnitTest {
             context.refresh();
             try {
                 assertThat(started.await(5, TimeUnit.SECONDS)).as("lab recovery and mobile maintenance started independently").isTrue();
-                context.getBean(TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
+                context.getBean("taskScheduler", TaskScheduler.class).schedule(oscarJobRan::countDown, Instant.now());
                 assertThat(oscarJobRan.await(5, TimeUnit.SECONDS)).as("Oscar job ran while both workers were busy").isTrue();
                 assertThat(csvSwept.await(5, TimeUnit.SECONDS)).as("real report store swept while both workers were busy").isTrue();
                 assertThat(scopedSwept.await(5, TimeUnit.SECONDS)).as("real scoped export store swept while both workers were busy").isTrue();

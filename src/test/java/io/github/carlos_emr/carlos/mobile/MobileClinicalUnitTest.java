@@ -77,12 +77,12 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             assertThrows(MobileError.class, () -> MobileReferences.visit("visit", grant, link.substring(5)));
 
             LocalDate window = LocalDate.of(2026, 3, 9);
-            String cursor = MobileReferences.keysetCursor(grant, link, window,
-                    LocalDate.of(2026, 3, 8), LocalTime.of(12, 0), 2, "k2");
+            var position = new MobileReferences.Keyset(LocalDate.of(2026, 3, 8), LocalTime.of(12, 0), 2,
+                    MobileProof.digest("snapshot"));
+            String cursor = MobileReferences.keysetCursor(grant, link, window, position, "k2");
             assertThat(cursor).matches("[A-Za-z0-9_-]{48,512}");
             assertThat(MobileReferences.keyIdOf(cursor)).isEqualTo("k2");
-            assertThat(MobileReferences.openKeyset(cursor, grant, link, window))
-                    .isEqualTo(new MobileReferences.Keyset(LocalDate.of(2026, 3, 8), LocalTime.of(12, 0), 2));
+            assertThat(MobileReferences.openKeyset(cursor, grant, link, window)).isEqualTo(position);
             assertThat(MobileReferences.openKeyset(null, grant, link, window)).isNull();
             assertThat(assertThrows(MobileError.class,
                     () -> MobileReferences.openKeyset(cursor, "other", link, window)).status).isEqualTo(400);
@@ -242,7 +242,9 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var unresolved = new VisitRow(2, "720001", 100, day.toString(), null, null, "H", null, null, false);
         var unknown = new VisitRow(3, "720001", 100, day.toString(), null, null, null, 1, 7, false);
         Mockito.when(schedule.getOwnDayPage(actor, day, null, null, 100))
-                .thenReturn(List.of(cancelled)).thenReturn(List.of(unresolved)).thenReturn(List.of(unknown));
+                .thenReturn(new ScheduleManager.DayPage(List.of(cancelled), null))
+                .thenReturn(new ScheduleManager.DayPage(List.of(unresolved), null))
+                .thenReturn(new ScheduleManager.DayPage(List.of(unknown), null));
         java.util.function.Supplier<Object> read = () -> clinical.read(access, config, "schedule", null,
                 Map.of("date", day.toString()), Locale.ENGLISH);
         assertThat(((MobileClinicalService.Page<?>) read.get()).items()).isEmpty();
@@ -250,7 +252,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "authorized",
                 MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7 date=" + day));
         var tomorrow = day.toLocalDate().plusDays(1);
-        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(tomorrow), null, null, 100)).thenReturn(List.of());
+        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(tomorrow), null, null, 100))
+                .thenReturn(new ScheduleManager.DayPage(List.of(), null));
         clinical.read(access, config, "schedule", null, Map.of("date", tomorrow.toString()), Locale.ENGLISH);
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.schedule", "authorized",
                 MobileProof.digest("synthetic:schedule"), null, "login=1 facility=7 date=" + tomorrow));
@@ -263,7 +266,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThat(clinical.features(config, access.scopes())).isEmpty();
         code.setStatus("H");
         var visible = new VisitRow(4, "720001", 100, day.toString(), "09:30:00", "09:44:00", "H", 1, 7, false);
-        Mockito.when(schedule.getOwnDayPage(actor, day, null, null, 100)).thenReturn(List.of(visible));
+        Mockito.when(schedule.getOwnDayPage(actor, day, null, null, 100))
+                .thenReturn(new ScheduleManager.DayPage(List.of(visible), null));
         Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)).thenReturn(true);
         var named = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read", "patient.basic.read"));
         var failure = assertThrows(MobileError.class, () -> clinical.read(named, config, "schedule", null,
@@ -669,9 +673,16 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         for (int i = 1; i <= 26; i++) {
             rows.add(new VisitRow(i, "720001", 100, today.toString(), "09:00:00", "09:14:00", "H", 1, 7, false));
         }
-        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), null, null, 100)).thenReturn(rows);
+        var firstBatch = new ArrayList<>(rows.subList(0, 25));
+        var lastBatch = new ArrayList<>(rows.subList(25, rows.size()));
+        // A fully restricted batch and a short filtered batch both have more raw rows.
+        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), null, null, 100))
+                .thenReturn(new ScheduleManager.DayPage(List.of(), new ScheduleManager.DayPosition("08:00:00", 100)));
+        Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("08:00:00"), 100, 100))
+                .thenReturn(new ScheduleManager.DayPage(firstBatch,
+                        new ScheduleManager.DayPosition("09:00:00", 25)));
         Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), Time.valueOf("09:00:00"), 25, 100))
-                .thenReturn(List.of(rows.get(25)));
+                .thenReturn(new ScheduleManager.DayPage(lastBatch, null));
 
         var key = EncryptionUtils.class.getDeclaredField("SECRET_KEY_SPEC");
         key.setAccessible(true);
@@ -690,12 +701,26 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                     Map.of("date", today.toString(), "cursor", page1.nextCursor()), Locale.ENGLISH);
             assertThat(page2.items()).hasSize(1);
             assertThat(page2.nextCursor()).isNull();
+            assertThat(MobileReferences.visit("visit", "synthetic", page2.items().getFirst().appointmentRef()).visit())
+                    .isEqualTo(26);
+
+            // An already delivered visit moves past the boundary without changing the row count.
+            firstBatch.removeFirst();
+            lastBatch.add(new VisitRow(1, "720001", 100, today.toString(), "10:00:00", "10:14:00", "H", 1, 7, false));
+            var stale = assertThrows(MobileError.class, () -> clinical.read(access, config, "schedule", null,
+                    Map.of("date", today.toString(), "cursor", page1.nextCursor()), Locale.ENGLISH));
+            assertThat(stale.status).isEqualTo(409);
+            assertThat(stale.code).isEqualTo("snapshot_changed");
 
             var yesterday = today.minusDays(1);
             var historyRows = new ArrayList<VisitRow>();
-            for (int i = 26; i >= 1; i--) {
-                historyRows.add(new VisitRow(i, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00", "H", 1, 7, false));
+            for (int i = 101; i >= 2; i--) {
+                String status = i % 4 == 1 ? "H" : "C";
+                historyRows.add(new VisitRow(i, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
+                        status, 1, 7, false));
             }
+            var historyTail = new VisitRow(1, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
+                    "H", 1, 7, false);
             Mockito.when(appointments.getOwnVisit(actor, 100, 1)).thenReturn(rows.getFirst());
             var header = new DemographicHeaderDTO();
             header.setDemographicNo(100);
@@ -707,7 +732,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                     Date.valueOf(today), null, null, null, 100)).thenReturn(historyRows);
             Mockito.when(appointments.getOwnHistoryPage(actor, 100, Date.valueOf(today.minusMonths(12)),
                     Date.valueOf(today), Date.valueOf(yesterday), Time.valueOf("08:00:00"), 2, 100))
-                    .thenReturn(List.of(historyRows.get(25)));
+                    .thenReturn(List.of(historyTail)).thenReturn(List.of(historyTail)).thenReturn(List.of());
 
             String patientRef = MobileReferences.reference("patient", "synthetic", 1, 100);
             @SuppressWarnings("unchecked")
@@ -721,6 +746,12 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                     access, config, "history", patientRef, Map.of("cursor", hPage1.nextCursor()), Locale.ENGLISH);
             assertThat(hPage2.items()).hasSize(1);
             assertThat(hPage2.nextCursor()).isNull();
+
+            // Changes beyond the boundary also invalidate the approved snapshot.
+            var staleHistory = assertThrows(MobileError.class, () -> clinical.read(access, config, "history",
+                    patientRef, Map.of("cursor", hPage1.nextCursor()), Locale.ENGLISH));
+            assertThat(staleHistory.status).isEqualTo(409);
+            assertThat(staleHistory.code).isEqualTo("snapshot_changed");
         } finally {
             key.set(null, previous);
         }

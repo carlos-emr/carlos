@@ -238,7 +238,11 @@ public class MobileDao {
     Flow flow(String clientId, String id) {
         String key = one("SELECT jkt FROM mobile_authorization WHERE flow_id=?", (r, i) -> r.getString(1), id);
         if (key == null || lockDevice(clientId, key) == null) return null;
-        return one(JOIN + " a.flow_id=? AND a.jkt=? FOR UPDATE", FLOW, id, key);
+        // A locking join would also lock mobile_client, reversing the order used by disable().
+        // Lock only the child, then recheck the active client and epoch in the ordinary read.
+        String locked = one("SELECT flow_id FROM mobile_authorization WHERE flow_id=? AND jkt=? FOR UPDATE",
+                (r, i) -> r.getString(1), id, key);
+        return locked == null ? null : one(JOIN + " a.flow_id=? AND a.jkt=?", FLOW, id, key);
     }
 
     Flow flow(String id) {

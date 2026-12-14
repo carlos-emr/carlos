@@ -1749,12 +1749,52 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         var restricted = new VisitRow(3, "7217", 200, day.toString(), "09:30:00", "09:44:00", "t", 10, 7, false);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
                 .thenReturn(true);
-        when(mockOscarAppointmentDao.getProviderDayPage(mockLoggedInInfo.getLoggedInProviderNo(), day, afterStart, 1, 50))
+        when(mockOscarAppointmentDao.getProviderDayPage(mockLoggedInInfo.getLoggedInProviderNo(), day, afterStart, 1, 2))
                 .thenReturn(java.util.List.of(readable, restricted));
         when(mockSecurityInfoManager.getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100, 200)))
                 .thenReturn(java.util.Set.of(100));
-        assertThat(scheduleManager.getOwnDayPage(mockLoggedInInfo, day, afterStart, 1, 50)).containsExactly(readable);
+        var page = scheduleManager.getOwnDayPage(mockLoggedInInfo, day, afterStart, 1, 2);
+        assertThat(page.rows()).containsExactly(readable);
+        assertThat(page.next()).isEqualTo(new ScheduleManager.DayPosition("09:30:00", 3));
         verify(mockSecurityInfoManager).getReadableAppointmentIds(mockLoggedInInfo, java.util.Set.of(100, 200));
     }
 
+    @Test
+    void shouldRejectInvalidScans_whenReadingAnOwnDayPage() {
+        var day = java.sql.Date.valueOf("2026-08-03");
+        assertThatThrownBy(() -> scheduleManager.getOwnDayPage(null, day, null, null, 1))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThatThrownBy(() -> scheduleManager.getOwnDayPage(mockLoggedInInfo, day, null, null, 1))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        for (int limit : new int[]{0, 251}) {
+            assertThatThrownBy(() -> scheduleManager.getOwnDayPage(mockLoggedInInfo, day, null, null, limit))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        var noId = new VisitRow(null, "7217", 200, day.toString(), "09:30:00", null, "t", 10, 7, false);
+        var noTime = new VisitRow(1, "7217", 200, day.toString(), null, null, "t", 10, 7, false);
+        when(mockOscarAppointmentDao.getProviderDayPage(mockLoggedInInfo.getLoggedInProviderNo(), day, null, null, 1))
+                .thenReturn(java.util.List.of(noId)).thenReturn(java.util.List.of(noTime));
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> scheduleManager.getOwnDayPage(mockLoggedInInfo, day, null, null, 1))
+                    .isInstanceOf(org.springframework.dao.DataRetrievalFailureException.class);
+        }
+    }
+
+    @Test
+    void shouldAdvancePastRestrictedBatchAndStopAtExhaustion_whenNoRowsAreReadable() {
+        var day = java.sql.Date.valueOf("2026-08-03");
+        var restricted = new VisitRow(3, "7217", 200, day.toString(), "09:30:00", "09:44:00", "t", 10, 7, false);
+        when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_appointment", "r", null))
+                .thenReturn(true);
+        when(mockOscarAppointmentDao.getProviderDayPage(mockLoggedInInfo.getLoggedInProviderNo(), day, null, null, 1))
+                .thenReturn(java.util.List.of(restricted));
+        var page = scheduleManager.getOwnDayPage(mockLoggedInInfo, day, null, null, 1);
+        assertThat(page.rows()).isEmpty();
+        assertThat(page.next()).isEqualTo(new ScheduleManager.DayPosition("09:30:00", 3));
+        var end = scheduleManager.getOwnDayPage(mockLoggedInInfo, day, java.sql.Time.valueOf("09:30:00"), 3, 1);
+        assertThat(end.rows()).isEmpty();
+        assertThat(end.next()).isNull();
+    }
 }

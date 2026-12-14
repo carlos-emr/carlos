@@ -230,9 +230,15 @@ public interface ScheduleManager {
         throw new UnsupportedOperationException("Own day is unavailable");
     }
 
+    /** Internal scan position, including when the last row failed the chart check. */
+    record DayPosition(String start, int id) {}
+
+    /** Only readable visits. A non-null next position requires another scan, even for an empty list. */
+    record DayPage(List<VisitRow> rows, DayPosition next) {}
+
     /** Keyset-paginated own day ordered by {@code (startTime, id)} ascending with strict chart checks. */
-    default List<VisitRow> getOwnDayPage(LoggedInInfo actor, Date day, java.sql.Time afterStart,
-                                         Integer afterId, int limit) {
+    default DayPage getOwnDayPage(LoggedInInfo actor, Date day, java.sql.Time afterStart,
+                                  Integer afterId, int limit) {
         throw new UnsupportedOperationException("Own day keyset page is unavailable");
     }
 

@@ -101,7 +101,7 @@ final class MobileVisits {
         return new MobileError(503, "status_mapping_unavailable");
     }
 
-    private static LocalDate day(String value) {
+    static LocalDate day(String value) {
         if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
             throw new MobileError(503, "invalid_visit_date");
         }
@@ -112,7 +112,7 @@ final class MobileVisits {
         }
     }
 
-    private static LocalTime time(String value) {
+    static LocalTime time(String value) {
         if (value == null || !value.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}([.]0{1,9})?")) {
             throw new MobileError(503, "invalid_visit_time");
         }

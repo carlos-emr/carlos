@@ -457,6 +457,9 @@ class MobilePersistenceIntegrationTest {
             assertThat(dao.flow(activeId)).isNotNull();
             other.executeWithoutResult(inner -> {
                 if (mariaDb) sql.execute("SET SESSION innodb_lock_wait_timeout=2");
+                // Client withdrawal must be able to take its first lock while consent holds a device.
+                assertThat(sql.queryForObject("SELECT client_id FROM mobile_client WHERE client_id=? FOR UPDATE",
+                        String.class, MobileSettings.DEFAULT_CLIENT)).isEqualTo(MobileSettings.DEFAULT_CLIENT);
                 dao.clean(now);
             });
         });

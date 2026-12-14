@@ -64,6 +64,32 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         return response;
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/mobile/v1/schedule", "/mobile/v1/patients/example/appointments"})
+    void shouldWriteExplicitNullCursorOnlyForPageMetadata_whenResultsAreExhausted(String path) throws Exception {
+        configureClinic();
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        request.setSecure(true);
+        request.setMethod("GET");
+        request.setServletPath(path);
+        request.setRequestURI(path);
+        var endpoint = mock(MobileClinicalEndpoint.class);
+        when(endpoint.handles(path)).thenReturn(true);
+        String start = "2026-08-03T09:30:00-04:00";
+        var item = path.endsWith("schedule")
+                ? new MobileClinicalService.Scheduled("visit", start, 15, "arrived", null)
+                : new MobileClinicalService.History(start, "arrived");
+        when(endpoint.handle(any(), any(), eq(path), any())).thenReturn(new MobileClinicalService.Page<>(List.of(item), null));
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, mock(MobileOAuthEndpoint.class), endpoint)
+                .doFilter(request, response, (req, res) -> fail());
+        assertThat(response.getStatus()).isEqualTo(200);
+        var body = new ObjectMapper().readTree(response.getContentAsByteArray());
+        assertThat(body.path("nextCursor").isNull()).isTrue();
+        assertThat(body.path("items").get(0).has("patientLabel")).isFalse();
+    }
+
     @Test
     void shouldRejectUnboundedFormsBeforeParsing_whenHttp2OmitsTheLength() throws Exception {
         configureClinic();
