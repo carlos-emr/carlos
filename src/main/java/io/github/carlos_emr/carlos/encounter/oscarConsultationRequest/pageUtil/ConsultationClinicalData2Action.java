@@ -83,8 +83,7 @@ public class ConsultationClinicalData2Action extends ActionSupport {
 
     private void requireProgram(LoggedInInfo login, String patient) {
         String provider = login.getLoggedInProviderNo();
-        if (!caseManagementManager.isClientInProgramDomain(provider, patient)
-                && !caseManagementManager.isClientReferredInProgramDomain(provider, patient)) {
+        if (!caseManagementManager.isClientInProgramDomain(provider, patient)) {
             throw new SecurityException("Patient program domain access denied");
         }
     }

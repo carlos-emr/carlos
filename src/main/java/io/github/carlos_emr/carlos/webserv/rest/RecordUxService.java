@@ -630,8 +630,7 @@ public class RecordUxService extends AbstractServiceImpl {
         }
         CaseManagementManager manager = SpringUtils.getBean(CaseManagementManager.class);
         String provider = login.getLoggedInProviderNo();
-        if (!manager.isClientInProgramDomain(provider, demographicNo.toString())
-                && !manager.isClientReferredInProgramDomain(provider, demographicNo.toString())) {
+        if (!manager.isClientInProgramDomain(provider, demographicNo.toString())) {
             throw new ForbiddenException("Patient program domain access denied");
         }
     }

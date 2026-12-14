@@ -30,7 +30,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,7 +86,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     private CaseManagementNote note;
     private GroupNoteDao groupNotes;
     private SecUserRoleDao heldRoles;
-    private Facility facility;
+    private SystemPreferencesDao sysPrefs;
     private GroupNoteLink groupLink;
     private SecUserRole reporterAssignment;
 
@@ -252,22 +253,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
 
         assertThat(request.getAttribute("noteStr")).isNull();
         verify(manager).isClientInProgramDomain("4249", "101");
-        verify(manager).isClientReferredInProgramDomain("4249", "101");
         verifyNoMoreInteractions(manager);
-    }
-
-    @Test
-    void shouldRenderReadableNote_whenPatientIsReferredIntoProviderProgramDomain() throws Exception {
-        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        when(manager.isClientReferredInProgramDomain("4249", "101")).thenReturn(true);
-        capture("7");
-        when(manager.filterNotes(user, "4249", List.of(note), "7")).thenReturn(List.of(note));
-
-        assertThat(action.viewNote()).isEqualTo("displayNote");
-
-        assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
-        verify(manager).isClientReferredInProgramDomain("4249", "101");
-        verify(manager).filterNotes(user, "4249", List.of(note), "7");
     }
 
     @Test
@@ -345,9 +331,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         note.setDemographic_no("202");
         request.setParameter("raw", "false");
         capture("7");
-        facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         groupNotes = mock(GroupNoteDao.class);
         groupLink = new GroupNoteLink();
         groupLink.setDemographicNo(101);
@@ -413,7 +398,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             case "inactive-link" -> groupLink.setActive(false);
             case "wrong-recipient" -> groupLink.setDemographicNo(303);
             case "wrong-note" -> groupLink.setNoteId(52);
-            case "disabled-facility" -> facility.setEnableGroupNotes(false);
+            case "disabled-facility" -> when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
             case "inactive-role" -> reporterAssignment.setActive(false);
             case "wrong-role" -> reporterAssignment.setRoleName("nurse");
             case "raw-editor" -> request.setParameter("raw", "true");

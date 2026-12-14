@@ -26,14 +26,15 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * The interaction warning level precedence (facility, then provider, then patient) and which
+ * The interaction warning level precedence (clinic, then provider, then patient) and which
  * significances each level shows (issue #4506).
  *
  * @since 2026-10-15
@@ -48,19 +49,27 @@ class RxInteractionWarningLevelResolverUnitTest {
 
     private UserPropertyDAO userPropertyDao;
     private DemographicExtDao demographicExtDao;
+    private SystemPreferencesDao systemPreferencesDao;
     private LoggedInInfo loggedInInfo;
-    private Facility facility;
     private RxInteractionWarningLevelResolver resolver;
 
     @BeforeEach
     void setUp() {
         userPropertyDao = mock(UserPropertyDAO.class);
         demographicExtDao = mock(DemographicExtDao.class);
+        systemPreferencesDao = mock(SystemPreferencesDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        facility = new Facility();
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        resolver = new RxInteractionWarningLevelResolver(userPropertyDao, demographicExtDao);
+        clinicLevel(RxInteractionWarningLevelResolver.NOT_SPECIFIED);
+        resolver = new RxInteractionWarningLevelResolver(userPropertyDao, demographicExtDao, systemPreferencesDao);
+    }
+
+    private void clinicLevel(int level) {
+        when(systemPreferencesDao.getReadIntPreference(
+                SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level,
+                RxInteractionWarningLevelResolver.NOT_SPECIFIED,
+                RxInteractionWarningLevelResolver.NOT_SPECIFIED,
+                RxInteractionWarningLevelResolver.NONE)).thenReturn(level);
     }
 
     private void providerLevel(String value) {
@@ -85,9 +94,9 @@ class RxInteractionWarningLevelResolverUnitTest {
     }
 
     @Test
-    @DisplayName("should use the facility level when neither provider nor patient sets one")
-    void shouldUseFacilityLevel_whenProviderAndPatientAreUnset() {
-        facility.setRxInteractionWarningLevel(RxInteractionWarningLevelResolver.MEDIUM);
+    @DisplayName("should use the clinic level when neither provider nor patient sets one")
+    void shouldUseClinicLevel_whenProviderAndPatientAreUnset() {
+        clinicLevel(RxInteractionWarningLevelResolver.MEDIUM);
         providerLevel("0");
         patientLevel("");
 
@@ -95,18 +104,18 @@ class RxInteractionWarningLevelResolverUnitTest {
     }
 
     @Test
-    @DisplayName("should let the provider preference replace the facility level")
-    void shouldUseProviderLevel_overFacilityLevel() {
-        facility.setRxInteractionWarningLevel(RxInteractionWarningLevelResolver.LOW);
+    @DisplayName("should let the provider preference replace the clinic level")
+    void shouldUseProviderLevel_overClinicLevel() {
+        clinicLevel(RxInteractionWarningLevelResolver.LOW);
         providerLevel("3");
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.HIGH);
     }
 
     @Test
-    @DisplayName("should let the patient setting replace the provider and facility levels")
-    void shouldUsePatientLevel_overProviderAndFacility() {
-        facility.setRxInteractionWarningLevel(RxInteractionWarningLevelResolver.HIGH);
+    @DisplayName("should let the patient setting replace the provider and clinic levels")
+    void shouldUsePatientLevel_overProviderAndClinic() {
+        clinicLevel(RxInteractionWarningLevelResolver.HIGH);
         providerLevel("4");
         patientLevel(" 1 ");
 
@@ -114,19 +123,20 @@ class RxInteractionWarningLevelResolverUnitTest {
     }
 
     @Test
-    @DisplayName("should keep the facility default when the session has no current facility")
-    void shouldResolveProviderLevel_whenSessionHasNoFacility() {
-        when(loggedInInfo.getCurrentFacility()).thenReturn(null);
+    @DisplayName("should resolve provider level when no clinic preference DAO is wired")
+    void shouldResolveProviderLevel_whenClinicPreferencesUnavailable() {
+        RxInteractionWarningLevelResolver withoutPrefs =
+                new RxInteractionWarningLevelResolver(userPropertyDao, demographicExtDao, null);
         providerLevel("2");
 
-        assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.MEDIUM);
+        assertThat(withoutPrefs.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.MEDIUM);
     }
 
     @ParameterizedTest(name = "\"{0}\"")
     @ValueSource(strings = {"high", "5", "-1", "33", "2.0"})
     @DisplayName("should ignore an unreadable stored value rather than fail or turn warnings off")
     void shouldIgnoreStoredValue_whenItIsNotALevel(String stored) {
-        facility.setRxInteractionWarningLevel(RxInteractionWarningLevelResolver.MEDIUM);
+        clinicLevel(RxInteractionWarningLevelResolver.MEDIUM);
         providerLevel(stored);
         patientLevel(stored);
 
@@ -134,9 +144,9 @@ class RxInteractionWarningLevelResolverUnitTest {
     }
 
     @Test
-    @DisplayName("should ignore an out-of-range facility level")
-    void shouldIgnoreFacilityLevel_whenOutOfRange() {
-        facility.setRxInteractionWarningLevel(9);
+    @DisplayName("should ignore an out-of-range clinic level")
+    void shouldIgnoreClinicLevel_whenOutOfRange() {
+        clinicLevel(9);
 
         assertThat(resolver.resolve(loggedInInfo, PATIENT)).isEqualTo(RxInteractionWarningLevelResolver.NOT_SPECIFIED);
     }

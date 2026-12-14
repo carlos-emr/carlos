@@ -26,10 +26,8 @@ import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
@@ -106,7 +104,6 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
     private RoleProgramAccessDAO defaults;
     private EctProgramManager programs;
     private AdmissionManager admissions;
-    private ProgramQueueDao referrals;
     private CarlosProperties settings;
     private LoggedInInfo login;
     private MockHttpSession session;
@@ -143,8 +140,6 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         when(memberships.getProgramProviderByProviderNo("999998")).thenReturn(List.of(member, otherMember));
         admissions = createAndRegisterMock(AdmissionManager.class);
         manager.setAdmissionManager(admissions);
-        referrals = createAndRegisterMock(ProgramQueueDao.class);
-        manager.setProgramQueueDao(referrals);
         roles = mockStatic(RoleCache.class);
         roles.when(() -> RoleCache.getRole(7L)).thenReturn(member.getRole());
         roles.when(() -> RoleCache.getRole(8L)).thenReturn(role(8, "Nurse"));
@@ -336,7 +331,6 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         prepareSourceDomain("outside");
         assertThat(manager.isClientInProgramDomain("999998", "101")).isTrue();
         assertThat(manager.isClientInProgramDomain("999998", "202")).isFalse();
-        assertThat(manager.isClientReferredInProgramDomain("999998", "202")).isFalse();
 
         assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("Source patient program domain access denied");
@@ -347,12 +341,10 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"admitted", "referred"})
-    void shouldRetainAnAuthorizedSourceCopy_whenAdmittedOrReferred(String policy) throws Exception {
-        prepareSourceDomain(policy);
-        assertThat(manager.isClientInProgramDomain("999998", "202")).isEqualTo("admitted".equals(policy));
-        assertThat(manager.isClientReferredInProgramDomain("999998", "202")).isEqualTo("referred".equals(policy));
+    @Test
+    void shouldRetainAnAuthorizedSourceCopy_whenAdmitted() throws Exception {
+        prepareSourceDomain("admitted");
+        assertThat(manager.isClientInProgramDomain("999998", "202")).isTrue();
 
         assertThat(execute()).isEqualTo(ActionSupport.NONE);
 
@@ -384,11 +376,6 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         sourceAdmission.setClientId(202);
         sourceAdmission.setProgramId("admitted".equals(policy) ? 7 : 31);
         when(admissions.getAdmissions(202)).thenReturn(List.of(sourceAdmission));
-        if ("referred".equals(policy)) {
-            ProgramQueue referral = new ProgramQueue();
-            referral.setProgramId(7L);
-            when(referrals.getActiveProgramQueue(7L, 202L)).thenReturn(referral);
-        }
         request.setParameter("sourceChartContext", sourceContext("202", "7"));
         assertThat(manager.filterNotes(login, "999998", List.of(source), "7")).containsExactly(source);
     }

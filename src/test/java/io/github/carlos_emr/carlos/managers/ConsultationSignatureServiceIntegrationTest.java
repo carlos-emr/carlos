@@ -25,7 +25,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -99,6 +98,16 @@ class ConsultationSignatureServiceIntegrationTest extends CarlosTestBase {
         byte[] stampBytes = new byte[] {10, 20, 30, 40};
         Files.write(tempDir.resolve("consult_sig_999998.png"), stampBytes);
 
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefsDao =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        io.github.carlos_emr.carlos.commn.model.SystemPreferences pref =
+                new io.github.carlos_emr.carlos.commn.model.SystemPreferences(
+                        io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures.name(),
+                        "true");
+        prefsDao.persist(pref);
+        prefsDao.flush();
+
         DigitalSignatureManagerImpl digitalSignatureManager = new DigitalSignatureManagerImpl(digitalSignatureDao);
         ConsultationSignatureService service = new ConsultationSignatureService(
                 digitalSignatureManager, mock(SecurityInfoManager.class), mock(ConsultationRequestDao.class));
@@ -124,13 +133,9 @@ class ConsultationSignatureServiceIntegrationTest extends CarlosTestBase {
     }
 
     private LoggedInInfo loggedInInfo(String providerNo) {
-        Facility facility = new Facility();
-        facility.setId(22);
-        facility.setEnableDigitalSignatures(true);
         Provider provider = new Provider(providerNo);
 
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        loggedInInfo.setCurrentFacility(facility);
         loggedInInfo.setLoggedInProvider(provider);
         return loggedInInfo;
     }

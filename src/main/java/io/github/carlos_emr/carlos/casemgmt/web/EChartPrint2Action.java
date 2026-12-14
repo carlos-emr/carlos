@@ -134,8 +134,7 @@ public class EChartPrint2Action extends ActionSupport {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_casemgmt.notes", "r");
         String provider = loggedInInfo.getLoggedInProviderNo();
-        if (!caseManagementManager.isClientInProgramDomain(provider, demographicNo)
-                && !caseManagementManager.isClientReferredInProgramDomain(provider, demographicNo)) {
+        if (!caseManagementManager.isClientInProgramDomain(provider, demographicNo)) {
             throw new SecurityException("Patient program domain access denied");
         }
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 8.900523560209423,
+    "instructions": 8.236808236808237,
+    "branches": 4.918032786885246,
+    "sourceBlob": "f7e6fefd75de5eddc0f35cd7b7665040561daa41"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

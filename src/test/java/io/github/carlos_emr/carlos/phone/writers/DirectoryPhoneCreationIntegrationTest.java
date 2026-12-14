@@ -17,7 +17,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
-import io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -59,7 +58,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
     private static final String STORED = "+16045550100";
 
     @ParameterizedTest
-    @CsvSource({"site,false", "site,true", "program,false", "program,true"})
+    @CsvSource({"site,false", "site,true"})
     void shouldShareTheInsertedPhysicalKeyAndRollbackWithItsOriginal(String table, boolean failArchive) throws Exception {
         var jdbc = new JdbcTemplate(source);
         String migration = Files.readString(Path.of("database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql"));
@@ -138,7 +137,6 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         // Forward the two writes to the normal manager. Screen-render lookups use empty fixtures.
         var programWrites = mock(ProgramManager.class);
         doAnswer(i -> { programs.saveProgram(i.getArgument(0)); return null; }).when(programWrites).saveProgram(any());
-        doAnswer(i -> { programs.saveProgramSignature(i.getArgument(0)); return null; }).when(programWrites).saveProgramSignature(any());
         beans.put(ProgramManager.class, programWrites);
         try (var spring = mockStatic(SpringUtils.class); var servlet = mockStatic(ServletActionContext.class);
                 var session = mockStatic(LoggedInInfo.class); var audit = mockStatic(LogAction.class);
@@ -148,34 +146,15 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             servlet.when(ServletActionContext::getRequest).thenReturn(req);
             servlet.when(ServletActionContext::getResponse).thenReturn(res);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);
-            if ("site".equals(table)) {
-                var site = new Site();
-                site.setName(name);
-                site.setShortName(name.substring(0, 10));
-                site.setBgColor("#aabbcc");
-                site.setStatus((byte) 1);
-                req.setParameter("site.phone", TYPED);
-                var action = new SitesManage2Action();
-                action.setSite(site);
-                assertThat(action.execute()).isEqualTo("list");
-            } else {
-                var program = new Program();
-                program.setName(name); program.setType(Program.SERVICE_TYPE);
-                program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE); program.setMaxAllowed(1);
-                req.setParameter("program.phone", TYPED); req.setParameter("program.facilityId", "1");
-                req.setParameter("program.programStatus", "active"); req.setParameter("old_maxAllowed", "1");
-                req.setParameter("old_name", ""); req.getSession().setAttribute("user", "77");
-                var settings = spy(CarlosProperties.getInstance());
-                doReturn(true).when(settings).isProgramsEnabled();
-                try (var properties = mockStatic(CarlosProperties.class)) {
-                    properties.when(CarlosProperties::getInstance).thenReturn(settings);
-                    var action = spy(new ProgramManager2Action());
-                    doReturn("Saved").when(action).getText(anyString(), anyString());
-                    doReturn("edit").when(action).edit();
-                    action.setProgram(program);
-                    assertThat(action.execute()).isEqualTo("edit");
-                }
-            }
+            var site = new Site();
+            site.setName(name);
+            site.setShortName(name.substring(0, 10));
+            site.setBgColor("#aabbcc");
+            site.setStatus((byte) 1);
+            req.setParameter("site.phone", TYPED);
+            var action = new SitesManage2Action();
+            action.setSite(site);
+            assertThat(action.execute()).isEqualTo("list");
         }
     }
 }

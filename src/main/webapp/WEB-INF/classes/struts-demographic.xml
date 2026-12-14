@@ -56,7 +56,6 @@
                 <param name="actionName">admin/DemographicMergeRecord</param>
                 <param name="outcome">failureUnMerge</param>
             </result>
-            <result name="caisiSearch">/PMmodule/ClientSearch2</result>
         </action>
         <action name="demographic/printDemoLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintDemoLabel2Action"/>
         <action name="demographic/printDemoAddressLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabel2Action"/>
@@ -64,7 +63,6 @@
         <action name="demographic/printClientLabLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintClientLabLabel2Action"/>
         <action name="demographic/AddRelation" class="addDemographicRelationship2Action">
             <result name="success">/WEB-INF/jsp/demographic/AddAlternateContact.jsp</result>
-            <result name="pmmClient">/PMmodule/ClientManager</result>
         </action>
         <action name="demographic/DeleteRelation" class="deleteDemographicRelationship2Action">
             <result name="success">/WEB-INF/jsp/demographic/AddAlternateContact.jsp</result>

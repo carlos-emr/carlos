@@ -462,7 +462,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(action.caseManagementMgr.isClientInProgramDomain("4249", "101")).thenReturn(false);
         action.ajaxsave();
         assertThat(action.response.getStatus()).isEqualTo(403);
-        verify(action.caseManagementMgr).isClientReferredInProgramDomain("4249", "101");
+        verify(action.caseManagementMgr).isClientInProgramDomain("4249", "101");
         verifyNoInteractions(notes, ticklers, issues);
     }
 

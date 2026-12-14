@@ -41,7 +41,6 @@ import jakarta.persistence.Query;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import org.springframework.transaction.annotation.Transactional;
@@ -793,42 +792,6 @@ public class LookupDaoImpl extends AbstractJpaDao implements LookupDao {
         }
         return isInString;
 
-    }
-
-    @Override
-    public void SaveAsOrgCode(Facility facility) throws SQLException {
-
-        String facilityId = "0000000" + facility.getId().toString();
-        facilityId = "F" + facilityId.substring(facilityId.length() - 7);
-        String fullCode = "F" + facility.getId();
-
-        String orgId = "0000000" + String.valueOf(facility.getOrgId());
-        orgId = "S" + orgId.substring(orgId.length() - 7);
-
-        LookupCodeValue ocd = GetCode("ORG", "S" + facility.getOrgId());
-        fullCode = ocd.getBuf1() + fullCode;
-
-        boolean isNew = false;
-        LookupCodeValue fcd = GetCode("ORG", "F" + facility.getId());
-        if (fcd == null) {
-            isNew = true;
-            fcd = new LookupCodeValue();
-        }
-        fcd.setPrefix("ORG");
-        fcd.setCode("F" + facility.getId());
-        fcd.setCodeTree(ocd.getCodeTree() + facilityId);
-        fcd.setCodecsv(ocd.getCodecsv() + "F" + facility.getId() + ",");
-        fcd.setDescription(facility.getName());
-        fcd.setBuf1(fullCode);
-        fcd.setActive(!facility.isDisabled());
-        fcd.setOrderByIndex(0);
-        fcd.setLastUpdateDate(Calendar.getInstance());
-        // fcd.setLastUpdateUser(facility.getLastUpdateUser());
-        if (!isNew) {
-            this.updateOrgTree(fcd.getCode(), fcd);
-            this.updateOrgStatus(fcd.getCode(), fcd);
-        }
-        this.SaveCodeValue(isNew, fcd);
     }
 
     @Override

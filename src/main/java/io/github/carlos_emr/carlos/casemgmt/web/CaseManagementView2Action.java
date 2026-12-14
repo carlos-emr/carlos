@@ -355,7 +355,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
             return "domain-error";
         }
         String programId = ChartProgramContext.resolve(request);
@@ -406,7 +406,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
             return "domain-error";
         }
 
@@ -449,17 +449,10 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("tmp note {}", current - start);
         start = current;
 
-        if (CarlosProperties.getInstance().isCaisiLoaded() && !useNewCaseMgmt) {
-            /* prepare new form list for patient */
-            EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
-            se.setAttribute("casemgmt_newFormBeans", encounterFormDao.findAll());
+        request.setAttribute("readonly", Boolean.valueOf(this.caseManagementMgr.hasAccessRight(
+                "note-read-only", "access", loggedInInfo.getLoggedInProviderNo(), demoNo,
+                ChartProgramContext.resolve(request))));
 
-            // The read-only right decides whether this page offers note editing. It is this
-            // patient's, so it is a request attribute: in the session it was the right of
-            // whichever chart was viewed last in any window (issue #4673).
-            request.setAttribute("readonly", Boolean.valueOf(this.caseManagementMgr.hasAccessRight("note-read-only", "access", loggedInInfo.getLoggedInProviderNo(), demoNo, ChartProgramContext.resolve(request))));
-
-        }
         /* Dx */
         List<Dxresearch> dxList = this.caseManagementMgr.getDxByDemographicNo(demoNo);
         Map<String, Dxresearch> dxMap = new HashMap<String, Dxresearch>();
@@ -972,7 +965,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(loggedInInfo.getLoggedInProviderNo());
 
-        if (!loggedInInfo.getCurrentFacility().isEnableGroupNotes()) return;
+        if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
         for (GroupNoteLink noteLink : noteLinks) {
@@ -1088,8 +1081,7 @@ public class CaseManagementView2Action extends ActionSupport {
             return NONE;
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, patient)
-                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, patient)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, patient)) {
             throw new SecurityException("Patient program domain access denied");
         }
         CaseManagementNote note = this.caseManagementMgr.getNote(nId);
@@ -1136,12 +1128,23 @@ public class CaseManagementView2Action extends ActionSupport {
                 && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
     }
 
+    private boolean isGroupNotesEnabled() {
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            return prefs != null && prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */
     private boolean canExpandGroupNote(LoggedInInfo login, int recipient, CaseManagementNote note) {
         String[] rawValues = request.getParameterValues("raw");
         if (rawValues == null || rawValues.length == 0) return false;
         for (String raw : rawValues) if (!"false".equals(raw)) return false;
-        if (login.getCurrentFacility() == null || !login.getCurrentFacility().isEnableGroupNotes()
+        if (!isGroupNotesEnabled()
                 || groupNoteOwnerLocation(note.getDemographic_no()) == null
                 || note.getId() == null || note.getId() <= 0 || note.getId() > Integer.MAX_VALUE) return false;
 
@@ -1194,8 +1197,7 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
 
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)
-                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
             throw new SecurityException("Patient program domain access denied");
         }
         // set save url to be used by ajax editor
@@ -1360,8 +1362,7 @@ public class CaseManagementView2Action extends ActionSupport {
         }
         PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)
-                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
             throw new SecurityException("Patient program domain access denied");
         }
         CaseManagementSearchBean searchBean = new CaseManagementSearchBean(demoNo);
@@ -1743,7 +1744,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
             return "domain-error";
         }
         String programId = ChartProgramContext.resolve(request);

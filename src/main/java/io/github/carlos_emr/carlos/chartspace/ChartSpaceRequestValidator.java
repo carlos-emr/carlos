@@ -191,8 +191,7 @@ public class ChartSpaceRequestValidator {
     public void requireNotesInProgramDomain(Validated validated) {
         String providerNo = validated.loggedInInfo().getLoggedInProviderNo();
         String demographic = String.valueOf(validated.demographicNo());
-        if (!caseManagementManager.isClientInProgramDomain(providerNo, demographic)
-                && !caseManagementManager.isClientReferredInProgramDomain(providerNo, demographic)) {
+        if (!caseManagementManager.isClientInProgramDomain(providerNo, demographic)) {
             throw new SecurityException("patient outside program domain");
         }
     }

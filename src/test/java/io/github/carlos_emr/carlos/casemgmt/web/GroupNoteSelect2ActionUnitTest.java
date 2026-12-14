@@ -28,7 +28,8 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -88,8 +89,8 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         links = createAndRegisterMock(GroupNoteDao.class);
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("4250");
-        Facility facility = new Facility(); facility.setEnableGroupNotes(true);
-        when(login.getCurrentFacility()).thenReturn(facility);
+        SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         session = new MockHttpSession(); LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         request = new MockHttpServletRequest(); request.setSession(session); request.setMethod("GET");
         request.setParameter("demographicNo", "101"); request.setParameter("noteId", "51");
@@ -273,7 +274,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRefuseMissingFacility_beforeReadingClinicalRows() throws Exception {
-        when(login.getCurrentFacility()).thenReturn(null);
+        when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class).isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(notes,demographics,links);
     }
@@ -282,12 +283,6 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         when(notes.isClientInProgramDomain("4250","101")).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(demographics,links);
-    }
-    @Test
-    void shouldAllowSourceReferral_whenTheNativeChartUsesReferralAuthority() throws Exception {
-        when(notes.isClientInProgramDomain("4250","101")).thenReturn(false);
-        when(notes.isClientReferredInProgramDomain("4250","101")).thenReturn(true);
-        assertThat(action.execute()).isEqualTo("success");
     }
     @Test
     void shouldRefuseRecipientOutsideDomain_beforeAnyPersistence() throws Exception {
@@ -361,11 +356,17 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         assertThat(action.saved).isNull();assertThat(link.isActive()).isTrue();
     }
-    @ParameterizedTest @NullSource @ValueSource(strings={"","-1","1.5","2147483901","1000"})
+    @ParameterizedTest @ValueSource(strings={"","-1","1.5","2147483901","1000"})
     void shouldRefuseInvalidAnonymousCountBeforeAnySave_whenUsingNativeGroupSelection(String count) throws Exception {
-        request.setMethod("POST"); if(count==null)request.removeParameter("num_anonymous");else request.setParameter("num_anonymous",count);
+        request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.saved).isNull();assertThat(form.isGroupNote()).isFalse();
+    }
+    @Test
+    void shouldDefaultAnonymousCountToZero_whenOmittedFromGroupNoteSelectionForm() throws Exception {
+        request.setMethod("POST");request.removeParameter("num_anonymous");request.setParameter("group_client_id","202");
+        assertThat(action.save()).isEqualTo("success");
+        assertThat(action.saved).isNotNull();assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test
     void shouldRenderTheActual303Location_whenTheOriginatingContextIsCaptured() throws Exception {
@@ -417,19 +418,19 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(xpath.evaluate("//action[@name='casemgmt/ViewGroupNoteSelectAction']/@class",doc)).endsWith(".ViewClinical2Action");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp"))).doesNotContain("saveGroupNote","setGroupNote","SpringUtils");
     }
-    @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000","02"})
-    void shouldAcceptNativeNonnegativeCount_whenDigitsContainLeadingZeros(String count) throws Exception {
+    @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000"})
+    void shouldAcceptNativeZeroCount_whenDigitsContainLeadingZeros(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("success");
-        assertThat(action.saved.getGroupNoteTotalAnonymous()).isEqualTo(Integer.parseInt(count));
+        assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
     @Test void shouldAcceptMatchingZeroAliases_whenCountsRepeat() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"0","00","000"});
         assertThat(action.save()).isEqualTo("success");assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
-    @Test void shouldAcceptMatchingPositiveAliases_whenCountsRepeat() throws Exception {
+    @Test void shouldRejectPositiveAnonymousCounts_whenAnonymousClientsRetired() throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",new String[]{"02","2"});
-        assertThat(action.save()).isEqualTo("success");assertThat(action.saved.getGroupNoteTotalAnonymous()).isEqualTo(2);
+        assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);assertThat(action.saved).isNull();
     }
     @ParameterizedTest @ValueSource(strings={"-0","+0","0.0","0e0"})
     void shouldKeepNonDecimalCountsRefused_whenZeroCompatibilityIsAllowed(String count) throws Exception {

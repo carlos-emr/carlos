@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
@@ -104,7 +103,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         ProfessionalContactDaoImpl.class, PharmacyInfoDaoImpl.class, DemographicPharmacyDaoImpl.class,
         OscarAppointmentDaoImpl.class, DocumentDaoImpl.class, CtlDocumentDaoImpl.class,
         Hl7TextMessageDaoImpl.class, Hl7TextInfoDaoImpl.class, PatientLabRoutingDaoImpl.class, CdsLaboratoryResultDao.class,
-        SecurityDaoImpl.class, ProviderFacilityDaoImpl.class, PhoneOriginalDao.class})
+        SecurityDaoImpl.class, PhoneOriginalDao.class})
 public class CdsCliSpringConfiguration {
     @Bean(name="allergyDao")
     public AllergyDaoImpl allergyDao() { return new AllergyDaoImpl(); }

@@ -372,16 +372,18 @@ class ProviderLoginCreationServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should skip the program membership when CAISI is enabled")
-        void shouldSkipProgramMembership_whenCaisiIsEnabled() {
+        @DisplayName("should ignore retired caisi property and still create default program membership")
+        void shouldStillCreateProgramMembership_whenRetiredCaisiPropertyIsSet() {
             property("caisi", "on");
             SecRole doctor = role(2, "doctor");
             when(secRoleDao.findByName("doctor")).thenReturn(doctor);
+            when(programDao.getProgramByName(ProviderLoginCreationService.CASE_MANAGEMENT_PROGRAM_NAME))
+                    .thenReturn(program(10016));
 
             createLoginWithPrograms(login("700001"), "doctor");
 
             verify(secuserroleDao).save(any(Secuserrole.class));
-            verifyNoInteractions(programDao, programProviderDao);
+            verify(programProviderDao).saveProgramProvider(any(ProgramProvider.class));
         }
 
         @Test

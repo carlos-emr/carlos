@@ -16,7 +16,8 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -258,9 +259,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var local = addLocal(11, "shared", TIE, PROVIDER, 1);
         metadata.clear();
         local.setDemographic_no("707");
-        var facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
         link.setDemographicNo(PATIENT);
@@ -275,7 +275,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         readerRole.setActive(false);
         assertThat(select().getNotes()).isEmpty();
         readerRole.setActive(true);
-        facility.setEnableGroupNotes(false);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(select().getNotes()).isEmpty();
     }
 
@@ -339,9 +339,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSkipAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
-        var facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
         link.setDemographicNo(PATIENT);
@@ -409,9 +408,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldBoundGroupQueriesBeforePaginationWhenLinksSpanMultipleBatches() {
-        var facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var links = new ArrayList<GroupNoteLink>();
         for (int id = 1; id <= 501; id++) {
             var link = new GroupNoteLink();

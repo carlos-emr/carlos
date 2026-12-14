@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
@@ -45,9 +44,6 @@ import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.match.IMatchManager;
-import io.github.carlos_emr.carlos.match.MatchManager;
-import io.github.carlos_emr.carlos.match.MatchManagerException;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -617,17 +613,6 @@ public class AddEForm2Action extends ActionSupport {
         // No trailing `else`: the template write it used to hold now runs above, before the
         // saveAsEdoc block, so no early return can skip it.
 
-
-        if (demographic_no != null) {
-            IMatchManager matchManager = new MatchManager();
-            DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-            Demographic client = demographicManager.getDemographic(loggedInInfo, demographic_no);
-            try {
-                matchManager.<Demographic>processEvent(client, IMatchManager.Event.CLIENT_CREATED);
-            } catch (MatchManagerException e) {
-                MiscUtils.getLogger().error("Error while processing MatchManager.processEvent(Client) ({})", e.getClass().getSimpleName());
-            }
-		}
 
         return closeWithPdfPreview(loggedInInfo, demographic_no, fdid);
 	}

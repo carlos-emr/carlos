@@ -21,7 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
@@ -70,10 +70,10 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
     void setUp() {
         // Create several facilities for aggregate tests
         for (int i = 0; i < 5; i++) {
-            Facility f = new Facility();
-            f.setName("ReturnType Facility " + i);
+            ClinicalProgram f = new ClinicalProgram();
+            f.setName("ReturnType ClinicalProgram " + i);
             f.setDescription("Description " + i);
-            f.setDisabled(i % 2 == 0); // Alternating enabled/disabled
+            f.setActive(i % 2 == 0); // Alternating enabled/disabled
             entityManager.persist(f);
         }
         entityManager.flush();
@@ -89,7 +89,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return Number subtype for native COUNT(*)")
         void shouldReturnNumberSubtype_forNativeCount() {
             // Given — this is the pattern from AbstractDaoImpl.getCountAll()
-            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM Facility");
+            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM clinical_program");
 
             // When
             Object result = query.getSingleResult();
@@ -107,7 +107,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         void shouldCastNativeCount_toIntViaNumberIntValue() {
             // Given — exact pattern from AbstractDaoImpl.getCountAll():
             // ((Number) query.getSingleResult()).intValue()
-            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM Facility");
+            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM clinical_program");
 
             // When — this is the production code pattern
             int result = ((Number) query.getSingleResult()).intValue();
@@ -121,7 +121,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return zero for native COUNT on empty result set")
         void shouldReturnZero_forNativeCountOnEmptyResultSet() {
             // When — count with impossible condition
-            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM Facility WHERE name = 'IMPOSSIBLE_NAME_12345'");
+            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM clinical_program WHERE name = 'IMPOSSIBLE_NAME_12345'");
             int result = ((Number) query.getSingleResult()).intValue();
 
             // Then
@@ -139,7 +139,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return Long for HQL COUNT()")
         void shouldReturnLong_forHqlCount() {
             // Given — HQL count pattern used in many DAOs
-            Query query = entityManager.createQuery("SELECT COUNT(f) FROM Facility f");
+            Query query = entityManager.createQuery("SELECT COUNT(f) FROM ClinicalProgram f");
 
             // When
             Object result = query.getSingleResult();
@@ -154,7 +154,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return Long for HQL COUNT with WHERE clause")
         void shouldReturnLong_forHqlCountWithWhereClause() {
             // When
-            Query query = entityManager.createQuery("SELECT COUNT(f) FROM Facility f WHERE f.disabled = false");
+            Query query = entityManager.createQuery("SELECT COUNT(f) FROM ClinicalProgram f WHERE f.active = false");
             Object result = query.getSingleResult();
 
             // Then
@@ -173,8 +173,8 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         void shouldReturnObjectArray_forMultiColumnHqlSelect() {
             // Given — pattern from BillingONCHeader1DaoImpl:
             // SELECT b.visitType, count(b) FROM ... GROUP BY b.visitType
-            // We simulate with Facility: SELECT f.disabled, COUNT(f) FROM Facility f GROUP BY f.disabled
-            Query query = entityManager.createQuery("SELECT f.disabled, COUNT(f) FROM Facility f GROUP BY f.disabled");
+            // We simulate with ClinicalProgram: SELECT f.active, COUNT(f) FROM ClinicalProgram f GROUP BY f.active
+            Query query = entityManager.createQuery("SELECT f.active, COUNT(f) FROM ClinicalProgram f GROUP BY f.active");
 
             // When
             @SuppressWarnings("unchecked")
@@ -196,7 +196,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return Object[] for native SQL multi-column SELECT")
         void shouldReturnObjectArray_forNativeSqlMultiColumnSelect() {
             // Given — native SQL returns Object[] with database-native types
-            Query query = entityManager.createNativeQuery("SELECT id, name, disabled FROM Facility");
+            Query query = entityManager.createNativeQuery("SELECT id, name, active FROM clinical_program");
 
             // When
             @SuppressWarnings("unchecked")
@@ -268,7 +268,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return correct type for MAX() on Integer column")
         void shouldReturnCorrectType_forMaxOnIntegerColumn() {
             // When — MAX on integer ID column
-            Query query = entityManager.createQuery("SELECT MAX(f.id) FROM Facility f");
+            Query query = entityManager.createQuery("SELECT MAX(f.id) FROM ClinicalProgram f");
             Object result = query.getSingleResult();
 
             // Then — Hibernate 5 returns Integer for MAX on Integer column
@@ -280,7 +280,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return correct type for MIN() on Integer column")
         void shouldReturnCorrectType_forMinOnIntegerColumn() {
             // When
-            Query query = entityManager.createQuery("SELECT MIN(f.id) FROM Facility f");
+            Query query = entityManager.createQuery("SELECT MIN(f.id) FROM ClinicalProgram f");
             Object result = query.getSingleResult();
 
             // Then
@@ -292,7 +292,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return null for MAX/MIN on empty result set")
         void shouldReturnNull_forMaxMinOnEmptyResultSet() {
             // When — no matching rows
-            Query query = entityManager.createQuery("SELECT MAX(f.id) FROM Facility f WHERE f.name = 'IMPOSSIBLE'");
+            Query query = entityManager.createQuery("SELECT MAX(f.id) FROM ClinicalProgram f WHERE f.name = 'IMPOSSIBLE'");
             Object result = query.getSingleResult();
 
             // Then — aggregate on empty set returns null
@@ -304,7 +304,7 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @DisplayName("should return DISTINCT results with correct count")
         void shouldReturnDistinctResults_withCorrectCount() {
             // When — DISTINCT pattern used in many DAOs
-            Query query = entityManager.createQuery("SELECT DISTINCT f.disabled FROM Facility f");
+            Query query = entityManager.createQuery("SELECT DISTINCT f.active FROM ClinicalProgram f");
 
             @SuppressWarnings("unchecked")
             List<Boolean> results = query.getResultList();
@@ -348,8 +348,8 @@ public class QueryReturnTypeIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should use simple class name for native SQL when no @Table annotation")
         void shouldUseSimpleClassName_forNativeSqlWhenNoTableAnnotation() {
-            // Given — Facility has @Entity but no @Table(name=...) — defaults to "Facility"
-            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM Facility");
+            // Given — ClinicalProgram has @Entity but no @Table(name=...) — defaults to "ClinicalProgram"
+            Query query = entityManager.createNativeQuery("SELECT COUNT(*) FROM clinical_program");
             int count = ((Number) query.getSingleResult()).intValue();
 
             // Then
