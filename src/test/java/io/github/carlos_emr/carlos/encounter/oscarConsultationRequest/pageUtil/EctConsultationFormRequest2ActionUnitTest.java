@@ -1320,7 +1320,9 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         boolean update = operation.startsWith("Update");
         if (update) {
             existing = consultationRequest(1, operation.equals("UpdateSigned") ? "123" : null);
-            when(consultationRequestDao.find(9)).thenReturn(existing);
+            // The update works on the row it locks, so that row must be this one for the kept
+            // signature below to be the action's doing.
+            openEditForm(existing);
             action.setRequestId("9");
         } else {
             persisted = capturePersistedConsultationRequest();
@@ -1344,6 +1346,39 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         ConsultationRequest saved = update ? existing : persisted[0];
         assertThat(saved.getSignatureImg()).isEqualTo(operation.equals("UpdateSigned") ? "123" : null);
         verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "123"})
+    @DisplayName("does not warn on update when no manual signature was captured or submitted")
+    void shouldNotWarn_whenNoManualSignatureCollectedOnUpdate(String storedSignatureId) throws Exception {
+        ConsultationRequest existing = consultationRequest(1, storedSignatureId.isEmpty() ? null : storedSignatureId);
+        openEditForm(existing);
+
+        action.setSubmission("Update");
+        action.setRequestId("9");
+        action.setService("1");
+        action.setSpecialist("7");
+        // The form posts the stored id (or nothing) with the pad open; the provider drew nothing.
+        action.setSignatureImg(storedSignatureId);
+        request.setParameter("newSignature", "true");
+
+        when(consultationSignatureService.resolveManualSignatureRequestId(storedSignatureId, "sig-request"))
+                .thenReturn("sig-request");
+        HttpSession session = new MockHttpSession();
+        when(loggedInInfo.getSession()).thenReturn(session);
+        when(consultationSignatureService.wasManualSignatureCaptured(same(session), eq("sig-request"))).thenReturn(false);
+        when(digitalSignatureManager.processAndSaveDigitalSignature(
+                loggedInInfo, "sig-request", 1, ModuleType.CONSULTATION))
+                .thenReturn(null);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getSignatureImg()).isEqualTo(storedSignatureId.isEmpty() ? null : storedSignatureId);
+        // Benign save: the redirect must NOT carry the warning flag.
+        assertThat(response.getRedirectedUrl()).isNotNull().doesNotContain("signatureNotApplied");
+        assertThat(request.getAttribute("signatureNotApplied")).isNull();
     }
 
     private ConsultationRequest consultationRequest(Integer demographicId) {
