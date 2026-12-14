@@ -53,9 +53,20 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
         owner.sessionWillPassivate(new jakarta.servlet.http.HttpSessionEvent(session));
         assertThat(draft.read()).isNull();
         assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
-        try (var stream = new java.io.ObjectOutputStream(java.io.OutputStream.nullOutputStream())) {
-            stream.writeObject(owner);
-        }
+        var restored = org.apache.commons.lang3.SerializationUtils.roundtrip((java.io.Serializable) owner);
+        assertThat(restored).isNotSameAs(owner);
+        session.setAttribute(DigitalSignatureUtils.class.getName(), restored);
+        var next = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
+        assertThat(DigitalSignatureUtils.find(session, "999998", next)).isNotNull();
+        assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
+        session.invalidate();
+    }
+
+    @Test
+    void shouldRejectAnIncompleteCaptureContextBeforeOpeningADraft() {
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(
+                () -> DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 0));
+        assertThat(session.getAttribute(DigitalSignatureUtils.class.getName())).isNull();
     }
 
     @Test
