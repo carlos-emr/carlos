@@ -34,7 +34,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * View gate for library/eforms/signatureControl.jsp — JS library (JSP-rendered) for eForm signature pad integration. Requires _con w. GET/HEAD only.
+ * View gate for library/eforms/signatureControl.jsp — JS library (JSP-rendered) for eForm signature pad integration. Requires _eform w. GET/HEAD only.
  */
 public final class ViewSignatureControl2Action extends ActionSupport {
 
@@ -53,10 +53,10 @@ public final class ViewSignatureControl2Action extends ActionSupport {
             MiscUtils.getLogger().warn("Denied signatureControl: no session");
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", null)) {
-            MiscUtils.getLogger().warn("Denied signatureControl: provider={} lacks _con w",
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
+            MiscUtils.getLogger().warn("Denied signatureControl: provider={} lacks _eform w",
                     loggedInInfo.getLoggedInProviderNo());
-            throw new SecurityException("missing required sec object (_con w)");
+            throw new SecurityException("missing required sec object (_eform w)");
         }
 
         String method = request.getMethod();

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUpload2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      97,
+      98,
+      99,
+      120,
+      121,
+      176
+    ],
+    "missedBranchLines": [
+      96,
+      97,
+      119,
+      138,
+      152,
+      175,
+      199
+    ],
+    "executableLines": 82,
+    "sourceBlob": "18aa32351a00d459b604266b0db1529cb384b095"
+  },
+  "evidenceSha256": "0bdf077f9127e6cb897aefac9c552dc15cad084bdd7d40a59baa154911cf5915"
+}
