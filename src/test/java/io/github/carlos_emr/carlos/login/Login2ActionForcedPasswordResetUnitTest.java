@@ -1235,6 +1235,49 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"BLOCKED", "INVALID"})
+    @DisplayName("should count a matching MFA code toward the address lockout only when its step was already used")
+    void shouldCountMatchingMfaCode_onlyWhenItsStepWasAlreadyUsed(String outcome) throws Exception {
+        // The account keeps its own count of wrong codes (recordMfaAttempt). A code that matches
+        // but is refused there as BLOCKED (the account changed, or is at its own limit) is not a
+        // wrong guess: the reserved address slot is freed, not counted. A code that matches a
+        // step the account already used comes back INVALID and is counted like a wrong code.
+        request.setRemoteAddr(WAN_ADDRESS);
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        SecurityDao.MfaAttempt attempt = SecurityDao.MfaAttempt.valueOf(outcome);
+        when(securityDao.recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                org.mockito.ArgumentMatchers.notNull(Long.class))).thenReturn(attempt);
+
+        try (MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class);
+             MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+
+            String result = action.execute();
+
+            verify(securityDao).recordMfaAttempt(org.mockito.ArgumentMatchers.eq(security),
+                    org.mockito.ArgumentMatchers.notNull(Long.class));
+            assertThat(request.getSession(false) == null
+                    ? null : request.getSession(false).getAttribute("user")).isNull();
+            assertThat(mockedLoginChecks.constructed()).as("the step asked for a slot").hasSize(1);
+            LoginCheckLogin check = mockedLoginChecks.constructed().getFirst();
+            verify(check).isBlockAndReserve(WAN_ADDRESS, security.getUserName());
+            if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
+                assertThat(result).isEqualTo("error");
+                assertPendingMfaCleared();
+                verify(check, never()).updateLoginList(anyString(), anyString());
+            } else {
+                assertThat(result).isEqualTo("mfaHandler");
+                verify(check).updateLoginList(WAN_ADDRESS, security.getUserName());
+            }
+            verify(check).releaseReservedAttempt();
+        }
+    }
+
     @Test
     @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
     void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
