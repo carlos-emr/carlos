@@ -1395,12 +1395,9 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("7217");
         actor.setLoggedInProvider(provider);
-        var facility = new io.github.carlos_emr.carlos.commn.model.Facility();
-        facility.setId(3);
-        actor.setCurrentFacility(facility);
         var start = java.sql.Date.valueOf("2026-01-01");
         var end = java.sql.Date.valueOf("2026-01-31");
-        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, 3, start, end, 0, 100))
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r",
@@ -1410,12 +1407,10 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         var visit = org.mockito.Mockito.mock(VisitRow.class);
         when(mockAppointmentDao.getProviderVisit("7217", TEST_DEMO_NO, 17)).thenReturn(visit);
         assertThat(appointmentManager.getOwnVisit(actor, TEST_DEMO_NO, 17)).isSameAs(visit);
-        assertThat(appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100)).hasSize(1);
-        facility.setId(null);
-        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+        assertThat(appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, 3, start, end, 0, 100)).hasSize(1);
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, 0, start, end, 0, 100))
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
-        actor.setCurrentFacility(null);
-        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, start, end, 0, 100))
+        assertThatThrownBy(() -> appointmentManager.getOwnHistory(actor, TEST_DEMO_NO, -1, start, end, 0, 100))
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
     }
 
@@ -1425,14 +1420,11 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
         provider.setProviderNo("7217");
         actor.setLoggedInProvider(provider);
-        var facility = new io.github.carlos_emr.carlos.commn.model.Facility();
-        facility.setId(3);
-        actor.setCurrentFacility(facility);
         var start = java.sql.Date.valueOf("2026-01-01");
         var end = java.sql.Date.valueOf("2026-01-31");
         var beforeDate = java.sql.Date.valueOf("2026-01-15");
         var beforeStart = java.sql.Time.valueOf("10:00:00");
-        assertThatThrownBy(() -> appointmentManager.getOwnHistoryPage(actor, TEST_DEMO_NO, start, end,
+        assertThatThrownBy(() -> appointmentManager.getOwnHistoryPage(actor, TEST_DEMO_NO, 3, start, end,
                 beforeDate, beforeStart, 55, 100)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r",
@@ -1440,7 +1432,7 @@ public class AppointmentManagerUnitTest extends AppointmentUnitTestBase {
         var row = org.mockito.Mockito.mock(VisitRow.class);
         when(mockAppointmentDao.getProviderHistoryPage(TEST_DEMO_NO, "7217", 3, start, end,
                 beforeDate, beforeStart, 55, 100)).thenReturn(java.util.List.of(row));
-        assertThat(appointmentManager.getOwnHistoryPage(actor, TEST_DEMO_NO, start, end,
+        assertThat(appointmentManager.getOwnHistoryPage(actor, TEST_DEMO_NO, 3, start, end,
                 beforeDate, beforeStart, 55, 100)).containsExactly(row);
     }
 }

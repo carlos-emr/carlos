@@ -2,7 +2,7 @@
  "format": 2,
  "kind": "o19-preflight",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+1d7cc6f8",
+ "SCHEMA_MAP_VERSION": "o19map-9+d5fb4bdc",
  "O19_PROFILE": "on",
  "SUPPORTED_PROVINCES": [
   "on",
@@ -1158,7 +1158,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+1ceb28e3",
+   "SCHEMA_MAP_VERSION": "o19map-9+a4918008",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",

@@ -334,7 +334,7 @@
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
-  <filter>
+    <filter>
         <filter-name>mobileStaff</filter-name>
         <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
     </filter>
@@ -345,10 +345,6 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
-    <filter-mapping>
-    <filter-name>PMMFilter</filter-name>
-    <url-pattern>/PMmodule/*</url-pattern>
-  </filter-mapping>
     <filter>
         <filter-name>ChartProgramContextFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilter</filter-class>
@@ -443,10 +439,6 @@
         <filter-name>SectionRootCompatibilityFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.app.SectionRootCompatibilityFilter</filter-class>
     </filter>
-	<filter>
-		<filter-name>PMMFilter</filter-name>
-		<filter-class>io.github.carlos_emr.carlos.PMmodule.web.PMMFilter</filter-class>
-	</filter>
 
   <!-- filter-mapping for DbConnectionFilter is declared earlier in the file, as the first
        application filter, so its cleanup encloses Struts actions and their JSP forwards. -->

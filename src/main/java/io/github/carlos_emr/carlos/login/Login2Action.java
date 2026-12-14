@@ -31,9 +31,7 @@
 package io.github.carlos_emr.carlos.login;
 
 import org.springframework.web.util.WebUtils;
-import io.github.carlos_emr.carlos.mobile.MobileStaff;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
@@ -71,7 +69,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
@@ -95,7 +92,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Forced password reset flows</li>
  *   <li>Session management and invalidation</li>
  *   <li>Provider preference initialization</li>
- *   <li>Facility selection and assignment</li>
+ *   <li>Resuming a mobile consent request after staff authentication</li>
  *   <li>Mobile device detection and optimization</li>
  *   <li>AJAX response handling</li>
  *   <li>IP-based account lockout for failed login attempts</li>
@@ -118,7 +115,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Standard login: validates credentials via {@link LoginCheckLogin#auth}</li>
  *   <li>MFA validation: verifies TOTP code against stored secret</li>
  *   <li>Forced password reset: validates old password and persists new password</li>
- *   <li>Facility selection: allows multi-facility providers to choose working context</li>
  * </ol>
  *
  * <p>CRITICAL: This action ONLY accepts POST requests for security reasons.
@@ -147,18 +143,6 @@ public final class Login2Action extends ActionSupport {
 
     /** Servlet response from Struts2 context */
     HttpServletResponse response = ServletActionContext.getResponse();
-
-    /**
-     * Query string parameter key for facility ID selection.
-     *
-     * <p>This constant is used when a provider belongs to multiple facilities
-     * and must select which facility context to work in. The selected facility ID
-     * is passed as a request parameter using this key.
-     *
-     * @see io.github.carlos_emr.carlos.login.gate.SelectFacility2Action for the CSRF-protected
-     *      facility selection POST flow
-     */
-    public static final String SELECTED_FACILITY_ID = "selectedFacilityId";
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -241,9 +225,6 @@ public final class Login2Action extends ActionSupport {
     /** Spring-managed service for provider data access and management */
     private final transient ProviderManager providerManager;
 
-    /** DAO for facility data access */
-    private final transient FacilityDao facilityDao;
-
     /** DAO for provider preference data access */
     private final transient ProviderPreferenceDao providerPreferenceDao;
 
@@ -279,7 +260,6 @@ public final class Login2Action extends ActionSupport {
      */
     public Login2Action() {
         this(SpringUtils.getBean(ProviderManager.class),
-                SpringUtils.getBean(FacilityDao.class),
                 SpringUtils.getBean(ProviderPreferenceDao.class),
                 SpringUtils.getBean(ProviderDao.class),
                 SpringUtils.getBean(UserPropertyDAO.class),
@@ -295,7 +275,6 @@ public final class Login2Action extends ActionSupport {
      * Constructs a {@code Login2Action} with explicit collaborator dependencies.
      *
      * @param providerManager ProviderManager service for provider management
-     * @param facilityDao FacilityDao for facility lookups
      * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
      * @param providerDao ProviderDao for provider records
      * @param propDao UserPropertyDAO for user properties
@@ -308,7 +287,6 @@ public final class Login2Action extends ActionSupport {
      */
     @SuppressWarnings("java:S107")
     public Login2Action(ProviderManager providerManager,
-            FacilityDao facilityDao,
             ProviderPreferenceDao providerPreferenceDao,
             ProviderDao providerDao,
             UserPropertyDAO propDao,
@@ -319,7 +297,6 @@ public final class Login2Action extends ActionSupport {
             MfaManager mfaManager,
             AccountAccessRevocationService accountAccessRevocationService) {
         this.providerManager = providerManager;
-        this.facilityDao = facilityDao;
         this.providerPreferenceDao = providerPreferenceDao;
         this.providerDao = providerDao;
         this.propDao = propDao;
@@ -340,7 +317,6 @@ public final class Login2Action extends ActionSupport {
      *   <li>MFA code validation after initial authentication</li>
      *   <li>MFA registration for first-time MFA users</li>
      *   <li>Forced password reset after administrator-mandated password change</li>
-     *   <li>Facility selection for multi-facility providers</li>
      *   <li>OAuth token association for integrated services</li>
      * </ul>
      *
@@ -360,8 +336,6 @@ public final class Login2Action extends ActionSupport {
      *   <li>Existing session invalidation before creating new session</li>
      *   <li>Session timeout set to 2 hours (7200 seconds)</li>
      *   <li>Provider preferences loaded into session</li>
-     *   <li>Facility context established</li>
-     *   <li>CAISI program management settings initialized (if enabled)</li>
      * </ul>
      *
      * <p>Audit logging:
@@ -375,7 +349,6 @@ public final class Login2Action extends ActionSupport {
      * <p>Return values:
      * <ul>
      *   <li>"provider" - Standard provider interface</li>
-     *   <li>"caisiPMM" - CAISI program management module interface</li>
      *   <li>"programLocation" - Program location selection interface</li>
      *   <li>"mfaHandler" - MFA validation/registration interface</li>
      *   <li>"error" - Authentication cannot continue safely and a login failure page should render</li>
@@ -629,7 +602,7 @@ public final class Login2Action extends ActionSupport {
             nextPage = request.getParameter("nextPage");
 
             logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-            // Empty hidden nextPage fields are absent; facility choices post to /select_facility.
+            // Reject legacy facility choices posted to the login route.
             if (nextPage != null && !nextPage.isEmpty()) {
                 logger.warn("Rejected facility selection on CSRF-exempt login route: user={}, nextPage={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(userName), LogSafe.sanitize(nextPage));
@@ -1222,25 +1195,6 @@ public final class Login2Action extends ActionSupport {
      *
      * @return mutable provider-number list safe to store back into servlet context/session
      */
-    private List<String> caseManagementUsers() {
-        Object caseMgmtUsersAttr = request.getSession().getServletContext().getAttribute("CaseMgmtUsers");
-        List<String> caseMgmtUsers = new ArrayList<String>();
-        if (caseMgmtUsersAttr instanceof List<?>) {
-            for (Object providerNo : (List<?>) caseMgmtUsersAttr) {
-                if (providerNo instanceof String) {
-                    caseMgmtUsers.add((String) providerNo);
-                } else {
-                    logger.warn("Ignoring non-String CaseMgmtUsers entry during login session setup: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                            providerNo == null ? "null" : LogSafe.sanitize(providerNo.getClass().getName()));
-                }
-            }
-        } else if (caseMgmtUsersAttr != null) {
-            logger.warn("CaseMgmtUsers context attribute is not a List: type={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(caseMgmtUsersAttr.getClass().getName()));
-        }
-        return caseMgmtUsers;
-    }
-
     /**
      * Starts the BC alert timer when configured without blocking successful login.
      *
@@ -1286,11 +1240,8 @@ public final class Login2Action extends ActionSupport {
     /**
      * Completes an accepted sign-in and keeps it on the audit trail when completing it fails.
      *
-     * <p>The one "log in" row is written when the facility is known, so that it can name it.
-     * The credentials have been accepted and a session assigned well before that point. A
-     * failure in between (a provider, preference or facility lookup) would otherwise leave a
-     * session that no audit row accounts for, so the row is written here before the failure is
-     * passed on.</p>
+     * <p>Record the accepted login once the provider is loaded. If session setup fails
+     * before that point, record the sign-in before propagating the failure.</p>
      *
      * @param security authenticated security row
      * @param strAuth authentication result fields returned by {@link LoginCheckLogin#auth}
@@ -1325,7 +1276,7 @@ public final class Login2Action extends ActionSupport {
      * Writes the "log in" audit row of an accepted sign-in and remembers that it was written.
      *
      * @param providerNo the provider who signed in
-     * @param data the facility the session starts in ({@code facilityId=N}), or empty
+     * @param data additional audit detail, or empty
      * @param ip remote address of the sign-in
      */
     private void auditSignIn(String providerNo, String data, String ip) {
@@ -1376,8 +1327,7 @@ public final class Login2Action extends ActionSupport {
         }
 
         logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-        // The sign-in is audited once, below, when its facility is known: a second bare
-        // "log in" row here made every sign-in read as two audit events.
+        // Audit once after loading the provider.
 
         Properties pvar = CarlosProperties.getInstance();
 
@@ -1398,7 +1348,6 @@ public final class Login2Action extends ActionSupport {
             }
         }
 
-        String default_pmm = null;
         ProviderPreference providerPreference = providerPreferenceDao.find(providerNo);
 
         if (providerPreference == null) {
@@ -1407,55 +1356,12 @@ public final class Login2Action extends ActionSupport {
 
         session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- provider preferences are DAO-loaded server-side state
 
-        if (IsPropertiesOn.isCaisiEnable()) {
-            String tklerProviderNo;
-            UserProperty prop = propDao.getProp(providerNo, UserProperty.PROVIDER_FOR_TICKLER_WARNING);
-            if (prop == null) {
-                tklerProviderNo = providerNo;
-            } else {
-                tklerProviderNo = prop.getValue();
-            }
-            session.setAttribute("tklerProviderNo", tklerProviderNo); // nosemgrep: tainted-session-from-http-request -- tickler provider comes from DAO-loaded provider preference
-
-            session.setAttribute("newticklerwarningwindow", providerPreference.getNewTicklerWarningWindow()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("default_pmm", providerPreference.getDefaultCaisiPmm()); // nosemgrep: tainted-session-from-http-request -- CAISI value comes from DAO-loaded provider preference
-            session.setAttribute("caisiBillingPreferenceNotDelete", // nosemgrep: tainted-session-from-http-request -- CAISI billing preference is DAO-loaded server-side state
-                    String.valueOf(providerPreference.getDefaultDoNotDeleteBilling()));
-
-            default_pmm = providerPreference.getDefaultCaisiPmm();
-            if ("enabled".equals(providerPreference.getDefaultNewOscarCme())) {
-                List<String> sessionCaseMgmtUsers;
-                // CaseMgmtUsers is servlet-context state shared by every CAISI session. Hold the
-                // context lock across read-modify-write so concurrent first logins do not lose a
-                // provider number, then store a session snapshot so later context changes cannot
-                // mutate this user's view.
-                synchronized (request.getSession().getServletContext()) {
-                    List<String> contextCaseMgmtUsers = caseManagementUsers();
-                    if (!contextCaseMgmtUsers.contains(providerNo)) {
-                        contextCaseMgmtUsers.add(providerNo);
-                    }
-                    List<String> contextSnapshot = new ArrayList<String>(contextCaseMgmtUsers);
-                    request.getSession().getServletContext().setAttribute("CaseMgmtUsers", contextSnapshot); // nosemgrep: tainted-session-from-http-request -- context snapshot contains DAO/auth-derived provider numbers, not raw request values
-                    sessionCaseMgmtUsers = new ArrayList<String>(contextSnapshot);
-                }
-                session.setAttribute("CaseMgmtUsers", sessionCaseMgmtUsers); // nosemgrep: tainted-session-from-http-request -- defensive copy of servlet-context provider-number list
-            }
-        }
         session.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
         session.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
         session.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
         session.setAttribute("groupno", providerPreference.getMyGroupNo()); // nosemgrep: tainted-session-from-http-request -- group preference is DAO-loaded server-side state
 
         String where = "provider";
-
-        if (CarlosProperties.getInstance().isProgramsEnabled() && default_pmm != null && "enabled".equals(default_pmm)) {
-            where = "caisiPMM";
-        }
-
-        if (where.equals("provider") && CarlosProperties.getInstance().isProgramsEnabled()
-                && CarlosProperties.getInstance().getProperty("useProgramLocation", "false").equals("true")) {
-            where = "programLocation";
-        }
 
         startBcAlertTimerIfConfigured(pvar);
 
@@ -1473,59 +1379,9 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
         if (mfaVerified) MobileBrowser.recordMfa(session, security.getId());
-        List<Integer> facilityIds = providerDao.getFacilityIds(provider.getProviderNo());
         String mobileRequest = MobileBrowser.current(request);
         mobileLoginCompleted = true;
-        if (mobileRequest != null && facilityIds.isEmpty()) {
-            // The website's fallback enrols the user in a default facility. That is not consent
-            // to a mobile assignment. Return a denial in a fresh document and end this login.
-            try {
-                auditSignIn(strAuth[0], "", ip);
-                var staff = new LoggedInInfo();
-                staff.setLoggedInSecurity(security);
-                staff.setLoggedInProvider(provider);
-                staff.setIp(ip);
-                SpringUtils.getBean(MobileStaff.class).denyMissingFacility(request, response, staff);
-            } finally {
-                session.invalidate();
-            }
-            return NONE;
-        }
-        if (facilityIds.size() > 1) {
-            // The authentication is audited now; SelectFacility2Action audits the facility then chosen.
-            auditSignIn(strAuth[0], "", ip);
-            session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            // A consent-page login binds its OAuth request token only after a facility is chosen;
-            // SelectFacility2Action completes the binding so the consent form can resume.
-            String pendingOauthToken = request.getParameter("oauth_token");
-            if (isValidOauthTokenId(pendingOauthToken)) {
-                OAuthAuthorizationSessionState.holdTokenForFacilitySelection(session, pendingOauthToken);
-            }
-            String facilityPath = "/select_facility?nextPage=" + SafeEncode.forUriComponent(where);
-            if (mobileRequest != null) facilityPath += "&mobileRequest=" + mobileRequest;
-            String newURL = ContainerRequestPath.localPath(request, facilityPath);
-
-            response.sendRedirect(newURL);
-            return NONE;
-        } else if (facilityIds.size() == 1) {
-            Facility facility = facilityDao.find(facilityIds.get(0));
-            request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- facility entity is DAO-loaded by authorized facility id
-            session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-            auditSignIn(strAuth[0], "facilityId=" + facilityIds.get(0), ip);
-        } else {
-            List<Facility> facilities = facilityDao.findAll(true);
-            if (facilities != null && facilities.size() >= 1) {
-                Facility fac = facilities.get(0);
-                int first_id = fac.getId();
-                providerDao.addProviderToFacility(providerNo, first_id);
-                Facility facility = facilityDao.find(first_id);
-                request.getSession().setAttribute("currentFacility", facility); // nosemgrep: tainted-session-from-http-request -- fallback facility entity is DAO-loaded from active facility list
-                session.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-                auditSignIn(strAuth[0], "facilityId=" + first_id, ip);
-            } else {
-                auditSignIn(strAuth[0], "", ip);
-            }
-        }
+        auditSignIn(strAuth[0], "", ip);
 
         LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
         LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);

@@ -13,7 +13,6 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -130,7 +129,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         settings.initialized();
         var grants = mock(MobileGrantsService.class);
         var clinical = mock(MobileClinicalService.class);
-        var access = new MobileGrantsService.Access(new LoggedInInfo(), null, Set.of("schedule.read"));
+        var access = new MobileGrantsService.Access(new LoggedInInfo(), null, Set.of("schedule.read"), null);
         String token = MobileProof.random();
         when(grants.authenticate(eq(settings.read()), eq(token), any(MobileProof.class), eq(request.getRemoteAddr()), eq(false)))
                 .thenReturn(access);
@@ -157,14 +156,12 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var actor = new LoggedInInfo();
         var provider = new Provider();
         provider.setLastName("Example");
-        var facility = new Facility();
-        facility.setName("   ");
         actor.setLoggedInProvider(provider);
-        actor.setCurrentFacility(facility);
         String token = MobileProof.random();
         var grant = new MobileGrantsService.Grant("g1", token, issuer, issuer + "/mobile/v1", "jkt",
                 Set.of("profile.read"), Instant.now().plusSeconds(600), null);
-        var access = new MobileGrantsService.Access(actor, grant, Set.of("profile.read"));
+        var access = new MobileGrantsService.Access(actor, grant, Set.of("profile.read"),
+                MobileIdentity.facilityLabel("   "));
         when(grants.authenticate(eq(settings.read()), eq(token), any(MobileProof.class), eq(request.getRemoteAddr()), eq(false)))
                 .thenReturn(access);
 

@@ -140,7 +140,7 @@ class MobileClinicalEndpoint {
             clinical.audit(access, "profile", null, "provider_name_unavailable");
             throw new MobileError(503, "provider_name_unavailable");
         }
-        var facilityName = MobileIdentity.facilityLabel(actor);
+        var facilityName = access.facilityLabel();
         if (facilityName == null) {
             clinical.audit(access, "profile", null, "facility_name_unavailable");
             throw new MobileError(503, "facility_name_unavailable");

@@ -148,6 +148,21 @@ public class MobileDao {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
+    /**
+     * The mobile approval names one specific booking facility. The website no longer selects
+     * a facility at login. Read only the existing assignment and never create a default here.
+     * A blank name is a configuration error, distinct from a missing or disabled membership.
+     */
+    String assignedFacility(String provider, int facility) {
+        if (facility <= 0) return null;
+        return one("""
+                SELECT COALESCE(f.name, '') FROM Facility f
+                WHERE f.id = ? AND f.disabled = 0
+                  AND EXISTS (SELECT 1 FROM provider_facility pf
+                              WHERE pf.facility_id = f.id AND pf.provider_no = ?)
+                """, (row, i) -> row.getString(1).strip(), facility, provider);
+    }
+
     Client client(String clientId) {
         return one("SELECT * FROM mobile_client WHERE client_id=?", (r, i) -> new Client(
                 r.getString("client_id"),

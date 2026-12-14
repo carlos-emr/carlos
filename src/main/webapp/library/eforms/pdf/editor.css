@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#pdfTools:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 8px 0;
+}
+#pdfTools p {
+    grid-column: 1/-1;
+    margin: 3px;
+    font: 13px/1.4 sans-serif;
+}
+#pdfReview {
+    color: #14354b;
+    border: 1px solid #a4b6c5;
+    border-radius: 8px;
+    padding: 16px;
+    width: min(1080px, 92vw);
+    font: 14px/1.5 sans-serif;
+}
+#pdfReview::backdrop {
+    background: #142d43aa;
+}
+#pdfReview header,
+#pdfReview footer {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+#pdfReview footer {
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+#pdfReview strong {
+    font-size: 18px;
+}
+#pdfReview output {
+    overflow-wrap: anywhere;
+}
+#pdfReview button,
+#pdfTools button,
+#pdfTools select,
+#pdfReview select,
+#pdfReview input:not([type='checkbox']) {
+    font: inherit;
+    color: #123851;
+    background: white;
+    padding: 6px;
+    min-width: 0;
+    border: 1px solid #94acbe;
+    border-radius: 4px;
+}
+#pdfReview button,
+#pdfTools button {
+    cursor: pointer;
+}
+#pdfReview button:disabled,
+#pdfTools button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+#pdfReview #pdfApply,
+#pdfTools #pdfImport {
+    color: white;
+    background: #176194;
+}
+#pdfResults {
+    max-height: 60vh;
+    overflow: auto;
+}
+#pdfResults section {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+    border-top: 1px solid #cad8e2;
+}
+#pdfResults section > div:first-child:not(:last-child) {
+    width: 39%;
+    position: sticky;
+    top: 0;
+}
+#pdfResults img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+#pdfResults span {
+    position: absolute;
+    background: #0985cd33;
+    outline: 1px solid #087bb9;
+}
+#pdfResults span.active {
+    background: #faad3266;
+    outline: 2px solid #a54a10;
+}
+#pdfResults section > div:last-child {
+    flex: 1;
+    min-width: 0;
+}
+#pdfResults section > div:last-child > div {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 6px;
+    padding: 6px;
+    align-items: center;
+    overflow-wrap: anywhere;
+}
+#pdfResults section > div:last-child > div:hover {
+    background: #eef6fc;
+}
+@media (max-width: 760px) {
+    #pdfResults section {
+        display: block;
+    }
+    #pdfResults section > div:first-child:not(:last-child) {
+        width: 100%;
+        position: relative;
+    }
+    #pdfResults img {
+        max-height: none;
+    }
+}
+#pdfResults h4 {
+    margin: 0;
+    padding: 6px;
+    background: #eef6fc;
+}
+#pdfResults section > div:last-child > div:focus-within {
+    background: #eef6fc;
+}

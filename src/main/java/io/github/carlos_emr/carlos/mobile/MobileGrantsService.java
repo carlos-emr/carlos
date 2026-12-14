@@ -53,7 +53,12 @@ public class MobileGrantsService {
         }
     }
 
-    record Access(LoggedInInfo actor, Grant grant, Set<String> scopes) {}
+    record Access(LoggedInInfo actor, Grant grant, Set<String> scopes, String facilityLabel) {
+        @Override
+        public String toString() {
+            return "Access[protected]";
+        }
+    }
 
     /** Allow first provisioning and recovery, but report an enabled registration that no longer matches. */
     @Transactional(readOnly = true)
@@ -104,7 +109,7 @@ public class MobileGrantsService {
         var device = dao.lockDevice(config.clientId(), key);
         long now = Instant.now().getEpochSecond();
         if (device == null || device.expiry() <= now) throw new MobileError(400, "access_denied");
-        var actor = identity.resolve(device, ip);
+        var actor = identity.resolve(device, ip).actor();
         var allowed = identity.allowed(actor, Set.copyOf(scopes));
         if (allowed.isEmpty()) throw new MobileError(400, "access_denied");
         String id = MobileProof.random();
@@ -127,6 +132,12 @@ public class MobileGrantsService {
         return flow;
     }
 
+    /** Display only the clinic bound to this attempt. A removed membership denies consent. */
+    @Transactional(readOnly = true)
+    public String consentFacility(MobileDao.Device device) {
+        return dao.assignedFacility(device.provider(), device.facility());
+    }
+
     /**
      * Completes a session-bound attempt. Approval requires a CSRF-checked staff POST. A denial,
      * identity mismatch, definitive loss of eligibility (e.g., removed facility membership), or
@@ -137,31 +148,32 @@ public class MobileGrantsService {
         var flow = pending(id, config);
         if (!approve || !MobileIdentity.matches(flow.device(), staff) || !MobileBrowser.verified(staff)) {
             dao.remove(id);
-            audit(staff, "denied", id);
+            audit(staff, "denied", flow);
             return new Decision(flow.state(), Set.of(), null);
         }
-        LoggedInInfo actor;
+        MobileIdentity.Resolved resolved;
         try {
-            actor = identity.resolve(flow.device(), staff.getIp());
+            resolved = identity.resolve(flow.device(), staff.getIp());
         } catch (MobileError ineligible) {
             if (ineligible.status == 401 && "invalid_token".equals(ineligible.code)) {
                 dao.remove(id);
-                audit(staff, "rights_changed", id);
+                audit(staff, "rights_changed", flow);
                 return new Decision(flow.state(), Set.of(), null);
             }
             throw ineligible;
         }
+        var actor = resolved.actor();
         var granted = identity.allowed(actor, flow.scopes());
-        if (MobileIdentity.displayName(actor) == null || MobileIdentity.facilityLabel(actor) == null
+        if (MobileIdentity.displayName(actor) == null || resolved.facilityLabel() == null
                 || !granted.equals(flow.scopes())) {
             dao.remove(id);
-            audit(actor, "rights_changed", id);
+            audit(actor, "rights_changed", flow);
             return new Decision(flow.state(), Set.of(), null);
         }
         long now = Instant.now().getEpochSecond();
         String code = MobileProof.random();
         dao.approve(id, String.join(" ", granted), MobileProof.digest(code), now, flow.device().login());
-        audit(actor, "approved", id);
+        audit(actor, "approved", flow);
         return new Decision(flow.state(), granted, code);
     }
 
@@ -205,8 +217,9 @@ public class MobileGrantsService {
                 || !MobileProof.matches(flow.device().key(), proof.thumbprint())) {
             throw new MobileError(400, "invalid_grant");
         }
-        var actor = identity.resolve(flow.device(), ip);
-        if (MobileIdentity.displayName(actor) == null || MobileIdentity.facilityLabel(actor) == null
+        var resolved = identity.resolve(flow.device(), ip);
+        var actor = resolved.actor();
+        if (MobileIdentity.displayName(actor) == null || resolved.facilityLabel() == null
                 || !flow.scopes().equals(identity.allowed(actor, flow.scopes()))) {
             throw new MobileError(400, "invalid_grant");
         }
@@ -223,7 +236,7 @@ public class MobileGrantsService {
         String refreshToken = MobileProof.random();
         dao.exchange(flow.id(), familyId, MobileProof.digest(accessToken), MobileProof.digest(refreshToken),
                 now, accessExpiry, refreshExpiry, sessionExpiry, flow.device().login());
-        audit(actor, "exchanged", flow.id());
+        audit(actor, "exchanged", flow);
         return tokenBody(accessToken, refreshToken, flow.scopes(), accessExpiry - now);
     }
 
@@ -276,13 +289,14 @@ public class MobileGrantsService {
             dao.remove(flow.id());
             throw new MobileError(400, "invalid_grant");
         }
-        var actor = identity.resolve(flow.device(), ip);
+        var resolved = identity.resolve(flow.device(), ip);
+        var actor = resolved.actor();
         var allowed = identity.allowed(actor, flow.scopes());
         if (allowed.isEmpty() || MobileIdentity.displayName(actor) == null
-                || MobileIdentity.facilityLabel(actor) == null) {
+                || resolved.facilityLabel() == null) {
             dao.revokeFamily(flow.familyId());
             administration.queue(actor.getLoggedInProviderNo(), "rights_changed", flow.id(),
-                    actor.getCurrentFacility().getId(), actor.getLoggedInSecurity().getId());
+                    flow.device().facility(), actor.getLoggedInSecurity().getId());
             throw new MobileError(400, "invalid_grant");
         }
         long ceiling = Math.min(flow.device().expiry(), flow.sessionExpiry());
@@ -298,7 +312,7 @@ public class MobileGrantsService {
         dao.rotateRefresh(flow.id(), String.join(" ", allowed), MobileProof.digest(newAccessToken),
                 MobileProof.digest(newRefreshToken), presentedHash, now, accessExpiry, refreshExpiry,
                 flow.device().login());
-        audit(actor, "refreshed", flow.id());
+        audit(actor, "refreshed", flow);
         return tokenBody(newAccessToken, newRefreshToken, allowed, accessExpiry - now);
     }
 
@@ -329,17 +343,18 @@ public class MobileGrantsService {
         if (requireMatchingActiveClient(config) == null) {
             throw new MobileError(401, "invalid_token");
         }
-        var actor = identity.resolve(flow.device(), ip);
+        var resolved = identity.resolve(flow.device(), ip);
+        var actor = resolved.actor();
         dao.reserve(proof, now, 401, actor.getLoggedInSecurity().getId());
         if (logout) {
             dao.remove(flow.id());
             administration.queue(actor.getLoggedInProviderNo(), "logout", flow.id(),
-                    actor.getCurrentFacility().getId(), actor.getLoggedInSecurity().getId());
+                    flow.device().facility(), actor.getLoggedInSecurity().getId());
             return null;
         }
         var grant = new Grant(flow.id(), token, config.issuer(), config.audience(), flow.device().key(),
                 flow.scopes(), Instant.ofEpochSecond(flow.expiry()), flow.device());
-        return new Access(actor, grant, identity.allowed(actor, flow.scopes()));
+        return new Access(actor, grant, identity.allowed(actor, flow.scopes()), resolved.facilityLabel());
     }
 
     /**
@@ -357,9 +372,8 @@ public class MobileGrantsService {
         }
     }
 
-    private static void audit(LoggedInInfo actor, String action, String id) {
-        String facility = actor.getCurrentFacility() == null ? "none" : actor.getCurrentFacility().getId().toString();
-        LogAction.addLogStrict(actor, "Mobile." + action, "authorization", MobileProof.digest(id), null,
-                "login=" + actor.getLoggedInSecurity().getId() + " facility=" + facility);
+    private static void audit(LoggedInInfo actor, String action, MobileDao.Flow flow) {
+        LogAction.addLogStrict(actor, "Mobile." + action, "authorization", MobileProof.digest(flow.id()), null,
+                "login=" + actor.getLoggedInSecurity().getId() + " facility=" + flow.device().facility());
     }
 }

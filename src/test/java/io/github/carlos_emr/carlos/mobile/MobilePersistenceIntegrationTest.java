@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -75,7 +74,7 @@ class MobilePersistenceIntegrationTest {
         var sql = new JdbcTemplate(source);
         sql.execute("CREATE TABLE IF NOT EXISTS appointmentArchive (id INT NOT NULL PRIMARY KEY, appointment_no INT NOT NULL) ENGINE=InnoDB");
         var migration = new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql"));
+                "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql"));
         migration.execute(source);
         migration.execute(source);
         if (mariaDb) {
@@ -104,6 +103,20 @@ class MobilePersistenceIntegrationTest {
         settings.initialized();
         var config = settings.read();
         var dao = new MobileDao(source);
+        // The release login flow has no facility picker. Only the assigned, enabled clinic qualifies.
+        sql.execute("CREATE TABLE Facility (id INT PRIMARY KEY, name VARCHAR(80), disabled INT NOT NULL)");
+        sql.execute("CREATE TABLE provider_facility (provider_no VARCHAR(20), facility_id INT)");
+        sql.update("INSERT INTO Facility VALUES (3, ' Clinic Three ', 0), (4, 'Clinic Four', 0)");
+        sql.update("INSERT INTO provider_facility VALUES ('720001', 3), ('720002', 4)");
+        assertThat(dao.assignedFacility("720001", 3)).isEqualTo("Clinic Three");
+        assertThat(dao.assignedFacility("720001", 0)).isNull();
+        assertThat(dao.assignedFacility("720001", 4)).isNull();
+        sql.update("INSERT INTO provider_facility VALUES ('720001', 4)");
+        assertThat(dao.assignedFacility("720001", 3)).isEqualTo("Clinic Three");
+        sql.update("UPDATE Facility SET disabled=1 WHERE id=3");
+        assertThat(dao.assignedFacility("720001", 3)).isNull();
+        assertThat(dao.assignedFacility("720001", 4)).isEqualTo("Clinic Four");
+        sql.update("UPDATE Facility SET disabled=0 WHERE id=3");
         var identity = mock(MobileIdentity.class);
         var metrics = new MobileMetrics();
         var admin = new MobileAdministrationService(dao, identity, settings, transactions, metrics);
@@ -114,16 +127,12 @@ class MobilePersistenceIntegrationTest {
         var provider = new Provider();
         provider.setProviderNo("720001");
         provider.setLastName("Example");
-        var facility = new Facility();
-        facility.setId(3);
-        facility.setName("Clinic Three");
         staff.setLoggedInSecurity(login);
         staff.setLoggedInProvider(provider);
-        staff.setCurrentFacility(facility);
         staff.setSession(new org.springframework.mock.web.MockHttpSession());
         MobileBrowser.recordMfa(staff.getSession(), staff.getLoggedInSecurity().getId());
         staff.setIp("127.0.0.1");
-        when(identity.resolve(any(), anyString())).thenReturn(staff);
+        when(identity.resolve(any(), anyString())).thenReturn(new MobileIdentity.Resolved(staff, "Clinic Three"));
         when(identity.allowed(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
         when(identity.canAdminWrite(any())).thenReturn(true);
         String key = MobileProof.random();
@@ -338,7 +347,7 @@ class MobilePersistenceIntegrationTest {
             log.verify(() -> LogAction.addLogStrict(staff, "Mobile.rights_changed", "authorization",
                     expectedDigest, null, "login=17 facility=3"));
         } finally {
-            org.mockito.Mockito.doReturn(staff).when(identity).resolve(any(), anyString());
+            org.mockito.Mockito.doReturn(new MobileIdentity.Resolved(staff, "Clinic Three")).when(identity).resolve(any(), anyString());
         }
     }
 
@@ -483,12 +492,12 @@ class MobilePersistenceIntegrationTest {
         otherLogin.setId(18);
         sibling.setLoggedInSecurity(otherLogin);
         sibling.setLoggedInProvider(staff.getLoggedInProvider());
-        sibling.setCurrentFacility(staff.getCurrentFacility());
         sibling.setSession(new org.springframework.mock.web.MockHttpSession());
         MobileBrowser.recordMfa(sibling.getSession(), sibling.getLoggedInSecurity().getId());
         sibling.setIp(staff.getIp());
         when(identity.resolve(any(), anyString())).thenAnswer(invocation ->
-                invocation.getArgument(0, MobileDao.Device.class).login() == 18 ? sibling : staff);
+                new MobileIdentity.Resolved(invocation.getArgument(0, MobileDao.Device.class).login() == 18
+                        ? sibling : staff, "Clinic Three"));
 
         var primary = new GrantFixture(tx, service, config, staff, key);
         var other = new GrantFixture(tx, service, config, sibling, second);

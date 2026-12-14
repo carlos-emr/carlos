@@ -111,7 +111,7 @@ class FrmLabReq07RecordUnitTest extends CarlosUnitTestBase {
                 legacyJdbcQuery.when(() -> LegacyJdbcQuery.getPreparedResultSet(contains("provider"), anyString()))
                         .thenReturn(resultSet);
 
-                return new FrmLabReq07Record().getFormCustRecord(null, null, props, PROVIDER_NO);
+                return new FrmLabReq07Record().getFormCustRecord(null, props, PROVIDER_NO);
             }
         }
     }

@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissio
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.nimbusds.jose.JOSEObjectType;
@@ -61,7 +60,7 @@ public class MobileMaintenanceIntegrationTest {
         var sql = new JdbcTemplate(raw);
         sql.execute("CREATE TABLE IF NOT EXISTS appointmentArchive (id INT NOT NULL PRIMARY KEY, appointment_no INT NOT NULL)");
         new ResourceDatabasePopulator(new FileSystemResource(
-                "database/mysql/migration/common/V1.0.59.78__mobile_authorizations.sql")).execute(raw);
+                "database/mysql/migration/common/V1.0.59.81__mobile_authorizations.sql")).execute(raw);
         sql.execute("CREATE ALIAS IS_USED_LOCK FOR '" + getClass().getName() + ".held'");
         sql.execute("CREATE TABLE appointment (appointment_no int)");
         var props = new Properties();
@@ -102,13 +101,10 @@ public class MobileMaintenanceIntegrationTest {
         var login = new Security();
         login.setId(17);
         actor.setLoggedInSecurity(login);
-        var facility = new Facility();
-        facility.setId(3);
-        actor.setCurrentFacility(facility);
         var provider = new Provider();
         provider.setProviderNo("720001");
         actor.setLoggedInProvider(provider);
-        when(identity.resolve(any(), any())).thenReturn(actor);
+        when(identity.resolve(any(), any())).thenReturn(new MobileIdentity.Resolved(actor, "Clinic Three"));
         when(identity.allowed(any(), any())).thenReturn(Set.of("schedule.read"));
         var metrics = new MobileMetrics();
         var target = new MobileGrantsService(dao, identity,

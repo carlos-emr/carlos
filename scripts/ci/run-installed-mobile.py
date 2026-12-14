@@ -134,7 +134,7 @@ def run(args):
     def status(p, label):
         print(label, flush=True)
 
-    def login(p, facility=1):
+    def login(p):
         p.locator("#username").fill("mobilepilot")
         p.locator("#password").fill(password)
         if p.locator("#pin").is_visible():
@@ -154,14 +154,8 @@ def run(args):
         )
         p.wait_for_load_state("domcontentloaded")
         status(p, "MFA")
-        selection = urlsplit(p.url).path.endswith("/select_facility")
-        assert selection == args.test_facility_selection, (
-            "Unexpected facility membership mode"
-        )
-        if selection:
-            p.locator(
-                f'form:has([name=selectedFacilityId][value="{facility}"]) button'
-            ).click()
+        if p.locator("[name=mobileRequest]").count():
+            raise AssertionError("Mobile sign-in did not complete")
 
     key = ec.generate_private_key(ec.SECP256R1())
     pub = key.public_key().public_numbers()
@@ -288,6 +282,13 @@ def run(args):
         assert key_input.evaluate(
             "input => input.validity.patternMismatch && !input.reportValidity()"
         )
+        # The second clinic is active but has no membership for the test provider.
+        rejected = key_input.evaluate("input => Object.fromEntries(new FormData(input.form))")
+        rejected.update(login="128", provider="999998", facility="2", key=jkt,
+                        operation="enrol", verified="verified")
+        refused = admin.request.post(base + "/admin/mobile", form=rejected, max_redirects=0)
+        assert refused.status == 400 and "active facility membership" in refused.text()
+        admin.reload()
         enrol(admin)
         assert admin.locator("#mobile-registration").inner_text() == (
             "The client is registered and enabled."
@@ -314,21 +315,6 @@ def run(args):
             base + "/oauth2/authorize?" + urlencode(invalid), max_redirects=0
         )
         assert local.status == 400 and "location" not in local.headers
-        if args.test_facility_selection:
-            wrong = tab()
-            other = dict(auth, state=secrets.token_urlsafe(24))
-            wrong.goto(
-                base + "/oauth2/authorize?" + urlencode(other),
-                wait_until="domcontentloaded",
-            )
-            login(wrong, facility=2)
-            wrong.wait_for_url(lambda u: urlsplit(u).path == "/callback")
-            assert callback[-1] == {
-                "state": [other["state"]],
-                "iss": [base],
-                "error": ["access_denied"],
-            }
-            wrong.context.close()
         p.goto(
             base + "/oauth2/authorize?" + urlencode(auth), wait_until="domcontentloaded"
         )
@@ -356,6 +342,8 @@ def run(args):
         )
         assert p.locator("[name=request]").input_value() == first_id
         checks["initiating-tab"] = True
+        assert "Mobile pilot clinic" in p.locator("main").inner_text()
+        assert "Other synthetic clinic" not in p.locator("main").inner_text()
         checks["facility-mode"] = True
         other_tab.close()
         p.locator("[value=approve]").click()
@@ -446,6 +434,7 @@ def run(args):
             }
             for field in ("displayName", "facility"):
                 assert isinstance(profile[field], str) and profile[field].strip()
+            assert profile["facility"] == "Mobile pilot clinic"
             assert profile["features"] == auth["scope"].split()
             assert profile["timeZone"] == "America/Toronto"
             expiry = datetime.datetime.fromisoformat(profile["expiresAt"])
@@ -688,10 +677,8 @@ def run(args):
             {
                 "profile": args.profile,
                 "browserVersion": version,
-                "facilityMode": "multiple"
-                if args.test_facility_selection
-                else "single",
-                "unapprovedSelectionDenied": args.test_facility_selection,
+                "facilityMode": "device",
+                "unassignedFacilityDenied": refused.status == 400,
                 "checks": checks,
             }
         )
@@ -716,11 +703,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", choices=("ON", "BC"), required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument(
-        "--test-facility-selection",
-        action="store_true",
-        help="Require both fixture memberships and verify the unapproved selection",
-    )
     args = parser.parse_args()
     try:
         args.output.unlink(missing_ok=True)

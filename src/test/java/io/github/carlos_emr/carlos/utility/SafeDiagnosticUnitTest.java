@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.utility;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
@@ -82,24 +81,21 @@ class SafeDiagnosticUnitTest {
         HttpSession session = mock(HttpSession.class);
         Security security = mock(Security.class);
         Provider provider = mock(Provider.class);
-        Facility facility = mock(Facility.class);
         when(session.toString()).thenThrow(new AssertionError("session dump"));
         when(security.toString()).thenThrow(new AssertionError("security dump"));
         when(provider.toString()).thenThrow(new AssertionError("provider dump"));
-        when(facility.toString()).thenThrow(new AssertionError("facility dump"));
         when(provider.getProviderNo()).thenReturn("999998\r\nforged-event");
-        when(facility.getId()).thenReturn(7);
-        LoggedInInfo info = new LoggedInInfo(session, facility, provider, security, Locale.CANADA);
+        LoggedInInfo info = new LoggedInInfo(session, provider, security, Locale.CANADA);
         info.setIp(SENSITIVE);
         assertThat(info.toString()).isEqualTo("LoggedInInfo[providerNo="
-                + LogSafe.sanitize("999998\r\nforged-event") + ", facilityId=7]")
+                + LogSafe.sanitize("999998\r\nforged-event") + "]")
                 .doesNotContain("\r", "\n", SENSITIVE);
     }
 
     @Test
     void shouldSupportBackgroundThreads_withNoLoginContext() {
         assertThat(new LoggedInInfo())
-                .hasToString("LoggedInInfo[providerNo=null, facilityId=null]");
+                .hasToString("LoggedInInfo[providerNo=null]");
     }
 
     @Test
@@ -208,7 +204,6 @@ class SafeDiagnosticUnitTest {
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer",
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer2",
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.DocumentTransfer",
-                "io.github.carlos_emr.carlos.webserv.transfer_objects.FacilityTransfer",
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementMapTransfer",
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.MeasurementTransfer",
                 "io.github.carlos_emr.carlos.webserv.transfer_objects.PrescriptionTransfer",

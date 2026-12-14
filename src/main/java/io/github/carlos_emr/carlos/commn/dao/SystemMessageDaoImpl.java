@@ -31,13 +31,16 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Date;
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import org.springframework.stereotype.Repository;
 
-@Repository
+@Repository("systemMessageDao")
 public class SystemMessageDaoImpl extends AbstractDaoImpl<SystemMessage> implements SystemMessageDao {
 
     public SystemMessageDaoImpl() {
@@ -46,11 +49,38 @@ public class SystemMessageDaoImpl extends AbstractDaoImpl<SystemMessage> impleme
 
     @Override
     public List<SystemMessage> findAll() {
-        Query query = entityManager.createQuery("select x from SystemMessage x order by x.expiryDate desc");
+        TypedQuery<SystemMessage> query = entityManager.createQuery(
+                "SELECT x FROM SystemMessage x ORDER BY x.expiryDate DESC, x.id DESC", SystemMessage.class);
+        return query.getResultList();
+    }
 
-        @SuppressWarnings("unchecked")
-        List<SystemMessage> results = query.getResultList();
+    @Override
+    public List<SystemMessage> findActiveForSites(Date now, Collection<Integer> siteIds) {
+        Date cutoff = now != null ? now : new Date();
+        if (siteIds == null || siteIds.isEmpty()) {
+            TypedQuery<SystemMessage> query = entityManager.createQuery(
+                    "SELECT x FROM SystemMessage x WHERE x.expiryDate > :now AND x.siteId IS NULL ORDER BY x.creationDate DESC, x.id DESC",
+                    SystemMessage.class);
+            query.setParameter("now", cutoff);
+            return query.getResultList();
+        }
+        TypedQuery<SystemMessage> query = entityManager.createQuery(
+                "SELECT x FROM SystemMessage x WHERE x.expiryDate > :now AND (x.siteId IS NULL OR x.siteId IN :siteIds) ORDER BY x.creationDate DESC, x.id DESC",
+                SystemMessage.class);
+        query.setParameter("now", cutoff);
+        query.setParameter("siteIds", siteIds);
+        return query.getResultList();
+    }
 
-        return (results);
+    @Override
+    public List<SystemMessage> findBySiteIds(Collection<Integer> siteIds) {
+        if (siteIds == null || siteIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<SystemMessage> query = entityManager.createQuery(
+                "SELECT x FROM SystemMessage x WHERE x.siteId IN :siteIds ORDER BY x.expiryDate DESC, x.id DESC",
+                SystemMessage.class);
+        query.setParameter("siteIds", siteIds);
+        return query.getResultList();
     }
 }

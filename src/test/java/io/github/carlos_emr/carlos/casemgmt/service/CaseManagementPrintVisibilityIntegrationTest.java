@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -386,38 +385,6 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
         assertThat(ChartProgramContext.resolve(request)).isNull();
     }
 
-    @Test
-    void shouldRespectTheCurrentFacility_whenAnUncapturedConfiguredReaderPrintsNotes() throws Exception {
-        Facility current = new Facility();
-        current.setId(10);
-        login.setCurrentFacility(current);
-        for (long id : new long[]{PROGRAM + 1, PROGRAM + 2}) entityManager.createNativeQuery(
-                "MERGE INTO program(id,name,type,facilityId) KEY(id) VALUES (?1,'FAKE-PDF-FACILITY','community',?2)")
-                .setParameter(1, id).setParameter(2, id == PROGRAM + 1 ? 10 : 20).executeUpdate();
-        entityManager.createNativeQuery("UPDATE program SET programStatus='active',userDefined=1,holdingTank=0,allowBatchAdmission=0,"
-                + "allowBatchDischarge=0,hic=0,transgender=0,firstNation=0,alcohol=0,physicalHealth=0,"
-                + "mentalHealth=0,housing=0,enableEncounterTime=0,enableEncounterTransportationTime=0 WHERE id IN (?1,?2)")
-                .setParameter(1, PROGRAM + 1).setParameter(2, PROGRAM + 2).executeUpdate();
-        CaseManagementNote outside = note(Long.parseLong(visible.getReporter_caisi_role()),
-                "FAKE same-role other-facility body", PROGRAM + 2);
-        entityManager.flush();
-        // Both notes pass reporter-role access; the real facility rule removes only outside.
-        assertThat(manager.filterNotes(login, READER, List.of(visible, outside), Long.toString(PROGRAM)))
-                .extracting(CaseManagementNote::getId).containsExactly(visible.getId(), outside.getId());
-        CarlosProperties.getInstance().setProperty("FILTER_ON_FACILITY", "true");
-        assertThat(manager.filterNotes(login, READER, List.of(visible, outside), Long.toString(PROGRAM)))
-                .extracting(CaseManagementNote::getId).containsExactly(visible.getId());
-        MockHttpServletRequest request = request(null);
-        bindRealDefaultPrograms(request);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        print(request, bytes, true, new String[0], false, false);
-        assertThat(pdfText(bytes)).contains(VISIBLE).doesNotContain(HIDDEN, outside.getNote());
-        ByteArrayOutputStream selected = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> print(request, selected, false,
-                new String[]{outside.getId().toString()}, false, false))
-                .isInstanceOf(CaseManagementPrint.NoteAccessDeniedException.class);
-        assertThat(selected.size()).isZero();
-    }
 
     @Test
     void shouldRetainGenuinelyProgramlessPrintAccess_whenTheReaderHasNoAvailablePrograms() throws Exception {

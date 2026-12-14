@@ -112,7 +112,7 @@ public class MobileAdministrationService {
                 now() + 90 * 86400L, false, config.clientId(), epoch);
         try {
             var resolved = identity.resolve(assignment, actor.getIp());
-            if (MobileIdentity.displayName(resolved) == null || MobileIdentity.facilityLabel(resolved) == null) {
+            if (MobileIdentity.displayName(resolved.actor()) == null || resolved.facilityLabel() == null) {
                 throw new MobileError(400, "invalid_assignment");
             }
         } catch (MobileError error) {

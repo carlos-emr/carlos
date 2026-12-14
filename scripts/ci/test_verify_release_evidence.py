@@ -156,8 +156,8 @@ if '--nonzero' in sys.argv: sys.exit(7)
         detail = directory / "mobile-state.json"
         contract = check["resultContract"]
         assertions = dict.fromkeys(contract["assertions"], True)
-        state = {"profile": "ON", "checks": assertions, "facilityMode": "single",
-                 "unapprovedSelectionDenied": False, "browserVersion": "1.2.3.4"}
+        state = {"profile": "ON", "checks": assertions, "facilityMode": "device",
+                 "unassignedFacilityDenied": True, "browserVersion": "1.2.3.4"}
 
         def read():
             detail.write_text(json.dumps(state))
@@ -169,16 +169,18 @@ if '--nonzero' in sys.argv: sys.exit(7)
         with patch.object(gate, "require_locked_chromium") as locked:
             self.assertTrue(read()["ready"])
             locked.assert_called_once_with({"1.2.3.4"}, self.root)
-            for field in ("browserVersion", "facilityMode", "unapprovedSelectionDenied", "profile"):
+            for field in ("browserVersion", "facilityMode", "unassignedFacilityDenied", "profile"):
                 old = state.pop(field)
                 with self.assertRaises(gate.EvidenceError):
                     read()
                 state[field] = old
-            check["command"].append("--test-facility-selection")
+            state["facilityMode"] = "single"
             with self.assertRaises(gate.EvidenceError):
                 read()
-            state.update(facilityMode="multiple", unapprovedSelectionDenied=True)
-            self.assertTrue(read()["ready"])
+            state.update(facilityMode="device", unassignedFacilityDenied=False)
+            with self.assertRaises(gate.EvidenceError):
+                read()
+            state["unassignedFacilityDenied"] = True
             locked.side_effect = gate.EvidenceError("Unqualified browser")
             with self.assertRaises(gate.EvidenceError):
                 read()

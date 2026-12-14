@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import jakarta.persistence.PersistenceException;
@@ -197,8 +196,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderDay("1", null, 10));
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderDayPage("1", null, null, null, 10));
         assertThrows(UnsupportedOperationException.class, () -> schedule.getStatusCatalogue(null, true));
-        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistory(null, 1, null, null, 0, 100));
-        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistoryPage(null, 1, null, null, null, null, null, 100));
+        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistory(null, 1, 7, null, null, 0, 100));
+        assertThrows(UnsupportedOperationException.class, () -> appointments.getOwnHistoryPage(null, 1, 7, null, null, null, null, null, 100));
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderHistory(1, "1", 1, null, null, 0, 100));
         assertThrows(UnsupportedOperationException.class, () -> dao.getProviderHistoryPage(1, "1", 1, null, null, null, null, null, 100));
         var standard = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
@@ -228,14 +227,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var provider = new Provider();
         provider.setProviderNo("720001");
         actor.setLoggedInProvider(provider);
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
         var login = new Security();
         login.setId(1);
         actor.setLoggedInSecurity(login);
         var grant = syntheticGrant();
-        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"));
+        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"), "Clinic Seven");
         var code = new AppointmentStatus();
         code.setStatus("H");
         code.setActive(1);
@@ -272,7 +268,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         Mockito.when(schedule.getOwnDayPage(actor, day, null, null, 100))
                 .thenReturn(new ScheduleManager.DayPage(List.of(visible), null));
         Mockito.when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_demographic", "r", null)).thenReturn(true);
-        var named = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read", "patient.basic.read"));
+        var named = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read", "patient.basic.read"), "Clinic Seven");
         var failure = assertThrows(MobileError.class, () -> clinical.read(named, config, "schedule", null,
                 Map.of("date", day.toString()), Locale.ENGLISH));
         assertThat(failure.status).isEqualTo(503);
@@ -329,14 +325,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 transactions, new MobileMetrics());
         var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
         var actor = new LoggedInInfo();
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
         var login = new Security();
         login.setId(1);
         actor.setLoggedInSecurity(login);
         var grant = syntheticGrant();
-        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"));
+        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"), "Clinic Seven");
         assertThat(assertThrows(MobileError.class, () ->
                 clinical.read(access, config, "card", "test", Map.of(), Locale.ENGLISH)).status).isEqualTo(403);
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(actor, "Mobile.card", "insufficient_scope",
@@ -494,14 +487,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 Mockito.mock(PlatformTransactionManager.class), new MobileMetrics());
         var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
         var actor = new LoggedInInfo();
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
         var login = new Security();
         login.setId(1);
         actor.setLoggedInSecurity(login);
         var grant = syntheticGrant();
-        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"));
+        var access = new MobileGrantsService.Access(actor, grant, Set.of("schedule.read"), "Clinic Seven");
         var code = new AppointmentStatus();
         code.setStatus("H");
         code.setActive(1);
@@ -533,13 +523,10 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                 Mockito.mock(PlatformTransactionManager.class), metrics);
         var config = new MobileSettings.Config("https://example.test", "https://app.example.test", ZONE, true, true);
         var actor = new LoggedInInfo();
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
         var login = new Security();
         login.setId(1);
         actor.setLoggedInSecurity(login);
-        var access = new MobileGrantsService.Access(actor, syntheticGrant(), Set.of("schedule.read"));
+        var access = new MobileGrantsService.Access(actor, syntheticGrant(), Set.of("schedule.read"), "Clinic Seven");
         Mockito.when(schedule.getStatusCatalogue(actor, true))
                 .thenThrow(new PersistenceException("raw Hibernate/JPA failure"));
         var outage = assertThrows(MobileError.class, () ->
@@ -571,14 +558,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
         var provider = new Provider();
         provider.setProviderNo("720001");
         actor.setLoggedInProvider(provider);
-        var facility = new Facility();
-        facility.setId(7);
-        actor.setCurrentFacility(facility);
         var login = new Security();
         login.setId(1);
         actor.setLoggedInSecurity(login);
         var access = new MobileGrantsService.Access(actor, syntheticGrant(),
-                Set.of("schedule.read", "patient.basic.read", "appointment.history.read"));
+                Set.of("schedule.read", "patient.basic.read", "appointment.history.read"), "Clinic Seven");
 
         var statusError = assertThrows(MobileError.class, () ->
                 clinical.read(access, config, "statuses", null, Map.of(), Locale.ENGLISH));
@@ -665,14 +649,11 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             var provider = new Provider();
             provider.setProviderNo("720001");
             actor.setLoggedInProvider(provider);
-            var facility = new Facility();
-            facility.setId(7);
-            actor.setCurrentFacility(facility);
             var login = new Security();
             login.setId(1);
             actor.setLoggedInSecurity(login);
             access = new MobileGrantsService.Access(actor, syntheticGrant(),
-                    Set.of("schedule.read", "patient.basic.read", "appointment.history.read"));
+                    Set.of("schedule.read", "patient.basic.read", "appointment.history.read"), "Clinic Seven");
             var code = new AppointmentStatus();
             code.setStatus("H");
             code.setActive(1);
@@ -708,6 +689,8 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             }
             var firstBatch = new ArrayList<>(rows.subList(0, 25));
             var lastBatch = new ArrayList<>(rows.subList(25, rows.size()));
+            // A second clinic can have bookings for this provider and the same patient.
+            lastBatch.add(new VisitRow(27, "720001", 100, today.toString(), "09:30:00", "09:44:00", "H", 1, 8, false));
             // A fully restricted batch and a short filtered batch both have more raw rows.
             Mockito.when(schedule.getOwnDayPage(actor, Date.valueOf(today), null, null, 100))
                     .thenReturn(new ScheduleManager.DayPage(List.of(), new ScheduleManager.DayPosition("08:00:00", 100)));
@@ -752,10 +735,10 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
             }
             var tail = new VisitRow(1, "720001", 100, yesterday.toString(), "08:00:00", "08:14:00",
                     "H", 1, 7, false);
-            Mockito.when(appointments.getOwnHistoryPage(actor, 100, Date.valueOf(today.minusMonths(12)),
+            Mockito.when(appointments.getOwnHistoryPage(actor, 100, 7, Date.valueOf(today.minusMonths(12)),
                     Date.valueOf(today), null, null, null, 100)).thenReturn(historyRows);
             var remaining = new ArrayList<>(List.of(tail));
-            Mockito.when(appointments.getOwnHistoryPage(actor, 100, Date.valueOf(today.minusMonths(12)),
+            Mockito.when(appointments.getOwnHistoryPage(actor, 100, 7, Date.valueOf(today.minusMonths(12)),
                     Date.valueOf(today), Date.valueOf(yesterday), Time.valueOf("08:00:00"), 2, 100))
                     .thenReturn(remaining);
 
@@ -799,9 +782,9 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldWithholdPartialHistory_whenScanBudgetIsExhausted() {
-            Mockito.when(appointments.getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100), Mockito.any(),
+            Mockito.when(appointments.getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100), Mockito.eq(7), Mockito.any(),
                     Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.eq(100))).thenAnswer(call -> {
-                Integer before = call.getArgument(6);
+                Integer before = call.getArgument(7);
                 int first = before == null ? 5001 : before - 1;
                 var batch = new ArrayList<VisitRow>();
                 for (int id = first; id > first - 100; id--) {
@@ -814,7 +797,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
                     patientRef, Map.of(), Locale.ENGLISH));
             assertThat(error.status).isEqualTo(503);
             assertThat(error.code).isEqualTo("history_unavailable");
-            Mockito.verify(appointments, Mockito.times(50)).getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100),
+            Mockito.verify(appointments, Mockito.times(50)).getOwnHistoryPage(Mockito.eq(actor), Mockito.eq(100), Mockito.eq(7),
                     Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.eq(100));
         }
     }

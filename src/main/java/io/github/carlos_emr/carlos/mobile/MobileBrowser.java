@@ -18,7 +18,7 @@ import java.util.List;
 public final class MobileBrowser {
     private static final String PENDING = MobileBrowser.class.getName();
     private static final String VERIFIED_LOGIN = PENDING + ".verifiedLogin";
-    /** Context-relative destination after authentication and facility selection. */
+    /** Context-relative destination after staff authentication. */
     public static final String CONSENT = "/oauth2/consent";
 
     private MobileBrowser() {}
@@ -64,9 +64,6 @@ public final class MobileBrowser {
                 ids.add(new Attempt(id, started + 300));
                 restore(session, ids);
                 if (session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) == null) return "/?mobileRequest=" + id;
-                if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))) {
-                    return "/select_facility?mobileRequest=" + id;
-                }
                 return CONSENT + "?request=" + id;
             }
         } catch (IllegalStateException rotated) {

@@ -5,9 +5,7 @@
 package io.github.carlos_emr.carlos.mobile;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.MfaManager;
@@ -76,12 +74,10 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         request.setParameter("mobileRequest", first);
         assertThat(MobileBrowser.current(request)).isEqualTo(first);
         rotated.setAttribute(SessionConstants.LOGGED_IN_SECURITY, new Security());
-        rotated.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, true);
-        assertThat(MobileBrowser.stage(request, third, now)).isEqualTo("/select_facility?mobileRequest=" + third);
+        assertThat(MobileBrowser.stage(request, third, now)).isEqualTo("/oauth2/consent?request=" + third);
         assertThat(MobileBrowser.current(request)).isEqualTo(first);
         MobileBrowser.discard(request);
         assertThat(MobileBrowser.pending(rotated)).extracting(MobileBrowser.Attempt::id).containsExactly(second, third);
-        rotated.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
         String fourth = MobileProof.random();
         assertThat(MobileBrowser.stage(request, fourth, now)).isEqualTo("/oauth2/consent?request=" + fourth);
         request.setParameter("mobileRequest", second, third);
@@ -93,27 +89,6 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         assertThat(MobileBrowser.handle(request, "request")).isNull();
         request.setParameter("request", second);
         assertThat(MobileBrowser.handle(request, "request")).isEqualTo(second);
-    }
-
-    @Test
-    void shouldReturnOriginalStateViaTheLocalDenialPage_whenStaffHaveNoFacility() throws Exception {
-        var settings = mock(MobileSettings.class);
-        var grants = mock(MobileGrantsService.class);
-        var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
-                ZoneId.of("America/Toronto"), true, false);
-        var request = new MockHttpServletRequest("POST", "/login");
-        var response = new MockHttpServletResponse();
-        String id = MobileProof.random();
-        MobileBrowser.stage(request, id, Instant.now().getEpochSecond());
-        request.setParameter("mobileRequest", id);
-        var staff = new LoggedInInfo();
-        when(settings.read()).thenReturn(config);
-        when(grants.decide(id, config, staff, false)).thenReturn(new MobileGrantsService.Decision("state A", Set.of(), null));
-        new MobileStaff(settings, grants, null).denyMissingFacility(request, response, staff);
-        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
-        assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(
-                "https://app.example/callback?error=access_denied&state=state%20A&iss=https%3A%2F%2Fclinic.example");
-        assertThat(MobileBrowser.current(request)).isNull();
     }
 
     @Test
@@ -134,7 +109,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFinishDenialInANewDocument_whenLoginOrFacilityPostResumesConsent() {
+    void shouldFinishDenialInANewDocument_whenLoginResumesConsent() {
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
                 ZoneId.of("America/Toronto"), true, false);
         var request = new MockHttpServletRequest("GET", MobileBrowser.CONSENT);
@@ -152,8 +127,10 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Location")).startsWith(config.redirect() + "?error=invalid_scope&");
     }
 
-    @Test
-    void shouldRejectConsentPage_whenFacilityNameIsWhitespaceOnly() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"   ", "Clinic Five"})
+    void shouldUseOnlyTheApprovedClinic_whenLoginResumesConsent(String label) throws Exception {
         var settings = mock(MobileSettings.class);
         var grants = mock(MobileGrantsService.class);
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/callback",
@@ -170,12 +147,8 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         var prov = new Provider();
         prov.setProviderNo("771");
         prov.setLastName("Example");
-        var fac = new Facility();
-        fac.setId(5);
-        fac.setName("   ");
         staff.setLoggedInSecurity(sec);
         staff.setLoggedInProvider(prov);
-        staff.setCurrentFacility(fac);
         staff.setSession(request.getSession(false));
         MobileBrowser.recordMfa(staff.getSession(), 17);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(false), staff);
@@ -183,6 +156,9 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
                 "state", "challenge", Set.of("profile.read"), 1L, Long.MAX_VALUE, null, null,
                 false, false, null, null, null, null);
         when(grants.pending(id, config)).thenReturn(flow);
+        when(grants.consentFacility(flow.device())).thenReturn(label);
+        when(grants.decide(id, config, staff, false))
+                .thenReturn(new MobileGrantsService.Decision("state A", Set.of(), null));
         var guard = mock(CsrfGuard.class, Mockito.RETURNS_DEEP_STUBS);
         when(guard.isEnabled()).thenReturn(true);
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("k");
@@ -192,9 +168,19 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             csrf.when(CsrfGuard::getInstance).thenReturn(guard);
             var response = new MockHttpServletResponse();
             new MobileStaff(settings, grants, null).doFilter(request, response, (a, b) -> { });
-            assertThat(response.getStatus()).isEqualTo(503);
-            assertThat(response.getContentAsString()).contains("facility_name_unavailable");
-            assertThat(response.getForwardedUrl()).isNull();
+            if (label == null) {
+                assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/denied.jsp");
+                assertThat(request.getAttribute("mobileDeniedReturn")).isEqualTo(
+                        "https://app.example/callback?error=access_denied&state=state%20A&iss=https%3A%2F%2Fclinic.example");
+                assertThat(MobileBrowser.pending(staff.getSession())).isEmpty();
+            } else if (label.isBlank()) {
+                assertThat(response.getStatus()).isEqualTo(503);
+                assertThat(response.getContentAsString()).contains("facility_name_unavailable");
+                assertThat(response.getForwardedUrl()).isNull();
+            } else {
+                assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mobile/consent.jsp");
+                assertThat(request.getAttribute("mobileFacility")).isEqualTo(label);
+            }
         }
     }
 
@@ -202,9 +188,9 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     void shouldDenyDeviceImmediately_whenLoginOrMembershipChanges() {
         var security = mock(SecurityDao.class);
         var providers = mock(ProviderDao.class);
-        var facilities = mock(FacilityDao.class);
+        var assignments = mock(MobileDao.class);
         var policy = mock(SecurityInfoManager.class);
-        var identity = new MobileIdentity(security, providers, facilities, policy);
+        var identity = new MobileIdentity(security, providers, assignments, policy);
         var device = new MobileDao.Device("key", 17, "771", 5, Long.MAX_VALUE, true);
         Security login = new Security();
         login.setId(17);
@@ -213,13 +199,9 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         Provider provider = new Provider();
         provider.setProviderNo("771");
         provider.setStatus("1");
-        Facility facility = new Facility();
-        facility.setId(5);
-        facility.setName("Synthetic Clinic");
         when(security.find(17)).thenReturn(login);
         when(providers.getProvider("771")).thenReturn(provider);
-        when(facilities.find(5)).thenReturn(facility);
-        when(providers.getFacilityIds("771")).thenReturn(List.of(5));
+        when(assignments.assignedFacility("771", 5)).thenReturn("Synthetic Clinic");
         try (var mfa = Mockito.mockStatic(MfaManager.class)) {
             login.setUsingMfa(true);
             assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
@@ -229,9 +211,10 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             login.setUsingMfa(false);
             assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
             login.setUsingMfa(true);
-            var actor = identity.resolve(device, "127.0.0.1");
+            var resolved = identity.resolve(device, "127.0.0.1");
+            var actor = resolved.actor();
             assertThat(MobileIdentity.matches(device, actor)).isTrue();
-            assertThat(MobileIdentity.facilityLabel(actor)).isEqualTo("Synthetic Clinic");
+            assertThat(resolved.facilityLabel()).isEqualTo("Synthetic Clinic");
             actor.setSession(new MockHttpSession());
             assertThat(MobileBrowser.verified(actor)).isFalse();
             MobileBrowser.recordMfa(actor.getSession(), 18);
@@ -241,9 +224,9 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactly("profile.read");
             when(policy.hasPrivilegeReadOnlyOrThrow(actor, "_appointment", "r", null)).thenReturn(true);
             assertThat(identity.allowed(actor, Set.copyOf(MobileSettings.SCOPES))).containsExactlyInAnyOrder("profile.read", "schedule.read");
-            when(providers.getFacilityIds("771")).thenReturn(List.of(6));
+            when(assignments.assignedFacility("771", 5)).thenReturn(null);
             assertThat(assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1")).status).isEqualTo(401);
-            when(providers.getFacilityIds("771")).thenReturn(List.of(5));
+            when(assignments.assignedFacility("771", 5)).thenReturn("Synthetic Clinic");
             login.setProviderNo("772");
             assertThrows(MobileError.class, () -> identity.resolve(device, "127.0.0.1"));
         }
@@ -263,18 +246,14 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     void shouldValidateDisplayAndFacilityLabels_whenFormattingIdentity() {
         var staff = new LoggedInInfo();
         var provider = new Provider();
-        var facility = new Facility();
         staff.setLoggedInProvider(provider);
-        staff.setCurrentFacility(facility);
         provider.setFirstName(" ");
         provider.setLastName("");
-        facility.setName("   ");
         assertThat(MobileIdentity.displayName(staff)).isNull();
-        assertThat(MobileIdentity.facilityLabel(staff)).isNull();
+        assertThat(MobileIdentity.facilityLabel("   ")).isNull();
         provider.setLastName(" Doe ");
-        facility.setName("  Clinic A  ");
         assertThat(MobileIdentity.displayName(staff)).isEqualTo("Doe");
-        assertThat(MobileIdentity.facilityLabel(staff)).isEqualTo("Clinic A");
+        assertThat(MobileIdentity.facilityLabel("  Clinic A  ")).isEqualTo("Clinic A");
         provider.setFirstName(" Jane ");
         assertThat(MobileIdentity.displayName(staff)).isEqualTo("Doe, Jane");
         provider.setLastName(null);
@@ -293,11 +272,8 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         var staff = new LoggedInInfo();
         var sec = new Security();
         sec.setId(17);
-        var fac = new Facility();
-        fac.setId(5);
-        fac.setName("Synthetic Clinic");
         staff.setLoggedInSecurity(sec);
-        staff.setCurrentFacility(fac);
+        staff.setLoggedInProvider(new Provider());
         var guard = mock(CsrfGuard.class, Mockito.RETURNS_DEEP_STUBS);
         when(guard.isEnabled()).thenReturn(true);
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("k");

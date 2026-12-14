@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -200,13 +199,10 @@ class MobileAdministrationUnitTest extends CarlosUnitTestBase {
         var blankFacilityActor = new LoggedInInfo();
         var prov = new Provider();
         prov.setLastName("Clinician");
-        var fac = new Facility();
-        fac.setName("   ");
         blankFacilityActor.setLoggedInProvider(prov);
-        blankFacilityActor.setCurrentFacility(fac);
         when(identity.resolve(any(), any()))
                 .thenThrow(new MobileError(401, "invalid_token"))
-                .thenReturn(blankFacilityActor)
+                .thenReturn(new MobileIdentity.Resolved(blankFacilityActor, null))
                 .thenThrow(new DataAccessResourceFailureException("offline"));
         var admin = new MobileAdministrationService(dao, identity, settings, mock(PlatformTransactionManager.class), new MobileMetrics());
         String key = MobileProof.random();

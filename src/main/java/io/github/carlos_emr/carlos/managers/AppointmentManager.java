@@ -89,14 +89,14 @@ public interface AppointmentManager {
      */
     List<AppointmentListItemDTO> getDayAppointmentDTOs(LoggedInInfo loggedInInfo, Date date, String providerNo);
 
-    /** History without billing enrichment, constrained to the caller before the DAO applies its limit. */
-    default List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+    /** History without billing enrichment, constrained to the caller and approved facility before paging. */
+    default List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, int facility, Date from, Date through,
                                             int offset, int limit) {
         throw new UnsupportedOperationException("Own appointment history is unavailable");
     }
 
     /** Keyset-paginated own history ordered by {@code (appointmentDate, startTime, id)} descending. */
-    default List<VisitRow> getOwnHistoryPage(LoggedInInfo actor, int patient, Date from, Date through,
+    default List<VisitRow> getOwnHistoryPage(LoggedInInfo actor, int patient, int facility, Date from, Date through,
                                              Date beforeDate, java.sql.Time beforeStart, Integer beforeId, int limit) {
         throw new UnsupportedOperationException("Own appointment history keyset page is unavailable");
     }

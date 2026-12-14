@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.mobile;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.utility.DtoFormatUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
@@ -22,40 +21,45 @@ import java.util.Set;
 class MobileIdentity {
     private final SecurityDao logins;
     private final ProviderDao providers;
-    private final FacilityDao facilities;
+    private final MobileDao assignments;
     private final SecurityInfoManager policy;
 
-    MobileIdentity(SecurityDao logins, ProviderDao providers, FacilityDao facilities, SecurityInfoManager policy) {
+    MobileIdentity(SecurityDao logins, ProviderDao providers, MobileDao assignments, SecurityInfoManager policy) {
         this.logins = logins;
         this.providers = providers;
-        this.facilities = facilities;
+        this.assignments = assignments;
         this.policy = policy;
     }
 
-    LoggedInInfo resolve(MobileDao.Device device, String ip) {
+    record Resolved(LoggedInInfo actor, String facilityLabel) {
+        @Override
+        public String toString() {
+            return "Resolved[protected]";
+        }
+    }
+
+    Resolved resolve(MobileDao.Device device, String ip) {
         var login = logins.find(device.login());
         if (!AccountLivenessResolver.isSecurityLive(login) || !device.provider().equals(login.getProviderNo())
                 || !MfaManager.isOscarMfaEnabled() || !login.isUsingMfa() || login.isMfaRegistrationNeeded()) {
             throw new MobileError(401, "invalid_token");
         }
         var provider = providers.getProvider(device.provider());
-        var facility = facilities.find(device.facility());
-        if (provider == null || !"1".equals(provider.getStatus()) || facility == null || facility.isDisabled()
-                || !providers.getFacilityIds(device.provider()).contains(device.facility())) {
+        String facility = assignments.assignedFacility(device.provider(), device.facility());
+        if (provider == null || !"1".equals(provider.getStatus()) || facility == null) {
             throw new MobileError(401, "invalid_token");
         }
         var info = new LoggedInInfo();
         info.setLoggedInSecurity(login);
         info.setLoggedInProvider(provider);
-        info.setCurrentFacility(facility);
         info.setIp(ip);
-        return info;
+        return new Resolved(info, facilityLabel(facility));
     }
 
+    /** Compare the signed-in staff account. The device assignment is verified separately on each read. */
     static boolean matches(MobileDao.Device device, LoggedInInfo staff) {
-        return staff != null && staff.getLoggedInSecurity() != null && staff.getCurrentFacility() != null
+        return staff != null && staff.getLoggedInSecurity() != null
                 && staff.getLoggedInSecurity().getId().equals(device.login())
-                && staff.getCurrentFacility().getId().equals(device.facility())
                 && device.provider().equals(staff.getLoggedInProviderNo());
     }
 
@@ -91,9 +95,7 @@ class MobileIdentity {
     }
 
     /** Returns a trimmed non-blank facility label, or {@code null} when misconfigured. */
-    static String facilityLabel(LoggedInInfo staff) {
-        var facility = staff == null ? null : staff.getCurrentFacility();
-        String name = facility == null ? null : facility.getName();
+    static String facilityLabel(String name) {
         return name == null || name.isBlank() ? null : name.strip();
     }
 }

@@ -41,6 +41,14 @@ public interface DemographicMergedDao extends AbstractDao<DemographicMerged>, Cd
 
     public List<DemographicMerged> findCurrentByDemographicNo(int demographicNo);
 
+    /**
+     * Finds all active ({@code deleted = 0}) merge rows for the supplied child demographic numbers.
+     *
+     * @param demographicNos Collection of child demographic numbers
+     * @return List of active {@link DemographicMerged} rows
+     */
+    List<DemographicMerged> findCurrentByDemographicNos(java.util.Collection<Integer> demographicNos);
+
     public List<DemographicMerged> findByDemographicNo(int demographicNo);
 
     /** Current links only; historical lookup remains available to existing consumers. */

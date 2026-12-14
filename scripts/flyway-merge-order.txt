@@ -138,4 +138,7 @@ common/V1.0.59.74__record_reciprocal_relationships.sql
 common/V1.0.59.75__default_patient_program.sql
 common/V1.0.59.76__preserve_legacy_form_patient_details.sql
 common/V1.0.59.77__chartspace_layout.sql
-common/V1.0.59.78__mobile_authorizations.sql
+common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
+common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
+common/V1.0.59.80__add_clinical_programs.sql
+common/V1.0.59.81__mobile_authorizations.sql

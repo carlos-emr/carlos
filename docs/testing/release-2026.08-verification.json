@@ -1765,7 +1765,7 @@
         "CalendarXmlStateUnitTest": 3,
         "AppointmentArchiveDateTimeContractUnitTest": 7,
         "PublishedXmlSchemaContractUnitTest": 28,
-        "JaxbGeneratedSchemaUnitTest": 336,
+        "JaxbGeneratedSchemaUnitTest": 313,
         "DemographicBirthDayTimezoneUnitTest": 27,
         "LabResultDataAcknowledgementCountUnitTest": 10,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -12981,7 +12981,8 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/FacilityManager2Action.java": {
       "reason": "Only an exact POST can dispatch an authorized facility mutation. The action tests require 405 and no DAO call for other methods.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14662,7 +14663,6 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManager.java": {
       "reason": "Pins the client search paging contract the Attach Client popup consumes: the action calls searchClientPage with the requested page, sort and direction, and the DAO behind it returns bounded, clamped, ordered pages (#6134).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
         "scripts/server-table-installed-playwright-checks.js"
       ],
@@ -14678,8 +14678,6 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImpl.java": {
       "reason": "Pins the packaged Attach Client search reaching the demographic DAO through the client manager: bounded 10-row pages, full traversal without omission or repeat, and sort honoured (#6134). Exercise inserts, managed-row refresh, original values and companion updates for client phones.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/service/ClientManagerImplPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
         "scripts/server-table-installed-playwright-checks.js"
       ],
@@ -14695,8 +14693,8 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/VacancyTemplateManagerImpl.java": {
       "reason": "Pins the vacancy template manager being component-scan registered under the name vacancyTemplateManager, so ProgramManager2Action construction finds it (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/service/VacancyTemplateManagerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14708,7 +14706,8 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2Action.java": {
       "reason": "Pins referral rendering without unused audit history and verifies an explicit retirement response from the old admission routes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientManager2ActionDateHistoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14720,7 +14719,6 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAction22Action.java": {
       "reason": "Pins attachSearch answering 400 without searching for an invalid page or sort and the tableSortChange direction toggle and page reset.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
         "scripts/server-table-installed-playwright-checks.js"
       ],
@@ -14736,8 +14734,8 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManager2Action.java": {
       "reason": "Pins the program restriction save against a missing program, a null max allowed and a zero maximum, and the Staff tab exposing its provider choices and selection from the request, not the session (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14833,7 +14831,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
-      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre’s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
+      "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre\u2019s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
@@ -15087,9 +15085,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
       "reason": "searchClientPage serves at most ten rows with the exact filtered total over both the HQL and SOUNDEX client searches, clamps pages past the end to the last window (page zero when nothing matches), refuses negative pages, orders by the 0-7 sort allowlist with a client-number fallback for any other code, keeps ties in ascending client-number order in both directions, and windows the client-number lookup (#6134).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicClientSearchPageIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15101,7 +15097,6 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
       "reason": "Client-search paging over the HQL query and the native SOUNDEX id page hydrated through HQL: exact filtered counts, clamped ten-row windows, every allowlisted sort column in both directions with client-number fallback and stable ascending id ties across pages, fully mapped SOUNDEX rows, the windowed client-number lookup, negative-page refusal and bound SQL-syntax search values (#6134).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicClientSearchPageIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java"
       ],
       "checks": [
@@ -17180,7 +17175,6 @@
       "reason": "Pins ServerTablePage: absent tablePage is page 0, 1-9 ASCII digits are read, anything else is rejected, publish() exposes page, context-path action, method and a copied parameter map.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/ServerTablePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEdit2ActionUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
@@ -17504,7 +17498,6 @@
       "reason": "Documentation-only TLD edit (#6315, #5477): the tests parse carlos-tag.tld and resolve its carlos: EL functions, and embedded-Tomcat page renders load it as a tag library, so the edited descriptor is proven well-formed and every function/tag binding still resolves.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/waitinglist/WaitingListMasterRecordLinkEncodingUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachmentRefusalIntegrationTest.java"
       ],
       "checks": [
@@ -17582,8 +17575,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/Facility/ListFacilities.jsp": {
       "reason": "Loads the real facility list in the CAISI-admin packaged profile and pins every row keeping its own native POST form with a CSRF token, cancelled Disable keeping the facility, token-less POST 403, GET/HEAD 405 and confirmed Disable persisting (#6259).",
       "tests": [
-        "scripts/admin-facility-disable-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/FacilityListCsrfTokenRegressionUnitTest.java"
+        "scripts/facility-disable-browser-checks.js",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "packaged-profile-caisi-admin",
@@ -17598,8 +17591,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/access.jsp": {
       "reason": "Renders the Access tab in embedded Tomcat and pins its native controls, selected access type, checked All Roles and program id (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17613,8 +17606,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/client_status.jsp": {
       "reason": "Renders the Client Status tab and pins its native controls and blank creation identifier (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17628,8 +17621,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/queue.jsp": {
       "reason": "Renders the Queue tab through ProgramManagerForm and pins its native queue.id control (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17643,8 +17636,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/service_restrictions.jsp": {
       "reason": "Renders the Service Restrictions tab and pins the retained maximum (60) and default (30) day values (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17658,8 +17651,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/staff.jsp": {
       "reason": "Renders the Staff tab and pins the provider/role selects with the escaped name, selected provider 123 and role 33, and blank provider.id (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17673,8 +17666,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/teams.jsp": {
       "reason": "Renders the Teams tab and pins its native controls and blank creation identifier (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17688,8 +17681,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramManagerForm.jsp": {
       "reason": "Renders the program form through the real JSP and pins a full HTML document with the request language, post form posting to ProgramManager and the tab includes (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17703,8 +17696,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramManagerView.jsp": {
       "reason": "Renders the program view through the real JSP with the Queue tab and pins the document shape and queue form (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -17718,8 +17711,8 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramView/queue.jsp": {
       "reason": "Renders the program view Queue tab and pins the clientId/queueId hidden values and the five rejection-reason radios (#6298).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramFormControlsIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/admin/PmmoduleJspMigrationActionRoutingTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramsAndWaitlistUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -18006,7 +17999,7 @@
       "reason": "Loads the real Issue Editor add form in the CAISI-admin packaged profile and pins the CSRFGuard client plus a filled token, Save and Cancel posting the token, and a token-less save still refused (#6258).",
       "tests": [
         "scripts/admin-issue-editor-save-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/www/CaisicoreJspCsrfTokenRegressionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/app/AdminAndProgramsJspCsrfTokenRegressionUnitTest.java"
       ],
       "checks": [
         "packaged-profile-caisi-admin",
@@ -18087,8 +18080,7 @@
     "src/main/webapp/WEB-INF/jsp/casemgmt/attachClient.jsp": {
       "reason": "Pins the PMM Attach Client popup search paging through 23 results at 10 per page with server-side sorting and Soundex search, keeping the source note id and unsaved criteria across repeated CSRF-protected POSTs (#6134/#5928).",
       "tests": [
-        "scripts/server-table-installed-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/web/ClientSearchAttachNoteUnitTest.java"
+        "scripts/server-table-installed-playwright-checks.js"
       ],
       "checks": [
         "packaged-full",
@@ -19571,8 +19563,7 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoImpl.java": {
       "reason": "Program persistence and the program editor exercise directory contact fields and the checked save path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -19596,8 +19587,7 @@
     "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/Program.java": {
       "reason": "Program persistence and the program editor exercise directory contact fields and the checked save path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -20178,7 +20168,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
       "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManage2ActionPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
@@ -20883,7 +20873,6 @@
     "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java": {
       "reason": "The facility save test and inventory check the registered facility contact writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/FacilityManager2ActionPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -22842,7 +22831,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22856,7 +22845,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22870,7 +22859,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22884,7 +22873,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22898,7 +22887,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22912,7 +22901,7 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/www/AdminEntityBindingAndFacilityScopeUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22925,7 +22914,6 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/Facility/EditFacility.jsp": {
       "reason": "Check facility controls against the contact registry and exercise the program module facility save.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/PmFacilityManager2ActionPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -22940,7 +22928,6 @@
     "src/main/webapp/WEB-INF/jsp/PMmodule/Admin/ProgramEdit/general.jsp": {
       "reason": "Check program controls against the contact registry and exercise the program save.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ProgramManager2ActionPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

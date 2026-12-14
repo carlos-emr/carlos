@@ -36,7 +36,7 @@ final class MobileRedirect {
 
     /**
      * Emits an allowlisted OAuth error to the registered callback. When reached on a GET to
-     * {@code /oauth2/consent} (e.g., redirected from a login or facility POST), sets
+     * {@code /oauth2/consent} (e.g., redirected from a login POST), sets
      * {@code mobileDeniedReturn} so {@link MobileStaff} finishes the denial in a fresh document
      * before returning to the external callback origin.
      */
@@ -52,12 +52,6 @@ final class MobileRedirect {
             return;
         }
         send(response, target);
-    }
-
-    /** Builds the validated access_denied return URL for the local denial page. */
-    String denial(String state) {
-        if (!validState(state)) throw new MobileError(400, "invalid_request");
-        return callback("error", "access_denied", state);
     }
 
     private static void send(HttpServletResponse response, String target) {

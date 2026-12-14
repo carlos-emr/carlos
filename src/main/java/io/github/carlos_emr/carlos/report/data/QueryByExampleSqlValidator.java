@@ -120,6 +120,7 @@ public final class QueryByExampleSqlValidator {
             "cds_import_unit",
             "cds_import_upload",
             "cds_laboratory_result",
+            "clinical_program_referral",
             "emailconfig",
             "emaillog",
             "fax_config",

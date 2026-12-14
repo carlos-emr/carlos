@@ -44,8 +44,9 @@ class CarlosPropertiesModernChartPersistenceUnitTest {
             configuration.readFromFile(file.toString());
             assertThat(configuration.getProperty("program")).isEqualTo("off");
             assertThat(configuration.isProgramsEnabled()).isFalse();
-            assertThat(configuration.isFacilityFilteringEnabled()).isTrue();
-            assertThat(logs.messages()).singleElement().asString().contains("unavailable", "under development");
+            assertThat(configuration.isFacilityFilteringEnabled()).isFalse();
+            assertThat(logs.messages()).anySatisfy(msg -> assertThat(msg).contains("unavailable", "under development"));
+            assertThat(logs.messages()).anySatisfy(msg -> assertThat(msg).contains("FILTER_ON_FACILITY", "retired"));
         }
     }
 

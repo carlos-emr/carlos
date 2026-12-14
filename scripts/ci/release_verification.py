@@ -491,9 +491,8 @@ def summarize(check, run_dir: Path, exit_code, root=ROOT, profile=None):
                 state = read_json(run_dir / "mobile-state.json")
                 if not isinstance(state, dict) or profile not in ("ON", "BC") or state.get("profile") != profile:
                     raise EvidenceError("Mobile clinic profile mismatch")
-                multiple = "--test-facility-selection" in check["command"]
-                if (state.get("facilityMode") != ("multiple" if multiple else "single")
-                        or state.get("unapprovedSelectionDenied") is not multiple
+                if (state.get("facilityMode") != "device"
+                        or state.get("unassignedFacilityDenied") is not True
                         or state.get("checks") != summary["assertions"]):
                     raise EvidenceError("Incomplete mobile facility verification")
                 version = state.get("browserVersion")

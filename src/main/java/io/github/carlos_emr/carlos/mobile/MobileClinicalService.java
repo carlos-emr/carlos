@@ -173,7 +173,7 @@ public class MobileClinicalService {
         try {
             LogAction.addLogStrictInNewTransaction(actor, "Mobile." + operation, result,
                     MobileProof.digest(access.grant().id() + ":" + (ref == null ? operation : ref)), demographic,
-                    "login=" + actor.getLoggedInSecurity().getId() + " facility=" + actor.getCurrentFacility().getId()
+                    "login=" + actor.getLoggedInSecurity().getId() + " facility=" + access.grant().device().facility()
                             + (clinicDay == null ? "" : " date=" + clinicDay));
         } catch (RuntimeException failure) {
             unavailableUntil = Instant.now().plusSeconds(30);
@@ -218,7 +218,7 @@ public class MobileClinicalService {
             if (row.program() == null || row.program() <= 0 || row.facility() == null || row.facility() <= 0) {
                 throw new MobileError(503, "facility_mapping_unavailable");
             }
-            if (!row.facility().equals(actor.getCurrentFacility().getId())) return null;
+            if (!row.facility().equals(access.grant().device().facility())) return null;
             String status = codes.resolve(row.status(), historical);
             if (status == null) return null;
             return historical ? MobileVisits.history(row, zone, status) : MobileVisits.project(row, zone, status);
@@ -328,8 +328,8 @@ public class MobileClinicalService {
             for (int i = 0; i < MAX_BATCHES; i++) {
                 List<VisitRow> batch;
                 try {
-                    batch = appointments.getOwnHistoryPage(actor, patient, Date.valueOf(start), Date.valueOf(today),
-                            beforeDate, beforeStart, beforeId, BATCH);
+                    batch = appointments.getOwnHistoryPage(actor, patient, access.grant().device().facility(),
+                            Date.valueOf(start), Date.valueOf(today), beforeDate, beforeStart, beforeId, BATCH);
                 } catch (UnsupportedOperationException unsupported) {
                     throw new MobileError(503, "history_unavailable");
                 }

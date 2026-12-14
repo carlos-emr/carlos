@@ -4,11 +4,15 @@ DELIMITER //
 BEGIN NOT ATOMIC
     IF EXISTS (SELECT 1 FROM demographic) OR EXISTS (SELECT 1 FROM appointment)
        OR EXISTS (SELECT 1 FROM Facility WHERE id=2)
+       OR NOT EXISTS (SELECT 1 FROM Facility WHERE id=1 AND disabled=0)
+       OR NOT EXISTS (SELECT 1 FROM provider_facility WHERE provider_no='999998' AND facility_id=1)
+       OR EXISTS (SELECT 1 FROM provider_facility WHERE provider_no='999998' AND facility_id=2)
        OR NOT EXISTS (SELECT 1 FROM program WHERE id=10032)
        OR NOT EXISTS (SELECT 1 FROM security WHERE security_no=128 AND provider_no='999998') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Expected a fresh isolated mobile fixture';
     END IF;
 SET @clinic_today=COALESCE(@clinic_today,CURRENT_DATE);
+UPDATE Facility SET name='Mobile pilot clinic' WHERE id=1;
 INSERT INTO Facility(id,name,hic,disabled,orgId,sectorId,enableHealthNumberRegistry,enableDigitalSignatures,enableOcanForms,enableCbiForm,enableAnonymous,enablePhoneEncounter,lastUpdated,enableEncounterTime,enableEncounterTransportationTime,rxInteractionWarningLevel,displayAllVacancies)
 VALUES(2,'Other synthetic clinic',0,0,0,0,0,0,0,0,0,0,now(),0,0,0,0);
 UPDATE program SET facilityId=2 WHERE id=10032;

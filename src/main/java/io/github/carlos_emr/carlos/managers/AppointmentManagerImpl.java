@@ -372,25 +372,25 @@ public class AppointmentManagerImpl implements AppointmentManager {
 
 
     @Override
-    public List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, Date from, Date through,
+    public List<VisitRow> getOwnHistory(LoggedInInfo actor, int patient, int facility, Date from, Date through,
                                           int offset, int limit) {
         if (!AppointmentPatientAccess.canReadStrict(actor, securityInfoManager, patient)
-                || actor.getCurrentFacility() == null || actor.getCurrentFacility().getId() == null) {
+                || facility <= 0) {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
-        return appointmentDao.getProviderHistory(patient, actor.getLoggedInProviderNo(), actor.getCurrentFacility().getId(),
+        return appointmentDao.getProviderHistory(patient, actor.getLoggedInProviderNo(), facility,
                 from, through, offset, limit);
     }
 
     @Override
-    public List<VisitRow> getOwnHistoryPage(LoggedInInfo actor, int patient, Date from, Date through,
+    public List<VisitRow> getOwnHistoryPage(LoggedInInfo actor, int patient, int facility, Date from, Date through,
                                             Date beforeDate, java.sql.Time beforeStart, Integer beforeId, int limit) {
         if (!AppointmentPatientAccess.canReadStrict(actor, securityInfoManager, patient)
-                || actor.getCurrentFacility() == null || actor.getCurrentFacility().getId() == null) {
+                || facility <= 0) {
             throw new jakarta.ws.rs.ForbiddenException("Appointment access denied");
         }
         return appointmentDao.getProviderHistoryPage(patient, actor.getLoggedInProviderNo(),
-                actor.getCurrentFacility().getId(), from, through, beforeDate, beforeStart, beforeId, limit);
+                facility, from, through, beforeDate, beforeStart, beforeId, limit);
     }
 
     @Override
