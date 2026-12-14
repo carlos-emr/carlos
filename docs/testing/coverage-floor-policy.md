@@ -1257,3 +1257,31 @@ requests wrote. `MrpRoutingService` measures 100% on all three metrics.
 (96.25% and 88.10% measured). The importer binds both records to the new
 blobs. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
+
+The OAuth 1.0a, measurement write/correction, Rx lookup, and REST hardening
+reconciliation (Refs #6177, #6136) was measured at `9522b435df` on OpenJDK 25
+in a focused run of 40 unit and integration test classes: 929 tests, with zero
+failures, errors, or skips. All 15 changed Java sources meet or exceed their
+previous release floors (`MeasurementDao`, `MeasurementDaoImpl`,
+`MeasurementManager`, `MeasurementManagerImpl`, `OscarOAuthDataProvider`,
+`AccessTokenResource`, `Client`, `OAuth1SignatureVerifierImplementation`,
+`OAuthInterceptor`, `RxLookupService`, `GeneralExceptionMapper`, and
+`WebServiceLoggingAdvice` measure 100% on lines, instructions, and branches;
+`OscarRequestTokenService` rises to 100% / 100% / 90.00%; `MeasurementService`
+rises to 100% / 99.80% / 97.76%; `DrugLookUpManager` measures 100% / 100% /
+93.18%). The importer binds all 15 per-source floor records to their current
+blobs without lowering any floor or adding any zero-floor waiver. This focused
+measurement does not qualify full release coverage.
+[Measured evidence](../../scripts/coverage/evidence/ba99ca4fe262051c33463dc9b62dfd7939601e103eef43fda027567d6afdbc4d.json)
+
+`e9965454da` retains internal DST overlap-offset extensions on archived
+corrections (`originalId`) and restores them during archived-retry detection in
+`MeasurementManagerImpl`. It was measured at `e9965454da` on OpenJDK 25 in a
+focused run of the 7 measurement unit and integration test classes: 345 tests,
+with zero failures, errors, or skips. `MeasurementManagerImpl` measures 100% on
+lines, instructions, and branches (295 changed executable lines, zero missed
+lines or branches). The importer binds `MeasurementManagerImpl`'s per-source
+floor record to its new blob without lowering any floor or adding any
+zero-floor waiver. This focused measurement does not qualify full release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/56d6140bdc65add6055232fcdd70f4aff887e4e68a850ad14fc4afcbc4b5a03c.json)

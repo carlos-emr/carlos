@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import io.github.carlos_emr.carlos.managers.DrugLookUp;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.DrugLookupResponse;
@@ -214,5 +215,31 @@ class RxLookupServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(response).isNotNull();
         assertThat(response.getDrug()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should log readable error messages without query text when DrugRef lookup throws")
+    @Tag("read")
+    void shouldLogReadableErrorMessages_whenLookupThrowsException() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), any())).thenReturn(true);
+        when(mockDrugLookUpManager.search("sensitive-search")).thenThrow(new RuntimeException("backend error"));
+        when(mockDrugLookUpManager.details("26746")).thenThrow(new RuntimeException("details error"));
+
+        try (LogCapture capture = LogCapture.forLogger(RxLookupService.class)) {
+            DrugLookupResponse searchResp = service.search("sensitive-search");
+            DrugLookupResponse detailsResp = service.details("26746");
+
+            assertThat(searchResp.isSuccess()).isFalse();
+            assertThat(searchResp.getMessage()).isEqualTo("Failed to complete lookup!");
+            assertThat(detailsResp.isSuccess()).isFalse();
+            assertThat(detailsResp.getMessage()).isEqualTo("Failed to complete lookup!");
+            assertThat(capture.messages())
+                .containsExactly("Drug lookup search failed", "Drug lookup details failed")
+                .allSatisfy(msg -> assertThat(msg)
+                    .doesNotContain("sensitive-search", "26746", "[Ljava.lang.StackTraceElement;"));
+            assertThat(capture.events())
+                .allSatisfy(event -> assertThat(event.getThrown().getMessage())
+                    .doesNotContain("sensitive-search", "26746"));
+        }
     }
 }

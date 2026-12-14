@@ -85,10 +85,16 @@ as BP or WT, configured per site with several, send the exact configured
 instruction (for example `sitting position`), or the request is refused with
 `INSTRUCTION_REQUIRED`. The reading is stored under the configured spelling of
 the type and instruction. `dateObserved` (epoch milliseconds) defaults to the
-time of the request and is stored to the second. A `dateObserved` more than five
+time of the request, is stored to the second, and retains the UTC offset for
+repeated local times during autumn DST clock changes (internal offset extensions
+do not block clinician corrections). A `dateObserved` more than five
 minutes ahead of the server clock is refused with `DATE_OBSERVED_IN_FUTURE`,
-because the latest reading is shown as the patient's current one. The same provider repeating a request with the same `dateObserved` and
-values returns the matching active reading. If the only exact match is archived, the
+because the latest reading is shown as the patient's current one. Measurement
+create and correction payloads enforce strict JSON parsing (rejecting unknown or
+duplicate properties and trailing tokens) and a 512 KiB request size limit.
+The same provider repeating a request with the same `dateObserved` and
+values returns the matching active reading and records a distinct
+`MeasurementManager.addMeasurementUnlessStored.existing` audit entry. If the only exact match is archived, the
 server returns HTTP 409 with code `MEASUREMENT_ARCHIVED` and leaves the correction intact.
 Reload the patient's measurement history before acting. Validation failures return HTTP 400 with a
 JSON body `{"code": ..., "message": ...}` (`UNKNOWN_TYPE`,

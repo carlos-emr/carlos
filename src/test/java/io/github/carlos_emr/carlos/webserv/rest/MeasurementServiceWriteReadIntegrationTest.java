@@ -77,7 +77,7 @@ import jakarta.ws.rs.WebApplicationException;
 @Tag("create")
 @Tag("read")
 @DisplayName("MeasurementService write then read against the database")
-@Transactional
+@Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
 @Isolated("Temporarily binds LogAction to this Spring test context")
 class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
@@ -93,11 +93,14 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
     private DemographicDao demographicDao;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private javax.sql.DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private MeasurementService service;
+    private MeasurementManagerImpl targetManager;
     private int patient;
     private SecurityInfoManager security;
 
@@ -153,9 +156,10 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         MeasurementManagerImpl manager = new MeasurementManagerImpl();
         ReflectionTestUtils.setField(manager, "measurementDao", measurementDao);
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
-        ReflectionTestUtils.setField(manager, "demographicDao", demographicDao);
+        manager.setDemographicDao(demographicDao);
         ReflectionTestUtils.setField(manager, "measurementsDeletedDao", getBean(MeasurementsDeletedDao.class));
         ReflectionTestUtils.setField(manager, "measurementsExtDao", getBean(MeasurementsExtDao.class));
+        targetManager = org.mockito.Mockito.spy(manager);
         LoggedInInfo caller = mock(LoggedInInfo.class);
         when(caller.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
@@ -168,7 +172,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         service.setSecurityInfoManager(security);
         // Apply the production @Transactional advice to the manager, including on the retry thread.
         var beans = applicationContext.getAutowireCapableBeanFactory();
-        service.setMeasurementManager((MeasurementManager) beans.initializeBean(manager, "measurementWriteManager"));
+        service.setMeasurementManager((MeasurementManager) beans.initializeBean(targetManager, "measurementWriteManager"));
         service.setDemographicDao(demographicDao);
         service.setMeasurementTypeDao(measurementTypeDao);
         service.setValidationsDao(validationsDao);
@@ -224,6 +228,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         // Use our own type so that committing fixtures never replaces a clinic's seeded BP rule.
         String type = "Q739";
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         tx.executeWithoutResult(status -> prepareReading(type));
         ObjectNode body = mapper.createObjectNode().put("type", type).put("dataField", "118/76")
                 .put("measuringInstruction", "sitting position").put("dateObserved", 1_770_000_000_456L);
@@ -247,6 +252,11 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
 
     private void cleanup(TransactionTemplate tx) {
         tx.executeWithoutResult(status -> {
+            entityManager.createQuery("delete from MeasurementsExt e where e.measurementId in ("
+                            + "select m.id from Measurement m where m.demographicId=:patient) "
+                            + "or e.measurementId in ("
+                            + "select d.originalId from MeasurementsDeleted d where d.demographicNo=:patient)")
+                    .setParameter("patient", patient).executeUpdate();
             entityManager.createQuery("delete from MeasurementsDeleted d where d.demographicNo=:patient")
                     .setParameter("patient", patient).executeUpdate();
             entityManager.createQuery("delete from OscarLog l where l.demographicId=:patient and l.content='measurement'")
@@ -327,6 +337,69 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
             });
         } finally {
             cleanup(tx);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should retain archived DST overlap offset and allow a distinct reading in the repeated hour")
+    void shouldPreserveOverlapOffsetAndAllowLaterHour_whenOverlapReadingCorrected() {
+        String type = "Q743";
+        java.util.TimeZone previousZone = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Toronto"));
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> prepareReading(type));
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        try {
+            long edtOverlap = java.time.ZonedDateTime.of(
+                    2025, 11, 2, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withEarlierOffsetAtOverlap().toInstant().toEpochMilli();
+            long estOverlap = java.time.ZonedDateTime.of(
+                    2025, 11, 2, 1, 30, 0, 0, java.time.ZoneId.of("America/Toronto"))
+                    .withLaterOffsetAtOverlap().toInstant().toEpochMilli();
+
+            ObjectNode edtBody = mapper.createObjectNode().put("type", type).put("dataField", "122/80")
+                    .put("measuringInstruction", "sitting position").put("comments", "FAKE overlap")
+                    .put("dateObserved", edtOverlap);
+            int originalId = service.addMeasurement(edtBody, patient).getId();
+
+            var replacement = service.correctMeasurement(correction(originalId), patient).measurement();
+            assertThat(replacement.getDateObserved().getTime()).isEqualTo(edtOverlap);
+
+            // Retrying the archived 01:30 EDT reading still conflicts with 409 MEASUREMENT_ARCHIVED.
+            var conflict = catchThrowableOfType(() -> service.addMeasurement(edtBody, patient),
+                    WebApplicationException.class);
+            assertThat(conflict).isNotNull();
+            assertThat(conflict.getResponse().getStatus()).isEqualTo(409);
+
+            // Recording an otherwise identical reading an hour later at 01:30 EST succeeds.
+            ObjectNode estBody = edtBody.deepCopy().put("dateObserved", estOverlap);
+            var laterHour = service.addMeasurement(estBody, patient);
+            assertThat(laterHour.getId()).isNotIn(originalId, replacement.getId());
+            assertThat(laterHour.getDateObserved().getTime()).isEqualTo(estOverlap);
+
+            MeasurementsExtDao extDao = getBean(MeasurementsExtDao.class);
+            tx.executeWithoutResult(status -> {
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(originalId), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-04:00");
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(replacement.getId()), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-04:00");
+                assertThat(extDao.findByMeasurementIdsAndKey(List.of(laterHour.getId()), "carlos.obsOffset"))
+                        .singleElement().extracting(e -> e.getVal()).isEqualTo("-05:00");
+            });
+
+            var readBack = service.getMeasurements(
+                    mapper.createObjectNode().set("types", mapper.createArrayNode().add(type)), patient);
+            assertThat(readBack.getMeasurements().get(type))
+                    .extracting(m -> m.getDateObserved().getTime())
+                    .containsExactly(estOverlap, edtOverlap);
+        } finally {
+            try {
+                cleanup(tx);
+            } finally {
+                java.util.TimeZone.setDefault(previousZone);
+            }
         }
     }
 
@@ -539,5 +612,257 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(tooLong, patient),
                 BadRequestException.class);
         assertThat(refused).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should keep both Toronto fall-back instants distinct across a flush, retries, a fresh read, and a correction")
+    void shouldKeepExactInstants_whenTheSameWallClockHourOccursTwice() throws Exception {
+        prepareReading("BP");
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        long first = java.time.Instant.parse("2026-11-01T05:30:00Z").toEpochMilli();
+        long second = first + 3_600_000L;
+        service.currentTimeMillis = () -> first + 765L;
+        var undated = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"118/76"}"""), patient);
+        var enteredOnly = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"119/78","dateObserved":1770000000000}"""), patient);
+        long ordinary = second + 7_200_000L;
+        service.currentTimeMillis = () -> ordinary + 765L;
+        var neither = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"115/75"}"""), patient);
+        var request = mapper.createObjectNode().put("type", "BP").put("dataField", "122/80");
+        var earlier = service.addMeasurement(request.put("dateObserved", first + 456L), patient);
+        entityManager.flush();
+        entityManager.clear();
+        var later = service.addMeasurement(request.put("dateObserved", second), patient);
+        assertThat(later.getId()).isNotEqualTo(earlier.getId());
+        entityManager.flush();
+        entityManager.clear();
+        // The migrated schemas limit extension keys to 20 characters. Check the actual persisted
+        // keys and offsets, even if this JDBC driver happens to hydrate the intended instant.
+        var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForList("SELECT keyval FROM measurementsExt WHERE measurement_id = ?", String.class,
+                undated.getId())).containsExactlyInAnyOrder("carlos.obsOffset", "carlos.entryOffset");
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, earlier.getId(), "carlos.obsOffset")).isEqualTo("-04:00");
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, later.getId(), "carlos.obsOffset")).isEqualTo("-05:00");
+        var entryRetry = service.addMeasurement(mapper.readTree("""
+                {"type":"BP","dataField":"119/78","dateObserved":1770000000000}"""), patient);
+        assertThat(entryRetry.getId()).isEqualTo(enteredOnly.getId());
+        assertThat(entryRetry.getCreateDate().getTime()).isEqualTo(first);
+        assertThat(service.addMeasurement(request.put("dateObserved", first), patient).getId()).isEqualTo(earlier.getId());
+        assertThat(service.addMeasurement(request.put("dateObserved", second), patient).getId()).isEqualTo(later.getId());
+        entityManager.clear();
+        var readings = service.getMeasurements((ObjectNode) mapper.readTree("{\"types\":[\"BP\"]}"), patient)
+                .getMeasurementSnapshots().get("BP");
+        assertThat(readings).extracting(row -> row.getDateObserved().getTime())
+                .containsExactly(ordinary, second, first, first, 1_770_000_000_000L);
+        var expected = java.util.Map.of(undated.getId(), first, earlier.getId(), first, later.getId(), second,
+                enteredOnly.getId(), 1_770_000_000_000L, neither.getId(), ordinary);
+        for (var row : readings) {
+            assertThat(row.getDateObserved().getTime()).isEqualTo(expected.get(row.getId()));
+            boolean earlyEntry = row.getId().equals(undated.getId()) || row.getId().equals(enteredOnly.getId());
+            assertThat(row.getCreateDate().getTime()).isEqualTo(earlyEntry ? first : ordinary);
+        }
+        // Correcting an overlap-hour reading must succeed (internal offset extensions do not block correction),
+        // retain the archived original's offset row (keyed by originalId), and preserve the exact observed instant
+        // on the replacement.
+        var corrected = service.correctMeasurement(correction(earlier.getId()), patient);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, earlier.getId(), "carlos.obsOffset")).isEqualTo("-04:00");
+        assertThat(jdbc.queryForObject("SELECT val FROM measurementsExt WHERE measurement_id = ? AND keyval = ?",
+                String.class, corrected.measurement().getId(), "carlos.obsOffset")).isEqualTo("-04:00");
+        assertThat(corrected.measurement().getDateObserved().getTime()).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("should resolve and store the single configured instruction when measuringInstruction is omitted")
+    void shouldStoreConfiguredInstruction_whenInstructionOmittedForSingleInstructionType() throws Exception {
+        prepareReading("BP");
+        EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
+                "{\"type\":\"BP\",\"dataField\":\"120/78\",\"comments\":\"FAKE omitted instruction\"}"), patient);
+
+        assertThat(written.getId()).isNotNull();
+        assertThat(written.getMeasuringInstruction()).isEqualTo("sitting position");
+        assertThat(written.getDateObserved()).isNotNull();
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Measurement> stored = measurementDao.findByType(patient, List.of("BP"));
+        assertThat(stored).singleElement().satisfies(reading -> {
+            assertThat(reading.getId()).isEqualTo(written.getId());
+            assertThat(reading.getMeasuringInstruction()).isEqualTo("sitting position");
+            assertThat(reading.getDataField()).isEqualTo("120/78");
+            assertThat(reading.getDateObserved()).isNotNull();
+        });
+    }
+
+    @Test
+    @DisplayName("should require measuringInstruction for a multi-instruction type and accept an explicit one")
+    void shouldRequireInstructionThenPersist_whenTypeHasMultipleInstructions() throws Exception {
+        prepareReading("BP");
+        Validations yesNo = new Validations();
+        yesNo.setName("Yes/No/NA");
+        yesNo.setRegularExp("YES|yes|Yes|Y|NO|no|No|N|NotApplicable|NA");
+        validationsDao.persist(yesNo);
+
+        for (MeasurementType existing : measurementTypeDao.findByType("FEET")) {
+            measurementTypeDao.remove(existing.getId());
+        }
+        for (String instr : List.of("pulses (Yes/No)", "reflexes (Yes/No)")) {
+            MeasurementType feet = new MeasurementType();
+            feet.setType("FEET");
+            feet.setTypeDisplayName("FEET");
+            feet.setTypeDescription("Feet Exam");
+            feet.setMeasuringInstruction(instr);
+            feet.setValidation(String.valueOf(yesNo.getId()));
+            measurementTypeDao.persist(feet);
+        }
+        entityManager.flush();
+
+        var omitted = mapper.readTree("{\"type\":\"FEET\",\"dataField\":\"Yes\"}");
+        BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(omitted, patient),
+                BadRequestException.class);
+        assertThat(refused).isNotNull();
+        assertThat(refused.getResponse().getEntity())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("code", "INSTRUCTION_REQUIRED");
+        assertThat(measurementDao.findByType(patient, List.of("FEET"))).isEmpty();
+
+        EmbeddedMeasurementTo1 written = service.addMeasurement(mapper.readTree(
+                "{\"type\":\"FEET\",\"dataField\":\"Yes\",\"measuringInstruction\":\"pulses (Yes/No)\"}"), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(measurementDao.findByType(patient, List.of("FEET"))).singleElement().satisfies(reading -> {
+            assertThat(reading.getId()).isEqualTo(written.getId());
+            assertThat(reading.getMeasuringInstruction()).isEqualTo("pulses (Yes/No)");
+            assertThat(reading.getDataField()).isEqualTo("Yes");
+        });
+    }
+
+    @Test
+    @DisplayName("should deduplicate a dated retry against the real manager when equivalent configured rows return in reversed order")
+    void shouldDeduplicateDatedRetry_whenEquivalentConfiguredRowsReturnInReverseOrder() throws Exception {
+        prepareReading("BP");
+        Validations dateRule = new Validations();
+        dateRule.setName("Date");
+        dateRule.setDate(true);
+        validationsDao.persist(dateRule);
+        entityManager.flush();
+
+        MeasurementType lowerIdRow = new MeasurementType();
+        ReflectionTestUtils.setField(lowerIdRow, "id", 218);
+        lowerIdRow.setType("LMP");
+        lowerIdRow.setMeasuringInstruction("DATE");
+        lowerIdRow.setValidation(String.valueOf(dateRule.getId()));
+
+        MeasurementType higherIdRow = new MeasurementType();
+        ReflectionTestUtils.setField(higherIdRow, "id", 342);
+        higherIdRow.setType("LMP");
+        higherIdRow.setMeasuringInstruction("date");
+        higherIdRow.setValidation(" " + dateRule.getId() + " ");
+
+        MeasurementTypeDao reorderedTypeDao = mock(MeasurementTypeDao.class);
+        when(reorderedTypeDao.findByType("LMP")).thenReturn(
+                List.of(higherIdRow, lowerIdRow),
+                List.of(lowerIdRow, higherIdRow));
+        service.setMeasurementTypeDao(reorderedTypeDao);
+
+        String body = "{\"type\":\"LMP\",\"dataField\":\"2026-10-01\",\"dateObserved\":1770000000000}";
+        EmbeddedMeasurementTo1 first = service.addMeasurement(mapper.readTree(body), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        EmbeddedMeasurementTo1 retry = service.addMeasurement(mapper.readTree(body), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(first.getMeasuringInstruction()).isEqualTo("DATE");
+        assertThat(retry.getId()).isEqualTo(first.getId());
+        assertThat(retry.getMeasuringInstruction()).isEqualTo("DATE");
+        assertThat(measurementDao.findByType(patient, List.of("LMP"))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should keep readings distinct when comments differ only by letter case or trailing spaces")
+    void shouldStoreDistinctReadings_whenCommentsDifferOnlyByCase() throws Exception {
+        prepareReading("BP");
+        String lower = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
+                + "\"comments\":\"dose 1 mg\",\"dateObserved\":1770000000000}";
+        String upper = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
+                + "\"comments\":\"dose 1 Mg\",\"dateObserved\":1770000000000}";
+        String padded = "{\"type\":\"BP\",\"dataField\":\"118/76\",\"measuringInstruction\":\"sitting position\","
+                + "\"comments\":\"dose 1 mg \",\"dateObserved\":1770000000000}";
+
+        EmbeddedMeasurementTo1 first = service.addMeasurement(mapper.readTree(lower), patient);
+        entityManager.flush();
+        entityManager.clear();
+        EmbeddedMeasurementTo1 second = service.addMeasurement(mapper.readTree(upper), patient);
+        entityManager.flush();
+        entityManager.clear();
+        EmbeddedMeasurementTo1 third = service.addMeasurement(mapper.readTree(padded), patient);
+        entityManager.flush();
+        entityManager.clear();
+        EmbeddedMeasurementTo1 retrySecond = service.addMeasurement(mapper.readTree(upper), patient);
+
+        assertThat(second.getId()).isNotEqualTo(first.getId());
+        assertThat(third.getId()).isNotIn(first.getId(), second.getId());
+        assertThat(second.getComments()).isEqualTo("dose 1 Mg");
+        assertThat(third.getComments()).isEqualTo("dose 1 mg ");
+        assertThat(retrySecond.getId()).isEqualTo(second.getId());
+        assertThat(measurementDao.findByType(patient, List.of("BP")))
+                .hasSize(3)
+                .extracting(Measurement::getComments)
+                .containsExactlyInAnyOrder("dose 1 mg", "dose 1 Mg", "dose 1 mg ");
+    }
+
+    @Test
+    @DisplayName("should preserve exact decimal limits and refuse out-of-range readings without storing or auditing them")
+    void shouldRespectDecimalLimits_whenValuesRoundToTheSameDouble() throws Exception {
+        prepareReading("BP");
+        Validations range = new Validations();
+        range.setName("FAKE decimal range");
+        range.setNumeric(true);
+        range.setMinValue(0.1);
+        range.setMaxValue(0.3);
+        validationsDao.persist(range);
+        MeasurementType type = new MeasurementType();
+        type.setType("FAKEDEC");
+        type.setTypeDisplayName("FAKEDEC");
+        type.setTypeDescription("FAKE decimal test");
+        type.setMeasuringInstruction("test");
+        type.setValidation(range.getId().toString());
+        measurementTypeDao.persist(type);
+        entityManager.flush();
+        entityManager.clear();
+
+        for (String value : List.of("0.099999999999999999", "0.300000000000000001")) {
+            ObjectNode body = mapper.createObjectNode().put("type", "FAKEDEC").put("dataField", value);
+            BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(body, patient),
+                    BadRequestException.class);
+            assertThat(refused).isNotNull();
+            assertThat(refused.getResponse().getEntity())
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("code", "VALUE_REJECTED");
+        }
+        entityManager.flush();
+        assertThat(measurementDao.findByType(patient, List.of("FAKEDEC"))).isEmpty();
+        org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM log WHERE demographic_no = ? AND action = ?",
+                Integer.class, patient, "MeasurementManager.addMeasurement")).isZero();
+
+        for (String value : List.of("0.1", "0.300")) {
+            service.addMeasurement(mapper.createObjectNode().put("type", "FAKEDEC").put("dataField", value), patient);
+        }
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(measurementDao.findByType(patient, List.of("FAKEDEC")))
+                .extracting(Measurement::getDataField).containsExactlyInAnyOrder("0.1", "0.300");
     }
 }

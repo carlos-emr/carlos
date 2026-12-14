@@ -1023,8 +1023,16 @@ async function checkMeasurementWrite(ctx) {
     [patientNo, newMeasurementComment]);
   assert(matching.length === 1 && matching[0][0] === newMeasurementId,
     'Concurrent dated submissions must store one row matching both response IDs');
+  const auditCount = (action) => sql.value(
+    `SELECT COUNT(*) FROM log
+      WHERE demographic_no=? AND content='measurement' AND contentId=? AND action=?`,
+    [patientNo, newMeasurementId, action],
+  );
+  assert(auditCount('MeasurementManager.addMeasurement') === '1'
+    && auditCount('MeasurementManager.addMeasurementUnlessStored.existing') === '1',
+  'Concurrent dated submissions must write one create audit and one retry audit');
   recordEndpoint('POST', '/ws/services/measurements/{demographicNo}/new', retryResponse,
-    'overlapping dated requests returned the same ID and stored one reading');
+    'overlapping dated requests returned the same ID, stored one reading, and recorded create + retry audits');
 
   const newMeasurementReadResponse = await signedRequest(
     'POST', `/ws/services/measurements/${patientNo}`, fullToken, { types: ['BP'] },
