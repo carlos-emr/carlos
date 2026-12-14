@@ -45,11 +45,6 @@
     ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
 %>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<jsp:useBean id="templateBean" class="io.github.carlos_emr.ScheduleTemplateBean"
-             scope="page"/>
 <jsp:useBean id="dateTimeCodeBean" class="java.util.Hashtable"
              scope="page"/>
 
@@ -85,10 +80,8 @@
 
 
     for (ScheduleTemplateCode stc : stcs) {
-        dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
-        dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
+        dateTimeCodeBean.put("description" + stc.getCode(), Objects.toString(stc.getDescription(), ""));
         dateTimeCodeBean.put("color" + stc.getCode(), (stc.getColor() == null || stc.getColor().equals("")) ? bgcolordef : stc.getColor());
-        dateTimeCodeBean.put("confirm" + stc.getCode(), stc.getConfirm());
     }
 
 
@@ -109,15 +102,13 @@
     <tr>
         <td style="color: white; font-size: xx-small" align="RIGHT"
             bgcolor="<%=bColorHour?"#3EA4E1":"#00A488"%>" width="5%" NOWRAP><b>
-            <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</a></b>
-        </td>
+            <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</b>
         </td>
         <td style="font-size: xx-small" width='1%'
             <%=dateTimeCodeBean.get("color"+hourmin)!=null?("bgcolor=\""+SafeEncode.forHtmlAttribute((String)dateTimeCodeBean.get("color"+hourmin))+"\"" ):""%>
             title='<carlos:encode value='<%= dateTimeCodeBean.get("description"+hourmin) != null ? (String)dateTimeCodeBean.get("description"+hourmin) : "" %>' context="htmlAttribute"/>'><font
                 color='<%=(dateTimeCodeBean.get("color"+hourmin)!=null && !dateTimeCodeBean.get("color"+hourmin).equals(bgcolordef) )?"black":"white" %>'><carlos:encode value='<%= hourmin %>' context="html"/>
-        </font>
+        </font></td>
     </tr>
-        <%  }%>
-    </body>
-    </html>
+    <% } %>
+</table>
