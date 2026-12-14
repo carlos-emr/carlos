@@ -1,9 +1,11 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.webserv;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -14,6 +16,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.*;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -31,9 +34,13 @@ class SoapTokenTransactionIntegrationTest extends CarlosTestBase {
     @PersistenceContext private EntityManager entityManager;
     private SoapTokenService service;
     private Security account;
+    private OscarLogDao previousAuditDao;
 
     @BeforeEach
     void setup() {
+        // A reused test JVM can retain an audit DAO from another Spring context.
+        previousAuditDao = (OscarLogDao) ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        LogActionTestHooks.useOscarLogDao(getBean(OscarLogDao.class));
         account = new Security();
         account.setId(987654321);
         account.setPassword("FAKE-hash");
@@ -47,7 +54,15 @@ class SoapTokenTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @AfterEach
-    void clean() {
+    void tearDown() {
+        try {
+            clean();
+        } finally {
+            LogActionTestHooks.useOscarLogDao(previousAuditDao);
+        }
+    }
+
+    private void clean() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             entityManager.createQuery("DELETE FROM SecurityToken t WHERE t.data LIKE 'soap1:987654321:%'").executeUpdate();
             entityManager.createQuery("DELETE FROM OscarLog l WHERE l.securityId = 987654321 AND l.action IN ('SoapToken.issue', 'SoapToken.revokeAll')")
