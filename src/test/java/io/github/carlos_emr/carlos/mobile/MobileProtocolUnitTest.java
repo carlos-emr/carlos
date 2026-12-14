@@ -464,6 +464,89 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         Mockito.verifyNoInteractions(registration);
     }
 
+    /** A form POST to the token endpoint that declares its length and carries a fresh proof. */
+    private static MockHttpServletRequest tokenRequest() throws Exception {
+        var key = new ECKeyGenerator(Curve.P_256).generate();
+        var header = new JWSHeader.Builder(JWSAlgorithm.ES256).type(new JOSEObjectType("dpop+jwt"))
+                .jwk(key.toPublicJWK()).build();
+        var claims = new JWTClaimsSet.Builder().jwtID(MobileProof.random()).issueTime(new Date())
+                .claim("htu", "https://clinic.example/oauth2/token").claim("htm", "POST").build();
+        var jwt = new SignedJWT(header, claims);
+        jwt.sign(new ECDSASigner(key));
+        var post = new MockHttpServletRequest("POST", "/oauth2/token");
+        post.setSecure(true);
+        post.setServletPath("/oauth2/token");
+        post.setContentType("application/x-www-form-urlencoded");
+        post.setContent("synthetic-form".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        post.addHeader("DPoP", jwt.serialize());
+        return post;
+    }
+
+    private MockHttpServletResponse postToken(MobileSettings settings, MockHttpServletRequest post) throws Exception {
+        var response = new MockHttpServletResponse();
+        new MobileProtocol(settings, registration).doFilter(post, response, (a, b) -> fail());
+        return response;
+    }
+
+    @Test
+    void shouldAcceptOnlyDefinedParametersOnce_whenATokenIsRequested() throws Exception {
+        configureClinic();
+        var settings = new MobileSettings(properties);
+        settings.initialized();
+        when(registration.exchange(any(), any(), any(), any())).thenReturn(Map.of("token_type", "DPoP"));
+        when(registration.refresh(any(), any(), any(), any())).thenReturn(Map.of("token_type", "DPoP"));
+
+        var exchange = tokenRequest();
+        exchange.setParameter("grant_type", "authorization_code");
+        exchange.setParameter("code", "synthetic-code");
+        var exchanged = postToken(settings, exchange);
+        assertThat(exchanged.getStatus()).isEqualTo(200);
+        assertThat(exchanged.getContentAsString()).contains("DPoP");
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, String>> passed = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(registration).exchange(any(), passed.capture(), any(MobileProof.class), any());
+        assertThat(passed.getValue()).containsOnlyKeys("grant_type", "code");
+
+        var refresh = tokenRequest();
+        refresh.setParameter("grant_type", "refresh_token");
+        refresh.setParameter("refresh_token", "synthetic-refresh");
+        assertThat(postToken(settings, refresh).getStatus()).isEqualTo(200);
+        verify(registration).refresh(any(), any(), any(MobileProof.class), any());
+
+        // The app composes this request itself, so unlike the browser-facing authorization
+        // request it is held to its defined parameters: an extra, repeated or oversized one,
+        // or a grant type the server does not offer, is refused before any grant is touched.
+        var extra = tokenRequest();
+        extra.setParameter("grant_type", "authorization_code");
+        extra.setParameter("audience", "https://clinic.example");
+        var repeated = tokenRequest();
+        repeated.setParameter("grant_type", "authorization_code", "refresh_token");
+        var oversized = tokenRequest();
+        oversized.setParameter("grant_type", "authorization_code");
+        oversized.setParameter("code", "c".repeat(1025));
+        for (var refused : List.of(extra, repeated, oversized)) {
+            var response = postToken(settings, refused);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request");
+        }
+        var unsupported = tokenRequest();
+        unsupported.setParameter("grant_type", "password");
+        var other = postToken(settings, unsupported);
+        assertThat(other.getStatus()).isEqualTo(400);
+        assertThat(other.getContentAsString()).contains("unsupported_grant_type");
+
+        // A request whose proof does not verify never reaches the parameters.
+        var unproven = tokenRequest();
+        unproven.removeHeader("DPoP");
+        unproven.setParameter("grant_type", "authorization_code");
+        var rejected = postToken(settings, unproven);
+        assertThat(rejected.getStatus()).isEqualTo(400);
+        assertThat(rejected.getContentAsString()).contains("invalid_dpop_proof");
+
+        verify(registration, Mockito.times(1)).exchange(any(), any(), any(), any());
+        verify(registration, Mockito.times(1)).refresh(any(), any(), any(), any());
+    }
+
     @Test
     void shouldRedirectPausedIssuanceOnlyAfterConfirmingCallback_whenAuthorizeStarts() throws Exception {
         configureClinic();

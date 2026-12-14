@@ -904,6 +904,57 @@ class MobilePersistenceIntegrationTest {
     }
 
     @Test
+    void shouldAnswerTheCallbackOnlyForTheLiveRegistration_whenAnAttemptCannotContinue() throws Exception {
+        onDisposableDatabase((source, mariaDb) -> {
+            var bench = Bench.on(source, mariaDb);
+            var grants = new MobileGrantsService(bench.dao(), bench.identity(), bench.admin(), new MobileMetrics());
+            var config = bench.config();
+            // Nothing is registered yet: no callback is confirmed and no attempt can be named.
+            assertThat(grants.callbackConfirmed(config)).isFalse();
+            String unregistered = bench.tx().execute(status -> grants.abandon(MobileProof.random(), config));
+            assertThat(unregistered).isNull();
+
+            bench.activate();
+            String key = MobileProof.random();
+            bench.enrol(key, 17);
+            assertThat(grants.callbackConfirmed(config)).isTrue();
+            long now = Instant.now().getEpochSecond();
+            String open = MobileProof.random();
+            String approved = MobileProof.random();
+            String expired = MobileProof.random();
+            bench.dao().begin(open, key, "open-state", MobileProof.random(), "profile.read", now);
+            bench.dao().begin(approved, key, "approved-state", MobileProof.random(), "profile.read", now);
+            bench.dao().approve(approved, "profile.read", MobileProof.random(), now, 17);
+            bench.dao().begin(expired, key, "expired-state", MobileProof.random(), "profile.read", now - 301);
+
+            // Only an attempt that is still waiting for a decision is ended and answered.
+            String ended = bench.tx().execute(status -> grants.abandon(open, config));
+            String decided = bench.tx().execute(status -> grants.abandon(approved, config));
+            String lapsed = bench.tx().execute(status -> grants.abandon(expired, config));
+            String unknown = bench.tx().execute(status -> grants.abandon(MobileProof.random(), config));
+            assertThat(ended).isEqualTo("open-state");
+            assertThat(decided).isNull();
+            assertThat(lapsed).isNull();
+            assertThat(unknown).isNull();
+            assertThat(bench.sql().queryForList("SELECT flow_id FROM mobile_authorization", String.class))
+                    .containsExactlyInAnyOrder(approved, expired);
+
+            // A configuration that no longer matches the stored registration confirms nothing,
+            // and neither does a registration that has been withdrawn.
+            var moved = new Properties();
+            moved.setProperty("mobile.enabled", "true");
+            moved.setProperty("mobile.issuance", "true");
+            moved.setProperty("mobile.issuer", "https://clinic.example/carlos");
+            moved.setProperty("mobile.redirect", "https://elsewhere.example/callback");
+            var other = new MobileSettings(moved);
+            other.initialized();
+            assertThat(grants.callbackConfirmed(other.read())).isFalse();
+            bench.tx().executeWithoutResult(status -> bench.dao().disable(config.clientId(), "17"));
+            assertThat(grants.callbackConfirmed(config)).isFalse();
+        });
+    }
+
+    @Test
     void shouldSweepEachRowByItsOwnDeadline_whenCleanupRuns() throws Exception {
         onDisposableDatabase((source, mariaDb) -> {
             var bench = Bench.on(source, mariaDb);
