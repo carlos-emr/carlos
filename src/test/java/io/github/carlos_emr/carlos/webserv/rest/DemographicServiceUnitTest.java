@@ -245,6 +245,20 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             when(demographics.getDemographic(loggedInInfo, 42)).thenReturn(patient);
         }
 
+        @Test
+        void shouldSerializeIndependentPatientAndRosterChoices_whenStatusesDiffer() throws Exception {
+            authorizeRecord();
+            when(demographics.getPatientStatusList()).thenReturn(List.of("active"));
+            when(demographics.getRosterStatusList()).thenReturn(List.of("enrolled"));
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            for (var result : List.of(service.getDemographicData(42, List.of()),
+                    service.getBasicDemographicData(42, List.of()))) {
+                var json = mapper.readTree(mapper.writeValueAsBytes(result));
+                assertThat(json.at("/patientStatusList/0/value").asText()).isEqualTo("active");
+                assertThat(json.at("/rosterStatusList/0/value").asText()).isEqualTo("enrolled");
+            }
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {

@@ -463,13 +463,13 @@ public class DemographicService extends AbstractServiceImpl {
             result.setPatientStatusList(statusValueTo1s);
         }
 
-        statusValueTo1s.clear();
         if (rosterStatusList != null) {
+            List<StatusValueTo1> rosterValues = new ArrayList<>();
             for (String rs : rosterStatusList) {
                 StatusValueTo1 value = new StatusValueTo1(rs);
-                statusValueTo1s.add(value);
+                rosterValues.add(value);
             }
-            result.setRosterStatusList(statusValueTo1s);
+            result.setRosterStatusList(rosterValues);
         }
 
         if (include.contains(IncludeType.ALLERGIES.getValue())) {
@@ -567,13 +567,13 @@ public class DemographicService extends AbstractServiceImpl {
             result.setPatientStatusList(statusValueTo1s);
         }
 
-        statusValueTo1s.clear();
         if (rosterStatusList != null) {
+            List<StatusValueTo1> rosterValues = new ArrayList<>();
             for (String rs : rosterStatusList) {
                 StatusValueTo1 value = new StatusValueTo1(rs);
-                statusValueTo1s.add(value);
+                rosterValues.add(value);
             }
-            result.setRosterStatusList(statusValueTo1s);
+            result.setRosterStatusList(rosterValues);
         }
 
         // If the contacts are included add Demographic Contacts to the basic results (relationships/healthcareteam/etc)

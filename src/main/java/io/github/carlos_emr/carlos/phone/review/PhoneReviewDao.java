@@ -90,8 +90,11 @@ public class PhoneReviewDao {
         Reader(Connection db) throws SQLException {
             this.db = db;
             try (var query = db.prepareStatement("""
-                    SELECT TABLE_NAME, COLUMN_NAME, COLUMN_KEY FROM information_schema.COLUMNS
-                    WHERE TABLE_SCHEMA=DATABASE()
+                    SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_KEY
+                    FROM information_schema.COLUMNS c
+                    JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA
+                        AND BINARY t.TABLE_NAME=BINARY c.TABLE_NAME
+                    WHERE c.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE='BASE TABLE'
                     """); var rows = query.executeQuery()) {
                 while (rows.next()) {
                     String name = rows.getString(1);
