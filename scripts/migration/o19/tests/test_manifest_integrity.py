@@ -648,6 +648,17 @@ class TestPropsManifest(unittest.TestCase):
             self.assertEqual({k: output.get(k) for k in carried}, switches)
             self.assertFalse(set(deployed).intersection(output))
 
+    def test_explicit_clinical_switches_reach_review_even_at_the_stock_off_value(self):
+        keys = ("health_tracker", "eform_generator_indivica_print_enabled",
+                "eform_generator_indivica_fax_enabled", "eform_generator_indivica_signature_enabled")
+        for value in ("false", "true"):
+            entries = [(key, value) for key in keys]
+            translated = o19props.translate_all(entries, documents_root="/tmp/example")
+            self.assertEqual(dict(translated["fragment"]), dict(entries))
+            self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                             {key: "carry" for key in keys})
+        self.assertEqual(o19props.translate_all([], documents_root="/tmp/example")["fragment"], [])
+
     def test_key_dispositions_are_valid(self):
         for key, spec in o19map_props.KEYS.items():
             self.assertIn(spec["d"], VALID_DISPOSITIONS, key)

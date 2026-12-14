@@ -148,10 +148,12 @@ KEYS = {
     "dxResearch_coding_sys": {"d": "carry"},
     # These exact switches still control supported clinical features.
     "consultation_indivica_attachment_enabled": {"d": "carry"},
-    "health_tracker": {"d": "carry"},
-    "eform_generator_indivica_print_enabled": {"d": "carry"},
-    "eform_generator_indivica_fax_enabled": {"d": "carry"},
-    "eform_generator_indivica_signature_enabled": {"d": "carry"},
+    # O19 ships these off and CARLOS ships them on. Keep a written false
+    # in the review fragment so cutover cannot turn a feature on silently.
+    "health_tracker": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_print_enabled": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_fax_enabled": {"d": "carry", "preserve_explicit": True},
+    "eform_generator_indivica_signature_enabled": {"d": "carry", "preserve_explicit": True},
     # --- integration credentials (carry-secret) ---------------------------
     "PGP_KEY": {"d": "carry-secret"},
     "PGP_BIN": {"d": "deploy-owned"},

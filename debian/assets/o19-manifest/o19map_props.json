@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-9+5682abc1",
+ "PROPS_MAP_VERSION": "o19map-9+33d5c8a7",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -205,9 +205,6 @@
   "dxResearch_coding_sys": "icd9,ichppccode",
   "eaaps.enabled": "false",
   "eform_fax_enabled": "false",
-  "eform_generator_indivica_fax_enabled": "false",
-  "eform_generator_indivica_print_enabled": "false",
-  "eform_generator_indivica_signature_enabled": "false",
   "eform_signature_enabled": "false",
   "email.connection_security": "ssl",
   "email.host": "localhost",
@@ -232,7 +229,6 @@
   "hcv.service.id": "010637",
   "hcv.service.url": "https://ws.conf.ebs.health.gov.on.ca:1440/HCVService/HCValidationService",
   "hcv.type": "simple",
-  "health_tracker": "false",
   "hibernate.dialect": "org.oscarehr.util.persistence.OscarMySQL5Dialect",
   "hibernate.generate_statistics": "false",
   "hibernate.show_sql": "false",
@@ -473,12 +469,8 @@
   "consultation_fax_enabled": "true",
   "displayAlertsOnScheduleScreen": "true",
   "displayNotesOnScheduleScreen": "true",
-  "eform_generator_indivica_fax_enabled": "true",
-  "eform_generator_indivica_print_enabled": "true",
-  "eform_generator_indivica_signature_enabled": "true",
   "eform_signature_enabled": "true",
   "faxPollInterval": "60000",
-  "health_tracker": "true",
   "lab_req_include_chartno": "true",
   "label.top": "24",
   "login_local_ip": "",
@@ -970,13 +962,16 @@
    "d": "carry"
   },
   "eform_generator_indivica_fax_enabled": {
-   "d": "carry"
+   "d": "carry",
+   "preserve_explicit": true
   },
   "eform_generator_indivica_print_enabled": {
-   "d": "carry"
+   "d": "carry",
+   "preserve_explicit": true
   },
   "eform_generator_indivica_signature_enabled": {
-   "d": "carry"
+   "d": "carry",
+   "preserve_explicit": true
   },
   "eform_image": {
    "d": "translate",
@@ -1037,7 +1032,8 @@
    "d": "dropped-flag"
   },
   "health_tracker": {
-   "d": "carry"
+   "d": "carry",
+   "preserve_explicit": true
   },
   "hl7_a04_build_dir": {
    "d": "translate",
