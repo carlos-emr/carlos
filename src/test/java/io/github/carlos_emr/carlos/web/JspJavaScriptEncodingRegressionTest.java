@@ -237,8 +237,15 @@ class JspJavaScriptEncodingRegressionTest {
             assertThat(readJsp(jspPath))
                     .as(jspPath)
                     .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                    .containsPattern(SAFE_TEXTAREA_RENDER_PATTERN)
                     .doesNotContainPattern(RAW_TEXTAREA_RENDER_PATTERN);
+            if (jspPath.startsWith("decision/annualreview/")) {
+                assertThat(readJsp(jspPath))
+                        .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
+                                "<%= SafeEncode.forHtmlContent(editorXml) %></textarea>")
+                        .doesNotContain("<%= editorXml %>");
+            } else {
+                assertThat(readJsp(jspPath)).containsPattern(SAFE_TEXTAREA_RENDER_PATTERN);
+            }
         }
     }
 

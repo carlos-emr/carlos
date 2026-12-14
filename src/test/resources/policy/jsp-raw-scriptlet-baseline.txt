@@ -178,9 +178,7 @@
 21	0	src/main/webapp/WEB-INF/jsp/casemgmt/viewNotes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/common/omdDiseaseList.jsp
 1	3	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
-1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
-1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/checklistedit.jsp
-1	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/riskedit.jsp
+0	2	src/main/webapp/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp
 0	4	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp
 0	2	src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplannerprint.jsp
 1	1	src/main/webapp/WEB-INF/jsp/decision/antenatal/obarchecklistedit_99_12.jsp
@@ -567,7 +565,7 @@
 121	0	src/main/webapp/WEB-INF/jsp/prevention/AddPreventionData.jsp
 2	0	src/main/webapp/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp
 2	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionListManager.jsp
-18	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp
+15	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionManager.jsp
 34	0	src/main/webapp/WEB-INF/jsp/prevention/PreventionReporting.jsp
 2	0	src/main/webapp/WEB-INF/jsp/prevention/dhirSubmission.jsp
 43	2	src/main/webapp/WEB-INF/jsp/prevention/index.jsp

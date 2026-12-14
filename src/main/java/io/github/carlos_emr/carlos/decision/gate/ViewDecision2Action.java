@@ -33,6 +33,7 @@ import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -82,6 +83,10 @@ public final class ViewDecision2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_form r)");
         }
 
+        String patient = request.getParameter("demographic_no");
+        if (patient != null) {
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_form", "r");
+        }
         String submit = request.getParameter("submit");
         if (submit != null && submit.trim().toLowerCase(Locale.ROOT).startsWith("save")) {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
@@ -94,6 +99,9 @@ public final class ViewDecision2Action extends ActionSupport {
                     logger.warn("Failed to send 405 on non-POST save attempt", e);
                 }
                 return NONE;
+            }
+            if (patient != null) {
+                PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_form", "w");
             }
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "w", null)) {
                 throw new SecurityException("missing required sec object (_form w)");

@@ -44,26 +44,21 @@
                  io.github.carlos_emr.*,
                  io.github.carlos_emr.carlos.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    String folderPath = pageContext.getServletContext().getRealPath("/decision/annualreview/");
-    folderPath = folderPath.endsWith("/") ? folderPath : folderPath + "/";
-
-    if (folderPath == null) {
-        throw new NullPointerException("Cannot resolve real path for /decision/annualreview/ - check deployment configuration");
-    }
+    String riskLocation = AnnualReviewConfig.RISK.location(application);
+    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
-<jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
-<!--jsp:useBean id="risks" class="io.github.carlos_emr.decision.DesAnnualReviewPlannerRisk" scope="page" /-->
+<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
 <jsp:useBean id="risks"
-             class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
+             class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
 <jsp:useBean id="checklist"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
@@ -142,41 +137,10 @@
             return;
         }
 
-        //initial prop bean with "0"
-        //  for(int i=0;i<riskdataname.length;i++) {
-        //	  riskDataBean.setProperty(riskdataname[i][0],"0");
-        //  }
-        //get the risk data from table desaprisk for other risk factors
-
         DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-
-        String risk_content = "";
-        String checklist_content = "";
-
-        // Load all possible risk names from XML file
-        Properties savedar1risk1 = risks.getRiskName(folderPath + "desannualreviewplannerrisk.xml");
-
-        if (darp != null) {
-            // If we have saved data, populate riskDataBean from saved risks only
-            risk_content = darp.getRiskContent();
-            checklist_content = darp.getChecklistContent();
-
-            StringBuffer tt;
-            for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-                tt = new StringBuffer().append(e.nextElement());
-
-                if (SxmlMisc.getXmlContent(risk_content, "risk_" + tt.toString()) != null) {
-                    riskDataBean.setProperty(tt.toString(), savedar1risk1.getProperty(tt.toString()));
-                }
-            }
-        } else {
-            // On first load (no saved data), show all possible checklist items
-            // by adding all risks to riskDataBean
-            for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-                String riskKey = (String) e.nextElement();
-                riskDataBean.setProperty(riskKey, savedar1risk1.getProperty(riskKey));
-            }
-        }
+        Properties riskDataBean = PlannerSelections.annualReview(risks.getRiskName(riskLocation), darp);
+        String risk_content = darp == null ? null : darp.getRiskContent();
+        String checklist_content = darp == null ? null : darp.getChecklistContent();
 
         //find the age and sex of the patient from demographic table
         Demographic d = demographicDao.getDemographic(demographic_no);
@@ -191,11 +155,11 @@
         if (age >= 65 && age <= 85) {
             riskDataBean.setProperty("999", "checked");
 
-            if (sex.equals("f") || sex.equals("F")) {
+            if ("f".equalsIgnoreCase(sex)) {
                 riskDataBean.setProperty("998", "checked");
             }
 
-            if (sex.equals("m") || sex.equals("M")) {
+            if ("m".equalsIgnoreCase(sex)) {
                 riskDataBean.setProperty("997", "checked");
             }
 
@@ -208,6 +172,7 @@
         // Generate a JSON array of checked field names server-side to avoid DOM-based XSS
         // (js/xss-through-dom: prevents DOM text from being re-parsed as HTML/XML in JS)
         List<String> checkedFieldNames = new ArrayList<>();
+        Map<String, String> savedRiskFields = new HashMap<>();
         try {
             String combinedXml = "<planner>"
                     + (risk_content != null ? risk_content : "")
@@ -219,8 +184,11 @@
             NodeList children = xmlDoc.getDocumentElement().getChildNodes();
             for (int ci = 0; ci < children.getLength(); ci++) {
                 Node child = children.item(ci);
-                if (child.getNodeType() == Node.ELEMENT_NODE
-                        && "checked".equals(child.getTextContent())) {
+                if (child.getNodeType() != Node.ELEMENT_NODE) continue;
+                if (child.getNodeName().startsWith("risk_")) {
+                    savedRiskFields.put(child.getNodeName(), child.getTextContent());
+                }
+                if ("checked".equals(child.getTextContent())) {
                     checkedFieldNames.add(child.getNodeName().toLowerCase());
                 }
             }
@@ -257,12 +225,12 @@
         <tr>
             <td width="20%" valign='top'>
                 <%
-                    out.println(risks.doStuff(folderPath + "desannualreviewplannerrisk.xml"));
+                    out.println(risks.doStuff(riskLocation, savedRiskFields));
                 %>
             </td>
             <td>
             <%
-                out.println(checklist.doStuff(folderPath + "desannualreviewplannerriskchecklist.xml", riskDataBean));
+                out.println(checklist.doStuff(checklistLocation, riskDataBean));
             %>
 
         </tr>

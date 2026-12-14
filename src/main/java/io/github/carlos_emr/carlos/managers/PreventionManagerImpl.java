@@ -42,6 +42,7 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.interfaces.Immunization.ImmunizationProperty;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
@@ -50,6 +51,9 @@ import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -68,6 +72,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     @Autowired
     private PropertyDao propertyDao;
     @Autowired
+    private ProviderLabRoutingDao coordination;
+    @Autowired
     private PreventionDS preventionDS;
     @Autowired
     private SecurityInfoManager securityInfoManager;
@@ -83,6 +89,9 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      * sees a set that is still being filled, or the field cleared mid-read (#6894).
      */
     private final AtomicReference<Set<String>> listMatches = new AtomicReference<>();
+    // A write on another application node cannot signal this JVM. Bound remote staleness.
+    private static final long MAX_CACHE_AGE = java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+    private volatile long publishedAt;
 
     /**
      * Held while the setting is read and published, so the set published last is always the one read from
@@ -349,29 +358,33 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     /**
      * A value set in this set indicates the specified prevention is disabled.
-     * These values are cached until GC or until reset by the prevention settings.
-     * Use getDisabledPreventions() directly to get the values currently set in the
-     * database.
-     * <p>
-     * Tried my best to refactor this using the current - odd - structure.
+     * Local updates invalidate this snapshot after commit. Other servers refresh
+     * within 30 seconds. Use getDisabledPreventions() to read the current rows.
      */
     @Override
     public Set<String> getPreventionStopSigns() {
         Set<String> published = this.listMatches.get();
-        return published != null ? published : readAndPublishStopSigns();
+        return published != null && System.nanoTime() - publishedAt < MAX_CACHE_AGE
+                ? published : readAndPublishStopSigns();
     }
 
     /**
-     * Reads the stop-sign setting and publishes it, one read at a time, so that a read never replaces the
-     * set of a read made after it.
+     * Refreshes the shared snapshot one read at a time. A transactional read stays private
+     * to its caller because the transaction can still roll back.
      *
-     * @return the stop signs this call read, now published
+     * @return the stop signs visible to this caller
      */
     private Set<String> readAndPublishStopSigns() {
+        // An enclosing transaction can see pending writes or an older snapshot. Neither
+        // belongs in the shared cache, even if this read was triggered by an expired entry.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return loadPreventionStopSigns();
+        }
         stopSignRead.lock();
         try {
             Set<String> read = loadPreventionStopSigns();
             listMatches.set(read);
+            publishedAt = System.nanoTime();
             return read;
         } finally {
             stopSignRead.unlock();
@@ -384,43 +397,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
      * @return the disabled prevention names, or the single value {@code master} or {@code false}
      */
     private Set<String> loadPreventionStopSigns() {
-        Set<String> matches = new HashSet<>();
-        String preventionStopSigns = getDisabledPreventionList();
-
-        /*
-         * short circuit if "false" indicates that the
-         * entire module is enabled with no restrictions.
-         */
-        if ("false".equals(preventionStopSigns)) {
-            matches.add(preventionStopSigns);
-            return Collections.unmodifiableSet(matches);
-        }
-
-        /*
-         * short circuit if "master" indicates that the
-         * entire module is disabled.
-         */
-        if (MODULE_DISABLED.equals(preventionStopSigns)) {
-            matches.add(preventionStopSigns);
-            return Collections.unmodifiableSet(matches);
-        }
-
-        /*
-         * Values are stored in the database as a delim string.
-         */
-        Pattern pattern = Pattern.compile("(\\[)(.*?)(\\])");
-        Matcher matcher = null;
-
-        if (preventionStopSigns != null) {
-            matcher = pattern.matcher(preventionStopSigns);
-        }
-        /*
-         * This list should get loaded once.
-         */
-        while (matcher != null && matcher.find()) {
-            matches.add(matcher.group(2));
-        }
-        return Collections.unmodifiableSet(matches);
+        return Set.copyOf(getDisabledPreventions());
     }
 
     /**
@@ -435,79 +412,115 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return getPreventionStopSigns().contains(name);
     }
 
-    /**
-     * Call from the database
-     *
-     * @return String list of prevention values separated by []
-     */
-    private String getDisabledPreventionList() {
-        List<Property> preventionStopSigns = propertyDao.findByName("hide_prevention_stop_signs");
-        Iterator<Property> propertyIterator = preventionStopSigns.iterator();
-        String disabledList = null;
-        while (propertyIterator.hasNext()) {
-            Property item = propertyIterator.next();
-            disabledList = item.getValue();
-        }
-        return disabledList;
-    }
+    // Reserve a separate negative key in the shared coordination table. Report IDs are positive.
+    private static final int STOP_SIGN_LOCK = ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 1;
+    private static final String STOP_SIGNS = "hide_prevention_stop_signs";
+    private static final Pattern STOP_SIGN = Pattern.compile("\\[([^\\[\\]]+)\\]");
 
-    /**
-     * Call list from database then return as a List Collection of
-     * String values
-     * This method signature pre-existed therefore could not
-     * change the name to something more meaningful
-     *
-     * @return List of string values.
-     */
     @Override
     public List<String> getDisabledPreventions() {
-        String disabledPreventionList = getDisabledPreventionList();
-        // remove '[' since it always precedes a name
-        disabledPreventionList = disabledPreventionList.replace("[", "");
-        // split on ']' since it always follows a name
-        return Arrays.asList(disabledPreventionList.split("]"));
+        return disabledNames(propertyDao.findByName(STOP_SIGNS));
+    }
+
+    private static List<String> disabledNames(List<Property> rows) {
+        List<String> disabled = new ArrayList<>();
+        for (Property row : rows) {
+            String value = row.getValue();
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            if (MODULE_DISABLED.equals(value) || "false".equals(value)) {
+                return List.of(value);
+            }
+            Matcher matcher = STOP_SIGN.matcher(value);
+            while (matcher.find()) {
+                disabled.add(matcher.group(1));
+            }
+        }
+        return List.copyOf(disabled);
     }
 
     @Override
-    public boolean setDisabledPreventions(List<String> newDisabledPreventions) {
+    @Transactional
+    public boolean setDisabledPreventions(List<String> names) {
+        return replaceDisabledPreventions(names, null);
+    }
 
-        if (newDisabledPreventions == null) {
+    @Override
+    @Transactional
+    public boolean updateDisabledPreventions(List<String> names, String revision) {
+        return revision != null && replaceDisabledPreventions(names, revision);
+    }
+
+    private boolean replaceDisabledPreventions(List<String> names, String revision) {
+        List<String> values = stopSignRows(names);
+        if (values.isEmpty()) {
             return false;
         }
-
-        propertyDao.removeByName("hide_prevention_stop_signs");
-
-        if (newDisabledPreventions.get(0).equals(MODULE_DISABLED) || newDisabledPreventions.get(0).equals("false")) {
-            Property newProp = new Property();
-            newProp.setName("hide_prevention_stop_signs");
-            newProp.setValue(newDisabledPreventions.get(0));
-            propertyDao.persist(newProp);
-            return true;
+        // A locking read of the property alone cannot serialize two first saves when no row exists.
+        coordination.lockRoutingReport(STOP_SIGN_LOCK);
+        List<Property> current = propertyDao.findByNameForUpdate(STOP_SIGNS);
+        if (revision != null && !revision.equals(PreventionManager.selectionRevision(disabledNames(current)))) {
+            return false;
         }
-
-        String newDisabled = "";
-        for (String preventionName : newDisabledPreventions) {
-
-            if ((newDisabled + "[" + preventionName + "]").length() > 255) { // a value in the property table holds a
-                // max of 255 characters
-
-                Property newProp = new Property();
-                newProp.setName("hide_prevention_stop_signs");
-                newProp.setValue(newDisabled);
-                propertyDao.persist(newProp);
-
-                newDisabled = "[" + preventionName + "]";
-            } else {
-                newDisabled += "[" + preventionName + "]";
-            }
+        propertyDao.removeByName(STOP_SIGNS);
+        for (String value : values) {
+            Property property = new Property();
+            property.setName(STOP_SIGNS);
+            property.setValue(value);
+            propertyDao.persist(property);
         }
-        if (!newDisabled.isEmpty()) {
-            Property newProp = new Property();
-            newProp.setName("hide_prevention_stop_signs");
-            newProp.setValue(newDisabled);
-            propertyDao.persist(newProp);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidateStopSigns();
+                }
+            });
+        } else {
+            invalidateStopSigns();
         }
         return true;
+    }
+
+    /** Validate the entire selection before replacing any 255-character property rows. */
+    private static List<String> stopSignRows(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>();
+        StringBuilder row = new StringBuilder();
+        for (String name : names) {
+            if (name == null || name.isBlank() || name.length() > 253
+                    || name.indexOf('[') >= 0 || name.indexOf(']') >= 0) {
+                return List.of();
+            }
+            if (MODULE_DISABLED.equals(name) || "false".equals(name)) {
+                if (names.size() != 1) {
+                    return List.of();
+                }
+                values.add(name);
+                break;
+            }
+            if (row.length() + name.length() + 2 > 255) {
+                values.add(row.toString());
+                row.setLength(0);
+            }
+            row.append('[').append(name).append(']');
+        }
+        if (!row.isEmpty()) {
+            values.add(row.toString());
+        }
+        return values;
+    }
+
+    private void invalidateStopSigns() {
+        stopSignRead.lock();
+        try {
+            listMatches.set(null);
+        } finally {
+            stopSignRead.unlock();
+        }
     }
 
     @Override
