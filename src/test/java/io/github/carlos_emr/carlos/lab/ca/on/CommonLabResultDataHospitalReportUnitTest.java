@@ -102,19 +102,24 @@ class CommonLabResultDataHospitalReportUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void fixture() {
         registerMock(SecurityInfoManager.class, security);
-        registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
+        PatientLabRoutingDao patientRouting = mock(PatientLabRoutingDao.class);
+        QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
+        registerMock(PatientLabRoutingDao.class, patientRouting);
         registerMock(ProviderLabRoutingDao.class, labRouting);
-        registerMock(QueueDocumentLinkDao.class, mock(QueueDocumentLinkDao.class));
+        registerMock(QueueDocumentLinkDao.class, queues);
         registerMock(HRMDocumentDao.class, reports);
         registerMock(HRMDocumentToDemographicDao.class, patientLinks);
         registerMock(HrmProviderRoutingService.class, hrmRouting);
         // CommonLabResultData resolves these once, when the class loads; another test in the
-        // same fork may have loaded it first.
-        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao"}) {
+        // same fork may have loaded it first, leaving that test's mocks in every one of them.
+        for (String field : new String[]{"securityInfoManager", "providerLabRoutingDao",
+                "patientLabRoutingDao", "queueDocumentLinkDao"}) {
             originals.put(field, ReflectionTestUtils.getField(CommonLabResultData.class, field));
         }
         ReflectionTestUtils.setField(CommonLabResultData.class, "securityInfoManager", security);
         ReflectionTestUtils.setField(CommonLabResultData.class, "providerLabRoutingDao", labRouting);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "patientLabRoutingDao", patientRouting);
+        ReflectionTestUtils.setField(CommonLabResultData.class, "queueDocumentLinkDao", queues);
         // A real transaction manager, so commit and rollback are the ones production gets.
         source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:hrm-inbox-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
