@@ -61,7 +61,7 @@ class Found(unittest.TestCase):
         self.assertFalse(facts_rules.fact_found(matches, "anything", {"id": "x", "pattern_groups": []}))
 
     def test_a_number_is_found_only_as_a_whole_number(self):
-        # Agent 3's review of #6450, F1: "Haemoglobin 5 g/L" was found in "Haemoglobin 105 g/L on 2026-01-05".
+        # Review of #6450, F1: "Haemoglobin 5 g/L" was found in "Haemoglobin 105 g/L on 2026-01-05".
         matches = facts_rules._m5_matches()
         five = {"id": "f9", "pattern_groups": [["5"], ["haemog"]]}
         self.assertFalse(facts_rules.fact_found(matches, "Haemoglobin 105 g/L on 2026-01-05", five))
