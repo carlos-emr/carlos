@@ -202,6 +202,22 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("Prevention read permission alone does not grant access to a restricted patient")
+    void preventionManager_shouldSkipDao_whenPatientAccessDenied() {
+        PreventionDao dao = Mockito.mock(PreventionDao.class);
+        PreventionManagerImpl manager = new PreventionManagerImpl();
+        injectDependency(manager, "preventionDao", dao);
+        injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+        grantPrivilege("_prevention");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, DEMO_NO)).thenReturn(false);
+
+        assertThatThrownBy(() -> manager.getPreventionDTOs(mockLoggedInInfo, DEMO_NO))
+                .isInstanceOf(SecurityException.class);
+        verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, DEMO_NO);
+        Mockito.verifyNoInteractions(dao);
+    }
+
+    @Test
     @DisplayName("BillingONManager.getBillingDTOs should throw SecurityException and skip DAO when _billing denied")
     void billingONManager_shouldThrow_whenBillingReadDenied() {
         BillingONCHeader1Dao dao = Mockito.mock(BillingONCHeader1Dao.class);
@@ -361,7 +377,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("PreventionManagerImpl.getPreventionDTOs should call DAO and log when _prevention granted")
+    @DisplayName("PreventionManagerImpl.getPreventionDTOs should call DAO and log when module and patient access are granted")
     void preventionManager_shouldCallDaoAndLog_whenPreventionReadGranted() {
         PreventionDao dao = Mockito.mock(PreventionDao.class);
         List<PreventionListItemDTO> expected = Collections.singletonList(new PreventionListItemDTO());
@@ -370,6 +386,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "preventionDao", dao);
         injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
         grantPrivilege("_prevention");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, DEMO_NO)).thenReturn(true);
 
         List<PreventionListItemDTO> result = manager.getPreventionDTOs(mockLoggedInInfo, DEMO_NO);
 
