@@ -141,3 +141,4 @@ common/V1.0.59.77__chartspace_layout.sql
 common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
 common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
 common/V1.0.59.80__add_clinical_programs.sql
+common/V1.0.59.81__mobile_authorizations.sql

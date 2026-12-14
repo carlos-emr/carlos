@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -22,7 +24,6 @@ import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -80,6 +81,15 @@ public class AccountAccessRevocationService {
     private final AccountLivenessResolver liveness;
     private final SecurityArchiveDao securityArchives;
     private final CasemgmtNoteLockDao noteLocks;
+
+    private MobileAdministrationService mobile;
+
+    // Preserve the published constructor for legacy callers. The Spring-managed
+    // service always requires the mobile revocation participant, even when disabled.
+    @Autowired
+    void setMobileAdministration(MobileAdministrationService mobile) {
+        this.mobile = Objects.requireNonNull(mobile);
+    }
 
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
     private final AtomicLong revocationSequence = new AtomicLong(0L);
@@ -353,6 +363,7 @@ public class AccountAccessRevocationService {
     }
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
+        if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
         int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
         int revokedOAuth = 0;
         if (providerNo != null && !providerNo.isBlank()) {
@@ -402,6 +413,7 @@ public class AccountAccessRevocationService {
         int revokedOAuth;
         List<Security> logins = null;
         try {
+            if (mobile != null) mobile.withdrawProvider(providerNo);
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
                 for (Security login : logins) {
@@ -436,6 +448,7 @@ public class AccountAccessRevocationService {
             }
             liveness.evict(null, providerNo);
         }
+        repeatInMemoryExpiryAfterCommit(providerNo, logins, reason, keep);
 
         String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
         String detail = "providerNo=" + LogSafe.sanitize(providerNo)
@@ -444,6 +457,51 @@ public class AccountAccessRevocationService {
                 + " oauth=" + revokedOAuth;
         auditRevocationSafely(actorProviderNo, reason, detail);
         return new Revoked(totalSessions, totalSoap, revokedOAuth);
+    }
+
+    /**
+     * Repeats the in-memory part of a provider revocation once the status change has committed.
+     *
+     * <p>The grant and mobile withdrawals above stay in the caller's transaction so a failure
+     * rolls the provider edit back with them. The in-memory steps cannot wait for that: they run
+     * first, while other connections still read the provider as it was. Until the commit, another
+     * request can cache that old answer for 30 seconds or finish a sign-in that began after the
+     * epoch bump. Running the steps again after commit closes that window. A reactivation only
+     * drops cached answers here: ending sessions again would sign out someone who has just signed
+     * in.</p>
+     */
+    private void repeatInMemoryExpiryAfterCommit(String providerNo, List<Security> logins, Reason reason,
+                                                 HttpSession keep) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        List<Integer> loginIds = logins == null ? List.of() : logins.stream()
+                .filter(login -> login != null && login.getId() != null)
+                .map(Security::getId)
+                .toList();
+        boolean expireAccess = reason != Reason.PROVIDER_REACTIVATED;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    if (expireAccess) {
+                        markRevoked(null, providerNo);
+                        for (Integer securityNo : loginIds) {
+                            markRevoked(securityNo, null);
+                            PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                            sessions.invalidateUserSessions(securityNo, keep);
+                        }
+                    }
+                } catch (RuntimeException failure) {
+                    logger.error("Unable to repeat in-memory access expiry after a provider status change", failure);
+                } finally {
+                    for (Integer securityNo : loginIds) {
+                        liveness.evict(securityNo, providerNo);
+                    }
+                    liveness.evict(null, providerNo);
+                }
+            }
+        });
     }
 
     /**

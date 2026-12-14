@@ -278,7 +278,11 @@ public class LogAction {
 
     private static OscarLog buildEntry(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
-        OscarLog entry = new OscarLog();
+        return buildEntry(new OscarLog(), providerNo, action, content, contentId, ip, demographicNo, data);
+    }
+
+    private static OscarLog buildEntry(OscarLog entry, String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data) {
         entry.setProviderNo(providerNo);
         entry.setAction(action);
         entry.setContent(content);
@@ -300,6 +304,14 @@ public class LogAction {
     public static void addLogStrict(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
         getOscarLogDao().persist(buildEntry(providerNo, action, content, contentId, ip, demographicNo, data));
+    }
+
+    /** Persists a queued event in the caller's transaction with the original occurrence time. */
+    public static void addLogStrict(String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data, java.time.Instant occurred, Integer securityId) {
+        var entry = buildEntry(new OscarLog(occurred), providerNo, action, content, contentId, ip, demographicNo, data);
+        entry.setSecurityId(securityId);
+        getOscarLogDao().persist(entry);
     }
 
     /**

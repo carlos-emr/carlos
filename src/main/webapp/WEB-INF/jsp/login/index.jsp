@@ -647,6 +647,7 @@ body {
                             - pin: "off" \u2014 shared clinical workstations; prevent autofill of another provider's identity
                         --%>
                         <form action="login" method="POST" name="loginForm">
+                            <input type="hidden" name="mobileRequest" value="${carlos:forHtmlAttribute(param.mobileRequest)}">
 
                             <div class="mb-3 ${ login_error }">
                                 <input type="text" name="username" id="username" placeholder="<fmt:message key="Logon.userName"/>"

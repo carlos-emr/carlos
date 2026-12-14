@@ -642,4 +642,17 @@ class CdsJdbcAdmissionGuardUnitTest {
                 .isTrue();
         assertThat(CdsJdbcAdmissionGuard.clinical("show full processlist")).isTrue();
     }
+    @Test
+    void shouldKeepClinicalJoinsBlocked_whenMobileAuthenticationRemainsAvailable() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join mobile_device d on a.jkt=d.jkt")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from mobile_authorization where flow_id=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join appointment p on p.provider_no=?")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "insert into mobile_proof select * from demographic")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical("select * from mobile_document")).isTrue();
+    }
+
 }

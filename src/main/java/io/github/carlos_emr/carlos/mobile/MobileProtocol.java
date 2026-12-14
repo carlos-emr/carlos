@@ -1,0 +1,174 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.mobile;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import jakarta.persistence.PersistenceException;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.LogManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Thin HTTP transport and error-envelope filter for CARLOS Mobile routes.
+ * Applies strict security headers, request-size guards, correlation IDs, JSON serialization,
+ * and delegates OAuth 2.0 and resource dispatch to dedicated endpoint components.
+ */
+@Component("mobileProtocol")
+public class MobileProtocol extends OncePerRequestFilter {
+    static final String TOKEN_PATH = MobileOAuthEndpoint.TOKEN_PATH;
+    private static final ObjectMapper JSON = new ObjectMapper()
+            .setSerializationInclusion(JsonInclude.Include.NON_NULL);
+
+    private final MobileSettings settings;
+    private final MobileOAuthEndpoint oauth;
+    private final MobileResourceEndpoint resources;
+
+    /** Connects the mobile transport filter to its OAuth 2.0 and resource endpoint handlers. */
+    @Autowired
+    public MobileProtocol(MobileSettings settings, MobileOAuthEndpoint oauth, MobileResourceEndpoint resources) {
+        this.settings = settings;
+        this.oauth = oauth;
+        this.resources = resources;
+    }
+
+    /** Convenience constructor for unit tests wiring services directly. */
+    MobileProtocol(MobileSettings settings, MobileGrantsService grants) {
+        this(settings, new MobileOAuthEndpoint(grants, new MobileMetrics()),
+                new MobileResourceEndpoint(grants, new MobileMetrics()));
+    }
+
+    void setMaintenance(CdsImportMaintenanceFilter maintenance) {
+        oauth.setMaintenance(maintenance);
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        String id = UUID.randomUUID().toString();
+        response.setHeader("X-Correlation-ID", id);
+        String path = ContainerRequestPath.of(request);
+        var body = new ByteArrayOutputStream();
+        try {
+            var config = settings.read();
+            config.requireContext(request.getContextPath());
+            if (!request.isSecure()) throw new MobileError(400, "https_required");
+            checkLength(request, path);
+            Object result = dispatch(request, response, path, config);
+            if (result == null) return;
+            JSON.writeValue(body, result);
+            if (body.size() > 262144) throw new MobileError(503, "response_limit");
+        } catch (MobileError e) {
+            protocolError(response, body, id, path, e);
+        } catch (Exception e) {
+            LogManager.getLogger(MobileProtocol.class).error("Mobile failure {} ({})", id, e.getClass().getName());
+            boolean unavailable = e instanceof DataAccessException
+                    || e instanceof TransactionException
+                    || e instanceof PersistenceException;
+            if (unavailable) {
+                var vendorCode = databaseErrorCode(e);
+                if (vendorCode != null) {
+                    LogManager.getLogger(MobileProtocol.class).error("Mobile database failure {} (vendor code {})", id, vendorCode);
+                }
+            }
+            response.setStatus(unavailable ? 503 : 500);
+            error(body, id, unavailable ? "temporarily_unavailable" : "server_error");
+        }
+        response.setContentType("application/json");
+        response.setContentLength(body.size());
+        body.writeTo(response.getOutputStream());
+    }
+
+    private Object dispatch(HttpServletRequest req, HttpServletResponse res, String path, MobileSettings.Config config) {
+        if (oauth.handles(path)) {
+            return oauth.handle(req, res, path, config);
+        }
+        if (resources.handles(path)) {
+            return resources.handle(req, res, path, config);
+        }
+        throw new MobileError(404, "not_found");
+    }
+
+    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_CONTENT_TYPE"},
+            justification = "Strictly rejects chunked or unbounded requests before servlet form parsing; never used for trust or output")
+    private static void checkLength(HttpServletRequest request, String path) {
+        // Servlet parameter parsing can otherwise consume an unbounded HTTP/2 form
+        // without a Content-Length. Require a declared length before any form lookup.
+        if (request.getContentLengthLong() > 4096 || request.getHeader("Transfer-Encoding") != null
+                || "POST".equals(request.getMethod()) && request.getContentLengthLong() < 0
+                && (TOKEN_PATH.equals(path) || formEncoded(request.getContentType()))
+                || request.getQueryString() != null && request.getQueryString().length() > 4096) {
+            throw new MobileError(400, "invalid_request");
+        }
+    }
+
+    private static void protocolError(HttpServletResponse response, ByteArrayOutputStream body, String id,
+                                      String path, MobileError e) throws IOException {
+        boolean exchange = TOKEN_PATH.equals(path);
+        int status = exchange && e.status == 401 ? 400 : e.status;
+        String code = exchange && e.status == 401 ? "invalid_grant" : e.code;
+        if (status == 401) response.setHeader("WWW-Authenticate", "DPoP error=\"" + code + "\", algs=\"ES256\"");
+        if (status >= 500) LogManager.getLogger(MobileProtocol.class).error("Mobile {} ({})", code, id);
+        response.setStatus(status);
+        error(body, id, code);
+    }
+
+    private static void error(ByteArrayOutputStream body, String id, String code) throws IOException {
+        body.reset();
+        JSON.writeValue(body, Map.of("error", code, "correlationId", id));
+    }
+
+    static boolean formEncoded(String type) {
+        return type != null && type.split(";", 2)[0].trim().matches("(?i:application/x-www-form-urlencoded)");
+    }
+
+    static String header(HttpServletRequest req, String name) {
+        var headers = Collections.list(req.getHeaders(name));
+        return headers.size() == 1 ? headers.getFirst() : null;
+    }
+
+    static Map<String, String> params(HttpServletRequest req, Set<String> allowed) {
+        var result = new LinkedHashMap<String, String>();
+        req.getParameterMap().forEach((key, values) -> {
+            if (!allowed.contains(key) || values.length != 1 || values[0].length() > 1024) {
+                throw new MobileError(400, "invalid_request");
+            }
+            result.put(key, values[0]);
+        });
+        return result;
+    }
+
+    static Map<String, Object> metadata(MobileSettings.Config config) {
+        return MobileOAuthEndpoint.metadata(config);
+    }
+
+    static Integer databaseErrorCode(Throwable error) {
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql) return sql.getErrorCode();
+        }
+        return null;
+    }
+}

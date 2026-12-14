@@ -231,7 +231,8 @@ class CdsImportMaintenanceFilterUnitTest {
                     "/form/importUpload",
                     "/form/cdsImportStatus",
                     "/form/cdsImportDiagnostic",
-                    "/WEB-INF/jsp/demographic/demographicImport.jsp"
+                    "/WEB-INF/jsp/demographic/demographicImport.jsp",
+                    "/WEB-INF/jsp/mobile/denied.jsp"
                 }) {
             var request = new MockHttpServletRequest("GET", path);
             var response = new MockHttpServletResponse();

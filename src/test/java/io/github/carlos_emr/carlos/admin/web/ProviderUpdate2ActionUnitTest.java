@@ -97,4 +97,22 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
                 .isEqualTo("<xml_p_cell>604-555-0124 ext. 1234567890</xml_p_cell><custom>keep</custom>");
         assertThat(existing.getPhone()).isEmpty();
     }
+
+    @Test
+    void shouldRunPostSaveHookInSameTransactionAndRollBack_whenDeactivationRevocationFails() throws Exception {
+        request.setParameter("phone", "604-555-0123");
+        try (var context = mockStatic(org.apache.struts2.ServletActionContext.class)) {
+            context.when(org.apache.struts2.ServletActionContext::getRequest).thenReturn(request);
+            context.when(org.apache.struts2.ServletActionContext::getResponse).thenReturn(response);
+            assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            var form = ProviderRecordPhoneForm.check(request, false);
+            var activeInHook = new java.util.concurrent.atomic.AtomicBoolean(false);
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> form.save(() -> {
+                activeInHook.set(org.springframework.transaction.support.TransactionSynchronizationManager
+                        .isActualTransactionActive());
+                throw new IllegalStateException("mobile withdrawal failed");
+            }));
+            assertThat(activeInHook.get()).isTrue();
+        }
+    }
 }

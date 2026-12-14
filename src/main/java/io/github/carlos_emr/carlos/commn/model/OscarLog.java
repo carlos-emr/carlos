@@ -141,6 +141,14 @@ public class OscarLog extends AbstractModel<Long> implements Serializable {
         this.data = StringUtils.trimToNull(data);
     }
 
+    /** JPA and ordinary synchronous events use the creation time. */
+    public OscarLog() {}
+
+    /** A durable queued event must appear on the day the action occurred. */
+    public OscarLog(java.time.Instant occurred) {
+        created = Date.from(occurred);
+    }
+
     public Date getCreated() {
         return created;
     }
