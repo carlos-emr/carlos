@@ -1011,7 +1011,7 @@ public class CommonLabResultData {
                     ProviderLabRouting routing = new ProviderLabRouting();
                     for (ForwardVersion version : versions) {
                         if (LabResultData.HRM.equals(version.type())) continue;
-                        requireReportWrite(actor, version.id(), version.type(), expectedPatient, expectedPatient == null);
+                        requireReportWrite(actor, version.id(), version.type(), expectedPatient);
                         for (String provider : providersArray) routing.routeMagic(version.id(), provider, version.type());
                         for (ProviderLabRoutingModel unassigned : providerLabRoutingDao.findByLabNoAndLabTypeAndProviderNo(
                                 version.id(), version.type(), "0")) {
@@ -1196,13 +1196,19 @@ public class CommonLabResultData {
         }
     }
 
-    /** Recheck all stored owners while the caller holds the routing lock. */
+    /**
+     * Recheck all stored owners while the caller holds the routing lock.
+     *
+     * <p>A lab with no patient owner (no routing row, or only {@link PatientLabRoutingDao#UNMATCHED}
+     * rows left by an unlink) is a provider work queue item, not chart data: the inbox lists it
+     * under role-level {@code _lab} read ({@code InboxReportAccessService}). Reviewing it
+     * (acknowledge, file, comment) and forwarding it change provider routing rows only, so
+     * role-level {@code _lab} write decides, as it did before patient checks were added here.
+     * Without it, labDisplay's "acknowledge unmatched" prompt and the inbox File button fail with
+     * 403 on every unmatched lab. A caller that names an {@code expectedPatient} is moving the
+     * report to or within a chart and never takes this path.
+     */
     private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient) {
-        requireReportWrite(actor, id, type, expectedPatient, false);
-    }
-
-    private static void requireReportWrite(LoggedInInfo actor, int id, String type, Integer expectedPatient,
-                                           boolean providerForward) {
         if (actor == null) {
             throw new SecurityException("Authenticated report context required");
         }
@@ -1226,10 +1232,11 @@ public class CommonLabResultData {
                 || owners.stream().anyMatch(owner -> !expectedPatient.equals(owner.getDemographicNo())))) {
             throw new LabAssignmentReviewService.Changed();
         }
-        // Unmatched incoming labs must still be forwardable to a provider for review.
-        // This exception never permits filing, comments or a patient-specific mutation.
-        if (owners.isEmpty() && providerForward
-                && securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, (String) null)) {
+        if (expectedPatient == null
+                && owners.stream().allMatch(owner -> PatientLabRoutingDao.UNMATCHED.equals(owner.getDemographicNo()))) {
+            if (!securityInfoManager.hasPrivilege(actor, "_lab", SecurityInfoManager.WRITE, (String) null)) {
+                throw new SecurityException("missing required sec object (_lab)");
+            }
             return;
         }
         if (owners.isEmpty() || owners.stream().anyMatch(owner ->

@@ -93,6 +93,9 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
                     afterProviderWrite.run();
                     return changed;
                 });
+        // Stubbing a CALLS_REAL_METHODS static runs the real method once, which writes a
+        // routing row through the mock. Tests count only their own writes.
+        clearInvocations(routingDao);
     }
 
     @AfterEach void release() {
@@ -289,17 +292,64 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         verify(patientRoutingDao).findByLabNoAndLabTypeForUpdate(42, type);
     }
 
+    /**
+     * An unmatched lab (never matched, or unlinked to the UNMATCHED sentinel) has no chart to
+     * check. labDisplay offers acknowledge and comment on it, and the inbox offers File, under
+     * role-level _lab write; none of them may ask for a patient-specific privilege.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void shouldAcknowledgeAndCommentOnUnmatchedLab_withRoleLevelLabWrite(boolean unlinked) {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "MDS")).thenReturn(unlinked
+                ? java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(
+                        42, "MDS", PatientLabRoutingDao.UNMATCHED))
+                : java.util.List.of());
+        try (var lookup = mockConstruction(CommonLabResultData.class)) {
+            CommonLabResultData.updateReviewedReportStatus(42, info, 'A', "", "MDS", false, null);
+        }
+        assertThat(CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS")).isTrue();
+
+        verify(routingDao, times(2)).persist(any(io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel.class));
+        verify(security, atLeastOnce()).hasPrivilege(info, "_lab", "w", (String) null);
+        verify(security, never()).hasPrivilege(eq(info), eq("_lab"), anyString(), argThat((String chart) -> chart != null));
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
     @Test
-    void shouldRefuseComment_withoutAnyStoredPatient() {
+    void shouldFileUnmatchedLab_withRoleLevelLabWrite() {
+        ArrayList<String[]> selected = new ArrayList<>();
+        selected.add(new String[]{"42", "HL7"});
+        try (var lookup = mockConstruction(CommonLabResultData.class)) {
+            assertThat(CommonLabResultData.fileLabs(selected, info)).isTrue();
+        }
+        assertThat(routing(42, "HL7")).isEqualTo("F");
+    }
+
+    @Test
+    void shouldRefuseUnmatchedLabReview_withoutRoleLevelLabWrite() {
+        when(security.hasPrivilege(info, "_lab", "w", (String) null)).thenReturn(false);
+        assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_lab)");
+        verify(routingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseComment_whenUnmatchedRowSitsBesideStoredPatient() {
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "MDS")).thenReturn(java.util.List.of(
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "MDS", PatientLabRoutingDao.UNMATCHED),
+                new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "MDS", 101)));
         assertThatThrownBy(() -> CommonLabResultData.commentOnReviewedReport(42, info, 'A', "synthetic", "MDS"))
                 .isInstanceOf(SecurityException.class);
+        verify(routingDao, never()).persist(any());
     }
 
     @Test
     void shouldReportNotAccepted_whenOwnershipChangesAfterPreflight() {
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "HL7", 101);
+        // Reassigned to a chart the filer cannot open while the batch waited for its locks.
         when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(42, "HL7")).thenReturn(java.util.List.of(route))
-                .thenReturn(java.util.List.of());
+                .thenReturn(java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(42, "HL7", 202)));
         when(security.hasPrivilege(info, "_lab", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
         ArrayList<String[]> selected = new ArrayList<>();
