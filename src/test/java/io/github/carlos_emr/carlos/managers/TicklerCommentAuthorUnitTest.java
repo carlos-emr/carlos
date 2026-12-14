@@ -9,7 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
 import io.github.carlos_emr.carlos.log.LogAction;
-import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -20,16 +20,16 @@ import static org.mockito.Mockito.*;
 
 @Tag("unit")
 @Tag("security")
-class TicklerCommentAuthorUnitTest {
+class TicklerCommentAuthorUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldUseAuthenticatedAuthor_andOmitProseFromAudit() {
         var service = new TicklerManagerImpl();
         var comments = mock(TicklerCommentDao.class);
         var ticklers = mock(TicklerDao.class);
         var security = mock(SecurityInfoManager.class);
-        ReflectionTestUtils.setField(service, "ticklerCommentDao", comments);
-        ReflectionTestUtils.setField(service, "ticklerDao", ticklers);
-        ReflectionTestUtils.setField(service, "securityInfoManager", security);
+        injectDependency(service, "ticklerCommentDao", comments);
+        injectDependency(service, "ticklerDao", ticklers);
+        injectDependency(service, "securityInfoManager", security);
         var actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(actor, "_tickler", "u", (String) null)).thenReturn(true);
@@ -38,13 +38,11 @@ class TicklerCommentAuthorUnitTest {
         var tickler = new Tickler();
         tickler.setDemographicNo(101);
         when(ticklers.find(Integer.valueOf(41))).thenReturn(tickler);
-        try (var audit = mockStatic(LogAction.class)) {
-            service.addComment(actor, 41, "other", "Synthetic comment");
-            var comment = ArgumentCaptor.forClass(TicklerComment.class);
-            verify(comments).persist(comment.capture());
-            assertThat(comment.getValue().getProviderNo()).isEqualTo("999998");
-            assertThat(comment.getValue().getMessage()).isEqualTo("Synthetic comment");
-            audit.verify(() -> LogAction.addLogSynchronous(actor, "TicklerManager.addComment", "ticklerId=41,id=null"));
-        }
+        service.addComment(actor, 41, "other", "Synthetic comment");
+        var comment = ArgumentCaptor.forClass(TicklerComment.class);
+        verify(comments).persist(comment.capture());
+        assertThat(comment.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(comment.getValue().getMessage()).isEqualTo("Synthetic comment");
+        logActionMock.verify(() -> LogAction.addLogSynchronous(actor, "TicklerManager.addComment", "ticklerId=41,id=null"));
     }
 }
