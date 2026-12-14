@@ -138,7 +138,6 @@
         }
 
         DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
-        Properties riskDataBean = PlannerSelections.annualReview(risks.getRiskName(riskLocation), darp);
         String risk_content = darp == null ? null : darp.getRiskContent();
         String checklist_content = darp == null ? null : darp.getChecklistContent();
 
@@ -152,21 +151,8 @@
             sex = d.getSex();
         }
 
-        if (age >= 65 && age <= 85) {
-            riskDataBean.setProperty("999", "checked");
-
-            if ("f".equalsIgnoreCase(sex)) {
-                riskDataBean.setProperty("998", "checked");
-            }
-
-            if ("m".equalsIgnoreCase(sex)) {
-                riskDataBean.setProperty("997", "checked");
-            }
-
-            if (age >= 65 && age <= 69) {
-                riskDataBean.setProperty("996", "checked");
-            }
-        }
+        Properties riskDataBean = PlannerSelections.annualReview(
+                risks.getRiskName(riskLocation), darp, age, sex);
     %>
     <%
         // Generate a JSON array of checked field names server-side to avoid DOM-based XSS

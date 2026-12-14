@@ -32,15 +32,32 @@ public final class PlannerSelections {
 
     /** A new plan offers every configured risk. Saved Done/N/A items remain visible independently. */
     public static Properties annualReview(Properties configured, DesAnnualReviewPlan plan) {
+        Properties selected = plan == null ? new Properties() : savedRisks(configured, plan.getRiskContent());
+        selected.setProperty("All", "checked");
         if (plan == null) {
-            Properties initial = new Properties();
-            initial.putAll(configured);
-            return initial;
+            selected.putAll(configured);
+            return selected;
         }
-        Properties selected = savedRisks(configured, plan.getRiskContent());
         for (String field : AntenatalPlannerCheckedFields.extractCheckedFieldIds(null, plan.getChecklistContent())) {
             // The colon keeps checklist field names separate from configured risk identifiers.
             selected.setProperty("item:" + field, "checked");
+        }
+        return selected;
+    }
+
+    /** Apply the bundled age and sex groups identically in the editor and on paper. */
+    public static Properties annualReview(Properties configured, DesAnnualReviewPlan plan, int age, String sex) {
+        Properties selected = annualReview(configured, plan);
+        if (age >= 65 && age <= 85) {
+            selected.setProperty("999", "checked");
+            if ("F".equalsIgnoreCase(sex)) {
+                selected.setProperty("998", "checked");
+            } else if ("M".equalsIgnoreCase(sex)) {
+                selected.setProperty("997", "checked");
+                if (age <= 69) {
+                    selected.setProperty("996", "checked");
+                }
+            }
         }
         return selected;
     }

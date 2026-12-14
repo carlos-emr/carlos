@@ -156,7 +156,6 @@
 
 <%
     }
-    Properties riskDataBean = PlannerSelections.annualReview(risks.getRiskName(riskLocation), darp);
 
     //find the age and sex of the patient from demographic table
     Demographic d = demographicDao.getDemographic(demographic_no);
@@ -167,15 +166,8 @@
         sex = d.getSex();
         patientName = d.getFormattedName();
     }
-    if (age >= 65 && age <= 85) {
-        riskDataBean.setProperty("999", "checked");
-        if ("f".equalsIgnoreCase(sex))
-            riskDataBean.setProperty("998", "checked");
-        if ("m".equalsIgnoreCase(sex))
-            riskDataBean.setProperty("997", "checked");
-        if (age >= 65 && age <= 69)
-            riskDataBean.setProperty("996", "checked");
-    }
+    Properties riskDataBean = PlannerSelections.annualReview(
+            risks.getRiskName(riskLocation), darp, age, sex);
 
 %>
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>

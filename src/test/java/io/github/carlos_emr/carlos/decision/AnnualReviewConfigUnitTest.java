@@ -152,6 +152,35 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
     }
 
     @Test
+    void shouldShowRoutineAndApplicableItems_whenOpeningOrPrintingBundledAnnualPlans() {
+        Path annual = Path.of("src/main/webapp/decision/annualreview");
+        Properties risks = new DesAnnualReviewPlannerRisk().getRiskName(
+                annual.resolve("desannualreviewplannerrisk.xml").toUri().toString());
+        String location = annual.resolve("desannualreviewplannerriskchecklist.xml").toUri().toString();
+        var saved = new DesAnnualReviewPlan();
+        saved.setRiskContent("<risk_Cog_intact>checked</risk_Cog_intact>");
+        saved.setChecklistContent("");
+        for (var plan : new DesAnnualReviewPlan[]{null, saved}) {
+            var male = PlannerSelections.annualReview(risks, plan, 68, "M");
+            var female = PlannerSelections.annualReview(risks, plan, 68, "f");
+            assertThat(new DesAnnualReviewPlannerChecklist().doStuff(location, male))
+                    .contains("0300301_done", "0399901_done", "0799902_done", "0399701_done", "0399702_done",
+                            "0599601_done", "0699905_done", "0699909_done", "0699910_done")
+                    .doesNotContain("0399801_done", "0399802_done", "0699904_done", "0899801_done");
+            assertThat(new DesAnnualReviewPlannerChecklist().doStuff(location, female))
+                    .contains("0300301_done", "0399901_done", "0799902_done", "0399801_done", "0399802_done",
+                            "0699904_done", "0899801_done")
+                    .doesNotContain("0399701_done", "0399702_done", "0599601_done", "0699905_done",
+                            "0699909_done", "0699910_done");
+        }
+        assertThat(PlannerSelections.annualReview(risks, saved, 70, "M")).containsKey("997").doesNotContainKey("996");
+        assertThat(PlannerSelections.annualReview(risks, saved, 85, null)).containsKeys("999", "All")
+                .doesNotContainKeys("998", "997", "996");
+        assertThat(PlannerSelections.annualReview(risks, saved, 86, "M")).doesNotContainKeys("999", "997");
+        assertThat(PlannerSelections.annualReview(risks, saved, 64, "F")).doesNotContainKeys("999", "998");
+    }
+
+    @Test
     void shouldKeepTheOldFile_whenAnAnnualReviewStructureIsInvalid() throws Exception {
         Path target = directory.resolve("checklist.xml");
         String xml = "<checklist><section number='1'><risk riskname='Fall'><item clname='one'>"
