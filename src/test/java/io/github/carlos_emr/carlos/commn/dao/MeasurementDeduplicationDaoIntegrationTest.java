@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import static io.github.carlos_emr.carlos.test.MeasurementLockWait.awaitBlockedWrite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -172,35 +173,16 @@ class MeasurementDeduplicationDaoIntegrationTest extends CarlosTestBase {
     void shouldBlockReassignment_untilTheMatchingRetryCommits() throws Exception {
         Measurement chartA = newReading(patientANo, "BP", "120/80", "sitting position", "rematch", new Date(OBSERVED_MILLIS));
         transactionTemplate.executeWithoutResult(status -> measurementDao.persist(chartA));
-        CountDownLatch matched = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch updating = new CountDownLatch(1);
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            Future<?> reading = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<Integer> moving = transactionTemplate.execute(status -> {
                 assertThat(measurementDao.findForDeduplication(chartA)).extracting(Measurement::getId)
                         .containsExactly(chartA.getId());
-                matched.countDown();
-                try {
-                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException error) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(error);
-                }
-            }));
-            assertThat(matched.await(10, TimeUnit.SECONDS)).isTrue();
-            Future<Integer> moving = executor.submit(() -> transactionTemplate.execute(status -> {
-                updating.countDown();
-                return new JdbcTemplate(dataSource).update(
-                        "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId());
-            }));
-            try {
-                assertThat(updating.await(5, TimeUnit.SECONDS)).isTrue();
-                assertThatThrownBy(() -> moving.get(250, TimeUnit.MILLISECONDS))
-                        .isInstanceOf(java.util.concurrent.TimeoutException.class);
-            } finally {
-                release.countDown();
-            }
-            reading.get(10, TimeUnit.SECONDS);
+                Future<Integer> worker = executor.submit(() -> transactionTemplate.execute(write ->
+                        new JdbcTemplate(dataSource).update(
+                                "UPDATE measurements SET demographicNo = ? WHERE id = ?", patientBNo, chartA.getId())));
+                awaitBlockedWrite(entityManager, worker);
+                return worker;
+            });
             assertThat(moving.get(10, TimeUnit.SECONDS)).isEqualTo(1);
         }
     }

@@ -1587,9 +1587,27 @@ class MeasurementServiceEndpointTest extends CarlosRestTestBase {
             when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
 
+            Response incomplete = postNew("{\"type\":\"BP\",\"dataField\":\"120/\"}");
+            assertThat(incomplete.getStatus()).isEqualTo(400);
+            assertThat(responseJson(incomplete).at("/code").textValue()).isEqualTo("VALUE_REJECTED");
+
             Response allowed = postNew("{\"type\":\"BP\",\"dataField\":\"120/80\",\"comments\":\"\"}");
             assertThat(allowed.getStatus()).isEqualTo(200);
             assertThat(responseJson(allowed).at("/measuringInstruction").textValue()).isEmpty();
+        }
+
+        @Test
+        void shouldAcceptFreeText_whenConfiguredPatternContainsOnlySpaces() {
+            allowWriteToExistingPatient();
+            configureType("TXT", null, "33");
+            Validations textRule = new Validations();
+            textRule.setRegularExp("   ");
+            when(mockValidationsDao.find(33)).thenReturn(textRule);
+            when(mockMeasurementManager.addMeasurement(any(LoggedInInfo.class), any(Measurement.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(1));
+
+            Response response = postNew("{\"type\":\"TXT\",\"dataField\":\"report\"}");
+            assertThat(response.getStatus()).isEqualTo(200);
         }
 
         @Test

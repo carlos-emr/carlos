@@ -842,8 +842,8 @@ public class MeasurementService extends AbstractServiceImpl {
         Boolean numeric = rule.isNumeric();
         boolean requiresNumeric = Boolean.TRUE.equals(numeric) || hasBoundedRange;
         boolean dateOnly = Boolean.TRUE.equals(rule.isDate());
-        boolean hasRegex = regex != null && !regex.isEmpty();
-        boolean bloodPressureRule = isBloodPressureValidation(configured, rule) && hasRegex;
+        boolean hasRegex = regex != null && !regex.isBlank();
+        boolean bloodPressureRule = isBloodPressureValidation(configured, rule);
 
         // Evaluate Pattern.compile(regex) directly rather than ectValidation.matchRegExp, whose
         // GenericValidator.isBlankOrNull(value) calls String.trim() and would skip control-padded text.

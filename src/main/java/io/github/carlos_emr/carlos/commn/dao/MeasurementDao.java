@@ -399,8 +399,8 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
     public List<Measurement> findByDemographicLastUpdateAfterDate(Integer demographicId,
                                                                   Date updatedAfterThisDateExclusive);
 
-    public List<Measurement> findLatestByDemographicObservedAfterDate(Integer demographicId,
-                                                                      Date observedAfterDateExclusive);
+    /** Retrieves candidates including the cutoff second for offset-aware latest-per-type selection. */
+    List<Measurement> findObservedSince(Integer demographicId, Date sinceInclusive);
 
     public List<Integer> findNewMeasurementsSinceDemoKey(String keyName);
 

@@ -171,8 +171,22 @@ public class MeasurementManagerImpl implements MeasurementManager {
     public List<Measurement> getLatestMeasurementsByDemographicIdObservedAfter(LoggedInInfo loggedInInfo, Integer demographicId, Date observedDate) {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_measurement", "r");
 
-        List<Measurement> results = measurementDao.findLatestByDemographicObservedAfterDate(demographicId, observedDate);
-        if (results.size() > 0) {
+        ZoneId zone = getDatabaseTimeZone().toZoneId();
+        // An exclusive cutoff at 01:50 EDT must include 01:10 EST. Fetch the whole repeated
+        // interval before filtering and selecting the latest instant for each type.
+        var transition = zone.getRules().getTransition(observedDate.toInstant().atZone(zone).toLocalDateTime());
+        Date since = transition == null ? observedDate
+                : Date.from(transition.getDateTimeAfter().atZone(zone).toInstant());
+        List<Measurement> candidates = measurementDao.findObservedSince(demographicId, since);
+        var newestFirst = java.util.Comparator.comparing(Measurement::getDateObserved)
+                .thenComparing(Measurement::getId).reversed();
+        Map<String, Measurement> latest = new java.util.LinkedHashMap<>();
+        restoreOverlapOffsets(candidates, zone).stream()
+                .filter(row -> row.getDateObserved().after(observedDate))
+                .sorted(newestFirst)
+                .forEachOrdered(row -> latest.putIfAbsent(row.getType(), row));
+        List<Measurement> results = List.copyOf(latest.values());
+        if (!results.isEmpty()) {
             LogAction.addLogSynchronous(loggedInInfo, "MeasurementManager.getMeasurementByDemographicIdAfter", "demographicId=" + demographicId + " updateAfter=" + observedDate);
         }
         return results;
@@ -487,18 +501,9 @@ public class MeasurementManagerImpl implements MeasurementManager {
                 result.add(row);
                 continue;
             }
-            Measurement copy = new Measurement(id);
-            copy.setDemographicId(row.getDemographicId());
-            copy.setType(row.getType());
-            // Preserve the empty source-provider reference used by imported readings.
-            copy.setImportedSourceProviderNo(row.getProviderNo());
-            copy.setMeasuringInstruction(row.getMeasuringInstruction());
-            copy.setDataField(row.getDataField());
-            copy.setComments(row.getComments());
-            copy.setAppointmentNo(row.getAppointmentNo());
-            copy.setDateObserved(restoreOffset(row.getDateObserved(), observed.get(id), zone));
-            copy.setCreateDate(restoreOffset(row.getCreateDate(), entered.get(id), zone));
-            result.add(copy);
+            result.add(Measurement.withRestoredTimestamps(row,
+                    restoreOffset(row.getDateObserved(), observed.get(id), zone),
+                    restoreOffset(row.getCreateDate(), entered.get(id), zone)));
         }
         return result;
     }

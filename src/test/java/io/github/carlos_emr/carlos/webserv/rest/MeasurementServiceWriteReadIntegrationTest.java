@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import static io.github.carlos_emr.carlos.test.MeasurementLockWait.awaitBlockedWrite;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
@@ -14,9 +15,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 
-import org.hibernate.Session;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -238,7 +237,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 EmbeddedMeasurementTo1 first = service.addMeasurement(body.deepCopy(), patient);
                 entityManager.flush();
                 Future<EmbeddedMeasurementTo1> retry = executor.submit(() -> service.addMeasurement(body.deepCopy(), patient));
-                awaitPatientLock(retry);
+                awaitBlockedWrite(entityManager, retry);
                 return new Attempts(first, retry);
             });
             EmbeddedMeasurementTo1 retried = attempts.retry().get(15, TimeUnit.SECONDS);
@@ -528,7 +527,7 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
                 entityManager.flush();
                 var second = executor.submit(() -> catchThrowableOfType(
                         () -> service.correctMeasurement(correction(id), patient), WebApplicationException.class));
-                awaitPatientLock(second);
+                awaitBlockedWrite(entityManager, second);
                 return second;
             });
             assertThat(retry.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(409);
@@ -540,25 +539,6 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         } finally {
             cleanup(tx);
         }
-    }
-
-    /** Observe a wait blocked by this connection, so a slow worker alone cannot pass the test. */
-    private void awaitPatientLock(Future<?> retry) {
-        boolean h2 = entityManager.unwrap(Session.class).doReturningWork(
-                connection -> "H2".equals(connection.getMetaData().getDatabaseProductName()));
-        String probe = h2
-                ? "select count(*) from information_schema.sessions where blocker_id = session_id()"
-                : "select count(*) from information_schema.innodb_lock_waits w join information_schema.innodb_trx t "
-                        + "on w.blocking_trx_id = t.trx_id where t.trx_mysql_thread_id = connection_id()";
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!retry.isDone() && System.nanoTime() < deadline) {
-            Number blocked = (Number) entityManager.createNativeQuery(probe).getSingleResult();
-            if (blocked.longValue() > 0) return;
-            // InnoDB caches lock metadata for 100 ms. H2 has a much shorter lock timeout.
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(h2 ? 10 : 200));
-        }
-        if (retry.state() == Future.State.FAILED) throw new AssertionError("Retry failed", retry.exceptionNow());
-        throw new AssertionError("The retry did not wait for the first measurement transaction");
     }
 
     @Test
@@ -637,6 +617,32 @@ class MeasurementServiceWriteReadIntegrationTest extends CarlosTestBase {
         BadRequestException refused = catchThrowableOfType(() -> service.addMeasurement(tooLong, patient),
                 BadRequestException.class);
         assertThat(refused).isNotNull();
+    }
+
+    @Test
+    void shouldSelectLatestByInstant_whenRepeatedHourReversesWallClockOrder() {
+        prepareReading("BP");
+        org.mockito.Mockito.doReturn(java.util.TimeZone.getTimeZone("America/Toronto"))
+                .when(targetManager).getDatabaseTimeZone();
+        long first = java.time.Instant.parse("2026-11-01T05:50:00Z").toEpochMilli();
+        long second = java.time.Instant.parse("2026-11-01T06:10:00Z").toEpochMilli();
+        service.currentTimeMillis = () -> second + 1000;
+        var request = mapper.createObjectNode().put("type", "BP").put("dataField", "122/80");
+        service.addMeasurement(request.put("dateObserved", first), patient);
+        var latest = service.addMeasurement(request.put("dateObserved", second), patient);
+        entityManager.flush();
+        entityManager.clear();
+
+        for (long cutoff : List.of(first - 7_200_000L, first)) {
+            assertThat(targetManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                    service.getLoggedInInfo(), patient, new java.util.Date(cutoff)))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.getId()).isEqualTo(latest.getId());
+                        assertThat(row.getDateObserved().getTime()).isEqualTo(second);
+                    });
+        }
+        assertThat(targetManager.getLatestMeasurementsByDemographicIdObservedAfter(
+                service.getLoggedInInfo(), patient, new java.util.Date(second))).isEmpty();
     }
 
     @Test

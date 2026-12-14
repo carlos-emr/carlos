@@ -1279,17 +1279,15 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         return results;
     }
 
-    @NativeSql("measurements")
     @Override
-    public List<Measurement> findLatestByDemographicObservedAfterDate(Integer demographicId,
-                                                                      Date observedAfterDateExclusive) {
-        String sql = "SELECT x.* FROM measurements x LEFT JOIN measurements y ON x.dateObserved < y.dateObserved AND x.type = y.type AND x.demographicNo = y.demographicNo WHERE y.id IS NULL AND x.demographicNo = ?1 AND x.dateObserved > ?2 GROUP BY x.type, x.dateObserved ORDER BY x.dateObserved DESC";
-        Query query = entityManager.createNativeQuery(sql, Measurement.class);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, observedAfterDateExclusive);
-        @SuppressWarnings("unchecked")
-        List<Measurement> results = query.getResultList();
-        return results;
+    public List<Measurement> findObservedSince(Integer demographicId, Date sinceInclusive) {
+        return entityManager.createQuery("""
+                select m from Measurement m
+                where m.demographicId = :patient and m.dateObserved >= :since
+                """, Measurement.class)
+                .setParameter("patient", demographicId)
+                .setParameter("since", sinceInclusive)
+                .getResultList();
     }
 
     @NativeSql("measurements")
