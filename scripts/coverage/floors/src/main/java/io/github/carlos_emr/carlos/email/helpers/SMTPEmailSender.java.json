@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "a9f29ddaa2bb0f9b2c5fc314604d86594b6e8495"
+  },
+  "evidenceSha256": "f9f5b291dc33a319392ffb6a589df8954486ef5c84f08d95010b9b1e100cb0f2"
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/QueueCache.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.53703703703704,
+    "branches": 92.85714285714286,
+    "missedLines": [],
+    "missedBranchLines": [
+      132,
+      170
+    ],
+    "executableLines": 26,
+    "sourceBlob": "e4aedb5a213335bd4688489a40e473fea0dc462d"
+  },
+  "evidenceSha256": "f9f5b291dc33a319392ffb6a589df8954486ef5c84f08d95010b9b1e100cb0f2"
+}
