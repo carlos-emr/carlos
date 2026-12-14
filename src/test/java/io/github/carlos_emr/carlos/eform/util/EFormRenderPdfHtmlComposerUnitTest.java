@@ -173,6 +173,29 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    @DisplayName("should fold the OSCAR 19 slash after the marker before expanding it onto the render servlet")
+    void shouldFoldLeadingSlash_whenExpandingImagePathMarker() {
+        // #7050: the render servlet, like the viewer route, must be asked for a base name.
+        EForm eForm = mock(EForm.class);
+        AtomicReference<String> htmlRef = new AtomicReference<>("<div></div>");
+        when(eForm.getDemographicNo()).thenReturn("1");
+        when(eForm.getFormHtml()).thenAnswer(invocation -> htmlRef.get());
+        doAnswer(invocation -> {
+            htmlRef.set(invocation.getArgument(0));
+            return null;
+        }).when(eForm).setFormHtml(anyString());
+
+        EFormValue letter = new EFormValue();
+        letter.setVarName("Letter");
+        letter.setVarValue("<img src=\"${oscar_image_path}/NDDS_6month.png\" />");
+
+        String html = EFormRenderPdfHtmlComposer.buildPdfHtml(eForm, List.of(letter), "/carlos", "carlos", null);
+
+        assertThat(html).contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=NDDS_6month.png")
+                .doesNotContain("imagefile=/");
+    }
+
+    @Test
     @DisplayName("should not synthesize a stamp filename when the letter already names one")
     void shouldNotSynthesizeStampFile_whenLetterAlreadyReferencesOne() {
         // A non-billing user (resident, nurse, clerical) signs with the patient's MRP signature, so

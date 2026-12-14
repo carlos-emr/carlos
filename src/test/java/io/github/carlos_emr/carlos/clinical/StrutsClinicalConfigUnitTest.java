@@ -64,21 +64,25 @@ class StrutsClinicalConfigUnitTest {
 
     private static final String VIEW_CLINICAL_CLASS =
             "io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action";
+    private static final String VIEW_MEASUREMENT_MAP_CLASS =
+            "io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMap2Action";
     private static final String ECT_MEASUREMENTS_CLASS =
             "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurements2Action";
     private static final String FLOWSHEET_CUSTOM_CLASS =
             "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action";
 
     /**
-     * Sanity lower bound: PR #1682 introduced ~129 {@code ViewClinical2Action}
-     * mappings in struts-clinical.xml. If this count drops far below that,
-     * mappings have been deleted wholesale — either intentionally (document
-     * the deletion) or accidentally (a merge conflict dropped the block).
+     * Sanity lower bound: PR #1682 introduced ~129 clinical view-gate mappings
+     * in struts-clinical.xml (now split across {@code ViewClinical2Action} and
+     * stricter module gates such as {@code ViewMeasurementMap2Action}). If this
+     * count drops far below that, mappings have been deleted wholesale — either
+     * intentionally (document the deletion) or accidentally (a merge conflict
+     * dropped the block).
      */
     private static final int MIN_GATE_MAPPINGS = 120;
 
     @Test
-    @DisplayName("every ViewClinical2Action mapping should forward to a /WEB-INF/jsp/ result")
+    @DisplayName("every ViewClinical2Action and ViewMeasurementMap2Action mapping should forward to a /WEB-INF/jsp/ result")
     void shouldRouteEveryViewClinicalGateInsideWebInf() throws Exception {
         Document doc = parse(CLINICAL_CONFIG);
         NodeList actions = doc.getElementsByTagName("action");
@@ -88,7 +92,9 @@ class StrutsClinicalConfigUnitTest {
 
         for (int i = 0; i < actions.getLength(); i++) {
             Element action = (Element) actions.item(i);
-            if (!VIEW_CLINICAL_CLASS.equals(action.getAttribute("class"))) {
+            String actionClass = action.getAttribute("class");
+            if (!VIEW_CLINICAL_CLASS.equals(actionClass)
+                    && !VIEW_MEASUREMENT_MAP_CLASS.equals(actionClass)) {
                 continue;
             }
             gateMappings++;
@@ -109,16 +115,32 @@ class StrutsClinicalConfigUnitTest {
         }
 
         assertThat(gateMappings)
-                .as("struts-clinical.xml should declare at least %d ViewClinical2Action mappings "
+                .as("struts-clinical.xml should declare at least %d clinical view-gate mappings "
                         + "(PR #1682 baseline was ~129); a large drop signals accidental deletion",
                         MIN_GATE_MAPPINGS)
                 .isGreaterThanOrEqualTo(MIN_GATE_MAPPINGS);
 
         assertThat(offenders)
-                .as("every ViewClinical2Action mapping must forward inside /WEB-INF/jsp/; "
+                .as("every clinical view-gate mapping must forward inside /WEB-INF/jsp/; "
                         + "a result outside /WEB-INF/ reintroduces the direct-JSP access "
                         + "PR #1682 closed for encounter/casemgmt")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("measurement mapping views should use ViewMeasurementMap2Action admin gate")
+    void shouldRouteMeasurementMapViews_throughAdminGate() throws Exception {
+        String[] measurementMapActions = {
+                "encounter/oscarMeasurements/ViewAddMeasurementMap",
+                "encounter/oscarMeasurements/ViewAddMeasurementMap2",
+                "encounter/oscarMeasurements/ViewNewMeasurementMap",
+                "encounter/oscarMeasurements/ViewRemapMeasurementMap",
+                "encounter/oscarMeasurements/ViewRemoveMeasurementMap",
+                "encounter/oscarMeasurements/ViewViewMeasurementMap"
+        };
+        for (String actionName : measurementMapActions) {
+            assertActionClass(CLINICAL_CONFIG, actionName, VIEW_MEASUREMENT_MAP_CLASS);
+        }
     }
 
     @Test
@@ -270,6 +292,20 @@ class StrutsClinicalConfigUnitTest {
         }
         String text = result.getTextContent();
         return text == null ? "" : text.trim();
+    }
+
+    @Test
+    void shouldKeepAiSummaryPrototypeBehindItsDedicatedGate() throws Exception {
+        Element action = findAction(CLINICAL_CONFIG, "clinical/AiSummaryPrototype");
+        assertThat(action.getAttribute("class")).isEqualTo(
+                "io.github.carlos_emr.carlos.clinical.summary.web.AiClinicalSummaryPrototype2Action");
+        assertThat(resultPath(action, "success")).isEqualTo("/WEB-INF/jsp/clinical/aiSummaryPrototype.jsp");
+        Element generation = findAction(CLINICAL_CONFIG, "clinical/GenerateAiSummary");
+        assertThat(generation.getAttribute("class")).isEqualTo(action.getAttribute("class"));
+        assertThat(generation.getAttribute("method")).isEqualTo("generate");
+        assertThat(resultPath(generation, "success")).isEqualTo(resultPath(action, "success"));
+        assertThat(generation.getElementsByTagName("allowed-methods").item(0).getTextContent().trim())
+                .isEqualTo("generate");
     }
 
     private List<String> collectActionNames(String configPath) throws Exception {

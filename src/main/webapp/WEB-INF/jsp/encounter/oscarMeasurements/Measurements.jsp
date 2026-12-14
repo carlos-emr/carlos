@@ -559,10 +559,14 @@
                 }
             }
 
-            // Set today's date for all date fields
-            const utc = new Date().toJSON().slice(0, 10);
+            // Set today's date for all date fields: the clinic's day, read from the browser's own clock.
+            // toJSON() gave the UTC date, so from late afternoon in British Columbia (evening in Ontario)
+            // every measurement was pre-dated tomorrow (#6946).
+            const now = new Date();
+            const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')
+                + '-' + String(now.getDate()).padStart(2, '0');
             document.querySelectorAll('[id^="date-"]').forEach(function(elem) {
-                elem.value = utc;
+                elem.value = today;
             });
         });
 

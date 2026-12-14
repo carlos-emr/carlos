@@ -126,6 +126,36 @@ class PMMFilterUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should refresh pmm_admin to false when admin role is revoked mid-session")
+    void shouldRefreshPmmAdminToFalse_whenAdminRoleRevokedMidSession()
+            throws ServletException, IOException {
+        MockHttpServletRequest request = request();
+        request.getSession().setAttribute("user", "1001");
+        request.getSession().setAttribute("pmm_admin", Boolean.TRUE);
+        request.getServletContext().setAttribute("agency", new Agency());
+        ProviderManager providers = mock(ProviderManager.class);
+        SecUserRoleDao roles = mock(SecUserRoleDao.class);
+        when(providers.getProgramDomain("1001")).thenReturn(List.of());
+        when(roles.hasAdminRole("1001")).thenReturn(false);
+        try (StaticWebApplicationContext context = new StaticWebApplicationContext()) {
+            context.getBeanFactory().registerSingleton("providerManager", providers);
+            context.getBeanFactory().registerSingleton("agencyManager", mock(AgencyManager.class));
+            context.getBeanFactory().registerSingleton("secUserRoleDao", roles);
+            context.refresh();
+            request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
+            filter.init(new MockFilterConfig(request.getServletContext()));
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            FilterChain chain = mock(FilterChain.class);
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(request.getSession().getAttribute("pmm_admin")).isEqualTo(Boolean.FALSE);
+            verify(roles).hasAdminRole("1001");
+            verify(chain).doFilter(request, response);
+        }
+    }
+
     private MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET",
                 CONTEXT_PATH + "/PMmodule/ProgramManager.do");

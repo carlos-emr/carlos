@@ -39,14 +39,12 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
@@ -56,7 +54,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 public class GDMLHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
-    Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
 
     private Integer labNo = null;
 
@@ -68,6 +65,8 @@ public class GDMLHandler implements MessageHandler {
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
 
         int i = 0;
+        // The labs this file stored.
+        Set<Integer> routed = new LinkedHashSet<>();
         RouteReportResults routeResults;
         try {
             ArrayList<String> messages = Utilities.separateMessages(fileName);
@@ -90,13 +89,19 @@ public class GDMLHandler implements MessageHandler {
                 }
 
                 labNo = routeResults.segmentId;
+                routed.add(routeResults.segmentId);
 
             }
 
             // Since the gdml labs show more than one lab on the same page when grouped
             // by accession number their abnormal status must be updated to reflect the
             // other labs that they are grouped with aswell
-            updateLabStatus(messages.size());
+            //
+            // Exactly the labs this file stored, by their numbers, as for BioTest. This used to
+            // read the whole lab index and recheck its first rows, which are the clinic's oldest
+            // labs and never the ones just stored; one of those that no longer parsed failed the
+            // whole upload.
+            HL7Handler.updateLabStatus(routed);
 
             logger.debug("Parsed OK");
         } catch (Exception e) {
@@ -106,44 +111,6 @@ public class GDMLHandler implements MessageHandler {
         }
         return ("success");
 
-    }
-
-    // recheck the abnormal status of the last 'n' labs
-    //this is a very weird method, and needs to be refactored or better yet, removed, and rethought out.
-    private void updateLabStatus(int n) {
-        Hl7TextInfoDao dao = SpringUtils.getBean(Hl7TextInfoDao.class);
-
-        List<Hl7TextInfo> infos = dao.findAll();
-
-        for (int k = 0; k < infos.size() && n > 0; k++) {
-            Hl7TextInfo info = infos.get(k);
-
-            // only recheck the result status if it is not already set to abnormal
-            if (info.getResultStatus() == null || !info.getResultStatus().equals("A")) {
-                io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler h = Factory.getHandler("" + info.getLabNumber());
-                int i = 0;
-                int j = 0;
-                String resultStatus = "";
-                while (resultStatus.equals("") && i < h.getOBRCount()) {
-                    j = 0;
-                    while (resultStatus.equals("") && j < h.getOBXCount(i)) {
-                        logger.info("obr(" + i + ") obx(" + j + ") abnormal ? : " + h.getOBXAbnormalFlag(i, j));
-                        if (h.isOBXAbnormal(i, j)) {
-                            resultStatus = "A";
-                            Hl7TextInfo obj = hl7TextInfoDao.findLabId(info.getLabNumber());
-                            if (obj != null) {
-                                obj.setResultStatus("A");
-                                hl7TextInfoDao.merge(obj);
-                            }
-                        }
-                        j++;
-                    }
-                    i++;
-                }
-            }
-
-            n--;
-        }
     }
 
 }

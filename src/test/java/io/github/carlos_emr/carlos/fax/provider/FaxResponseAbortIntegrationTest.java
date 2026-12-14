@@ -54,6 +54,7 @@ class FaxResponseAbortIntegrationTest {
     Path directory;
     private String previousCap;
     private String previousHosts;
+    private String previousHttp;
 
     enum Transport {
         SRFAX_DOCUMENT, SRFAX_METADATA, MIDDLEWARE_DOCUMENT, MIDDLEWARE_XML, MIDDLEWARE_METADATA
@@ -69,6 +70,7 @@ class FaxResponseAbortIntegrationTest {
         CarlosProperties.getInstance().setProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY, "1");
         previousHosts = System.getProperty(ALLOWED_HOSTS);
         System.setProperty(ALLOWED_HOSTS, "127.0.0.1");
+        previousHttp = System.setProperty("carlos.fax.middleware.allowLoopbackHttp", "true");
     }
 
     @AfterEach
@@ -78,6 +80,8 @@ class FaxResponseAbortIntegrationTest {
         } else {
             CarlosProperties.getInstance().setProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY, previousCap);
         }
+        if (previousHttp == null) System.clearProperty("carlos.fax.middleware.allowLoopbackHttp");
+        else System.setProperty("carlos.fax.middleware.allowLoopbackHttp", previousHttp);
         if (previousHosts == null) {
             System.clearProperty(ALLOWED_HOSTS);
         } else {

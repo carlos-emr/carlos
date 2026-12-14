@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "7f223d468438386d34290fe70edd2a5df656043b",
+  "comparisonSha256": "f195b2f1f56d97ba141ac31c42b734b758101795cbc1163595fb67bafb945ef8",
+  "baselineCommit": "6701f160c58cee38f2f4ab0bc385ed2745f7605e",
+  "baselineSourceTree": "7f223d468438386d34290fe70edd2a5df656043b",
+  "baselineReportSha256": "08dde87d954728e7320666013b10caed923087b92741f63146d8ba6ae573509c",
+  "baselineLane": "OpenJDK 25, focused Maven Surefire suites with JaCoCo XML on the PR revision",
+  "baselineTestCounts": {
+    "tests": 101,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataRecordUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ObecDataWriteFileUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.Obec2ActionMethodGuardUnitTest",
+    "io.github.carlos_emr.carlos.report.pageUtil.ReportResourceBoundsUnitTest",
+    "io.github.carlos_emr.carlos.util.DownloadMissingFileUnitTest",
+    "io.github.carlos_emr.carlos.util.GenericDownloadUnitTest",
+    "io.github.carlos_emr.carlos.util.OscarDownloadUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ObecData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 77.27272727272727,
+      "sourceBlob": "d572c15cb6fd30904114f8d24baf0b9c7dd83576"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/Obec2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a22c4d9c9dd908045fa33ae266221d49472189bb"
+    }
+  },
+  "exclusions": {}
+}

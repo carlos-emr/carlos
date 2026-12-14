@@ -71,4 +71,15 @@ public interface BillingONItemDao extends AbstractDao<BillingONItem> {
 
     /** Find demographics with any billing-item activity since the given cutoff date. */
     List<Integer> getDemographicNoSince(Date lastUpdateDate);
+
+    /**
+     * Whether this patient already has an Ontario bill, neither the bill nor the item deleted, that
+     * carries this fee code on this service date.
+     *
+     * @param demographicNo the patient
+     * @param serviceCode   the fee code
+     * @param serviceDate   the service date; only its calendar day in the server's zone is compared
+     * @return {@code true} when such a bill exists
+     */
+    boolean hasActiveBillForServiceDate(Integer demographicNo, String serviceCode, java.time.LocalDate serviceDate);
 }

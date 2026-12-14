@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveSchedule2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.66,
+    "sourceBlob": "a6da5501d9533b186c986654051e96b355f4e371"
+  },
+  "evidenceSha256": "8f9b29eec03ff5dfddffa29aadfbaa66876ac3767008061cdcd5a5052a054eff"
+}

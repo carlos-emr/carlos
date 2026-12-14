@@ -7,6 +7,16 @@
  *      onclick="return TableExport.excel(this, 'tableId', 'Sheet Name');">Excel</a>
  *   <a download="file.csv" href="#"
  *      onclick="return TableExport.csv(this, 'tableId');">CSV</a>
+ *
+ * Spreadsheet client verification (#6815 / W2-AUTH-MED-13):
+ *   Empirically verified against LibreOffice Calc 26.2.7.3 (Build 620) and Gnumeric 1.12.57
+ *   (ssconvert) on Ubuntu 26.04. Unprotected HTML <td> cells starting with =, +, -, or @ were
+ *   evaluated as formulas (e.g., =1+1 -> float 2 / of:=1+1; =HYPERLINK(...) -> formula link).
+ *   Serializing cell text with HTML escaping (never raw table.innerHTML), marking text cells
+ *   with CSS class .carlos-text { mso-number-format:"\@"; } and x:str, prefixing formula-guarded
+ *   cells with U+FEFF (&#65279;), and marking plain numeric values with x:num imports every
+ *   formula-like billing text cell as office:value-type="string" with zero formulas while
+ *   preserving intended numeric columns (amounts, negative adjustments) as float cells.
  */
 var TableExport = (function () {
     "use strict";
@@ -14,20 +24,40 @@ var TableExport = (function () {
     var CSV_SEP = ",";
     var CSV_NEWLINE = "\r\n";
 
-    var excelTemplate =
-        '<html xmlns:o="urn:schemas-microsoft-com:office:office"' +
-        ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
-        ' xmlns="http://www.w3.org/TR/REC-html40">' +
-        "<head>" +
-        '<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">' +
-        "<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>" +
-        "<x:ExcelWorksheet><x:Name>{worksheet}</x:Name>" +
-        "<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>" +
-        "</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->" +
-        "</head><body><table>{table}</table></body></html>";
-
     function toBase64(str) {
         return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    // Text-to-HTML escaping for workbook cells (not markup sanitizing): every character that
+    // can open a tag, an entity or an attribute value is replaced in one pass.
+    var HTML_ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" };
+
+    function escapeHtml(text) {
+        return String(text).replaceAll(/[&<>"']/g, function (character) {
+            return HTML_ENTITIES[character];
+        });
+    }
+
+    function sanitizeSheetName(name) {
+        var cleaned = name === null || name === undefined ? "" : String(name);
+        cleaned = stripSheetNameEdges(cleaned.replace(/[\u0000-\u001F\u007F-\u009F[\]:*?\/\\]/g, ""));
+        if (cleaned.length > 31) {
+            cleaned = stripSheetNameEdges(cleaned.slice(0, 31));
+        }
+        return cleaned || "Worksheet";
+    }
+
+    function stripSheetNameEdges(name) {
+        var edge = /[\s']/;
+        var start = 0;
+        var end = name.length;
+        while (start < end && edge.test(name.charAt(start))) {
+            start++;
+        }
+        while (end > start && edge.test(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.slice(start, end);
     }
 
     // Spreadsheet formula guard (issue #5846). This mirrors the server's cell policy,
@@ -60,21 +90,45 @@ var TableExport = (function () {
             cursor = skipDigits(text, start);
             hasDigits = hasDigits || cursor > start;
         }
-        if (!hasDigits) {
+        return hasDigits && hasNumericSuffix(text, cursor);
+    }
+
+    function hasNumericSuffix(text, cursor) {
+        if (cursor === text.length) {
+            return true;
+        }
+        var marker = text.charAt(cursor);
+        if (marker !== "e" && marker !== "E") {
             return false;
         }
-        if (cursor < text.length && (text.charAt(cursor) === "e" || text.charAt(cursor) === "E")) {
-            cursor++;
-            if (cursor < text.length && (text.charAt(cursor) === "+" || text.charAt(cursor) === "-")) {
-                cursor++;
-            }
-            start = cursor;
-            cursor = skipDigits(text, start);
-            if (cursor === start) {
-                return false;
-            }
+        var exponentStart = cursor + 1;
+        var sign = text.charAt(exponentStart);
+        if (sign === "+" || sign === "-") {
+            exponentStart++;
         }
-        return cursor === text.length;
+        return exponentStart < text.length && skipDigits(text, exponentStart) === text.length;
+    }
+
+    // Linear scan for plain numeric values (positive or negative decimals/integers).
+    // Leading-zero multi-digit identifiers (e.g., "0123456789") and digit runs exceeding
+    // Excel's 15-digit IEEE-754 precision limit return false so identifiers stay text.
+    function isPlainNumeric(text) {
+        if (text === null || text === undefined || text === "") {
+            return false;
+        }
+        var intStart = text.charAt(0) === "-" ? 1 : 0;
+        var cursor = skipDigits(text, intStart);
+        var intDigits = cursor - intStart;
+        if (intDigits > 1 && text.charAt(intStart) === "0") {
+            return false;
+        }
+        var digits = intDigits;
+        if (text.charAt(cursor) === ".") {
+            var fracStart = cursor + 1;
+            cursor = skipDigits(text, fracStart);
+            digits += cursor - fracStart;
+        }
+        return digits > 0 && digits <= 15 && hasNumericSuffix(text, cursor);
     }
 
     function sanitizeCell(text) {
@@ -115,6 +169,56 @@ var TableExport = (function () {
         return text;
     }
 
+    function serializeExcelCell(cell, inferNumbers) {
+        var isHeader = cell.tagName === "TH";
+        var tag = isHeader ? "th" : "td";
+        var raw = cell.textContent === null || cell.textContent === undefined ? "" : String(cell.textContent);
+        var controlPrefix = raw.match(/^[\t\r\n]+/);
+        var trimmed = raw.trim();
+        if (isHeader) {
+            trimmed = trimmed.replace(/\s+/g, " ");
+        }
+        var fullText = controlPrefix ? controlPrefix[0] + trimmed : trimmed;
+
+        var numericValue = cell.dataset ? cell.dataset.exportNumber : undefined;
+        if (numericValue === undefined && inferNumbers) {
+            numericValue = trimmed;
+        }
+        if (!isHeader && !controlPrefix && isPlainNumeric(numericValue)) {
+            return "<td x:num>" + escapeHtml(numericValue) + "</td>";
+        }
+        var guarded = sanitizeCell(fullText) !== fullText;
+        var body = (guarded ? "&#65279;" : "") + escapeHtml(fullText);
+        return "<" + tag + ' class="carlos-text" x:str>' + body + "</" + tag + ">";
+    }
+
+    function buildExcelWorkbook(table, sheetName) {
+        var safeSheet = escapeHtml(sanitizeSheetName(sheetName));
+        var inferNumbers = !table.dataset || table.dataset.exportTypes !== "explicit";
+        var rowsHtml = "";
+        for (var r = 0; r < table.rows.length; r++) {
+            var row = table.rows[r];
+            rowsHtml += "<tr>";
+            for (var c = 0; c < row.cells.length; c++) {
+                rowsHtml += serializeExcelCell(row.cells[c], inferNumbers);
+            }
+            rowsHtml += "</tr>";
+        }
+        return (
+            '<html xmlns:o="urn:schemas-microsoft-com:office:office"' +
+            ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
+            ' xmlns="http://www.w3.org/TR/REC-html40">' +
+            "<head>" +
+            '<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">' +
+            "<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>" +
+            "<x:ExcelWorksheet><x:Name>" + safeSheet + "</x:Name>" +
+            "<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>" +
+            "</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->" +
+            '<style>.carlos-text { mso-number-format:"\\@"; }</style>' +
+            "</head><body><table>" + rowsHtml + "</table></body></html>"
+        );
+    }
+
     return {
         /** The formula-guard cell policy, exposed for tests and other exporters. */
         sanitizeCell: sanitizeCell,
@@ -123,9 +227,7 @@ var TableExport = (function () {
             var table = document.getElementById(tableId);
             if (!table) return false;
 
-            var html = excelTemplate
-                .replace("{worksheet}", sheetName || "Worksheet")
-                .replace("{table}", table.innerHTML);
+            var html = buildExcelWorkbook(table, sheetName);
 
             anchor.href = "data:application/vnd.ms-excel;base64," + toBase64(html);
             return true;

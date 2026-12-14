@@ -47,8 +47,15 @@ public class ExportQueryHandler extends AbstractQueryHandler {
 
     private String[] columnNames;
 
+    private int exportedRowCount;
+
     public ExportQueryHandler() {
         // default
+    }
+
+    @Override
+    protected boolean isPatientScopedResult() {
+        return true;
     }
 
     @Override
@@ -63,8 +70,9 @@ public class ExportQueryHandler extends AbstractQueryHandler {
 
     @Override
     public void setQuery(String query) {
-        String finalQuery = super.buildQuery(query);
-        super.setQuery(finalQuery);
+        BoundQuery built = super.buildBoundQuery(query);
+        super.setBoundQuery(built);
+        super.setQuery(built.sql());
     }
 
     @Override
@@ -81,10 +89,15 @@ public class ExportQueryHandler extends AbstractQueryHandler {
         return csvFile;
     }
 
+    public int getExportedRowCount() {
+        return exportedRowCount;
+    }
+
     @SuppressWarnings("unchecked")
     private void setCsvFile(List<?> results) {
         if (columnNames == null) {
             this.csvFile = "";
+            this.exportedRowCount = 0;
             return;
         }
 
@@ -103,6 +116,7 @@ public class ExportQueryHandler extends AbstractQueryHandler {
             stringBuilder.append(writeLine(resultArray));
         }
 
+        this.exportedRowCount = results.size();
         this.csvFile = stringBuilder.toString();
     }
 

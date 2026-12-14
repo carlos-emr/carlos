@@ -144,12 +144,25 @@
 
             document.getElementById(nodeName + '_label').textContent = label;
 
-            eval('frm.' + nodeName + '_givenDate').value = givenDate;
-            eval('frm.' + nodeName + '_refusedDate').value = refusedDate;
-            eval('frm.' + nodeName + '_lot').value = lot;
-            eval('frm.' + nodeName + '_provider').value = provider;
-            eval('frm.' + nodeName + '_comments').value = comments;
+            var setField = function (suffix, val) {
+                if (frm && frm.elements && frm.elements[nodeName + suffix]) {
+                    frm.elements[nodeName + suffix].value = val;
+                }
+            };
+            setField('_givenDate', givenDate);
+            setField('_refusedDate', refusedDate);
+            setField('_lot', lot);
+            setField('_provider', provider);
+            setField('_comments', comments);
         }
+
+        document.addEventListener('click', function (ev) {
+            var btn = ev.target && ev.target.closest ? ev.target.closest('.imm-edit-trigger') : null;
+            if (btn) {
+                ev.preventDefault();
+                edit(btn.getAttribute('data-node-name') || '', btn.getAttribute('data-col-name') || '');
+            }
+        });
 
         function showSet(tblName, ev) {
             var tbl = document.getElementById(tblName);
@@ -420,13 +433,14 @@
                                 String provider = cell.getAttribute("providers").isEmpty() ? cell.getAttribute("provider") : cell.getAttribute("providers");
                                 String comments = cell.getAttribute("comments");
 
-                                s += "<input type=hidden name='" + id + "_givenDate' value='" + SafeEncode.forHtmlAttribute(givenDate) + "' />"
-                                        + "<input type=hidden name='" + id + "_refusedDate' value='" + SafeEncode.forHtmlAttribute(refusedDate) + "' />"
-                                        + "<input type=hidden name='" + id + "_lot' value='" + SafeEncode.forHtmlAttribute(lot) + "' />"
-                                        + "<input type=hidden name='" + id + "_provider' value='" + SafeEncode.forHtmlAttribute(provider) + "' />"
-                                        + "<input type=hidden name='" + id + "_comments' value='" + SafeEncode.forHtmlAttribute(comments) + "' />";
+                                String safeId = SafeEncode.forHtmlAttribute(id);
+                                s += "<input type=hidden name='" + safeId + "_givenDate' value='" + SafeEncode.forHtmlAttribute(givenDate) + "' />"
+                                        + "<input type=hidden name='" + safeId + "_refusedDate' value='" + SafeEncode.forHtmlAttribute(refusedDate) + "' />"
+                                        + "<input type=hidden name='" + safeId + "_lot' value='" + SafeEncode.forHtmlAttribute(lot) + "' />"
+                                        + "<input type=hidden name='" + safeId + "_provider' value='" + SafeEncode.forHtmlAttribute(provider) + "' />"
+                                        + "<input type=hidden name='" + safeId + "_comments' value='" + SafeEncode.forHtmlAttribute(comments) + "' />";
 
-                                s += "<span id='" + id + "_label' style='font-size:8pt;width:75px'>";
+                                s += "<span id='" + safeId + "_label' style='font-size:8pt;width:75px'>";
                                 if (givenDate.length() > 0) {
                                     s += SafeEncode.forHtml(givenDate);
                                 } else {
@@ -438,7 +452,10 @@
                                 }
                                 s += "</span>";
 
-                                s += "<span style='text-align:right;width:15px'><a href=\"javascript:edit('" + SafeEncode.forJavaScript(id) + "', '" + SafeEncode.forJavaScript(colName) + "');\"><img border=0 src='img/edit.gif' /></a></span>";
+                                s += "<span style='text-align:right;width:15px'><button type=\"button\" class=\"imm-edit-trigger\" "
+                                        + "style=\"border:0;background:transparent;padding:0;cursor:pointer;\" "
+                                        + "data-node-name=\"" + safeId + "\" data-col-name=\"" + SafeEncode.forHtmlAttribute(colName) + "\">"
+                                        + "<img border=\"0\" src=\"img/edit.gif\" alt=\"Edit\" /></button></span>";
                                 s += "</span>\n";
 
                                 return s;

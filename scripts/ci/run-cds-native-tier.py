@@ -458,7 +458,11 @@ def main():
                 if not dependencies or '\n' in dependencies or '\r' in dependencies:
                     raise RuntimeError('Existing dependency classpath is invalid')
             else:
-                build(maven + ['dependency:build-classpath', '-Dmdep.outputFile=' + container_output + '/classpath'], log)
+                # By coordinates, not the "dependency:" prefix: no lifecycle phase binds the
+                # plugin, so this can be its first fetch, and under -q a throttled prefix lookup
+                # shows only "No plugin found for prefix", which the Maven wrapper cannot retry.
+                build(maven + ['org.apache.maven.plugins:maven-dependency-plugin:build-classpath',
+                               '-Dmdep.outputFile=' + container_output + '/classpath'], log)
                 dependencies = (output / 'classpath').read_text().strip()
             classpath = args.container_workspace + '/target/classes' + os.pathsep + dependencies
             def run_release_upgrade():

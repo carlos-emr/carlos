@@ -276,12 +276,12 @@
                 <input class="btn btn-secondary" type="submit"
                        name="submitFrm"
                        value="<fmt:message key="admin.resourcebaseurl.btnSave"/>"
-                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action}" context="javaScript"/>';return onSave();">
+                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action}" context="javaScriptAttribute"/>';return onSave();">
 
                 <c:if test="${not empty addEditModel.action2}">
                 <input class="btn btn-secondary" type="submit" name="submitFrm"
                        value="<fmt:message key="admin.resourcebaseurl.btnAdd"/>"
-                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action2}" context="javaScript"/>';return onSave();">
+                       onclick="document.getElementById('action').value='<carlos:encode value="${addEditModel.action2}" context="javaScriptAttribute"/>';return onSave();">
                 </c:if>
             </div>
 

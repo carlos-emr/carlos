@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a7cf21249b8da3d8731f03fbb9d83dc5b0821b31",
+  "comparisonSha256": "16e5f634ed880ad6ab00eacee5241fc30f5ff82f22bffadc99ff0fb5596a8e0b",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBillingManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "055a80dc7769a204f44c5b0f811318ad394d7faa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d26781fdf6368c1a5ad759f9e8a37b820f83c61a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingStatus.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "70966936e03e6d6c3ff2c07b4bde971545efeb97"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.69281045751634,
+      "branches": 83.72093023255815,
+      "sourceBlob": "00a859131f710d4c4ddf087781c42abad7cbf758"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/GDMLHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9f4e3fcf83d55b04a916b6e5b7f9c51b139b6005"
+    }
+  },
+  "baselineCommit": "f4504309f30239e50a70174f0aedd3f16d3b1090",
+  "baselineSourceTree": "a7cf21249b8da3d8731f03fbb9d83dc5b0821b31",
+  "baselineReportSha256": "cc7ccd38c11212fa4d7d8f828cd5d94c546702ac1f271f9c6249daee5eba1b40",
+  "baselineLane": "Focused Java 25 unit run for the five Java sources changed by PR #7060, repeated after its review fixes: Ontario billing status, fax account configuration, BC private receipt, Dynacare (GDML) parser, with the lab handler and mutator GET-rejection contract suites. A focused run, not a complete release lane.",
+  "baselineTestCounts": {
+    "tests": 676,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "81b1f1b8c772b4999ddaeb09dc68f37c60d908a7c2016b4e1b11e3aac0e0afd0",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF"
+}

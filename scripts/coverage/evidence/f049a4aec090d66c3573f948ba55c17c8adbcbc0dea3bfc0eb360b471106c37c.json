@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "92d7fcf2f616adc1949562082ac8a73e42ec456c",
+  "comparisonSha256": "72a2a7124c712df46d106abe4e199fe222a37a4857a824bf9603fe20cfcf5fea",
+  "baselineCommit": "068956ea18d2683db00fdf627136ad7b7fb97b23",
+  "baselineSourceTree": "92d7fcf2f616adc1949562082ac8a73e42ec456c",
+  "baselineReportSha256": "f0e94113ce24feefc98df7fc67c3ce84ae157f9cd2081c14be2a4f951a867f82",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25.0.5, focused Maven tests with fresh JaCoCo execution for PR #6905 review follow-up",
+  "baselineTestCounts": {
+    "tests": 108,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.schedule.web.Schedule2ActionsTest",
+    "io.github.carlos_emr.carlos.schedule.web.ScheduleSiteAccessPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.RestCsrfRequestFilterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.util.SessionRestSecurityIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "ef728224edccb997ab3454fb971359ee8895a070cec57893f3543181dece83e6",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSave2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "f3985b2fbfce11c03e27f200d59503c9538f1f70",
+      "instructions": 100.0,
+      "branches": 100.0
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleSiteAccessValidator.java": {
+      "lines": 89.09,
+      "sourceBlob": "cb64f6acc9883dfd72df57b5ddf4b136b7ed14e3",
+      "instructions": 87.98,
+      "branches": 67.57
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java": {
+      "lines": 82.95,
+      "sourceBlob": "017bd1d718513ff1acc4e69d016caff0277a6573",
+      "instructions": 84.54,
+      "branches": 65.5
+    }
+  }
+}

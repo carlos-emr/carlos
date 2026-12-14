@@ -176,8 +176,9 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("notes", NOTES);
         request.setParameter("status", status);
         request.setParameter("duration", "15");
-        for (String name : new String[]{"chart_no", "location", "resources", "type", "remarks"})
-            request.setParameter(name, "");
+        for (String field : new String[]{"chart_no", "location", "resources", "type", "remarks"}) {
+            request.setParameter(field, "");
+        }
     }
 
     /** No audit call of any overload may carry the appointment's free text or the patient's name. */

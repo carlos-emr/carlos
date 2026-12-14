@@ -85,6 +85,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(WaitingListDao.class, mockWaitingListDao);
         replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockAvailability);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         setSessionAttribute("user", "999998");
         ProviderPreference preference = new ProviderPreference();
@@ -92,6 +93,10 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         setSessionAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference);
         allowPrivilege("_demographic", "r");
         allowPrivilege("_demographic", "w");
+        SecurityInfoManager.PrivilegeSnapshot snapshot = org.mockito.Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(snapshot.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        when(snapshot.hasPrivilege(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
         getMockRequest().setMethod("POST");
     }
 
@@ -229,6 +234,48 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
                     .thenThrow(new IllegalStateException("Unavailable"));
 
             assertThat(runPage()).isEqualTo("failure");
+        }
+
+        @Test
+        void shouldRefuseRowUpdateWithForbidden_whenPatientRecordIsLockedOut() throws Exception {
+            SecurityInfoManager.PrivilegeSnapshot locked = org.mockito.Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+            when(locked.isAllowedAccessToPatientRecord(42)).thenReturn(false);
+            when(locked.hasPrivilege(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+            when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(locked);
+            postRowEdit("Attempted edit");
+
+            assertThat(runPage()).isEqualTo(ActionSupport.NONE);
+            assertThat(getMockResponse().getStatus()).isEqualTo(403);
+            verifyNoInteractions(mockWaitingListDao);
+        }
+
+        @Test
+        void shouldFilterLockedPatients_fromDisplayedWaitingListCohort() throws Exception {
+            SecurityInfoManager.PrivilegeSnapshot partial = org.mockito.Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+            when(partial.isAllowedAccessToPatientRecord(101)).thenReturn(true);
+            when(partial.isAllowedAccessToPatientRecord(102)).thenReturn(false);
+            when(partial.hasPrivilege(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+            when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(partial);
+
+            getMockRequest().setMethod("GET");
+            addRequestParameter("waitingListId", "7");
+            var allowedRow = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBean.class);
+            when(allowedRow.getDemographicNo()).thenReturn("101");
+            var lockedRow = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBean.class);
+            when(lockedRow.getDemographicNo()).thenReturn("102");
+            java.util.List<io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBean> rows =
+                    new java.util.ArrayList<>(List.of(allowedRow, lockedRow));
+
+            try (MockedConstruction<WLWaitingListBeanHandler> list = mockConstruction(
+                    WLWaitingListBeanHandler.class, (mock, ctx) -> when(mock.getWaitingList()).thenReturn(rows));
+                 MockedConstruction<WLWaitingListNameBeanHandler> names = mockConstruction(WLWaitingListNameBeanHandler.class);
+                 MockedConstruction<ProviderNameBeanHandler> providers = mockConstruction(ProviderNameBeanHandler.class);
+                 MockedConstruction<ProviderData> provider = mockConstruction(ProviderData.class)) {
+                WLSetupDisplayWaitingList2Action action = new WLSetupDisplayWaitingList2Action();
+                injectField(action, "securityInfoManager", mockSecurityInfoManager);
+                assertThat(executeAction(action)).isEqualTo("continue");
+                assertThat(rows).containsExactly(allowedRow);
+            }
         }
     }
 }

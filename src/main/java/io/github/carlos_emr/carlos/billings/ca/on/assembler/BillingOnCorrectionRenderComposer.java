@@ -31,6 +31,7 @@ import java.util.Properties;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingMultisiteContext;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDao;
@@ -45,7 +46,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONErrorCode;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
@@ -232,18 +232,14 @@ public class BillingOnCorrectionRenderComposer {
             return;
         }
 
-        BigDecimal payment = BigDecimal.ZERO;
-        BigDecimal refund = BigDecimal.ZERO;
-        BigDecimal discount = BigDecimal.ZERO;
-        BigDecimal credit = BigDecimal.ZERO;
-
+        // The ledger counts payments OSCAR 19's correction page recorded with zero totals.
         Integer billingNo = Integer.valueOf(billNo.trim());
-        for (BillingONPayment bop : billingONPaymentDao.find3rdPartyPaymentsByBillingNo(billingNo)) {
-            credit = credit.add(bop.getTotal_credit());
-            discount = discount.add(bop.getTotal_discount());
-            payment = payment.add(bop.getTotal_payment());
-            refund = refund.add(bop.getTotal_refund());
-        }
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(bCh1,
+                billingONPaymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(billingNo));
+        BigDecimal payment = ledger.paid();
+        BigDecimal refund = ledger.refunds();
+        BigDecimal discount = ledger.discounts();
+        BigDecimal credit = ledger.credits();
 
         BigDecimal total = bCh1.getTotal() == null ? BigDecimal.ZERO : bCh1.getTotal();
         BigDecimal balance = total.subtract(payment).subtract(discount).add(credit);

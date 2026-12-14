@@ -105,8 +105,8 @@
     </head>
 
     <%
-        String templateid = request.getParameter("templateid");
-        if (templateid == null) templateid = (String) request.getAttribute("templateid");
+        String templateid = (String) request.getAttribute("templateid");
+        if (templateid == null) templateid = request.getParameter("templateid");
         ReportObject curreport = (new ReportManager()).getReportTemplate(templateid);
         ArrayList parameters = curreport.getParameters();
         pageContext.setAttribute("curreport", curreport);

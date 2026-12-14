@@ -4,6 +4,7 @@
 // conversion. Its observation date is deliberately outside that same interval.
 // Run on a disposable database: the date preference is restored after the check.
 const { assert, sqlString } = require('./lib/playwright-harness');
+const { createOwnedHrmReport } = require('./lib/gap-records-hrm-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 const { clickOpensPopupOrNavigates, pickDate } = require('./lib/playwright-ui');
 const { settle, shownRows } = require('./inboxhub-filters-playwright-checks');
@@ -54,6 +55,23 @@ async function workflow(s) {
   s.sql.execute(`INSERT INTO ctl_document (module,module_id,document_no,status) VALUES ('demographic',${s.patient},${documentNo},'A');
     INSERT INTO providerLabRouting (provider_no,lab_no,lab_type,status) VALUES (${sqlString(s.provider)},${documentNo},'DOC','N')`);
 
+  // A hospital report arriving late on the final day belongs in the same search.
+  let hospitalReport;
+  if (await inbox.locator('#btnHRM').count()) {
+    // This clinic patient has neither a health number nor a shelter admission.
+    s.sql.execute(`UPDATE demographic SET hin=NULL WHERE demographic_no=${s.patient} AND last_name=${sqlString(s.marker)}`);
+    const fixture = createOwnedHrmReport({sql: s.sql, marker: s.marker, suffix: 'date',
+      description: s.marker, reportText: 'FAKE date range follow-up'});
+    s.cleanup(fixture.remove);
+    hospitalReport = fixture.create();
+    s.sql.execute(`UPDATE HRMDocument SET timeReceived='2026-03-05 19:30:00', reportDate='2026-02-01'
+      WHERE id=${hospitalReport};
+      INSERT INTO HRMDocumentToDemographic (demographicNo,hrmDocumentId,timeAssigned)
+      VALUES (${s.patient},${hospitalReport},NOW());
+      INSERT INTO HRMDocumentToProvider (providerNo,hrmDocumentId,signedOff,viewed)
+      VALUES (${sqlString(s.provider)},${hospitalReport},0,0)`);
+  }
+
   // A search submits the form and reloads the Inbox, whose sidebar starts collapsed on every
   // load, so each search reopens it and fills the criteria again.
   const search = async () => {
@@ -84,17 +102,23 @@ async function workflow(s) {
       await inbox.locator(selector).count() ? inbox.locator(selector).isChecked() : null));
     assert(rows.includes(`DOC:${documentNo}`),
       `Received-date search silently omitted the matching document (preference=${preference}, SQL match=${matchingDocument}, filters=${filters}, hidden=${hidden}, types=${types}, form=${form}, rows=${rows.length})`);
+    if (hospitalReport) assert(rows.includes(`HRM:${hospitalReport}`),
+      `The final-day hospital report was missing (preference=${preference}, filters=${filters}, hidden=${hidden}, types=${types}, dateRange=${form.slice(1)}, returnedTypes=${rows.map(row => row.split(':')[0])})`);
     const total = Number(await inbox.locator('#totalResultsCount').inputValue());
     assert(Number.isInteger(total) && total >= 1,
       `Received-date search found the document but the inbox count omitted it (total=${total})`);
   });
   await s.step('observation-date search excludes the same document', async () => {
     setPreference('serviceObservation');
-    assert(!(await search()).includes(`DOC:${documentNo}`), 'Observation-date search ignored its date interval');
+    const rows = await search();
+    assert(!rows.includes(`DOC:${documentNo}`), 'Observation-date search ignored its date interval');
+    if (hospitalReport) assert(!rows.includes(`HRM:${hospitalReport}`), 'The out-of-range hospital report was included');
   });
   await s.step('switching back restores the received document', async () => {
     setPreference('receivedCreated');
-    assert((await search()).includes(`DOC:${documentNo}`), 'Received-date preference did not restore the result');
+    const rows = await search();
+    assert(rows.includes(`DOC:${documentNo}`), 'Received-date preference did not restore the document');
+    if (hospitalReport) assert(rows.includes(`HRM:${hospitalReport}`), 'Received-date preference did not restore the hospital report');
   });
 }
 

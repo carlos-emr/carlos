@@ -93,6 +93,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     private static final String SERVICE = "SYNTHETIC_LAB";
     private static final String AUDIT = "synthetic audit";
+    private static final String REJECTION = "ExcellerisON message 2 could not be imported.";
     private static final byte[] MESSAGE = "MSH|^~\\&|SYNTHETIC|LAB|||20261013||ORU^R01|1|P|2.3\r"
             .repeat(40).getBytes(StandardCharsets.UTF_8);
     private static KeyPair receiverKeys;
@@ -129,7 +130,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
     // Before-action failures are expected to propagate. Their real mapped status/body belongs
     // to the container matrix, rather than a fabricated MockHttpServletResponse status500.
     private enum Case {
-        ACCEPTED, DUPLICATE, PARSE_NULL, PARSE_THROW, LOOKUP_FAILED, UNKNOWN_COMMIT,
+        ACCEPTED, DUPLICATE, PARSE_NULL, PARSE_REJECTED, PARSE_THROW, LOOKUP_FAILED, UNKNOWN_COMMIT,
         CONFIRMED_ROLLBACK, SIGNATURE_BAD, SIGNATURE_MISSING, SIGNATURE_MALFORMED,
         SAVED_TRUNCATED, SAVE_NULL, WRONG_RECEIVER_KEY, BAD_AES_BLOCK, RECEIVER_KEY_MISSING,
         SERVICE_UNKNOWN, SERVICE_MISSING, SENDER_LOOKUP_FAILED, SENDER_KEY_INVALID,
@@ -267,6 +268,10 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             case DUPLICATE -> when(uploadDao.findByMd5Sum(anyString())).thenReturn(
                     List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
             case PARSE_NULL -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(null);
+            case PARSE_REJECTED -> {
+                when(handler.parse(any(), anyString(), anyString(), anyInt(), any())).thenReturn(null);
+                when(handler.getRejectionReason()).thenReturn(REJECTION);
+            }
             case PARSE_THROW -> when(handler.parse(any(), anyString(), anyString(), anyInt(), any()))
                     .thenThrow(new IllegalStateException("synthetic parser fault"));
             case LOOKUP_FAILED -> when(uploadDao.findByMd5Sum(anyString()))
@@ -364,18 +369,20 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             String outcome = switch (testCase) {
                 case ACCEPTED, HHS_FILTERED -> "uploaded";
                 case DUPLICATE -> "uploaded previously";
-                case PARSE_NULL -> "upload failed";
+                case PARSE_NULL, PARSE_REJECTED -> "upload failed";
                 case SIGNATURE_BAD, SIGNATURE_MISSING, SIGNATURE_MALFORMED, SAVED_TRUNCATED,
                         STAGED_SIGNATURE_READ_FAILURE, SAVED_SIGNATURE_READ_FAILURE -> "validation failed";
                 default -> "exception";
             };
-            boolean sendsError = useHttpResponseCode && code >= 400;
+            // A named rejection is answered with the result view under its failure status.
+            boolean sendsError = useHttpResponseCode && code >= 400 && testCase != Case.PARSE_REJECTED;
             assertThat(result).isEqualTo(sendsError ? null : ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(useHttpResponseCode ? code : 200);
             assertThat(response.getErrorMessage()).isEqualTo(sendsError ? outcome : null);
             assertThat(request.getAttribute("outcome")).isEqualTo(outcome);
             // On release, parse-null leaves audit empty; HHS early acknowledgement leaves it absent.
             assertThat(request.getAttribute("audit")).isEqualTo(testCase == Case.ACCEPTED ? AUDIT
+                    : testCase == Case.PARSE_REJECTED ? REJECTION
                     : testCase == Case.HHS_FILTERED ? null : "");
             boolean retainsSaved = EnumSet.of(Case.ACCEPTED, Case.HHS_FILTERED, Case.UNKNOWN_COMMIT)
                     .contains(testCase);
@@ -386,7 +393,7 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
                 if (retainsSaved) assertThat(Files.readAllBytes(saved)).isEqualTo(MESSAGE);
                 else assertThat(saved).doesNotExist();
             }
-            boolean parses = EnumSet.of(Case.ACCEPTED, Case.PARSE_NULL, Case.PARSE_THROW,
+            boolean parses = EnumSet.of(Case.ACCEPTED, Case.PARSE_NULL, Case.PARSE_REJECTED, Case.PARSE_THROW,
                     Case.UNKNOWN_COMMIT, Case.CONFIRMED_ROLLBACK).contains(testCase);
             if (parses) {
                 verify(handler).parse(any(), eq(SERVICE), anyString(), eq(7), any());
@@ -400,8 +407,8 @@ class LabUpload2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(transactions.commits).isEqualTo(
                     EnumSet.of(Case.ACCEPTED, Case.DUPLICATE).contains(testCase) ? 1 : 0);
             assertThat(transactions.rollbacks).isEqualTo(EnumSet.of(Case.LOOKUP_FAILED,
-                    Case.PARSE_NULL, Case.PARSE_THROW, Case.CONFIRMED_ROLLBACK).contains(testCase) ? 1 : 0);
-            boolean callsSaver = EnumSet.of(Case.ACCEPTED, Case.DUPLICATE, Case.PARSE_NULL,
+                    Case.PARSE_NULL, Case.PARSE_REJECTED, Case.PARSE_THROW, Case.CONFIRMED_ROLLBACK).contains(testCase) ? 1 : 0);
+            boolean callsSaver = EnumSet.of(Case.ACCEPTED, Case.DUPLICATE, Case.PARSE_NULL, Case.PARSE_REJECTED,
                     Case.PARSE_THROW, Case.LOOKUP_FAILED, Case.UNKNOWN_COMMIT, Case.CONFIRMED_ROLLBACK,
                     Case.SAVED_TRUNCATED, Case.SAVE_NULL, Case.HHS_FILTERED,
                     Case.SAVED_SIGNATURE_READ_FAILURE).contains(testCase);

@@ -78,6 +78,20 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
     public BillingONCHeader1 findForUpdate(Integer id);
 
     /**
+     * Loads every claim header recorded against one appointment, deleted ones included, with a
+     * pessimistic write lock on each row ({@code SELECT ... FOR UPDATE}), in ascending id order.
+     *
+     * <p>Callers decide from the locked rows whether the appointment's claims may still change,
+     * so a claim submitted or settled concurrently is either seen here or makes the caller wait
+     * until that change commits. Call it before anything else in the transaction loads these
+     * headers: a header the persistence context already holds is returned as held.</p>
+     *
+     * @param appointmentNo {@code appointment.appointment_no}; {@code null} returns no rows
+     * @return the locked headers, or an empty list
+     */
+    public List<BillingONCHeader1> findForUpdateByAppointmentNo(Integer appointmentNo);
+
+    /**
      * Variant of {@link #findByDemoNo} that also fetches each row's
      * {@code billingItems} collection in one query — for callers that
      * post-process the items (e.g., REST {@code BillingDetailConverter})
