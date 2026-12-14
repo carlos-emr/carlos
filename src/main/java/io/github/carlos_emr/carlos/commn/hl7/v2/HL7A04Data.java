@@ -28,12 +28,16 @@
  */
 package io.github.carlos_emr.carlos.commn.hl7.v2;
 
-import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.UUID;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -186,20 +190,11 @@ public class HL7A04Data {
         // create HL7 A04 file
         try {
             File directory = PathValidationUtils.resolveConfiguredDirectory(saveDir, "HL7 A04 build directory");
-            if (!directory.exists())
-                directory.mkdir();
-
-            // this.fileName is a trusted, system-generated A04 name ("yyyyMMddkkmmss.SSSZ" + ".txt").
-            // Validate it as a single child component only — do NOT run it through validateGeneratedFileName,
-            // which strips the '+'/timezone and silently diverges the saved filename from the MSH Message
-            // Control ID that is built from the same timestamp.
+            Files.createDirectories(directory.toPath());
             File outputFile = PathValidationUtils.validateGeneratedChildPath(this.fileName, directory);
-            try (FileWriter fw = new FileWriter(outputFile, true);
-                 BufferedWriter out = new BufferedWriter(fw)) {
-                out.write(this.message);
-            }
+            Files.writeString(outputFile.toPath(), this.message, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         } catch (IOException | SecurityException e) {
-            logger.error("ERROR while saving HL7 A04 file: " + e.toString());
+            logger.error("Unable to save HL7 A04 file: {}", LogSafe.exceptionTrace(e));
             return false;
         }
 
@@ -226,6 +221,10 @@ public class HL7A04Data {
      * @throws HL7Exception
      */
     public void generateA04MessageGuelph() throws HL7Exception {
+        generateA04MessageGuelph(LocalDateTime.now());
+    }
+
+    void generateA04MessageGuelph(LocalDateTime now) throws HL7Exception {
         if (this.demoData == null) {
             logger.error("ERROR while generating HL7 A04: Demographic data is null");
             throw new HL7Exception("Error generating HL7 A04: Demographic data is null");
@@ -235,18 +234,11 @@ public class HL7A04Data {
         for (int i = 0; i < demoData.length; i++)
             demoData[i] = (demoData[i] == null || demoData[i].trim().length() == 0 ? " " : demoData[i]);
 
-        // get current timestamp
-        SimpleDateFormat formatter = new SimpleDateFormat("yyyyMMddkkmmss.SSSZ");
-        String currentTimestamp = formatter.format(new Date());
+        String currentDateTime = DateTimeFormatter.ofPattern("yyyyMMddHHmmss", Locale.ROOT).format(now);
+        // HL7 v2.3 MSH-10 allows 20 characters. Use the same opaque identifier on disk.
+        String controlId = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        this.fileName = controlId + ".txt";
 
-        // generate file name
-        this.fileName = currentTimestamp.toString() + ".txt";
-
-        // get current date/time
-        formatter = new SimpleDateFormat("yyyyMMddkkmmss");
-        String currentDateTime = formatter.format(new Date());
-
-        // Begin generating HL7 A04
         ADT_A04 adt = new ADT_A04();
 
         // MSH Segment
@@ -258,7 +250,7 @@ public class HL7A04Data {
         mshSegment.getReceivingApplication().getNamespaceID().setValue(oscarProperties.getHL7ReceivingApplication());
         mshSegment.getReceivingFacility().getNamespaceID().setValue(oscarProperties.getHL7ReceivingFacility());
         mshSegment.getDateTimeOfMessage().getTimeOfAnEvent().setValue(currentDateTime);
-        mshSegment.getMessageControlID().setValue(currentTimestamp.toString());
+        mshSegment.getMessageControlID().setValue(controlId);
         mshSegment.getProcessingID().getProcessingID().setValue("T");
         mshSegment.getMessageType().getMessageType().setValue("ADT");
         mshSegment.getMessageType().getTriggerEvent().setValue("A04");
@@ -286,61 +278,7 @@ public class HL7A04Data {
             // PV1 segment
             PV1 pv1 = adt.getPV1();
 
-            // Make 'null' values a space
-            String nullValue = " ";
-            pv1.getPv110_HospitalService().setValue(nullValue);
-            pv1.getPv111_TemporaryLocation().getPl1_PointOfCare().setValue(nullValue);
-            pv1.getPv112_PreadmitTestIndicator().setValue(nullValue);
-            pv1.getPv113_ReadmissionIndicator().setValue(nullValue);
-            pv1.getPv114_AdmitSource().setValue(nullValue);
-            pv1.getPv115_AmbulatoryStatus(0).setValue(nullValue);
-            pv1.getPv116_VIPIndicator().setValue(nullValue);
-            pv1.getPv117_AdmittingDoctor(0).getXcn1_IDNumber().setValue(nullValue);
-            pv1.getPv118_PatientType().setValue(nullValue);
-            pv1.getPv119_VisitNumber().getCx1_ID().setValue(nullValue);
-            pv1.getPv11_SetIDPatientVisit().setValue(nullValue);
-            pv1.getPv120_FinancialClass(0).getFc1_FinancialClass().setValue(nullValue);
-            pv1.getPv121_ChargePriceIndicator().setValue(nullValue);
-            pv1.getPv122_CourtesyCode().setValue(nullValue);
-            pv1.getPv123_CreditRating().setValue(nullValue);
-            pv1.getPv124_ContractCode(0).setValue(nullValue);
-            pv1.getPv125_ContractEffectiveDate(0).setValue(nullValue);
-            pv1.getPv126_ContractAmount(0).setValue(nullValue);
-            pv1.getPv127_ContractPeriod(0).setValue(nullValue);
-            pv1.getPv128_InterestCode().setValue(nullValue);
-            pv1.getPv129_TransferToBadDebtCode().setValue(nullValue);
-            pv1.getPv12_PatientClass().setValue(nullValue);
-            pv1.getPv130_TransferToBadDebtDate().setValue(nullValue);
-            pv1.getPv131_BadDebtAgencyCode().setValue(nullValue);
-            pv1.getPv132_BadDebtTransferAmount().setValue(nullValue);
-            pv1.getPv133_BadDebtRecoveryAmount().setValue(nullValue);
-            pv1.getPv134_DeleteAccountIndicator().setValue(nullValue);
-            pv1.getPv135_DeleteAccountDate().setValue(nullValue);
-            pv1.getPv136_DischargeDisposition().setValue(nullValue);
-            pv1.getPv137_DischargedToLocation().getCm_dld1_DischargeLocation().setValue(nullValue);
-            pv1.getPv138_DietType().setValue(nullValue);
-            pv1.getPv139_ServicingFacility().setValue(nullValue);
-            pv1.getPv140_BedStatus().setValue(nullValue);
-            pv1.getPv13_AssignedPatientLocation().getPl1_PointOfCare().setValue(nullValue);
-            pv1.getPv141_AccountStatus().setValue(nullValue);
-            pv1.getPv142_PendingLocation().getPl1_PointOfCare().setValue(nullValue);
-            pv1.getPv143_PriorTemporaryLocation().getPl1_PointOfCare().setValue(nullValue);
-            pv1.getPv144_AdmitDateTime().getTs1_TimeOfAnEvent().setValue(nullValue);
-            pv1.getPv145_DischargeDateTime().getTs1_TimeOfAnEvent().setValue(nullValue);
-            pv1.getPv146_CurrentPatientBalance().setValue(nullValue);
-            pv1.getPv147_TotalCharges().setValue(nullValue);
-            pv1.getPv148_TotalAdjustments().setValue(nullValue);
-            pv1.getPv149_TotalPayments().setValue(nullValue);
-            pv1.getPv14_AdmissionType().setValue(nullValue);
-            pv1.getPv150_AlternateVisitID().getCx1_ID().setValue(nullValue);
-            pv1.getPv151_VisitIndicator().setValue(nullValue);
-            pv1.getPv152_OtherHealthcareProvider(0).getXcn1_IDNumber().setValue(nullValue);
-            pv1.getPv15_PreadmitNumber().getCx1_ID().setValue(nullValue);
-            pv1.getPv16_PriorPatientLocation().getPl1_PointOfCare().setValue(nullValue);
-            pv1.getPv17_AttendingDoctor(0).getXcn1_IDNumber().setValue(nullValue);
-            pv1.getPv18_ReferringDoctor(0).getXcn1_IDNumber().setValue(nullValue);
-            pv1.getPv19_ConsultingDoctor(0).getXcn1_IDNumber().setValue(nullValue);
-
+            // Leave absent PV1 values unset. A space is invalid in numeric and date fields.
             pv1.getSetIDPatientVisit().setValue("1");
             pv1.getPatientClass().setValue("R");
 			
@@ -383,8 +321,8 @@ public class HL7A04Data {
             String familyDoctorLastName = appData.getProviderLastName();
 
 
-            pv1.getAttendingDoctor(0).getFamilyName().setValue((familyDoctorFirstName == null ? " " : familyDoctorFirstName));    // family doc last name
-            pv1.getAttendingDoctor(0).getGivenName().setValue((familyDoctorLastName == null ? " " : familyDoctorLastName));        // family doc first name
+            pv1.getAttendingDoctor(0).getFamilyName().setValue(familyDoctorLastName == null ? " " : familyDoctorLastName);
+            pv1.getAttendingDoctor(0).getGivenName().setValue(familyDoctorFirstName == null ? " " : familyDoctorFirstName);
 
             pv1.getVisitNumber().getID().setValue("oscar" + demoData[0] + "-" + appData.getAppointment_no());
 
