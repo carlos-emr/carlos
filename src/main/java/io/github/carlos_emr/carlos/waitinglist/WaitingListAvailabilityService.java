@@ -120,4 +120,16 @@ public class WaitingListAvailabilityService {
         }
         return false;
     }
+    /** Hold the list lock through the mutation, including list ordering and history updates. */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean mutateIfSelectable(ProviderPreference preference, int listId, Runnable mutation) {
+        if (listId <= 0 || !isFeatureEnabled() || preference == null
+                || preference.getMyGroupNo() == null || preference.getMyGroupNo().isBlank()) return false;
+        WaitingListName current = waitingListNameDao.lockForMembershipChange(listId);
+        if (current == null || !"N".equals(current.getIsHistory())
+                || !preference.getMyGroupNo().equals(current.getGroupNo())) return false;
+        mutation.run();
+        return true;
+    }
+
 }

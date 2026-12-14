@@ -188,11 +188,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
         // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
         // the unified evaluator refuses a non-canonical patient id, so those scopes ask the general
         // _demographic write question. A real patient id keeps the patient-specific check.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w",
-                patientDemographicNoOrNull(demographicNo))) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String patient = patientDemographicNoOrNull(demographicNo);
+        if (patient != null) {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, loggedInInfo, patient, "_demographic", "w");
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic w)");
         }
-
         flowSheetCustomizationService.validateScopePermission(loggedInInfo, scope);
 
         return loggedInInfo;
@@ -605,6 +607,8 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
         for (FlowSheetCustomization cust : customizations) {
             if (FlowSheetCustomization.DELETE.equals(cust.getAction()) && ctx.measurement.equals(cust.getMeasurement())) {
+                if (flowSheetCustomizationService.checkCanArchive(
+                        cust, ctx.scope, ctx.providerNo, ctx.demographicNo).isBlocked()) continue;
                 flowSheetCustomizationDao.remove(cust.getId());
             }
         }
@@ -641,6 +645,8 @@ public class FlowSheetCustom2Action extends ActionSupport {
         for (FlowSheetCustomization cust : customizations) {
             if (FlowSheetCustomization.UPDATE.equals(cust.getAction()) &&
                 ctx.measurement.equals(cust.getMeasurement())) {
+                if (flowSheetCustomizationService.checkCanArchive(
+                        cust, ctx.scope, ctx.providerNo, ctx.demographicNo).isBlocked()) continue;
                 cust.setArchived(true);
                 cust.setArchivedDate(new Date());
                 flowSheetCustomizationDao.merge(cust);
@@ -666,7 +672,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
         if (cust != null) {
             String currentProviderNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
-            // Check if trying to archive a customization from a higher scope
+            if (flowsheet == null || !flowsheet.equals(cust.getFlowsheet())) {
+                throw new SecurityException("Customization does not belong to this flowsheet");
+            }
+            // Scope and ownership are determined by the stored customization.
             CascadeCheckResult canArchive = flowSheetCustomizationService.checkCanArchive(
                 cust, scope, currentProviderNo, demographicNo);
 
@@ -679,6 +688,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
                 return ERROR;
             }
 
+            String storedScope = flowSheetCustomizationService.getScopeLevelName(cust);
+            flowSheetCustomizationService.validateScopePermission(loggedInInfo, storedScope);
+            if ("patient".equals(storedScope)) {
+                io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                        securityInfoManager, loggedInInfo, cust.getDemographicNo(), "_demographic", "w");
+            }
             cust.setArchived(true);
             cust.setArchivedDate(new Date());
             flowSheetCustomizationDao.merge(cust);

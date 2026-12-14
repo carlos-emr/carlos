@@ -101,6 +101,17 @@ class WaitingListAvailabilityServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldOnlyRunMembershipChangesForCurrentListsOfTheSelectedGroup() {
+        var current = persistList("Physio", GROUP, "N");
+        var retired = persistList("Old", GROUP, "Y");
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        assertThat(service.mutateIfSelectable(preferenceFor(GROUP), current.getId(), writes::incrementAndGet)).isTrue();
+        assertThat(service.mutateIfSelectable(preferenceFor(OTHER_GROUP), current.getId(), writes::incrementAndGet)).isFalse();
+        assertThat(service.mutateIfSelectable(preferenceFor(GROUP), retired.getId(), writes::incrementAndGet)).isFalse();
+        assertThat(writes.get()).isOne();
+    }
+
+    @Test
     @DisplayName("should offer only current lists of the provider's group, ordered by name")
     void shouldOfferCurrentGroupLists_withPersistedRows() {
         WaitingListName surgery = persistList("Surgery", GROUP, "N");

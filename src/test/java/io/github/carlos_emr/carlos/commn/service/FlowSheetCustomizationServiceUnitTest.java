@@ -157,6 +157,16 @@ class FlowSheetCustomizationServiceUnitTest {
         }
     }
 
+    @Test
+    void shouldRequireTheStoredPatientProviderAndScopeForArchive() {
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "1", "42").isBlocked()).isFalse();
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "1", "43").isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("1", "42"), "patient", "2", "42").isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("1", "0"), "provider", "2", null).isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("1", "0"), "clinic", "", null).isBlocked()).isTrue();
+        assertThat(service.checkCanArchive(customization("", "0"), "clinic", "", null).isBlocked()).isFalse();
+    }
+
     @Nested
     @DisplayName("cascade blocking with unset fields")
     class CascadeBlocking {

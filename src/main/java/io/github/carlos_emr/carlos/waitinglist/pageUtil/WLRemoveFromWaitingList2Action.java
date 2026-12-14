@@ -27,6 +27,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -70,7 +74,20 @@ public final class WLRemoveFromWaitingList2Action extends ActionSupport {
             return NONE;
         }
 
-        WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo);
+        if (ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(loggedInInfo, java.util.List.of(Integer.valueOf(demographicNo)),
+                        "_demographic", SecurityInfoManager.WRITE).isEmpty()) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
+        ProviderPreference preference = (ProviderPreference) request.getSession()
+                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+        if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
+                .mutateIfSelectable(preference, Integer.parseInt(waitingListId),
+                        () -> WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo))) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
 
         return SUCCESS;
     }

@@ -58,6 +58,8 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     void setUp() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         anchor.setId(61);
         anchor.setProviderNo("999998");
         anchor.setAppointmentDate(Date.valueOf("2027-01-31"));
