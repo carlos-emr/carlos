@@ -331,6 +331,28 @@ class DrlCompilationIntegrationTest {
     }
 
     /**
+     * diab-BP.drl flags a reading above target on both components as {@code HIGH 1}, a flag the stock
+     * CDM Indicators flowsheet gives no colour. The out-of-range print must still show such a reading:
+     * {@code flowsheet-print-out-of-range-playwright-checks.js} renders it on the installed print page.
+     */
+    @Test
+    void shouldFlagBloodPressureAboveBothTargets_asHighOne() throws Exception {
+        var measurement = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean();
+        measurement.setDataField("150/95");
+        var helper = new io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper();
+        org.springframework.test.util.ReflectionTestUtils.setField(helper, "mdb", measurement);
+        var session = loadDrl(DS_BASE + "diab-BP.drl").newKieSession();
+        try {
+            session.insert(helper);
+            session.fireAllRules();
+        } finally {
+            session.dispose();
+        }
+
+        assertThat(measurement.getIndicationColour()).isEqualTo("HIGH 1");
+    }
+
+    /**
      * Loads a decision support DRL (diab-A1C) into a KieSession and fires rules
      * with an empty {@link io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDSHelper}
      * fact. Verifies no runtime exceptions occur during execution.

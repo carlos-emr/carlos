@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.gate;
 
+import io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
@@ -59,6 +60,18 @@ class AdminProviderSearchRoutingRegressionTest {
     private static String readWebappFile(File file) throws IOException {
         File validatedFile = PathValidationUtils.validateExistingPath(file, WEBAPP_ROOT);
         return Files.readString(validatedFile.toPath(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldGoBackToTheOriginalPageWhenAFollowingPageSkippedHiddenProviders() {
+        var first = ProviderSearchNavigation.at(0, 2, null);
+        var second = ProviderSearchNavigation.at(3, 2, first.nextHistory());
+        var third = ProviderSearchNavigation.at(6, 2, second.nextHistory());
+        assertThat(second.previousOffset()).isZero();
+        assertThat(third.previousOffset()).isEqualTo(3);
+        assertThat(ProviderSearchNavigation.at(third.previousOffset(), 2, third.previousHistory())).isEqualTo(second);
+        assertThat(ProviderSearchNavigation.at(second.previousOffset(), 2, second.previousHistory())).isEqualTo(first);
+        assertThat(ProviderSearchNavigation.at(4, 2, "3,1").previousOffset()).isEqualTo(2);
     }
 
     @Test

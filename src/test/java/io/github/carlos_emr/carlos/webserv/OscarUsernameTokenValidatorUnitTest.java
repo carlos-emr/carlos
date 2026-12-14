@@ -109,6 +109,9 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         provider.setStatus("1");
         when(providers.getProvider("41")).thenReturn(provider);
         registerMock(ProviderDao.class, providers);
+        var liveness = mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
+        when(liveness.isLoginLive(41)).thenReturn(true);
+        registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
         return providers;
     }
 

@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -216,7 +217,12 @@ public final class ProviderPreferencesUIBean {
         temp = StringUtils.trimToNull(request.getParameter("color_template"));
         if (temp != null) providerPreference.setColourTemplate(temp);
 
-        providerPreference.setPrintQrCodeOnPrescriptions(WebUtils.isChecked(request, "prescriptionQrCodes"));
+        // An unchecked box and an empty list are absent from a post, so only the full form may write
+        // them; a schedule switch that omits them would otherwise turn them off (issue #6911).
+        boolean fullForm = ProviderPropertyAction.isFullPreferenceForm(request);
+        if (fullForm) {
+            providerPreference.setPrintQrCodeOnPrescriptions(WebUtils.isChecked(request, "prescriptionQrCodes"));
+        }
 
         // get encounterForms for appointment screen
         temp = StringUtils.trimToNull(request.getParameter("appointmentScreenFormsNameDisplayLength"));
@@ -235,13 +241,15 @@ public final class ProviderPreferencesUIBean {
             }
         }
 
-        String[] formNames = request.getParameterValues("encounterFormName");
-        Collection<String> formNamesList = providerPreference.getAppointmentScreenForms();
+        if (fullForm) {
+            String[] formNames = request.getParameterValues("encounterFormName");
+            Collection<String> formNamesList = providerPreference.getAppointmentScreenForms();
 
-        formNamesList.clear();
-        if (formNames != null) {
-            for (String formName : formNames) {
-                formNamesList.add(formName);
+            formNamesList.clear();
+            if (formNames != null) {
+                for (String formName : formNames) {
+                    formNamesList.add(formName);
+                }
             }
         }
 
@@ -252,21 +260,23 @@ public final class ProviderPreferencesUIBean {
          * eForm into the datatable.  The display methods in the schedule
          * have been adapted to display a name and ID.
          */
-        String[] formIds = request.getParameterValues("eformId");
-        Collection<ProviderPreference.EformLink> eFormsIdsList = providerPreference.getAppointmentScreenEForms();
-        eFormsIdsList.clear();
-        if (formIds != null) {
-            for (String formId : formIds) {
-                try {
-                    Integer formIdInteger = Integer.parseInt(formId);
-                    EForm eForm = eFormDao.find(formIdInteger);
-                    if (eForm != null) {
-                        eFormsIdsList.add(new ProviderPreference.EformLink(formIdInteger, eForm.getFormName()));
-                    } else {
-                        MiscUtils.getLogger().warn("EForm not found for id of: {}", formIdInteger);
+        if (fullForm) {
+            String[] formIds = request.getParameterValues("eformId");
+            Collection<ProviderPreference.EformLink> eFormsIdsList = providerPreference.getAppointmentScreenEForms();
+            eFormsIdsList.clear();
+            if (formIds != null) {
+                for (String formId : formIds) {
+                    try {
+                        Integer formIdInteger = Integer.parseInt(formId);
+                        EForm eForm = eFormDao.find(formIdInteger);
+                        if (eForm != null) {
+                            eFormsIdsList.add(new ProviderPreference.EformLink(formIdInteger, eForm.getFormName()));
+                        } else {
+                            MiscUtils.getLogger().warn("EForm not found for id of: {}", formIdInteger);
+                        }
+                    } catch (NumberFormatException e) {
+                        MiscUtils.getLogger().warn("Invalid eForm ID value: '{}'", formId, e);
                     }
-                } catch (NumberFormatException e) {
-                    MiscUtils.getLogger().warn("Invalid eForm ID value: '{}'", formId, e);
                 }
             }
         }

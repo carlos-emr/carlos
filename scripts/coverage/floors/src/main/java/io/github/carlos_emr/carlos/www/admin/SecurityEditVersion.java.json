@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityEditVersion.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 90.47619047619048,
+    "instructions": 94.61538461538461,
+    "branches": 100.0,
+    "sourceBlob": "d3f534aa5086bf5620b2f2f1c6205b6ad4e2b6fb"
+  },
+  "evidenceSha256": "a62ef592846cf02e63e6566ab67e0570f5624c80f1030d89e5ec796a2c32ec70"
+}

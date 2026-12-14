@@ -28,7 +28,7 @@
 
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
-import org.owasp.encoder.Encode;
+import org.apache.commons.text.StringEscapeUtils;
 
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
 
@@ -47,6 +47,8 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -138,7 +140,9 @@ public class DepressionContinuityReporter implements Reporter {
             html.append("reportRow2\">");
         }
         odd = !odd;
-        html.append("<td>" + demographic_no + "</td><td>" + service_date + "</td><td>" + Encode.forHtml(dx) + "</td>");
+        html.append("<td>").append(SafeEncode.forHtmlContent(demographic_no))
+                .append("</td><td>").append(SafeEncode.forHtmlContent(service_date))
+                .append("</td><td>").append(SafeEncode.forHtmlContent(dx)).append("</td>");
         html.append("<td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>");
         html.append("<td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>");
         html.append("</tr>");
@@ -147,8 +151,7 @@ public class DepressionContinuityReporter implements Reporter {
     }
 
     private String csvCodeEntry(String demographic_no, String service_date, String dx) {
-        String csvCode = demographic_no + "," + service_date + "," + dx + ",,,,,, \n";
-        return csvCode;
+        return escapeCsvCell(demographic_no) + "," + escapeCsvCell(service_date) + "," + escapeCsvCell(dx) + ",,,,,, \n";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -181,20 +184,22 @@ public class DepressionContinuityReporter implements Reporter {
                 rsHtml.append("reportRow2\">");
             }
             odd = !odd;
-            rsHtml.append("<td>" + Encode.forHtml(p7) + "</td><td>&nbsp;</td><td>&nbsp;</td>");
-            rsHtml.append("<td>").append(Encode.forHtml(p1)).append("</td><td>").append(Encode.forHtml(p2))
-                    .append("</td><td>").append(Encode.forHtml(p3)).append("</td>");
+            rsHtml.append("<td>").append(SafeEncode.forHtmlContent(p7)).append("</td><td>&nbsp;</td><td>&nbsp;</td>");
+            rsHtml.append("<td>").append(SafeEncode.forHtmlContent(p1))
+                    .append("</td><td>").append(SafeEncode.forHtmlContent(p2))
+                    .append("</td><td>").append(SafeEncode.forHtmlContent(p3)).append("</td>");
 
             String rxName = medicationName(p5, p8, p9);
             String rxPrescriber = p6 == null ? " " : p6;
 
-            rsHtml.append("<td>").append(Encode.forHtml(p4)).append("</td><td>").append(Encode.forHtml(rxName))
-                    .append("</td><td>").append(Encode.forHtml(rxPrescriber)).append("</td>");
+            rsHtml.append("<td>").append(SafeEncode.forHtmlContent(p4))
+                    .append("</td><td>").append(SafeEncode.forHtmlContent(rxName))
+                    .append("</td><td>").append(SafeEncode.forHtmlContent(rxPrescriber)).append("</td>");
             rsHtml.append("</tr>");
 
-            csv.append(p7 + ",, ");
-            csv.append("," + p1 + "," + p2 + "," + p3);
-            csv.append("," + p4 + "," + rxName + "," + rxPrescriber + "\n");
+            csv.append(escapeCsvCell(p7)).append(",, ");
+            csv.append(",").append(escapeCsvCell(p1)).append(",").append(escapeCsvCell(p2)).append(",").append(escapeCsvCell(p3));
+            csv.append(",").append(escapeCsvCell(p4)).append(",").append(escapeCsvCell(rxName)).append(",").append(escapeCsvCell(rxPrescriber)).append("\n");
 
         }
 
@@ -204,6 +209,14 @@ public class DepressionContinuityReporter implements Reporter {
                 csv.append(csvMap.get(demographicNo));
             }
         }
+    }
+
+    private static String escapeCsvCell(String value) {
+        String safe = SpreadsheetCsv.sanitizeCell(value);
+        if (safe.startsWith("\t")) {
+            return "\"" + safe.replace("\"", "\"\"") + "\"";
+        }
+        return StringEscapeUtils.escapeCsv(safe);
     }
 
     /** Select the stored brand, generic or custom drug name using the legacy NULL markers. */

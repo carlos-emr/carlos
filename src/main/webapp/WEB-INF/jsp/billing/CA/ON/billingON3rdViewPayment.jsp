@@ -83,22 +83,22 @@
         </tr>
         <tr align="right">
             <td width="86%">Payment:</td>
-            <td><carlos:encode value="${billPayment.total_payment}" context="html"/>
+            <td><carlos:encode value="${paymentAmountPaid}" context="html"/>
             </td>
         </tr>
         <tr align="right">
             <td width="86%">Discount:</td>
-            <td><carlos:encode value="${billPayment.total_discount}" context="html"/>
+            <td><carlos:encode value="${paymentAmountDiscount}" context="html"/>
             </td>
         </tr>
         <tr align="right">
             <td width="86%">Refund Credit / Overpayment:</td>
-            <td><carlos:encode value="${billPayment.total_credit}" context="html"/>
+            <td><carlos:encode value="${paymentAmountCredit}" context="html"/>
             </td>
         </tr>
         <tr align="right">
             <td width="86%">Refund / Write off:</td>
-            <td><carlos:encode value="${billPayment.total_refund}" context="html"/>
+            <td><carlos:encode value="${paymentAmountRefund}" context="html"/>
             </td>
         </tr>
     </table>

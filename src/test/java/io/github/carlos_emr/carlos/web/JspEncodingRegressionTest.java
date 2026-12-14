@@ -96,12 +96,15 @@ class JspEncodingRegressionTest {
         String forcePasswordResetJsp = readJsp("login/forcepasswordreset.jsp");
         String checkPasswordJsJsp = readWebAsset("js/checkPassword.js.jsp");
 
+        // The forced-reset page reads the groups from PasswordPolicy, the class the server
+        // validates with, and writes each one into a JavaScript string through SafeEncode.
         assertThat(forcePasswordResetJsp)
                 .doesNotContain("JavaScriptUtils.javaScriptEscape(")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_lower_chars\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_upper_chars\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_digits\"))")
-                .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_special\"))");
+                .doesNotContain("op.getProperty(\"password_group_")
+                .contains("SafeEncode.forJavaScript(policy.lowerChars())")
+                .contains("SafeEncode.forJavaScript(policy.upperChars())")
+                .contains("SafeEncode.forJavaScript(policy.digitChars())")
+                .contains("SafeEncode.forJavaScript(policy.specialChars())");
         assertThat(checkPasswordJsJsp)
                 .doesNotContain("JavaScriptUtils.javaScriptEscape(")
                 .contains("SafeEncode.forJavaScript(op.getProperty(\"password_group_lower_chars\"))")
@@ -234,7 +237,9 @@ class JspEncodingRegressionTest {
                 .doesNotContain("\"addSvcCode('\" + billlist3[i].getServiceCode() + \"')\"")
                 .contains("SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode())")
                 .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
-                .contains("SafeEncode.forJavaScriptAttribute(billlist3[i].getServiceCode())");
+                // Group 3 writes its handler inline with the null-safe tag (issue #6996).
+                .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
+                        + " context=\"javaScriptAttribute\"/>', this)\"");
     }
 
     @Test

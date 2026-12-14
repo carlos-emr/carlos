@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import com.github.benmanes.caffeine.cache.Ticker;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.Filter;
@@ -35,16 +39,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -52,8 +58,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * Per-IP rate-limiting filter for CARLOS EMR.
  *
  * <p>Implements a fixed-window counter algorithm to limit the number of HTTP requests
- * per client IP address within a configurable time window. Supports per-path rate
- * tiers, detect/enforce mode, IP exemptions, and PHI-safe audit logging.</p>
+ * per client IP bucket within a configurable time window. IPv4 addresses (including
+ * IPv4-mapped IPv6 literals) are keyed per {@code /32}, while IPv6 addresses are masked
+ * to a configurable network prefix (default {@code /64}) to prevent interface-identifier
+ * rotation bypasses. Supports per-path rate tiers, detect/enforce mode, IP exemptions,
+ * and PHI-safe audit logging.</p>
  *
  * <p><strong>Standards Alignment:</strong></p>
  * <ul>
@@ -88,13 +97,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       entry that is not a tier is skipped with a warning.</li>
  *   <li>{@code WAF_RATE_LIMIT_EXEMPT_IPS} — comma-separated IPs exempt from limiting
  *       (missing: loopback addresses; present but empty: no exemptions)</li>
- *   <li>{@code WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS} — stale counter eviction interval
- *       (shipped: 300; same rule as the other numbers, falls back to 300)</li>
+ *   <li>{@code WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH} — IPv6 prefix length used to aggregate client
+ *       counters (shipped: 64; valid range 1–128, falls back to 64)</li>
+ *   <li>{@code WAF_RATE_LIMIT_MAX_COUNTERS} — maximum retained counter entries in the bounded
+ *       Caffeine cache (shipped: 50000)</li>
+ *   <li>{@code WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS} — periodic cache maintenance interval
+ *       for idle expiry reclamation (shipped: 300; same rule as the other numbers, falls back to 300)</li>
  * </ul>
  *
- * <p><strong>Thread Safety:</strong> Counter storage uses {@link ConcurrentHashMap} for
- * lock-free reads. Each {@link FixedWindowCounter} uses an {@link AtomicInteger} for the
- * request count and {@code synchronized} only on the rare window-reset path.</p>
+ * <p><strong>Thread Safety:</strong> Counter storage uses a bounded Caffeine {@link Cache}
+ * with W-TinyLFU eviction and per-entry access expiry for O(1) lock-free reads and per-key
+ * atomic creation without a global filter monitor. Each {@link FixedWindowCounter} uses an
+ * {@link AtomicInteger} for the request count and {@code synchronized} only on the rare
+ * window-reset path.</p>
  *
  * <p><strong>Filter Chain Position:</strong> Should be first in the WAF layer, after the
  * monitoring filter. If the application is behind a reverse proxy, ensure
@@ -111,6 +126,10 @@ public final class RateLimitFilter implements Filter {
      */
     private static final Logger logger = LoggerFactory.getLogger("waf.ratelimit");
     private static final int DEFAULT_MAX_COUNTERS = 50_000;
+    static final String IPV6_PREFIX_LENGTH_PROPERTY = "WAF_RATE_LIMIT_IPV6_PREFIX_LENGTH";
+    static final int DEFAULT_IPV6_PREFIX_LENGTH = 64;
+    private static final int MIN_IPV6_PREFIX_LENGTH = 1;
+    private static final int MAX_IPV6_PREFIX_LENGTH = 128;
 
     // --- Configuration fields (effectively final after init()) ---
 
@@ -143,11 +162,15 @@ public final class RateLimitFilter implements Filter {
      */
     private Set<String> independentPaths = Collections.emptySet();
 
-    /** Set of client IP addresses that are exempt from rate limiting. */
-    private Set<String> exemptIps;
+    /** Configured client IP addresses that are exempt from rate limiting. */
+    private Set<String> exemptIps = Collections.emptySet();
 
-    /** Maximum retained per-client counter entries before least-recently-used eviction. */
-    private int maxCounterEntries;
+    /** Canonical exact-host forms of {@link #exemptIps} (IPv4 /32 or IPv6 /128, never /64-masked). */
+    private Set<String> normalizedExemptIps = Collections.emptySet();
+
+    /** IPv6 prefix length used to aggregate client counters (default /64). */
+    private int ipv6PrefixLength = DEFAULT_IPV6_PREFIX_LENGTH;
+
 
     /** Trusted reverse-proxy addresses used to decide whether X-Forwarded-For mismatch warnings are actionable. */
     private Set<String> trustedProxyIps = Collections.emptySet();
@@ -156,16 +179,16 @@ public final class RateLimitFilter implements Filter {
     // --- Runtime state ---
 
     /**
-     * Counter storage. Key format:
+     * Bounded counter cache. Key format:
      * <ul>
-     *   <li>Global counter: {@code clientIp}</li>
-     *   <li>Path-specific counter: {@code clientIp|pathKey}</li>
+     *   <li>Global counter: {@code normalizedClientKey} (IPv4 address or IPv6 {@code /prefix})</li>
+     *   <li>Path-specific counter: {@code normalizedClientKey|pathKey}</li>
      * </ul>
      */
-    private final ConcurrentHashMap<String, FixedWindowCounter> counters = new ConcurrentHashMap<>();
-    private final Set<String> forwardedAddressWarningIps = ConcurrentHashMap.newKeySet();
+    private Cache<String, FixedWindowCounter> counters;
+    private Cache<String, Boolean> forwardedAddressWarningIps;
 
-    /** Background thread for evicting stale counters to prevent unbounded memory growth. */
+    /** Background thread for periodic Caffeine maintenance so idle expired counters are reclaimed. */
     private ScheduledExecutorService cleanupScheduler;
 
     /**
@@ -174,7 +197,9 @@ public final class RateLimitFilter implements Filter {
      * deterministic timing control without wall-clock delays.
      */
     private LongSupplier clock = System::currentTimeMillis;
-    private static final int MAX_EVICTION_SAMPLE_SIZE = 64;
+
+    /** Whether a deterministic test clock was injected via {@link #setClock(LongSupplier)}. */
+    private boolean customClock;
 
     /**
      * Initialises the filter by loading all configuration from {@link CarlosProperties}.
@@ -212,7 +237,10 @@ public final class RateLimitFilter implements Filter {
 
         defaultRequests = getIntProperty(props, "WAF_RATE_LIMIT_DEFAULT_REQUESTS", 100);
         defaultWindowSeconds = getIntProperty(props, "WAF_RATE_LIMIT_DEFAULT_WINDOW_SECONDS", 60);
-        maxCounterEntries = getIntProperty(props, "WAF_RATE_LIMIT_MAX_COUNTERS", DEFAULT_MAX_COUNTERS);
+        int maxCounterEntries = getIntProperty(props, "WAF_RATE_LIMIT_MAX_COUNTERS", DEFAULT_MAX_COUNTERS);
+        ipv6PrefixLength = getBoundedIntProperty(
+                props, IPV6_PREFIX_LENGTH_PROPERTY, DEFAULT_IPV6_PREFIX_LENGTH,
+                MIN_IPV6_PREFIX_LENGTH, MAX_IPV6_PREFIX_LENGTH);
 
         String pathsConfig = props.getProperty("WAF_RATE_LIMIT_PATHS");
         pathRates = parsePathRates(pathsConfig != null ? pathsConfig : "");
@@ -222,10 +250,23 @@ public final class RateLimitFilter implements Filter {
         // Both ::1 and 0:0:0:0:0:0:0:1 represent IPv6 loopback — both are included because
         // different JVMs/platforms may return either compressed or full form from getRemoteAddr().
         exemptIps = parseCsv(exemptConfig != null ? exemptConfig : "127.0.0.1,::1,0:0:0:0:0:0:0:1");
+        normalizedExemptIps = normalizeExemptIps(exemptIps);
         String trustedIpConfig = props.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY);
         String trustedCidrConfig = props.getProperty(XforwardHeaderFilter.TRUSTED_PROXY_CIDRS_PROPERTY);
         trustedProxyIps = XforwardHeaderFilter.parseCsv(trustedIpConfig != null ? trustedIpConfig : "");
         trustedProxyCidrs = XforwardHeaderFilter.parseCidrs(trustedCidrConfig != null ? trustedCidrConfig : "");
+
+        Ticker cacheTicker = customClock ? monotonicClockTicker(clock) : Ticker.systemTicker();
+        counters = Caffeine.newBuilder()
+                .maximumSize(maxCounterEntries)
+                .ticker(cacheTicker)
+                .expireAfter(new CounterExpiry())
+                .build();
+        forwardedAddressWarningIps = Caffeine.newBuilder()
+                .maximumSize(maxCounterEntries)
+                .ticker(cacheTicker)
+                .expireAfterAccess(defaultWindowSeconds * 2L, TimeUnit.SECONDS)
+                .build();
 
         int cleanupInterval = getIntProperty(props, "WAF_RATE_LIMIT_CLEANUP_INTERVAL_SECONDS", 300);
         cleanupScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -236,9 +277,9 @@ public final class RateLimitFilter implements Filter {
         cleanupScheduler.scheduleAtFixedRate(
                 this::evictStaleCounters, cleanupInterval, cleanupInterval, TimeUnit.SECONDS);
 
-        logger.info("Rate limit filter: mode={}, default={}/{}, paths={}, independent-paths={}, exempt-ips={}",
+        logger.info("Rate limit filter: mode={}, default={}/{}, ipv6-prefix=/{}, max-counters={}, paths={}, independent-paths={}, exempt-ips={}",
                 enforcing ? "enforce" : "detect",
-                defaultRequests, defaultWindowSeconds,
+                defaultRequests, defaultWindowSeconds, ipv6PrefixLength, maxCounterEntries,
                 pathRates.size(), independentPaths.size(), exemptIps.size());
     }
 
@@ -284,10 +325,14 @@ public final class RateLimitFilter implements Filter {
         String clientIp = httpRequest.getRemoteAddr();
         warnIfForwardedAddressWasNotApplied(httpRequest, clientIp);
 
-        if (exemptIps.contains(clientIp)) {
+        if (isExemptIp(clientIp)) {
             chain.doFilter(request, response);
             return;
         }
+
+        // Normalize the rate-limit bucket key after exact-host exemption checks:
+        // IPv4 (including IPv4-mapped IPv6) stays /32; IPv6 aggregates per configured prefix (default /64).
+        String rateKey = normalizeRateLimitKey(clientIp, ipv6PrefixLength);
 
         // Match tiers against the path the container will run, not the raw URI: Tomcat decodes and
         // normalises the path, so /%6cogin, //login and /./login all run /login and must count
@@ -302,8 +347,8 @@ public final class RateLimitFilter implements Filter {
         // the route itself.
         if (matchedPath == null || !independentPaths.contains(matchedPath)) {
             FixedWindowCounter globalCounter =
-                    counterFor(clientIp, defaultRequests, defaultWindowSeconds * 1000L, "global");
-            if (refused(globalCounter, null, clientIp, httpResponse)) {
+                    counterFor(rateKey, defaultRequests, defaultWindowSeconds * 1000L);
+            if (refused(globalCounter, null, rateKey, httpResponse)) {
                 return;
             }
         }
@@ -312,10 +357,10 @@ public final class RateLimitFilter implements Filter {
         // the global counter and its own)
         if (matchedPath != null) {
             RateConfig pathConfig = pathRates.get(matchedPath);
-            String counterKey = clientIp + "|" + matchedPath;
+            String counterKey = rateKey + "|" + matchedPath;
             FixedWindowCounter pathCounter = counterFor(
-                    counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L, "path:" + matchedPath);
-            if (refused(pathCounter, pathConfig, clientIp, httpResponse)) {
+                    counterKey, pathConfig.requests, pathConfig.windowSeconds * 1000L);
+            if (refused(pathCounter, pathConfig, rateKey, httpResponse)) {
                 return;
             }
         }
@@ -363,7 +408,8 @@ public final class RateLimitFilter implements Filter {
             return;
         }
         String firstForwardedIp = forwardedFor.split(",", 2)[0].trim();
-        if (!firstForwardedIp.isEmpty() && !firstForwardedIp.equals(clientIp)) {
+        if (!firstForwardedIp.isEmpty()
+                && !canonicalExactIp(firstForwardedIp).equals(canonicalExactIp(clientIp))) {
             boolean trustedProxy = XforwardHeaderFilter.isTrustedProxy(clientIp, trustedProxyIps, trustedProxyCidrs);
             if (trustedProxy && rememberForwardedAddressWarningIp(clientIp)) {
                 logger.warn(
@@ -386,16 +432,8 @@ public final class RateLimitFilter implements Filter {
     }
 
     private boolean rememberForwardedAddressWarningIp(String clientIp) {
-        if (forwardedAddressWarningIps.contains(clientIp)) {
-            return false;
-        }
-        if (forwardedAddressWarningIps.size() >= maxCounterEntries) {
-            forwardedAddressWarningIps.clear();
-            logger.debug(
-                    "RATE CONFIG: forwarded-address warning suppression set reached {} entries; cleared remembered IPs",
-                    maxCounterEntries);
-        }
-        return forwardedAddressWarningIps.add(clientIp);
+        String key = canonicalExactIp(clientIp);
+        return forwardedAddressWarningIps.asMap().putIfAbsent(key, Boolean.TRUE) == null;
     }
 
     /**
@@ -406,7 +444,14 @@ public final class RateLimitFilter implements Filter {
         if (cleanupScheduler != null) {
             cleanupScheduler.shutdownNow();
         }
-        forwardedAddressWarningIps.clear();
+        if (counters != null) {
+            counters.invalidateAll();
+            counters.cleanUp();
+        }
+        if (forwardedAddressWarningIps != null) {
+            forwardedAddressWarningIps.invalidateAll();
+            forwardedAddressWarningIps.cleanUp();
+        }
     }
 
     // --- Package-visible for testing ---
@@ -420,6 +465,20 @@ public final class RateLimitFilter implements Filter {
      */
     void setClock(LongSupplier clock) {
         this.clock = clock;
+        this.customClock = true;
+    }
+
+    /**
+     * Wraps a millisecond test clock in a strictly monotonically non-decreasing nanosecond
+     * {@link Ticker} so backward clock steps never violate Caffeine's timer-wheel invariant.
+     */
+    static Ticker monotonicClockTicker(LongSupplier source) {
+        long originMillis = source.getAsLong();
+        AtomicLong highWaterNanos = new AtomicLong(0L);
+        return () -> {
+            long candidateNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, source.getAsLong() - originMillis));
+            return highWaterNanos.accumulateAndGet(candidateNanos, Math::max);
+        };
     }
 
     /**
@@ -429,7 +488,11 @@ public final class RateLimitFilter implements Filter {
      * @return snapshot copy of the counter map
      */
     Map<String, FixedWindowCounter> getCounters() {
-        return new HashMap<>(counters);
+        if (counters == null) {
+            return Collections.emptyMap();
+        }
+        counters.cleanUp();
+        return new HashMap<>(counters.asMap());
     }
 
     /**
@@ -451,6 +514,15 @@ public final class RateLimitFilter implements Filter {
     }
 
     /**
+     * Returns the configured IPv6 aggregation prefix length (for testing).
+     *
+     * @return prefix length in bits (1–128)
+     */
+    int getIpv6PrefixLength() {
+        return ipv6PrefixLength;
+    }
+
+    /**
      * Returns whether the filter is in enforcing mode (for testing).
      *
      * @return {@code true} if enforcing, {@code false} if in detect mode
@@ -469,54 +541,133 @@ public final class RateLimitFilter implements Filter {
     }
 
     int forwardedAddressWarningIpCount() {
-        return forwardedAddressWarningIps.size();
+        if (forwardedAddressWarningIps == null) {
+            return 0;
+        }
+        forwardedAddressWarningIps.cleanUp();
+        return forwardedAddressWarningIps.asMap().size();
+    }
+
+    // --- IP normalization helpers ---
+
+    /**
+     * Normalizes a client IP literal into a rate-limit bucket key without consulting DNS.
+     *
+     * <p>{@link InetAddress#ofLiteral(String)} natively unwraps IPv4-mapped IPv6 literals
+     * (such as {@code ::ffff:192.0.2.1}) into 4-byte IPv4 addresses, which stay at {@code /32}
+     * granularity. IPv6 addresses (16 bytes) are masked to {@code ipv6PrefixLength} bits
+     * (default {@code /64}) so all interface identifiers within the same allocation share one
+     * rate-limit bucket. Non-literal strings are returned trimmed as a safe fallback.</p>
+     *
+     * @param rawIp            the client address string from the servlet request
+     * @param ipv6PrefixLength number of leading network bits to retain for IPv6 addresses (1–128)
+     * @return normalized bucket key
+     */
+    static String normalizeRateLimitKey(String rawIp, int ipv6PrefixLength) {
+        String cleaned = cleanIpLiteral(rawIp);
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        InetAddress parsed = parseIpLiteral(cleaned);
+        if (parsed == null) {
+            return cleaned;
+        }
+        byte[] addressBytes = parsed.getAddress();
+        if (addressBytes.length == 4) {
+            return parsed.getHostAddress();
+        }
+        int clampedPrefix = Math.clamp(ipv6PrefixLength, MIN_IPV6_PREFIX_LENGTH, MAX_IPV6_PREFIX_LENGTH);
+        maskPrefixBytes(addressBytes, clampedPrefix);
+        return formatIpv6Hex(addressBytes) + "/" + clampedPrefix;
+    }
+
+    /**
+     * Canonicalizes an IP literal to its exact host address ({@code /32} IPv4 with IPv4-mapped
+     * IPv6 unwrapped, or full {@code /128} IPv6) for exact-match comparisons such as exempt IPs.
+     */
+    static String canonicalExactIp(String rawIp) {
+        String cleaned = cleanIpLiteral(rawIp);
+        if (cleaned.isEmpty()) {
+            return "";
+        }
+        InetAddress parsed = parseIpLiteral(cleaned);
+        if (parsed == null) {
+            return cleaned;
+        }
+        return parsed.getHostAddress();
+    }
+
+    private static String cleanIpLiteral(String rawIp) {
+        if (rawIp == null) {
+            return "";
+        }
+        String trimmed = rawIp.trim();
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).trim();
+        }
+        int zoneIndex = trimmed.indexOf('%');
+        if (zoneIndex > 0 && trimmed.indexOf(':') >= 0) {
+            trimmed = trimmed.substring(0, zoneIndex);
+        }
+        return trimmed;
+    }
+
+    private static InetAddress parseIpLiteral(String cleaned) {
+        try {
+            return InetAddress.ofLiteral(cleaned);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static void maskPrefixBytes(byte[] bytes, int prefixLength) {
+        int fullBytes = prefixLength / 8;
+        int remainingBits = prefixLength % 8;
+        if (fullBytes < bytes.length) {
+            if (remainingBits > 0) {
+                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                bytes[fullBytes] = (byte) ((bytes[fullBytes] & 0xFF) & mask);
+                fullBytes++;
+            }
+            Arrays.fill(bytes, fullBytes, bytes.length, (byte) 0);
+        }
+    }
+
+    private static String formatIpv6Hex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(39);
+        for (int i = 0; i < 16; i += 2) {
+            if (i > 0) {
+                sb.append(':');
+            }
+            int group = ((bytes[i] & 0xFF) << 8) | (bytes[i + 1] & 0xFF);
+            sb.append(Integer.toHexString(group));
+        }
+        return sb.toString();
+    }
+
+    private static Set<String> normalizeExemptIps(Set<String> rawExemptIps) {
+        Set<String> normalized = HashSet.newHashSet(rawExemptIps.size());
+        for (String ip : rawExemptIps) {
+            normalized.add(canonicalExactIp(ip));
+        }
+        return Collections.unmodifiableSet(normalized);
+    }
+
+    private boolean isExemptIp(String clientIp) {
+        if (normalizedExemptIps.isEmpty()) {
+            return false;
+        }
+        if (exemptIps.contains(clientIp)) {
+            return true;
+        }
+        String canonical = canonicalExactIp(clientIp);
+        return !canonical.isEmpty() && normalizedExemptIps.contains(canonical);
     }
 
     // --- Private helpers ---
 
-    private FixedWindowCounter counterFor(String key, int requests, long windowMillis, String tier) {
-        FixedWindowCounter existing = counters.get(key);
-        if (existing != null) {
-            return existing;
-        }
-        return createCounterForMissingKey(key, requests, windowMillis);
-    }
-
-    private synchronized FixedWindowCounter createCounterForMissingKey(String key, int requests, long windowMillis) {
-        FixedWindowCounter existing = counters.get(key);
-        if (existing != null) {
-            return existing;
-        }
-        if (counters.size() >= maxCounterEntries) {
-            evictStaleCounters();
-        }
-        if (counters.size() >= maxCounterEntries) {
-            evictSampledLeastRecentlySeenCounter();
-        }
-        return counters.computeIfAbsent(key,
-                k -> new FixedWindowCounter(requests, windowMillis, clock));
-    }
-
-    private void evictSampledLeastRecentlySeenCounter() {
-        String evictKey = null;
-        long oldestSeen = Long.MAX_VALUE;
-        int sampled = 0;
-        for (Map.Entry<String, FixedWindowCounter> entry : counters.entrySet()) {
-            long lastSeen = entry.getValue().lastSeenMillis();
-            if (lastSeen < oldestSeen) {
-                oldestSeen = lastSeen;
-                evictKey = entry.getKey();
-            }
-            sampled++;
-            if (sampled >= MAX_EVICTION_SAMPLE_SIZE) {
-                break;
-            }
-        }
-        if (evictKey != null) {
-            counters.remove(evictKey);
-            logger.warn("Rate limit: counter map at max {} entries; evicted sampled least-recently-seen counter",
-                    maxCounterEntries);
-        }
+    private FixedWindowCounter counterFor(String key, int requests, long windowMillis) {
+        return counters.get(key, k -> new FixedWindowCounter(requests, windowMillis, clock));
     }
 
     /**
@@ -680,19 +831,36 @@ public final class RateLimitFilter implements Filter {
         }
     }
 
+    private int getBoundedIntProperty(
+            CarlosProperties props, String key, int defaultValue, int minValue, int maxValue) {
+        String value = props.getProperty(key);
+        if (value == null || value.trim().isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed < minValue || parsed > maxValue) {
+                logger.warn("Rate limit: property '{}' must be between {} and {}; using default {}",
+                        key, minValue, maxValue, defaultValue);
+                return defaultValue;
+            }
+            return parsed;
+        } catch (NumberFormatException e) {
+            logger.warn("Rate limit: property '{}' is not a valid integer '{}'; using default {}",
+                    key, value, defaultValue, e);
+            return defaultValue;
+        }
+    }
+
     /**
-     * Evicts stale counter entries from the counter map.
-     *
-     * <p>An entry is considered stale when its window expired more than one full window
-     * duration ago. This prevents unbounded memory growth from transient client IPs.</p>
+     * Runs Caffeine maintenance to reclaim expired and over-capacity entries without a full map scan.
      */
     void evictStaleCounters() {
-        long now = clock.getAsLong();
-        int sizeBefore = counters.size();
-        counters.entrySet().removeIf(entry -> entry.getValue().isStale(now));
-        int removed = sizeBefore - counters.size();
-        if (removed > 0) {
-            logger.debug("Rate limit: evicted {} stale counter(s)", removed);
+        if (counters != null) {
+            counters.cleanUp();
+        }
+        if (forwardedAddressWarningIps != null) {
+            forwardedAddressWarningIps.cleanUp();
         }
     }
 
@@ -806,8 +974,36 @@ public final class RateLimitFilter implements Filter {
             return now - lastSeenMillis > windowMillis * 2;
         }
 
+        long staleAfterNanos() {
+            return TimeUnit.MILLISECONDS.toNanos(windowMillis * 2L);
+        }
+
         long lastSeenMillis() {
             return lastSeenMillis;
+        }
+    }
+
+    /**
+     * Per-entry Caffeine expiry matching {@link FixedWindowCounter#isStale(long)}: each global
+     * or path-tier counter expires after twice its own window duration without being prolonged
+     * by a longer unrelated path tier.
+     */
+    static final class CounterExpiry implements Expiry<String, FixedWindowCounter> {
+        @Override
+        public long expireAfterCreate(String key, FixedWindowCounter counter, long currentTime) {
+            return counter.staleAfterNanos();
+        }
+
+        @Override
+        public long expireAfterUpdate(
+                String key, FixedWindowCounter counter, long currentTime, long currentDuration) {
+            return counter.staleAfterNanos();
+        }
+
+        @Override
+        public long expireAfterRead(
+                String key, FixedWindowCounter counter, long currentTime, long currentDuration) {
+            return counter.staleAfterNanos();
         }
     }
 }

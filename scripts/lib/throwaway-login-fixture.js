@@ -181,6 +181,22 @@ function throwawayLoginFixture({ sql, marker, provider, testUser, reserveSchedul
 }
 
 /**
+ * The generic wrong-credential text the sign-in page shows after a refused
+ * login. The page names the PIN in it exactly when it offers the PIN box: both
+ * follow MfaManager.isOscarLegacyPinEnabled() in login/index.jsp. So the
+ * expected wording follows the form the attempt was typed into, and a page
+ * that showed the other variant still fails the check.
+ *
+ * @param {boolean} pinShown whether the sign-in form offered the PIN box
+ * @return {string} English text of the refusal the page must show
+ */
+function failedLoginText(pinShown) {
+  return pinShown
+    ? bundleMessage('loginApplication.formFailedLabelWithPin', 'Login failed. Username, password or PIN is incorrect.')
+    : bundleMessage('loginApplication.formFailedLabel', 'Login failed. Username or Password is incorrect.');
+}
+
+/**
  * Drive the login form the way a person does, for attempts whose outcome is
  * expected to be a refusal (the harness login() asserts it reached the
  * schedule). The caller's context wiring labels the page.
@@ -189,7 +205,6 @@ function throwawayLoginFixture({ sql, marker, provider, testUser, reserveSchedul
  *   wrong-credential alert), 'locked' (the lockout message), 'schedule', 'other'.
  */
 async function submitLoginForm(context, config, credentials) {
-  const failedText = bundleMessage('loginApplication.formFailedLabel', 'Login failed. Username or Password is incorrect.');
   const lockedText = bundleMessage('login.errorAccountLocked',
     'Oops! Your account is now locked due to incorrect password attempts.');
   const page = await context.newPage();
@@ -198,7 +213,9 @@ async function submitLoginForm(context, config, credentials) {
   await page.locator('#username').fill(credentials.username);
   await page.locator('#password').fill(credentials.password);
   const pinInput = page.locator('#pin');
-  if (await pinInput.count() > 0) await pinInput.fill(credentials.pin);
+  const pinShown = await pinInput.count() > 0;
+  if (pinShown) await pinInput.fill(credentials.pin);
+  const failedText = failedLoginText(pinShown);
   await settleOperations([
     page.waitForURL(/login=failed|loginfailed|providercontrol|appointment|forcepasswordreset|loginMfa|select_facility/i,
       { timeout: 30000 }),
@@ -216,6 +233,7 @@ async function submitLoginForm(context, config, credentials) {
 
 module.exports = {
   bundleMessage,
+  failedLoginText,
   submitLoginForm,
   throwawayLoginFixture,
 };

@@ -124,6 +124,13 @@ class BillingOnCorrectionPersisterUnitTest {
     }
 
     @Test
+    void shouldReturnNoIdOrStatus_whenNoClaimHasTheBillNumber() {
+        when(headerDao.find(Integer.valueOf(42))).thenReturn(null);
+
+        assertThat(persister.getBillingCH1NoStatusByBillNo("42")).isEmpty();
+    }
+
+    @Test
     void shouldCascadeStatusToItems_whenUpdateBillingStatus() {
         BillingONCHeader1 header = new BillingONCHeader1();
         header.setStatus("O");

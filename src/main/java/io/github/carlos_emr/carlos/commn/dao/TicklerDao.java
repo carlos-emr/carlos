@@ -140,6 +140,9 @@ public interface TicklerDao extends AbstractDao<Tickler> {
      */
     public int getActiveTicklerCount(String providerNo);
 
+    /** Count due rows by patient before applying the viewer's clinic permissions. */
+    List<Object[]> getDueTicklerCountsByPatient(String assignedTo);
+
     /**
      * Returns the count of active ticklers for a given demographic number.
      */

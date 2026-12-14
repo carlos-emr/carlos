@@ -1,0 +1,107 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.patientportal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import jakarta.el.ELContext;
+import jakarta.el.ELResolver;
+import jakarta.el.FunctionMapper;
+import jakarta.el.RecordELResolver;
+import jakarta.el.VariableMapper;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The staff pages hand records to EL. Compiling a JSP does not check a property name, and EL reads a record only
+ * through the method named like the property, so a name that looks right can fail the whole page when it renders.
+ * This reads each page's own expressions and resolves them with the resolver Tomcat uses.
+ */
+@Tag("unit")
+@DisplayName("myCARLOS staff page expressions")
+class PortalMyCarlosPageExpressionUnitTest {
+
+    private static final Path PAGES = Path.of("src/main/webapp/WEB-INF/jsp/demographic");
+    private static final Pattern EXPRESSION = Pattern.compile("\\$\\{[^}]*}");
+
+    @Test
+    void shouldResolveEveryStateProperty_onTheSendPage() throws IOException {
+        for (var state : states()) {
+            assertEveryPropertyResolves("mycarlosSend.jsp", "staffState", state);
+        }
+    }
+
+    @Test
+    void shouldResolveEveryStateProperty_onThePortalAccessPage() throws IOException {
+        for (var state : states()) {
+            assertEveryPropertyResolves("portalManage.jsp", "portalMyCarlosState", state);
+        }
+    }
+
+    @Test
+    void shouldResolveEveryDeviceAndDeliveryProperty_onTheSendPage() throws IOException {
+        assertEveryPropertyResolves("mycarlosSend.jsp", "device",
+                new PortalMyCarlosDeliveryApplicationService.Device("FAKE-key", "FAKE-fingerprint", Instant.EPOCH));
+        assertEveryPropertyResolves("mycarlosSend.jsp", "row",
+                new PortalMyCarlosDeliveryApplicationService.Delivery("FAKE-id", "FAKE-key", Instant.EPOCH, "waiting"));
+    }
+
+    private static List<PortalMyCarlosReadiness.StaffState> states() {
+        List<PortalMyCarlosReadiness.StaffState> states = new ArrayList<>();
+        for (var kind : PortalMyCarlosReadiness.Kind.values()) {
+            states.add(new PortalMyCarlosReadiness.StaffState(kind, null));
+            states.add(new PortalMyCarlosReadiness.StaffState(kind, "switchOff"));
+        }
+        return states;
+    }
+
+    private static void assertEveryPropertyResolves(String page, String variable, Record value) throws IOException {
+        Set<String> properties = new LinkedHashSet<>();
+        var reference = Pattern.compile("(?<![\\w.])" + variable + "\\.([A-Za-z_]\\w*)");
+        var expressions = EXPRESSION.matcher(Files.readString(PAGES.resolve(page), StandardCharsets.UTF_8));
+        while (expressions.find()) {
+            var reads = reference.matcher(expressions.group());
+            while (reads.find()) properties.add(reads.group(1));
+        }
+        assertThat(properties).as("%s reads %s", page, variable).isNotEmpty();
+
+        var resolver = new RecordELResolver();
+        var context = new ELContext() {
+            @Override public ELResolver getELResolver() { return resolver; }
+            @Override public FunctionMapper getFunctionMapper() { return null; }
+            @Override public VariableMapper getVariableMapper() { return null; }
+        };
+        // A missing accessor throws PropertyNotFoundException naming the record and the property.
+        for (String property : properties) resolver.getValue(context, value, property);
+    }
+}

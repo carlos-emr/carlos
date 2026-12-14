@@ -60,6 +60,7 @@
                 <p>
                 <h1><fmt:message key="appointment.appointmentdeletearecord.msgDeleteSuccess"/></h1>
                 <script language="JavaScript">
+                    localStorage.setItem('copyPaste', '1');
                     try { self.opener.refresh(); } catch (e) { /* opener may be closed or cross-origin */ }
                     self.close();
                 </script>

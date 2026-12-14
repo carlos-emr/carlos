@@ -164,13 +164,13 @@ String reason ="";
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
 			<input type="button" value="Admit"
 				<c:if test="${queue_entry.headClientId != null || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','<%=action %>','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','<carlos:encode value='<%= action %>' context="javaScriptAttribute"/>','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="false">
 			<input type="button" value="Admit"
 				<c:if test="${queue_entry.headClientId != null || sessionScope.performAdmissions !='true' || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','<%=action %>','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','<carlos:encode value='<%= action %>' context="javaScriptAttribute"/>','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
     </td>
@@ -178,13 +178,13 @@ String reason ="";
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
 			<input type="button" value="Reject"
 				<c:if test="${queue_entry.headClientId != null || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','reject','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','reject','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
 
 		<caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="false">
 			<input type="button" value="Reject"
 				<c:if test="${queue_entry.headClientId != null || sessionScope.performAdmissions !='true' || requestScope.userIsProgramProvider != 'true'}">disabled</c:if>
-				onclick="select_client('${carlos:forJavaScript(queue_entry.clientId)}','reject','${carlos:forJavaScript(queue_entry.id)}')" />
+				onclick="select_client('${carlos:forJavaScriptAttribute(queue_entry.clientId)}','reject','${carlos:forJavaScriptAttribute(queue_entry.id)}')" />
 		</caisi:isModuleLoad>
     </td>
 
@@ -332,10 +332,10 @@ String reason ="";
 
 
         <td>
-			<input type="button" value="Admit" onclick="admitFromRemote('${carlos:forJavaScript(queue_entry.referral.referralId)}')" />
+			<input type="button" value="Admit" onclick="admitFromRemote('${carlos:forJavaScriptAttribute(queue_entry.referral.referralId)}')" />
         </td>
         <td>
-			<input type="button" value="Reject" onclick="removeFromRemoteQueue('${carlos:forJavaScript(queue_entry.referral.referralId)}')" />
+			<input type="button" value="Reject" onclick="removeFromRemoteQueue('${carlos:forJavaScriptAttribute(queue_entry.referral.referralId)}')" />
         </td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.clientName))}" data-sort-type="${carlos:tableSortType(queue_entry.clientName)}">${carlos:forHtml(queue_entry.clientName)}</td>
         <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(queue_entry.referral.referralDate))}" data-sort-type="${carlos:tableSortType(queue_entry.referral.referralDate)}">${carlos:forHtml(queue_entry.referral.referralDate)}</td>

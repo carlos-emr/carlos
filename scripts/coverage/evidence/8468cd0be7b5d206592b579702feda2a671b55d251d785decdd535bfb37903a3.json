@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b27f6a66629e49b2512cdbe001b9df2290cb6c60",
+  "comparisonSha256": "4aeb24be524ba64f12bb8ffa686704a6e38999eed7868088564aebbc1bde3aa4",
+  "baselineCommit": "61b879d829cd20e9e13296953fec9173653f3c04",
+  "baselineSourceTree": "b27f6a66629e49b2512cdbe001b9df2290cb6c60",
+  "baselineReportSha256": "4fd9919d8d0d3f13e8c2ce4b1ebd8c34007f9072429ec2367f5156a5702c731f",
+  "baselineLane": "Focused security lane after merging release/2026.08 (#6969): 29 classes, 748 tests",
+  "baselineTestCounts": {
+    "tests": 748,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "CaseManagementViewFilterUnitTest",
+    "CaseManagementViewGroupNoteAccessIntegrationTest",
+    "CaseManagementViewNoteAccessUnitTest",
+    "CaseManagementViewPatientIsolationUnitTest",
+    "CaseManagementViewStaleNotePreferencesUnitTest",
+    "ChartIssueIdentityJspIntegrationTest",
+    "DashboardQuerySecurityUnitTest",
+    "DemographicLabJspIntegrationTest",
+    "DemographicManagerImplTransactionIntegrationTest",
+    "DemographicManagerUnitTest",
+    "HrmReportViewerJspIntegrationTest",
+    "LegacyMeasurementHistoryUnitTest",
+    "MfaActions2ActionUnitTest",
+    "OscarRoleObjectPrivilegeCheckPrivilegeUnitTest",
+    "OscarRoleObjectPrivilegeUnitTest",
+    "PatientConsentManagerUnitTest",
+    "ProviderPrivilegeRoleWriteGuardUnitTest",
+    "ProviderPrivilegeServiceUnitTest",
+    "SafeDiagnosticSinksUnitTest",
+    "SecurityAdminWriteActionsUnitTest",
+    "SecurityDelete2ActionTest",
+    "SecurityInfoManagerUnitTest",
+    "SecurityPrivilegeSnapshotUnitTest",
+    "SecurityRecordUpdateServiceUnitTest",
+    "SecurityTagIdentityUnitTest",
+    "SecurityTagUnitTest",
+    "SecurityUpdate2ActionUnitTest",
+    "WLMutation2ActionsTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84545ac463fcc8ca8175964af24f041d6bd8d295"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/tld/SecurityTag.java": {
+      "lines": 92.94117647058823,
+      "instructions": 94.1588785046729,
+      "branches": 76.82926829268293,
+      "sourceBlob": "81a443f4bafd83b77248ea06f7cfb9f4fcec8e34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DemographicManagerImpl.java": {
+      "lines": 95.41284403669725,
+      "instructions": 94.70486111111111,
+      "branches": 79.28571428571429,
+      "sourceBlob": "b7277b430d442abbc831171aaa1d76bc37df8688"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.57627118644068,
+      "branches": 99.07407407407408,
+      "sourceBlob": "8f1d7558ce6fc08b03c039031cde1015ab1bf3eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/OscarRoleObjectPrivilege.java": {
+      "lines": 99.6268656716418,
+      "instructions": 99.3705743509048,
+      "branches": 92.80575539568345,
+      "sourceBlob": "6cd3e99294a96dc650683387af11b892c8ed182f"
+    }
+  },
+  "exclusions": {}
+}

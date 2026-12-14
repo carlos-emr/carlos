@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4e6469fb3dfdc202e4b7a8d1a939f35b86886808",
+  "comparisonSha256": "9fef11c35a639bc1db83b71e73339119dacbeac5ae118264e2053ecd2f7479ec",
+  "baselineCommit": "ca900234eca9f8418824330496385190b420b48b",
+  "baselineSourceTree": "4e6469fb3dfdc202e4b7a8d1a939f35b86886808",
+  "baselineReportSha256": "da84d98151ba7882d940a80bd05a5f99cfb9ccc24138ffeea8180b0e619d1002",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, fresh JaCoCo execution of four focused laboratory test classes, including the shipped console layout",
+  "baselineTestCounts": {
+    "tests": 41,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUpload2ActionUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryUnitTest",
+    "io.github.carlos_emr.carlos.lab.ca.all.parsers.FactoryIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateSourceUnitTest"
+  ],
+  "baselineTestReportsSha256": "aa13f7c0683d8a359ab057d706fc9b7305f4190d6fc43860094e6fb364cc96f1",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUpload2Action.java": {
+      "lines": 100.0,
+      "sourceBlob": "528bedb9792e23c682aea0e6d17340f836d665f2",
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

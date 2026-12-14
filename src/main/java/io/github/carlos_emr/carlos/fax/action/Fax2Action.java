@@ -603,7 +603,10 @@ public class Fax2Action extends ActionSupport {
             // (set from the queue params by createFaxJob), enforce circle-of-care access the same
             // way validateFaxInputs does for the send path, so _fax-read alone cannot expose
             // another provider's patient's queued fax.
-            if (faxJob.getDemographicNo() != null
+            // Demographic 0 marks a fax of a document no patient is linked to (Fax2Action stores
+            // DocumentPatientLink's 0 as-is); there is no patient record to check, and
+            // isAllowedAccessToPatientRecord refuses non-positive IDs by design.
+            if (faxJob.getDemographicNo() != null && faxJob.getDemographicNo() > 0
                     && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, faxJob.getDemographicNo())) {
                 logger.warn("Unauthorized access attempt to fax job preview by provider {}",
                         LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()));
@@ -1021,7 +1024,8 @@ public class Fax2Action extends ActionSupport {
                     sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "Fax job not found");
                     return 0;
                 }
-                if (job.getDemographicNo() != null
+                // As in the preview: demographic 0 is a fax of an unlinked document.
+                if (job.getDemographicNo() != null && job.getDemographicNo() > 0
                         && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, job.getDemographicNo())) {
                     sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return 0;

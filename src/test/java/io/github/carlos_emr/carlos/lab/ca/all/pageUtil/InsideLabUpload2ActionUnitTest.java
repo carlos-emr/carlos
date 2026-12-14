@@ -30,11 +30,23 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.apache.logging.log4j.CloseableThreadContext;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.ThreadContext;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.config.ConfigurationSource;
+import org.apache.logging.log4j.core.config.xml.XmlConfiguration;
+import org.apache.logging.log4j.core.impl.Log4jLogEvent;
+import org.apache.logging.log4j.message.SimpleMessage;
+import org.apache.logging.log4j.util.SortedArrayStringMap;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,6 +106,50 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnInput_whenNoFilesUploaded() {
         assertThat(execute(null)).isEqualTo(ActionSupport.INPUT);
+    }
+
+    @Test
+    void shouldPrintTheUploadReferenceOnlyForScopedEventsInTheShippedConsoleLayout() throws Exception {
+        Path config = Path.of("src/main/resources/log4j2.xml");
+        try (var stream = Files.newInputStream(config); var logger = new LoggerContext("lab-upload-layout-test")) {
+            logger.start(new XmlConfiguration(logger, new ConfigurationSource(stream)));
+            var layout = logger.getConfiguration().getAppender("Console").getLayout();
+            var event = Log4jLogEvent.newBuilder().setLevel(Level.ERROR).setMessage(new SimpleMessage("synthetic"))
+                    .setSource(new StackTraceElement("lab.Example", "handle", "Example.java", 7));
+            assertThat(layout.toSerializable(event.setContextData(new SortedArrayStringMap()).build()).toString().stripTrailing())
+                    .endsWith("(Example.java:7) - synthetic");
+            String reference = UUID.randomUUID().toString();
+            var data = new SortedArrayStringMap();
+            data.putValue(InsideLabUpload2Action.UPLOAD_LOG_CONTEXT, reference);
+            assertThat(layout.toSerializable(event.setContextData(data).build()).toString().stripTrailing())
+                    .endsWith("(Example.java:7) - [lab-upload " + reference + "] synthetic");
+        }
+    }
+
+    @Test
+    void shouldScopeEachUploadReferenceToItsOwnResponseAndLogEvents() throws Exception {
+        Path source = Files.writeString(root.resolve("unreadable.hl7"), "synthetic");
+        String header = InsideLabUpload2Action.UPLOAD_REFERENCE_HEADER;
+        String key = InsideLabUpload2Action.UPLOAD_LOG_CONTEXT;
+        String clientValue = UUID.randomUUID().toString();
+        List<String> observed = new ArrayList<>();
+        request.addHeader(header, clientValue);
+        try (var _ = CloseableThreadContext.put(key, "outer");
+             var paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
+            paths.when(() -> PathValidationUtils.openValidatedUploadInputStream(source.toFile())).thenAnswer(invocation -> {
+                String reference = ThreadContext.get(key);
+                assertThat(UUID.fromString(reference).version()).isEqualTo(4);
+                assertThat(reference).isEqualTo(response.getHeader(header));
+                observed.add(reference);
+                throw new IOException("Synthetic upload read failure");
+            });
+            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(ThreadContext.get(key)).isEqualTo("outer");
+            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(ThreadContext.get(key)).isEqualTo("outer");
+        }
+        assertThat(observed).hasSize(2).doesNotHaveDuplicates().doesNotContain(clientValue);
+        assertThat(ThreadContext.get(key)).isNull();
     }
 
     @Test

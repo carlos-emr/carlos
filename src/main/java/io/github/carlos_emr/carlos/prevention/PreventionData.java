@@ -396,7 +396,43 @@ public class PreventionData {
     }
 
     public static List<Prevention> getPrevention(LoggedInInfo loggedInInfo, String preventionType, Integer demographicId) {
-        return preventionDao.findByTypeAndDemoNo(preventionType, demographicId);
+        return findStoredUnder(preventionType, demographicId);
+    }
+
+    /** Oldest first, as {@code PreventionDao.findByTypeAndDemoNo} orders one type's rows. */
+    private static final Comparator<Prevention> OLDEST_FIRST = Comparator
+            .comparing(Prevention::getPreventionDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(Prevention::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    /**
+     * Reads the patient's preventions of one type under every code the type has been stored under
+     * (issue #6987): a flowsheet or report that names {@code Flu} finds the rows recorded as
+     * {@code Inf}, and the reverse.
+     *
+     * <p>A type with no retired code is read exactly as before, with the one query. For the
+     * others each code is read and matched exactly: the database compares names without case, so
+     * asking for the retired {@code dTap} would otherwise bring back {@code DTaP}, a different
+     * vaccine.</p>
+     *
+     * @param preventionType a prevention type code, current or retired
+     * @param demographicId the patient's demographic number
+     * @return the rows, oldest first
+     */
+    private static List<Prevention> findStoredUnder(String preventionType, Integer demographicId) {
+        List<String> names = PreventionTypeAliases.storedNames(preventionType);
+        if (names.size() == 1) {
+            return preventionDao.findByTypeAndDemoNo(preventionType, demographicId);
+        }
+        List<Prevention> rows = new ArrayList<>();
+        for (String name : names) {
+            for (Prevention row : preventionDao.findByTypeAndDemoNo(name, demographicId)) {
+                if (name.equals(row.getPreventionType())) {
+                    rows.add(row);
+                }
+            }
+        }
+        rows.sort(OLDEST_FIRST);
+        return rows;
     }
 
     /** Legacy clinical calculations require exact imported timing and preserve native Date semantics. */
@@ -470,14 +506,16 @@ public class PreventionData {
         ArrayList<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
 
         try {
-            List<Prevention> preventions = preventionType == null ? preventionDao.findNotDeletedByDemographicId(demographicId) : preventionDao.findByTypeAndDemoNo(preventionType, demographicId);
+            List<Prevention> preventions = preventionType == null ? preventionDao.findNotDeletedByDemographicId(demographicId) : findStoredUnder(preventionType, demographicId);
+            // A type is listed with the rows stored under its retired codes (issue #6987).
+            List<String> storedNames = preventionType == null ? List.of() : PreventionTypeAliases.storedNames(preventionType);
             for (Prevention prevention : preventions) {
 
                 /*
                  * force case sensitive comparison of name; MySQL by default does case INsensitive
                  * DTaP and dTap are considered the same by MySQL
                  */
-                if (preventionType != null && !preventionType.equals(prevention.getPreventionType())) {
+                if (preventionType != null && !storedNames.contains(prevention.getPreventionType())) {
                     continue;
                 }
 

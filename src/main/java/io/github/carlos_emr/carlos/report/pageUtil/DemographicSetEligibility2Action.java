@@ -60,8 +60,8 @@ public class DemographicSetEligibility2Action extends ActionSupport {
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+    @Override
     public String execute() {
-
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "w", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
@@ -84,8 +84,10 @@ public class DemographicSetEligibility2Action extends ActionSupport {
         DemographicSets dsets = new DemographicSets();
 
         if (request.getParameter("delete") != null && request.getParameter("delete").equals("Delete")) {
-            for (int i = 0; i < s.length; i++) {
-                dsets.setDemographicDelete(setName, s[i]);
+            if (s != null) {
+                for (int i = 0; i < s.length; i++) {
+                    dsets.setDemographicDelete(setName, s[i]);
+                }
             }
         } else {
 

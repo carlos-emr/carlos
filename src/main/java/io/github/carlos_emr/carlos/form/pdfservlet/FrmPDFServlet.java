@@ -52,6 +52,7 @@ import io.github.carlos_emr.CarlosProperties;
 import org.apache.logging.log4j.Logger;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -207,10 +208,8 @@ public class FrmPDFServlet extends HttpServlet {
         // (EFormPDFServlet:149-152). One check covers every path: there is exactly one
         // demographic_no parameter, and the `multiple` loop below varies only the page index.
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, "_form", "r", req.getParameter("demographic_no"))) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
+        PatientRecordAccess.requireCanonicalOrGeneral(
+                securityInfoManager, loggedInInfo, req.getParameter("demographic_no"), "_form", "r");
         List<File> tempFiles = new ArrayList<>();
 
         try {

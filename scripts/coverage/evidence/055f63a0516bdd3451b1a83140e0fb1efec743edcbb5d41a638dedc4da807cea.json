@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e71380ca4f0325cab797956ef4e84c8737076aa7",
+  "comparisonSha256": "38a7499eb554580cdfd45d6f6cf6965878de32fff704d57356e286cef985a419",
+  "baselineCommit": "377ffa1256bfc6ccff2f39bf2cfe824aa6ed6519",
+  "baselineSourceTree": "e71380ca4f0325cab797956ef4e84c8737076aa7",
+  "baselineReportSha256": "82adfe1cefb8e16689cf802880d68b2e8cb5d844fd9308ebf94b87ccd2ba7b79",
+  "baselineLane": "Focused OpenJDK 25 SOAP request guard and spill-directory unit and embedded CXF inbound hardening integration suites with JaCoCo XML on the PR revision (#6854)",
+  "baselineTestCounts": {
+    "tests": 35,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "a53272515643c333734b0dc2b47843e0557b8b31fcd0fe923ec3e6f088d841f5",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java": {
+      "lines": 81.42857142857143,
+      "instructions": 81.99233716475096,
+      "branches": 70.0,
+      "sourceBlob": "3a6cde9dd48dca8cc4b4b79228c1499bfd10fdaf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapRequestGuardInInterceptor.java": {
+      "lines": 91.14583333333333,
+      "instructions": 94.34954007884363,
+      "branches": 78.65853658536585,
+      "sourceBlob": "30899e8e614234bd2df0d484c3dea5db83268b8e"
+    }
+  }
+}

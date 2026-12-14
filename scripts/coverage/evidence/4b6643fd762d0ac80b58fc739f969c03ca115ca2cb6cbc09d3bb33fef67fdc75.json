@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5ce0d3859eac43f8bce433ee20c4e4a8eba5dee1",
+  "comparisonSha256": "690838e3d0345b89387885f1ececad287fe655c61efe5423f3f6e63ba67ee530",
+  "baselineCommit": "f13ed7a3efeafc246245d5d54e30158a24e38397",
+  "baselineSourceTree": "5ce0d3859eac43f8bce433ee20c4e4a8eba5dee1",
+  "baselineReportSha256": "6a75edb5bbf4f79e97ad543f847189f650742d234d3f1cb761f1e0163b3fd656",
+  "baselineLane": "Debian 13, OpenJDK 25, focused Maven prescribing endpoint, DrugRef XML-RPC, interaction warning service and appointment clipboard tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 144,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentStaleEditFormUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarnings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefDinLookupUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefFailurePrivacyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefInteractionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefStatusStructUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolverUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningServiceUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClientTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "2313870f49dc73f9d5529dd025416846e1cf56cade1a16089fd1d3e7f4d130c6",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptUtil.java": {
+      "lines": 83.52941176470588,
+      "instructions": 88.39662447257383,
+      "branches": 70.45454545454545,
+      "sourceBlob": "05f0a8c4c54f757c6844cceabf98cc9d120c9054"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInteractionWarnings2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e7415ef8ad4061f0660477e9857ee04b6f8deced"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.3076923076923,
+      "sourceBlob": "d5884491cbc4fc32e34aeb99b8033c5a705793a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d48d4219d09bc2b9565ee4a6b2cf4c4bfb12cd4a"
+    }
+  }
+}
