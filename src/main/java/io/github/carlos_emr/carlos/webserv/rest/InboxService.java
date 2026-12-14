@@ -63,11 +63,20 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 @Consumes(MediaType.APPLICATION_JSON)
 public class InboxService extends AbstractServiceImpl {
 
-    @Autowired
-    private InboxManager inboxManager;
+    private final InboxManager inboxManager;
+    private final InboxReportAccessService access;
 
+    /**
+     * Creates the inbox REST service with its query manager and report access service.
+     *
+     * @param inboxManager InboxManager manager used to query inbox pages
+     * @param access InboxReportAccessService stored-owner access checker for inbox items
+     */
     @Autowired
-    private InboxReportAccessService access;
+    public InboxService(InboxManager inboxManager, InboxReportAccessService access) {
+        this.inboxManager = inboxManager;
+        this.access = access;
+    }
 
     private enum Source { DOCUMENT, LAB, HRM }
 

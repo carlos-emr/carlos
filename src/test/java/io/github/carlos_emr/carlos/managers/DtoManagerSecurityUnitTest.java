@@ -191,9 +191,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
     @DisplayName("PreventionManagerImpl.getPreventionDTOs should throw SecurityException and skip DAO when _prevention denied")
     void preventionManager_shouldThrow_whenPreventionReadDenied() {
         PreventionDao dao = Mockito.mock(PreventionDao.class);
-        PreventionManagerImpl manager = new PreventionManagerImpl();
-        injectDependency(manager, "preventionDao", dao);
-        injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+        PreventionManagerImpl manager = new PreventionManagerImpl(dao, null, null, null, null, mockSecurityInfoManager);
 
         assertThatThrownBy(() -> manager.getPreventionDTOs(mockLoggedInInfo, DEMO_NO))
                 .isInstanceOf(SecurityException.class)
@@ -205,9 +203,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
     @DisplayName("Prevention read permission alone does not grant access to a restricted patient")
     void preventionManager_shouldSkipDao_whenPatientAccessDenied() {
         PreventionDao dao = Mockito.mock(PreventionDao.class);
-        PreventionManagerImpl manager = new PreventionManagerImpl();
-        injectDependency(manager, "preventionDao", dao);
-        injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+        PreventionManagerImpl manager = new PreventionManagerImpl(dao, null, null, null, null, mockSecurityInfoManager);
         grantPrivilege("_prevention");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, DEMO_NO)).thenReturn(false);
 
@@ -382,9 +378,7 @@ public class DtoManagerSecurityUnitTest extends CarlosUnitTestBase {
         PreventionDao dao = Mockito.mock(PreventionDao.class);
         List<PreventionListItemDTO> expected = Collections.singletonList(new PreventionListItemDTO());
         when(dao.findPreventionDTOsByDemographicId(DEMO_NO)).thenReturn(expected);
-        PreventionManagerImpl manager = new PreventionManagerImpl();
-        injectDependency(manager, "preventionDao", dao);
-        injectDependency(manager, "securityInfoManager", mockSecurityInfoManager);
+        PreventionManagerImpl manager = new PreventionManagerImpl(dao, null, null, null, null, mockSecurityInfoManager);
         grantPrivilege("_prevention");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, DEMO_NO)).thenReturn(true);
 

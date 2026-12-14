@@ -44,14 +44,26 @@ import org.springframework.stereotype.Service;
 @Service
 public class DHIRSubmissionManager {
 
-    @Autowired
-    DHIRSubmissionLogDao dhirSubmissionDao;
+    private final DHIRSubmissionLogDao dhirSubmissionDao;
+    private final ConsentDao consents;
+    private final CVCImmunizationDao immunizations;
 
-
+    /**
+     * Creates a DHIR submission manager with its required audit, consent, and immunization DAOs.
+     *
+     * @param dhirSubmissionDao DHIRSubmissionLogDao audit log and lock DAO
+     * @param consents ConsentDao patient DHIR consent DAO
+     * @param immunizations CVCImmunizationDao vaccine catalog DAO
+     */
     @Autowired
-    ConsentDao consents;
-    @Autowired
-    CVCImmunizationDao immunizations;
+    public DHIRSubmissionManager(
+            DHIRSubmissionLogDao dhirSubmissionDao,
+            ConsentDao consents,
+            CVCImmunizationDao immunizations) {
+        this.dhirSubmissionDao = dhirSubmissionDao;
+        this.consents = consents;
+        this.immunizations = immunizations;
+    }
 
     /**
      * Serialize competing submissions in prevention ID order, then check the current record and consent.

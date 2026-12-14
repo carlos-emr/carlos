@@ -103,8 +103,8 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
     void shouldRestoreTheObservationWithoutChangingTheCursor_whenSyncingAcrossFallBack() {
         measurementManager.setTransactionManager(mock(org.springframework.transaction.PlatformTransactionManager.class));
         when(mockMeasurementDao.getDatabaseTimeZone()).thenReturn(TimeZone.getTimeZone("America/Toronto"));
-        injectDependency(measurementManager, "currentTimeMillis",
-                (java.util.function.LongSupplier) () -> java.time.Instant.parse("2026-11-03T00:00:00Z").toEpochMilli());
+        measurementManager.setCurrentTimeMillis(
+                () -> java.time.Instant.parse("2026-11-03T00:00:00Z").toEpochMilli());
         var row = new Measurement(61);
         Date later = Date.from(java.time.Instant.parse("2026-11-01T06:30:00Z"));
         Date created = Date.from(java.time.Instant.parse("2026-11-02T16:00:00Z"));

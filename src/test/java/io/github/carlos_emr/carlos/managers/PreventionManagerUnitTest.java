@@ -140,15 +140,14 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt()))
             .thenReturn(true);
 
-        // Create manager instance and inject dependencies
-        preventionManager = new PreventionManagerImpl();
-
-        injectDependency(preventionManager, "preventionDao", mockPreventionDao);
-        injectDependency(preventionManager, "preventionExtDao", mockPreventionExtDao);
-        injectDependency(preventionManager, "propertyDao", mockPropertyDao);
-        injectDependency(preventionManager, "coordination", coordination);
-        injectDependency(preventionManager, "preventionDS", mockPreventionDS);
-        injectDependency(preventionManager, "securityInfoManager", mockSecurityInfoManager);
+        // Create manager instance with injected dependencies
+        preventionManager = new PreventionManagerImpl(
+                mockPreventionDao,
+                mockPreventionExtDao,
+                mockPropertyDao,
+                coordination,
+                mockPreventionDS,
+                mockSecurityInfoManager);
     }
 
     /**
@@ -1237,7 +1236,13 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     @Test
     void shouldPublishOneSnapshotAndReturnIndependentLists_whenTypesAreReadConcurrently() throws Exception {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var manager = new PreventionManagerImpl() {
+        var manager = new PreventionManagerImpl(
+                mockPreventionDao,
+                mockPreventionExtDao,
+                mockPropertyDao,
+                coordination,
+                mockPreventionDS,
+                mockSecurityInfoManager) {
             @Override
             List<java.util.HashMap<String, String>> configuredPreventionTypes() {
                 calls.incrementAndGet();

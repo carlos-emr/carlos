@@ -184,14 +184,16 @@ public class EmailSend2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
-            return refuseSend();
+            refuseSend();
+            return SUCCESS;
         }
         EmailLog emailLog;
         try {
             emailLog = sendEmail(request, attachments.get());
         } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
             emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
-            return refuseSend();
+            refuseSend();
+            return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
         }
@@ -233,14 +235,16 @@ public class EmailSend2Action extends ActionSupport {
     public String sendDirectEmail() {
         Optional<EmailAttachmentStaging.Prepared> attachments = takeVerifiedAttachments(request);
         if (attachments.isEmpty()) {
-            return refuseSend();
+            refuseSend();
+            return SUCCESS;
         }
         EmailLog emailLog;
         try {
             emailLog = sendEmail(request, attachments.get());
         } catch (io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException e) {
             emailComposeManager.discardPreparedAttachments(attachments.get().attachments());
-            return refuseSend();
+            refuseSend();
+            return SUCCESS;
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
         }
@@ -541,14 +545,13 @@ public class EmailSend2Action extends ActionSupport {
     }
 
     /** Reports a refused send on the compose page, which alerts and closes the window. */
-    private String refuseSend() {
+    private void refuseSend() {
         if (Boolean.TRUE.equals(request.getAttribute("recipientCheckUnavailable"))) {
             restoreComposeForm();
-            return SUCCESS;
+            return;
         }
         request.setAttribute("isEmailError", true);
         request.setAttribute("emailErrorMessage", ATTACHMENTS_REFUSED_MESSAGE);
-        return SUCCESS;
     }
 
     private static Integer parseDemographicNo(String demographicId) {

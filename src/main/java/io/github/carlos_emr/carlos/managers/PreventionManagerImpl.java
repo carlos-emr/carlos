@@ -65,18 +65,38 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 @Service
 public class PreventionManagerImpl implements Serializable, PreventionManager {
+    private final transient PreventionDao preventionDao;
+    private final transient PreventionExtDao preventionExtDao;
+    private final transient PropertyDao propertyDao;
+    private final transient ProviderLabRoutingDao coordination;
+    private final transient PreventionDS preventionDS;
+    private final transient SecurityInfoManager securityInfoManager;
+
+    /**
+     * Creates the prevention manager with its required DAO, decision support, and security collaborators.
+     *
+     * @param preventionDao PreventionDao prevention record DAO
+     * @param preventionExtDao PreventionExtDao prevention extension DAO
+     * @param propertyDao PropertyDao system property DAO
+     * @param coordination ProviderLabRoutingDao coordination lock DAO
+     * @param preventionDS PreventionDS prevention decision support service
+     * @param securityInfoManager SecurityInfoManager authorization manager
+     */
     @Autowired
-    private PreventionDao preventionDao;
-    @Autowired
-    private PreventionExtDao preventionExtDao;
-    @Autowired
-    private PropertyDao propertyDao;
-    @Autowired
-    private ProviderLabRoutingDao coordination;
-    @Autowired
-    private PreventionDS preventionDS;
-    @Autowired
-    private SecurityInfoManager securityInfoManager;
+    public PreventionManagerImpl(
+            PreventionDao preventionDao,
+            PreventionExtDao preventionExtDao,
+            PropertyDao propertyDao,
+            ProviderLabRoutingDao coordination,
+            PreventionDS preventionDS,
+            SecurityInfoManager securityInfoManager) {
+        this.preventionDao = preventionDao;
+        this.preventionExtDao = preventionExtDao;
+        this.propertyDao = propertyDao;
+        this.coordination = coordination;
+        this.preventionDS = preventionDS;
+        this.securityInfoManager = securityInfoManager;
+    }
     private static final String HIDE_PREVENTION_ITEM = "hide_prevention_item";
     /** The stop-sign setting's value when the whole prevention module is turned off. */
     private static final String MODULE_DISABLED = "master";

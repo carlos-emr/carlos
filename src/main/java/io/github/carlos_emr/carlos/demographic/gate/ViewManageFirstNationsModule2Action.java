@@ -32,7 +32,7 @@ import org.apache.struts2.ServletActionContext;
  */
 public final class ViewManageFirstNationsModule2Action extends ActionSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     @Override
     public String execute() throws Exception {

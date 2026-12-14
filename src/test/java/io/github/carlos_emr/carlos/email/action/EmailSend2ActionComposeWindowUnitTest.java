@@ -54,6 +54,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -215,12 +216,14 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
     void shouldDiscardFiles_whenFinalPatientAddressCheckFails() {
         when(emailManager.sendEmail(any(), any())).thenThrow(
                 new io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException());
-        var key = EmailAttachmentStaging.stage(session, 10001,
-                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
-        var action = sendFrom(key, "10001");
-        assertThat(action.sendEFormEmail()).isEqualTo("success");
-        assertThat(action.request.getAttribute("isEmailError")).isEqualTo(true);
-        verify(compose).discardPreparedAttachments(any());
+        for (boolean direct : List.of(false, true)) {
+            var key = EmailAttachmentStaging.stage(session, 10001,
+                    List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
+            var action = sendFrom(key, "10001");
+            assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+            assertThat(action.request.getAttribute("isEmailError")).isEqualTo(true);
+        }
+        verify(compose, times(2)).discardPreparedAttachments(any());
         verifyNoInteractions(eformDataManager);
     }
 

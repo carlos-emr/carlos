@@ -25,12 +25,9 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
-        var service = new InboxService() {
+        return new InboxService(inbox, access) {
             @Override public int getMyUnacknowlegedReportsCount() { return 7; }
         };
-        injectDependency(service, "inboxManager", inbox);
-        injectDependency(service, "access", access);
-        return service;
     }
 
     @ParameterizedTest

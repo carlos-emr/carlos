@@ -90,6 +90,10 @@ public class MeasurementManagerImpl implements MeasurementManager {
     private java.util.function.LongSupplier currentTimeMillis = System::currentTimeMillis;
     private TransactionOperations syncSnapshot;
 
+    void setCurrentTimeMillis(java.util.function.LongSupplier currentTimeMillis) {
+        this.currentTimeMillis = currentTimeMillis;
+    }
+
     /** Keep the brief wait for prior entries outside the longer SOAP visibility scan. */
     @Autowired
     public void setTransactionManager(PlatformTransactionManager transactions) {

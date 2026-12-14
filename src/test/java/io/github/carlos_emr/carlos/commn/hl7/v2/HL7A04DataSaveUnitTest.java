@@ -129,6 +129,8 @@ class HL7A04DataSaveUnitTest {
             }
             data.generateA04MessageGuelph(time.toLocalDate().atStartOfDay());
             assertThat(data.getA04Message()).contains("|20260203000000|");
+            data.generateA04MessageGuelph();
+            assertThat(data.getA04Message()).contains("7^Côté^Renée");
         }
     }
 

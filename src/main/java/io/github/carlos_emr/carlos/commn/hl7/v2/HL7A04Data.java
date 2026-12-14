@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
@@ -221,7 +222,7 @@ public class HL7A04Data {
      * @throws HL7Exception
      */
     public void generateA04MessageGuelph() throws HL7Exception {
-        generateA04MessageGuelph(LocalDateTime.now());
+        generateA04MessageGuelph(LocalDateTime.now(ZoneId.systemDefault()));
     }
 
     void generateA04MessageGuelph(LocalDateTime now) throws HL7Exception {
