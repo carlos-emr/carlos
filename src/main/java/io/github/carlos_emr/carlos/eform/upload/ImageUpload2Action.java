@@ -38,6 +38,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -156,6 +157,10 @@ public class ImageUpload2Action extends ActionSupport implements UploadedFilesAw
         boolean linux = "Linux".equals(System.getProperty("os.name"));
         // Atomic rename checks the directory, so retain the target-write refusal under the lease.
         if (Files.exists(destination)) {
+            if (EFormPdfPages.isPageName(destination.getFileName().toString())) {
+                addActionError("Cannot replace a generated PDF page. Import the new page in the Visual eForm Editor.");
+                return false;
+            }
             if (!Files.isWritable(destination)) {
                 throw new java.nio.file.AccessDeniedException(destination.toString(), null,
                         "Existing image is not writable");

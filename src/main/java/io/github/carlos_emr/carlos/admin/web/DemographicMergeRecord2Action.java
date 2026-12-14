@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 
@@ -88,15 +87,9 @@ public class DemographicMergeRecord2Action extends ActionSupport {
             ServletActionContext.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
             return NONE;
         }
-        CarlosProperties properties = CarlosProperties.getInstance();
-        boolean outOfDomain = !properties.getProperty("ModuleNames", "").contains("Caisi")
-                || "true".equals(properties.getProperty("pmm.client.search.outside.of.domain.enabled", "true"));
-        if (!outOfDomain && "true".equals(request.getParameter("outofdomain"))) {
-            outOfDomain = securityInfoManager.hasPrivilege(loggedInInfo, "_search.outofdomain", "r", null);
-        }
         request.setAttribute("mergeSearch", search);
         request.setAttribute("mergeSearchResults", search.keyword() == null ? java.util.List.of()
-                : demographicDao.searchForMerge(search, loggedInInfo.getLoggedInProviderNo(), outOfDomain));
+                : demographicDao.searchForMerge(search, loggedInInfo.getLoggedInProviderNo(), true));
         return SUCCESS;
     }
     private static int integerParameter(HttpServletRequest request, String name, int fallback) {

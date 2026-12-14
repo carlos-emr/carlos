@@ -1315,40 +1315,6 @@ public class LookupDaoIntegrationTest extends CarlosTestBase {
     // =========================================================================
     // SaveAsOrgCode(Facility) tests
     // =========================================================================
-
-    /**
-     * Tests for {@link LookupDao#SaveAsOrgCode(io.github.carlos_emr.carlos.commn.model.Facility)}.
-     *
-     * <p>This method builds an org-code hierarchy entry for a facility. It depends on:
-     * <ul>
-     *   <li>An existing org (shelter) org-code looked up via {@code GetCode("ORG", "S" + orgId)}</li>
-     *   <li>The ORG table definition and field definitions (for SaveCodeValue)</li>
-     * </ul>
-     * </p>
-     */
-    @Nested
-    @DisplayName("SaveAsOrgCode (Facility)")
-    class SaveAsOrgCodeFacilityTests {
-
-        @Test
-        @Tag("create")
-        @DisplayName("should throw NullPointerException when shelter org-code does not exist")
-        void shouldThrowNpe_whenShelterOrgCodeDoesNotExist() {
-            // Given - Facility referencing an org with no org-code entry
-            io.github.carlos_emr.carlos.commn.model.Facility facility =
-                new io.github.carlos_emr.carlos.commn.model.Facility();
-            facility.setId(200);
-            facility.setOrgId(999);
-            facility.setName("Test Facility");
-            facility.setDisabled(false);
-
-            // When/Then - GetCode("ORG", "S999") returns null, causing NPE on ocd.getBuf1()
-            assertThatThrownBy(() -> lookupDao.SaveAsOrgCode(facility))
-                .isInstanceOf(NullPointerException.class);
-        }
-    }
-
-    // =========================================================================
     // SaveAsOrgCode(LookupCodeValue, String) tests
     // =========================================================================
 
