@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.decision;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import java.util.Map;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -65,6 +66,16 @@ import org.xml.sax.helpers.DefaultHandler;
  * @since July 2003
  */
 public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
+
+    private final Map<String, String> savedFields;
+
+    public DesAnnualReviewPlannerRiskHandler() {
+        this(Map.of());
+    }
+
+    DesAnnualReviewPlannerRiskHandler(Map<String, String> savedFields) {
+        this.savedFields = Map.copyOf(savedFields);
+    }
 
     /** XML document locator for tracking parsing position */
     private Locator locator;
@@ -266,7 +277,8 @@ public class DesAnnualReviewPlannerRiskHandler extends DefaultHandler {
         // Generate text input for quantitative risk data entry
         else if (rawName.equals("entry")) {
             results += "</font></td><td><input type=text size=6 name=\"risk_" + SafeEncode.forHtmlAttribute(riskName) + "\" id='risk_"
-                    + SafeEncode.forHtmlAttribute(riskName) + "'>";
+                    + SafeEncode.forHtmlAttribute(riskName) + "' value='"
+                    + SafeEncode.forHtmlAttribute(savedFields.getOrDefault("risk_" + riskName, "")) + "'>";
             riskName = "";
         }
     }

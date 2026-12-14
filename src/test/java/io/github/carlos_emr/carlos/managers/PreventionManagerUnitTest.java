@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -106,6 +107,9 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     private PropertyDao mockPropertyDao;
 
     @Mock
+    private ProviderLabRoutingDao coordination;
+
+    @Mock
     private PreventionDS mockPreventionDS;
 
     private PreventionManagerImpl preventionManager;
@@ -141,6 +145,7 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         injectDependency(preventionManager, "preventionDao", mockPreventionDao);
         injectDependency(preventionManager, "preventionExtDao", mockPreventionExtDao);
         injectDependency(preventionManager, "propertyDao", mockPropertyDao);
+        injectDependency(preventionManager, "coordination", coordination);
         injectDependency(preventionManager, "preventionDS", mockPreventionDS);
         injectDependency(preventionManager, "securityInfoManager", mockSecurityInfoManager);
     }
@@ -1168,6 +1173,50 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         org.springframework.test.util.ReflectionTestUtils.setField(preventionManager, "publishedAt",
                 System.nanoTime() - java.util.concurrent.TimeUnit.MINUTES.toNanos(1));
         assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Flu");
+    }
+
+    @Test
+    void shouldNotPublishPendingStopSigns_whenTheWritingTransactionRollsBack() {
+        String key = "hide_prevention_stop_signs";
+        Property original = new Property();
+        original.setValue("[Td]");
+        Property pending = new Property();
+        pending.setValue("master");
+        when(mockPropertyDao.findByName(key)).thenReturn(List.of(original), List.of(pending));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+        org.springframework.test.util.ReflectionTestUtils.setField(preventionManager, "publishedAt",
+                System.nanoTime() - java.util.concurrent.TimeUnit.MINUTES.toNanos(1));
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(preventionManager.setDisabledPreventions(List.of("master"))).isTrue();
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+            assertThat(preventionManager.isDisabled()).isTrue();
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync ->
+                    sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK));
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        when(mockPropertyDao.findByName(key)).thenReturn(List.of(original));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+    }
+
+    @Test
+    void shouldLockBeforeCheckingAnEmptyRevision_whenTwoEditorsSubmitTheirFirstSave() {
+        String key = "hide_prevention_stop_signs";
+        String revision = PreventionManager.selectionRevision(List.of());
+        Property saved = new Property();
+        saved.setValue("[Flu]");
+        when(mockPropertyDao.findByNameForUpdate(key)).thenReturn(List.of(), List.of(saved));
+        assertThat(preventionManager.updateDisabledPreventions(List.of("Flu"), revision)).isTrue();
+        assertThat(preventionManager.updateDisabledPreventions(List.of("Td"), revision)).isFalse();
+        var calls = inOrder(coordination, mockPropertyDao);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            calls.verify(coordination).lockRoutingReport(ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 1);
+            calls.verify(mockPropertyDao).findByNameForUpdate(key);
+        }
+        verify(mockPropertyDao, times(1)).removeByName(key);
+        verify(mockPropertyDao, times(1)).persist(any(Property.class));
     }
 
     @Test

@@ -42,6 +42,7 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.interfaces.Immunization.ImmunizationProperty;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
@@ -70,6 +71,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     private PreventionExtDao preventionExtDao;
     @Autowired
     private PropertyDao propertyDao;
+    @Autowired
+    private ProviderLabRoutingDao coordination;
     @Autowired
     private PreventionDS preventionDS;
     @Autowired
@@ -366,12 +369,17 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     }
 
     /**
-     * Reads the stop-sign setting and publishes it, one read at a time, so that a read never replaces the
-     * set of a read made after it.
+     * Refreshes the shared snapshot one read at a time. A transactional read stays private
+     * to its caller because the transaction can still roll back.
      *
-     * @return the stop signs this call read, now published
+     * @return the stop signs visible to this caller
      */
     private Set<String> readAndPublishStopSigns() {
+        // An enclosing transaction can see pending writes or an older snapshot. Neither
+        // belongs in the shared cache, even if this read was triggered by an expired entry.
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            return loadPreventionStopSigns();
+        }
         stopSignRead.lock();
         try {
             Set<String> read = loadPreventionStopSigns();
@@ -404,6 +412,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         return getPreventionStopSigns().contains(name);
     }
 
+    // Reserve a separate negative key in the shared coordination table. Report IDs are positive.
+    private static final int STOP_SIGN_LOCK = ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 1;
     private static final String STOP_SIGNS = "hide_prevention_stop_signs";
     private static final Pattern STOP_SIGN = Pattern.compile("\\[([^\\[\\]]+)\\]");
 
@@ -447,6 +457,8 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         if (values.isEmpty()) {
             return false;
         }
+        // A locking read of the property alone cannot serialize two first saves when no row exists.
+        coordination.lockRoutingReport(STOP_SIGN_LOCK);
         List<Property> current = propertyDao.findByNameForUpdate(STOP_SIGNS);
         if (revision != null && !revision.equals(PreventionManager.selectionRevision(disabledNames(current)))) {
             return false;

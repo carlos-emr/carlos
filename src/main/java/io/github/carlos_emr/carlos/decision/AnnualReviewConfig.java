@@ -37,6 +37,7 @@ public enum AnnualReviewConfig {
     CHECKLIST("desannualreviewplannerriskchecklist.xml", "checklist");
 
     private static final Pattern IDENTIFIER = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
+    private static final String ENTRY = "entry";
     private static final String SECTION = "section";
     private static final Set<String> INLINE = Set.of("b", "i", "font", "a");
     private final Object saveLock = new Object();
@@ -131,14 +132,15 @@ public enum AnnualReviewConfig {
         String tag = element.getTagName();
         Set<String> children = switch (tag) {
             case "riskFactors", "checklist" -> Set.of(SECTION);
-            case SECTION -> Set.of("section_title", "risk");
+            case SECTION -> this == RISK ? Set.of("section_title", "risk", ENTRY)
+                    : Set.of("section_title", "risk");
             case "risk" -> this == RISK ? Set.of() : Set.of("item");
-            case "section_title" -> Set.of();
+            case "section_title", ENTRY -> Set.of();
             case "item", "font", "b", "i", "a" -> INLINE;
             default -> throw invalid();
         };
         validateAttributes(element, tag);
-        int fields = ("item".equals(tag) || (this == RISK && "risk".equals(tag))) ? 1 : 0;
+        int fields = "item".equals(tag) || isRiskField(tag) ? 1 : 0;
         for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
             if (child instanceof Element nested && children.contains(nested.getTagName())) {
                 fields += validate(nested, depth + 1);
@@ -147,6 +149,10 @@ public enum AnnualReviewConfig {
             }
         }
         return fields;
+    }
+
+    private boolean isRiskField(String tag) {
+        return this == RISK && ("risk".equals(tag) || ENTRY.equals(tag));
     }
 
     private static boolean allowedContent(Node child, Set<String> children) {
@@ -161,7 +167,7 @@ public enum AnnualReviewConfig {
     private void validateAttributes(Element element, String tag) throws InvalidConfigurationException {
         String required = switch (tag) {
             case SECTION -> this == CHECKLIST ? "number" : null;
-            case "risk" -> this == RISK ? "name" : "riskname";
+            case "risk", ENTRY -> this == RISK ? "name" : "riskname";
             case "item" -> "clname";
             case "a" -> "href";
             default -> null;
@@ -179,7 +185,7 @@ public enum AnnualReviewConfig {
     }
 
     private boolean allowedAttribute(String tag, String required, String name, String value) {
-        if ("href".equals(name) && ("a".equals(tag) || (this == RISK && "risk".equals(tag)))) {
+        if ("href".equals(name) && ("a".equals(tag) || isRiskField(tag))) {
             return AntenatalRiskLink.isSafe(value);
         }
         if ("font".equals(tag) && PlannerMarkup.isFontAttribute(name)) {

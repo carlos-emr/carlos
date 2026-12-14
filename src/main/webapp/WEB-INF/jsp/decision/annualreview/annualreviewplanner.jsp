@@ -172,6 +172,7 @@
         // Generate a JSON array of checked field names server-side to avoid DOM-based XSS
         // (js/xss-through-dom: prevents DOM text from being re-parsed as HTML/XML in JS)
         List<String> checkedFieldNames = new ArrayList<>();
+        Map<String, String> savedRiskFields = new HashMap<>();
         try {
             String combinedXml = "<planner>"
                     + (risk_content != null ? risk_content : "")
@@ -183,8 +184,11 @@
             NodeList children = xmlDoc.getDocumentElement().getChildNodes();
             for (int ci = 0; ci < children.getLength(); ci++) {
                 Node child = children.item(ci);
-                if (child.getNodeType() == Node.ELEMENT_NODE
-                        && "checked".equals(child.getTextContent())) {
+                if (child.getNodeType() != Node.ELEMENT_NODE) continue;
+                if (child.getNodeName().startsWith("risk_")) {
+                    savedRiskFields.put(child.getNodeName(), child.getTextContent());
+                }
+                if ("checked".equals(child.getTextContent())) {
                     checkedFieldNames.add(child.getNodeName().toLowerCase());
                 }
             }
@@ -221,7 +225,7 @@
         <tr>
             <td width="20%" valign='top'>
                 <%
-                    out.println(risks.doStuff(riskLocation));
+                    out.println(risks.doStuff(riskLocation, savedRiskFields));
                 %>
             </td>
             <td>

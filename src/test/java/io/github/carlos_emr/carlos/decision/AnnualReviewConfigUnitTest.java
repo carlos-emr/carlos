@@ -170,6 +170,33 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
     }
 
     @Test
+    void shouldRoundTripNamedEntriesOnlyInRiskSections_whenEditingLegacyConfigurations() throws Exception {
+        Path target = directory.resolve("risk.xml");
+        String entry = "<entry name='score' href='score.html'>Score</entry>";
+        String xml = "<riskFactors><section>" + entry + "</section></riskFactors>";
+        AnnualReviewConfig.RISK.save(xml, target);
+        String saved = Files.readString(target);
+        AnnualReviewConfig.RISK.save(saved, target);
+        assertThat(new DesAnnualReviewPlannerRisk().doStuff(target.toUri().toString()))
+                .contains("risk_score", "Score", "href='score.html'");
+        String score = "5'7\" & <6";
+        var renderer = new DesAnnualReviewPlannerRisk();
+        String form = renderer.doStuff(target.toUri().toString(), java.util.Map.of("risk_score", score));
+        assertThat(org.jsoup.Jsoup.parse(form).select("input[name=risk_score]").val()).isEqualTo(score);
+        assertThat(renderer.doStuff(target.toUri().toString())).contains("value=''");
+        for (String invalid : new String[] {xml.replace("name='score'", ""), xml.replace("score'", "bad name'"),
+                xml.replace("score.html", "unsupported:example"), xml.replace("entry", "unknown"),
+                xml.replace("Score", "<b>Score</b>")}) {
+            assertThatThrownBy(() -> AnnualReviewConfig.RISK.save(invalid, target))
+                    .isInstanceOf(InvalidConfigurationException.class);
+        }
+        String checklist = "<checklist><section number='1'>" + entry + "</section></checklist>";
+        assertThatThrownBy(() -> AnnualReviewConfig.CHECKLIST.save(checklist, target))
+                .isInstanceOf(InvalidConfigurationException.class);
+        assertThat(Files.readString(target)).isEqualTo(saved);
+    }
+
+    @Test
     void shouldRejectAnAbsentBundledConfiguration() {
         var context = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
         assertThatThrownBy(() -> AnnualReviewConfig.CHECKLIST.read(context)).isInstanceOf(java.io.IOException.class);
