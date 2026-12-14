@@ -13,7 +13,9 @@
 
 Before replacing the old web application, [back up and transfer the clinic's
 annual review lists and prevention settings](clinical-planner-upgrade.md).
-Annual review edits now live in `DOCUMENT_DIR`. Older versions can read only
+Annual review edits now live in a dedicated directory outside `DOCUMENT_DIR`.
+Review the `ANNUAL_REVIEW_CONFIG_DIR` setting before switching nodes.
+Older versions can read only
 one row of a custom prevention selection, so check compatibility before rollback.
 
 ## Upgrading phone and fax numbers

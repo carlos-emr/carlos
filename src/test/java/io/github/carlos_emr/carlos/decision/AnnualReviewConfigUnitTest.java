@@ -80,7 +80,8 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
     void shouldPreserveFirstSaveWhenAnotherAdministratorSubmitsAnOldCopy(AnnualReviewConfig config) throws Exception {
         String name = config == AnnualReviewConfig.RISK ? "desannualreviewplannerrisk.xml" : "desannualreviewplannerriskchecklist.xml";
         var properties = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
-        org.mockito.Mockito.when(properties.getProperty("DOCUMENT_DIR")).thenReturn(directory.toString());
+        org.mockito.Mockito.when(properties.getProperty("ANNUAL_REVIEW_CONFIG_DIR")).thenReturn(directory.toString());
+        org.mockito.Mockito.when(properties.getProperty("DOCUMENT_DIR")).thenReturn(directory + "-documents");
         var context = new org.springframework.mock.web.MockServletContext("src/main/webapp",
                 new org.springframework.core.io.FileSystemResourceLoader());
         try (var mocked = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
@@ -194,6 +195,56 @@ class AnnualReviewConfigUnitTest extends io.github.carlos_emr.carlos.test.unit.C
         assertThatThrownBy(() -> AnnualReviewConfig.CHECKLIST.save(checklist, target))
                 .isInstanceOf(InvalidConfigurationException.class);
         assertThat(Files.readString(target)).isEqualTo(saved);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"var/lib/carlos-emr/CarlosDocument/carlos",
+            "var/lib/CarlosDocument/carlos", "opt/clinic"})
+    void shouldPersistOverridesOutsideUploadsAndApplication_whenDeployed(String installation) throws Exception {
+        Path storage = Files.createDirectories(directory.resolve(installation));
+        boolean custom = installation.startsWith("opt");
+        Path docs = Files.createDirectory(storage.resolve(custom ? "scans" : "document"));
+        Path root = storage.resolve(custom ? "planner" : "annual-review-config");
+        var properties = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(properties.getProperty("DOCUMENT_DIR")).thenReturn(docs.toString());
+        if (custom) org.mockito.Mockito.when(properties.getProperty("ANNUAL_REVIEW_CONFIG_DIR")).thenReturn(root.toString());
+        var context = new org.springframework.mock.web.MockServletContext("src/main/webapp",
+                new org.springframework.core.io.FileSystemResourceLoader());
+        try (var mocked = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            mocked.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+            var config = AnnualReviewConfig.RISK;
+            String name = "desannualreviewplannerrisk.xml";
+            Files.writeString(docs.resolve(name), "ignored");
+            String original = config.read(context);
+            assertThat(original).contains("<riskFactors");
+            assertThat(config.saveIfCurrent(context, AnnualReviewConfig.revision(original), original)).isTrue();
+            assertThat(config.location(context)).isEqualTo(root.resolve(name).toUri().toString());
+            assertThat(config.read(context)).isEqualTo(Files.readString(root.resolve(name)));
+            assertThat(Files.readString(docs.resolve(name))).isEqualTo("ignored");
+        }
+    }
+
+    @Test
+    void shouldRefuseOverlappingOrLinkedConfiguration_whenSelectingStorage() throws Exception {
+        Path docs = Files.createDirectory(directory.resolve("scans"));
+        Path incoming = Files.createDirectory(directory.resolve("incoming"));
+        Path web = Files.createDirectory(directory.resolve("application"));
+        Path link = Files.createSymbolicLink(directory.resolve("alias"), docs);
+        var context = org.mockito.Mockito.mock(jakarta.servlet.ServletContext.class);
+        org.mockito.Mockito.when(context.getRealPath("/")).thenReturn(web.toString());
+        var properties = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(properties.getProperty("DOCUMENT_DIR")).thenReturn(docs.toString());
+        org.mockito.Mockito.when(properties.getProperty("INCOMINGDOCUMENT_DIR")).thenReturn(incoming.toString());
+        try (var mocked = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            mocked.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+            for (Path path : java.util.List.of(docs, docs.resolve("review"), incoming, web, directory, link,
+                    Path.of("relative"))) {
+                org.mockito.Mockito.when(properties.getProperty("ANNUAL_REVIEW_CONFIG_DIR")).thenReturn(path.toString());
+                assertThatThrownBy(() -> AnnualReviewConfig.RISK.read(context)).isInstanceOf(java.io.IOException.class);
+                assertThatThrownBy(() -> AnnualReviewConfig.RISK.saveIfCurrent(context, "revision", "xml"))
+                        .isInstanceOf(java.io.IOException.class);
+            }
+        }
     }
 
     @Test

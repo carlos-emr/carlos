@@ -788,7 +788,17 @@ class OscarOAuthDataProviderUnitTest {
                 .isInstanceOf(OAuth1Exception.class)
                 .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
 
+        pending.setProviderNo("999");
         pending.setVerifier(verifier);
+        var later = new RequestToken(rt.getClient(), "tok-once", "tok-secret");
+        assertThatThrownBy(() -> provider.finalizeAuthorization(later, "888"))
+                .isInstanceOf(OAuth1Exception.class)
+                .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));
+        assertThat(pending.getProviderNo()).isEqualTo("999");
+        assertThat(pending.getVerifier()).isEqualTo(verifier);
+        assertThat(later.getVerifier()).isNull();
+        verify(dao, never()).setVerifierIfUnset(org.mockito.ArgumentMatchers.eq("tok-once"),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("888"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.finalizeAuthorization(rt, "999"))
                 .isInstanceOf(OAuth1Exception.class)
                 .satisfies(ex -> assertThat(((OAuth1Exception) ex).getHttpCode()).isEqualTo(409));

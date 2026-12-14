@@ -11,16 +11,32 @@ Repeat the inventory before a rollback or a second upgrade.
    `desannualreviewplannerrisk.xml` and `desannualreviewplannerriskchecklist.xml`
    from each node's deployed `decision/annualreview/` directory. Record their
    checksums. Back up any files with those names in `DOCUMENT_DIR` separately.
-2. Compare the deployed files with the old packaged defaults. Have the clinic
-   reconcile any differences between nodes or existing overrides. Copy each
-   approved customization directly into `DOCUMENT_DIR` under its original name.
-   Leaving an override absent selects the new packaged default. An unreadable
-   override also falls back to that default, so verify access as the service user.
-3. Configure every node to use the same persistent directory. Editing requires
-   writable storage supporting file locks and atomic replacement. Check both
-   **Edit Risk** and **Edit CheckList** against the approved copies. On a test
-   record, verify a known risk and its checklist on screen and in print on
-   each node. Verify that an approved edit survives reopening on another node.
+2. Choose a dedicated directory for annual-review configuration. Keep it
+   outside the deployed application, `DOCUMENT_DIR` and every upload, fax
+   and import directory. Give the service account exclusive write access.
+   The same directory must be available to all nodes, with file locks and
+   atomic replacement. Include it in backups.
+
+   | Installation | Directory |
+   | --- | --- |
+   | Debian with standard properties | `/var/lib/carlos-emr/CarlosDocument/carlos/annual-review-config` |
+   | Development container | `/var/lib/CarlosDocument/carlos/annual-review-config` |
+   | Custom Tomcat | Set `ANNUAL_REVIEW_CONFIG_DIR` in `carlos.properties` to an absolute path such as `/srv/clinic/annual-review-config`. Provision its parent first. |
+
+   With no explicit setting, a `DOCUMENT_DIR` ending in `/document` selects
+   its sibling `annual-review-config`. The service can create the final
+   directory on the first save. For other layouts set the property before
+   editing. An absent override selects the bundled default. An unreadable
+   or linked override requires administrator attention.
+
+3. Compare the deployed files with the old packaged defaults. Have the clinic
+   reconcile any differences between nodes and approve the customizations.
+   Place each reviewed file under its original name in the new directory.
+   The application ignores copies in the upload and document directories.
+4. Check both **Edit Risk** and **Edit CheckList** against the approved
+   copies. On a test record, verify a known risk and its checklist on
+   screen and in print on each node. Verify that an approved edit survives
+   reopening on another node.
 
 For rollback, capture both current effective documents, including any changes
 since upgrade. After redeploying the old application, install the approved,

@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -51,16 +52,19 @@ public enum AnnualReviewConfig {
 
     /** Resolves the clinic override or its bundled fallback for a planner reader. */
     public String location(ServletContext context) throws IOException {
-        return AntenatalConfigLocation.readableResourceLocation(filename,
-                context.getResource("/decision/annualreview/" + filename));
+        Path override = AnnualReviewStorage.override(context, filename);
+        if (override != null) return override.toUri().toString();
+        var packaged = context.getResource("/decision/annualreview/" + filename);
+        if (packaged == null) throw new IOException("Annual review configuration unavailable");
+        return packaged.toExternalForm();
     }
 
     /** Reads a complete editor document or fails before exposing a partial copy. */
     public String read(ServletContext context) throws IOException {
-        java.io.File override = AntenatalConfigLocation.readableOverride(filename);
+        Path override = AnnualReviewStorage.override(context, filename);
         try (InputStream input = override == null
                 ? context.getResourceAsStream("/decision/annualreview/" + filename)
-                : java.nio.file.Files.newInputStream(override.toPath())) {
+                : Files.newInputStream(override, LinkOption.NOFOLLOW_LINKS)) {
             if (input == null) {
                 throw new IOException("Annual review configuration unavailable");
             }
@@ -93,7 +97,7 @@ public enum AnnualReviewConfig {
             return false;
         }
         synchronized (saveLock) {
-            Path target = AntenatalConfigLocation.configuredPath(filename);
+            Path target = AnnualReviewStorage.destination(context, filename);
             Path lockPath = target.resolveSibling(filename + ".lock");
             try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);

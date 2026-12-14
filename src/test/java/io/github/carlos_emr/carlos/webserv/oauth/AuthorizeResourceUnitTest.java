@@ -193,6 +193,25 @@ class AuthorizeResourceUnitTest {
     }
 
     @Test
+    void shouldRefuseToRenderAgain_whenADifferentProviderSignsInAfterApproval() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken approved = requestToken("request-token");
+        approved.setVerifier("original");
+        when(provider.getRequestToken("request-token")).thenReturn(approved);
+        var request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "888");
+        var response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("oauthData")).isNull();
+        assertThat(approved.getVerifier()).isEqualTo("original");
+        verify(provider, never()).finalizeAuthorization(approved, "888");
+    }
+
+    @Test
     void shouldSkipRendering_whenAnotherTabApprovesDuringPagePreparation() throws Exception {
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
         RequestToken approved = requestToken("request-token");
