@@ -1314,3 +1314,19 @@ metrics, `AddEForm2Action` and `DHIRSubmissionManager` on branches,
 must still meet them. No waiver was added, and the 54 unreviewed zero floors
 are unchanged. This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c.json)
+
+The PR #7271 SonarCloud blocker and reliability fixes (`EmailSend2Action`,
+`HL7A04Data`, `MeasurementManagerImpl`, the five demographic view gate actions,
+`DHIRSubmissionManager`, `InboxService` and `PreventionManagerImpl`) were
+measured at `0fc09124d6` on OpenJDK 25.0.5.1 in a focused run of 26 test
+classes: 784 recorded Surefire test cases (785 total with JUnit nested
+summary), with zero failures, errors or skips. The importer binds all 11
+changed sources to their new blobs without lowering any floor or adding any
+waiver. It raises `EmailSend2Action` to 98.48% lines and 98.13% instructions,
+and `DHIRSubmissionManager` to 98.26% instructions; `MeasurementManagerImpl`
+and all five demographic gate actions measure 100% on lines, instructions and
+branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
+`DHIRSubmissionManager` (branches) retain their higher existing floors for the
+release-lane union. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)
+
