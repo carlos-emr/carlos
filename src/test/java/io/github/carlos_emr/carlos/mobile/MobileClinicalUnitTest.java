@@ -412,7 +412,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void statusVariantsPreferExactActivityAndUseTheFirstSupportedLanguage() {
+    void shouldPreferExactActivityAndFirstSupportedLanguage_forStatusVariants() {
         List<AppointmentStatus> rows = new ArrayList<>();
         for (String code : List.of("t", "t1", "Z1")) {
             var status = new AppointmentStatus();
@@ -442,7 +442,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void preservesFourDigitPartialYearsAndRejectsAmbiguousYears() {
+    void shouldPreserveFourDigitPartialYears_whileRejectingAmbiguousYears() {
         var header = new DemographicHeaderDTO();
         header.setYearOfBirth("0001");
         assertThat(MobileVisits.birth(header)).isEqualTo("0001");
@@ -456,7 +456,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void invalidSqlClockValuesCannotWrapIntoEligibleVisits() {
+    void shouldNotWrapIntoEligibleVisits_forInvalidSqlClockValues() {
         for (String time : List.of("24:00:00", "25:15:00", "-01:00:00", "09:60:00", "09:30:00.01")) {
             var row = new VisitRow(1, "720001", 100, "2026-12-12", time, "09:44:00", "t", 1, 7, false);
             assertThat(assertThrows(MobileError.class, () -> MobileVisits.project(row, ZONE, "booked")).code)
@@ -465,7 +465,7 @@ class MobileClinicalUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void historyRequiresAValidStartButNoDuration() {
+    void shouldRequireValidStartButNoDuration_forHistory() {
         for (boolean imported : new boolean[]{false, true}) {
             var visit = new VisitRow(1, "720001", 100, "2026-08-19", "09:00:00",
                     imported ? "09:00:00" : "08:59:00", "H", 1, 7, imported);

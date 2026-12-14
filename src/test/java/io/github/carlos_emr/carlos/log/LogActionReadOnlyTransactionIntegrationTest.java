@@ -216,8 +216,9 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
             return new OscarLogDaoImpl();
         }
     }
+
     @Test
-    void delayedWithdrawalAppearsOnTheEventDayAndOutsideTheSignInReport() {
+    void shouldReportDelayedWithdrawalOnTheEventDay_outsideTheSignInReport() {
         var midnight = java.time.LocalDate.of(2026, 6, 2).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
         var occurred = midnight.minusSeconds(5);
         var tx = new TransactionTemplate(transactions);

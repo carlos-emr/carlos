@@ -2772,8 +2772,9 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
             assertThat(result).hasSize(1);
         }
     }
+
     @Test
-    void patientLabelsUseOnlyAvailableNameComponentsAndKeepAnExplicitMissingValue() {
+    void shouldBuildPatientLabelsFromAvailableNameComponents_withExplicitMissingValue() {
         var ids = Set.of(12, 13, 14, 15);
         when(mockSecurityInfoManager.getReadableDemographicIds(mockLoggedInInfo, ids)).thenReturn(ids);
         when(mockDemographicDao.getDemographicNames(ids)).thenReturn(List.of(
@@ -2786,7 +2787,7 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     }
 
     @Test
-    void auditedProjectionPreservesBothChecksWithoutStartingAHeaderAudit() {
+    void shouldPreserveBothChecksWithoutStartingHeaderAudit_forAuditedProjection() {
         assertThatThrownBy(() -> manager.getHeaderForAuditedRead(null, 12))
                 .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
         when(mockSecurityInfoManager.hasPrivilegeReadOnlyOrThrow(mockLoggedInInfo, "_demographic", "r", null))

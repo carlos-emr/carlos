@@ -109,7 +109,7 @@ public class DemographicMergedDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @DisplayName("bulk and legacy merge reads agree on active children and propagate lookup failures")
-    void currentMergedIdsMatchSingleChartLookups() throws Exception {
+    void shouldMatchSingleChartLookups_forCurrentMergedIds() throws Exception {
         createMerged(demoId2, demoId1, 0);
         createMerged(demoId1, demoId2, 1);
         var ids = java.util.Set.of(demoId1, demoId2);

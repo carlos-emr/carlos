@@ -145,8 +145,9 @@ class AppointmentConverterUnitTest extends CarlosUnitTestBase {
     void shouldReturnNull_whenTransferObjectIsNull() throws Exception {
         assertThat(new AppointmentConverter().getAsDomainObject(null, null)).isNull();
     }
+
     @Test
-    void restAndSoapNotesEditsRetainTheStoredProgram() {
+    void shouldRetainTheStoredProgram_forRestAndSoapNotesEdits() {
         var converter = new AppointmentConverter();
         for (Integer original : new Integer[] {null, 0, 10001}) {
             Appointment appointment = new Appointment();
