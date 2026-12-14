@@ -17,6 +17,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -243,9 +244,8 @@ public class MobileDao {
                 """, config.clientId(), config.issuer(), config.redirect(), config.audience(),
                 scopes, config.configDigest(), actor);
         // The statement above holds the row lock, so this is the generation it wrote.
-        Long epoch = one("SELECT epoch FROM mobile_client WHERE client_id=?", (r, i) -> r.getLong(1), config.clientId());
-        if (epoch == null) throw new IllegalStateException("Mobile client registration was not stored");
-        return epoch;
+        return Objects.requireNonNull(db.queryForObject(
+                "SELECT epoch FROM mobile_client WHERE client_id=?", Long.class, config.clientId()));
     }
 
     /** Returns the active client epoch if enabled and matching config, or {@code null} otherwise. */
@@ -335,15 +335,15 @@ public class MobileDao {
 
     /**
      * Locates and locks the grant that holds this live refresh token and is bound to {@code key}
-     * (returns {@code null} if there is none). A token that belongs to another device's grant is
-     * not found at all: that grant is neither read nor locked on behalf of a key it is not bound to.
+     * (returns {@code null} if there is none). The lookup itself names the key, so a token that
+     * belongs to another device's grant is not found at all: that grant is neither read nor locked
+     * on behalf of a key it is not bound to.
      */
     Flow lockRefresh(String clientId, String refreshHash, String key) {
         String id = one("SELECT flow_id FROM mobile_authorization WHERE refresh_token_hash=? AND jkt=?",
                 (r, i) -> r.getString(1), refreshHash, key);
         Flow current = id == null ? null : flow(clientId, id);
-        return current != null && MobileProof.matches(refreshHash, current.refreshHash())
-                && MobileProof.matches(key, current.device().key()) ? current : null;
+        return current != null && MobileProof.matches(refreshHash, current.refreshHash()) ? current : null;
     }
 
     /** Checks whether a presented refresh token matches an already-rotated prior refresh token without locking. */
