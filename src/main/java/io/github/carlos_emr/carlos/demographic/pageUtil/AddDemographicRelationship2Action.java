@@ -35,13 +35,11 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 // TODO STRUTS2 - not sure if we need the servlet, thinking it is still needed so left it with the merge. Review if issues.
 
 /**
@@ -113,8 +111,6 @@ public class AddDemographicRelationship2Action extends ActionSupport {
         // only present once the form is actually submitted. Gating on their presence (rather
         // than method alone) also lets the intermediate "select a contact from search results"
         // POST step render without persisting a relationship row before the user has chosen one.
-        // This check runs before the pmmClient short-circuit below so a non-POST request cannot
-        // use pmmClient=Finished to slip a save attempt past the method gate.
         boolean isMutation = isNonBlank(linkingDemo) && isNonBlank(relation);
         if (isMutation && !"POST".equalsIgnoreCase(request.getMethod())) {
             // RFC 7231 §6.5.5: 405 responses MUST include the Allow header.
@@ -123,13 +119,12 @@ public class AddDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        boolean finished = "Finished".equals(request.getParameter("pmmClient"));
         String owner = origDemo;
         if (!isMutation && owner == null) {
             owner = request.getParameter("demo");
             if (owner == null) owner = request.getParameter("remarks");
         }
-        if (owner == null && !isMutation && !finished) return SUCCESS;
+        if (owner == null && !isMutation) return SUCCESS;
         if (!isValidDemographicNo(owner) || (isMutation && !isValidDemographicNo(linkingDemo))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Relationship charts must have valid demographic numbers");
             return NONE;
@@ -137,11 +132,10 @@ public class AddDemographicRelationship2Action extends ActionSupport {
 
         int ownerId = Integer.parseInt(owner);
         String patient = Integer.toString(ownerId);
-        if (!isMutation || finished) {
+        if (!isMutation) {
             PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "w");
         } else {
-            Facility facility = (Facility) request.getSession().getAttribute(SessionConstants.CURRENT_FACILITY);
-            Integer facilityId = facility == null ? null : facility.getId();
+            Integer facilityId = null;
             var details = new DemographicRelationshipService.Details(relation, "yes".equals(sdm),
                     "yes".equals(emergContact), notes, facilityId);
             var result = relationships.add(login, ownerId, Integer.parseInt(linkingDemo), details);
@@ -157,7 +151,7 @@ public class AddDemographicRelationship2Action extends ActionSupport {
         }
         request.setAttribute("demographicNo", patient);
         request.setAttribute("demo", patient);
-        return finished ? "pmmClient" : SUCCESS;
+        return SUCCESS;
     }
 
     // A digit-only string that overflows int (e.g. "2147483648") still coerces to 0 in

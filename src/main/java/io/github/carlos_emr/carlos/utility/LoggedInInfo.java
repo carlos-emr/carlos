@@ -34,7 +34,6 @@ import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 
@@ -51,7 +50,6 @@ public final class LoggedInInfo implements Serializable {
     public final String LOGGED_IN_INFO_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
     private HttpSession session = null;
-    private Facility currentFacility = null;
     private Provider loggedInProvider = null;
     private String initiatingCode = null;
     private Security loggedInSecurity = null;
@@ -62,19 +60,17 @@ public final class LoggedInInfo implements Serializable {
         // do nothing
     }
 
-    public LoggedInInfo(HttpSession session, Facility currentFacility, Provider loggedInProvider, Security loggedInSecurity, Locale locale) {
+    public LoggedInInfo(HttpSession session, Provider loggedInProvider, Security loggedInSecurity, Locale locale) {
         this.session = session;
-        this.currentFacility = currentFacility;
         this.loggedInProvider = loggedInProvider;
         this.loggedInSecurity = loggedInSecurity;
         this.locale = locale;
     }
 
-    /** Reports a sanitized provider number and numeric facility ID, never session or security state. */
+    /** Reports a sanitized provider number, never session or security state. */
     @Override
     public String toString() {
-        return "LoggedInInfo[providerNo=" + LogSafe.sanitize(getLoggedInProviderNo())
-                + ", facilityId=" + (currentFacility == null ? null : currentFacility.getId()) + "]";
+        return "LoggedInInfo[providerNo=" + LogSafe.sanitize(getLoggedInProviderNo()) + "]";
     }
 
     /**
@@ -150,10 +146,6 @@ public final class LoggedInInfo implements Serializable {
         return ((LoggedInInfo) request.getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY));
     }
 
-    public Facility getCurrentFacility() {
-        return (currentFacility);
-    }
-
     public Provider getLoggedInProvider() {
         return (loggedInProvider);
     }
@@ -176,10 +168,6 @@ public final class LoggedInInfo implements Serializable {
 
     public void setSession(HttpSession session) {
         this.session = session;
-    }
-
-    public void setCurrentFacility(Facility currentFacility) {
-        this.currentFacility = currentFacility;
     }
 
     public void setLoggedInProvider(Provider loggedInProvider) {

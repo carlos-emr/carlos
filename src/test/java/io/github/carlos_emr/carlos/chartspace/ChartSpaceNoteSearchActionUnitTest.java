@@ -169,7 +169,6 @@ class ChartSpaceNoteSearchActionUnitTest {
     void shouldRefuse_whenPatientOutsideProgramDomain() {
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
-        when(caseManagementManager.isClientReferredInProgramDomain("999998", "2")).thenReturn(false);
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessage("patient outside program domain");

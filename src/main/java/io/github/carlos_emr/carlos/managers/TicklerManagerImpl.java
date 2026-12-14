@@ -303,17 +303,7 @@ public class TicklerManagerImpl implements TicklerManager {
 
     @Override
     public List<Tickler> ticklerFacilityFiltering(LoggedInInfo loggedInInfo, List<Tickler> ticklers) {
-        ArrayList<Tickler> results = new ArrayList<Tickler>();
-
-        for (Tickler tickler : ticklers) {
-            Integer programId = tickler.getProgramId();
-
-            if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) {
-                results.add(tickler);
-            }
-        }
-
-        return results;
+        return new ArrayList<Tickler>(ticklers);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

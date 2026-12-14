@@ -146,7 +146,7 @@ class UserActivityFilterUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"/status/SessionHeartbeat", "/csrfguard", "/JavaScriptServlet",
-            "/provider/ViewTabAlertsRefresh", "/provider/providercontrol", "/SystemMessage", "/FacilityMessage",
+            "/provider/ViewTabAlertsRefresh", "/provider/providercontrol",
             "/library/jquery/jquery-3.7.1.min.js"})
     @DisplayName("should not count polls, LoginFilter's timer-exempt paths or CSRF script requests as activity")
     void shouldNotRecordActivity_forBackgroundPaths(String path) throws Exception {

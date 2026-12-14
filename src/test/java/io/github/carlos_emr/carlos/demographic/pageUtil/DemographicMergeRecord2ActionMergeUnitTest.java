@@ -379,10 +379,10 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheCaisiFailureOutcome_whenASelectedPatientDoesNotExist() {
+    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForMissingPatient() {
         request.setParameter("caisiSearch", "yes");
 
-        assertThat(merge("10", "10", "11", "99")).isEqualTo("caisiSearch");
+        assertThat(merge("10", "10", "11", "99")).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
@@ -417,11 +417,11 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheCaisiResultPath_whenAMergeIsRejected() {
+    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForRejectedMerge() {
         alreadyMerged(11, 20);
         request.setParameter("caisiSearch", "yes");
 
-        assertThat(merge("10", "10", "11")).isEqualTo("caisiSearch");
+        assertThat(merge("10", "10", "11")).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
@@ -456,9 +456,7 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"11, 011", "11, +11", "011, +11"})
     void shouldMergeOnce_whenASourceHasEquivalentIdSpellings(String source, String alias) {
-        request.setParameter("caisiSearch", "yes");
-
-        assertThat(merge("10", "10", source, alias)).isEqualTo("caisiSearch");
+        assertThat(merge("10", "10", source, alias)).isEqualTo("success");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("success");
 
         ArgumentCaptor<DemographicMerged> row = ArgumentCaptor.forClass(DemographicMerged.class);
@@ -470,9 +468,7 @@ class DemographicMergeRecord2ActionMergeUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"10, not-a-number", "10, 2147483648", "not-a-number, 12", "2147483648, 12"})
     void shouldRejectWithoutWrites_whenAnyIdCannotBeParsed(String head, String lastRecord) {
-        request.setParameter("caisiSearch", "yes");
-
-        assertThat(merge(head, head, "11", lastRecord)).isEqualTo("caisiSearch");
+        assertThat(merge(head, head, "11", lastRecord)).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());

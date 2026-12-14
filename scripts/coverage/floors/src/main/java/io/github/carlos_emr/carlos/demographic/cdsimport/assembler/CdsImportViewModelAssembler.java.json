@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/assembler/CdsImportViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 93.58974358974359,
+    "branches": 66.66666666666667,
+    "sourceBlob": "1dfc73661db9d38738d428a4e4582d601d56857a"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

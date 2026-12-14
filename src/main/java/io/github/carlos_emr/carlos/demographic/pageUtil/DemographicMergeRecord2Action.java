@@ -139,10 +139,6 @@ public class DemographicMergeRecord2Action extends ActionSupport {
         }
         request.setAttribute("mergeoutcome", outcome);
 
-        if (request.getParameter("caisiSearch") != null && request.getParameter("caisiSearch").equalsIgnoreCase("yes")) {
-            outcome = "caisiSearch";
-        }
-
         return outcome;
     }
 

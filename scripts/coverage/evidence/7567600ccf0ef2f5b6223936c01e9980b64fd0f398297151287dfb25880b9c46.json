@@ -1,0 +1,729 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f45b44ee104df59a96ad08e4b82ebe6ee855a91c",
+  "comparisonSha256": "36b46df88dfba7cebff3e3811f0dc8201af65155877fb57a73b0e93457c57629",
+  "files": {
+    "src/main/java/io/github/carlos_emr/CarlosProperties.java": {
+      "lines": 26.027397260273972,
+      "instructions": 27.043090638930163,
+      "branches": 21.91780821917808,
+      "sourceBlob": "28fe56fa771e95e08731ff08a171925e392f2283"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4f47286539220767716edd1a98b85f472f2d91c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "fb67d52c6560111054223da21e62c6dafbab80d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramProviderDAO.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "950c12c5462d92a6eac5f5e56420f6b87ddf1d7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramProviderDAOImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "67a71c872b84c7ba409c7b60ced19b616e18b943"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "347e91390f3c8c15447a9167ab966d471598e438"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "dd7904125524b65215dd1f73a9274a45fb269870"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/Program.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "d0d7f8c0ed2d2fbed29cf7f9bf420220c197fe69"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/AdmissionManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f080beb5278e0958c83ffec90ec49320310e5aa8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/AdmissionManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ff4815fd62c09f7f2256243b51d3c58fb0e8d3b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bf64452473fbc37ec0f07d575571b8db3e75cdfe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManagerImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "45fdefb442603695f5d3abc6db9facacc67e94af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProviderManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "344ad311a532459f69af5e0e308c8ed670de3377"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProviderManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "45bcb9733c94086e0cea132ebafc83983325b961"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdmin2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "c715e6c7a2d4badab4d679849986a66d4a89403d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderLoginCreationService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b083c0bae2380b20bbb4999a82685820db990037"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/DemographicMergeRecord2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "f8b4bc4e0f370d41799a6729b8c3b8f95e659111"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/administration/gate/ViewAdministrationIndex2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3eb09f4ee8ddc1009d46d46146064aabb7cc34e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 71.69811320754717,
+      "instructions": 78.75354107648725,
+      "branches": 0.0,
+      "sourceBlob": "c223e79479b19b9e7c13b8eefd14350db1317354"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "da6466eb3204e21d0f07e523954b20e9d0fbb9a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementManagerImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2129e137588025c87f466ca157518aa9cdbc6886"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "0ccb4be543d596ea06c81d1c4af230c0e723a0a2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 18.90359168241966,
+      "instructions": 20.39426523297491,
+      "branches": 16.75,
+      "sourceBlob": "f290c567ff8c4176ded97ad689c1e2538a4d634b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "914a68f2b0f252bef777787c54cdf2e30573a1b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteAction.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "5ac2eec5c318c1d99f00b6a1f9c96e0ad2f3d728"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/GroupNoteSelect2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "ff7e6dcdecbacaf45884bdc95b523df88a56957f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearchLoader.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "e8cd2decf373542b05331fb53c9e5045232f0b4a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceRequestValidator.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "18c519b64c8ef92335a20c35d6476951cba296d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/IsPropertiesOn.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "10d85f375ffc07b0beee040950ad494ddd5f0f36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "47db148ffd6e108d16c9d29e5699fd16147e21bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramDaoImpl.java": {
+      "lines": 16.0,
+      "instructions": 13.461538461538462,
+      "branches": 7.142857142857143,
+      "sourceBlob": "5abbf56c8825d041b33b4a3eb9c3ee8c1089f8d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramReferralDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aa14ae3e0497f8e024acd6d83f82d7260b48d9a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramReferralDaoImpl.java": {
+      "lines": 19.148936170212767,
+      "instructions": 19.362745098039216,
+      "branches": 7.352941176470588,
+      "sourceBlob": "54780a17b1650e6f2c404d01e2447e7e7ee380e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramStaffDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "81acd25d2115c3311c7c9ffa0f106379b9931629"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramStaffDaoImpl.java": {
+      "lines": 4.761904761904762,
+      "instructions": 2.1621621621621623,
+      "branches": 0.0,
+      "sourceBlob": "64ef4e7b912b334616d09d68d2859e4b955d03c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDao.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9696191e495d57cfc4e21b4038f9f2b552c73836"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "86f70a50ee5dc4b7b662b60d514c8d0bd6b5a2d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicMergedDao.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b179bfa61f70a6658417bb3f1e1de9564ca694cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicMergedDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "74212c7f474839c728ee217be9b1ce2d4adf6c73"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6103d3db91e5fa913103638a43aa26a3bb10727a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RelationshipsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b2c595682692d9efa015d0069f4d64cd51e9bd2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RelationshipsDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "02352c0d44360718c71ef5a3615c93f9a36f2c18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemMessageDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aa97ae5e61767b58d0d4ce9ab21cf9cd7d2841cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemMessageDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "230468cd5841b6103959e1978cd5587d1de21e0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dfeef6f1f60cb4590b41458182991e17e913a9d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemPreferencesDaoImpl.java": {
+      "lines": 50.0,
+      "instructions": 56.92307692307692,
+      "branches": 50.0,
+      "sourceBlob": "e11c62b0a3a8cc286f566f14cc63659c7b972ccc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicFormDto.java": {
+      "lines": 93.33333333333333,
+      "instructions": 92.5,
+      "branches": 50.0,
+      "sourceBlob": "906c9924fdbb1242b8e3f065bf935d49d30bd2db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dto/ClinicMessageFormDto.java": {
+      "lines": 13.513513513513514,
+      "instructions": 10.483870967741936,
+      "branches": 0.0,
+      "sourceBlob": "d63fe0f82c6febdf8b5851367a0223ee8afe6cc1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgram.java": {
+      "lines": 82.05128205128206,
+      "instructions": 82.82828282828282,
+      "branches": 100.0,
+      "sourceBlob": "9863ab3bf6fa4a7587f151bd65899c17795cb25c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgramReferral.java": {
+      "lines": 88.05970149253731,
+      "instructions": 87.83068783068784,
+      "branches": 62.5,
+      "sourceBlob": "e5f1e1b052ada265018f784a0f6ce81baf0dc0ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgramStaff.java": {
+      "lines": 52.38095238095238,
+      "instructions": 52.94117647058823,
+      "branches": 100.0,
+      "sourceBlob": "d7625785eed1f5900825eb2ae1cc92366808b237"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemMessage.java": {
+      "lines": 46.666666666666664,
+      "instructions": 35.294117647058826,
+      "branches": 0.0,
+      "sourceBlob": "a8fa866ae599f4a75e5a275205e3e684bf627393"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/SystemPreferences.java": {
+      "lines": 33.333333333333336,
+      "instructions": 33.333333333333336,
+      "branches": 100.0,
+      "sourceBlob": "5c14dc70f9500167d6c8513b93023c1024883df2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
+      "lines": 83.50515463917526,
+      "instructions": 86.63967611336032,
+      "branches": 62.06896551724138,
+      "sourceBlob": "aeec230319a078c864c1e18232ea15a5fc2e8cd7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "edbf5dbe20a954971cb5def8101aab41bd2606d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/OscarSpringContextLoader.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9baaeb6d811e06b868f33f4e9d6da1271334dafa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Pregnancy2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "e4dcc2c876b4d68b629a1fc7fb8939ed304d2d78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/LookupDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ae9a2535a784540949a2637cfbd71d3b189d3fc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/LookupDaoImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "03c8198001d53f8b8c7cb6f0f09ccd26fa3907d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecuserroleDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "965afa3f45501dbfc6ede6085792d9dcd0717dc4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/daos/security/SecuserroleDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ad274ddbb39c48f55fd74064b578b64d76a51d67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/assembler/CdsExportViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 98.7012987012987,
+      "branches": 83.33333333333333,
+      "sourceBlob": "9be4a7806fade314b6426fb4b808d70e9ffe6e6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "734a90370a9505588420faebfb2f56c709b335c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAccessService.java": {
+      "lines": 1.5100671140939597,
+      "instructions": 1.1965811965811965,
+      "branches": 0.9259259259259259,
+      "sourceBlob": "ae50febc02d35a750c3fafb0e58249bfd75ba1c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2c2be67361642161d21e6e1896cce9c481571967"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/assembler/CdsImportViewModelAssembler.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "1dfc73661db9d38738d428a4e4582d601d56857a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsCliSpringConfiguration.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "318fcf782ea1feac8bc552fcf3b8b4a77e429c62"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportAccessService.java": {
+      "lines": 40.0,
+      "instructions": 25.974025974025974,
+      "branches": 50.0,
+      "sourceBlob": "fe658c2ae3be938b6c2fa9c6ce6b43af9e3d40be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportService.java": {
+      "lines": 1.465201465201465,
+      "instructions": 0.7686395080707148,
+      "branches": 0.0,
+      "sourceBlob": "92ff04d39e99b0fcda4079a713b59e2baa99a617"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b26d1bb3f5bdc4f08ec8da20f440525e0d51b4b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b1b6c621d2ca234097edf262a60a36157733e987"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicRelationship.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "89d5f81bebc620a864df462abb8fb933105e38e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/AddDemographicRelationship2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "3903a5f474644134ecbaeeb5f68115beb1c72710"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicMergeRecord2Action.java": {
+      "lines": 16.923076923076923,
+      "instructions": 9.207161125319693,
+      "branches": 1.5625,
+      "sourceBlob": "ec94272d9137bd2710f20382640bd1b82fba0593"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/EDocUtil.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "34590e170dfa546d28f46bec336dc5df8beda003"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9c4ffcbed2854ff65006e23ba94a93db169aae5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrograms2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "6b8187ad623f48745384746e0dc8c3394ebf208b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounter2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9e05e6073a861d4380a47166c215682b84fc9695"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq07Record.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "33034c6b8995df267588c8507c3009ea403008c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "ccfc434a3d257eb1f5da2d47ac8d98c0728cf31a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ClinicMessageManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e512de33d95747e64d81880e47b2948b063a7201"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ClinicMessageManagerImpl.java": {
+      "lines": 57.04697986577181,
+      "instructions": 55.87301587301587,
+      "branches": 44.52054794520548,
+      "sourceBlob": "abf1ff14fbd2bcdab0f6d18e1b7760748b173cb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationSignatureService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "66953c6baf2e7c32721694252c9d1b286c56d3f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DigitalSignatureManagerImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "0876f406ccf2e46dca238b5e2d4cc61f996c77f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerGroupManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b8e7636f979c9a634f7b174c89426d072236e1b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionSignatureStampService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "cc0f44e8d66d81507b4b58d4b71beb975b596ca2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/TicklerManagerImpl.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "03d8113731d7749368ecf09d3886e350f6e1a61a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "lines": 96.82539682539682,
+      "instructions": 98.08743169398907,
+      "branches": 66.66666666666667,
+      "sourceBlob": "c314fd78519c0c34bc86b8f11e3a3a01498f04ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInteractionWarningLevelResolver.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "49955b36fe1dc6d32b8389777af33c06203ce05d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/ClinicalProgramFormDto.java": {
+      "lines": 12.903225806451612,
+      "instructions": 16.0,
+      "branches": 100.0,
+      "sourceBlob": "c0d8c21bd1a5b38704042e6f8e71a4caabeab727"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/PatientProgramSummary.java": {
+      "lines": 87.5,
+      "instructions": 86.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "72f95527103883ab08cc1c052c2a628bf51f7b91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/ProgramReferralFormDto.java": {
+      "lines": 80.76923076923077,
+      "instructions": 82.25806451612904,
+      "branches": 100.0,
+      "sourceBlob": "9c4fc3674d34232b2da88b721b5a5e2a537b2e44"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/ProgramReportRowDto.java": {
+      "lines": 92.3076923076923,
+      "instructions": 92.0,
+      "branches": 100.0,
+      "sourceBlob": "f676a459329476c9ff3a7f67ba779c4f61926ccf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/dto/WaitlistRowDto.java": {
+      "lines": 59.09090909090909,
+      "instructions": 57.142857142857146,
+      "branches": 100.0,
+      "sourceBlob": "0a3d3952534b6e33d43fa168081432ba6e4ceeeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "205fb577b45ac45a6fe8bd332c2fccc9d1021b12"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ClinicalProgramManagerImpl.java": {
+      "lines": 8.900523560209423,
+      "instructions": 8.236808236808237,
+      "branches": 4.918032786885246,
+      "sourceBlob": "f7e6fefd75de5eddc0f35cd7b7665040561daa41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramAccessService.java": {
+      "lines": 70.14218009478672,
+      "instructions": 72.31096911608094,
+      "branches": 49.15966386554622,
+      "sourceBlob": "462b804a9d9287ab0da1f44590580d59f32a2ea5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramReferralManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c49c72d3190a8b449799809d31a6b20f736bb80a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/service/ProgramReferralManagerImpl.java": {
+      "lines": 72.96296296296296,
+      "instructions": 71.85888738127544,
+      "branches": 51.62866449511401,
+      "sourceBlob": "777576b17b727a7cadf537d6f1a242d780474623"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramAdmin2Action.java": {
+      "lines": 20.76502732240437,
+      "instructions": 17.363751584283904,
+      "branches": 14.285714285714286,
+      "sourceBlob": "fca410b5b0ab20c62903400ab668e18d67e0427a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramReferral2Action.java": {
+      "lines": 25.84269662921348,
+      "instructions": 20.246913580246915,
+      "branches": 10.714285714285714,
+      "sourceBlob": "f14fb3142bb077f6dc3c242635a1b970f4ad86ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramReport2Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "cf7293800f911991bbee5b502264e60ce271d781"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramWaitlist2Action.java": {
+      "lines": 42.0,
+      "instructions": 41.326530612244895,
+      "branches": 50.0,
+      "sourceBlob": "b7c510f667878175f0a7df3c77bd9954708c57e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "19715c479a260faf7d1d6e2941b7e58e055a2712"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "b63bafe5e8dc15596133627c654cebb6e74d1cad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/services/IssueAdminManager.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 100.0,
+      "sourceBlob": "70019d301c902c1a63d80f88cc261c5f79c02b2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/plugin/IsPropertiesOn.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4486ceebbcd609cfb85fc614b4d0c801357e4f16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ClinicFacilityFallback.java": {
+      "lines": 48.648648648648646,
+      "instructions": 51.364764267990076,
+      "branches": 40.27777777777778,
+      "sourceBlob": "ffee44da58f79d64bb8bb38042f315858af0722f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "2ee8eff0ff096607cd7470a1293d2794dc58c1e4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DigitalSignatureUtils.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "56a048dd295864b148658da88863b77d1504c613"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInInfo.java": {
+      "lines": 60.0,
+      "instructions": 59.09090909090909,
+      "branches": 50.0,
+      "sourceBlob": "566df4ee05921a12e8f362aa8fc4b88d476302c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/LoggedInUserFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c1ebca3cd6f7d163568c9715934d31f7578d83e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SessionConstants.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "90b46de65cb5511652572014c66e12f045e832c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "0faffd90cdc35bad38e4adf3d1090eb660bc4409"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthAuthorizationSessionState.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "4d20e35c9157b94bfbf083bbf8b0a2b01e889aeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "dca107258c2a82fd17e7766fa19439f4403241e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "f5f1e1a3f68b2fd0052ac8739d46e946bf4a1a4b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/ClinicMessage2Action.java": {
+      "lines": 36.6412213740458,
+      "instructions": 34.90196078431372,
+      "branches": 19.17808219178082,
+      "sourceBlob": "04e9cab0bbeec5ce5215437207fc939b42a46eb5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/IssueAdmin2Action.java": {
+      "lines": 69.23076923076923,
+      "instructions": 71.8132854578097,
+      "branches": 61.702127659574465,
+      "sourceBlob": "72952a91b38128c67838dcefcbf3c605968e24ef"
+    }
+  },
+  "baselineCommit": "61b770a18b0b75754ccd18b65cc3858da25365af",
+  "baselineSourceTree": "f45b44ee104df59a96ad08e4b82ebe6ee855a91c",
+  "baselineReportSha256": "a35ff42b0cb3e865f516fc34eb882c7354f0958e83a27842d1a102cb54b9e51d",
+  "baselineLane": "PR #7238 (CAISI retirement & clinical programs) focused JaCoCo run on commit 61b770a18b0b75754ccd18b65cc3858da25365af (OpenJDK 25, Maven, JaCoCo 0.8.16, H2): ClinicalProgramsAndWaitlistUnitTest, ClinicMessageAndIssueAdminUnitTest, ClinicFacilityFallbackAndPreferencesIntegrationTest, RxAndSignatureFallbackUnitTest, CdsExportWebActionsUnitTest, CdsProgramAuthorizationUnitTest, CaseManagementObservationDateUnitTest, MutatorActionGetRejectionContractUnitTest, AdminAndProgramsJspCsrfTokenRegressionUnitTest, ClinicManage2ActionPhoneUnitTest, StrutsClinicalConfigTest, LoggedInUserFilterUnitTest, Login2ActionUnitTest (496 tests, 0 failures, 0 errors, 0 skips). Measured with check-coverage-floors.py measure() from target/site/jacoco/jacoco.xml; import_sources retains higher existing floors.",
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "zeroCoverageWaivers": {}
+}

@@ -177,8 +177,10 @@ public class HttpMethodGuardFilter implements Filter {
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
             "resetmfa",
-            // PMmodule write dispatches whose names do not match a general mutation verb.
-            "add_to_facility", "disable_restriction", "enable_restriction", "activetmplstatus", "inactivetmplstatus"
+            // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
+            "expire",
+            "enroll", "hold", "resume", "decline", "withdraw",
+            "deactivate", "activate", "addstaff", "removestaff", "refer"
     );
 
     /**
