@@ -44,6 +44,19 @@ class ProgramManagerWiringUnitTest {
     }
 
     @Test
+    void shouldRejectDeletionBeforeLookup_whenTeamIdIsMalformed() {
+        var teams = mock(ProgramTeamDAO.class);
+        var manager = new ProgramManagerImpl();
+        manager.setProgramTeamDAO(teams);
+
+        assertThatThrownBy(() -> manager.deleteProgramTeam("invalid"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Program team ID must be an integer")
+                .hasCauseInstanceOf(NumberFormatException.class);
+        org.mockito.Mockito.verifyNoInteractions(teams);
+    }
+
+    @Test
     void shouldRejectDeletion_whenAnyAdmissionOrProviderReferencesTheTeam() {
         var teams = mock(ProgramTeamDAO.class);
         var admissions = mock(AdmissionDao.class);

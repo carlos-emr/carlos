@@ -216,7 +216,12 @@ public class ProgramManagerImpl implements ProgramManager {
     /** {@inheritDoc} */
     @Override
     public void deleteProgramTeam(String id) {
-        Integer teamId = Integer.valueOf(id);
+        final Integer teamId;
+        try {
+            teamId = Integer.valueOf(id);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Program team ID must be an integer", e);
+        }
         ProgramTeam team = programTeamDAO.getProgramTeam(teamId);
         if (team != null && (hasAnyAdmissionsInTeam(team.getProgramId(), teamId)
                 || !getAllProvidersInTeam(team.getProgramId(), teamId).isEmpty())) {

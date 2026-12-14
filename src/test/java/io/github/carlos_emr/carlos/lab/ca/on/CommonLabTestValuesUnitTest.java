@@ -95,13 +95,15 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(PatientLabRoutingDao.class);
         var details = createAndRegisterMock(MdsZMNDao.class);
         var candidates = new java.util.ArrayList<Object[]>();
-        candidates.add(mdsRow(501, "C1234-A5678-1", "2026-06-15", "5.4"));
+        var original = mdsRow(501, "C1234-A5678-1", "2026-06-15", "5.4");
+        original[1] = "123^Glucose";
+        candidates.add(original);
         for (String status : List.of("I", "W", "X", "D")) {
             var row = mdsRow(501 + candidates.size(), "C1234-A5678-2", "2026-06-16", "8.9");
             row[2] = status;
             candidates.add(row);
         }
-        for (String identifier : List.of("123", "123^^LN", "123^GLUCOSE FASTING")) {
+        for (String identifier : List.of("123", "123^^LN", "123^GLUCOSE FASTING", "123^GLUCOſE")) {
             var row = mdsRow(501 + candidates.size(), "C1234-A5678-3", "2026-06-17", "9.1");
             row[1] = identifier;
             candidates.add(row);

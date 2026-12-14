@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.on;
 
+import com.google.common.base.Ascii;
 import java.io.Serializable;
 import io.github.carlos_emr.carlos.mds.data.MDSSegmentData;
 import java.math.BigInteger;
@@ -475,7 +476,7 @@ public class CommonLabTestValues {
                 continue;
             }
             String name = mdsTestName(identifier);
-            if (!name.equalsIgnoreCase(testName)) {
+            if (!Ascii.equalsIgnoreCase(name, ensureNonNull(testName))) {
                 continue;
             }
             Integer segment = message.getId();
