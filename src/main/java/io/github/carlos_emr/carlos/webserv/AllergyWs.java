@@ -39,7 +39,6 @@ import jakarta.jws.WebService;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.cxf.annotations.GZIP;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.AllergyTransfer;
@@ -48,7 +47,6 @@ import org.springframework.stereotype.Component;
 
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
-@GZIP(threshold = AbstractWs.GZIP_THRESHOLD)
 public class AllergyWs extends AbstractWs {
     @Autowired
     private AllergyManager allergyManager;

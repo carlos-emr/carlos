@@ -70,6 +70,49 @@ class MessageResourcesMcedtBundleUnitTest {
     }
 
     @Test
+    void shouldPreserveSeparatePlainTextLines_whenFormattingMcedtBatchMessages() throws IOException {
+        String result = McedtMessageCreator.stringListToString(List.of("Claim A <accepted>", "Claim B & retry"));
+        assertThat(result).isEqualTo("Claim A <accepted>\nClaim B & retry");
+        Properties messages = bundle();
+        for (String key : List.of("uploadAction.submit.success", "uploadAction.upload.failure",
+                "uploadAction.submit.failure")) {
+            assertThat(MessageFormat.format(messages.getProperty(key), result)).contains(result);
+        }
+    }
+
+    @Test
+    void shouldJoinResourceAndDownloadResults_withPlainNewlines() {
+        ca.ontario.health.edt.ResourceResult resources = new ca.ontario.health.edt.ResourceResult();
+        resources.getResponse().add(responseFor(41));
+        resources.getResponse().add(responseFor(42));
+        ca.ontario.health.edt.DownloadResult downloads = new ca.ontario.health.edt.DownloadResult();
+        downloads.getData().add(downloadFor(41));
+        downloads.getData().add(downloadFor(42));
+
+        // messages.jsp escapes each message and keeps its line breaks (white-space: pre-line),
+        // so an HTML separator would be shown to the user as the literal text "<br/>".
+        for (String joined : List.of(McedtMessageCreator.resourceResultToString(resources),
+                McedtMessageCreator.downloadResultToString(downloads))) {
+            assertThat(joined).doesNotContain("<br").contains("\n");
+            assertThat(joined.split("\n")).hasSize(2);
+            assertThat(joined.split("\n")[0]).startsWith("41");
+            assertThat(joined.split("\n")[1]).startsWith("42");
+        }
+    }
+
+    private static ca.ontario.health.edt.ResponseResult responseFor(long resourceId) {
+        ca.ontario.health.edt.ResponseResult response = new ca.ontario.health.edt.ResponseResult();
+        response.setResourceID(java.math.BigInteger.valueOf(resourceId));
+        return response;
+    }
+
+    private static ca.ontario.health.edt.DownloadData downloadFor(long resourceId) {
+        ca.ontario.health.edt.DownloadData data = new ca.ontario.health.edt.DownloadData();
+        data.setResourceID(java.math.BigInteger.valueOf(resourceId));
+        return data;
+    }
+
+    @Test
     @DisplayName("should keep the refusal messages free of placeholders")
     void shouldKeepRefusalMessagesPlain_withoutPlaceholders() throws IOException {
         Properties bundle = bundle();

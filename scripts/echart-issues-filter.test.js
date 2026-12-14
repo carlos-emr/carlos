@@ -74,6 +74,10 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   context.chartContext = '';
   vm.createContext(context);
   vm.runInContext(chartHelper, context);
+  // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(source.slice(source.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), source.indexOf("    // Whether this window's editor is open on note element")), context);
+  // Checking the lock again after a late release asks the server; here that check ends at once.
+  context.retakeNoteLockAfterLateRelease = (nId, done) => done();
   vm.runInContext(block('    var changeIssueMsg;', '    var closeWithoutSaveMsg;')
     + block('    var disposeNoteIssueSearch =', '    var ajaxRequest;')
     + block('    function showFilter(', '    function filterCheckBox(')
@@ -316,6 +320,7 @@ test('cancelling Exit after an assignment-only edit keeps the chart open', () =>
   const h = harness(); let closed = false; let stopped = false;
   vm.runInContext(block('    var closeWithoutSaveMsg;', '    // Bind each newly rendered editor'), h.context);
   h.context.heldNoteInsertions = [];
+  h.context.noteSaveAwaitingConfirmation = false;
   h.context.lostNoteLock = false; h.context.origCaseNote = 'same'; h.context.$F = () => 'same';
   h.context.caseNote = 'editor'; h.context.origObservationDate = 'same date';
   h.fields.observationDate = { value: 'same date' }; h.context.noteIssuesChanged = true;

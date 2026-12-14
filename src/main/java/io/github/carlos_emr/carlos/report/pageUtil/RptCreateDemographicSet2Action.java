@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -30,51 +29,85 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.io.IOException;
 import java.util.ArrayList;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-/**
- * @author Jay Gallagher
- */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+/**
+ * Creates a saved demographic patient set from posted demographic IDs with POST-only enforcement
+ * and an explicit upper bound on set size (source #6660).
+ *
+ * @since 2005-01-01
+ */
 public class RptCreateDemographicSet2Action extends ActionSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    /** Maximum number of demographic IDs accepted in one demographic set creation request. */
+    public static final int MAX_DEMOGRAPHIC_SET_SIZE = 10_000;
+
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-
-
     public RptCreateDemographicSet2Action() {
     }
 
-    public String execute() {
+    /**
+     * Validates HTTP method, {@code _report w} privilege, and bounded set size before persisting.
+     *
+     * @return {@link #SUCCESS} on creation, or {@link #NONE} when rejected with 400/405
+     * @throws IOException if writing an error response fails
+     */
+    @Override
+    public String execute() throws IOException {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
+            return NONE;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
 
-
         String setName = request.getParameter("setName");
         String sizestr = request.getParameter("size");
-        ArrayList list = new ArrayList();
-        int size = Integer.parseInt(sizestr);
-
-        for (int i = 0; i < size; i++) {
-            list.add(request.getParameter("demoNo" + i));
+        int size;
+        try {
+            if (sizestr == null || sizestr.isBlank()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic set size");
+                return NONE;
+            }
+            size = Integer.parseInt(sizestr.trim());
+        } catch (NumberFormatException _) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic set size");
+            return NONE;
+        }
+        if (size < 0 || size > MAX_DEMOGRAPHIC_SET_SIZE) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST,
+                    "Demographic set size must be between 0 and " + MAX_DEMOGRAPHIC_SET_SIZE);
+            return NONE;
         }
 
-        if (list.size() > 0) {
+        ArrayList<String> list = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            String demoNo = request.getParameter("demoNo" + i);
+            if (demoNo != null && !demoNo.isBlank()) {
+                list.add(demoNo.trim());
+            }
+        }
+
+        if (!list.isEmpty()) {
             DemographicSets demoSet = new DemographicSets();
             demoSet.addDemographicSet(setName, list);
         }

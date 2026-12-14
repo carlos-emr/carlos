@@ -1607,7 +1607,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     class DiscontinuedMedicationMatching {
 
         @ParameterizedTest
-        @ValueSource(strings = {"allergy", "cds:Aborted"})
+        @ValueSource(strings = {"allergy", "cds:Aborted", "stopped for dizziness"})
         void shouldShowRecentDiscontinuation_whenHigherIdCourseExpiredAndSourceLacksDin(String reason) {
             var dao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
             var stopped = new io.github.carlos_emr.carlos.commn.model.Drug();

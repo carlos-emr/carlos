@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.lab.ca.on;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.PatientSearch;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -48,6 +50,21 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireDemographicReadAndSearchOnlyTheSuppliedSurname() {
+        var providers = createAndRegisterMock(HRMDocumentToProviderDao.class);
+        createAndRegisterMock(HRMDocumentDao.class);
+        createAndRegisterMock(HRMDocumentToDemographicDao.class);
+        var demographics = createAndRegisterMock(DemographicManager.class);
+        var info = mock(LoggedInInfo.class);
+        new HRMResultsData().populateHRMdocumentsResultsData(info, "", "", "Synthetic", "  ",
+                null, "N", null, null, false, 1, 20);
+
+        verify(demographics).checkPrivilege(info, SecurityInfoManager.READ);
+        verify(providers).findForInbox("%", List.of(), new PatientSearch(null, "Synthetic", null),
+                null, null, 2, 0, false, 1, 20, null);
+    }
+
+    @Test
     void shouldLeaveReportOut_whenFiledToPatientProviderIsLockedOutOf() {
         var providers = createAndRegisterMock(HRMDocumentToProviderDao.class);
         var documents = createAndRegisterMock(HRMDocumentDao.class);
@@ -58,7 +75,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         locked.setHrmDocumentId(42);
         var unfiled = new HRMDocumentToProvider();
         unfiled.setHrmDocumentId(43);
-        when(providers.findByProviderNoLimit(anyString(), anyList(), anyBoolean(), any(), any(),
+        when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
                 anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any())).thenReturn(List.of(locked, unfiled));
         var match = new HRMDocumentToDemographic();
         match.setDemographicNo(100);
@@ -131,7 +148,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
             route.setHrmDocumentId(id);
             return route;
         }).toList();
-        when(providers.findByProviderNoLimit(anyString(), anyList(), anyBoolean(), any(), any(),
+        when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
                 anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), isNull())).thenReturn(routes);
 
         try (var parser = mockStatic(HRMReportParser.class)) {
@@ -191,7 +208,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
     @NullAndEmptySource
     @ValueSource(strings = {"Patient", "Patient,", "Patient,Test"})
     void shouldKeepUnmatchedReportVisible_withIncompletePatientName(String name) {
-        LabResultData result = loadReport(null, name, true);
+        LabResultData result = loadReport(null, name);
         assertThat(Boolean.TRUE.equals(result.isMatchedToPatient)).isFalse();
         assertThat(result.patientName).isEqualTo(name);
     }
@@ -211,10 +228,6 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     private LabResultData loadReport(Demographic patient, String reportName) {
-        return loadReport(patient, reportName, false);
-    }
-
-    private LabResultData loadReport(Demographic patient, String reportName, boolean forceGivenNameFilter) {
         var providers = mock(HRMDocumentToProviderDao.class);
         var documents = mock(HRMDocumentDao.class);
         var matches = mock(HRMDocumentToDemographicDao.class);
@@ -226,7 +239,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         var info = mock(LoggedInInfo.class);
         var route = new HRMDocumentToProvider();
         route.setHrmDocumentId(42);
-        when(providers.findByProviderNoLimit(anyString(), anyList(), anyBoolean(), any(), any(),
+        when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
                 anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any())).thenReturn(List.of(route));
         var document = mock(HRMDocument.class);
         when(document.getId()).thenReturn(42);
@@ -245,11 +258,8 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         when(report.getLegalName()).thenReturn(reportName);
         try (var parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(info, "synthetic-report.xml")).thenReturn(report);
-            // Nonmatching HIN/surname filters force evaluation of the given-name predicate.
-            var results = forceGivenNameFilter
-                    ? new HRMResultsData().populateHRMdocumentsResultsData(info, "999998", "", "NO-SURNAME", "NO-HIN",
-                            null, "", null, null, false, 0, 100)
-                    : new HRMResultsData().populateHRMdocumentsResultsData(info, "999998", "", null, null, false, 0, 100);
+            var results = new HRMResultsData().populateHRMdocumentsResultsData(
+                    info, "999998", "", null, null, false, 0, 100);
             assertThat(results).hasSize(1);
             return results.iterator().next();
         }
@@ -271,7 +281,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(new HRMResultsData().populateHRMdocumentsResultsData(mock(LoggedInInfo.class), "999998",
                 "", "", "", null, "A", null, null, true, 0, 20, startOfToday)).isEmpty();
 
-        verify(providers).findByProviderNoLimit(eq("999998"), eq(List.of()), eq(false),
+        verify(providers).findForInbox(eq("999998"), eq(List.of()), isNull(),
                 isNull(), isNull(), eq(2), eq(1), eq(true), eq(0), eq(20), eq(startOfToday));
     }
 
@@ -285,7 +295,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         assertThat(new HRMResultsData().populateHRMdocumentsResultsData(
                 mock(LoggedInInfo.class), "999998", status, null, null, false, 0, 100)).isEmpty();
-        verify(providers).findByProviderNoLimit(eq("999998"), eq(java.util.List.of()), eq(false),
+        verify(providers).findForInbox(eq("999998"), eq(java.util.List.of()), isNull(),
                 isNull(), isNull(), eq(2), eq(signedOff), eq(false), eq(0), eq(100), isNull());
     }
 }

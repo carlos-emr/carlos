@@ -45,9 +45,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -73,7 +75,7 @@ class ClinicNbrManage2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(true);
         servletActionContext = mockStatic(ServletActionContext.class);
         servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
@@ -138,5 +140,21 @@ class ClinicNbrManage2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(page).contains("jQuery(\"<option>\").val(xml.id)");
         assertThat(page).contains("jQuery(\"#xml_p_nbr\").val(String(xml.id));");
         assertThat(page).doesNotContain("val(xml.nbr)").doesNotContain("<option value='\" + xml.nbr");
+    }
+
+    @Test
+    @DisplayName("should reject mutation when caller lacks full _admin w privilege")
+    void shouldRejectMutation_whenCallerLacksFullAdminWrite() {
+        when(methodSecurity.hasPrivilege("_admin", "w")).thenReturn(false);
+        when(methodSecurity.hasAdminWrite()).thenReturn(true);
+        request.setParameter("method", "add");
+        request.setParameter("nbr", "4");
+
+        ClinicNbrManage2Action action = new ClinicNbrManage2Action(clinicNbrDao, methodSecurity);
+
+        assertThatThrownBy(action::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin)");
+        verifyNoInteractions(clinicNbrDao);
     }
 }

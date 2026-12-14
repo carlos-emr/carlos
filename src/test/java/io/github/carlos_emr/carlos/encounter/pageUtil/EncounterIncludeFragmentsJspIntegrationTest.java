@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -115,6 +117,7 @@ class EncounterIncludeFragmentsJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static SecurityInfoManager security;
     private static boolean billRegionSaved;
     /** The raw billregion value before this class, null when the key was absent. */
     private static Object billRegionBefore;
@@ -142,11 +145,12 @@ class EncounterIncludeFragmentsJspIntegrationTest {
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(eq(PATIENT_ID))).thenReturn(NEXT_APPOINTMENT);
 
+        security = mock(SecurityInfoManager.class);
         server = JspRenderServer.builder(directory)
                 .file(HEAD_PAGE, HEAD_WRAPPER)
                 .file(HEADER_BAR_PAGE, HEADER_BAR_WRAPPER)
                 .file(ROW_THREE_PAGE, ROW_THREE_WRAPPER)
-                .bean(SecObjPrivilegeDao.class, JspRenderServer.privilegeDaoGranting("doctor", "x"))
+                .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(AppointmentManager.class, appointments)
@@ -225,6 +229,21 @@ class EncounterIncludeFragmentsJspIntegrationTest {
         List<String> buttons = rowThreeButtons("receptionist", "BC");
 
         assertThat(buttons).containsExactly(text("global.btnPrint"), text("global.btnExit"));
+    }
+
+    @Test
+    void shouldHideChartWriteControls_whenTheStoredDoctorRoleIsNoLongerAssigned() throws Exception {
+        String revokedProvider = "900014";
+        when(security.getRoles(argThat(actor -> actor != null
+                && revokedProvider.equals(actor.getLoggedInProviderNo())))).thenReturn(List.of());
+        JspRenderServer.RenderedPage page = server.render(ROW_THREE_PAGE, request -> {
+            openEncounter(request, "doctor");
+            request.getSession().setAttribute("user", revokedProvider);
+            LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+            actor.setLoggedInProvider(new Provider(revokedProvider));
+        }).assertOk();
+        assertThat(page.document().select("input[type=button]").eachAttr("value"))
+                .containsExactly(text("global.btnPrint"), text("global.btnExit"));
     }
 
     /**

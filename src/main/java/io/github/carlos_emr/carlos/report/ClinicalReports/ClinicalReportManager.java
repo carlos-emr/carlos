@@ -63,7 +63,7 @@ public class ClinicalReportManager {
     Hashtable<String, Object> numeratorHash = null; // new Hashtable();
     Hashtable<String, Object> denominatorHash = null; //new Hashtable();
 
-    boolean loaded = false;
+    volatile boolean loaded = false;
 
     /**
      * Creates a new instance of ClinicalReportManager
@@ -73,9 +73,13 @@ public class ClinicalReportManager {
     }
 
     static public ClinicalReportManager getInstance() {
-
-        clinicalReportManager.loadReportsFromFile();
-
+        if (!clinicalReportManager.loaded) {
+            synchronized (clinicalReportManager) {
+                if (!clinicalReportManager.loaded) {
+                    clinicalReportManager.loadReportsFromFile();
+                }
+            }
+        }
         return clinicalReportManager;
     }
 
@@ -192,7 +196,14 @@ public class ClinicalReportManager {
             // A request without a denominator: Hashtable.get(null) would throw.
             return null;
         }
-        return (Denominator) denominatorHash.get(id);
+        Denominator prototype = (Denominator) denominatorHash.get(id);
+        if (prototype instanceof SQLDenominator sqlDenominator) {
+            return sqlDenominator.copy();
+        }
+        if (prototype instanceof PatientSetDenominator patientSetDenominator) {
+            return patientSetDenominator.copy();
+        }
+        return prototype;
     }
 
     @SuppressWarnings("unchecked")

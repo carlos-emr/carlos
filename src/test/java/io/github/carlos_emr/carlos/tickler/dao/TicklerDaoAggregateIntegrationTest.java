@@ -54,6 +54,31 @@ public class TicklerDaoAggregateIntegrationTest extends TicklerDaoBaseIntegratio
     class CountByProvider {
 
         @Test
+        void shouldKeepProviderAssignmentsSeparate_whenFilteringTheDuePatientCounts() {
+            createTickler(951101, "First provider reminder", Tickler.STATUS.A);
+            var other = createTickler(951102, "Second provider reminder", Tickler.STATUS.A);
+            other.setTaskAssignedTo("999999");
+            entityManager.flush();
+
+            assertThat(ticklerDao.getDueTicklerCountsByPatient(null)).extracting(row -> (Integer) row[0])
+                    .doesNotContain(951101, 951102);
+            assertThat(ticklerDao.getDueTicklerCountsByPatient("999998")).extracting(row -> (Integer) row[0])
+                    .contains(951101).doesNotContain(951102);
+            assertThat(ticklerDao.getDueTicklerCountsByPatient("aLl")).extracting(row -> (Integer) row[0])
+                    .contains(951101, 951102);
+        }
+
+        @Test
+        void allProvidersIncludesDueAssignmentsForAnyProvider() {
+            long mine = ticklerDao.getDueTicklerCountsByPatient("999998").stream()
+                    .mapToLong(row -> ((Number) row[1]).longValue()).sum();
+            long all = ticklerDao.getDueTicklerCountsByPatient("all").stream()
+                    .mapToLong(row -> ((Number) row[1]).longValue()).sum();
+            assertThat(mine).isEqualTo(ticklerDao.getActiveTicklerCount("999998"));
+            assertThat(all).isPositive().isGreaterThanOrEqualTo(mine);
+        }
+
+        @Test
         @DisplayName("should count active ticklers assigned to provider accurately")
         void shouldCountActiveTicklers_whenGroupedByProvider() {
             // Given: Test data from setUp() includes ticklers assigned to different providers

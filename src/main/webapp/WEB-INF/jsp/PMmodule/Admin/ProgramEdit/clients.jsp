@@ -99,7 +99,7 @@
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(admission.admissionNotes))}" data-sort-type="${carlos:tableSortType(admission.admissionNotes)}">${carlos:forHtml(admission.admissionNotes)}</td>
     <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(admission.teamName))}" data-sort-type="${carlos:tableSortType(admission.teamName)}">${carlos:forHtml(admission.teamName)}</td>
     <td>
-        <select name="x" onchange="assignTeam('${carlos:forJavaScript(admission.id)}',this);">
+        <select name="x" onchange="assignTeam('${carlos:forJavaScriptAttribute(admission.id)}',this);">
             <option value="0">&nbsp;</option>
             <c:forEach var="team" items="${teams}">
                 <c:choose>
@@ -114,7 +114,7 @@
         </select>
     </td>
     <td>
-        <select name="y" onchange="assignStatus('${carlos:forJavaScript(admission.id)}',this);">
+        <select name="y" onchange="assignStatus('${carlos:forJavaScriptAttribute(admission.id)}',this);">
             <option value="0">&nbsp;</option>
             <c:forEach var="status" items="${client_statuses}">
                 <c:choose>

@@ -232,7 +232,9 @@
             <result name="success">/WEB-INF/jsp/demographic/demographicCohort.jsp</result>
         </action>
         <action name="demographic/ViewDemographicAddARecordHtm" class="io.github.carlos_emr.carlos.demographic.gate.ViewDemographicAddARecordHtm2Action">
-            <result name="success">/WEB-INF/jsp/demographic/demographicaddarecordhtm.jsp</result>
+            <!-- Chained inside this request (#6918): the search pages' "Create new patient" POSTs the
+                 appointment being booked and the search terms, and a redirect carried none of them. -->
+            <result name="success" type="chain">demographic/DemographicAdd</result>
         </action>
         <action name="demographic/ViewDemographicEditDemographicJs" class="io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJs2Action">
             <result name="success">/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp</result>

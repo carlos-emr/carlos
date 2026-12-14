@@ -6,12 +6,28 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import ca.ontario.health.edt.CommonResult;
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.ResourceResult;
+import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.UploadData;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import java.math.BigInteger;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,11 +65,14 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        createAndRegisterMock(UserPropertyDAO.class);
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
         servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
         CarlosProperties config = mock(CarlosProperties.class);
         when(config.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
+        when(config.getProperty("ONEDT_SENT", "")).thenReturn(outbox.resolve("sent").toString());
+        when(config.getProperty("mcedt.service.id")).thenReturn("000123");
         properties = mockStatic(CarlosProperties.class);
         properties.when(CarlosProperties::getInstance).thenReturn(config);
     }
@@ -66,6 +85,193 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         if (servlet != null) {
             servlet.close();
         }
+    }
+
+    @Test
+    void shouldListEachConfiguredMailboxOnceAndOrderResourceIdsNumerically() {
+        CarlosProperties config = CarlosProperties.getInstance();
+        when(config.getProperty("mcedt.service.id")).thenReturn("000123");
+        when(config.getProperty("mcedt.service.designated.ids")).thenReturn(null, "", " 000456,000123,000456 ");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123");
+        assertThat(ActionUtils.getServiceIds()).containsExactly("000123", "000456");
+        var small = new DetailDataCustom();
+        small.setResourceID(BigInteger.valueOf(99));
+        var large = new DetailDataCustom();
+        large.setResourceID(new BigInteger("10000000000"));
+        assertThat(DetailDataCustom.ResourceIdComparator.compare(small, large)).isNegative();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"73,IEDTS0001,true", "73,REFUSED,false", "74,IEDTS0001,false"})
+    void shouldMoveTheClaimOnlyOnItsMatchingSubmissionReceipt(long replyId, String code, boolean sent)
+            throws Exception {
+        String filename = "FAKE.CLAIM";
+        byte[] claim = pattern(90, 4);
+        Files.write(outbox.resolve(filename), claim);
+        Files.createDirectories(outbox.resolve("sent"));
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.upload(anyList())).thenReturn(receipt(73, "IEDTS0001", filename));
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt(replyId, code, filename));
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceType("CL");
+            doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
+
+            action.uploadSubmitToMcedt();
+
+            verify(delegate).submit(List.of(BigInteger.valueOf(73)));
+            assertThat(Files.exists(outbox.resolve(filename))).isEqualTo(!sent);
+            assertThat(Files.exists(outbox.resolve("sent").resolve(filename))).isEqualTo(sent);
+            assertThat(Files.readAllBytes((sent ? outbox.resolve("sent") : outbox).resolve(filename))).isEqualTo(claim);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IEDTS0001,true", "REFUSED,false"})
+    @DisplayName("should record a submitted claim as sent only when the Ministry accepts its resource")
+    void shouldRecordSubmittedClaimAsSent_onlyWhenTheMinistryAcceptsIt(String code, boolean sent) throws Exception {
+        String filename = "FAKE.CLAIM";
+        Files.write(outbox.resolve(filename), pattern(90, 4));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        ResourceResult receipt = receipt(73, code, null);
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(receipt);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = new Upload2Action();
+            action.setFileName(filename);
+            action.setResourceId(BigInteger.valueOf(73));
+
+            assertThat(action.submitToMcedt()).isEqualTo("success");
+
+            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            assertThat(ActionUtils.getSubmitResponseResults(request)).containsExactly(receipt.getResponse().get(0));
+            if (sent) {
+                assertThat(ActionUtils.getSuccessfulUploads(request))
+                        .containsExactly(outbox.resolve(filename).toFile().getCanonicalFile());
+            } else {
+                assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
+                assertThat(receipt.getResponse().get(0).getDescription()).isEqualTo(filename);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"none", "empty", "two", "nullEntry", "otherResource", "noResult"})
+    @DisplayName("should refuse a submission receipt that does not confirm exactly the submitted resource")
+    void shouldRefuseSubmissionReceipt_whenItDoesNotConfirmTheSubmittedResource(String shape) throws Exception {
+        String filename = "FAKE.CLAIM";
+        Files.write(outbox.resolve(filename), pattern(90, 4));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        ResourceResult reply = switch (shape) {
+            case "none" -> null;
+            case "empty" -> new ResourceResult();
+            case "two" -> {
+                ResourceResult both = receipt(73, "IEDTS0001", filename);
+                both.getResponse().add(receipt(73, "IEDTS0001", filename).getResponse().get(0));
+                yield both;
+            }
+            case "nullEntry" -> {
+                ResourceResult empty = new ResourceResult();
+                empty.getResponse().add(null);
+                yield empty;
+            }
+            case "otherResource" -> receipt(74, "IEDTS0001", filename);
+            default -> {
+                ResourceResult unresolved = receipt(73, "IEDTS0001", filename);
+                unresolved.getResponse().get(0).setResult(null);
+                yield unresolved;
+            }
+        };
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.submit(List.of(BigInteger.valueOf(73)))).thenReturn(reply);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceId(BigInteger.valueOf(73));
+            doReturn("Synthetic refusal").when(action).getText(anyString(), any(String[].class));
+
+            assertThat(action.submitToMcedt()).isEqualTo("failure");
+
+            assertThat(action.getActionErrors()).containsExactly("Synthetic refusal");
+            assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
+            assertThat(ActionUtils.getUploadResourceId(request)).isNull();
+            assertThat(Files.exists(outbox.resolve(filename))).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"refused", "twoAccepted", "acceptedWithoutId"})
+    @DisplayName("should not submit or move a claim unless its upload returned exactly one accepted resource")
+    void shouldNotSubmitOrMoveClaim_unlessUploadReturnedExactlyOneAcceptedResource(String shape) throws Exception {
+        String filename = "FAKE.CLAIM";
+        byte[] claim = pattern(90, 4);
+        Files.write(outbox.resolve(filename), claim);
+        Files.createDirectories(outbox.resolve("sent"));
+        ResourceResult upload = switch (shape) {
+            case "refused" -> receipt(73, "REFUSED", filename);
+            case "twoAccepted" -> {
+                ResourceResult both = receipt(73, "IEDTS0001", filename);
+                both.getResponse().add(receipt(74, "IEDTS0001", filename).getResponse().get(0));
+                yield both;
+            }
+            default -> {
+                ResourceResult missingId = receipt(73, "IEDTS0001", filename);
+                missingId.getResponse().get(0).setResourceID(null);
+                yield missingId;
+            }
+        };
+        EDTDelegate delegate = mock(EDTDelegate.class);
+        when(delegate.upload(anyList())).thenReturn(upload);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
+            Upload2Action action = spy(new Upload2Action());
+            action.setFileName(filename);
+            action.setResourceType("CL");
+            doReturn("Synthetic disposition").when(action).getText(anyString(), any(String[].class));
+
+            assertThat(action.uploadSubmitToMcedt()).isEqualTo("success");
+
+            verify(delegate, never()).submit(anyList());
+            assertThat(action.getActionErrors()).isNotEmpty();
+            assertThat(Files.readAllBytes(outbox.resolve(filename))).isEqualTo(claim);
+            assertThat(Files.exists(outbox.resolve("sent").resolve(filename))).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should skip the submission when the upload already failed")
+    void shouldSkipSubmission_whenTheUploadAlreadyFailed() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        try (var factory = mockStatic(DelegateFactory.class)) {
+            Upload2Action action = new Upload2Action();
+            action.setResourceId(BigInteger.valueOf(-2));
+
+            assertThat(action.submitToMcedt()).isEqualTo("success");
+
+            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            factory.verifyNoInteractions();
+        }
+    }
+
+    private static ResourceResult receipt(long resource, String code, String filename) {
+        ResponseResult response = new ResponseResult();
+        response.setResourceID(BigInteger.valueOf(resource));
+        response.setDescription(filename);
+        CommonResult result = new CommonResult();
+        result.setCode(code);
+        result.setMsg("Synthetic disposition");
+        response.setResult(result);
+        ResourceResult receipt = new ResourceResult();
+        receipt.getResponse().add(response);
+        return receipt;
     }
 
     @Test
@@ -120,6 +326,131 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(multiple::toUploadMultipe)
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Unable to read upload file");
+    }
+
+    @Test
+    @DisplayName("should not expose setFileName as a @StrutsParameter")
+    void shouldNotAnnotateSetFileName_withStrutsParameter() throws Exception {
+        java.lang.reflect.Method setter = Upload2Action.class.getMethod("setFileName", String.class);
+        assertThat(setter.isAnnotationPresent(
+                org.apache.struts2.interceptor.parameter.StrutsParameter.class)).isFalse();
+    }
+
+    private static Upload2Action newTestableUploadAction() {
+        return new Upload2Action() {
+            @Override
+            public String getText(String key, String[] args) {
+                return key + ":" + (args != null && args.length > 0 ? args[0] : "");
+            }
+        };
+    }
+
+    @Test
+    @DisplayName("should reject addUpload when no multipart file was uploaded even if fileName was set")
+    void shouldRejectAddUpload_whenOnlySpoofedFileNameProvided() throws Exception {
+        Upload2Action action = newTestableUploadAction();
+        action.setFileName("<img src=x onerror=alert(1)>");
+
+        assertThat(action.addUpload()).isEqualTo("failure");
+        assertThat(action.getActionErrors()).noneMatch(err -> err.contains("<img"));
+
+        java.nio.file.Path uploaded = outbox.resolve("tmp-upload.bin");
+        Files.writeString(uploaded, "sample");
+        Upload2Action blankName = newTestableUploadAction();
+        blankName.setAddUploadFile(uploaded.toFile());
+        blankName.setAddUploadFileFileName("   ");
+        assertThat(blankName.addUpload()).isEqualTo("failure");
+
+        Upload2Action nullName = newTestableUploadAction();
+        nullName.setAddUploadFile(uploaded.toFile());
+        nullName.setAddUploadFileFileName(null);
+        assertThat(nullName.addUpload()).isEqualTo("failure");
+
+        Upload2Action unsupported = newTestableUploadAction();
+        unsupported.setAddUploadFile(uploaded.toFile());
+        unsupported.setAddUploadFileFileName("notes.txt");
+        assertThat(unsupported.addUpload()).isEqualTo("failure");
+
+        Upload2Action validObec = newTestableUploadAction();
+        validObec.setAddUploadFile(uploaded.toFile());
+        validObec.setAddUploadFileFileName("OBECE123.TXT");
+        assertThat(validObec.addUpload()).isEqualTo("success");
+        assertThat(outbox.resolve("OBECE123.TXT")).exists();
+
+        Upload2Action validOhip = newTestableUploadAction();
+        validOhip.setAddUploadFile(uploaded.toFile());
+        validOhip.setAddUploadFileFileName("HA1234.001");
+        assertThat(validOhip.addUpload()).isEqualTo("success");
+        assertThat(outbox.resolve("HA1234.001")).exists();
+    }
+
+    @Test
+    @DisplayName("should still read outbox filename from request parameter when setter was not invoked")
+    void shouldReadOutboxFile_fromRequestParameterWhenSetterUnused() throws Exception {
+        byte[] content = pattern(64, 7);
+        Files.write(outbox.resolve("FAKE-PARAM.txt"), content);
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("fileName", "FAKE-PARAM.txt");
+        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+
+        Upload2Action action = new Upload2Action();
+        action.setDescription("FAKE-PARAM.txt");
+        action.setResourceType("CL");
+
+        UploadData upload = action.toUpload();
+        assertThat(upload.getContent()).isEqualTo(content);
+    }
+
+    @Test
+    @DisplayName("should delete validated outbox file from request parameter when setter was not invoked")
+    void shouldDeleteOutboxFile_fromRequestParameterWhenSetterUnused() throws Exception {
+        java.nio.file.Path victim = outbox.resolve("FAKE-DEL.txt");
+        Files.writeString(victim, "sample");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setParameter("fileName", "FAKE-DEL.txt");
+        servlet.when(ServletActionContext::getRequest).thenReturn(req);
+
+        Upload2Action action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(victim).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should record an action error instead of throwing NPE when deleteUpload omits fileName")
+    void shouldRecordActionError_whenDeleteUploadOmitsFileName() {
+        Upload2Action action = newTestableUploadAction();
+
+        assertThat(action.deleteUpload()).isEqualTo("success");
+        assertThat(action.getActionErrors()).isNotEmpty();
+
+        Upload2Action blankAction = newTestableUploadAction();
+        blankAction.setFileName("   ");
+        assertThat(blankAction.deleteUpload()).isEqualTo("success");
+        assertThat(blankAction.getActionErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("should reject toUploadMultipe with IllegalArgumentException when fileName or resourceType is missing")
+    void shouldRejectMultipleUpload_whenFileNameOrResourceTypeMissing() {
+        Upload2Action missingFile = new Upload2Action();
+        assertThatThrownBy(missingFile::toUpload).isInstanceOf(SecurityException.class);
+        missingFile.setResourceType("CL");
+        assertThatThrownBy(missingFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action blankFile = new Upload2Action();
+        blankFile.setFileName("   ");
+        blankFile.setResourceType("CL");
+        assertThatThrownBy(blankFile::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action missingType = new Upload2Action();
+        missingType.setFileName("FAKE-A.txt");
+        assertThatThrownBy(missingType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
+
+        Upload2Action blankType = new Upload2Action();
+        blankType.setFileName("FAKE-A.txt");
+        blankType.setResourceType("   ");
+        assertThatThrownBy(blankType::toUploadMultipe).isInstanceOf(IllegalArgumentException.class);
     }
 
     /** Non-zero bytes, so a zero-filled tail cannot pass for the real content. */

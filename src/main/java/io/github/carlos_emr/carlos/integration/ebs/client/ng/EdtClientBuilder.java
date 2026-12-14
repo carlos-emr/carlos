@@ -1,6 +1,7 @@
 package io.github.carlos_emr.carlos.integration.ebs.client.ng;
 
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import java.io.FileInputStream;
@@ -20,6 +21,8 @@ import jakarta.xml.soap.SOAPFactory;
 import jakarta.xml.ws.BindingProvider;
 import jakarta.xml.ws.soap.SOAPBinding;
 
+import org.apache.cxf.Bus;
+import org.apache.cxf.attachment.AttachmentDeserializer;
 import org.apache.cxf.binding.soap.SoapFault;
 import org.apache.cxf.binding.soap.SoapMessage;
 import org.apache.cxf.configuration.jsse.TLSClientParameters;
@@ -186,6 +189,15 @@ public class EdtClientBuilder {
         SOAPBinding sb = (SOAPBinding) bp.getBinding();
         if (getConfig().isMtomEnabled()) {
             sb.setMTOMEnabled(true);
+            // Preserve client-side MTOM/SwA response attachment bounds for Ontario MOH EDT
+            // downloads independent of the inbound server CXF bus's attachment-max-count=0
+            // hardening (issues #6676 / #6854).
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_COUNT,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_COUNT);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MAX_SIZE,
+                    AttachmentDeserializer.DEFAULT_ATTACHMENT_MAX_SIZE);
+            client.getEndpoint().put(AttachmentDeserializer.ATTACHMENT_MEMORY_THRESHOLD,
+                    AttachmentDeserializer.THRESHOLD);
         }
 
         // Configure HTTP timeouts
@@ -217,6 +229,10 @@ public class EdtClientBuilder {
     @SuppressWarnings("unchecked")
     protected <T> T newDelegate(Class<T> clientClass) {
         JaxWsProxyFactoryBean factory = new JaxWsProxyFactoryBean();
+        var beans = SpringUtils.getBeanFactory();
+        if (beans != null && beans.containsBean("ebsOutboundBus")) {
+            factory.setBus(beans.getBean("ebsOutboundBus", Bus.class));
+        }
         factory.setServiceClass(clientClass);
         factory.setAddress(getConfig().getServiceUrl());
         return (T) factory.create();

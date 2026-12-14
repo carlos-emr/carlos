@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptResultStruct.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.85964912280701,
+    "instructions": 95.80952380952381,
+    "branches": 86.04651162790698,
+    "sourceBlob": "1fbf42be6984cd2da17605d84c8712edd6eb87bd"
+  },
+  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+}

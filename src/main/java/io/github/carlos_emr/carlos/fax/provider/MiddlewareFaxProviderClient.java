@@ -355,13 +355,18 @@ public class MiddlewareFaxProviderClient implements FaxProviderClient {
         if (faxConfig.getFaxPasswd() == null || faxConfig.getFaxPasswd().trim().isEmpty()) {
             throw new FaxProviderException("Middleware fax password is not configured for this fax account");
         }
-        return resolveEndpoint(faxConfig);
+        return resolveRelay(faxConfig.getUrl());
     }
 
-    private ValidatedHttpEndpoint resolveEndpoint(FaxConfig faxConfig) throws FaxProviderException {
+    /** Applies the same destination and transport policy to saved and currently configured relays. */
+    public static ValidatedHttpEndpoint resolveRelay(String url) throws FaxProviderException {
         try {
-            return ValidatedHttpEndpoint.resolve(
-                    faxConfig.getUrl(), "carlos.fax.middleware.allowedHosts");
+            ValidatedHttpEndpoint endpoint = ValidatedHttpEndpoint.resolve(url, "carlos.fax.middleware.allowedHosts");
+            if (!endpoint.isHttps() && !(Boolean.getBoolean("carlos.fax.middleware.allowLoopbackHttp")
+                    && endpoint.isLoopbackOnly())) {
+                throw new FaxProviderException("The middleware relay must use HTTPS.");
+            }
+            return endpoint;
         } catch (ValidatedHttpEndpoint.ValidationException e) {
             throw new FaxProviderException("Middleware URL was rejected: " + e.getMessage(), e);
         }

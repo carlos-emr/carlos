@@ -71,6 +71,12 @@ public final class BillingBCSetup2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
 
+    /**
+     * Request attribute holding the bill type, fee codes and diagnosis a WCB form hands to the bill
+     * form ("Save and Bill"), as a {@link BillingCreateBilling2Form}; billingBC.jsp shows them.
+     */
+    public static final String WCB_BILL_SEED = "wcbBillSeed";
+
     private BillingCreateBilling2Form form;
 
     @Override
@@ -117,7 +123,11 @@ public final class BillingBCSetup2Action extends ActionSupport {
                     }
                 }
 
-                form.setXml_diagnostic_detail1("" + request.getAttribute("icd9"));
+                Object icd9 = request.getAttribute("icd9");
+                form.setXml_diagnostic_detail1(icd9 == null ? "" : icd9.toString());
+                // The bill form builds its own form and never read this action's, so the bill opened
+                // as MSP with no codes and no diagnosis (#6938). It applies this seed to the fields.
+                request.setAttribute(WCB_BILL_SEED, form);
                 request.setAttribute("WCBFormId", request.getAttribute("WCBFormId"));
                 request.setAttribute("newWCBClaim", request.getParameter("newWCBClaim"));
                 request.setAttribute("loadFromSession", "y");

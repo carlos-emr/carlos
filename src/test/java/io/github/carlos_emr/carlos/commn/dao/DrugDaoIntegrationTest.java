@@ -145,6 +145,26 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void mergedPrescriptionOverloadsReturnEachSourceRowOnce() {
+        int head = 73110, child = 73111, unrelated = 73112;
+        var first = createAndPersist(head, "Synthetic linked medication", "X", false);
+        var second = createAndPersist(child, "Synthetic linked medication", "X", false);
+        first.setGcnSeqNo("101");
+        second.setGcnSeqNo("102");
+        createAndPersist(unrelated, "Synthetic unrelated", "X", false);
+        MergedClinicHistoryFixture.link(entityManager, head, child);
+        entityManager.flush();
+        var merged = new DrugMergedDemographicDaoImpl();
+        merged.entityManager = entityManager;
+        assertThat(merged.findByDemographicId(head)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head))).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head), true)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.getPrescriptions(String.valueOf(head), false)).containsExactlyInAnyOrder(first, second);
+        assertThat(merged.findByDemographicIdSimilarDrugOrderByDate(head, null, null, "Synthetic linked medication"))
+                .containsExactlyInAnyOrder(first, second);
+    }
+
+    @Test
     void shouldReadOnlySelectedPatientRows_whenIdsRepeatOrSpanTwoBatches() {
         Drug first = createAndPersist(DEMO_NO, "First", "", false);
         Drug last = createAndPersist(DEMO_NO, "Last", "", false);

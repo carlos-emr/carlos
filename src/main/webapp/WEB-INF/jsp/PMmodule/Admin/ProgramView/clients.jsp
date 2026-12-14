@@ -167,7 +167,7 @@
 
     <td>
         <select name="x"
-                onchange="assignTeam('${carlos:forJavaScript(admission.id)}',this);">
+                onchange="assignTeam('${carlos:forJavaScriptAttribute(admission.id)}',this);">
             <option value="0">&nbsp;</option>
             <c:forEach var="team" items="${teams}">
                 <c:choose>
@@ -184,7 +184,7 @@
 
     <td>
         <select name="y"
-                onchange="assignStatus('${carlos:forJavaScript(admission.id)}',this);">
+                onchange="assignStatus('${carlos:forJavaScriptAttribute(admission.id)}',this);">
             <option value="0">&nbsp;</option>
             <c:forEach var="status" items="${client_statuses}">
                 <c:choose>

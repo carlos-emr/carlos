@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2a06721cb35b362b1712dab3bd80c6443d95619054c04ea0206db85a1b63fdbd",
+ "migration_sha256": "219f38f4095b2105b64ea03595df4149c5171f10cd132de7fd475af5628c8ada",
  "province": "bc",
  "schema": {
   "checks": [
@@ -9308,6 +9308,30 @@
     "utf8mb4_general_ci",
     null,
     13
+   ],
+   [
+    "billactivity",
+    "teleplan_html_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    17
+   ],
+   [
+    "billactivity",
+    "teleplan_msp_practitioners",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
    ],
    [
     "billactivity",
@@ -162912,7 +162936,7 @@
    [
     "hl7TextInfo",
     "discipline",
-    "varchar(100)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -168588,7 +168612,7 @@
    [
     "measurementMap",
     "lab_type",
-    "varchar(10)",
+    "varchar(255)",
     "NO",
     null,
     "",
@@ -196327,6 +196351,50 @@
     "PRIMARY",
     0,
     1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    1,
+    "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    3,
+    "date_time",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "scratch_pad",
+    "idx_scratch_pad_provider_status_date_id",
+    1,
+    4,
     "id",
     "A",
     null,

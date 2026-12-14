@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "61ea44e836264257838c75f23351657ee6d16f3e",
+  "comparisonSha256": "43d306b65b09b06e0b1b670bf203c48983803cd4591e73ea30fbc3940ca212cf",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "64e41a8c619134c179691d679892f842a86f0ff2",
+  "baselineSourceTree": "61ea44e836264257838c75f23351657ee6d16f3e",
+  "baselineReportSha256": "4604e5b2e79335a2294111ee99127b643eb6091d8a18d118b97c78aab0c13f6e",
+  "baselineLane": "Focused run, not a complete release lane: the 11 Java sources that the freshness check reported on PR #7019 after it merged 71df7c61f9 (the SonarCloud cleanups d287a69eb9, the Teleplan Send deadline 672c3fbdbe and the CodeRabbit fixes 28f9e95433) and release/2026.08 at 173079c1fa (#7059), and after f48b432d3b, which reads Teleplan's reply without returning from inside the try-with-resources: TeleplanAPI, ManageTeleplan2Action, TeleplanBatchSendService, BatchBill2Action, Hl7TextInfoDaoImpl and DxAssociationRebuildService bound to other blobs, and TeleplanResponse, TeleplanService, EFormBase, EFormAssetReferences and EFormRenderPdfHtmlComposer without a floor. Measured on commit 64e41a8c61, whose src/main/java tree is that of f48b432d3b and which adds only tests (TeleplanServiceUnitTest, TeleplanApiClientUnitTest, TeleplanResponseUnitTest and an answered-download case in ManageTeleplan2ActionUnitTest), run locally and not in CI. Production and test classes were compiled from 64e41a8c61 after mvn clean (mvn test-compile, release 25). Then: mvn -B -ntp jacoco:prepare-agent surefire:test with -Dtest naming the 75 test classes that name one of the 11 sources, Hl7TextInfoDao (the interface through which lab code reaches Hl7TextInfoDaoImpl) or EFormBase.setImagePath, plus the AddEForm2Action tests, whose action calls it (H2; Ubuntu OpenJDK 25.0.5.1 and Maven 3.9.11 on Ubuntu 24.04): 1,644 cases in the Surefire reports, no failures or errors, 27 skipped (the MariaDB-only LegacyLabNativeMariaDbIntegrationTest, CdsExportLaboratoryReadMariaDbIntegrationTest and CdsExportLaboratoryWindowMariaDbIntegrationTest). jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the 11 sources have 461 changed executable lines, and the run executed 443 of them. Of the 18 lines not executed, 16 were written by commits already on the release branch: Hl7TextInfoDaoImpl's MariaDB-only CDS export reads and native low-priority status update, four debug log lines in ManageTeleplan2Action's Teleplan connection failures, and one line of #7059's EFormAssetReferences. The other two are TeleplanAPI's catch of a TeleplanNotSentException that its caller never asks for, which the compiler requires. Every branch PR #7019 wrote was taken both ways; the nine missed branches are in release-branch code (Hl7TextInfoDaoImpl's findRecentLabStatuses and findLabelHistory, and #7059's EFormAssetReferences). Only these 11 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 1644,
+    "skipped": 27,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "f9c8bf23f0de1c2cdc635601a3dccffaa4c6ebdf74735b043284e126de8c68e1",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "64e41a8c619134c179691d679892f842a86f0ff2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanAPI.java": {
+      "lines": 96.0,
+      "instructions": 98.5,
+      "branches": 100.0,
+      "sourceBlob": "190c5ff3887803d58caa07525f2fb35e6f91a7fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanResponse.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "48a707a89f7e96e49cacb5d6ccd1eef3ee433274"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/TeleplanService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ffce1f29efdf33b628e754145483cf7b10d43285"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ManageTeleplan2Action.java": {
+      "lines": 96.61016949152543,
+      "instructions": 96.2756052141527,
+      "branches": 100.0,
+      "sourceBlob": "9ae2ace9e5f9f1256b02bfe2f961d7e5e3444bef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "95679a6abfc9b18183956a9131ce7c68b2911e5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BatchBill2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6c07ff7dbe33fd57fca52958e83b24d1e5f6e821"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 71.05263157894737,
+      "instructions": 71.55963302752293,
+      "branches": 83.33333333333333,
+      "sourceBlob": "60fa91435de400a49a9ea5d822c1476961596e5d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/dxresearch/service/DxAssociationRebuildService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9cd2b64e2545668f4085b99b6b06371f17116901"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EFormBase.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7de1a355ceb51f8f2e9fcc574c78d00d1d5a0cee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java": {
+      "lines": 97.72727272727273,
+      "instructions": 99.5575221238938,
+      "branches": 90.0,
+      "sourceBlob": "04ef9011e97bbbb668db45c1a28bb64f672c99fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "6b59ac1176a427f1951fba3a35609ad22248b2c5"
+    }
+  }
+}

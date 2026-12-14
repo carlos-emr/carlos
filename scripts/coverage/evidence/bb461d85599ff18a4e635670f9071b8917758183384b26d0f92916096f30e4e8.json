@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b9c0b2c87516abe5267d9f29470f7e3c4053d649",
+  "comparisonSha256": "29a36ce3347ab05d65713ee414237a3bc4c6da696f4f104505b94c797933ea65",
+  "baselineCommit": "e8b90a4abf9d1bb75f33056f2bca70ad8d27526c",
+  "baselineSourceTree": "b9c0b2c87516abe5267d9f29470f7e3c4053d649",
+  "baselineReportSha256": "0a76fe7f7ab1a81039d8e522fbb0150ae57bbc5504ac13d5af7aafaaac95aaa4",
+  "baselineLane": "Debian 13, OpenJDK 25, focused Maven prescribing and XML-RPC tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 63,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugSearchResponseUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxInactiveDateUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefDinLookupUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefFailurePrivacyUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefInteractionsUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.RxDrugRefStatusStructUnitTest",
+    "io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClientTest"
+  ],
+  "baselineTestReportsSha256": "c24372066bfb53b9973d4f142c0c9b6ffc4a0e30e4552753bd0e113eb08d69b4",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxDrugRef.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.66666666666667,
+      "sourceBlob": "fb61ad21d4bcb8c7ed4d94c98f29bc89d7e426f7"
+    }
+  }
+}

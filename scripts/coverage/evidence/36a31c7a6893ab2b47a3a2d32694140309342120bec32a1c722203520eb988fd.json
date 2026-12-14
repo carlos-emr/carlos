@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "46b4a7bf15583805833c3b653088abaec3e2d475",
+  "comparisonSha256": "247a1badd5b60877240d0b77c5f058d5006ca5fd391a3e13ca6754d7391cd869",
+  "baselineCommit": "9776a70f1e5d3ed9f37ee9e1dbbfce19ed3df6fc",
+  "baselineSourceTree": "46b4a7bf15583805833c3b653088abaec3e2d475",
+  "baselineTestSourceTree": "3b5d2aaed15078c1aacea5a24ea03ac988f3ac16",
+  "baselineReportSha256": "595d78c790d596cec1f31a42157a2323bb221a7b83d346f384c4be552fe97512",
+  "baselineLane": "Focused Rx REST endpoint and service tests on Ubuntu 26.04.1 LTS, OpenJDK 25.0.5.1 and JaCoCo 0.8.16 for the exact combined #6435 and release sources.",
+  "baselineTestCounts": {
+    "found": 167,
+    "skipped": 0,
+    "started": 167,
+    "aborted": 0,
+    "successful": 167,
+    "failed": 0
+  },
+  "baselineTestReceipts": {
+    "ubuntu-tests.log": {
+      "sha256": "6c3230e32e0e63c78762254d51b5e75f63cd8d79e1bc2749df3ae6b041f07c33",
+      "counts": {
+        "found": 167,
+        "skipped": 0,
+        "started": 167,
+        "aborted": 0,
+        "successful": 167,
+        "failed": 0
+      }
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.RxWebServiceUnitTest"
+  ],
+  "baselineClassManifestSha256": "c1c14cce5717f8692bc82225c5b04519780fe43c6bc19be6b41f773639006426",
+  "baselineExecSha256": {
+    "rx.exec": "c384a97e2d31631bfdf02d5fdb57dab91ccb4da53a4de4c8fc788b8d4769b49e"
+  },
+  "baselineExecutableCounters": {
+    "coveredLines": 255,
+    "totalLines": 255,
+    "coveredInstructions": 1190,
+    "totalInstructions": 1190,
+    "coveredBranches": 153,
+    "totalBranches": 153
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "sourceBlob": "5de51ea2fba2589abebf4c05c21cd2eedc4592c8",
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0
+    }
+  }
+}

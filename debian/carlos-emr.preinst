@@ -111,11 +111,49 @@ cds_import_upgrade_guard() {
     return 1
 }
 
+# The zone declarations of the http-level files, in a fixed order: the limits
+# file, carlos-emr-site-http.conf, carlos-emr-oneid-http.conf, and the zones
+# postinst declares for a kept limits file that predates them. postinst's nginx_limit_zones_changed() reads
+# them the same way.
+record_nginx_limit_zones() {
+    limits_conf="${CARLOS_NGINX_LIMITS_CONF:-/etc/nginx/conf.d/carlos-emr-limits.conf}"
+    site_http_conf="${CARLOS_NGINX_SITE_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-site-http.conf}"
+    oneid_http_conf="${CARLOS_NGINX_ONEID_HTTP_CONF:-/etc/nginx/conf.d/carlos-emr-oneid-http.conf}"
+    missing_zones_conf="${CARLOS_NGINX_LIMITS_MISSING_CONF:-/etc/nginx/conf.d/carlos-emr-limits-missing.conf}"
+    state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
+    [ -r "$limits_conf" ] || return 0
+    state_dir="${state_file%/*}"
+    [ -d "$state_dir" ] && [ -w "$state_dir" ] || return 0
+    {
+        sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$limits_conf"
+        if [ -r "$site_http_conf" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$site_http_conf"
+        fi
+        if [ -r "$oneid_http_conf" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$oneid_http_conf"
+        fi
+        if [ -r "$missing_zones_conf" ]; then
+            sed -n -e 's/^[[:space:]]*//' -e '/^limit_\(req\|conn\)_zone[[:space:]]/p' "$missing_zones_conf"
+        fi
+    } > "$state_file" 2>/dev/null || true
+}
+
+clear_nginx_limit_zones_state() {
+    state_file="${CARLOS_NGINX_LIMITS_STATE:-/run/carlos-emr-preinst-nginx-limit-zones}"
+    if [ -e "$state_file" ] && command -v rm >/dev/null 2>&1; then
+        rm -f "$state_file" 2>/dev/null || true
+    fi
+}
+
 case "$1" in
     upgrade)
         cds_import_upgrade_guard || exit 1
+        record_nginx_limit_zones
         ;;
-    install|abort-upgrade)
+    abort-upgrade)
+        clear_nginx_limit_zones_state
+        ;;
+    install)
         ;;
     *)
         ;;

@@ -59,6 +59,9 @@ class MyGroupMembershipServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private MyGroupDao myGroupDao;
 
+    @Autowired
+    private io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator targetValidator;
+
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
@@ -66,7 +69,7 @@ class MyGroupMembershipServiceIntegrationTest extends CarlosTestBase {
 
     @BeforeEach
     void setUp() {
-        service = new MyGroupMembershipService(myGroupDao);
+        service = new MyGroupMembershipService(myGroupDao, targetValidator);
     }
 
     private void member(String groupNo, String providerNo) {

@@ -59,6 +59,28 @@ test('Clear removes ALL_NOTES and resets every section, date and scope', () => {
   assert.equal(elements.printopAll.checked, false);
   assert.equal(elements.printopSelected.checked, true);
 });
+test('a print dialog section button toggles its flag, its icon and aria-pressed', () => {
+  const {context, elements} = setup('');
+  const icon = {src: '/carlos/encounter/graphics/printer.png'};
+  elements.printRx.value = 'false';
+  elements.imgPrintRx = {id: 'imgPrintRx', tagName: 'BUTTON', pressed: 'false',
+    querySelector: selector => (assert.equal(selector, 'img'), icon),
+    setAttribute(name, value) { assert.equal(name, 'aria-pressed'); this.pressed = value; }};
+  assert.equal(context.printInfo(elements.imgPrintRx, 'printRx'), false);
+  assert.equal(elements.printRx.value, 'true');
+  assert.equal(icon.src, '/carlos/encounter/graphics/printerGreen.png');
+  assert.equal(elements.imgPrintRx.pressed, 'true');
+  context.printInfo('imgPrintRx', 'printRx');
+  assert.equal(elements.printRx.value, 'false');
+  assert.equal(icon.src, '/carlos/encounter/graphics/printer.png');
+  assert.equal(elements.imgPrintRx.pressed, 'false');
+});
+test('a section whose button the reader may not see still has its flag cleared', () => {
+  const {context, elements} = setup('');
+  delete elements.imgPrintLabs;
+  context.clearAll({});
+  assert.equal(elements.printLabs.value, 'false');
+});
 test('paging retains loaded container IDs through an empty final batch and resets on a fresh chart', () => {
   const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
   const assignment = jsp.match(/maxNcId = .*;/)[0];

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "46385a73658ed50c3665d200b85decb9b37dcd8e",
+  "comparisonSha256": "be426916675969592fb1961dd8ebd9babe0d49b9407f28e7c622c89d1845ecbe",
+  "baselineCommit": "261bbb483b78f949bbd2a00fa5fd2dcd9ecf3cfc",
+  "baselineSourceTree": "46385a73658ed50c3665d200b85decb9b37dcd8e",
+  "baselineReportSha256": "f30fa9800378ac3d23368f500f983c882b927453d3253e6b691cfdc88df44f21",
+  "baselineLane": "Ubuntu 26.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 135,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplSchedulerStatusUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.util.ConcatPDFUnitTest"
+  ],
+  "baselineTestReportsSha256": "02aefbca88b3646b68713706dfcbf7e6045244824df8864285653e72c0fc6961",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "lines": 45.45,
+      "sourceBlob": "f80cdc84d812b2bf39b8234e60f04c36bd94a21f",
+      "instructions": 41.81,
+      "branches": 100.0
+    }
+  }
+}

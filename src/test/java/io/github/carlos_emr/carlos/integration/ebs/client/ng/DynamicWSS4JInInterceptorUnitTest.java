@@ -36,6 +36,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -47,6 +48,10 @@ import java.util.Random;
 import javax.xml.stream.XMLStreamException;
 
 import org.apache.cxf.attachment.AttachmentDeserializer;
+import org.apache.cxf.Bus;
+import org.apache.cxf.BusFactory;
+import org.apache.cxf.bus.extension.ExtensionManagerBus;
+import org.apache.cxf.io.CachedOutputStreamCleaner;
 import org.apache.cxf.interceptor.Fault;
 import org.apache.cxf.interceptor.Interceptor;
 import org.apache.cxf.interceptor.InterceptorChain;
@@ -914,6 +919,52 @@ class DynamicWSS4JInInterceptorUnitTest {
         assertThat(wssProps.get(WSHandlerConstants.ACTION)).isEqualTo(expectedAction(3));
         try (InputStream replay = capturedReplay()) {
             assertThat(replay.readAllBytes()).isEqualTo(mime);
+        }
+    }
+
+    @Test
+    @DisplayName("should replay an outbound spill after the inbound cleanup timer fires")
+    void shouldReplayTheWholeDownload_whenInboundCleanupFiresDuringTransfer() throws Exception {
+        Bus previous = BusFactory.getThreadDefaultBus(false);
+        var inbound = new ExtensionManagerBus();
+        inbound.setProperty("bus.io.CachedOutputStreamCleaner.Delay", 2000L);
+        inbound.initialize();
+        var outbound = new ExtensionManagerBus();
+        outbound.initialize();
+        try {
+            var cleaned = new java.util.concurrent.CountDownLatch(1);
+            var inboundCleaner = inbound.getExtension(CachedOutputStreamCleaner.class);
+            byte[] mime = mimeWithBinaryAttachment(2, 112 * 1024);
+            when(message.get(Message.CONTENT_TYPE)).thenReturn("multipart/related; boundary=b1");
+            givenSpillDirectory();
+            when(message.getContent(InputStream.class)).thenReturn(new ByteArrayInputStream(mime) {
+                @Override
+                public long transferTo(OutputStream target) throws IOException {
+                    int firstChunk = 2048;
+                    target.write(mime, 0, firstChunk);
+                    inboundCleaner.register(cleaned::countDown);
+                    try {
+                        assertThat(cleaned.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Interrupted while observing inbound cleanup", interrupted);
+                    }
+                    target.write(mime, firstChunk, mime.length - firstChunk);
+                    return mime.length;
+                }
+            });
+            BusFactory.setThreadDefaultBus(outbound);
+            interceptor = new DynamicWSS4JInInterceptor(clientBuilder, 4096, 1024);
+
+            interceptor.handleMessage(message);
+
+            try (InputStream replay = capturedReplay()) {
+                assertThat(replay.readAllBytes()).isEqualTo(mime);
+            }
+        } finally {
+            BusFactory.setThreadDefaultBus(previous);
+            outbound.shutdown(true);
+            inbound.shutdown(true);
         }
     }
 

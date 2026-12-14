@@ -214,11 +214,25 @@ public class BillingThirdPartyService {
         return true;
     }
 
-    /*
-     * We're updating a key--make sure it is active as well
+    /**
+     * Sets an invoice value and marks it active.
+     *
+     * <p>For an {@linkplain BillingONExtDao#ACCOUNT_KEYS account key} only the invoice-level rows
+     * (no {@code payment_id}) are updated: a row linked to a payment is that payment's record,
+     * and OSCAR 19 kept each correction-page payment's amount there (see
+     * {@code BillingPaymentLedger}). When the invoice has only such linked rows, an
+     * invoice-level row is added beside them. Other keys update every row, as before.</p>
      */
     public boolean updateKeyValue(String billingNo, String key, String value) {
-        List<BillingONExt> results = extDao.findByBillingNoAndKey(Integer.parseInt(billingNo), key);
+        int billNo = Integer.parseInt(billingNo);
+        List<BillingONExt> results = extDao.findByBillingNoAndKey(billNo, key);
+        if (BillingONExtDao.isAccountKey(key)) {
+            List<BillingONExt> invoiceRows = extDao.findInvoiceRows(billNo, key);
+            if (invoiceRows.isEmpty() && !results.isEmpty()) {
+                return add3rdBillExt(billingNo, String.valueOf(results.get(0).getDemographicNo()), key, value);
+            }
+            results = invoiceRows;
+        }
         for (BillingONExt result : results) {
             result.setValue(value);
             result.setStatus('1');

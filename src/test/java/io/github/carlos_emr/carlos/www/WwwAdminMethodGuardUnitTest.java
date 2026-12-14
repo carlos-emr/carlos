@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.FacilityMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
+import io.github.carlos_emr.carlos.commn.dto.FacilityMessageFormDto;
 import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
@@ -39,6 +40,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
@@ -190,7 +192,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeAllParameters();
         request.setParameter("method", "save");
-        Issue issue = new Issue();
+        io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto issue =
+                new io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto();
         issue.setCode("FAKE01");
         IssueAdmin2Action issueAction = new IssueAdmin2Action() {
             @Override
@@ -200,7 +203,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         };
         issueAction.setIssueAdmin(issue);
         assertThat(issueAction.execute()).isEqualTo("list");
-        verify(issueAdminManager).saveIssueAdmin(issue);
+        verify(issueAdminManager).saveIssueAdmin(argThat(saved -> saved != null && "FAKE01".equals(saved.getCode())));
 
         request.setParameter("method", "delete");
         request.setParameter("issueAdmin.id", "12");
@@ -223,8 +226,12 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         Facility facility = new Facility();
         facility.setId(5);
         facility.setName("FAKE Clinic");
-        FacilityMessage facMsg = new FacilityMessage();
+        request.getSession().setAttribute("currentFacility", facility);
+        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
+        when(orgMsgManager.getMessagesByFacilityIdOrNull(5)).thenReturn(List.of());
+        FacilityMessageFormDto facMsg = new FacilityMessageFormDto();
         facMsg.setFacilityId(5);
+        facMsg.setMessage("FAKE facility msg");
         when(facilityDao.find((Object) Integer.valueOf(5))).thenReturn(facility);
         OrganizationMessage2Action orgAction = new OrganizationMessage2Action() {
             @Override
@@ -234,7 +241,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         };
         orgAction.setFacility_message(facMsg);
         assertThat(orgAction.execute()).isEqualTo("list");
-        verify(orgMsgManager).saveFacilityMessage(facMsg);
+        verify(orgMsgManager).saveFacilityMessage(argThat(saved ->
+                saved != null && Integer.valueOf(5).equals(saved.getFacilityId())));
 
         Issue matched = new Issue();
         matched.setId(77L);

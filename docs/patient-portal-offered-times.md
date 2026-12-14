@@ -44,6 +44,36 @@ window. A visit longer than one template slot can be offered at each slot it may
 CARLOS reads these settings, and `patient_portal.enabled`, when it starts: restart CARLOS after
 changing any of them.
 
+## Clinic self-booking availability preview (#4470)
+
+Clinic administrators can preview which times a provider and appointment type would make
+available. This preview runs entirely in CARLOS. It reads free time from the provider's
+current schedule, skips holidays and occupied times, and keeps appointment and patient
+details out of the response.
+
+Set `patient_portal.enabled=true` and configure the following CARLOS properties, then restart
+CARLOS.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `patient_portal.booking.self_booking.enabled` | `false` | Opt in to the preview. |
+| `patient_portal.booking.self_booking.provider_types` | empty | Comma-separated provider number, appointment type code and schedule code letters, for example `101:follow_up:BF,101:lab_review:L`. Type codes are lowercase letters, digits and underscores, starting with a letter. Up to 100 provider/type pairs. |
+| `patient_portal.booking.self_booking.lead_hours` | `24` | Minimum notice in hours (0 to 720). The start must still be in the future. |
+| `patient_portal.booking.self_booking.horizon_days` | `14` | Look ahead this many calendar days from the current time in the CARLOS server's time zone (1 to 92). The upper bound is exclusive. |
+| `patient_portal.booking.self_booking.max_times` | `8` | Maximum openings in one provider/type preview (1 to 32). |
+
+A missing allowlist, a duplicate pair or an invalid setting disables self-booking availability.
+Staff booking prompts continue to use their own settings above.
+
+From an authenticated CARLOS session with `_admin` write and `_appointment` read, send a
+CSRF-protected `POST admin/portalSelfBookingAvailability` with form fields `providerNo` and
+`appointmentType`. A configured, active provider returns `{"ok":true,"times":[...]}` with
+`startsAt` (ISO 8601 with offset) and `durationMinutes` for each opening, or an empty list when
+there are no openings. An unavailable selection returns `404 self_booking_unavailable`.
+This slice does not reserve a time, issue slot IDs or send any availability to the patient portal.
+
+## Booking-sync configuration
+
 `patient_portal.booking.sync.provider_no` is no longer used: the job signs with its own key
 (below), not as a provider. Remove it from `carlos.properties`. If a non-login provider was made
 for the old sync, deactivate it rather than delete it, so its past log rows still show its name.

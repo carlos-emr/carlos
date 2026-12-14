@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/HtmlResponse.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "87e5e70ec95d99ab9667c2c80283635dbb6877df"
+  },
+  "evidenceSha256": "4a969cd07b0742b602ecfe06cb6f66b6e28e58f5f5617036b1587e85c0e8c38c"
+}

@@ -82,9 +82,7 @@ async function workflow(s) {
   }
   /** Searches the product term and returns the listed rows, as the page rendered them. */
   async function listProducts() {
-    // The rows, not the request: a repeated term may come from the widget's cache.
-    await box.fill('');
-    await box.pressSequentially(SEARCH_TERM, { delay: 30 });
+    await search(SEARCH_TERM);
     await rows.first().waitFor({ state: 'visible', timeout: 60000 });
     return rows.evaluateAll(lis => lis.map(li => ({ id: li.querySelector('a') && li.querySelector('a').id, text: li.innerText.trim() })));
   }
@@ -112,6 +110,26 @@ async function workflow(s) {
   }
 
   let products;
+  await s.step('changing between Exact and Any repeats the live search without storing completed results', async () => {
+    await listProducts();
+    for (const [selector, wildcard] of [['#wildCardRight', 'true'], ['#wildCardBoth', 'false']]) {
+      const [response] = await Promise.all([
+        answered(rx, response => {
+          if (!isPost('/rx/searchDrug')(response)) return false;
+          const form = formOf(response.request());
+          return form.get('query') === SEARCH_TERM.toUpperCase() && form.get('wildcard') === wildcard;
+        }, `the live search for wildcard=${wildcard}`),
+        rx.locator(selector).check(),
+      ]);
+      h.assert(response.status() === 200 && (await response.json()).results.length > 0,
+        `The changed search mode did not return a catalogue response for wildcard=${wildcard}`);
+      await rx.waitForFunction(() => !document.querySelector('#searchString').classList.contains('ui-autocomplete-loading'));
+    }
+    h.assert(await box.evaluate(input => window.jQuery(input).data('autocompleteCache') === undefined),
+      'The drug search box retained completed responses');
+    await box.fill('');
+    h.assert(!await list.isVisible(), 'Editing the search term left the previous products available to pick');
+  });
   await s.step('typing a product name lists its products; Enter with nothing highlighted picks nothing and submits nothing', async () => {
     products = await listProducts();
     h.assert(products.length >= 2 && products.every(row => /^[1-9]\d*$/.test(row.id || '')),

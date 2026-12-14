@@ -53,6 +53,12 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReport2Action" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
+<%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -68,7 +74,11 @@
 
 
     String[] yearArray = new String[5];
-    String thisyear = (request.getParameter("year") == null || request.getParameter("year").compareTo("") == 0) ? String.valueOf(curYear) : request.getParameter("year");
+    // The year the Activity List shows: a Show Archive link's, or the one a Send from that year's list posts back, so
+    // the batch and its Send again stay on the page that reports the Send. Anything but a four-digit year shows this
+    // year's list, as no year does.
+    String requestedYear = request.getParameter("year");
+    String thisyear = requestedYear != null && requestedYear.matches("\\d{4}") ? requestedYear : String.valueOf(curYear);
 
     pageContext.setAttribute("thisYear", thisyear);
 
@@ -89,7 +99,85 @@
 
     BillActivityDAO billActDAO = new BillActivityDAO();
     List billList = billActDAO.getBillactivityByYear(Integer.parseInt(thisyear));
-    pageContext.setAttribute("billActivityList", billList);
+
+    // GenerateTeleplanFile2Action.publishPageScopes says what this caller may be offered; with no
+    // attribute the page offers nothing. A site- or team-restricted caller is offered only what
+    // the generator, DownloadBilling and Send accept from it.
+    BcTeleplanAccessValidator.Scope noScope =
+            new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
+    BcTeleplanAccessValidator.Scope readScope = (BcTeleplanAccessValidator.Scope)
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.SCOPE_ATTRIBUTE);
+    if (readScope == null) {
+        readScope = noScope;
+    }
+    BcTeleplanAccessValidator.Scope generateScope = (BcTeleplanAccessValidator.Scope)
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.GENERATE_SCOPE_ATTRIBUTE);
+    if (generateScope == null) {
+        generateScope = noScope;
+    }
+    boolean canGenerateAll = Boolean.TRUE.equals(
+            request.getAttribute(ViewBillingTeleplanGroupReport2Action.CAN_GENERATE_ALL_ATTRIBUTE));
+
+    // List a batch only when the caller may download one of its files, link only those files,
+    // and offer Send only for a claim file whose every practitioner the caller may generate for.
+    BillActivityDao billActivityDao = SpringUtils.getBean(BillActivityDao.class);
+    Map<String, List<BillActivity>> currentByFilename = new HashMap<String, List<BillActivity>>();
+    java.util.function.Function<String, List<BillActivity>> currentBatches =
+            name -> currentByFilename.computeIfAbsent(name, billActivityDao::findCurrentByFilename);
+    List<Billactivity> listedBatches = new ArrayList<Billactivity>();
+    Set<String> downloadableMsp = new HashSet<String>();
+    Set<String> downloadableHtml = new HashSet<String>();
+    Set<String> sendableMsp = new HashSet<String>();
+    for (Object row : billList) {
+        Billactivity batch = (Billactivity) row;
+        String mspFile = batch.getOhipfilename();
+        String htmlFile = batch.getHtmlfilename();
+        boolean mspPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                mspFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, readScope);
+        boolean htmlPermitted = BcTeleplanAccessValidator.permitsListedDownload(
+                htmlFile, BcTeleplanAccessValidator.ReportType.HTML, currentBatches, readScope);
+        if (!mspPermitted && !htmlPermitted) {
+            continue;
+        }
+        listedBatches.add(batch);
+        if (mspPermitted) {
+            downloadableMsp.add(mspFile);
+        }
+        if (htmlPermitted) {
+            downloadableHtml.add(htmlFile);
+        }
+        if (generateScope.unrestricted() || BcTeleplanAccessValidator.permitsListedDownload(
+                mspFile, BcTeleplanAccessValidator.ReportType.MSP, currentBatches, generateScope)) {
+            sendableMsp.add(mspFile);
+        }
+    }
+    pageContext.setAttribute("billActivityList", listedBatches);
+    pageContext.setAttribute("downloadableMsp", downloadableMsp);
+    pageContext.setAttribute("downloadableHtml", downloadableHtml);
+    pageContext.setAttribute("sendableMsp", sendableMsp);
+
+    // An upload whose outcome CARLOS could not confirm is shown beside its batch, with Send again for that upload
+    // only (issue #7011). TeleplanBatchSendService refuses any other Send of the batch until it is sent, so a window
+    // that never showed this warning cannot upload the claims a second time. An upload that may still be on its way
+    // is shown as under way, with no Send at all: Send again is offered only once it has ended.
+    Map<Integer, String> unconfirmedAttempt = new HashMap<Integer, String>();
+    Map<Integer, String> uploadUnderWay = new HashMap<Integer, String>();
+    Map<Integer, String> unconfirmedAt = new HashMap<Integer, String>();
+    java.time.format.DateTimeFormatter unconfirmedTime = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm").withZone(java.time.ZoneId.systemDefault());
+    for (Map.Entry<Integer, TeleplanBatchSendService.UnconfirmedSend> unconfirmed
+            : SpringUtils.getBean(TeleplanBatchSendService.class).unconfirmedSends().entrySet()) {
+        String started = unconfirmedTime.format(unconfirmed.getValue().at());
+        if (unconfirmed.getValue().ended()) {
+            unconfirmedAttempt.put(unconfirmed.getKey(), String.valueOf(unconfirmed.getValue().attempt()));
+        } else {
+            uploadUnderWay.put(unconfirmed.getKey(), started);
+        }
+        unconfirmedAt.put(unconfirmed.getKey(), started);
+    }
+    pageContext.setAttribute("unconfirmedAttempt", unconfirmedAttempt);
+    pageContext.setAttribute("uploadUnderWay", uploadUnderWay);
+    pageContext.setAttribute("unconfirmedAt", unconfirmedAt);
 
 %>
 <html>
@@ -99,6 +187,10 @@
     <title>Billing Report</title>
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <link href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" rel="stylesheet">
+    <style>
+        /* Send and Send again are buttons (they post, they go nowhere) that read as the links OSCAR 19 showed. */
+        .teleplan-send-button { font: inherit; vertical-align: baseline; }
+    </style>
     <script language="JavaScript">
         var checkSubmitFlg = false;
 
@@ -142,11 +234,35 @@
         //-->
     </script>
     <script>
-        function sendTeleplanFile(id) {
+        // One click sends one upload (issue #7011). The server refuses a batch already sent, and refuses at once a
+        // second Send of a batch another Send is still uploading; this only stops a double click from asking twice
+        // and shows that the upload is on its way, which can take a while.
+        var teleplanSendStarted = false;
+
+        // Send again (reconciledAttempt set) is offered only beside an upload CARLOS could not confirm; it names that
+        // upload, and the user first confirms that MSP did not receive it.
+        function sendTeleplanFile(id, link, reconciledAttempt) {
+            if (teleplanSendStarted) {
+                return;
+            }
+            var question = link ? link.getAttribute('data-confirm') : null;
+            if (question && !window.confirm(question)) {
+                return;
+            }
+            teleplanSendStarted = true;
+            if (link) {
+                link.setAttribute('data-send-label', link.textContent);
+                link.textContent = 'Sending\u2026';
+                link.setAttribute('aria-disabled', 'true');
+            }
             var form = document.createElement('form');
             form.method = 'post';
             form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
-            var fields = {id: id, method: 'sendFile'};
+            // The list's year, so the page that reports the Send shows the same list, the batch and its Send again on it.
+            var fields = {id: id, method: 'sendFile', year: '${carlos:forJavaScript(thisYear)}'};
+            if (reconciledAttempt) {
+                fields.reconciledAttempt = reconciledAttempt;
+            }
             for (var key in fields) {
                 var input = document.createElement('input');
                 input.type = 'hidden';
@@ -156,9 +272,27 @@
             }
             document.body.appendChild(form);
             // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-            // into a runtime-built form in time (#4130).
-            carlosSubmitForm(form);
+            // into a runtime-built form in time (#4130). If no token can be had nothing was sent, so Send works again.
+            carlosSubmitForm(form).catch(resetTeleplanSend);
         }
+
+        function resetTeleplanSend() {
+            teleplanSendStarted = false;
+            var links = document.querySelectorAll('[data-send-label]');
+            for (var i = 0; i < links.length; i++) {
+                links[i].textContent = links[i].getAttribute('data-send-label');
+                links[i].removeAttribute('data-send-label');
+                links[i].removeAttribute('aria-disabled');
+            }
+        }
+
+        // Back from the result page can show this page from the browser's cache with the click still recorded. A
+        // reload could post a Send again, so the link is restored instead; the server refuses a batch already sent.
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                resetTeleplanSend();
+            }
+        });
     </script>
 </head>
 
@@ -196,12 +330,18 @@
 
         Select provider
         <select name="providers">
+            <% if (canGenerateAll) { %>
             <option value="all">All Providers</option>
+            <% } %>
             <%
                 ProviderData pd = new ProviderData();
                 List<String> list = pd.getProviderListWithInsuranceNo();
                 for (String provNo : list) {
                     ProviderData provider = new ProviderData(provNo);
+                    // Offer only practitioner numbers the generator accepts for this caller.
+                    if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
+                        continue;
+                    }
             %>
             <option value="<carlos:encode value='<%= provider.getOhip_no() %>' context="htmlAttribute"/>"><carlos:encode value='<%= provider.getLast_name() %>' context="html"/>,<carlos:encode value='<%= provider.getFirst_name() %>' context="html"/>
             </option>
@@ -243,23 +383,56 @@
             <td>${carlos:forHtml(billAct.updatedatetime)}&nbsp;</td>
             <td>${carlos:forHtml(billAct.claimrecord)}&nbsp;</td>
             <td><c:choose>
-                <c:when test="${billAct.status == 'A'}">
-                    <a href="javascript:void(0);" onclick="sendTeleplanFile('${billAct.id}');">
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty unconfirmedAttempt[billAct.id]}">
+                    <fmt:message key="billing.bc.manageTeleplan.sendAgainConfirm" var="sendAgainConfirm"/>
+                    <span class="text-danger teleplan-unconfirmed"><fmt:message
+                            key="billing.bc.manageTeleplan.unconfirmedUpload"/>
+                        (<carlos:encode value="${unconfirmedAt[billAct.id]}"/>)</span><br>
+                    <button type="button" class="teleplan-send-again btn btn-link p-0 teleplan-send-button"
+                       data-confirm="<carlos:encode value='${sendAgainConfirm}' context='htmlAttribute'/>"
+                       onclick="sendTeleplanFile('${billAct.id}', this, '<carlos:encode value='${unconfirmedAttempt[billAct.id]}' context='javaScriptAttribute'/>');">
+                        <fmt:message key="billing.bc.manageTeleplan.sendAgain"/>
+                    </button>
+                </c:when>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)
+                        && not empty uploadUnderWay[billAct.id]}">
+                    <span class="teleplan-in-progress"><fmt:message
+                            key="billing.bc.manageTeleplan.uploadInProgress"/>
+                        (<carlos:encode value="${uploadUnderWay[billAct.id]}"/>)</span>
+                </c:when>
+                <c:when test="${billAct.status == 'A' && sendableMsp.contains(billAct.ohipfilename)}">
+                    <button type="button" class="btn btn-link p-0 teleplan-send-button"
+                            onclick="sendTeleplanFile('${billAct.id}', this);">
                         Send
-                    </a>
+                    </button>
+                </c:when>
+                <c:when test="${billAct.status == 'A'}">
+                    <span title="Claim file outside your billing scope">&mdash;</span>
                 </c:when>
                 <c:otherwise>
                     Sent
                 </c:otherwise>
             </c:choose></td>
 
-            <%-- DownloadBilling serves only a file a batch in billactivity names, from HOME_DIR (#4439 D5). --%>
-            <td><a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.ohipfilename)}">
-                ${carlos:forHtml(billAct.ohipfilename)}
-            </a></td>
-            <td><a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.htmlfilename)}">
-                ${carlos:forHtml(billAct.htmlfilename)}
-            </a></td>
+            <%-- DownloadBilling serves only a file a batch in billactivity names, from HOME_DIR (#4439 D5),
+                 and only within the caller's billing scope. --%>
+            <td><c:choose>
+                <c:when test="${downloadableMsp.contains(billAct.ohipfilename)}">
+                    <a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.ohipfilename)}&amp;type=msp">
+                        ${carlos:forHtml(billAct.ohipfilename)}
+                    </a>
+                </c:when>
+                <c:otherwise><span title="Shared claim file outside your billing scope">&mdash;</span></c:otherwise>
+            </c:choose></td>
+            <td><c:choose>
+                <c:when test="${downloadableHtml.contains(billAct.htmlfilename)}">
+                    <a href="<%= request.getContextPath() %>/billing/CA/BC/DownloadBilling?filename=${carlos:forUriComponent(billAct.htmlfilename)}&amp;type=html">
+                        ${carlos:forHtml(billAct.htmlfilename)}
+                    </a>
+                </c:when>
+                <c:otherwise><span title="Report outside your billing scope">&mdash;</span></c:otherwise>
+            </c:choose></td>
             </tr>
         </c:forEach>
         </tbody>

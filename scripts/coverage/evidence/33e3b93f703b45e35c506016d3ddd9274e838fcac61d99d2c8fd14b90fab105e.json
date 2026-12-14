@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "537e41db0f763dcf6168c59bea274ddd4141e815",
+  "comparisonSha256": "a24f53fce60bc8398f9adf540f048a467bd8522927ef26bc94bf7f29c078e44e",
+  "baselineCommit": "74fe4ec2ba3b36dce58e43ac2a752bb93017eff9",
+  "baselineSourceTree": "537e41db0f763dcf6168c59bea274ddd4141e815",
+  "baselineReportSha256": "ecf4250c35411730605101c97f9a698bd472f697fbf2e427d1338ed334e5ab4b",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 112,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidatorUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.AdminPrivilegeBoundaryAndMultisiteUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeRoleWriteGuardUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.SecurityUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProviderSiteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.security.SonarPathTraversalExclusionPolicyUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewSecurityUpdateSecurity2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "sourceBlob": "385c2416c5e46b55c163d36f5531fce99e48740e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/UserAdminTargetValidator.java": {
+      "lines": 88.83,
+      "instructions": 94.47,
+      "branches": 75.41,
+      "sourceBlob": "bff3b52693f74a3c6ec24d147ac19bc7146dbde4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderPrivilegeService.java": {
+      "lines": 94.44,
+      "instructions": 97.31,
+      "branches": 79.03,
+      "sourceBlob": "e24d36dbddb45bd16a976a97af530a58c8e95d8a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderSiteDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "087f261c442e26924761fa73f5c1acba2da0114f"
+    }
+  }
+}
