@@ -129,7 +129,7 @@ public class MeasurementManagerUnitTest extends MeasurementUnitTestBase {
                 measurementManager.getMeasurementByDemographicIdAfter(mockLoggedInInfo, TEST_DEMO_NO, after),
                 measurementManager.getMeasurementsByProgramProviderDemographicDate(
                         mockLoggedInInfo, 11, "99", TEST_DEMO_NO, cutoff, 2));
-        assertThat(pages).allSatisfy(page -> assertThat(page).singleElement().satisfies(reading -> {
+        assertThat(pages).hasSize(4).allSatisfy(page -> assertThat(page).singleElement().satisfies(reading -> {
             assertThat(reading.getDateObserved().toInstant()).isEqualTo(java.time.Instant.parse("2026-11-01T05:30:00Z"));
             assertThat(reading.getCreateDate()).isEqualTo(created);
         }));

@@ -131,6 +131,7 @@ public class NotesService extends AbstractServiceImpl {
     // Five-minute UI heartbeats have a one-minute grace period. Only the owner can renew or remove a flag.
     private static final com.github.benmanes.caffeine.cache.Cache<String, String> EDITORS =
             editorCache(com.github.benmanes.caffeine.cache.Ticker.systemTicker());
+    private static final Object EDITOR_ACQUISITION = new Object();
 
     static com.github.benmanes.caffeine.cache.Cache<String, String> editorCache(
             com.github.benmanes.caffeine.cache.Ticker ticker) {
@@ -1950,7 +1951,7 @@ public class NotesService extends AbstractServiceImpl {
     // At capacity refuse new flags instead of silently freeing another clinician's live flag.
     static boolean acquireEditor(com.github.benmanes.caffeine.cache.Cache<String, String> editors,
                                  String uuid, String provider) {
-        synchronized (editors) {
+        synchronized (EDITOR_ACQUISITION) {
             String owner = editors.getIfPresent(uuid);
             if (owner != null && !owner.equals(provider)) return false;
             if (owner == null && editors.estimatedSize() >= 10_000) {

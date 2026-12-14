@@ -81,7 +81,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     /** The stop-sign setting's value when the whole prevention module is turned off. */
     private static final String MODULE_DISABLED = "master";
 
-    private volatile List<String> preventionTypeList;
+    private final AtomicReference<List<String>> preventionTypeList = new AtomicReference<>();
 
     /**
      * The stop-sign set last read from the database, whole and unmodifiable. This bean is shared by every
@@ -166,17 +166,17 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public ArrayList<String> getPreventionTypeList() {
-        List<String> snapshot = preventionTypeList;
+        List<String> snapshot = preventionTypeList.get();
         if (snapshot == null) {
             synchronized (this) {
-                snapshot = preventionTypeList;
+                snapshot = preventionTypeList.get();
                 if (snapshot == null) {
                     var names = new ArrayList<String>();
                     for (var type : configuredPreventionTypes()) {
                         if (type != null && StringUtils.filled(type.get("name"))) names.add(type.get("name").trim());
                     }
                     snapshot = List.copyOf(names);
-                    preventionTypeList = snapshot;
+                    preventionTypeList.set(snapshot);
                 }
             }
         }

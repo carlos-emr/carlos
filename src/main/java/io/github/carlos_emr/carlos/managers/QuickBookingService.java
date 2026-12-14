@@ -74,7 +74,7 @@ public final class QuickBookingService {
             if (duration <= 0 || duration > DAY - from || open.nextClearBit(from) < from + duration) continue;
             LocalTime start = LocalTime.ofSecondOfDay(from * 60L);
             LocalTime through = start.plusMinutes(duration - 1L);
-            if (!ScheduleManagerImpl.crossesClockGap(day.atTime(start), day.atStartOfDay().plusMinutes(from + duration))) {
+            if (!ScheduleManagerImpl.crossesClockGap(day.atTime(start), day.atStartOfDay().plusMinutes((long) from + duration))) {
                 offers.add(new Offer(start.toString(), through.toString(), code, duration));
             }
         }

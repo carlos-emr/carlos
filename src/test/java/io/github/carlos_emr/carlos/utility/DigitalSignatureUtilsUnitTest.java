@@ -44,6 +44,21 @@ class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
     private final MockHttpSession session = new MockHttpSession();
 
     @Test
+    void shouldCloseTemporaryInkWhenTheContainerPassivatesTheSession() throws Exception {
+        var key = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
+        var draft = DigitalSignatureUtils.find(session, "999998", key);
+        draft.write(new byte[] {1, 2, 3});
+        var owner = (jakarta.servlet.http.HttpSessionActivationListener)
+                session.getAttribute(DigitalSignatureUtils.class.getName());
+        owner.sessionWillPassivate(new jakarta.servlet.http.HttpSessionEvent(session));
+        assertThat(draft.read()).isNull();
+        assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
+        try (var stream = new java.io.ObjectOutputStream(java.io.OutputStream.nullOutputStream())) {
+            stream.writeObject(owner);
+        }
+    }
+
+    @Test
     void shouldIsolateDrafts_bySessionAndProviderAndCleanUpOnLogout() throws Exception {
         String token = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
         assertThat(token).matches("[0-9a-f]{32}").isNotEqualTo(

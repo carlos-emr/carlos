@@ -49,23 +49,26 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 public class DelegateFactory {
 
     private static Logger logger = MiscUtils.getLogger();
-    private static volatile UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
-    private static volatile ConcurrentMap<String, EDTDelegate> edtDelegates = new ConcurrentHashMap<>();
+    private static final AtomicReference<UserPropertyDAO> USER_PROPERTIES =
+            new AtomicReference<>(SpringUtils.getBean(UserPropertyDAO.class));
+    private static final AtomicReference<ConcurrentMap<String, EDTDelegate>> DELEGATES =
+            new AtomicReference<>(new ConcurrentHashMap<>());
 
     public static EDTDelegate getEDTDelegateInstance(String serviceId) {
         String effective = serviceId == null || serviceId.isBlank()
                 ? CarlosProperties.getInstance().getProperty("mcedt.service.id") : serviceId;
         if (effective == null || effective.isBlank()) throw new IllegalStateException("MCEDT service ID is missing");
         while (true) {
-            var generation = edtDelegates;
+            var generation = DELEGATES.get();
             EDTDelegate delegate = generation.computeIfAbsent(effective, DelegateFactory::newDelegate);
             // If the account changed during construction, retry against the new cache.
-            if (edtDelegates == generation) return delegate;
+            if (DELEGATES.get() == generation) return delegate;
         }
     }
 
@@ -97,7 +100,7 @@ public class DelegateFactory {
         config.setKeystorePassword(props.getProperty("mcedt.keystore.pass"));
         config.setUserNameTokenUser(props.getProperty("mcedt.service.user"));
         config.setUserNameTokenPassword(accountPassword(
-                userPropertyDAO.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD), props));
+                getUserPropertyDAO().getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD), props));
         config.setServiceUrl(props.getProperty("mcedt.service.url"));
         config.setConformanceKey(props.getProperty("mcedt.service.conformanceKey"));
         config.setServiceId(serviceId);
@@ -115,15 +118,15 @@ public class DelegateFactory {
     public static void refreshDelegates() {
         // An in-flight creation can only populate its original map. Rebuild lazily
         // on first use, including service IDs absent from the configured defaults.
-        edtDelegates = new ConcurrentHashMap<>();
+        DELEGATES.set(new ConcurrentHashMap<>());
     }
 
     public static UserPropertyDAO getUserPropertyDAO() {
-        return userPropertyDAO;
+        return USER_PROPERTIES.get();
     }
 
     public static void setUserPropertyDAO(UserPropertyDAO userPropertyDAO) {
-        DelegateFactory.userPropertyDAO = userPropertyDAO;
+        USER_PROPERTIES.set(userPropertyDAO);
         refreshDelegates();
     }
 

@@ -56,6 +56,7 @@ public final class DigitalSignatureUtils {
     public static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String SESSION_CAPTURES = DigitalSignatureUtils.class.getName();
+    private static final Object OWNER_CREATION = new Object();
     private static final Cache<String, Capture> LIVE = Caffeine.newBuilder()
             .maximumSize(10000)
             .expireAfterWrite(Duration.ofMinutes(15))
@@ -77,15 +78,18 @@ public final class DigitalSignatureUtils {
         byte[] random = new byte[16];
         RANDOM.nextBytes(random);
         String token = HexFormat.of().formatHex(random);
-        synchronized (session) {
-            SessionCaptures owner = (SessionCaptures) session.getAttribute(SESSION_CAPTURES);
-            if (owner == null) {
-                owner = new SessionCaptures();
-                session.setAttribute(SESSION_CAPTURES, owner);
+        SessionCaptures owner = (SessionCaptures) session.getAttribute(SESSION_CAPTURES);
+        if (owner == null) {
+            // A servlet container can present different facades for the same session.
+            synchronized (OWNER_CREATION) {
+                owner = (SessionCaptures) session.getAttribute(SESSION_CAPTURES);
+                if (owner == null) {
+                    owner = new SessionCaptures();
+                    session.setAttribute(SESSION_CAPTURES, owner);
+                }
             }
-            var capture = new Capture(owner, token, provider, module, patient);
-            owner.add(capture);
         }
+        owner.add(new Capture(owner, token, provider, module, patient));
         return token;
     }
 
@@ -115,9 +119,18 @@ public final class DigitalSignatureUtils {
     }
 
     /** A private, expiring draft. Session invalidation and explicit completion both retire it. */
-    private static final class SessionCaptures implements HttpSessionBindingListener {
-        private final java.util.Set<Capture> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        private boolean invalidated;
+    private static final class SessionCaptures implements HttpSessionBindingListener,
+            jakarta.servlet.http.HttpSessionActivationListener, java.io.Serializable {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+        private final transient java.util.Set<Capture> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private transient boolean invalidated;
+
+        // Drafts and open channels belong to one live session in this process.
+        @java.io.Serial
+        private Object readResolve() {
+            return new SessionCaptures();
+        }
 
         synchronized void add(Capture capture) {
             if (invalidated) throw new IllegalStateException("Signature session closed");
@@ -126,7 +139,16 @@ public final class DigitalSignatureUtils {
         }
 
         @Override
-        public synchronized void valueUnbound(HttpSessionBindingEvent event) {
+        public void valueUnbound(HttpSessionBindingEvent event) {
+            retire();
+        }
+
+        @Override
+        public void sessionWillPassivate(jakarta.servlet.http.HttpSessionEvent event) {
+            retire();
+        }
+
+        private synchronized void retire() {
             invalidated = true;
             active.forEach(Capture::discard);
         }
@@ -176,7 +198,6 @@ public final class DigitalSignatureUtils {
                     && permissions.isAllowedAccessToPatientRecord(actor, patient);
         }
 
-        /** Save only a complete, bounded upload in an owner-only directory. */
         /** Claim the whole upload through persistence. Concurrent requests must retry. */
         public boolean beginUpload() {
             return uploading.compareAndSet(false, true);
