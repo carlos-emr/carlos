@@ -549,6 +549,67 @@ class TdPreventionRulesDroolsUnitTest {
         assertThat(fireRules(adult).getWarnings()).doesNotContain(NEEDS_TD, REPEAT_TD, ADULT_TDAP);
     }
 
+    // The teen Tdap ("Tdap 1", "Tdap 2") stops for a Tdap given, for a refused or "ineligible" Tdap dated at 14 or
+    // later, and for a Tdap marked "never remind" (#5048, as the header's clinical sign-off says: a teen who cannot
+    // have the Tdap is not reminded again).
+
+    /** A Tdap record dated the given years ago, saved as refused or "ineligible", with "never remind" as given. */
+    private static PreventionItem declinedTdap(int yearsAgo, boolean ineligible, boolean neverRemind) {
+        io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        record.setPreventionType("Tdap");
+        record.setPreventionDate(yearsAgo(yearsAgo));
+        if (ineligible) {
+            record.setIneligible(true);
+        } else {
+            record.setRefused(true);
+        }
+        record.setNever(neverRemind);
+        return new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null));
+    }
+
+    @Test
+    void shouldNotAskForTheTeenTdap_whenAFifteenYearOldsTdapWasRefusedToday() {
+        Prevention teen = personWith(15);
+        teen.addPreventionItem(declinedTdapToday(false));
+        assertThat(fireRules(teen).getWarnings()).doesNotContain(NEEDS_TDAP, NEEDS_TD, REPEAT_TD);
+    }
+
+    @Test
+    void shouldNotAskForTheTeenTdap_whenAFifteenYearOldsTdapWasRecordedIneligibleToday() {
+        Prevention teen = personWith(15);
+        teen.addPreventionItem(declinedTdapToday(true));
+        assertThat(fireRules(teen).getWarnings()).doesNotContain(NEEDS_TDAP, NEEDS_TD, REPEAT_TD);
+    }
+
+    @Test
+    void shouldNotAskForTheTeenTdap_whenTheTdapIsMarkedNeverRemind() {
+        // Refused at 12, before the teen window, so only "never remind" can stop the reminder at 15.
+        Prevention teen = personWith(15);
+        teen.addPreventionItem(declinedTdap(3, false, true));
+        assertThat(fireRules(teen).getWarnings()).doesNotContain(NEEDS_TDAP);
+    }
+
+    @Test
+    void shouldNotAskForTheTeenTdap_whenAFifteenYearOldHadTheTdap() {
+        assertThat(fireRules(personWith(15, "Tdap", 0)).getWarnings()).doesNotContain(NEEDS_TDAP, ADULT_TDAP);
+    }
+
+    @Test
+    void shouldStillAskForTheTeenTdap_whenTheOnlyRefusalWasDatedBeforeFourteen() {
+        // A refusal at 12 is not a decline of the teen dose.
+        Prevention teen = personWith(15);
+        teen.addPreventionItem(declinedTdap(3, false, false));
+        assertThat(fireRules(teen).getWarnings()).containsOnlyOnce(NEEDS_TDAP);
+    }
+
+    @Test
+    void shouldNotAskForTheTeenTdap_whenItWasRefusedAfterASchoolBoosterTenYearsOld() {
+        // "Tdap 1": the 4-6-year booster is 11 years old, and the teen Tdap was refused today.
+        Prevention teen = personWith(15, "DTaP-IPV", 11);
+        teen.addPreventionItem(declinedTdapToday(false));
+        assertThat(fireRules(teen).getWarnings()).doesNotContain(NEEDS_TDAP);
+    }
+
     // DTaP-IPV is a childhood product (#5048): its next-date reminders ("DTaP-IPV 2.1", "3.1", "4.1") stop at 7, so
     // an adult's old record raises no DTaP-IPV reminder beside the adult Tdap.
 

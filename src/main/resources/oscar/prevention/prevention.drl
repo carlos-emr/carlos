@@ -142,6 +142,16 @@ function boolean adultTdapDue(Prevention prev) {
         && !prev.isPreventionNever("Tdap");
 }
 
+// The teen Tdap needs no reminder ("Tdap 1", "Tdap 2"): a Tdap dose given at any age, a refused or "ineligible" Tdap
+// record dated at 14 years (168 months) or later, or the Tdap marked "never remind". A refusal dated before 14 is
+// not a decline of the teen dose. (getNumberOfPreventionType counts doses given only; getAgeInMonthsAtLastRecord
+// reads the latest record of any outcome.)
+function boolean teenTdapSettled(Prevention prev) {
+    return prev.getNumberOfPreventionType("Tdap") > 0
+        || prev.getAgeInMonthsAtLastRecord("Tdap") >= 168
+        || prev.isPreventionNever("Tdap");
+}
+
 // The most recent 4-6-year booster dose (see "Tdap 1") is 10 or more years old.
 function boolean teenBoosterTenYearsOld(Prevention prev) {
     return (prev.getHowManyMonthsSinceLast("DTaP-IPV") == -1 || prev.getHowManyMonthsSinceLast("DTaP-IPV") >= 120)
@@ -164,10 +174,11 @@ function int ageInDays(Prevention prev) {
         java.time.Instant.ofEpochMilli(dob.getTime()).atZone(zone).toLocalDate(), java.time.LocalDate.now(zone));
 }
 
-// Whether a record is a dose given: not a refusal (1) or "ineligible" (2).
+// Whether a record is a dose given: PreventionItem.isPerformed, the test getNumberOfPreventionType and
+// getCalendarDaysSinceLast use, so that a dose count and the interval since the last dose read the same records. A
+// refusal (1), "ineligible" (2) or a record whose outcome is unrecognised is not a dose.
 function boolean isDoseGiven(PreventionItem record) {
-    int status = record.getRefusedStatus();
-    return status != 1 && status != 2;
+    return record.isPerformed();
 }
 
 // Doses given of one type: its records that are not a refusal or "ineligible".
@@ -488,7 +499,8 @@ end
 
 // Canadian Immunization Guide, Rotavirus vaccine: Rot-1 (Rotarix) is 2 doses and Rot-5 (RotaTeq) 3; "If any dose in
 // the series was Rot-5 vaccine, a total of 3 doses." Two doses given (refused and "ineligible" records left out),
-// not both recorded as Rota-1, the latest record of each name a dose given, 4 weeks after the second dose and before
+// not both recorded as Rota-1, no refusal or "ineligible" record under any of the three names dated on or after the
+// second dose (rotaDeclinedSinceLastDose), 4 weeks after the second dose and before
 // 8 months of age (#5048). A dose under the plain "Rota" name is an unknown product and counts as possibly Rot-5
 // (owner's decision): only a series that is all Rot-1 ends at two doses. As for the second dose, a next date set on
 // the second dose decides when the reminder starts ("Rota 3.1"), never before day 28.
@@ -961,6 +973,8 @@ end
 // Tdap 2: age 14 to 16, no Tdap on file and no 4-6-year booster dose on file (infant doses of the -Hib products do
 //   not count): the teen dose is due, and childhood records are often missing (owner's decision, #5048). Exclusive
 //   with "Tdap 1", which needs a booster dose on file.
+//   Both stop for a Tdap given at any age, for a refused or "ineligible" Tdap dated at 14 or later (a teen whose
+//   Tdap is declined, or who cannot have it, is not reminded again), and for a Tdap marked "never remind".
 //   Neither rule counts the other childhood products in PreventionItems.xml (DTaP, DT-IPV, DTaP-Hib, DTaP-IPV-HB,
 //   DTaP-IPV-Hib-HB) as the 4-6-year booster: a teen whose school booster was recorded under one of them is asked
 //   for the Tdap at 14 to 16 ("Tdap 2"), but not ten years after that booster later on ("Tdap 1"). A Td or Td-IPV
@@ -986,7 +1000,8 @@ rule "Tdap 1"
     when
         prev : Prevention()
         eval( prev.getAgeInYears() >= 14 && prev.getAgeInYears() < 18 )
-        eval( prev.getNumberOfPreventionType("Tdap") == 0 )
+        // No Tdap given, declined at 14 or later, or marked "never remind".
+        eval( !teenTdapSettled(prev) )
         // A booster dose on file; an absent type gives -1 for its age at the last dose.
         eval( prev.getNumberOfPreventionType("DTaP-IPV") + prev.getNumberOfPreventionType("Tdap-IPV") >= 1
             || prev.getAgeInMonthsLastPreventionTypeGiven("DTaP-IPV-Hib") >= 48
@@ -1002,7 +1017,8 @@ rule "Tdap 2"
     when
         prev : Prevention()
         eval( prev.getAgeInYears() >= 14 && prev.getAgeInYears() <= 16 )
-        eval( prev.getNumberOfPreventionType("Tdap") == 0 )
+        // No Tdap given, declined at 14 or later, or marked "never remind".
+        eval( !teenTdapSettled(prev) )
         // No booster dose on file; an absent type gives -1 for its age at the last dose.
         eval( prev.getNumberOfPreventionType("DTaP-IPV") + prev.getNumberOfPreventionType("Tdap-IPV") == 0 )
         eval( prev.getAgeInMonthsLastPreventionTypeGiven("DTaP-IPV-Hib") < 48 )

@@ -348,6 +348,23 @@ class PneuCRotaPreventionRulesDroolsUnitTest {
         }
 
         @Test
+        void shouldNotRemind_whenTheOnlyRotaRecordHasAnUnrecognisedOutcome() throws ReflectiveOperationException {
+            // A stored outcome outside 0-3 (Prevention.getRefusedRawValue gives -1) is not a dose given
+            // (PreventionItem.isPerformed). Counted as a dose, its interval check would pass with no dose to time it
+            // from, and the second dose would be asked for on the record's own day.
+            io.github.carlos_emr.carlos.commn.model.Prevention record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+            record.setPreventionType("Rota-1");
+            record.setPreventionDate(daysFromToday(0));
+            // No setter writes an unrecognised value; legacy or imported rows can hold one.
+            java.lang.reflect.Field outcome = record.getClass().getDeclaredField("refused");
+            outcome.setAccessible(true);
+            outcome.setChar(record, '9');
+            Prevention prev = infantWithRotaRecords(3,
+                    new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+            assertThat(reminders(prev, NEEDS_SECOND_ROTA)).isZero();
+        }
+
+        @Test
         void shouldNotRemind_whenASetNextDatePassesBeforeDayTwentyEight() {
             // Owner's decision: never before the 4-week minimum interval, whatever the next date says.
             assertThat(reminders(infantWithRota1DoseDaysAgo(3, 14, -2), NEEDS_SECOND_ROTA)).isZero();
