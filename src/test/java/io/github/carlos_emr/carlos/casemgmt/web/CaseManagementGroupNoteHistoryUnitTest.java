@@ -201,7 +201,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseHistory_whenTheCurrentFacilityDisablesGroupNotes() {
+    void shouldRefuseHistory_whenTheClinicDisablesGroupNotes() {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         refused();
         verifyNoInteractions(groups);

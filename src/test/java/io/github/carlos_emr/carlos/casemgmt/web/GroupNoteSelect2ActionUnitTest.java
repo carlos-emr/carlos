@@ -94,7 +94,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         session = new MockHttpSession(); LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         request = new MockHttpServletRequest(); request.setSession(session); request.setMethod("GET");
         request.setParameter("demographicNo", "101"); request.setParameter("noteId", "51");
-        request.setParameter("programId", "7"); request.setParameter("num_anonymous", "0");
+        request.setParameter("programId", "7");
         ChartProgramContext.remember(request, "7"); token = ChartProgramContext.token(request);
         request.setParameter("chartContext", token);
         response = new MockHttpServletResponse();
@@ -273,7 +273,7 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(notes, demographics, links);
     }
     @Test
-    void shouldRefuseMissingFacility_beforeReadingClinicalRows() throws Exception {
+    void shouldRefuseDisabledClinicGroupNotes_beforeReadingClinicalRows() throws Exception {
         when(io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class).isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(notes,demographics,links);
@@ -357,14 +357,14 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.saved).isNull();assertThat(link.isActive()).isTrue();
     }
     @ParameterizedTest @ValueSource(strings={"","-1","1.5","2147483901","1000"})
-    void shouldRefuseInvalidAnonymousCountBeforeAnySave_whenUsingNativeGroupSelection(String count) throws Exception {
+    void shouldRefuseInvalidAnonymousCountBeforeAnySave_whenUsingLegacyParameters(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(400);
         assertThat(action.saved).isNull();assertThat(form.isGroupNote()).isFalse();
     }
     @Test
     void shouldDefaultAnonymousCountToZero_whenOmittedFromGroupNoteSelectionForm() throws Exception {
-        request.setMethod("POST");request.removeParameter("num_anonymous");request.setParameter("group_client_id","202");
+        request.setMethod("POST");request.setParameter("group_client_id","202");
         assertThat(action.save()).isEqualTo("success");
         assertThat(action.saved).isNotNull();assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();
     }
@@ -416,10 +416,12 @@ class GroupNoteSelect2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(xpath.evaluate(base+"/result/param[@name='actionName']",doc)).isEqualTo("casemgmt/ViewGroupNoteSelectAction");
         for(String name:List.of("demographicNo","programId","chartContext"))assertThat(xpath.evaluate(base+"/result/param[@name='"+name+"']",doc)).isEqualTo("${"+name+"}");
         assertThat(xpath.evaluate("//action[@name='casemgmt/ViewGroupNoteSelectAction']/@class",doc)).endsWith(".ViewClinical2Action");
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")))
+                .contains("name=\"group_client_id\"").doesNotContain("num_anonymous");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp"))).doesNotContain("saveGroupNote","setGroupNote","SpringUtils");
     }
     @ParameterizedTest @ValueSource(strings={"0","00","000","0000000000"})
-    void shouldAcceptNativeZeroCount_whenDigitsContainLeadingZeros(String count) throws Exception {
+    void shouldAcceptLegacyZeroCount_whenDigitsContainLeadingZeros(String count) throws Exception {
         request.setMethod("POST");request.setParameter("num_anonymous",count);
         assertThat(action.save()).isEqualTo("success");
         assertThat(action.saved.getGroupNoteTotalAnonymous()).isZero();

@@ -72,7 +72,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                 .setParameter("a",source.getId()).setParameter("b",other.getId()).getResultList();
         List<?> linksBefore = entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE 1=1 ORDER BY id").getResultList();
         var request = new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");
-        request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");
+        request.setParameter("noteId",source.getId().toString());
         if(denied)request.setParameter("group_client_id",new String[]{"203","404"});else request.setParameter("group_client_id","203");
         ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
         var response = new MockHttpServletResponse();

@@ -9,9 +9,19 @@ Design and rationale: `docs/oscar19-to-carlos-migration-plan.md`.
 Development tooling (manifest generator, rehearsal fixtures):
 `scripts/migration/o19/README.md`.
 
+## Clinic settings
+
+Use `carlos-ctl` 1.5.2 or later with this package. After copying the OSCAR 19
+facilities, the importer replaces four installation defaults in
+`SystemPreferences`. Digital signatures, group notes and encounter time are
+each enabled if any enabled facility used that feature. The drug interaction
+warning level is the lowest level across enabled facilities, with invalid
+levels treated as zero. Verification checks all four settings before cutover.
+Review the imported values in the report with the clinic.
+
 ## Phone and fax numbers
 
-Use the matching `carlos-ctl` 1.5.0 or later and verify the backup before copying data.
+Verify the backup before copying data.
 During the dry run, review the counts by field, fix and outcome. The report also
 shows how many numbers have seven digits and the clinic's configured prefix.
 Only add `--local-area-code NNN` to the import command if the clinic confirms that
