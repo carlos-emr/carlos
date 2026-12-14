@@ -30,36 +30,39 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="carlos" uri="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <!doctype html>
-<html lang="en">
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="utf-8">
-    <title>DHIR submission</title>
+    <title><fmt:message key="prevention.dhir.submission.title"/></title>
 </head>
 <body>
 <main>
-    <h1>DHIR submission</h1>
+    <h1><fmt:message key="prevention.dhir.submission.title"/></h1>
     <c:choose>
         <c:when test="${requestScope.dhirRetry}">
-            <p>The submission could not be recorded. Nothing was sent. Return to the review and try again.</p>
+            <p><fmt:message key="prevention.dhir.submission.retry"/></p>
         </c:when>
         <c:when test="${requestScope.dhirRejected}">
-            <p>The registry rejected the submission. Correct the immunization details and start a new review.</p>
+            <p><fmt:message key="prevention.dhir.submission.rejected"/></p>
         </c:when>
         <c:when test="${requestScope.dhirPending and requestScope.dhirSubmitted}">
-            <p>The registry accepted this request. Ask the administrator to reconcile the local record. Do not resubmit.</p>
+            <p><fmt:message key="prevention.dhir.submission.acceptedPending"/></p>
         </c:when>
         <c:when test="${requestScope.dhirPending}">
-            <p>The registry outcome is unknown. Ask the administrator to reconcile the pending request before resubmitting.</p>
+            <p><fmt:message key="prevention.dhir.submission.unknown"/></p>
         </c:when>
         <c:when test="${requestScope.dhirSubmitted}">
-            <p>Sent for review. You can find the reference number in the prevention summary.</p>
+            <p><fmt:message key="prevention.dhir.submission.submitted"/></p>
         </c:when>
         <c:otherwise>
-            <p>Submission could not be confirmed. Check the prevention summary before trying again.</p>
+            <p><fmt:message key="prevention.dhir.submission.unconfirmed"/></p>
         </c:otherwise>
     </c:choose>
-    <button type="button" onclick="window.close()">Close</button>
+    <button type="button" onclick="window.close()"><fmt:message key="global.btnClose"/></button>
 </main>
 </body>
 </html>
