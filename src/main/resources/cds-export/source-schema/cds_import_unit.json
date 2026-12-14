@@ -3,6 +3,14 @@
   "engine": "InnoDB",
   "columns": [
     {
+      "name": "appointment_target",
+      "type": "varchar(12)",
+      "nullable": "YES",
+      "charset": "utf8mb4",
+      "collation": "utf8mb4_bin",
+      "expression": "case when `category` = 'Appointments' and json_valid(`target_references`) then json_value(`target_references`,replace(json_unquote(json_search(`target_references`,'one','appointment',NULL,'$.refs[*].table')),'.table','.id')) end"
+    },
+    {
       "name": "category",
       "type": "varchar(64)",
       "nullable": "NO",
