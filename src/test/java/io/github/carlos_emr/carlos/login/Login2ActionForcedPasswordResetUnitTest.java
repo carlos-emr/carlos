@@ -1319,20 +1319,41 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stagePendingMfa(security);
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
+        String originalMfaProp = CarlosProperties.getInstance().getProperty("mfa.enabled");
+        CarlosProperties.getInstance().setProperty("mfa.enabled", "true");
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
             for (int attempt = 0; attempt < 2; attempt++) {
                 Login2Action action = newAction(null, null, null);
                 submitMfaCode(action, "123456");
                 assertThat(action.execute()).isEqualTo("mfaHandler");
             }
-            // A fresh password sign-in starts a new challenge with its own counter at 0.
-            PendingMfaChallenges.clearFromSession(request.getSession(false));
-            stagePendingMfa(security);
+            assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
+
+            // A fresh password sign-in, through the real password step: the lockout list
+            // (LoginCheckLogin) is the real one, only the credential check itself is answered. It
+            // starts a new challenge, whose own counter starts at 0; the lockout count must not.
+            stubSuccessfulProviderLogin();
+            when(securityDao.findByUserName(USERNAME)).thenReturn(List.of(security));
+            try (MockedConstruction<LoginCheckLoginBean> credentials = mockConstruction(
+                    LoginCheckLoginBean.class,
+                    (mock, context) -> when(mock.authenticate()).thenReturn(STR_AUTH))) {
+                request.setRequestURI("/carlos/login");
+                request.removeParameter("forcedpasswordchange");
+                Login2Action passwordAction = newAction(null, null, null);
+                passwordAction.setUsername(USERNAME);
+                passwordAction.setPassword(VALID_PASSWORD);
+                passwordAction.setPin("");
+                assertThat(passwordAction.execute()).isEqualTo("mfaHandler");
+                assertThat(credentials.constructed()).as("the password step ran").hasSize(1);
+            }
+            assertThat(currentPendingMfaToken()).as("a new challenge").isNotNull();
             assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME)).isFalse();
 
             Login2Action action = newAction(null, null, null);
             submitMfaCode(action, "123456");
             assertThat(action.execute()).isEqualTo("mfaHandler");
+        } finally {
+            restoreProperty("mfa.enabled", originalMfaProp);
         }
 
         assertThat(new LoginCheckLogin().isBlock(WAN_ADDRESS, USERNAME))
