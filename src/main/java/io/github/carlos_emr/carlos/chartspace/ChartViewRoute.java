@@ -59,7 +59,11 @@ public final class ChartViewRoute {
     public static final String NOTES_ONLY_PARAMETER = "chartspaceNotes";
 
     /**
-     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back.
+     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back to the
+     * legacy notes frame: the appointment, the note to open ({@code noteId} with its patient,
+     * {@code selectId}) and what the program queue and case-management navigation send
+     * ({@code userName}, {@code casetoEncounter}, {@code updateParent}); the legacy action validates
+     * every one of them when the frame opens.
      * The legacy action refuses values over 255 characters; longer ones are dropped here.
      * The chart's program travels too ({@code programId} or {@code case_program_id} from a program
      * queue, or the window's signed {@code chartContext}): the redirect to ChartSpace happens before
@@ -70,7 +74,8 @@ public final class ChartViewRoute {
     static final List<String> CONTEXT_PARAMETERS = List.of(
             "providerNo", "curProviderNo", "appointmentNo", "reason", "reasonCode", "encType",
             "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview",
-            "programId", "case_program_id", "chartContext");
+            "noteId", "selectId", "userName",
+            "programId", "case_program_id", "casetoEncounter", "updateParent", "chartContext");
 
     private static final int MAX_CONTEXT_VALUE_LENGTH = 255;
     private static final String CHART_CONTEXT = "chartContext";
