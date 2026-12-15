@@ -142,7 +142,9 @@ class Keeper:
                 # link() never replaces a name that exists, unlike rename().
                 os.link(self.inode, name, follow_symlinks=False)
             except FileExistsError:
-                continue
+                # A stop between link() and unlink() below left this very inode under the name: use it.
+                if not os.path.samefile(self.inode, name):
+                    continue
             os.unlink(self.inode)
             sync_directory(name)
             return name
@@ -280,8 +282,14 @@ class Keeper:
             written = read_bytes(self.path)
             if record["phase"] == "running":
                 if sha256(stream.read()) != record["before"]:
-                    # abandon() gives a kept inode a free .keeper-conflict name: name the one it got.
-                    kept = self.abandon(say=False)
+                    # abandon() gives a kept inode a free .keeper-conflict name: name the one it got. When that
+                    # fails, the inode is still at .keeper-inode and the record stays, so the next run tries
+                    # again; the instructions still go out, naming where the file is now.
+                    failed = None
+                    try:
+                        kept = self.abandon(say=False)
+                    except OSError as error:
+                        kept, failed = self.inode, error
                     other = original if record["kind"] == "link" else (kept or original)
                     warn(f"the file that was {self.path} before this command changed while carlos-ctl rewrote it, so neither was overwritten.",
                          f"{self.path} is now a regular file with the settings carlos-ctl wrote; {other} has the other change.",
@@ -289,6 +297,8 @@ class Keeper:
                          + (f": ln -sfn '{record['link']}' {self.path}" if record["kind"] == "link"
                             else f": mv {other} {self.path}")
                          + ". CARLOS reads the regular file until then.")
+                    if failed is not None:
+                        raise failed
                     return False
                 record["phase"] = "copying"
                 self.save(record)

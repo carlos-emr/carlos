@@ -414,6 +414,43 @@ class KeeperTest(unittest.TestCase):
         self.assertIn("db_host = localhost", self.properties.read_text())
         self.assertFalse((self.etc / "carlos.properties.keeper").exists())
 
+    def test_a_stop_while_setting_a_conflict_aside_leaves_one_name_for_it(self):
+        self.properties.write_text("db_name = carlos\n")
+        other = self.dir / "hard-link"
+        os.link(self.properties, other)
+        self.ctl("set:db_type=mysql", f"append:{other}=edited = meanwhile", "kill-keeper")
+        # A stop between set_aside's link() and unlink(): the kept inode under both names, the record still there.
+        kept = self.etc / "carlos.properties.keeper-inode"
+        conflict = self.etc / "carlos.properties.keeper-conflict"
+        os.link(kept, conflict)
+        retry = self.keep("true")
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertIn(f"{conflict} has the other change", retry.stderr)
+        self.assertEqual(os.stat(conflict).st_ino, os.stat(other).st_ino)
+        self.assertEqual(sorted(p.name for p in self.etc.iterdir()),
+                         ["carlos.properties", "carlos.properties.keeper-conflict"])
+
+    def test_still_says_how_to_merge_when_the_conflict_cannot_be_set_aside(self):
+        loader = importlib.machinery.SourceFileLoader("keeper_aside_under_test", str(KEEPER))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        self.properties.write_text("db_name = carlos\n")
+        other = self.dir / "hard-link"
+        os.link(self.properties, other)
+        keeper = module.Keeper(str(self.properties))
+        keeper.begin()
+        subprocess.run([sys.executable, str(self.fake_ctl), str(self.properties), "set:db_type=mysql",
+                        f"append:{other}=edited = meanwhile"], check=True, timeout=60)
+        said = io.StringIO()
+        with mock.patch.object(module.os, "link", side_effect=PermissionError(errno.EPERM, "refused")), \
+                contextlib.redirect_stderr(said):
+            self.assertRaises(OSError, keeper.settle)
+        self.assertIn("neither was overwritten", said.getvalue())
+        self.assertIn(f"{keeper.inode} has the other change", said.getvalue())
+        # Nothing given up: the record and the kept inode stay for the next run.
+        self.assertTrue(Path(keeper.record).exists())
+        self.assertEqual(os.stat(keeper.inode).st_ino, os.stat(other).st_ino)
+
     # ---- nothing to keep
 
     def test_runs_the_command_as_it_is_for_a_dangling_link_or_no_file(self):
