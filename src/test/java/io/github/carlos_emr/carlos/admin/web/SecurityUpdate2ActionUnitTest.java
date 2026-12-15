@@ -134,6 +134,15 @@ class SecurityUpdate2ActionUnitTest extends CarlosUnitTestBase {
                 targetValidator).execute();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"123", "1234567", "12ab"})
+    void shouldRefuseInvalidPinBeforeUpdatingTheLogin(String pin) throws Exception {
+        request.setParameter("pin", pin);
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(SecurityUpdate2Action.OUTCOME_ATTRIBUTE)).isEqualTo(SecurityUpdate2Action.OUTCOME_PIN_INVALID);
+        verifyNoInteractions(securityDao, securityManager);
+    }
+
     @Test
     void shouldRefuseWith409AndWriteNothing_whenAnotherAdministratorSavedAfterTheFormWasOpened() throws Exception {
         String rendered = SecurityEditVersion.of(login);
