@@ -4,6 +4,7 @@ import { readPdf, scanImage } from './read.js';
 import { phraseFor, suggest } from './detect.js';
 
 const maxFieldName = 30; // eform_values.var_name, including the prefix and collision suffix.
+const componentPicker = '.hasDatepicker:is([oscarDB="dob_year"],[oscarDB="dob_month"],[oscarDB="dob_day"])';
 
 const defaultHex = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -51,8 +52,11 @@ export function initPdfEditor(host, deps = {}) {
     const api = {
         serialize(root, payload) {
             const images = pendingImages(root);
-            if (!images.length) return root.innerHTML;
+            if (!images.length && !root.querySelector(componentPicker)) return root.innerHTML;
             const copy = root.cloneNode(true);
+            // Older templates can already have a calendar on a single DOB part.
+            for (const input of copy.querySelectorAll(componentPicker)) input.classList.remove('hasDatepicker');
+            if (!images.length) return copy.innerHTML;
             const names = [],
                 pngs = [];
             for (const img of images) {
@@ -131,9 +135,18 @@ export function initPdfEditor(host, deps = {}) {
         };
     }
 
-    function setTag(input, tag) {
-        if (tag) input.setAttribute('oscarDB', tag);
-        else input.removeAttribute('oscarDB');
+    function setTag(input, tag, changes) {
+        if (!tag) return;
+        input.setAttribute('oscarDB', tag);
+        // The reviewer can choose a single DOB part for a box detected as a full date.
+        // A calendar would parse and rewrite that value on blur.
+        const removePicker = input.matches(componentPicker);
+        if (removePicker) input.classList.remove('hasDatepicker');
+        // New widgets are removed as a whole. Existing ones need their original state back.
+        changes?.push(() => {
+            input.removeAttribute('oscarDB');
+            if (removePicker) input.classList.add('hasDatepicker');
+        });
     }
 
     // Build from clean controls. Cloning the live palette can copy measurement names,
@@ -333,10 +346,7 @@ export function initPdfEditor(host, deps = {}) {
                     const target = importing ? addPage(item, background) : item.page && existingPage(item);
                     for (const field of selected[i]) {
                         if (field.input) {
-                            if (field.tag && !field.input.hasAttribute('oscarDB')) {
-                                setTag(field.input, field.tag);
-                                changes.push(() => setTag(field.input, ''));
-                            }
+                            if (!field.input.hasAttribute('oscarDB')) setTag(field.input, field.tag, changes);
                         } else place(target, field, groups, changes);
                     }
                 });

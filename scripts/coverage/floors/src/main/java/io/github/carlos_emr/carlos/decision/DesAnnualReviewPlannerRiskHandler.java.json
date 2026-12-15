@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerRiskHandler.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 19,
+    "sourceBlob": "a0de6339fea35e99176b1f2577c60fff16c0f11b"
+  },
+  "evidenceSha256": "8c95903a71867ca128e099c6625f73b0e14e802a0c4e5ae309730aa1e3c5c9e0"
+}

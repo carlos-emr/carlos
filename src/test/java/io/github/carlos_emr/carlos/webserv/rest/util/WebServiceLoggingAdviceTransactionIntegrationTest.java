@@ -312,6 +312,21 @@ class WebServiceLoggingAdviceTransactionIntegrationTest extends CarlosRestTestBa
     }
 
     @Test
+    @DisplayName("a REST URL beyond the production column width still leaves a complete audit row")
+    void shouldPersistFullUrlInAuditData_whenRequestUrlExceedsContentWidth() {
+        mockServletRequest.setRequestURI("/carlos/ws/services/schedule/fetchProviderAppts/999998/2026-01-01/2026-01-31");
+        String url = mockServletRequest.getRequestURL().toString();
+        assertThat(url.length()).isGreaterThan(80);
+
+        assertThat(getMyTicklers()).isEqualTo(200);
+        assertThat(rows(READ_AUDIT)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT content FROM log WHERE action = ?", String.class, READ_AUDIT))
+                .isEqualTo(url.substring(0, 77) + "...");
+        assertThat(jdbc.queryForObject("SELECT data FROM log WHERE action = ?", String.class, READ_AUDIT))
+                .endsWith("\nURL=" + url);
+    }
+
+    @Test
     @DisplayName("a read in a read-only transaction is audited after that transaction has completed")
     void shouldWriteAuditOutsideReadOnlyTransaction_whenTransactionalReadSucceeds() {
         assertThat(getMyTicklers()).isEqualTo(200);

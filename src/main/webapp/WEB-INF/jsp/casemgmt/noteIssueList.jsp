@@ -212,7 +212,7 @@
                     <c:if test="${clinicGroupNotesEnabled}">
                         <option value="group face to face encounter" ${caseManagementEntryForm.caseNote.encounter_type == 'group face to face encounter' ? 'selected' : ''}><fmt:message key="encounter.groupFaceEnc.title"/></option>
                         <option value="group telephone encounter" ${caseManagementEntryForm.caseNote.encounter_type == 'group telephone encounter' ? 'selected' : ''}><fmt:message key="encounter.groupTelephoneEnc.title"/></option>
-                        <option value="group encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'group encounter with client' ? 'selected' : ''}><fmt:message key="encounter.emailEnc.title"/></option>
+                        <option value="group encounter with client" ${caseManagementEntryForm.caseNote.encounter_type == 'group encounter with client' ? 'selected' : ''}><fmt:message key="encounter.groupClientEnc.title"/></option>
                         <option value="group encounter without group" ${caseManagementEntryForm.caseNote.encounter_type == 'group encounter without group' ? 'selected' : ''}><fmt:message key="encounter.groupNoClientEnc.title"/></option>
                     </c:if>
                 </select>

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
@@ -105,6 +107,9 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     private PropertyDao mockPropertyDao;
 
     @Mock
+    private ProviderLabRoutingDao coordination;
+
+    @Mock
     private PreventionDS mockPreventionDS;
 
     private PreventionManagerImpl preventionManager;
@@ -129,19 +134,20 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
 
         // Security manager returns true for all privilege checks by default
         // Must stub BOTH overloads: hasPrivilege(..., String) and hasPrivilege(..., int)
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt()))
             .thenReturn(true);
 
-        // Create manager instance and inject dependencies
-        preventionManager = new PreventionManagerImpl();
-
-        injectDependency(preventionManager, "preventionDao", mockPreventionDao);
-        injectDependency(preventionManager, "preventionExtDao", mockPreventionExtDao);
-        injectDependency(preventionManager, "propertyDao", mockPropertyDao);
-        injectDependency(preventionManager, "preventionDS", mockPreventionDS);
-        injectDependency(preventionManager, "securityInfoManager", mockSecurityInfoManager);
+        // Create manager instance with injected dependencies
+        preventionManager = new PreventionManagerImpl(
+                mockPreventionDao,
+                mockPreventionExtDao,
+                mockPropertyDao,
+                coordination,
+                mockPreventionDS,
+                mockSecurityInfoManager);
     }
 
     /**
@@ -856,6 +862,53 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     @Tag("read")
     @Tag("update")
     class DisabledPreventions {
+        @Test
+        void shouldRejectIncompleteSelections_beforeRemovingSavedRows() {
+            assertThat(preventionManager.setDisabledPreventions(List.of())).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("Flu", " "))).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("master", "Flu"))).isFalse();
+            assertThat(preventionManager.setDisabledPreventions(List.of("x".repeat(254)))).isFalse();
+            verify(mockPropertyDao, never()).removeByName(any());
+        }
+
+        @Test
+        void shouldRetainSnapshotUntilCommit_whenReplacingMultipleRows() {
+            List<Property> rows = new ArrayList<>();
+            Property master = new Property();
+            master.setValue("master");
+            rows.add(master);
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(rows);
+            doAnswer(call -> { rows.clear(); return null; }).when(mockPropertyDao).removeByName("hide_prevention_stop_signs");
+            doAnswer(call -> { rows.add(call.getArgument(0)); return null; }).when(mockPropertyDao).persist(any(Property.class));
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+            List<String> selected = List.of("a".repeat(160), "b".repeat(140), "Flu");
+            TransactionSynchronizationManager.initSynchronization();
+            try {
+                assertThat(preventionManager.setDisabledPreventions(selected)).isTrue();
+                assertThat(rows).hasSize(2).allMatch(row -> row.getValue().length() <= 255);
+                assertThat(preventionManager.getDisabledPreventions()).isEqualTo(selected);
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+                TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+                assertThat(preventionManager.getPreventionStopSigns()).containsExactlyInAnyOrderElementsOf(selected);
+            } finally {
+                TransactionSynchronizationManager.clearSynchronization();
+            }
+            assertThat(preventionManager.setDisabledPreventions(List.of("false"))).isTrue();
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("false");
+        }
+
+        @Test
+        void shouldRetainSnapshot_whenPersistenceFails() {
+            Property row = new Property();
+            row.setValue("[Flu]");
+            when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(List.of(row));
+            var existing = preventionManager.getPreventionStopSigns();
+            doThrow(new IllegalStateException("synthetic")).when(mockPropertyDao).persist(any(Property.class));
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                    () -> preventionManager.setDisabledPreventions(List.of("master")));
+            assertThat(preventionManager.getPreventionStopSigns()).isSameAs(existing);
+        }
+
 
         @Test
         @DisplayName("should return false when null list is provided")
@@ -1108,4 +1161,113 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
              .hasMessageContaining("missing required sec object");
         }
     }
+
+    @Test
+    void shouldReloadAfterExpiryWhenAnotherNodeUpdatedSettings() {
+        Property original = new Property();
+        original.setValue("[Td]");
+        Property changed = new Property();
+        changed.setValue("[Flu]");
+        when(mockPropertyDao.findByName("hide_prevention_stop_signs")).thenReturn(List.of(original)).thenReturn(List.of(changed));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+        org.springframework.test.util.ReflectionTestUtils.setField(preventionManager, "publishedAt",
+                System.nanoTime() - java.util.concurrent.TimeUnit.MINUTES.toNanos(1));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Flu");
+    }
+
+    @Test
+    void shouldNotPublishPendingStopSigns_whenTheWritingTransactionRollsBack() {
+        String key = "hide_prevention_stop_signs";
+        Property original = new Property();
+        original.setValue("[Td]");
+        Property pending = new Property();
+        pending.setValue("master");
+        when(mockPropertyDao.findByName(key)).thenReturn(List.of(original), List.of(pending));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+        org.springframework.test.util.ReflectionTestUtils.setField(preventionManager, "publishedAt",
+                System.nanoTime() - java.util.concurrent.TimeUnit.MINUTES.toNanos(1));
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(preventionManager.setDisabledPreventions(List.of("master"))).isTrue();
+            assertThat(preventionManager.getPreventionStopSigns()).containsExactly("master");
+            assertThat(preventionManager.isDisabled()).isTrue();
+            TransactionSynchronizationManager.getSynchronizations().forEach(sync ->
+                    sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK));
+        } finally {
+            TransactionSynchronizationManager.clear();
+        }
+        when(mockPropertyDao.findByName(key)).thenReturn(List.of(original));
+        assertThat(preventionManager.getPreventionStopSigns()).containsExactly("Td");
+    }
+
+    @Test
+    void shouldLockBeforeCheckingAnEmptyRevision_whenTwoEditorsSubmitTheirFirstSave() {
+        String key = "hide_prevention_stop_signs";
+        String revision = PreventionManager.selectionRevision(List.of());
+        Property saved = new Property();
+        saved.setValue("[Flu]");
+        when(mockPropertyDao.findByNameForUpdate(key)).thenReturn(List.of(), List.of(saved));
+        assertThat(preventionManager.updateDisabledPreventions(List.of("Flu"), revision)).isTrue();
+        assertThat(preventionManager.updateDisabledPreventions(List.of("Td"), revision)).isFalse();
+        var calls = inOrder(coordination, mockPropertyDao);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            calls.verify(coordination).lockRoutingReport(ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK + 1);
+            calls.verify(mockPropertyDao).findByNameForUpdate(key);
+        }
+        verify(mockPropertyDao, times(1)).removeByName(key);
+        verify(mockPropertyDao, times(1)).persist(any(Property.class));
+    }
+
+    @Test
+    void shouldRefuseStaleSelectionBeforeDeletingLockedRows() {
+        Property changed = new Property();
+        changed.setValue("[Flu]");
+        String key = "hide_prevention_stop_signs";
+        when(mockPropertyDao.findByNameForUpdate(key)).thenReturn(List.of(changed));
+        assertThat(preventionManager.updateDisabledPreventions(List.of("master"),
+                PreventionManager.selectionRevision(List.of("Td")))).isFalse();
+        verify(mockPropertyDao, never()).removeByName(key);
+        assertThat(preventionManager.updateDisabledPreventions(List.of("master"),
+                PreventionManager.selectionRevision(List.of("Flu")))).isTrue();
+        verify(mockPropertyDao).removeByName(key);
+    }
+
+    @Test
+    void shouldPublishOneSnapshotAndReturnIndependentLists_whenTypesAreReadConcurrently() throws Exception {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var manager = new PreventionManagerImpl(
+                mockPreventionDao,
+                mockPreventionExtDao,
+                mockPropertyDao,
+                coordination,
+                mockPreventionDS,
+                mockSecurityInfoManager) {
+            @Override
+            List<java.util.HashMap<String, String>> configuredPreventionTypes() {
+                calls.incrementAndGet();
+                return List.of(new java.util.HashMap<>(java.util.Map.of("name", " Td ")),
+                        new java.util.HashMap<>(java.util.Map.of("name", "Flu")));
+            }
+        };
+        var ready = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var results = new java.util.ArrayList<java.util.concurrent.Future<List<String>>>();
+            for (int i = 0; i < 12; i++) {
+                results.add(pool.submit(() -> {
+                    ready.await();
+                    return manager.getPreventionTypeList();
+                }));
+            }
+            ready.countDown();
+            for (var result : results) {
+                var copy = result.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(copy).containsExactly("Td", "Flu");
+                copy.clear();
+            }
+        }
+        assertThat(manager.getPreventionTypeList()).containsExactly("Td", "Flu");
+        assertThat(calls.get()).isEqualTo(1);
+    }
+
 }

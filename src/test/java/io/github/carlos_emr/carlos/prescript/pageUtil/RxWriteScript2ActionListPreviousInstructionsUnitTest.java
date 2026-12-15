@@ -175,7 +175,8 @@ class RxWriteScript2ActionListPreviousInstructionsUnitTest extends CarlosUnitTes
         when(mockRequest.getParameter("randomId")).thenReturn(" 42 ");
 
         try (MockedStatic<RxUtil> rxUtilMock = mockStatic(RxUtil.class)) {
-            rxUtilMock.when(() -> RxUtil.getPreviousInstructions(prescription)).thenReturn(history);
+            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            rxUtilMock.when(() -> RxUtil.getPreviousInstructions(prescription, 123, "999998")).thenReturn(history);
 
             String result = action.listPreviousInstructions();
 

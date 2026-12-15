@@ -129,7 +129,13 @@ public final class ChartProgramContext {
         HttpSession session = request.getSession();
         token(request); // Never replace a supplied forged or patient-mismatched context.
         String chosen = validProgram(program) ? program : null;
-        byte[] payload = (patient + ":" + (chosen == null ? "" : chosen)).getBytes(StandardCharsets.US_ASCII);
+        // A clinic has one program (0), but can have several editors open for the
+        // same patient. Sign a per-window nonce with the selection. Reloads retain
+        // the issued token, and neither the nonce nor the token is a program ID.
+        byte[] nonce = new byte[16];
+        RANDOM.nextBytes(nonce);
+        byte[] payload = (patient + ":" + (chosen == null ? "" : chosen) + ":" + ENCODER.encodeToString(nonce))
+                .getBytes(StandardCharsets.US_ASCII);
         String current;
         synchronized (WebUtils.getSessionMutex(session)) {
             Object existing = session.getAttribute(SIGNING_KEY);
@@ -245,7 +251,9 @@ public final class ChartProgramContext {
         if (current != null && !captured(request.getSession(false), current).patient().equals(canonical)) {
             throw new SecurityException("Chart patient context mismatch");
         }
-        return "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        String key = "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        if (current != null) ChartEditorForms.touch(request.getSession(false), key);
+        return key;
     }
 
     /**
@@ -300,7 +308,9 @@ public final class ChartProgramContext {
                 throw new SecurityException("Invalid chart context");
             }
             String[] fields = new String(payload, StandardCharsets.US_ASCII).split(":", -1);
-            if (fields.length != 2 || !fields[0].matches("[1-9][0-9]{0,9}")
+            // Accept existing two-field tokens from an open chart across an upgrade.
+            if ((fields.length != 2 && (fields.length != 3 || !fields[2].matches("[A-Za-z0-9_-]{22}")))
+                    || !fields[0].matches("[1-9][0-9]{0,9}")
                     || Integer.parseInt(fields[0]) <= 0
                     || (!fields[1].isEmpty() && !validProgram(fields[1]))) {
                 throw new SecurityException("Invalid chart context");

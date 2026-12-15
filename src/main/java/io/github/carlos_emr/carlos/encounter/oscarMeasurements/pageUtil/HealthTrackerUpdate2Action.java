@@ -116,7 +116,7 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
                      new HealthTrackerMeasurementPersister(SpringUtils.getBean(MeasurementDao.class)),
                      new HealthTrackerNoteComposer(),
                      SpringUtils.getBean(CaseManagementManager.class),
-                     SpringUtils.getBean(SecRoleDao.class)),
+                     SpringUtils.getBean(SecRoleDao.class), SpringUtils.getBean(SecurityInfoManager.class)),
              SpringUtils.getBean(OscarAppointmentDao.class));
     }
 
@@ -197,7 +197,7 @@ public class HealthTrackerUpdate2Action extends ActionSupport {
                 flowSheet,
                 request::getParameter,
                 demographicNo,
-                providerNo,
+                loggedInInfo,
                 appointmentNo(request, demographicNo),
                 new EctProgram(session).getProgram(providerNo),
                 defaultDate);

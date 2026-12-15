@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -76,6 +77,53 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.initialize(request, programs, "100");
         assertThat(ChartProgramContext.resolve(request)).isEqualTo("0");
         verifyNoInteractions(programs);
+    }
+
+    @Test
+    void shouldIsolateClinicEditorsForTheSamePatientAndRetainTheWindowOnReload() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        MockHttpSession session = new MockHttpSession();
+        EctProgram programs = mock(EctProgram.class);
+        var first = chart(session, "101");
+        var second = chart(session, "101");
+        second.setParameter("case_program_id", "99");
+        ChartProgramContext.initialize(first, programs, "100");
+        ChartProgramContext.initialize(second, programs, "100");
+        String firstKey = ChartProgramContext.formKey(first, "101");
+        String secondKey = ChartProgramContext.formKey(second, "101");
+        assertThat(firstKey).isNotEqualTo(secondKey);
+        assertThat(ChartProgramContext.resolve(second)).isEqualTo("0");
+        var reopened = reload(session, "101", ChartProgramContext.token(first));
+        ChartProgramContext.initialize(reopened, programs, "100");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+        assertThat(ChartProgramContext.formKey(reopened, "101")).isEqualTo(firstKey);
+        verifyNoInteractions(programs);
+    }
+
+    @Test
+    void shouldReadTheTwoFieldContextOfAnAlreadyOpenClinicChart() throws Exception {
+        var reopened = chartFixture("101:0");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"101", "101:0:", "101:0:short", "101:0:nonce:extra", "invalid:0", "101:invalid"})
+    void shouldRefuseMalformedWindowDataEvenFromAnOlderIssuer(String payload) throws Exception {
+        var reopened = chartFixture(payload);
+        assertThatThrownBy(() -> ChartProgramContext.resolve(reopened)).isInstanceOf(SecurityException.class);
+    }
+
+    // Use an independent test-only issuer so changing the current writer cannot
+    // silently change the fixture for a chart opened by the previous release.
+    private MockHttpServletRequest chartFixture(String payload) throws Exception {
+        var session = new MockHttpSession();
+        var key = javax.crypto.KeyGenerator.getInstance("HmacSHA256").generateKey();
+        session.setAttribute(ChartProgramContext.class.getName() + ".signingKey", key.getEncoded());
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        byte[] data = payload.getBytes(StandardCharsets.US_ASCII);
+        return reload(session, "101", encoder.encodeToString(data) + "." + encoder.encodeToString(mac.doFinal(data)));
     }
 
     @Test
@@ -342,6 +390,30 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.token(request)).isNull();
         assertThat(ChartProgramContext.resolve(request)).isNull();
         verify(programs, never()).getProgram("nurse");
+    }
+
+    @Test
+    void shouldSweepOnlyIdleEmptyWindows_whenCloseNotificationsAreLost() {
+        var session = new MockHttpSession();
+        var keys = new ArrayList<String>();
+        for (int i = 0; i < 4; i++) {
+            var window = chart(session, "101");
+            ChartProgramContext.remember(window, "11");
+            String key = ChartProgramContext.formKey(window, "101");
+            var form = new CaseManagementEntryFormBean();
+            if (i == 1) form.setCaseNote_note("Unsubmitted note");
+            if (i == 2) form.trackDraft(27);
+            if (i == 3) form.setRestoredDraftPending(true);
+            session.setAttribute(key, form);
+            ChartEditorForms.opened(window, "101");
+            keys.add(key);
+        }
+        var editors = (ChartEditorForms) session.getAttribute(ChartEditorForms.class.getName());
+        editors.retireIdle(session, System.currentTimeMillis());
+        assertThat(session.getAttribute(keys.getFirst())).isNotNull();
+        editors.retireIdle(session, System.currentTimeMillis() + java.time.Duration.ofHours(1).toMillis());
+        assertThat(session.getAttribute(keys.getFirst())).isNull();
+        for (String key : keys.subList(1, 4)) assertThat(session.getAttribute(key)).isNotNull();
     }
 
     @Test

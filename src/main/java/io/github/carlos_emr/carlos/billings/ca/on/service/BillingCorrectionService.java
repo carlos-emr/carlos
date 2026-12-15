@@ -122,6 +122,7 @@ public class BillingCorrectionService {
     private final BillingONRepoDao billRepoDao;
     private final ProviderDao providerDao;
     private final BillingServiceDao billingServiceDao;
+    private final BillingCorrectionAccessService correctionAccess;
 
     /**
      * Constructor-injection ctor used by Spring. Public so Struts2's
@@ -134,7 +135,8 @@ public class BillingCorrectionService {
                              BillingPaymentTypeDao billingPaymentTypeDao,
                              BillingONRepoDao billRepoDao,
                              ProviderDao providerDao,
-                             BillingServiceDao billingServiceDao) {
+                             BillingServiceDao billingServiceDao, BillingCorrectionAccessService correctionAccess) {
+        this.correctionAccess = correctionAccess;
         this.bPaymentDao = bPaymentDao;
         this.bCh1Dao = bCh1Dao;
         this.billExtDao = billExtDao;
@@ -181,6 +183,7 @@ public class BillingCorrectionService {
         // both throw distinct exceptions from new BigDecimal(...) — NPE for
         // null, NumberFormatException for empty/non-numeric. Without the
         // explicit null/empty check the NPE path produced an uncaught 500.
+        correctionAccess.require(loggedInInfo, bCh1, bCh1.getProviderNo(), bCh1.getClinic());
         String amtPaid = request.getParameter("amtPaid");
         if (amtPaid == null || amtPaid.isEmpty()) {
             MiscUtils.getLogger().error(
@@ -272,6 +275,8 @@ public class BillingCorrectionService {
         // items after taking the lock: the entity rejects unloaded collections.
         BillingONCHeader1 bCh1 = bCh1Dao.findForUpdate(billingNo);
         if (bCh1 != null) {
+            correctionAccess.require(loggedInInfo, bCh1, request.getParameter(PROVIDER_NO_PARAMETER),
+                    request.getParameter("site"));
             bCh1 = bCh1Dao.findWithItems(billingNo);
         }
         if (bCh1 == null) {
@@ -281,14 +286,10 @@ public class BillingCorrectionService {
                     "Bill change rejected: bill ("
                     + LogSafe.sanitizeForDisplay(rawBillingNo) + ") not found");
         }
-        // Refuse a form rendered from an older version of the bill before anything reads the rows
-        // or writes (#7154 A18): saving it would overwrite whatever changed the bill since. The
-        // check runs under the row lock taken above, so two saves of one rendering cannot both
-        // pass. A post without a version (a page opened before this check existed) is saved as
-        // before. The digest is derived from billing data and is never logged.
+        // Only a form rendered from this version may update the locked invoice.
         String postedVersion = request.getParameter("correctionVersion");
-        if (postedVersion != null && !postedVersion.isBlank()
-                && !postedVersion.equals(BillingOnCorrectionVersion.of(bCh1, billExtDao.getBillTo(bCh1),
+        if (postedVersion == null || postedVersion.isBlank()
+                || !postedVersion.equals(BillingOnCorrectionVersion.of(bCh1, billExtDao.getBillTo(bCh1),
                         billExtDao.getDueDate(bCh1), billExtDao.getUseBillTo(bCh1)))) {
             throw new BillingCorrectionRefusedException(Reason.STALE, null);
         }
@@ -402,7 +403,7 @@ public class BillingCorrectionService {
             billExtDao.persist(billExt);
         }
 
-        if (request.getParameter("submit").equals("Save&Correct Another")) {
+        if ("Save&Correct Another".equals(request.getParameter("submit"))) {
             return "closeReload";
         } else if (request.getParameter("adminSubmit") != null) {
             return "adminReload";
@@ -419,6 +420,13 @@ public class BillingCorrectionService {
      * {@code "failure"} result; throws {@link BillingValidationException}
      * for input-validation failures.
      */
+    static String defaultPaymentType(List<BillingPaymentType> types) {
+        if (types == null || types.isEmpty() || types.getFirst() == null || types.getFirst().getId() == null) {
+            throw new BillingValidationException("No payment type is configured for third-party billing");
+        }
+        return String.valueOf(types.getFirst().getId());
+    }
+
     private boolean updateBillingONCHeader1(BillingONCHeader1 bCh1, LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Locale locale = request.getLocale();
@@ -488,9 +496,7 @@ public class BillingCorrectionService {
             if (!(was3rdPartyPayProgram || nowMohPayProgram)) {
                 // From Ministry-of-Health → 3rd-party: default payee to first.
                 List<BillingPaymentType> paymentTypes = billingPaymentTypeDao.findAll();
-                if (paymentTypes != null) {
-                    bCh1.setPayee(String.valueOf(paymentTypes.get(0).getId()));
-                }
+                bCh1.setPayee(defaultPaymentType(paymentTypes));
             } else if (was3rdPartyPayProgram && nowMohPayProgram) {
                 // From 3rd-party → MOH: default payee to "P".
                 bCh1.setPayee(BillingOnConstants.CLAIMHEADER1_PAYEE);

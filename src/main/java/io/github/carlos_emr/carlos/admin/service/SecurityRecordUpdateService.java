@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.admin.service;
 import java.util.Date;
 import java.util.Objects;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -180,7 +179,7 @@ public class SecurityRecordUpdateService {
             security.setPasswordUpdateDate(new Date());
         }
         boolean pinRotated = !SecurityUpdatePinHandler.keepsStoredPin(edit.pin());
-        SecurityUpdatePinHandler.apply(security, edit.pin(), CarlosProperties.getInstance().isPINEncripted());
+        SecurityUpdatePinHandler.apply(security, edit.pin(), securityManager);
         Date now = new Date();
         security.setLastUpdateDate(now);
         securityDao.saveEntity(security);

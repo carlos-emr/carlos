@@ -123,6 +123,13 @@ class SecurityAddSecurityHelperUnitTest extends CarlosUnitTestBase {
         reject();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"123", "1234567", "12ab", "****"})
+    void shouldRefuseInvalidPinBeforeCreatingLogin(String pin) {
+        request.setParameter("pin", pin);
+        assertThat(reject()).isEqualTo("admin.securityrecord.msgPinInvalid");
+    }
+
     @Test
     void shouldRejectWithoutWrites_whenConfirmationDiffers() {
         request.setParameter("conPassword", "Different1!Password");

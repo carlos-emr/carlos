@@ -557,7 +557,7 @@ public class RourkeExport2Action extends ActionSupport {
         }
     }
 
-    private void buildPhysicalExam(Patient patient, FormRourke2009 frmRourke2009) {
+    void buildPhysicalExam(Patient patient, FormRourke2009 frmRourke2009) {
         if (frmRourke2009.getP1_fontanelles1wOk() == 1) {
             patient.setFONT1W(new BigInteger("0"));
         } else if (frmRourke2009.getP1_fontanelles1wNo() == 1) {
@@ -673,7 +673,7 @@ public class RourkeExport2Action extends ActionSupport {
         if (frmRourke2009.getP2_eyes2mOk() == 1) {
             patient.setEYE2M(new BigInteger("0"));
         } else if (frmRourke2009.getP2_eyes2mOkConcerns() == 1) {
-            patient.setEYE1M(new BigInteger("1"));
+            patient.setEYE2M(new BigInteger("1"));
         } else {
             patient.setEYE2M(new BigInteger("2"));
         }

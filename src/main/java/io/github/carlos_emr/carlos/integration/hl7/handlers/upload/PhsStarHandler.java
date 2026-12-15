@@ -60,30 +60,11 @@ public class PhsStarHandler implements MessageHandler {
         io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler handler = new io.github.carlos_emr.carlos.integration.hl7.handlers.PhsStarHandler();
         BufferedReader in = null;
         try {
-            // Validate the file path to prevent path traversal attacks
-            File file = new File(fileName);
-            
-            // Ensure the file exists and is a regular file
-            if (!file.exists() || !file.isFile()) {
-                logger.error("File does not exist or is not a regular file");
-                MessageUploader.clean(fileId);
-                throw new IOException("Invalid file: " + fileName);
-            }
+            File root = PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "HL7 document directory");
+            File file = PathValidationUtils.validateExistingPath(new File(fileName), root);
+            if (!file.isFile()) throw new IOException("Missing HL7 document");
 
-            // Use PathValidationUtils to validate file is within document directory
-            CarlosProperties props = CarlosProperties.getInstance();
-            String documentDir = props.getProperty("DOCUMENT_DIR");
-            if (documentDir != null && !documentDir.isEmpty()) {
-                File docDir = new File(documentDir).getCanonicalFile();
-                try {
-                    file = PathValidationUtils.validateExistingPath(file, docDir);
-                } catch (SecurityException e) {
-                    logger.error("Attempted to access file outside document directory");
-                    MessageUploader.clean(fileId);
-                    throw new SecurityException("Access denied: file outside permitted directory");
-                }
-            }
-            
             // Use the validated file object instead of creating FileReader with raw path
             in = new BufferedReader(new FileReader(file));
             String line = null;
@@ -96,13 +77,13 @@ public class PhsStarHandler implements MessageHandler {
 
             return ("success");
         } catch (SecurityException e) {
-            logger.error("Security violation: {}", LogSafe.exceptionTrace(e));
-            MessageUploader.clean(fileId);
+            logger.error("PHS/STAR document access refused");
+            cleanUpload(fileId);
             throw e;
         } catch (Exception e) {
-            logger.error("Unexpected error.: {}", LogSafe.exceptionTrace(e));
-            MessageUploader.clean(fileId);
-            throw (new RuntimeException(e));
+            logger.error("PHS/STAR import failed ({})", e.getClass().getSimpleName());
+            cleanUpload(fileId);
+            throw new IllegalStateException("PHS/STAR import failed");
         } finally {
             if (in != null) {
                 try {
@@ -115,4 +96,8 @@ public class PhsStarHandler implements MessageHandler {
 
     }
 
+
+    protected void cleanUpload(int fileId) {
+        MessageUploader.clean(fileId);
+    }
 }

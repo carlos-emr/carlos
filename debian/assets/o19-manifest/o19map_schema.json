@@ -23586,7 +23586,10 @@
    "oneIdEmail",
    "delegateOneIdEmail",
    "usingMfa",
-   "mfaSecret"
+   "mfaSecret",
+   "last_used_totp_step",
+   "mfa_failure_count",
+   "mfa_last_failure_ms"
   ],
   "serviceSpecialists": [
    "serviceId",
@@ -58944,7 +58947,10 @@
      "oneIdEmail",
      "delegateOneIdEmail",
      "usingMfa",
-     "mfaSecret"
+     "mfaSecret",
+     "last_used_totp_step",
+     "mfa_failure_count",
+     "mfa_last_failure_ms"
     ],
     "serviceSpecialists": [
      "serviceId",

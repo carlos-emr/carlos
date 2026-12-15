@@ -89,12 +89,25 @@ class RestAuthorizationMappingEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    @DisplayName("should answer 400 for an unknown summary after granting access to the patient")
+    void shouldAnswer400_whenSummaryIsUnknown() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(123))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
+
+        try (Response response = request().path("/recordUX/123/fullSummary/nosuchsummary").get()) {
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+    }
+
+    @Test
     @DisplayName("should not report an unrelated failure as a permission refusal")
     void shouldNotMapUnrelatedFailure_toForbidden() {
-        // Chart read granted, but an unknown summary code finds no summary bean: a server-side fault.
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq(123))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(123)))
+                .thenThrow(new IllegalStateException("Record service unavailable"));
 
-        assertThatThrownBy(() -> request().path("/recordUX/123/fullSummary/nosuchsummary").get())
-                .hasRootCauseInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> request().path("/recordUX/123/getAllergies").get())
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Record service unavailable");
     }
 }

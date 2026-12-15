@@ -667,7 +667,7 @@ async function workflow(s) {
     await editor.fill(draft);
     h.assert((await autosave).status() === 200, 'Autosave failed before reopening the draft');
     const mark = failureMark(s.recorder);
-    const exit = chart.locator('input[title="Exit"][onclick*="closeEnc("]');
+    const exit = chart.locator('input[type="image"][data-note-action="close"]');
     const [questions] = await Promise.all([
       h.withExpectedDialogs(chart, () => exit.click({ timeout: TIMEOUT }).catch(error => {
         if (!chart.isClosed()) throw error;

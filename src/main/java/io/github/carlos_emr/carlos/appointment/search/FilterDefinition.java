@@ -29,7 +29,11 @@
 package io.github.carlos_emr.carlos.appointment.search;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
+import io.github.carlos_emr.carlos.appointment.search.filters.FutureApptFilter;
+import io.github.carlos_emr.carlos.appointment.search.filters.OpenAccessFilter;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -57,6 +61,30 @@ public class FilterDefinition {
 
     public void setParams(Map<String, String> params) {
         this.params = params;
+    }
+
+    /** Provider filters override the clinic's entire list, in both search and confirmation. */
+    public static List<FilterDefinition> effectiveFor(SearchConfig clinic, Provider provider) {
+        List<FilterDefinition> filters = provider.getFilter();
+        return filters == null || filters.isEmpty() ? clinic.getFilter() : filters;
+    }
+
+    /** Re-evaluate moving time windows while the provider lock is held. */
+    public static boolean allowsConfirmation(SearchConfig clinic, Provider provider, TimeSlot slot) {
+        List<FilterDefinition> filters = effectiveFor(clinic, provider);
+        if (filters == null) return true;
+        for (FilterDefinition definition : filters) {
+            var filter = FilterRegistry.create(definition.getFilterClassName());
+            Map<String, String> options = definition.getParams();
+            if (filter instanceof FutureApptFilter future && !slot.getAvailableApptTime().after(future.cutoff(options))) {
+                return false;
+            }
+            if (filter instanceof OpenAccessFilter open
+                    && !open.isAllowedTime(slot.getCode(), slot.getAvailableApptTime(), options)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static FilterDefinition fromXml(Node node) {

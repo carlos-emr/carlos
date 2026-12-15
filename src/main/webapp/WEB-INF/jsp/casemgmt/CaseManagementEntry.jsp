@@ -276,7 +276,17 @@
             if (!legacyAutosaveStopped) legacyAutosaveTimer = setTimeout(autoSave, 60000);
         }
 
-        window.addEventListener('pagehide', function () {
+        window.addEventListener('pagehide', function (event) {
+            var editor = document.forms.caseManagementEntryForm;
+            var token = editor?.elements['CSRF-TOKEN']?.value;
+            var context = editor?.elements.chartContext?.value;
+            var text = document.getElementById('caseNote_note');
+            if (event && !event.persisted && context && token && !legacyAutosavePending && text && text.value === text.defaultValue) {
+                navigator.sendBeacon(editor.action, new URLSearchParams({
+                    method: 'cleanup', demographicNo: editor.elements.demographicNo.value, chartContext: context,
+                    encounterDraftEditor: editor.elements.encounterDraftEditor.value, 'CSRF-TOKEN': token
+                }));
+            }
             if (!legacyAutosaveStopped) legacyAutosaveSuspended = true;
             legacyAutosaveStopped = true;
             clearTimeout(legacyAutosaveTimer);
@@ -327,7 +337,7 @@
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
     <input type="hidden" name="encounterDraftEditor"
-           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
+           value="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms.openPage(request, demographicNo) %>' context="htmlAttribute"/>">
         <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
             <input type="hidden" name="from" value="casemgmt"/>
         </c:if>

@@ -189,6 +189,29 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
     /** Builds an identified detached compatibility view; does not persist or attach it. */
     public Measurement(Integer id) { this.id = id; }
 
+    /**
+     * Returns a detached view of a persisted reading with its exact instants restored.
+     * Copy stored fields verbatim, including null and empty source-provider references.
+     *
+     * @param source persisted measurement
+     * @param observed restored observation time, if known
+     * @param entered restored entry time
+     * @return an identified, detached measurement
+     */
+    public static Measurement withRestoredTimestamps(Measurement source, Date observed, Date entered) {
+        Measurement copy = new Measurement(source.getId());
+        copy.demographicId = source.getDemographicId();
+        copy.type = source.getType();
+        copy.providerNo = source.getProviderNo();
+        copy.measuringInstruction = source.getMeasuringInstruction();
+        copy.dataField = source.getDataField();
+        copy.comments = source.getComments();
+        copy.appointmentNo = source.getAppointmentNo();
+        copy.dateObserved = observed;
+        copy.createDate = entered;
+        return copy;
+    }
+
     @Override
     public Integer getId() {
         return id;

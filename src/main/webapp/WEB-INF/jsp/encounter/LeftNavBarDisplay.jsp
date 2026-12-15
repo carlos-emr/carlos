@@ -314,7 +314,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
 <%!
     public String getBackgroundColor(NavBarDisplayDAO dao) {
-        if (dao.hasHeadingColour()) {
+        if (io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction.validHeadingColour(dao.getHeadingColour())) {
             return "background-color: #" + dao.getHeadingColour() + ";";
         }
         return "";
@@ -475,9 +475,9 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
         if (url.startsWith("popupPage")) {
             Matcher matcher = pattern.matcher(url);
             if (matcher.find()) {
-                windowName = matcher.group(1);
+                windowName = SafeEncode.forJavaScriptAttribute(matcher.group(1));
                 reloadUrl += "&numToDisplay=6&cmd=" + cmd;
-                divReloadInfo = "reloadWindows['" + windowName + "'] = '" + SafeEncode.forJavaScript(reloadUrl) + "';reloadWindows['" + windowName + "div'] = '" + SafeEncode.forJavaScript(cmd) + "';";
+                divReloadInfo = "reloadWindows['" + windowName + "'] = '" + SafeEncode.forJavaScriptAttribute(reloadUrl) + "';reloadWindows['" + windowName + "div'] = '" + SafeEncode.forJavaScriptAttribute(cmd) + "';";
             }
 
         }

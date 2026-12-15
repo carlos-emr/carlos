@@ -44,8 +44,20 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
   const text = `${marker}-origin-program-browser-note H&P + café 中文`;
   let noteId;
   let browser;
+  // Live chart editors renew their leases while the document window is open.
+  // Allow only forward renewals. Keep the exact lock, owner, session and note.
+  const renewals = new Map();
+  const locks = () => sql.rows(`SELECT id,session_id,ip_address,provider_no,note_id,demographic_no,lock_acquired
+    FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`).map(row => {
+    const acquired = row.at(-1);
+    const previous = renewals.get(row[0]);
+    h.assert(previous === undefined || previous === acquired
+      || (previous !== 'NULL' && acquired !== 'NULL' && acquired > previous), 'A chart lock lost its lease');
+    renewals.set(row[0], acquired);
+    return row.slice(0, -1);
+  });
   const snapshot = () => ({ ...readPatientState(sql, patient),
-    locks: sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`),
+    locks: locks(),
     drugs: sql.rows(`SELECT * FROM drugs WHERE demographic_no=${patient} ORDER BY drugid`),
     prescriptions: sql.rows(`SELECT * FROM prescription WHERE demographic_no=${patient} ORDER BY script_no`),
     defaults: sql.rows(`SELECT * FROM provider_default_program WHERE provider_no=${q(provider)} ORDER BY program_id`),

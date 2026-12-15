@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/AppointmentQuickLinks.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.00990099009901,
+    "branches": 94.11764705882354,
+    "missedLines": [],
+    "missedBranchLines": [
+      32
+    ],
+    "executableLines": 13,
+    "sourceBlob": "142a3d8c439154b3904852a6cc22bf5faf9db0dd"
+  },
+  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+}

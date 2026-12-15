@@ -66,7 +66,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('appointment', 'reportable', NULL, NULL),
 ('appointment_status', 'reportable', NULL, NULL),
 ('appointmentArchive', 'reportable', NULL, NULL),
-('AppointmentSearch', 'reportable', 'fileContents,uuid', 'Provider appointment search XML configuration blob and UUID'),
+('AppointmentSearch', 'restricted', NULL, 'Provider booking rules and private XML configuration'),
 ('appointmentType', 'reportable', NULL, NULL),
 ('AppUser', 'restricted', NULL, 'Per-provider authentication data for external applications'),
 ('batch_billing', 'reportable', NULL, NULL),

@@ -21,142 +21,134 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.List;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
+import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
+import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManagerImpl;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-
-import io.github.carlos_emr.carlos.commn.dao.DigitalSignatureDao;
-import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
-import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
-/**
- * Unit tests for {@link DigitalSignatureUtils#storeDigitalSignatureFromTempFileToDB}.
- *
- * <p>Pins the behaviour of the {@code readAllBytes()} read: the persisted signature image must be a
- * byte-for-byte copy of the collected file, for both a small payload (the previous fixed 256&nbsp;KB
- * array persisted trailing padding) and a payload larger than that array (which would have been
- * truncated). The image is PHI, so an exact copy matters clinically and legally.</p>
- *
- * <p>The temp file is written to the real {@code java.io.tmpdir} under a unique request id (and
- * deleted afterward) because {@link DigitalSignatureUtils#getTempFilePath} derives the path from
- * that system property; the persisting DAO is mocked via {@link CarlosUnitTestBase}.</p>
- *
- * @since 2026-06-01
- */
-@DisplayName("DigitalSignatureUtils.storeDigitalSignatureFromTempFileToDB")
+@Tag("unit")
+@Tag("security")
 class DigitalSignatureUtilsUnitTest extends CarlosUnitTestBase {
+    private final MockHttpSession session = new MockHttpSession();
 
-    private static final int DEMOGRAPHIC_ID = 1373;
-
-    private LoggedInInfo loggedInInfo;
-    private final List<Path> writtenFiles = new ArrayList<>();
-
-    @BeforeEach
-    void setUp() {
-        loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-
-        SystemPreferencesDao systemPreferencesDao = createAndRegisterMock(SystemPreferencesDao.class);
-        when(systemPreferencesDao.isReadBooleanPreference(
-                SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)).thenReturn(true);
-
-        // storeDigitalSignatureFromTempFileToDB persists via SpringUtils.getBean(DigitalSignatureDao.class).
-        createAndRegisterMock(DigitalSignatureDao.class);
-    }
-
-    @AfterEach
-    void cleanUpFiles() throws IOException {
-        for (Path p : writtenFiles) {
-            Files.deleteIfExists(p);
-        }
+    @Test
+    void shouldCloseTemporaryInkWhenTheContainerPassivatesTheSession() throws Exception {
+        var key = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
+        var draft = DigitalSignatureUtils.find(session, "999998", key);
+        draft.write(new byte[] {1, 2, 3});
+        var owner = (jakarta.servlet.http.HttpSessionActivationListener)
+                session.getAttribute(DigitalSignatureUtils.class.getName());
+        owner.sessionWillPassivate(new jakarta.servlet.http.HttpSessionEvent(session));
+        assertThat(draft.read()).isNull();
+        assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
+        var persisted = (java.io.Serializable) owner;
+        var restored = org.apache.commons.lang3.SerializationUtils.roundtrip(persisted);
+        assertThat(restored).isNotSameAs(persisted).isInstanceOf(jakarta.servlet.http.HttpSessionActivationListener.class);
+        session.setAttribute(DigitalSignatureUtils.class.getName(), restored);
+        var next = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
+        assertThat(DigitalSignatureUtils.find(session, "999998", next)).isNotNull();
+        assertThat(DigitalSignatureUtils.find(session, "999998", key)).isNull();
+        session.invalidate();
     }
 
     @Test
-    @DisplayName("should start generated request ID with provider number")
-    void shouldStartGeneratedRequestId_withProviderNumber() {
-        String result = DigitalSignatureUtils.generateSignatureRequestId("999998");
-        assertThat(result).startsWith("999998");
+    void shouldRejectAnIncompleteCaptureContextBeforeOpeningADraft() {
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException().isThrownBy(
+                () -> DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 0));
+        assertThat(session.getAttribute(DigitalSignatureUtils.class.getName())).isNull();
     }
 
     @Test
-    @DisplayName("should include timestamp component in generated request ID")
-    void shouldIncludeTimestampComponent_inGeneratedRequestId() {
-        String result = DigitalSignatureUtils.generateSignatureRequestId("111");
-        assertThat(result.length()).isGreaterThan(3);
-    }
-
-    @Test
-    @DisplayName("should include signature request ID in temp filename")
-    void shouldIncludeRequestId_inTempFilename() {
-        String result = DigitalSignatureUtils.getTempFilePath("abc123");
-        assertThat(result).contains("signature_abc123.jpg");
-    }
-
-    @Test
-    @DisplayName("should use system temp directory for signature temp path")
-    void shouldUseSystemTempDir_forSignatureTempPath() {
-        String result = DigitalSignatureUtils.getTempFilePath("test");
-        assertThat(result).startsWith(System.getProperty("java.io.tmpdir"));
-    }
-
-    @Test
-    @DisplayName("should expose expected signature request ID key")
-    void shouldExposeExpectedSignatureRequestIdKey() {
+    void shouldIsolateDrafts_bySessionAndProviderAndCleanUpOnLogout() throws Exception {
+        String token = DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42);
+        assertThat(token).matches("[0-9a-f]{32}").isNotEqualTo(
+                DigitalSignatureUtils.issue(session, "999998", ModuleType.PRESCRIPTION, 42));
+        assertThat(DigitalSignatureUtils.find(session, "999997", token)).isNull();
+        assertThat(DigitalSignatureUtils.find(new MockHttpSession(), "999998", token)).isNull();
+        var capture = DigitalSignatureUtils.find(session, "999998", token);
+        assertThat(capture.read()).isNull();
+        capture.write(new byte[]{1, 2, 3});
+        var channel = (java.nio.channels.SeekableByteChannel) ReflectionTestUtils.getField(capture, "channel");
+        assertThat(channel.isOpen()).isTrue();
+        assertThat(ReflectionTestUtils.getField(capture, "file")).isNull();
+        assertThat(ReflectionTestUtils.getField(capture, "directory")).isNull();
+        assertThat(capture.beginUpload()).isTrue();
+        assertThat(capture.beginUpload()).isFalse();
+        capture.endUpload();
+        assertThat(capture.read()).containsExactly(1, 2, 3);
+        session.invalidate();
+        assertThat(channel.isOpen()).isFalse();
+        assertThat(capture.read()).isNull();
         assertThat(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY).isEqualTo("signatureRequestId");
     }
 
-    @Test
-    @DisplayName("should persist the exact signature bytes for a small payload")
-    void shouldPersistExactBytes_forSmallPayload() throws IOException {
-        byte[] expected = "small-signature-bytes".getBytes(StandardCharsets.UTF_8);
-
-        DigitalSignature result = storeSignature("small", expected);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getSignatureImage()).isEqualTo(expected);
-    }
-
-    @Test
-    @DisplayName("should persist the exact signature bytes for a payload larger than the old fixed buffer")
-    void shouldPersistExactBytes_forLargePayload() throws IOException {
-        // Larger than the removed fixed 256 KB array, so a truncating read would lose the tail.
-        byte[] expected = new byte[300_000];
-        for (int i = 0; i < expected.length; i++) {
-            expected[i] = (byte) (i % 256);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {7, 300000})
+    void shouldEncryptExactlyOnce_andRemoveTheDraftAfterPersistence(int size) throws Exception {
+        var dao = mock(DigitalSignatureDao.class);
+        registerMock(DigitalSignatureManager.class, new DigitalSignatureManagerImpl(dao));
+        var permissions = createAndRegisterMock(SecurityInfoManager.class);
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getSession()).thenReturn(session);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        var settings = createAndRegisterMock(SystemPreferencesDao.class);
+        when(settings.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures))
+                .thenReturn(true);
+        when(permissions.hasPrivilege(actor, "_eform", "w", (String) null)).thenReturn(true);
+        when(permissions.hasPrivilege(actor, "_eform", "w", "42")).thenReturn(true);
+        when(permissions.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        String token = DigitalSignatureUtils.issue(session, "999998", ModuleType.E_FORM, 42);
+        var capture = DigitalSignatureUtils.find(session, "999998", token);
+        byte[] payload = new byte[size];
+        new java.security.SecureRandom().nextBytes(payload);
+        capture.write(payload);
+        var channel = (java.nio.channels.SeekableByteChannel) ReflectionTestUtils.getField(capture, "channel");
+        var savedKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
+        try {
+            var key = javax.crypto.KeyGenerator.getInstance("AES").generateKey();
+            ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC",
+                    new javax.crypto.spec.SecretKeySpec(key.getEncoded(), "AES"));
+            DigitalSignature saved = DigitalSignatureUtils.storeDigitalSignatureFromTempFileToDB(actor, token, 42);
+            assertThat(saved.getSignatureImage()).isNotEqualTo(payload);
+            assertThat(EncryptionUtils.decrypt(saved.getSignatureImage())).isEqualTo(payload);
+            assertThat(saved.getModuleType()).isEqualTo(ModuleType.E_FORM);
+            verify(dao).persist(saved);
+            assertThat(channel.isOpen()).isFalse();
+            assertThat(DigitalSignatureUtils.storeDigitalSignatureFromTempFileToDB(actor, token, 42)).isNull();
+        } finally {
+            ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", savedKey);
+            session.invalidate();
         }
-
-        DigitalSignature result = storeSignature("large", expected);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getSignatureImage()).hasSameSizeAs(expected);
-        assertThat(result.getSignatureImage()).isEqualTo(expected);
     }
 
-    /**
-     * Writes {@code bytes} to the temp path the production code will read, then runs the store method.
-     * Uses a unique request id so concurrent tests do not collide on the shared temp directory.
-     */
-    private DigitalSignature storeSignature(String idPrefix, byte[] bytes) throws IOException {
-        String signatureRequestId = "junit" + idPrefix + System.nanoTime();
-        Path file = Paths.get(DigitalSignatureUtils.getTempFilePath(signatureRequestId));
-        writtenFiles.add(file);
-        Files.write(file, bytes);
-        return DigitalSignatureUtils.storeDigitalSignatureFromTempFileToDB(loggedInInfo, signatureRequestId, DEMOGRAPHIC_ID);
+    /** A consultation signed long after the form was drawn must still find its capture. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"7200,PT2H", "0,PT12H", "-1,PT12H", "172800,PT12H", "600,PT10M"})
+    void shouldKeepCaptureForTheSessionIdleWindow_fromItsLastUse(int sessionSeconds, String expected) {
+        var owned = new MockHttpSession();
+        owned.setMaxInactiveInterval(sessionSeconds);
+        String token = DigitalSignatureUtils.issue(owned, "999998", ModuleType.CONSULTATION, 42);
+        @SuppressWarnings("unchecked")
+        var live = (com.github.benmanes.caffeine.cache.Cache<String, Object>)
+                ReflectionTestUtils.getField(DigitalSignatureUtils.class, "LIVE");
+        var expiry = live.policy().expireVariably().orElseThrow();
+        java.time.Duration window = java.time.Duration.parse(expected);
+        assertThat(expiry.getExpiresAfter(token).orElseThrow())
+                .isGreaterThan(window.minusMinutes(1)).isLessThanOrEqualTo(window);
+        assertThat(DigitalSignatureUtils.find(owned, "999998", token)).isNotNull();
+        assertThat(expiry.getExpiresAfter(token).orElseThrow()).isGreaterThan(window.minusMinutes(1));
+        DigitalSignatureUtils.find(owned, "999998", token).discard();
     }
 }

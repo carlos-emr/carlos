@@ -60,10 +60,11 @@
             <textarea id="encounterFormReference" readonly></textarea>
         </div>
         <script>
-            // The logout filter appends a script after this page. Closing earlier can abort its request.
-            window.addEventListener('load', function () {
+            // Wait for the logout listener appended by LogoutBroadcastFilter before closing the popup.
+            const savedEncounter = encounterTarget(window);
+            document.addEventListener("DOMContentLoaded", function () {
                 completeEncounterForm(window, "${carlos:forJavaScript(requestScope.demographicNo)}",
-                    "${carlos:forJavaScript(requestScope.diagnosisVT)}");
+                    "${carlos:forJavaScript(requestScope.diagnosisVT)}", savedEncounter);
             }, {once: true});
         </script>
     </body>

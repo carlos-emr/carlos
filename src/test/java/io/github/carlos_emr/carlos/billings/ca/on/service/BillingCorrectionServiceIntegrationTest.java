@@ -135,7 +135,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         service = new BillingCorrectionService(
                 bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao,
-                billRepoDao, providerDao, billingServiceDao);
+                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
 
         request = new MockHttpServletRequest();
         loggedInInfo = Mockito.mock(LoggedInInfo.class);
@@ -361,7 +361,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         persistedHeader.setPayProgram(payProgram);
         persistedHeader.setPaid(new BigDecimal("12.50"));
         prepareCorrection(payProgram);
-        Date before = new Date();
+        // The Flyway schema persists payment dates to whole seconds.
+        long before = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toEpochMilli();
 
         assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
         entityManager.flush();
@@ -376,7 +377,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(payment.getTotal_payment()).isEqualByComparingTo("37.50");
         assertThat(payment.getCreator()).isEqualTo("999998");
         assertThat(payment.getPaymentTypeId()).isZero();
-        assertThat(payment.getPaymentDate()).isAfterOrEqualTo(before).isBeforeOrEqualTo(new Date());
+        assertThat(payment.getPaymentDate().getTime()).isBetween(before, System.currentTimeMillis());
         assertThat(reloaded.getPaid()).isEqualByComparingTo("50.00");
         assertThat(reloaded.getStatus()).isEqualTo("S");
         assertThat(billExtDao.getAccountVal(reloaded.getId(), BillingONExtDao.KEY_PAYMENT))
@@ -387,11 +388,14 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     void shouldNotDuplicateSettlement_whenSavedAgainOrReopenedAndResettled() {
         prepareCorrection("HCP");
         service.updateInvoice(loggedInInfo, request);
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         // Reopening an already paid invoice must not collect its amount again.
         request.setParameter("status", "O");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         request.setParameter("status", "S");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
@@ -800,8 +804,10 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("PAT");
         service.updateInvoice(loggedInInfo, request);
         request.setParameter("status", "O");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         request.setParameter("status", "S");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
@@ -1006,6 +1012,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("status", "O");
         request.setParameter("comment", "corrected");
         request.setParameter("xml_diagnostic_detail", "250");
+        request.removeParameter("correctionVersion");
         if (versioned) {
             request.setParameter("correctionVersion", currentVersion());
         }
@@ -1015,8 +1022,12 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
                 .isInstanceOfSatisfying(BillingCorrectionRefusedException.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INCOMPLETE_ROW);
-                    assertThat(refusal.argument()).isEqualTo("1");
+                    if (versioned) {
+                        assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.INCOMPLETE_ROW);
+                        assertThat(refusal.argument()).isEqualTo("1");
+                    } else {
+                        assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.STALE);
+                    }
                 });
         BillingONCHeader1 reloaded = reloadWithItems();
 
@@ -1044,6 +1055,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("xml_diagnostic_detail", "250");
         request.setParameter("xml_service_code1", "A007A");
         postRow(0, "A007A", "2", "40.00");
+        request.removeParameter("correctionVersion");
         if (!shape.equals("unversioned")) {
             request.setParameter("correctionVersion", currentVersion());
         }
@@ -1061,7 +1073,13 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         } else {
             assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
                     .isInstanceOfSatisfying(BillingCorrectionRefusedException.class,
-                            refusal -> assertThat(refusal.argument()).isEqualTo("1"));
+                            refusal -> {
+                                if (shape.equals("unversioned")) {
+                                    assertThat(refusal.reason()).isEqualTo(BillingCorrectionRefusedException.Reason.STALE);
+                                } else {
+                                    assertThat(refusal.argument()).isEqualTo("1");
+                                }
+                            });
             BillingONItem unchanged = itemWithId(reloadWithItems(), legacy.getId());
             assertThat(unchanged.getServiceCount()).isEqualTo(oldUnit);
             assertThat(unchanged.getFee()).isEqualTo(oldFee);
@@ -1192,6 +1210,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         // A second save of the deleted bill (the page shows its active lines) keeps its total.
         request.setParameter("comment", "second save");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 savedAgain = reloadWithItems();
 
@@ -1215,6 +1234,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         // Un-delete (D back to O), posting the rows the page shows.
         request.setParameter("status", "O");
+        request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 restored = reloadWithItems();
 
@@ -1445,7 +1465,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         postRow(0, "_987A", "1", "");
 
         var realPricingCorrection = new BillingCorrectionService(
-                bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao, billRepoDao, providerDao, scheduleDao);
+                bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao, billRepoDao, providerDao, scheduleDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
         realPricingCorrection.updateInvoice(loggedInInfo, request);
 
         BillingONCHeader1 saved = reloadWithItems();
@@ -1591,29 +1611,18 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
     }
 
-    @Test
-    void shouldSaveTheCorrection_whenNoVersionIsPosted() {
-        // A page opened before the version check existed posts none; it is saved as before.
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
+    void shouldRefuseUnversionedCorrection_beforeWriting(String version) {
         persistItem("A007A", "1", "30.00");
         prepareCorrection("HCP");
-        postVersionedCorrection(null);
+        postVersionedCorrection(version);
         request.setParameter("comment", "fixed");
 
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
-
-        assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
-    }
-
-    @Test
-    void shouldSaveTheCorrection_whenTheVersionIsBlank() {
-        persistItem("A007A", "1", "30.00");
-        prepareCorrection("HCP");
-        postVersionedCorrection(" ");
-        request.setParameter("comment", "fixed");
-
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
-
-        assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
+        assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, request))
+                .isInstanceOf(BillingCorrectionRefusedException.class);
+        assertThat(reloadWithItems().getComment()).isNotEqualTo("fixed");
     }
 
     @Test
@@ -1689,6 +1698,8 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         row.setRegion(region);
         row.setBillingserviceDate(effectiveDate == null ? null : java.sql.Date.valueOf(effectiveDate));
         row.setValue(value);
+        row.setGstFlag(false);
+        row.setSliFlag(false);
         return row;
     }
 
@@ -1759,6 +1770,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
      * the given {@code correctionVersion}; {@code null} posts none.
      */
     private void postVersionedCorrection(String version) {
+        request.removeParameter("correctionVersion");
         request.setParameter("status", "O");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
@@ -1786,6 +1798,17 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
                 .orElseThrow(() -> new AssertionError("no item " + id));
     }
 
+    @Test
+    void shouldCommitAndClose_whenSubmitButtonIsAbsent() {
+        persistedHeader.setPayProgram("HCP");
+        prepareCorrection("HCP");
+        request.removeParameter("submit");
+        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(bCh1Dao.find(persistedHeader.getId()).getStatus()).isEqualTo("S");
+    }
+
     private void prepareCorrection(String payProgram) {
         Provider provider = new Provider();
         provider.setProviderNo("999998");
@@ -1794,6 +1817,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         when(providerDao.getProvider("999998")).thenReturn(provider);
         request.setPreferredLocales(List.of(Locale.CANADA));
         request.setParameter("xml_billing_no", String.valueOf(persistedHeader.getId()));
+        request.setParameter("correctionVersion", currentVersion());
         request.setParameter("status", "S");
         request.setParameter("oldStatus", "O");
         request.setParameter("payProgram", payProgram);

@@ -120,7 +120,7 @@ public class SecurityAddSecurityHelper {
         s.setUserName(userName);
         s.setPassword(securityManager.encodePassword(password));
         s.setProviderNo(providerNo);
-        s.setPin(request.getParameter("pin"));
+        s.setPin(io.github.carlos_emr.carlos.security.PinCredentials.encodeNew(securityManager, request.getParameter("pin")));
         s.setBExpireset(request.getParameter("b_ExpireSet") == null ? 0 : Integer.parseInt(request.getParameter("b_ExpireSet")));
         s.setDateExpiredate(MyDateFormat.getSysDate(request.getParameter("date_ExpireDate")));
         s.setBLocallockset(request.getParameter("b_LocalLockSet") == null ? 0 : Integer.parseInt(request.getParameter("b_LocalLockSet")));
@@ -150,6 +150,10 @@ public class SecurityAddSecurityHelper {
         String password = request.getParameter("password");
         String passwordError = validatePassword(password, request.getParameter("conPassword"));
         if (passwordError != null) return passwordError;
+        String pin = request.getParameter("pin");
+        if (pin != null && !pin.isEmpty() && !io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(pin)) {
+            return "admin.securityrecord.msgPinInvalid";
+        }
 
         String providerNo = request.getParameter("provider_no");
         boolean isUserRecordAlreadyCreatedForProvider = !securityDao.findByProviderNo(providerNo).isEmpty();

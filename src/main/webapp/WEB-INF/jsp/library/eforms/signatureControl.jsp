@@ -24,25 +24,49 @@
         alert("The signatureControl library requires jQuery. Please ensure that it is loaded first");
     }
 
-    var signaturePadIFrameStart = "Signature:<br/><iframe style=\"width:500px; height:132px;\"id=\"signatureFrame\" src=\"";
-    var signaturePadIFrameEnd = "\" ></iframe>";
+    var signatureContext = "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>";
+
+    function signatureUrl(raw, path) {
+        if (typeof raw !== "string" || !raw.trim()) return null;
+        try {
+            var url = new URL(raw, window.location.href);
+            if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol) ||
+                url.username || url.password || url.hash ||
+                (url.pathname !== signatureContext + path && url.pathname !== path)) return null;
+            url.pathname = signatureContext + path;
+            return url;
+        } catch (invalid) {
+            return null;
+        }
+    }
+
+    function storedSignatureUrl(raw) {
+        var parsed = signatureUrl(raw, "/imageRenderingServlet");
+        if (!parsed) return null;
+        var id = parsed.searchParams.get("digitalSignatureId");
+        if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
+        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
+        return parsed.pathname + parsed.search;
+    }
+
     var signatureControl = {
         initialize: function (options) {
             var element = this;
             // Generating an eform configuration.
             if (typeof options == "undefined" || options == null || options.eform) {
-                options = typeof options == "undefined" ? {} : options;
-                element.sigHTML = "<%= request.getContextPath() %>/signature_pad/tabletSignature?inWindow=true&saveToDB=true&demographicNo=";
+                options = options || {};
+                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true";
                 element.signatureDisplay = "#signatureDisplay";
                 element.signatureInput = "#signatureInput";
                 element.signatureValue = "#signatureValue"
-                element.demographicNo = 0; //TODO: Keep on trucking
-                element.imgAttributes = "";
+                element.demographicNo = options.demographicNo || jQuery("[name='efmdemographic_no']").val()
+                    || new URL(window.location.href).searchParams.get("demographic_no");
 
                 var placeholder = jQuery(element.signatureInput);
-                if (!placeholder) {
-                    if (jQuery(".DoNotPrint")) {
-                        placeholder = jQuery("<div id='signatureInput'>&nbsp;</div>");
+                if (!placeholder.length) {
+                    if (jQuery(".DoNotPrint").length) {
+                        placeholder = document.createElement("div");
+                        placeholder.id = "signatureInput";
                         jQuery(".DoNotPrint").append(placeholder);
                     } else {
                         alert("Missing placeholder please ensure a div with the id signatureInput or a div with class DoNotPrint exists on the page .");
@@ -66,30 +90,22 @@
                     jQuery(element.signatureDisplay).css("position", "absolute");
                     jQuery(element.signatureDisplay).css("bottom", options.bottom);
                 }
-                if (options.width != null) {
-                    element.imgAttributes += options.width != null ? " width='" + options.width + "' " : "";
-                }
-                if (options.height != null) {
-                    element.imgAttributes += options.height != null ? " height='" + options.height + "' " : "";
-                }
-
-                if (jQuery(element.signatureValue) && "" != jQuery(element.signatureValue).val()) {
-                    jQuery(element.signatureDisplay).html("<img " + element.imgAttributes + " src='" + jQuery(element.signatureValue).val() + "' alt='signature' />");
-                }
-
-                element.refreshImage =
-                    function (e) {
-                        if (jQuery(element.signatureDisplay)) {
-                            jQuery(element.signatureDisplay).html("<img " + element.imgAttributes + " src='" + e.storedImageUrl + "&r=" + Math.floor(Math.random() * 1001) + "' alt='signature' />");
-                        }
-                        if (jQuery(element.signatureValue)) {
-                            jQuery(element.signatureValue).val(e.storedImageUrl + "&r=" + Math.floor(Math.random() * 1001));
-                        }
-                    };
-
-            }
-            // Configuring signature pad with user provided settings.
-            else {
+                element.refreshImage = function (event) {
+                    var url = storedSignatureUrl(event.storedImageUrl);
+                    var display = document.querySelector(element.signatureDisplay);
+                    if (!url || !display) return;
+                    var image = document.createElement("img");
+                    image.src = url;
+                    image.alt = "signature";
+                    ["width", "height"].forEach(function (dimension) {
+                        var size = Number(options[dimension]);
+                        if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
+                    });
+                    display.replaceChildren(image);
+                    jQuery(element.signatureValue).val(url);
+                };
+                element.refreshImage({storedImageUrl: jQuery(element.signatureValue).val()});
+            } else {
                 if (options.sigHTML == null) {
                     alert("Error, missing url for tabletSignature.jsp");
                     return;
@@ -107,7 +123,8 @@
                 element.refreshImage = options.refreshImage == null
                     ? function (e) {
                         if (jQuery(element.signatureDisplay)) {
-                            jQuery(element.signatureDisplay).attr("src", e.storedImageUrl + "&r=" + Math.floor(Math.random() * 1001));
+                            var source = storedSignatureUrl(e.storedImageUrl);
+                            if (source) jQuery(element.signatureDisplay).attr("src", source);
                         }
                     } : options.refreshImage;
             }
@@ -119,12 +136,26 @@
                     element.isSignatureDirty = e.isDirty;
                     element.isSignatureSaved = e.isSave;
                     if (e.isSave) {
-                        element.refreshImage(e);
+                        var url = storedSignatureUrl(e.storedImageUrl);
+                        if (url) element.refreshImage(Object.assign({}, e, {storedImageUrl: url}));
                     }
                 }
                 : options.signatureHandler;
-            if ($(element.signatureInput)) {
-                $(element.signatureInput).html(signaturePadIFrameStart + element.sigHTML + signaturePadIFrameEnd);
+            var target = document.querySelector(element.signatureInput);
+            var pad = signatureUrl(element.sigHTML, "/signature_pad/tabletSignature");
+            if (target && pad) {
+                if (/^[1-9][0-9]*$/.test(element.demographicNo)) {
+                    pad.searchParams.set("demographicNo", element.demographicNo);
+                } else if (!pad.searchParams.has("signatureRequestId")) {
+                    return element;
+                }
+                var frame = document.createElement("iframe");
+                frame.id = "signatureFrame";
+                frame.title = "Signature";
+                frame.width = 500;
+                frame.height = 132;
+                frame.src = pad.href;
+                target.replaceChildren(document.createTextNode("Signature:"), document.createElement("br"), frame);
             }
             return element;
         }

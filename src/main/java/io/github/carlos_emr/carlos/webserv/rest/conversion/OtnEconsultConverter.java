@@ -69,7 +69,7 @@ public class OtnEconsultConverter extends AbstractConverter<Document, OtnEconsul
         document.setPublic1(0);
         document.setDocClass("");
         document.setDocSubClass("");
-        document.setDocxml("");
+        document.setDocxml(importMetadata(t, loggedInInfo.getLoggedInProviderNo()));
         document.setSource("");
         document.setSourceFacility("");
         document.setProgramId(-1);
@@ -77,6 +77,27 @@ public class OtnEconsultConverter extends AbstractConverter<Document, OtnEconsul
         document.setAppointmentNo(-1);
 
         return document;
+    }
+
+    /** Stable import metadata for exact retries. Keep patient identifiers and file contents out of the XML. */
+    private static String importMetadata(OtnEconsult submission, String provider) {
+        if (submission.getContents() == null || submission.getContents().length == 0) return "";
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            var fields = java.util.Arrays.asList(provider, submission.getDemographicNo(), submission.getConsultId(),
+                    submission.getImportDate() == null ? null : submission.getImportDate().getTime(),
+                    submission.getFileName(), submission.getContentType(), submission.getDocDescription());
+            for (Object field : fields) {
+                String value = field == null ? "-" : "+" + field;
+                byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+            String key = java.util.HexFormat.of().formatHex(digest.digest(submission.getContents()));
+            return "<otn-import sha256=\"" + key + "\"/>";
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is required for eConsult imports", unavailable);
+        }
     }
 
     @Override

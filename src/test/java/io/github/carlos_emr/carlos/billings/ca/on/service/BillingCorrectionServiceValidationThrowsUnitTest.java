@@ -108,7 +108,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     private BillingCorrectionService newService() {
         return new BillingCorrectionService(
                 bPaymentDao, bCh1Dao, billExtDao, billingPaymentTypeDao,
-                billRepoDao, providerDao, billingServiceDao);
+                billRepoDao, providerDao, billingServiceDao, org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
     }
 
     @BeforeEach
@@ -191,6 +191,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         BillingONCHeader1 bill = new BillingONCHeader1();
         when(bCh1Dao.findForUpdate(Integer.valueOf(42))).thenReturn(bill);
         when(bCh1Dao.findWithItems(Integer.valueOf(42))).thenReturn(bill);
+        mockRequest.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
 
         assertThatThrownBy(() -> service.updateInvoice(loggedInInfo, mockRequest))
                 .isInstanceOf(BillingValidationException.class)
@@ -329,4 +330,17 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
                 Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
     }
+
+    @Test
+    void shouldRejectUnconfiguredPaymentType_whenSwitchingToThirdPartyBilling() {
+        assertThatThrownBy(() -> BillingCorrectionService.defaultPaymentType(java.util.List.of()))
+                .isInstanceOf(BillingValidationException.class);
+        assertThatThrownBy(() -> BillingCorrectionService.defaultPaymentType(null))
+                .isInstanceOf(BillingValidationException.class);
+        BillingPaymentType first = new BillingPaymentType();
+        first.setId(8);
+        org.assertj.core.api.Assertions.assertThat(BillingCorrectionService.defaultPaymentType(java.util.List.of(first)))
+                .isEqualTo("8");
+    }
+
 }

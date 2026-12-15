@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
+import org.springframework.mock.web.MockHttpServletRequest;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
@@ -116,6 +118,7 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
     @Mock
     private SecurityInfoManager securityInfoManager;
 
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
     private DemographicService service;
     /** Swapped to null in UNAUTHORIZED tests. */
     private LoggedInInfo loggedInInfo;
@@ -128,6 +131,11 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
     private DemographicService serviceWithProjections(CdsLegacyProjectionService projections) {
         var result = new DemographicService(projections) {
+            @Override
+            protected MockHttpServletRequest getHttpServletRequest() {
+                return request;
+            }
+
             @Override
             protected LoggedInInfo getLoggedInInfo() {
                 return loggedInInfo;
@@ -238,11 +246,36 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             injectDependency(service, "specialistDao", mock(ProfessionalSpecialistDao.class));
         }
 
+        @Test
+        void shouldEnforceRecordRestrictions_evenWhenNoOptionalCategoriesAreIncluded() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(false);
+            assertClinicalAuthorizationDenied(List.of());
+            verify(demographics, never()).getDemographic(loggedInInfo, 42);
+        }
+
         private void authorizeRecord() {
+            org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
             var patient = new Demographic(42, "Test", "Patient");
             patient.setYearOfBirth("1970"); patient.setMonthOfBirth("01"); patient.setDateOfBirth("01");
             when(demographics.getDemographic(loggedInInfo, 42)).thenReturn(patient);
+        }
+
+        @Test
+        void shouldSerializeIndependentPatientAndRosterChoices_whenStatusesDiffer() throws Exception {
+            authorizeRecord();
+            when(demographics.getPatientStatusList()).thenReturn(List.of("active"));
+            when(demographics.getRosterStatusList()).thenReturn(List.of("enrolled"));
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            for (var result : List.of(service.getDemographicData(42, List.of()),
+                    service.getBasicDemographicData(42, List.of()))) {
+                var json = mapper.readTree(mapper.writeValueAsBytes(result));
+                assertThat(json.at("/patientStatusList").size()).isOne();
+                assertThat(json.at("/rosterStatusList").size()).isOne();
+                assertThat(json.at("/patientStatusList/0/value").asText()).isEqualTo("active");
+                assertThat(json.at("/rosterStatusList/0/value").asText()).isEqualTo("enrolled");
+            }
         }
 
         private void authorizeCategories(String... includes) {
@@ -368,6 +401,8 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldRetainValuesAndNumericDateWire_forOrdinaryNativeIncludes() throws Exception {
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS, new OAuthScopes.DemographicAccess(false,
+                    List.of("demographic.read", "allergy.read", "measurement.write", "note.read", "rx.read")));
             authorizeRecord();
             authorizeCategories("allergies", "measurements", "notes", "medications");
             var observed = new Date(946684800000L);
@@ -478,7 +513,24 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRefuseMissingGrants_beforeReadingAnyPartOfTheRecord() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", 42)).thenReturn(true);
+            for (boolean restricted : List.of(true, false)) {
+                request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
+                        new OAuthScopes.DemographicAccess(restricted, List.of("demographic.read")));
+                for (String include : List.of("allergies", "measurements", "notes", "medications")) {
+                    assertThrowsWithStatus(() -> service.getDemographicData(42, List.of(include)), Response.Status.FORBIDDEN);
+                }
+            }
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS,
+                    new OAuthScopes.DemographicAccess(false, List.of("demographic.read", "note.read")));
+            assertThrowsWithStatus(() -> service.getDemographicData(42, List.of("notes", "medications")), Response.Status.FORBIDDEN);
+            verifyNoInteractions(records, demographics, measurements, allergies, notes, medications);
+        }
+
+        @Test
         void shouldNotIntroduceBlanketImportBlock_forEmptyUnknownAndContactIncludes() throws Exception {
+            request.setAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS, new OAuthScopes.DemographicAccess(true, List.of()));
             authorizeRecord();
             for (List<String> includes : List.of(List.<String>of(), List.of("unrecognized"), List.of("contacts"))) {
                 assertThat(service.getDemographicData(42, includes).getDemographicNo()).isEqualTo(42);
@@ -497,7 +549,12 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             Demographic contact = new Demographic(43, "Test", "Contact");
             ReflectionTestUtils.setField(contact, "phone", null);
             ReflectionTestUtils.setField(contact, "phone2", null);
-            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(relationship));
+            DemographicContact malformed = new DemographicContact();
+            malformed.setType(DemographicContact.TYPE_CONTACT);
+            malformed.setCategory(DemographicContact.CATEGORY_PERSONAL);
+            malformed.setConsentToContact(true);
+            malformed.setContactId("99999999999999999");
+            when(demographics.getDemographicContacts(loggedInInfo, 42)).thenReturn(List.of(malformed, relationship));
             when(demographics.getDemographic(loggedInInfo, 43)).thenReturn(contact);
 
             org.mockito.Mockito.lenient().when(demographics.getDemographicExt(loggedInInfo, 42, "demo_cell"))
@@ -879,10 +936,10 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should request record-level 'w' for the demographicNo and throw 403 when denied for DELETE /demographics/{id}")
-        void shouldThrowForbidden_whenWritePrivilegeDenied_forDelete() {
+        @DisplayName("should request record-level 'd' for the demographicNo and throw 403 when denied for DELETE /demographics/{id}")
+        void shouldThrowForbidden_whenDeletePrivilegeDenied_forDelete() {
             assertThrowsWithStatus(() -> service.deleteDemographicData(42), Response.Status.FORBIDDEN);
-            verifyRecordPrivilegeRequested("w", 42);
+            verifyRecordPrivilegeRequested("d", 42);
         }
     }
 }

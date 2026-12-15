@@ -2391,6 +2391,72 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
         });
     }
 
+    @Test
+    void shouldResolveEachRoleAndNameIndependently_whenSomeContactTargetsAreMissing() {
+        registerContactActionBeans();
+        var previousProviders = Contact2Action.providerDao;
+        var previousSpecialties = Contact2Action.contactSpecialtyDao;
+        var previousSpecialists = Contact2Action.professionalSpecialistDao;
+        var previousContacts = Contact2Action.contactDao;
+        try {
+            Contact2Action.providerDao = mockProviderDao;
+            Contact2Action.contactSpecialtyDao = mockContactSpecialtyDao;
+            Contact2Action.professionalSpecialistDao = mockProfessionalSpecialistDao;
+            Contact2Action.contactDao = mockContactDao;
+            var provider = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.model.Provider.class);
+            when(provider.getFormattedName()).thenReturn("First Provider");
+            when(mockProviderDao.getProvider("A")).thenReturn(provider);
+            var specialty = new io.github.carlos_emr.carlos.commn.model.ContactSpecialty();
+            specialty.setSpecialty("First Role");
+            when(mockContactSpecialtyDao.find(1)).thenReturn(specialty);
+            var first = contactRow(DemographicContact.TYPE_PROVIDER, "A", "1");
+            var second = contactRow(DemographicContact.TYPE_PROVIDER, "B", "2");
+            var third = contactRow(DemographicContact.TYPE_CONTACT, "3", "friend");
+            var fourth = contactRow(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "4", "4");
+            var fifth = contactRow(DemographicContact.TYPE_DEMOGRAPHIC, "5", null);
+            var rows = List.of(first, second, third, fourth, fifth);
+            withContactDao(() -> Contact2Action.fillContactNames(rows));
+            assertThat(first.getContactName()).isEqualTo("First Provider");
+            assertThat(first.getRole()).isEqualTo("First Role");
+            assertThat(second.getRole()).isEqualTo("UNKNOWN");
+            assertThat(rows.subList(1, rows.size())).extracting(DemographicContact::getContactName)
+                    .containsOnly("Error: Contact Support");
+
+            Contact contact = new Contact();
+            contact.setFirstName("Local");
+            contact.setLastName("Contact");
+            var specialist = new ProfessionalSpecialist();
+            specialist.setFirstName("Current");
+            specialist.setLastName("Specialist");
+            specialist.setSpecialtyType("1");
+            when(mockContactDao.find(3)).thenReturn(contact);
+            when(mockProfessionalSpecialistDao.find(4)).thenReturn(specialist);
+            when(mockDemographicDao.getClientByDemographicNo(5)).thenReturn(new Demographic(5, "Client", "Test"));
+            var invalid = contactRow(DemographicContact.TYPE_CONTACT, "99999999999999999", "unknown");
+            fourth.setRole("4");
+            withContactDao(() -> Contact2Action.fillContactNames(List.of(third, fourth, fifth, invalid)));
+            assertThat(third.getContactName()).isEqualTo(contact.getFormattedName());
+            assertThat(third.getDetails()).isSameAs(contact);
+            assertThat(fourth.getContactName()).isEqualTo(specialist.getFormattedName());
+            assertThat(fourth.getRole()).isEqualTo("First Role");
+            assertThat(fifth.getContactName()).isEqualTo("Test, Client");
+            assertThat(invalid.getContactName()).isEqualTo("Error: Contact Support");
+        } finally {
+            Contact2Action.providerDao = previousProviders;
+            Contact2Action.contactSpecialtyDao = previousSpecialties;
+            Contact2Action.professionalSpecialistDao = previousSpecialists;
+            Contact2Action.contactDao = previousContacts;
+        }
+    }
+
+    private DemographicContact contactRow(int type, String id, String role) {
+        DemographicContact contact = new DemographicContact();
+        contact.setType(type);
+        contact.setContactId(id);
+        contact.setRole(role);
+        return contact;
+    }
+
     private void withContactDao(Runnable scenario) {
         // The legacy action caches this bean statically. Isolate each scenario
         // without leaving a different DAO behind for other tests.

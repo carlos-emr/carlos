@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.model.*;
@@ -1339,6 +1340,40 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     @Test
+    void shouldClearDeletedLockAndSignalFailure_whenReplacementLookupFails() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
+
+        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+    }
+
+    @Test
+    void shouldRetainConcurrentEditor_whenAnotherLockIsFoundDuringRelease() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        var newEditor = new CasemgmtNoteLock();
+        var remaining = new CasemgmtNoteLock();
+        remaining.setProviderNo("999998");
+        remaining.setSessionId(session.getId());
+        remaining.setDemographicNo(1);
+        remaining.setNoteId(0L);
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenAnswer(invocation -> {
+            assertThat(Thread.holdsLock(org.springframework.web.util.WebUtils.getSessionMutex(session))).isFalse();
+            assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+            session.setAttribute("casemgmtNoteLock1", newEditor);
+            return List.of(remaining);
+        });
+
+        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
+    }
+
+    @Test
     void shouldKeepTheOpenNotesLockCached_whenAnAbandonedSwitchReleasesTheNoteItTook() {
         CaseManagementNote other = anotherStoredNote();
         long now = System.currentTimeMillis();
@@ -1601,6 +1636,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
+        if (cleanup) next.setParameter("encounterDraftEditor", ChartEditorForms.openPage(request, "1"));
         CaseManagementEntry2Action editor = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
         editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();

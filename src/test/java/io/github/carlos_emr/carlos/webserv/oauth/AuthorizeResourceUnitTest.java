@@ -155,7 +155,9 @@ class AuthorizeResourceUnitTest {
         // AbstractHTTPDestination.flushHeaders leaves the response alone when the exchange
         // carries REQUEST_REDIRECTED.
         OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
-        when(provider.getRequestToken("request-token")).thenReturn(requestToken("request-token"));
+        RequestToken pending = requestToken("request-token");
+        pending.setVerifier(" ");
+        when(provider.getRequestToken("request-token")).thenReturn(pending);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -169,6 +171,61 @@ class AuthorizeResourceUnitTest {
 
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/login/3rdpartyLogin.jsp");
         assertThat(exchange.get(AbstractHTTPDestination.REQUEST_REDIRECTED)).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("should refuse an already approved request before staging a new nonce")
+    void shouldRefuseConsent_whenRequestTokenHasVerifier() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken token = requestToken("request-token");
+        token.setVerifier("existing");
+        when(provider.getRequestToken("request-token")).thenReturn(token);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getErrorMessage()).isEqualTo("request_token_already_authorized");
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getSession(false)).isNull();
+        assertThat(token.getVerifier()).isEqualTo("existing");
+    }
+
+    @Test
+    void shouldRefuseToRenderAgain_whenADifferentProviderSignsInAfterApproval() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken approved = requestToken("request-token");
+        approved.setVerifier("original");
+        when(provider.getRequestToken("request-token")).thenReturn(approved);
+        var request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        request.getSession().setAttribute("user", "888");
+        var response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getAttribute("oauthData")).isNull();
+        assertThat(approved.getVerifier()).isEqualTo("original");
+        verify(provider, never()).finalizeAuthorization(approved, "888");
+    }
+
+    @Test
+    void shouldSkipRendering_whenAnotherTabApprovesDuringPagePreparation() throws Exception {
+        OscarOAuthDataProvider provider = mock(OscarOAuthDataProvider.class);
+        RequestToken approved = requestToken("request-token");
+        approved.setVerifier("other-tab");
+        when(provider.getRequestToken("request-token")).thenReturn(requestToken("request-token"), approved);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ws/oauth/authorize");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        resource(request, response, provider).showConsent("request-token");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(request.getSession(false)).isNull();
+        assertThat(request.getAttribute("oauthData")).isNull();
     }
 
     @Test
@@ -665,6 +722,7 @@ class AuthorizeResourceUnitTest {
                 .approve("req-done", nonce1, "allow");
         assertThat(res1.getStatus()).isEqualTo(409);
         assertThat(res1.getEntity()).isEqualTo("request_token_already_authorized");
+        assertThat(req1.getSession().getAttribute("oauth.authorize.nonce.req-done")).isEqualTo(nonce1);
         verify(provider, never()).finalizeAuthorization(alreadyFinalized, "999");
 
         RequestToken racing = requestToken("req-race");

@@ -31,14 +31,17 @@ package io.github.carlos_emr.carlos.webserv;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import jakarta.jws.WebService;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.appointment.search.AppointmentType;
+import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.SearchConfig;
 import io.github.carlos_emr.carlos.appointment.search.TimeSlot;
 import io.github.carlos_emr.carlos.appointment.search.BookingError;
@@ -173,27 +176,55 @@ public class BookingWs extends AbstractWs {
     public AppointmentConfirmationTransfer bookAppointment(String encryptedAppointmentTimeSlot, String appointmentNotes) {
         requirePrivilege(APPOINTMENT_OBJECT, "w");
         String providerNo = this.getLoggedInInfo().getLoggedInProviderNo();
-        SearchConfig config = appointmentSearchManager.getProviderSearchConfig(providerNo);
-
         try {
+            return appointmentSearchManager.withBookingConfig(providerNo, config ->
+                    confirmAppointment(providerNo, config, encryptedAppointmentTimeSlot, appointmentNotes));
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (RuntimeException failure) {
+            logger.warn("Unable to confirm appointment ({})", failure.getClass().getSimpleName());
+            return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
+        }
+    }
 
+    private AppointmentConfirmationTransfer confirmAppointment(String providerNo, SearchConfig config,
+                                                               String encryptedAppointmentTimeSlot, String appointmentNotes) {
+        try {
             TimeSlot timeslot = config.decryptTimeSlot(encryptedAppointmentTimeSlot);
             requirePatientAccess(APPOINTMENT_OBJECT, "w", timeslot.getDemographicNo());
+            Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), timeslot.getDemographicNo());
+            String mrp = demographic.getProviderNo();
+            // Search uses the selected provider's settings on this patient's care team.
+            var selected = config.getProvider(mrp, timeslot.getProviderNo());
+            if (selected == null || timeslot.getAppointmentType() == null || timeslot.getCode() == null) {
+                return bookingConflict();
+            }
+            Character[] codes = selected.getAppointmentTypes().get(timeslot.getAppointmentType().toString());
+            Set<Character> allowedCodes = codes == null ? Set.of() : Set.copyOf(Arrays.asList(codes));
+            if (!allowedCodes.contains(timeslot.getCode())) return bookingConflict();
             AppointmentType apptType = config.getAppointmentType(timeslot.getAppointmentType());
+            if (apptType == null) return bookingConflict();
             String reason = apptType.getName();
 
             String appointmentLocation = config.getAppointmentLocation();
-            Calendar endTime = calculateEndTime(config, timeslot.getAvailableApptTime(), timeslot.getProviderNo(), timeslot.getAppointmentType(), timeslot.getCode());
+            Integer duration = config.getAppointmentDuration(mrp, timeslot.getProviderNo(),
+                    timeslot.getAppointmentType(), timeslot.getCode());
+            if (duration == null || duration < 1 || duration > 24 * 60) {
+                throw new IllegalArgumentException("Invalid appointment duration");
+            }
+            if (!duration.equals(timeslot.getDurationMinutes())) return bookingConflict();
+            Calendar endTime = (Calendar) timeslot.getAvailableApptTime().clone();
+            endTime.add(Calendar.MINUTE, duration);
             Appointment appointment = new Appointment();
             appointment.setReasonCode(apptType.getMappingOscarApptType());
             //appointmentTransfer.copyTo(appointment);
             appointment.setAppointmentDate(timeslot.getAvailableApptTime().getTime());
-            appointment.setEndTime(endTime.getTime());
+            // SOAP confirms the exclusive end, but CARLOS stores the last occupied minute.
+            Calendar lastMinute = (Calendar) endTime.clone();
+            lastMinute.add(Calendar.MINUTE, -1);
+            appointment.setEndTime(lastMinute.getTime());
             appointment.setStartTime(timeslot.getAvailableApptTime().getTime());
             appointment.setDemographicNo(timeslot.getDemographicNo());
-
-            Demographic demographic = demographicManager.getDemographic(getLoggedInInfo(), timeslot.getDemographicNo());
-
             appointment.setName(demographic.getFormattedName());
             appointment.setNotes(appointmentNotes);
             appointment.setReason(reason);
@@ -205,45 +236,23 @@ public class BookingWs extends AbstractWs {
                 appointment.setLocation(appointmentLocation);
             }
 
-            scheduleManager.addAppointment(getLoggedInInfo(), getLoggedInSecurity(), appointment);
-            Integer appointmentId = appointment.getId();
-            if (scheduleManager.removeIfDoubleBooked(getLoggedInInfo(), timeslot.getAvailableApptTime(), endTime, providerNo, appointment)) {
-                String msg = "Booking conflict, some one else may have taken that time slot just now.";
-                logger.debug(msg);
-                return new AppointmentConfirmationTransfer(new BookingError("DOUBLE_BOOKED", msg));
+            if (!scheduleManager.bookIfUnoccupied(getLoggedInInfo(), getLoggedInSecurity(), appointment,
+                    timeslot.getCode(), allowedCodes, () -> FilterDefinition.allowsConfirmation(config, selected, timeslot))) {
+                return bookingConflict();
             }
 
-            //There was a check to see if there was more than one appt book for that day but
-			/*if(appointmentId == -1){
-				String msg = "You may not book more appointments on this day.";
-				logger.debug(msg);
-				return new AppointmentConfirmationTransfer(new BookingError("LIMIT_EXCEED", msg));
-			}*/
-            if (appointmentId != null) {
-                return new AppointmentConfirmationTransfer(timeslot.getAvailableApptTime(), endTime, getLongExtDateTime(getLoggedInInfo().getLocale(), timeslot.getAvailableApptTime()), EDocUtil.getProviderName(timeslot.getProviderNo()), config.getTitle());
-            }
-
+            return new AppointmentConfirmationTransfer(timeslot.getAvailableApptTime(), endTime, getLongExtDateTime(getLoggedInInfo().getLocale(), timeslot.getAvailableApptTime()), EDocUtil.getProviderName(timeslot.getProviderNo()), config.getTitle());
         } catch (SecurityException denied) {
             throw denied;
-        } catch (Exception e) {
-            logger.error("Unexpected error", e);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Unable to confirm appointment", failure);
         }
-        return new AppointmentConfirmationTransfer(new BookingError("ERROR", "Unable to create appointment"));
-
     }
 
 
-    //cancelAppointment
-
-    private static Calendar calculateEndTime(SearchConfig clinic, Calendar startTime, String providerId, Long appointmentTypeId, Character code) {
-        int durationMinutes = clinic.getAppointmentDuration(providerId, appointmentTypeId, code);
-
-        Calendar endTime = (Calendar) startTime.clone();
-        endTime.add(Calendar.MINUTE, durationMinutes);
-        endTime.getTimeInMillis();
-        return endTime;
+    private static AppointmentConfirmationTransfer bookingConflict() {
+        return new AppointmentConfirmationTransfer(new BookingError("DOUBLE_BOOKED", "This time slot is no longer available."));
     }
-
 
     private static String getTimeDisplayHtmlEscaped(Locale locale, Calendar date) {
         SimpleDateFormat simpleDateFormat = new SimpleDateFormat("hh:mm a", locale);

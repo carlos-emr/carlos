@@ -31,6 +31,8 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -173,6 +175,8 @@ public class AddEForm2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                request.getParameter("efmdemographic_no"), "_eform", "w");
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER),
                 request.getParameter("efmfid"), request.getParameter("efmdemographic_no"));
@@ -222,6 +226,31 @@ public class AddEForm2Action extends ActionSupport {
 
     private String answerConflict(String message) {
         return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
+    }
+
+    /**
+     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
+     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
+     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
+     * the signature ownership lookup) checks it again before using it.
+     */
+    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
+            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
+
+    /**
+     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
+     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
+     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
+     */
+    static boolean isLocalSignatureReference(String value, String contextPath) {
+        if (value == null) return false;
+        if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(value, contextPath) != null) {
+            return true;
+        }
+        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
+        return otherContext.matches() && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
     }
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
@@ -375,6 +404,16 @@ public class AddEForm2Action extends ActionSupport {
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+        }
+
+        // A pad stores one local signature reference. Validate the restored field before any template writes.
+        int signatureIndex = paramNames.indexOf("signatureValue");
+        if (signatureIndex >= 0) {
+            String value = paramValues.get(signatureIndex);
+            if (submittedValues.containsKey("signatureValue")
+                    || (value != null && !value.isBlank() && !isLocalSignatureReference(value, request.getContextPath()))) {
+                return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+            }
         }
 
         EForm curForm = new EForm(fid, demographic_no, providerNo);

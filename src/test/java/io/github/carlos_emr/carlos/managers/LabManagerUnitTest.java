@@ -106,9 +106,13 @@ public class LabManagerUnitTest extends LabUnitTestBase {
         registerMock(NioFileManager.class, mockNioFileManager);
 
         // Security manager returns true for all privilege checks by default
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
 
+        lenient().when(mockPatientLabRoutingDao.findByLabNoAndLabType(anyInt(),
+                org.mockito.ArgumentMatchers.eq(PatientLabRoutingDao.HL7))).thenAnswer(call ->
+                List.of(createTestPatientLabRouting(call.getArgument(0), TEST_DEMO_NO)));
         // Create manager instance
         labManager = new LabManagerImpl();
 
@@ -437,33 +441,19 @@ public class LabManagerUnitTest extends LabUnitTestBase {
         @Test
         @Tag("read")
         @DisplayName("should handle zero lab ID")
-        void shouldReturnNull_whenLabIdIsZero() {
-            // Given
-            when(mockHl7TextMessageDao.find(0))
-                .thenReturn(null);
-
-            // When
-            Hl7TextMessage result = labManager.getHl7Message(mockLoggedInInfo, 0);
-
-            // Then
-            assertThat(result).isNull();
-            verify(mockHl7TextMessageDao).find(0);
+        void shouldRejectInvalidLabId_whenLabIdIsZero() {
+            assertThatThrownBy(() -> labManager.getHl7Message(mockLoggedInInfo, 0))
+                    .isInstanceOf(SecurityException.class);
+            verify(mockHl7TextMessageDao, never()).find(0);
         }
 
         @Test
         @Tag("read")
         @DisplayName("should handle negative lab ID")
-        void shouldReturnNull_whenLabIdIsNegative() {
-            // Given
-            when(mockHl7TextMessageDao.find(-1))
-                .thenReturn(null);
-
-            // When
-            Hl7TextMessage result = labManager.getHl7Message(mockLoggedInInfo, -1);
-
-            // Then
-            assertThat(result).isNull();
-            verify(mockHl7TextMessageDao).find(-1);
+        void shouldRejectInvalidLabId_whenLabIdIsNegative() {
+            assertThatThrownBy(() -> labManager.getHl7Message(mockLoggedInInfo, -1))
+                    .isInstanceOf(SecurityException.class);
+            verify(mockHl7TextMessageDao, never()).find(-1);
         }
     }
 
@@ -657,18 +647,8 @@ public class LabManagerUnitTest extends LabUnitTestBase {
         @Tag("read")
         @DisplayName("should handle null segmentId in renderLab")
         void shouldHandleNullSegmentId_whenRenderLabCalled() {
-            // Given - renderLab with null segmentId will attempt PDF generation
-            // which will throw an exception when creating LabPDFCreator with null ID.
-            // The security check passes, so the method proceeds to file creation.
-            // Since LabPDFCreator uses Spring/Hibernate internals, this will fail with
-            // an exception that gets wrapped as PDFGenerationException.
-            // We just verify the security check still happens.
-
-            // When / Then - the method will throw some form of exception due to null
             assertThatThrownBy(() -> labManager.renderLab(mockLoggedInInfo, null))
-                .isInstanceOf(Exception.class);
-
-            // Verify security was checked before the failure
+                    .isInstanceOf(SecurityException.class);
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_lab", "r", null);
         }
 
@@ -810,5 +790,13 @@ public class LabManagerUnitTest extends LabUnitTestBase {
             // Then - note: the implementation always calls findByLabIdList, even with empty list
             verify(mockHl7TextInfoDao).findByLabIdList(Collections.emptyList());
         }
+    }
+
+    @Test
+    void shouldRefuseStandaloneLabRead_whenThereIsNoOwner() {
+        when(mockPatientLabRoutingDao.findByLabNoAndLabType(TEST_LAB_ID, PatientLabRoutingDao.HL7)).thenReturn(List.of());
+        assertThatThrownBy(() -> labManager.getHl7Message(mockLoggedInInfo, TEST_LAB_ID))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockHl7TextMessageDao);
     }
 }

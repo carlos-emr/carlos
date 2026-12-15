@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.appointment.service;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -38,6 +39,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional
 class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Autowired private OscarAppointmentDao appointments;
+    @Autowired private ScheduleDateDao scheduleDates;
     @Autowired private AppointmentArchiveDao archives;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
@@ -49,6 +51,8 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @BeforeEach void setup() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         service = proxied(appointments);
         values = new HashMap<>(Map.of("provider_no", "999998", "appointment_date", "2027-01-31",
                 "start_time", "10:00", "end_time", "10:14", "demographic_no", "1", "keyword", "Recurrence fixture",
@@ -59,7 +63,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     private RecurringAppointmentService proxied(OscarAppointmentDao dao) {
-        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security));
+        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security, scheduleDates));
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (RecurringAppointmentService) factory.getProxy();
     }
@@ -231,6 +235,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
         values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "u", null)).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).isEmpty();
         Number count = (Number) em.createNativeQuery("SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();
@@ -339,6 +344,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Test void preservesWriteOnlyAccessForNewRecurringBookings() {
         when(security.hasPrivilege(eq(user), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+    }
+
+    @Test void refusesDeleteWithoutDeleteRightAndRefusesLockedSeriesBeforeArchiving() {
+        service.apply(user, values, 10016);
+        values.put("appointment_no", rows().getFirst().getId().toString());
+        values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 1)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThat(rows()).hasSize(3);
     }
 
     @Test void requiresAppointmentPrivileges() {

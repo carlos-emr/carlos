@@ -42,12 +42,9 @@
     if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
     }
-    String strLimit1 = "0";
-    String strLimit2 = "20";
-    if (request.getParameter("limit1") != null)
-        strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null)
-        strLimit2 = request.getParameter("limit2");
+    int requestedSize = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("limit2"), 20);
+    int pageSize = requestedSize < 1 ? 20 : Math.min(requestedSize, 200);
+    int offset = Math.max(0, org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("limit1"), 0));
 
     int nItems = 0;
     Vector vec = new Vector();
@@ -66,7 +63,7 @@
                 .getParameter("orderby");
 
         for (Billing3rdPartyAddress address : SpringUtils.getBean(Billing3rdPartyAddressDao.class)
-                .findAddresses(search_mode, orderBy, keyword, strLimit1, strLimit2)) {
+                .findAddresses(search_mode, orderBy, keyword, Integer.toString(offset), Integer.toString(pageSize))) {
             prop = new Properties();
             prop.setProperty("id", address.getId().toString());
             prop.setProperty("attention", org.apache.commons.lang3.StringUtils.trimToEmpty(address.getAttention()));
@@ -82,7 +79,7 @@
     }
 %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.util.*,java.net.*" %>
+         import="java.util.*" %>
 
 <%@ page import="org.apache.commons.text.WordUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -257,46 +254,27 @@
 
         <%
             nItems = vec.size();
-            int nLastPage = 0, nNextPage = 0;
-            nNextPage = Integer.parseInt(strLimit2) + Integer.parseInt(strLimit1);
-            nLastPage = Integer.parseInt(strLimit1) - Integer.parseInt(strLimit2);
-
-        %> <%
-        if (nItems == 0 && nLastPage <= 0) {
-
-    %> <fmt:message key="demographic.search.noResultsWereFound"/> <%
-        }
-    %>
-        <script language="JavaScript">
-            <!--
-            function last() {
-                document.nextform.action = "<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr?param=<carlos:encode value='<%= URLEncoder.encode(param,"UTF-8") %>' context="javaScript"/>&param2=<carlos:encode value='<%= URLEncoder.encode(param2,"UTF-8") %>' context="javaScript"/>&keyword=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("keyword")), "UTF-8") %>' context="javaScript"/>&search_mode=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("search_mode")), "UTF-8") %>' context="javaScript"/>&orderby=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("orderby")), "UTF-8") %>' context="javaScript"/>&limit1=<%=nLastPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/>";
-                document.nextform.submit();
-            }
-
-            function next() {
-                document.nextform.action = "<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr?param=<carlos:encode value='<%= URLEncoder.encode(param,"UTF-8") %>' context="javaScript"/>&param2=<carlos:encode value='<%= URLEncoder.encode(param2,"UTF-8") %>' context="javaScript"/>&keyword=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("keyword")), "UTF-8") %>' context="javaScript"/>&search_mode=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("search_mode")), "UTF-8") %>' context="javaScript"/>&orderby=<carlos:encode value='<%= URLEncoder.encode(StringUtils.noNull(request.getParameter("orderby")), "UTF-8") %>' context="javaScript"/>&limit1=<%=nNextPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/>";
-                document.nextform.submit();
-            }
-
-            //-->
-        </SCRIPT>
-
-        <form method="post" name="nextform" action="<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr">
-            <%
-                if (nLastPage >= 0) {
-
-            %> <input type="submit" class="mbttn" name="submit"
-                      value="<fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>"
-                      onClick="last()"> <%
-            }
-            if (nItems == Integer.parseInt(strLimit2)) {
-
-        %> <input type="submit" class="mbttn" name="submit"
-                  value="<fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/>"
-                  onClick="next()"> <%
-            }
+            if (nItems == 0) {
         %>
+            <fmt:message key="demographic.search.noResultsWereFound"/>
+        <% } %>
+        <form method="post" name="nextform" action="<%= request.getContextPath() %>/billing/CA/BC/ViewOnSearch3rdBillAddr">
+            <input type="hidden" name="submit" value="Search">
+            <input type="hidden" name="param" value="<carlos:encode value='<%= param %>' context="htmlAttribute"/>">
+            <input type="hidden" name="param2" value="<carlos:encode value='<%= param2 %>' context="htmlAttribute"/>">
+            <input type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>">
+            <input type="hidden" name="search_mode" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="htmlAttribute"/>">
+            <input type="hidden" name="orderby" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="htmlAttribute"/>">
+            <input type="hidden" name="limit2" value="<carlos:encode value='<%= String.valueOf(pageSize) %>' context="htmlAttribute"/>">
+            <% if (offset > 0) { %>
+                <button type="submit" class="mbttn" name="limit1" value="<%= Math.max(0, offset - pageSize) %>">
+                    <fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>
+                </button>
+            <% } if (nItems == pageSize && offset <= Integer.MAX_VALUE - pageSize) { %>
+                <button type="submit" class="mbttn" name="limit1" value="<%= offset + pageSize %>">
+                    <fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/>
+                </button>
+            <% } %>
         </form>
         <br>
         <form method="post" action="<%= request.getContextPath() %>/billing/CA/BC/OnAddEdit3rdAddr"

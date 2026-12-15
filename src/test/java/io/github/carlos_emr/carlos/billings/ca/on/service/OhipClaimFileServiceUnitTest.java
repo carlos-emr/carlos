@@ -1441,7 +1441,7 @@ class OhipClaimFileServiceUnitTest {
     }
 
     private static List<String> chartWithProvince(String province) {
-        return java.util.Arrays.asList("DOE", "JANE", "19800101", "1234567890", "AB", province, "F");
+        return java.util.Arrays.asList("DOE", "JANE", "19800101", "1234567890", "AB", province, "2");
     }
 
     @Test
@@ -1471,16 +1471,19 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getErrorMsg()).isEmpty();
     }
 
-    @Test
-    void shouldSendHcpClaimAsRmb_whenPatientHealthCardIsAnotherProvince() throws Exception {
-        runClaimWithChart(hcpHeader(), chartWithProvince("BC"));
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"1", "2"})
+    void shouldSendHcpClaimAsRmb_whenPatientHealthCardIsAnotherProvince(String sex) throws Exception {
+        List<String> chart = chartWithProvince("BC");
+        chart.set(6, sex);
+        runClaimWithChart(hcpHeader(), chart);
 
         assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678RMBP");
         // Header 2 is "\nHER...\r": 81 characters with its line markers.
         String value = service.getValue();
         int start = value.indexOf("\nHER");
         String her = value.substring(start, value.indexOf('\r', start) + 1);
-        assertThat(her).hasSize(81).endsWith("BC" + " ".repeat(47) + "\r");
+        assertThat(her).hasSize(81).endsWith(sex + "BC" + " ".repeat(47) + "\r");
         assertThat(service.getErrorFatalMsg()).isEmpty();
     }
 
@@ -1786,5 +1789,54 @@ class OhipClaimFileServiceUnitTest {
         assertThatThrownBy(service::readInBillingNo)
                 .isInstanceOf(BillingFileWriteException.class)
                 .hasMessageContaining("requires reconciliation");
+    }
+
+    @Test
+    void shouldReportOmission_whenAClaimHasNoPatientRecord() throws Exception {
+        runClaimWithChart(hcpHeader(), null);
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678 has no matching patient record");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {" ", "X", "O", "U", "3"})
+    void shouldReportOmission_whenReciprocalBillingWouldSendAnUnknownSex(String sex) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        List<String> chart = chartWithProvince("BC");
+        chart.set(6, sex);
+        runClaimWithChart(header, chart);
+        assertThat(service.getValue()).doesNotContain("12345678", "\nHER");
+        assertThat(service.getErrorMsg()).contains("12345678 has no supported sex code for reciprocal billing");
+
+        when(headerDao.find(42)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader());
+        service.finalizeGeneratedDisk();
+        verify(cheaderDao, never()).find(12345678);
+        assertThat(header.getStatus()).isEqualTo("O");
+    }
+
+    @Test
+    void shouldKeepOntarioClaim_whenSexIsMissingAndNoReciprocalHeaderIsRequired() throws Exception {
+        List<String> chart = chartWithProvince("ON");
+        chart.set(6, " ");
+        runClaimWithChart(hcpHeader(), chart);
+        assertThat(claimRecord(service.getValue(), "12345678")).hasSize(79);
+        assertThat(service.getErrorMsg()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepPatientlessBonus_whenTheOriginalChartIsUnavailable() throws Exception {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        BillingONCHeader1 bonus = bonusHeader(12345678);
+        BillingONItem item = hcpItem();
+        item.setServiceCode("Q040A");
+        when(cheaderDao.findByProviderStatusAndDateRange(eq("999998"), eq(List.of("I")), any(DateRange.class)))
+                .thenReturn(List.of(bonus));
+        when(itemDao.findByCh1IdsExcludingDeletedAndSettled(List.of(12345678))).thenReturn(List.of(item));
+        prepare(service);
+        service.setEFlag("0");
+        service.createBillingFileStr(login, "0", new String[] {"I"}, true, "P", false);
+        assertThat(service.getValue()).contains("\nHEH" + " ".repeat(20) + "12345678HCPP", "\nHETQ040A");
+        verify(lookupService, never()).getPatientCurBillingDemo(login, "123");
     }
 }

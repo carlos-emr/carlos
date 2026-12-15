@@ -324,7 +324,7 @@
                 <%} else {%>
                 selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
                 <%}%>
-            });
+            }, { once: true });
         </SCRIPT>
         <%
             }
