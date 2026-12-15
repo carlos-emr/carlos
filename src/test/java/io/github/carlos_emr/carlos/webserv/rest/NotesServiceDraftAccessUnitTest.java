@@ -387,6 +387,26 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveNoteSimple(any());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 501, 502})
+    void shouldRestoreOnlyMatchingDraftText_whenTheReaderSelectsAnExplicitClinicNote(int reference) {
+        CaseManagementTmpSave draft = new CaseManagementTmpSave();
+        draft.setNoteId(reference);
+        draft.setNote("Unsaved text");
+        when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(draft);
+        try (var displays = mockConstruction(NoteDisplayLocal.class)) {
+            service.getCurrentNote(101, JSON.createObjectNode().put("noteId", 501));
+            assertThat(displays.constructed()).hasSize(1);
+        }
+        ArgumentCaptor<CaseManagementNote> displayed = ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(manager).getEditors(displayed.capture());
+        assertThat(displayed.getValue().getId()).isEqualTo(501L);
+        assertThat(displayed.getValue().getNote()).isEqualTo(reference == 501 ? "Unsaved text" : "Previously saved text");
+        assertThat(original.getNote()).isEqualTo("Previously saved text");
+        verify(manager, never()).getNote("502");
+        verify(manager, never()).saveNoteSimple(any());
+    }
+
     @Test
     void shouldInitializeOnlyTheEditorCopy_whenAnAuthorizedReadFindsEmptyStoredHistory() {
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
@@ -403,6 +423,10 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseExplicitForeignNote_beforeInitializingItsHistory() {
+        CaseManagementTmpSave sibling = new CaseManagementTmpSave();
+        sibling.setNoteId(0);
+        sibling.setNote("Other window");
+        when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(sibling);
         original.setDemographic_no("202");
         refused(() -> service.getCurrentNote(101, JSON.createObjectNode().put("noteId", 501)), 403);
         assertThat(original.getHistory()).isNull();

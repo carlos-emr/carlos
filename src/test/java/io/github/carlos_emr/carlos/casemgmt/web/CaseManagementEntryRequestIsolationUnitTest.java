@@ -753,7 +753,13 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             boolean explicit, boolean locked, boolean refresh) throws Exception {
         MockHttpServletRequest request = request("101");
         io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(request, "11");
-        if (explicit) request.setParameter("noteId", "501");
+        if (explicit) {
+            request.setParameter("noteId", "501");
+            var sibling = new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
+            sibling.setNoteId(502);
+            sibling.setNote("Other window");
+            when(manager.getTmpSave("999998", "101", "11")).thenReturn(sibling);
+        }
         if (refresh) request.setParameter("previousNoteId", "501");
         CaseManagementNote original = new CaseManagementNote();
         original.setId(501L);
@@ -826,6 +832,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         original.setProgram_no("11");
         original.setNote("Saved text of the note");
         original.setHistory("Existing history");
+        if (!locked) request.setParameter("noteId", "501");
         // This provider closed the chart with an unsaved edit of note 501.
         io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave draft =
                 new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
