@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.lab.ca.on;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.PatientSearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,6 +46,8 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
      */
     @org.junit.jupiter.api.BeforeEach
     void permitEveryPatient() {
+        var dates = createAndRegisterMock(InboxDateSearchTypeResolver.class);
+        when(dates.resolve()).thenReturn(DateSearchType.SERVICE_OBSERVATION);
         security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(LoggedInInfo.class), eq("_demographic"), eq("r"), anyString())).thenReturn(true);
@@ -61,7 +65,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
 
         verify(demographics).checkPrivilege(info, SecurityInfoManager.READ);
         verify(providers).findForInbox("%", List.of(), new PatientSearch(null, "Synthetic", null),
-                null, null, 2, 0, false, 1, 20, null);
+                null, null, 2, 0, false, 1, 20, null, DateSearchType.SERVICE_OBSERVATION);
     }
 
     @Test
@@ -76,7 +80,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         var unfiled = new HRMDocumentToProvider();
         unfiled.setHrmDocumentId(43);
         when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
-                anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any())).thenReturn(List.of(locked, unfiled));
+                anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any(), eq(DateSearchType.SERVICE_OBSERVATION))).thenReturn(List.of(locked, unfiled));
         var match = new HRMDocumentToDemographic();
         match.setDemographicNo(100);
         when(matches.findByHrmDocumentId(42)).thenReturn(List.of(match));
@@ -151,9 +155,9 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         }).toList();
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         // Separate pages can include repeated routes as well as different versions of a report.
-        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 0, 100, null))
+        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 0, 100, null, DateSearchType.SERVICE_OBSERVATION))
                 .thenReturn(java.util.Collections.nCopies(100, routes.getFirst()));
-        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 1, 100, null))
+        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 1, 100, null, DateSearchType.SERVICE_OBSERVATION))
                 .thenReturn(routes.subList(1, routes.size()));
 
         try (var parser = mockStatic(HRMReportParser.class)) {
@@ -244,7 +248,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         var route = new HRMDocumentToProvider();
         route.setHrmDocumentId(42);
         when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
-                anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any())).thenReturn(List.of(route));
+                anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), any(), eq(DateSearchType.SERVICE_OBSERVATION))).thenReturn(List.of(route));
         var document = mock(HRMDocument.class);
         when(document.getId()).thenReturn(42);
         when(document.getTimeReceived()).thenReturn(new Date());
@@ -286,7 +290,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
                 "", "", "", null, "A", null, null, true, 0, 20, startOfToday)).isEmpty();
 
         verify(providers).findForInbox(eq("999998"), eq(List.of()), isNull(),
-                isNull(), isNull(), eq(2), eq(1), eq(true), eq(0), eq(20), eq(startOfToday));
+                isNull(), isNull(), eq(2), eq(1), eq(true), eq(0), eq(20), eq(startOfToday), eq(DateSearchType.SERVICE_OBSERVATION));
     }
 
     @ParameterizedTest
@@ -300,6 +304,6 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         assertThat(new HRMResultsData().populateHRMdocumentsResultsData(
                 mock(LoggedInInfo.class), "999998", status, null, null, false, 0, 100)).isEmpty();
         verify(providers).findForInbox(eq("999998"), eq(java.util.List.of()), isNull(),
-                isNull(), isNull(), eq(2), eq(signedOff), eq(false), eq(0), eq(100), isNull());
+                isNull(), isNull(), eq(2), eq(signedOff), eq(false), eq(0), eq(100), isNull(), eq(DateSearchType.SERVICE_OBSERVATION));
     }
 }

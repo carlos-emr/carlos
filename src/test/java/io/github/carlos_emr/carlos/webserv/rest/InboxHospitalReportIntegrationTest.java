@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults;
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
@@ -9,8 +10,8 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
-import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
-import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
@@ -27,11 +28,16 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.InboxTo1;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,7 +59,7 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         doc.setReportStatus("A");
         doc.setReportFile(file);
         doc.setReportDate(Timestamp.valueOf("2026-12-12 12:00:00"));
-        doc.setTimeReceived(doc.getReportDate());
+        doc.setTimeReceived(Timestamp.valueOf("2026-12-14 12:00:00"));
         em.persist(doc);
         var route = new HRMDocumentToProvider();
         route.setHrmDocumentId(doc.getId());
@@ -75,9 +81,17 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
                 .extracting(HRMDocumentToProvider::getId).containsExactly(first.getId());
     }
 
-    @Test
-    void shouldIncludeOlderHospitalReportAndCountItOnce_untilSignOff() {
-        var routed = route("incoming");
+    @ParameterizedTest
+    @CsvSource({"serviceObservation,true", "receivedCreated,true", "serviceObservation,false", "receivedCreated,false"})
+    void shouldSortAndCountUnmatchedReportsUntilSignOff_evenWithoutAHealthCard(
+            String dateMode, boolean hasCard, @TempDir Path directory) throws Exception {
+        String xml = Files.readString(Path.of(".devcontainer/db/db_data/hrm/demo-hrm-diagnostic-imaging.xml"));
+        if (!hasCard) {
+            xml = xml.replaceFirst("(?s)<HealthCard>.*?</HealthCard>", "");
+            assertThat(xml).doesNotContain("<HealthCard>");
+        }
+        Files.writeString(directory.resolve("incoming.xml"), xml);
+        var routed = route("incoming.xml");
         var user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("778802");
         var manager = new InboxManagerImpl();
@@ -108,27 +122,41 @@ class InboxHospitalReportIntegrationTest extends CarlosTestBase {
         when(inbox.readDocumentResults(eq("778802"), isNull(), eq(""), eq(""), eq(""), eq("N"),
                 eq(true), anyInt(), eq(20), eq(true), isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(new InboxDocumentResults(List.of(), 0));
-        var report = mock(HRMReport.class);
+        var preferences = mock(SystemPreferencesDao.class);
+        var preference = new SystemPreferences();
+        preference.setValue(dateMode);
+        when(preferences.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType))
+                .thenReturn(preference);
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(directory.toString());
         try (var spring = mockStatic(SpringUtils.class);
-             var parser = mockStatic(HRMReportParser.class);
+             var configuration = mockStatic(CarlosProperties.class);
              var readers = mockConstruction(CommonLabResultData.class, (reader, context) ->
                      when(reader.populateLabResultsData(user, "778802", null, "", "", "", "N", "I",
                              true, 0, 20, true, null)).thenReturn(labs))) {
             spring.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(routes);
             spring.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(documents);
             spring.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(links);
-            spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(mock(SystemPreferencesDao.class));
+            spring.when(() -> SpringUtils.getBean(InboxDateSearchTypeResolver.class))
+                    .thenReturn(new InboxDateSearchTypeResolver(preferences));
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(InboxResultsDao.class)).thenReturn(inbox);
-            parser.when(() -> HRMReportParser.parseReport(user, "incoming")).thenReturn(report);
+            configuration.when(CarlosProperties::getInstance).thenReturn(properties);
+            Integer reportId = routed.getHrmDocumentId();
+            List<Integer> expected = "receivedCreated".equals(dateMode) ? List.of(reportId, 701) : List.of(701, reportId);
+            var first = service.getMyUnacknowlegedReports(1);
+            assertThat(first.getContent()).extracting(InboxTo1::getId).containsExactly(expected.getFirst());
+            assertThat(first.getTotal()).isEqualTo(2);
+            assertThat(service.getMyUnacknowlegedReportsCount()).isEqualTo(2);
             var mixed = service.getMyUnacknowlegedReports(2);
-            assertThat(mixed.getContent()).extracting(InboxTo1::getId).containsExactly(701, routed.getHrmDocumentId());
+            assertThat(mixed.getContent()).extracting(InboxTo1::getId).containsExactlyElementsOf(expected);
             assertThat(mixed.getTotal()).isEqualTo(2);
 
             labs.clear();
             when(labRoutes.findByProviderNo("778802", "N")).thenReturn(List.of());
             var onlyReport = service.getMyUnacknowlegedReports(2);
             assertThat(onlyReport.getContent()).extracting(InboxTo1::getId).containsExactly(routed.getHrmDocumentId());
+            assertThat(onlyReport.getContent().getFirst().getHin()).isEqualTo(hasCard ? "0000000000" : null);
             assertThat(onlyReport.getTotal()).isOne();
             assertThat(service.getMyUnacknowlegedReportsCount()).isOne();
 

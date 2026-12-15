@@ -22,7 +22,8 @@ import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
-import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -89,6 +90,15 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     public List<HRMDocumentToProvider> findForInbox(String providerNo, List<Integer> demographicNumbers, PatientSearch patient,
             Date newestDate, Date oldestDate, Integer viewed, Integer signedOff, boolean isPaged,
             Integer page, Integer pageSize, Date signedOffSince) {
+        var mode = new InboxDateSearchTypeResolver(SpringUtils.getBean(SystemPreferencesDao.class)).resolve();
+        return findForInbox(providerNo, demographicNumbers, patient, newestDate, oldestDate, viewed, signedOff,
+                isPaged, page, pageSize, signedOffSince, mode);
+    }
+
+    /** Reuse the same date mode for every database page and the final inbox merge. */
+    public List<HRMDocumentToProvider> findForInbox(String providerNo, List<Integer> demographicNumbers, PatientSearch patient,
+            Date newestDate, Date oldestDate, Integer viewed, Integer signedOff, boolean isPaged,
+            Integer page, Integer pageSize, Date signedOffSince, DateSearchType mode) {
         // Building the query dynamically with JOINs and conditional parameters
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT x FROM ").append(this.modelClass.getName()).append(" x JOIN HRMDocument h ON x.hrmDocumentId = h.id ");
@@ -120,20 +130,13 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             sql.append(") ");
         }
 
-        // Retrieve date search type from system preferences
-        SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
-        String dateSearchType = "serviceObservation";
-        SystemPreferences systemPreferences = systemPreferencesDao.findPreferenceByName(SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
-        if (systemPreferences != null && systemPreferences.getValue() != null && !systemPreferences.getValue().isEmpty()) {
-            dateSearchType = systemPreferences.getValue();
-        }
-
+        boolean byReceipt = mode == DateSearchType.RECEIVED_CREATED;
         // Adding date filters
         if (newestDate != null) {
-            sql.append(dateSearchType.equals("receivedCreated") ? "AND h.timeReceived <= :newest " : "AND h.reportDate <= :newest ");
+            sql.append(byReceipt ? "AND h.timeReceived <= :newest " : "AND h.reportDate <= :newest ");
         }
         if (oldestDate != null) {
-            sql.append(dateSearchType.equals("receivedCreated") ? "AND h.timeReceived >= :oldest " : "AND h.reportDate >= :oldest ");
+            sql.append(byReceipt ? "AND h.timeReceived >= :oldest " : "AND h.reportDate >= :oldest ");
         }
 
         // Other filters
@@ -148,7 +151,7 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         }
 
         // Stable offsets even when several reports or routes have the same timestamp.
-        sql.append(dateSearchType.equals("receivedCreated") ? "ORDER BY h.timeReceived" : "ORDER BY h.reportDate");
+        sql.append(byReceipt ? "ORDER BY h.timeReceived" : "ORDER BY h.reportDate");
         sql.append(" DESC, h.id DESC, x.id DESC");
 
         // Construct the query and set parameters
