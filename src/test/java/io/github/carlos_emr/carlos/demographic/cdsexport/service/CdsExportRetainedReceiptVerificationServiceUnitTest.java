@@ -400,6 +400,110 @@ class CdsExportRetainedReceiptVerificationServiceUnitTest {
         assertThat(otherRef.fields().schemaChanged()).isTrue();
     }
 
+    @Test
+    void shouldReuseTheSessionsComparison_butAuthorizeAndCheckTheLeaseAgain_onASecondRequest()
+            throws Exception {
+        var capture = sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var index = index(SOURCE, Map.of("unit", List.of(ref("allergies", "51", OLD))));
+            var first = verify(index, 10);
+            clearInvocations(captures, patient, control);
+            var second = verify(index, 10);
+            // The same result, not a second scan of the frozen rows.
+            assertThat(second).isSameAs(first);
+            org.mockito.Mockito.verify(rows, times(1))
+                    .scan(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
+            // Current authority is asked again, notes included, and the lease checked last.
+            var order = inOrder(captures, patient, control);
+            order.verify(captures).authorizeSources(lease, patient, TABLES, control);
+            order.verify(captures)
+                    .authorizeCapturedSources(lease, patient, TABLES, capture, control);
+            order.verify(patient).require(lease);
+            order.verify(control).checkpoint();
+        }
+    }
+
+    @Test
+    void shouldNotReturnTheSessionsComparison_whenAuthorityWasRevokedSince() throws Exception {
+        sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var index = index(SOURCE, Map.of("unit", List.of(ref("allergies", "51", OLD))));
+            verify(index, 10);
+            doThrow(new SecurityException("ACCESS_REVOKED"))
+                    .when(captures)
+                    .authorizeCapturedSources(any(), any(), any(), any(), any());
+            assertThatThrownBy(() -> verify(index, 10)).hasMessage("ACCESS_REVOKED");
+        }
+    }
+
+    @Test
+    void shouldCompareAgain_whenAnEqualButDistinctIndexIsGiven() throws Exception {
+        sessionWithNotes();
+        try (var session = new CdsExportVerifiedCaptures(27)) {
+            when(control.verifiedCaptures(27)).thenReturn(session);
+            var references = Map.of("unit", List.of(ref("allergies", "51", OLD)));
+            var first = verify(index(SOURCE, references), 10);
+            // The key holds the index by identity: an equal copy is never taken for the same one.
+            var second = verify(index(SOURCE, references), 10);
+            assertThat(second).isNotSameAs(first);
+            assertThat(second.unchangedUnits()).isEqualTo(first.unchangedUnits());
+            org.mockito.Mockito.verify(rows, times(2))
+                    .scan(any(), any(), any(), any(), anyLong(), anyLong(), any(), any());
+        }
+    }
+
+    @Test
+    void shouldKeyTheIndexByIdentity_andNeverPrintWhatTheKeysHold() throws Exception {
+        var indexA = index(SOURCE, Map.of("FAKE-unit-51", List.of(ref("allergies", "51", OLD))));
+        var indexB = index(SOURCE, Map.of("FAKE-unit-51", List.of(ref("allergies", "51", OLD))));
+        var same = nested("Same", Object.class);
+        var sameA = same.newInstance(indexA);
+        assertThat(sameA).isEqualTo(same.newInstance(indexA)).isNotEqualTo(same.newInstance(indexB));
+        assertThat(sameA).isNotEqualTo(indexA);
+        assertThat(sameA.hashCode()).isEqualTo(System.identityHashCode(indexA));
+        assertThat(sameA.toString()).isEqualTo("Same[protected]");
+        var address = nested("Address", String.class, String.class).newInstance("allergies", "51");
+        assertThat(address.toString())
+                .isEqualTo("CapturedReference[protected]")
+                .doesNotContain("51", "allergies");
+        var comparison =
+                nested(
+                                "Comparison",
+                                CdsExportPatientCaptureDto.class,
+                                Set.class,
+                                Class.forName(
+                                        CdsExportRetainedReceiptVerificationService.class.getName()
+                                                + "$Same"),
+                                long.class,
+                                long.class,
+                                int.class)
+                        .newInstance(source, TABLES, sameA, 1000L, 1L << 20, 20);
+        assertThat(comparison.toString())
+                .isEqualTo("CdsExportRetainedReceiptVerificationService.Comparison[protected]")
+                .doesNotContain("FAKE-unit-51", "allergies", "1000");
+    }
+
+    /** A capture holding case-management notes, for the patient a session belongs to. */
+    private CdsExportNativeCaptureDto sessionWithNotes() {
+        var capture = mock(CdsExportNativeCaptureDto.class);
+        when(capture.tables())
+                .thenReturn(Map.of("casemgmt_note", mock(CdsExportCapturedTableDto.class)));
+        when(source.capture()).thenReturn(capture);
+        when(patient.patient()).thenReturn(27);
+        return capture;
+    }
+
+    private static java.lang.reflect.Constructor<?> nested(String name, Class<?>... parameters)
+            throws Exception {
+        var constructor =
+                Class.forName(CdsExportRetainedReceiptVerificationService.class.getName() + "$" + name)
+                        .getDeclaredConstructor(parameters);
+        constructor.setAccessible(true);
+        return constructor;
+    }
+
     private static io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowState.Cell cell(
             String value) {
         byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
