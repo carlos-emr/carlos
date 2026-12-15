@@ -51,7 +51,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 @Tag("patient-portal")
 class PortalMyCarlosSendContractFixtureUnitTest {
-    /** The SHA-256 of carlos-portal's fixture (main 0e515b3, merged with the contract in carlos-portal#103). */
+    /** The SHA-256 of carlos-portal's fixture (added in fc1db5a, carlos-portal#103; unchanged at main 0e515b3). */
     private static final String FIXTURE_SHA =
             "931fea4110574fad981cb4a6b06c53af16f98341055c2e51c3f36b1d3c2ddb16";
 
