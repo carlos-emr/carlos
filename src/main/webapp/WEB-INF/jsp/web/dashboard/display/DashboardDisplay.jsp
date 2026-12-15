@@ -148,9 +148,9 @@
                                         ${carlos:forHtml(indicatorPanel.category)}
                                     </div>
 
-                                    <div class="card-body">
+                                    <div class="card-body row g-2 mx-0">
                                         <c:forEach items="${ indicatorPanel.indicatorIdList }" var="indicatorId">
-                                            <div class="col-md-3 indicatorWrapper" id="indicatorId_${ indicatorId }">
+                                            <div class="col-12 col-sm-6 col-lg-3 indicatorWrapper" id="indicatorId_${ indicatorId }">
                                                 <div>
                                                     <span class="fa-solid fa-arrows-rotate fa-spin"></span>
                                                     Loading...

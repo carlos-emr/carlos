@@ -1181,7 +1181,8 @@ public class NotesService extends AbstractServiceImpl {
         CaseManagementNote note = null;
 
         String nId = getString(jsonobject, "noteId"); // request.getParameter("noteId");
-        String forceNote = getString(jsonobject, "forceNote"); //request.getParameter("forceNote");
+        int selectedId = nId == null ? 0 : requestedNoteId(nId);
+        String forceNote = getString(jsonobject, "forceNote");
         if (forceNote == null) forceNote = "false";
 
         logger.debug("NoteId {}", nId);
@@ -1232,8 +1233,10 @@ public class NotesService extends AbstractServiceImpl {
 //			resetTemp(providerNo, ""+demographicNo, programIdString);
 
         }
-        // get the last temp note?
-        else if (tmpsavenote != null && !forceNote.equals("true")) {
+        // The clinic restore order spans multiple windows and historical programs.
+        // Never substitute another editor's draft for an explicitly requested note.
+        else if (tmpsavenote != null && !forceNote.equals("true")
+                && (selectedId <= 0 || Objects.equals(tmpsavenote.getNoteId(), selectedId))) {
             logger.debug("tempsavenote is NOT NULL == noteId :{}", tmpsavenote.getNoteId());
             if (tmpsavenote.getNoteId() != null && tmpsavenote.getNoteId() > 0) {
 //				session.setAttribute("newNote", "false");
@@ -1266,7 +1269,7 @@ public class NotesService extends AbstractServiceImpl {
 
         }
         // get an existing non-temp note?
-        else if (nId != null && requestedNoteId(nId) > 0) {
+        else if (selectedId > 0) {
             logger.debug("Using nId {} to fetch note", nId);
 //			session.setAttribute("newNote", "false");
             note = caseManagementMgr.getNote(nId);

@@ -494,10 +494,7 @@ var EFORM_I18N = {
         function getMeasures(measure) {
             //scrape to get the measurements on this system
             //converted to asynchronous to significantly speed ui load
-            var elements = (window.location.pathname.split('/', 2));
-            firstElement = (elements.slice(1));
-            vPath = ("https://" + location.host + "/" + firstElement + "/");
-            var newURL = vPath + "encounter/oscarMeasurements/SetupDisplayMeasurementTypes";
+            var newURL = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>/encounter/oscarMeasurements/SetupDisplayMeasurementTypes';
             $.ajax({
                 type: "GET",
                 url: newURL,

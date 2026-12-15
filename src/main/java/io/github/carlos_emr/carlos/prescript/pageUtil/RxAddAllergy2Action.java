@@ -112,7 +112,7 @@ public final class RxAddAllergy2Action extends ActionSupport {
         String type = request.getParameter("type");
         String description = request.getParameter("reactionDescription");
 
-        String startDate = request.getParameter("startDate");
+        String startDate = java.util.Objects.toString(request.getParameter("startDate"), "");
         String ageOfOnset = request.getParameter("ageOfOnset");
         String severityOfReaction = request.getParameter("severityOfReaction");
         String onSetOfReaction = request.getParameter("onSetOfReaction");

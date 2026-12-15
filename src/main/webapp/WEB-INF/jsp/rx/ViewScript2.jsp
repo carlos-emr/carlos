@@ -908,7 +908,7 @@
 				}
 				try {
 					if (print) printIframe();
-					openEncounter();
+					openEncounter(ret.headers.get('X-Carlos-Encounter-Note-Id'));
 				} catch (e) {
 					// The append is acknowledged. A window/layout error must not retry it.
 					console.error('Encounter note saved; could not open encounter', e);
@@ -927,10 +927,11 @@
 		}
 	}
 
-            function openEncounter() {
+            function openEncounter(savedNoteId) {
                 var windowprops = "height=710,width=1024,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=20,left=20";
                 var currentDate = new Date().toISOString().substring(0, 10);
                 var url = "<%= request.getContextPath() %>/encounter/IncomingEncounter?providerNo=<%= bean.getProviderNo() %>&demographicNo=<%= bean.getDemographicNo() %>&curProviderNo=<%= bean.getProviderNo() %>&userName=<carlos:encode value='<%= ProviderData.getProviderName(bean.getProviderNo()) %>' context="uriComponent"/>&curDate=" + currentDate;
+                if (/^[1-9][0-9]*$/.test(savedNoteId)) url += '&noteId=' + savedNoteId;
                 <% if (!viewScriptChartContext.isEmpty()) { %>
                 url += '&chartContext=<%= SafeEncode.forJavaScript(SafeEncode.forUriComponent(viewScriptChartContext)) %>';
                 <% } %>

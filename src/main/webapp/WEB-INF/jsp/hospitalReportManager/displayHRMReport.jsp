@@ -850,8 +850,8 @@
 
     <div class="aBox" id="duplicateAndSimilarBox">
 
-        <% if (request.getAttribute("hrmDuplicateNum") != null && ((Integer) request.getAttribute("hrmDuplicateNum")) > 0) { %>
-        Duplicates Received by HRM:  <%=request.getAttribute("hrmDuplicateNum") %>.<br/>
+        <% if (hrmDuplicateNum != null && hrmDuplicateNum > 0) { %>
+        Duplicates Received by HRM:  <%=hrmDuplicateNum %>.<br/>
         <% } else { %>
         Duplicates Received by HRM: 0.<br/>
         <% } %>

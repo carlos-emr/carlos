@@ -290,6 +290,7 @@
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
         <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
         <fmt:message key="schedule.scheduletemplateapplying.msgDeleteConfirmation" var="jsDeleteConfirmation"/>
+        <fmt:message key="schedule.scheduletemplateapplying.previewUnavailable" var="previewUnavailable"/>
         <fmt:message key="schedule.scheduletemplateapplying.msgIncorrectOutput" var="jsIncorrectOutput"/>
         <fmt:message key="schedule.scheduletemplateapplying.msgInputDate" var="jsInputDate"/>
         <fmt:message key="schedule.scheduletemplateapplying.msgInputCorrectDate" var="jsInputCorrectDate"/>
@@ -308,17 +309,25 @@
                 msgSelectDay:          "<carlos:encode value='<%= (String)pageContext.getAttribute("jsSelectDay") %>' context="javaScriptBlock"/>"
             };
 
+            <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="uriComponent"/></c:set>
+            var previewRequest = 0;
             async function displayTemplate(s) {
-                           <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="uriComponent"/></c:set>
-     var templateName = encodeURIComponent(s.options[s.selectedIndex].value);
+                var requestId = ++previewRequest;
+                var preview = document.getElementById("template");
+                preview.replaceChildren();
+                if (s.selectedIndex < 0) return;
+                var templateName = encodeURIComponent(s.value);
                 var url = "${pageContext.request.contextPath}/schedule/DisplayTemplate?name=" + templateName + "&providerid=<carlos:encode value='${__enc_1}' context="javaScript"/>";
-                var div = "template";
-                fetch(url)
-                    .then(response => response.text())
-                    .then((response) => {
-                        document.getElementById(div).innerHTML = response;
-                    });
-
+                try {
+                    var response = await fetch(url);
+                    if (!response.ok || response.redirected) throw new Error("Template preview unavailable");
+                    var html = await response.text();
+                    if (requestId === previewRequest) preview.innerHTML = html;
+                } catch (error) {
+                    if (requestId === previewRequest) {
+                        preview.textContent = "<carlos:encode value='<%= (String)pageContext.getAttribute("previewUnavailable") %>' context="javaScriptBlock"/>";
+                    }
+                }
             }
 
             function selectrschedule(s) {
@@ -1093,7 +1102,7 @@
                     </div>
             </div><!-- col-md-10 -->
             <div class="col-md-2">
-                <div id="template"></div>
+                <div id="template" aria-live="polite"></div>
             </div><!-- col-md-2 -->
             </div><!-- row -->
         </div><!-- card -->

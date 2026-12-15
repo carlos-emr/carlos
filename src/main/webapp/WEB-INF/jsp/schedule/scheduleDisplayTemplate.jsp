@@ -39,17 +39,11 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
 %>
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
-"http://www.w3.org/TR/html4/loose.dtd">
-
-<jsp:useBean id="templateBean" class="io.github.carlos_emr.ScheduleTemplateBean"
-             scope="page"/>
 <jsp:useBean id="dateTimeCodeBean" class="java.util.Hashtable"
              scope="page"/>
 
@@ -57,7 +51,6 @@
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
     int startHour = providerPreference.getStartHour();
     int endHour = providerPreference.getEndHour();
-    int depth = providerPreference.getEveryMin();
 
     String provider = request.getParameter("providerid");
 
@@ -66,28 +59,28 @@
 
     String bgcolordef = "#486ebd";
 
-    //First search for template where provider_no == providers and name is set
-    if (sts.size() > 0) {
-        dateTimeCodeBean.put(sts.get(0).getId().getProviderNo(), sts.get(0).getTimecode());
-    } else {
-        //no luck there, so we try for public template with same name
+    if (sts.isEmpty()) {
         sts = scheduleTemplateDao.findByProviderNoAndName("Public", request.getParameter("name"));
-
-        if (sts.size() > 0) {
-            provider = sts.get(0).getId().getProviderNo();
-            dateTimeCodeBean.put(provider, sts.get(0).getTimecode());
-        }
     }
+    if (sts.isEmpty()) {
+        response.sendError(404);
+        return;
+    }
+    String hourCode = sts.get(0).getTimecode();
+    if (hourCode == null || hourCode.isEmpty() || 1440 % hourCode.length() != 0) {
+        response.sendError(422);
+        return;
+    }
+    // Each character encodes one slot, starting at midnight.
+    int depth = 1440 / hourCode.length();
 
     List<ScheduleTemplateCode> stcs = scheduleTemplateCodeDao.findAll();
     Collections.sort(stcs, ScheduleTemplateCode.CodeComparator);
 
 
     for (ScheduleTemplateCode stc : stcs) {
-        dateTimeCodeBean.put("description" + stc.getCode(), stc.getDescription());
-        dateTimeCodeBean.put("duration" + stc.getCode(), stc.getDuration());
+        dateTimeCodeBean.put("description" + stc.getCode(), Objects.toString(stc.getDescription(), ""));
         dateTimeCodeBean.put("color" + stc.getCode(), (stc.getColor() == null || stc.getColor().equals("")) ? bgcolordef : stc.getColor());
-        dateTimeCodeBean.put("confirm" + stc.getCode(), stc.getConfirm());
     }
 
 
@@ -97,28 +90,26 @@
         <%
             int hourCursor, minuteCursor;
             boolean bColorHour;
-            StringBuffer hourmin, hourCode = new StringBuffer((String)dateTimeCodeBean.get(provider));
-            for(int ih=startHour*60; ih<=(endHour*60+(60/depth-1)*depth); ih+=depth) { 
-                hourCursor = ih/60;
-                minuteCursor = ih%60;
-                int nLen = 24*60 / ((String) dateTimeCodeBean.get(provider)).length();
-                int ratio = (hourCursor*60+minuteCursor)/nLen;
-                //hourmin = new StringBuffer((String)dateTimeCodeBean.get(((String) dateTimeCodeBean.get(providers)).substring(ratio,ratio+1)));
-                hourmin = new StringBuffer(hourCode.substring(ratio,ratio+1));
-                bColorHour=minuteCursor==0?true:false;
+            int firstMinute = Math.max(0, startHour) * 60;
+            int lastMinute = (Math.min(23, endHour) + 1) * 60;
+            for (int slot = (firstMinute + depth - 1) / depth; slot * depth < lastMinute; slot++) {
+                hourCursor = slot * depth / 60;
+                minuteCursor = slot * depth % 60;
+                String hourmin = hourCode.substring(slot, slot + 1);
+                bColorHour = minuteCursor == 0;
+                String slotColor = (String) dateTimeCodeBean.get("color" + hourmin);
+                String textColor = slotColor == null || bgcolordef.equals(slotColor) ? "white" : "black";
          %>
     <tr>
         <td style="color: white; font-size: xx-small" align="RIGHT"
             bgcolor="<%=bColorHour?"#3EA4E1":"#00A488"%>" width="5%" NOWRAP><b>
-            <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</a></b>
+            <%=(hourCursor < 10 ? "0" : "") + hourCursor + ":"%><%=(minuteCursor < 10 ? "0" : "") + minuteCursor%>&nbsp;</b>
         </td>
+        <td style="font-size: xx-small; color: <%= textColor %>" width="1%"
+            bgcolor="<carlos:encode value='<%= Objects.toString(slotColor, bgcolordef) %>' context="htmlAttribute"/>"
+            title="<carlos:encode value='<%= Objects.toString(dateTimeCodeBean.get("description" + hourmin), "") %>' context="htmlAttribute"/>">
+            <carlos:encode value='<%= hourmin %>' context="html"/>
         </td>
-        <td style="font-size: xx-small" width='1%'
-            <%=dateTimeCodeBean.get("color"+hourmin.toString())!=null?("bgcolor=\""+SafeEncode.forHtmlAttribute((String)dateTimeCodeBean.get("color"+hourmin.toString()))+"\"" ):""%>
-            title='<carlos:encode value='<%= dateTimeCodeBean.get("description"+hourmin.toString()) != null ? (String)dateTimeCodeBean.get("description"+hourmin.toString()) : "" %>' context="htmlAttribute"/>'><font
-                color='<%=(dateTimeCodeBean.get("color"+hourmin.toString())!=null && !dateTimeCodeBean.get("color"+hourmin.toString()).equals(bgcolordef) )?"black":"white" %>'><carlos:encode value='<%= hourmin.toString() %>' context="html"/>
-        </font>
     </tr>
-        <%  }%>
-    </body>
-    </html>
+    <% } %>
+</table>

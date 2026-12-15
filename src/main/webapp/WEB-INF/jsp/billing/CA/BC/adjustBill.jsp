@@ -1679,12 +1679,6 @@
     }
 
     public String getDebitRequestDate(String str) {
-        if (str == null || str.length() < 12) {
-            return "";
-        }
-        String retval = str.substring(13);
-        return retval;
+        return (str == null || str.length() < 20) ? "" : str.substring(12, 20);
     }
-
-
 %>

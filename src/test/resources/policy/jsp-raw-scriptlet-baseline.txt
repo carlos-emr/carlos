@@ -669,7 +669,7 @@
 7	0	src/main/webapp/WEB-INF/jsp/rx/displayMedHistory.jsp
 154	0	src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/updateForm.jsp
-5	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleDisplayTemplate.jsp
+4	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleDisplayTemplate.jsp
 22	3	src/main/webapp/WEB-INF/jsp/schedule/schedulecreatedate.jsp
 8	1	src/main/webapp/WEB-INF/jsp/schedule/scheduledatepopup.jsp
 11	0	src/main/webapp/WEB-INF/jsp/schedule/scheduleedittemplate.jsp
