@@ -74,19 +74,28 @@ class DhirSubmissionService {
     }
 
     Receipt submit(Endpoints endpoints, Bundle bundle, String requestId, String email, String token) throws IOException {
-        if (email.chars().anyMatch(Character::isISOControl) || token.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Invalid OneID headers");
+        final HttpRequest request;
+        final HttpClient http;
+        final Duration timeout;
+        try {
+            if (email.chars().anyMatch(Character::isISOControl) || token.chars().anyMatch(Character::isISOControl)) {
+                throw new IllegalArgumentException("Invalid OneID headers");
+            }
+            byte[] body = DHIR.encodeSubmission(bundle, endpoints.registry().toASCIIString(), requestId)
+                    .getBytes(StandardCharsets.UTF_8);
+            timeout = Duration.ofMillis(endpoints.timeoutMillis());
+            request = HttpRequest.newBuilder(endpoints.backend())
+                    .timeout(timeout)
+                    .header("Content-Type", "application/json")
+                    .header("x-oneid-email", email)
+                    .header("x-access-token", token)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
+            http = client(timeout);
+        } catch (RuntimeException preparationFailed) {
+            // Nothing has been dispatched. The caller can release the claim and restore this review.
+            return Receipt.notDelivered();
         }
-        byte[] body = DHIR.encodeSubmission(bundle, endpoints.registry().toASCIIString(), requestId)
-                .getBytes(StandardCharsets.UTF_8);
-        Duration timeout = Duration.ofMillis(endpoints.timeoutMillis());
-        var request = HttpRequest.newBuilder(endpoints.backend())
-                .timeout(timeout)
-                .header("Content-Type", "application/json")
-                .header("x-oneid-email", email)
-                .header("x-access-token", token)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
-        var http = client(timeout);
+        // Once sendAsync is invoked, a failure may still mean the registry received the bundle.
         try {
             var pending = http.sendAsync(request,
                     HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_BYTES));

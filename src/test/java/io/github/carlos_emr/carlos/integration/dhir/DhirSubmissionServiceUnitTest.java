@@ -167,9 +167,10 @@ class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectInvalidHeader_beforeConnecting() {
+    void shouldRejectInvalidHeader_beforeConnecting() throws Exception {
         var transport = spy(new DhirSubmissionService());
         var bundle = new Bundle();
-        assertThatIllegalArgumentException().isThrownBy(() -> transport.submit(endpoints, bundle, "id", "a", "bad\r"));
+        assertThat(transport.submit(endpoints, bundle, "id", "a", "bad\r")).isEqualTo(DhirSubmissionService.Receipt.notDelivered());
+        org.mockito.Mockito.verify(transport, org.mockito.Mockito.never()).client(org.mockito.ArgumentMatchers.any());
     }
 }

@@ -123,6 +123,44 @@ class SubmitImmunization2ActionTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRetryTheSameReview_whenLocalEncodingFails() throws Exception {
+        stage();
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
+        var transport = org.mockito.Mockito.spy(new DhirSubmissionService());
+        var audit = mock(DHIRSubmissionManager.class);
+        replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
+        when(audit.claim(anyList())).thenReturn(true);
+        org.mockito.Mockito.doCallRealMethod().doReturn(new DhirSubmissionService.Receipt("tx", "response"))
+                .when(transport).submit(any(), any(), eq("unit-id"), anyString(), anyString());
+        try (var encoding = mockStatic(io.github.carlos_emr.carlos.integration.fhir.api.DHIR.class);
+             var properties = mockStatic(CarlosProperties.class)) {
+            encoding.when(() -> io.github.carlos_emr.carlos.integration.fhir.api.DHIR.encodeSubmission(
+                    any(), anyString(), eq("unit-id"))).thenThrow(new IllegalStateException("encoding failed"));
+            var config = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
+            when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
+            when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
+            var action = new SubmitImmunization2Action(mockSecurityInfoManager, transport);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
+            assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("dhirPending")).isNull();
+            verify(audit).release(argThat(rows -> rows.size() == 1 && rows.getFirst().getPreventionId() == 37));
+            assertThat(((java.util.Map<?, ?>) mockSession.getAttribute("bundles")).containsKey("unit-id")).isTrue();
+            encoding.verify(() -> io.github.carlos_emr.carlos.integration.fhir.api.DHIR.encodeSubmission(
+                    any(), anyString(), eq("unit-id")));
+            org.mockito.Mockito.verify(transport, org.mockito.Mockito.never()).client(any());
+            mockRequest.removeAttribute("dhirNotSent");
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(true);
+            verify(audit, times(2)).claim(anyList());
+            verify(audit).acknowledge(anyList(), eq("tx"), eq("response"));
+            verify(transport, times(2)).submit(any(), any(), eq("unit-id"), anyString(), anyString());
+        }
+    }
+
+    @Test
     void shouldReleaseTheClaimAndKeepTheReview_whenNothingReachedTheRegistry() throws Exception {
         stage();
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 91)).thenReturn(true);
