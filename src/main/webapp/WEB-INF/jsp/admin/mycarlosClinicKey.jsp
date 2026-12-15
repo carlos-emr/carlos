@@ -95,6 +95,15 @@
                         <c:when test="${empty clinicKey.clinicId}"><fmt:message key="admin.mycarlosClinicKey.clinicId.missing"/></c:when>
                         <c:otherwise><code><carlos:encode value="${clinicKey.clinicId}"/></code></c:otherwise>
                     </c:choose>
+                    <%-- The inventory names the clinic it was made for; after patient_portal.clinic_id changes, the
+                         background publication refuses it, so say so here rather than list its keys as if current. --%>
+                    <c:if test="${clinicKey.clinicMismatch}">
+                        <div id="clinicMismatch" class="alert alert-warning mt-2 mb-0">
+                            <fmt:message key="admin.mycarlosClinicKey.clinicMismatch">
+                                <fmt:param><carlos:encode value="${clinicKey.inventoryClinicId}"/></fmt:param>
+                            </fmt:message>
+                        </div>
+                    </c:if>
                 </dd>
 
                 <dt class="col-sm-4"><fmt:message key="admin.mycarlosClinicKey.signer"/></dt>

@@ -123,7 +123,7 @@ class PortalMyCarlosClinicKey2ActionUnitTest {
     @Test
     void shouldShowThePage_keepingOnlyAKnownResult() throws Exception {
         var view = new PortalMyCarlosClinicKeyAdminService.View(null, null, 0, java.util.List.of(), false,
-                PortalMyCarlosClinicKeyAdminService.Publication.NO_INVENTORY, false);
+                PortalMyCarlosClinicKeyAdminService.Publication.NO_INVENTORY, false, null, false);
         when(service.view(null)).thenReturn(view);
         var known = request("GET");
         known.setParameter("result", "added");

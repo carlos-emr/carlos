@@ -4,6 +4,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal.web;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDecisionNotRecordedException;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -67,6 +68,12 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             }
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
+        catch (PortalMyCarlosDecisionNotRecordedException failure) {
+            // The approval or removal rolled back whole because its audit entry could not be written: nothing changed,
+            // the device is as it was, and asking again is safe. Say so instead of showing an error page.
+            return write(response, 503, newPayload().put("ok", false).put("reason", "not_recorded")
+                    .put("message", getText("mycarlos.approval.error.notRecorded")));
+        }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.approval.error.changed")); }
         catch (IllegalStateException failure) { return unavailable(response); }
     }

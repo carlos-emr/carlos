@@ -4,6 +4,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
@@ -42,7 +43,7 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldWriteAnAddEntryWithTheStaffMember_whenADeviceIsApproved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "accepted", "999998"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -51,7 +52,7 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldWriteADeleteEntryWithTheStaffMember_whenADeviceIsRemoved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001", null));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -60,7 +61,7 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldRecordHowStaffCheckedThePatient_whenStaffRemoveADevice() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998", "identity=in_person"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001",
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001",
                     "identity=in_person"));
             logging.verifyNoMoreInteractions();
         }
@@ -70,7 +71,19 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldRecordTheSystemProvider_whenAnApprovalWasImportedFromThePortal() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "accepted", null));
-            logging.verify(() -> LogAction.addLog("-1", LogConst.ADD, "mycarlosDeviceApproved", "12", null, "6002", null));
+            logging.verify(() -> LogAction.addLogStrict("-1", LogConst.ADD, "mycarlosDeviceApproved", "12", null, "6002", null));
+        }
+    }
+
+    @Test
+    void shouldThrowTheWriteFailure_soTheDecisionRollsBackInsteadOfLosingItsEntry() {
+        try (var logging = mockStatic(LogAction.class)) {
+            var failure = new IllegalStateException("FAKE log table unavailable");
+            logging.when(() -> LogAction.addLogStrict("-1", LogConst.DELETE, "mycarlosDeviceRemoved", "12", null, "6002",
+                    null)).thenThrow(failure);
+
+            assertThatThrownBy(() -> PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "removed", null)))
+                    .isSameAs(failure);
         }
     }
 

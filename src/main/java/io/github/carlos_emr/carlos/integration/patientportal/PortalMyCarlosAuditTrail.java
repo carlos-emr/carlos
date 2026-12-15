@@ -28,13 +28,15 @@ final class PortalMyCarlosAuditTrail {
     private PortalMyCarlosAuditTrail() {}
 
     /**
-     * A committed approval or removal, from the approval service's after-commit audit consumer. A staff removal's data is
-     * how staff checked the request came from the patient ({@code identity=in_person} or
+     * An approval or removal, written inside the transaction that makes it (the approval service's audit consumer, and the
+     * delivery sync for a removal the portal reports), so the entry commits with the decision or not at all. Strict: a
+     * failed write is thrown, which rolls the decision back to be made again, rather than logged and lost. A staff
+     * removal's data is how staff checked the request came from the patient ({@code identity=in_person} or
      * {@code identity=chart_phone_callback}), a fixed word.
      */
     static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
         boolean removed = "removed".equals(event.operation());
-        LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
+        LogAction.addLogStrict(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
                 removed ? LogConst.DELETE : LogConst.ADD, removed ? DEVICE_REMOVED : DEVICE_APPROVED,
                 Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), event.detail());
     }

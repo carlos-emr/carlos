@@ -35,7 +35,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.springframework.orm.jpa.EntityManagerHolder;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -277,6 +276,21 @@ final class PortalMyCarlosDeviceApprovalService {
         }
     }
 
+    /** The latest time one of the binding's devices was removed, or null when none ever was; read a page at a time. */
+    private Instant latestRemoval(PortalMyCarlosPatientBinding binding) {
+        Instant latest = null;
+        long after = 0;
+        while (true) {
+            var page = devices.historyForUpdate(binding.id(), after, 51);
+            for (var row : page) {
+                if (row.bindingId() != binding.id()) throw refuse("binding_changed");
+                if (row.removedAt() != null && (latest == null || row.removedAt().isAfter(latest))) latest = row.removedAt();
+            }
+            if (page.size() < 51) return latest;
+            after = page.getLast().id();
+        }
+    }
+
     PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent) {
         standalone();
         Checks.positive(patient);
@@ -406,9 +420,14 @@ final class PortalMyCarlosDeviceApprovalService {
             if (bound.isPresent()) {
                 // A fresh first device on an existing binding: only for a challenge made on that binding (so after every
                 // earlier device was removed), and only while none is current. A first-device challenge made before the
-                // binding existed, or before the removal, is still refused: the patient asks again.
+                // binding existed, or before the binding's latest removal, is still refused: the patient asks again.
+                // The second check matters when a device was approved and removed again while this challenge stayed
+                // open (made after an earlier removal, before that approval): it is older than the removal staff or
+                // the patient just made. Times are whole seconds, so a challenge from the removal's own second passes.
                 binding(cfg, bound.get(), patient, row.recipientId());
                 if (row.bindingId() == null || row.bindingId() != bound.get().id() || anyCurrent(bound.get())) throw refuse("staff_required");
+                Instant lastRemoval = latestRemoval(bound.get());
+                if (lastRemoval != null && row.issuedAt().isBefore(lastRemoval)) throw refuse("staff_required");
             }
             if (priorDecision.isPresent()) throw refuse("approval_conflict");
             if (row.cancelledAt() != null) throw refuse("challenge_cancelled");
@@ -520,7 +539,7 @@ final class PortalMyCarlosDeviceApprovalService {
                 acceptance.compact(), Checks.hash(acceptance.compact()), acceptance.at(), null, null, null, null, 0));
         enqueue(row, "decision", json("challenge_id", PortalMyCarlosDeviceApprovalCodec.base64(row.challengeId().copy()),
                 "status", "accepted", "acceptance", acceptance.compact(), "reason", null), cfg, now);
-        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "accepted",
+        auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "accepted",
                 actor == null ? null : actor.provider()));
         return new Decision(device, false);
     }
@@ -612,7 +631,7 @@ final class PortalMyCarlosDeviceApprovalService {
             devices.markRemoved(device, removed);
             for (var open : pending) if (Objects.equals(open.predecessorKid(), kid) || open.candidateKid().equals(kid)) cancel(open, now, "predecessor_removed", cfg);
             enqueue(removalMessage(original, kid, removalBody(command, patient, binding.recipientId(), kid, material.at()), cfg, material.at()));
-            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider(),
+            auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider(),
                     "identity=" + identityCheck));
             return removed;
         });
@@ -727,11 +746,21 @@ final class PortalMyCarlosDeviceApprovalService {
         } catch (java.io.IOException failure) { throw refuse("approval_unavailable");
         }
     }
-    private void afterCommit(Audit event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() { audit.accept(event);
-            }
-        });
+    /**
+     * Writes the decision's audit entry as the last step of the decision's own transaction, so the two commit together:
+     * a decision is never committed without its entry, and an entry is never kept for a decision that rolled back. If the
+     * entry cannot be written the whole decision rolls back and the caller sees the failure; asking again repeats all of
+     * it, entry included. (An entry written after the commit could be lost with nothing left to retry it.)
+     *
+     * @throws PortalMyCarlosDecisionNotRecordedException when the entry cannot be written, so the page can say the
+     *     change was not made rather than show an error page
+     */
+    private void auditInTransaction(Audit event) {
+        try {
+            audit.accept(event);
+        } catch (RuntimeException failure) {
+            throw new PortalMyCarlosDecisionNotRecordedException(failure);
+        }
     }
     private record Material(Bytes id, String compact, Instant at, Instant expires) {}
     private record RemovalMaterial(UUID id, Instant at) {}

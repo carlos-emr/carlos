@@ -182,9 +182,50 @@ class PortalMyCarlosClinicKeyAdminServiceUnitTest {
     void shouldReportAlreadyListed_whenAnotherRequestAddedTheKeyFirst() {
         when(inventory.read()).thenReturn(Optional.empty(), Optional.of(catalogue()));
         when(provisioning.provision(admin, 0, List.of(FIRST), true))
-                .thenThrow(new IllegalStateException("clinic public key catalogue generation changed"));
+                .thenThrow(new PortalMyCarlosKeyGenerationChangedException());
 
         assertThat(service.addFirstKey(admin, 0, true)).isEqualTo(Outcome.ALREADY_LISTED);
+    }
+
+    @Test
+    void shouldRethrowAnotherStateFailure_evenWhenTheKeyIsListedAfterwards() {
+        // The key was added, and something after the commit (the audit write) failed with the same base type as the
+        // generation race. That is a fault to show, not "already listed".
+        when(inventory.read()).thenReturn(Optional.empty(), Optional.of(catalogue()));
+        var fault = new IllegalStateException("FAKE audit write failed after the commit");
+        when(provisioning.provision(admin, 0, List.of(FIRST), true)).thenThrow(fault);
+
+        assertThatThrownBy(() -> service.addFirstKey(admin, 0, true)).isSameAs(fault);
+    }
+
+    @Test
+    void shouldFlagAClinicMismatch_whenTheInventoryWasMadeForAnotherClinicId() {
+        when(inventory.read()).thenReturn(Optional.of(catalogue()));
+        clinic.set("fake-clinic-renamed");
+
+        var renamed = service.view(admin);
+
+        assertThat(renamed.clinicId()).isEqualTo("fake-clinic-renamed");
+        assertThat(renamed.inventoryClinicId()).isEqualTo(CLINIC);
+        assertThat(renamed.clinicMismatch()).isTrue();
+
+        clinic.set(" ");
+        assertThat(service.view(admin).clinicMismatch()).as("an inventory with no clinic id configured").isTrue();
+
+        clinic.set(CLINIC);
+        var same = service.view(admin);
+        assertThat(same.inventoryClinicId()).isEqualTo(CLINIC);
+        assertThat(same.clinicMismatch()).isFalse();
+    }
+
+    @Test
+    void shouldFlagNoClinicMismatch_whenThereIsNoInventory() {
+        clinic.set("fake-clinic-renamed");
+
+        var view = service.view(admin);
+
+        assertThat(view.inventoryClinicId()).isNull();
+        assertThat(view.clinicMismatch()).isFalse();
     }
 
     @Test

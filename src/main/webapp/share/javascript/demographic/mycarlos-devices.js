@@ -32,7 +32,11 @@
         }
         const response = await fetch(target, options);
         const payload = await response.json();
-        if (!response.ok || payload.ok !== true) throw new Error('approval request unconfirmed');
+        if (!response.ok || payload.ok !== true) {
+            const failure = new Error('approval request unconfirmed');
+            failure.reason = payload && payload.reason;
+            throw failure;
+        }
         return payload;
     }
     // Removing a device: staff say how they checked the request came from the patient, and confirm it. The same form
@@ -147,8 +151,10 @@
             const state = await request(operation === 'read' ? 'GET' : 'POST', {method: operation, ...fields});
             render(state);
             status.textContent = statusLine(state);
-        } catch (_) {
-            status.textContent = text('status.unavailable');
+        } catch (failure) {
+            // not_recorded: the approval or removal rolled back because its audit entry could not be written. Nothing
+            // changed, so the list as shown is still right; say that, and that trying again is safe.
+            status.textContent = text(failure && failure.reason === 'not_recorded' ? 'error.notRecorded' : 'status.unavailable');
         } finally {
             busy = false;
             panel.removeAttribute('aria-busy');

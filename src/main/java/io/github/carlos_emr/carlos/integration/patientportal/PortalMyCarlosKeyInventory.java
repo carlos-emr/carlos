@@ -110,7 +110,7 @@ public final class PortalMyCarlosKeyInventory {
     public PortalMyCarlosKeyInventory replaceComplete(
             long expectedGeneration, List<PatientPortalClinicKeysPublishRequest.Key> completeInventory) {
         if (expectedGeneration != generation) {
-            throw new IllegalStateException("clinic public key catalogue generation changed");
+            throw new PortalMyCarlosKeyGenerationChangedException();
         }
         var next = new PortalMyCarlosKeyInventory(clinicId, generation, completeInventory);
         Map<String, PatientPortalClinicKeysPublishRequest.Key> nextKeys = new HashMap<>();

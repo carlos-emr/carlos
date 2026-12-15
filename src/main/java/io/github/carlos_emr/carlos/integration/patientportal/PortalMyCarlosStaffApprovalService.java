@@ -18,6 +18,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,8 @@ public final class PortalMyCarlosStaffApprovalService {
             java.util.function.Supplier<PortalMyCarlosDeviceApprovalService.Current>, PortalMyCarlosDeviceApprovalService> suppliedCore;
     private final java.util.function.Function<PatientPortalService, PortalMyCarlosApprovalClient> suppliedClient;
     private final SecureRandom random = new SecureRandom();
+    /** Devices read per history page: the most {@code readCurrentAndRetainedHistory} returns at once. */
+    private static final int HISTORY_PAGE = 50;
 
     @org.springframework.beans.factory.annotation.Autowired
     public PortalMyCarlosStaffApprovalService(PortalMyCarlosDeviceApprovalTransactions transactions,
@@ -136,8 +139,8 @@ public final class PortalMyCarlosStaffApprovalService {
                 new PortalMyCarlosDeviceApprovalOutboxDao(factory), security, transactionalSource, source,
                 new ClinicSigner(), this::nonce, UUID::randomUUID, Clock.systemUTC(), event -> {
                     // Accepted/removed rows retain the actor and immutable exact signed evidence in the same
-                    // transaction; the log report gets one entry per committed decision, after commit, with
-                    // identifiers only (never a device key).
+                    // transaction; the log report gets one entry per decision, written in that transaction too
+                    // (so it commits with the decision or not at all), with identifiers only (never a device key).
                     PortalMyCarlosAuditTrail.deviceDecision(event);
                 });
     }
@@ -155,10 +158,17 @@ public final class PortalMyCarlosStaffApprovalService {
                 PortalMyCarlosDeviceApprovalCodec.base64(row.challengeId().copy()),
                 HexFormat.of().formatHex(row.challengeHash().copy()), fingerprint(row.candidateKid()),
                 row.expiresAt(), "staff_first".equals(row.kind()), !Instant.now().isBefore(row.expiresAt()))).toList();
-        var history = service.readCurrentAndRetainedHistory(info, patient, 0, 50);
-        if (history.more()) throw new IllegalStateException("approval history requires pagination");
+        var rows = new ArrayList<PortalMyCarlosAcceptedDevice>();
+        // History is never deleted, so a patient who has replaced phones many times has more than one page. Pages
+        // follow the device id, so a device added between two pages is listed on the later one, never twice.
+        for (long after = 0; ; ) {
+            var page = service.readCurrentAndRetainedHistory(info, patient, after, HISTORY_PAGE);
+            rows.addAll(page.devices());
+            if (!page.more() || page.devices().isEmpty()) break;
+            after = page.devices().getLast().id();
+        }
         var removals = new PortalMyCarlosDeviceApprovalOutboxDao(factory);
-        var devices = transactions.withApprovalState(() -> history.devices().stream().map(row -> new Device(row.kid(),
+        var devices = transactions.withApprovalState(() -> rows.stream().map(row -> new Device(row.kid(),
                 fingerprint(row.kid()), row.acceptedAt(), row.removedAt(), !row.current() && removals
                         .findMessageForUpdate(row.challengeId(), "removal").map(saved -> saved.publishedAt() != null).orElse(true))).toList());
         return new State(pending, devices, List.of());

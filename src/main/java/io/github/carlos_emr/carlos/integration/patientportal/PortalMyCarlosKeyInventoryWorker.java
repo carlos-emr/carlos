@@ -384,6 +384,6 @@ class PortalMyCarlosKeyInventoryWorker {
     }
 
     private static IllegalStateException changed() {
-        return new IllegalStateException("clinic public key catalogue generation changed");
+        return new PortalMyCarlosKeyGenerationChangedException();
     }
 }

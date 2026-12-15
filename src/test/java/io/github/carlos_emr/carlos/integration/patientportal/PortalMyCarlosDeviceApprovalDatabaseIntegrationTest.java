@@ -796,6 +796,38 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAFirstDeviceChallengeOlderThanTheLatestRemoval_whenADeviceWasApprovedAndRemovedSinceItWasMade() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        // Made on the binding while no device is current, so a staff_first request; then left open.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var waiting = service.createOrReadExactChallenge(PATIENT, mintIntent("rogue", UUID.randomUUID(), null, clock.instant()));
+        assertThat(waiting.kind()).isEqualTo("staff_first");
+        // Another device is approved and removed again; the waiting request names neither, so it stays open.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var two = service.createOrReadExactChallenge(PATIENT, mintIntent("candidate", UUID.randomUUID(), null, clock.instant()));
+        acceptFirst(two);
+        clock.value = clock.value.plusSeconds(5);
+        service.removeFromStaff(session, PATIENT, two.candidateKid(), "chart_phone_callback");
+        long devicesBefore = count("mycarlos_accepted_device");
+
+        assertThatThrownBy(() -> acceptFirst(waiting)).as("made before the latest removal: the patient asks again")
+                .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(devicesBefore);
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge WHERE challenge_id=?", waiting.challengeId().copy()))
+                .containsEntry("consumed_at", null);
+        // A request made after that removal is approved as a first device.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var fresh = service.createOrReadExactChallenge(PATIENT, mintIntent("predecessor", UUID.randomUUID(), null, clock.instant()));
+        assertThat(acceptFirst(fresh).device().current()).isTrue();
+    }
+
+    @Test
     void shouldRefuseARemovalAndChangeNothing_whenStaffGiveNoKnownIdentityCheck() throws Exception {
         var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
         acceptFirst(one);
@@ -995,24 +1027,48 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     @Test
     void shouldNeverLeaveAHalfApproval_whenTheAuditSinkFails() throws Exception {
         var challenge = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
-        // The audit consumer runs after the commit (the product says so): its failure must not leave a half-applied approval.
+        long messagesBefore = count("mycarlos_device_approval_outbox");
+        // The audit entry is written in the approval's own transaction: when it cannot be written, nothing of the approval
+        // is kept, so asking again makes the whole approval, entry included (an entry after the commit could be lost).
         var failingAudit = newService(event -> { throw new IllegalStateException("FAKE audit sink down"); });
 
         assertThatThrownBy(() -> failingAudit.acceptFirstFromStaff(session, PATIENT, challenge.challengeId(), challenge.challengeHash(), fingerprint(challenge)))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
 
-        // The audit runs after the commit, so the approval IS committed whole, whatever the sink did: read back on other connections
-        // (each helper opens its own, so only committed rows are seen).
-        assertThat(count("mycarlos_patient_binding")).as("the binding is committed").isEqualTo(1);
-        assertThat(count("mycarlos_accepted_device")).as("the device is committed").isEqualTo(1);
-        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at")).as("the challenge is consumed").isNotNull();
-        assertThat(outboxMessages("decision")).as("the decision is queued").isEqualTo(1L);
-        // A repeat of the same approval, with the sink working, is the saved decision: nothing is applied twice.
+        // Read back on other connections (each helper opens its own, so only committed rows are seen).
+        assertThat(count("mycarlos_patient_binding")).as("the binding was rolled back").isZero();
+        assertThat(count("mycarlos_accepted_device")).as("the device was rolled back").isZero();
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at")).as("the challenge is still open").isNull();
+        assertThat(count("mycarlos_device_approval_outbox")).as("no decision was queued").isEqualTo(messagesBefore);
+        // Asking again, with the sink working, makes the approval once and writes its entry.
         var again = acceptFirst(challenge);
-        assertThat(again.historical()).isTrue();
+        assertThat(again.historical()).isFalse();
         assertThat(again.device().current()).isTrue();
         assertThat(count("mycarlos_accepted_device")).isEqualTo(1);
         assertThat(outboxMessages("decision")).isEqualTo(1L);
+        assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("accepted");
+    }
+
+    @Test
+    void shouldKeepTheDeviceCurrent_whenTheRemovalsAuditEntryCannotBeWritten() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        audits.clear();
+        var failingAudit = newService(event -> { throw new IllegalStateException("FAKE audit sink down"); });
+
+        assertThatThrownBy(() -> failingAudit.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person"))
+                .as("a type the staff page answers with \"nothing changed, try again\"")
+                .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
+
+        assertThat(row("SELECT removed_at FROM mycarlos_accepted_device").get("removed_at")).as("the removal was rolled back").isNull();
+        assertThat(outboxMessages("removal")).as("nothing is sent to the portal").isZero();
+        assertThat(staffService().read(session, PATIENT).devices()).as("the staff page still shows the device active")
+                .singleElement().satisfies(device -> assertThat(device.removedAt()).isNull());
+        // Asking again, with the sink working, removes it once and writes its entry.
+        var removed = service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        assertThat(removed.current()).isFalse();
+        assertThat(outboxMessages("removal")).isEqualTo(1L);
+        assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("removed");
     }
 
     @Test

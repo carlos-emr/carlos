@@ -69,9 +69,13 @@ public class PortalMyCarlosClinicKeyAdminService {
      *     P-256 signing key is configured
      * @param generation the inventory's generation, 0 when there is none
      * @param canAddFirstKey true when the add action applies: a clinic id, a signing key, and no inventory yet
+     * @param inventoryClinicId the clinic id the stored inventory was made for, or null when there is no inventory
+     * @param clinicMismatch true when there is an inventory and the configured clinic id is not the one it was made for
+     *     (or is not set or not valid): {@code patient_portal.clinic_id} changed after the clinic got its keys, and the
+     *     background publication refuses to send that inventory until the two agree again
      */
     public record View(String clinicId, String signerKid, long generation, List<KeyRow> keys, boolean signerListed,
-            Publication publication, boolean canAddFirstKey) {}
+            Publication publication, boolean canAddFirstKey, String inventoryClinicId, boolean clinicMismatch) {}
 
     private final PortalMyCarlosKeyInventoryService inventory;
     private final PortalMyCarlosKeyProvisioningService provisioning;
@@ -131,8 +135,10 @@ public class PortalMyCarlosClinicKeyAdminService {
         try {
             provisioning.provision(info, 0, List.of(key), true);
             return Outcome.ADDED;
-        } catch (IllegalStateException refused) {
-            // The generation check under the lock: another request created the inventory after the read above.
+        } catch (PortalMyCarlosKeyGenerationChangedException refused) {
+            // The generation check under the lock: another request created the inventory after the read above. Only
+            // this type: any other failure (a missing transaction, a failing audit write) is a fault, not "already
+            // listed", even when the key did get added.
             var now = inventory.read();
             if (now.isEmpty()) throw refused; // Not a race: a transaction or configuration fault, not hidden.
             return listed(now.get(), key) ? Outcome.ALREADY_LISTED : Outcome.CHANGED;
@@ -146,8 +152,10 @@ public class PortalMyCarlosClinicKeyAdminService {
         List<KeyRow> keys = stored == null ? List.of() : stored.publication().keys().stream()
                 .map(row -> new KeyRow(row.kid(), row.status(), row.replacesKid())).toList();
         boolean listed = stored != null && key != null && listed(stored, key);
+        String inventoryClinic = stored == null ? null : stored.clinicId();
         return new View(clinic, key == null ? null : key.kid(), stored == null ? 0 : stored.generation(), keys, listed,
-                publication(stored), clinic != null && key != null && stored == null);
+                publication(stored), clinic != null && key != null && stored == null, inventoryClinic,
+                inventoryClinic != null && !inventoryClinic.equals(clinic));
     }
 
     private Publication publication(PortalMyCarlosKeyInventory stored) {

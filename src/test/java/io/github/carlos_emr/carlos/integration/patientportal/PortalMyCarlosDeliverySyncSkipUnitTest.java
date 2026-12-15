@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -260,7 +262,7 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     }
 
     @Test
-    @DisplayName("should record on a current accepted device that Portal removed it, and audit that after the commit")
+    @DisplayName("should record on a current accepted device that Portal removed it, and audit that in the same collection")
     void shouldRecordThePortalRemoval_whenTheAcceptedDeviceIsStillCurrentInCarlos() throws Exception {
         var key = PortalMyCarlosDeliveryProducerUnitTest.fixture().at("/keys/device");
         var device = mock(PortalMyCarlosAcceptedDevice.class);
@@ -290,6 +292,47 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         assertEquals(List.of(new PortalMyCarlosDeviceApprovalService.Audit(CLINIC, 7L, 11L, 6001, "removed", null, "source=portal")),
                 removals);
         assertTrue(audited.isEmpty());
+    }
+
+    @Test
+    @DisplayName("should leave the cursor where it was when a portal removal's audit cannot be written, and apply it again")
+    void shouldCollectThePortalRemovalAgain_whenItsAuditEntryCannotBeWritten() throws Exception {
+        var key = PortalMyCarlosDeliveryProducerUnitTest.fixture().at("/keys/device");
+        var device = mock(PortalMyCarlosAcceptedDevice.class);
+        var removedDevice = mock(PortalMyCarlosAcceptedDevice.class);
+        when(device.kid()).thenReturn(key.get("device_key_id").textValue());
+        when(device.x25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("x25519_public_key").textValue())));
+        when(device.ed25519()).thenReturn(new Bytes(PortalMyCarlosDeviceApprovalCodec.exact32(key.get("ed25519_public_key").textValue())));
+        when(device.current()).thenReturn(true);
+        when(device.id()).thenReturn(11L);
+        when(device.acceptedAt()).thenReturn(Instant.ofEpochSecond(NOW - 172800));
+        when(device.removed(any(), isNull(), any())).thenReturn(removedDevice);
+        var binding = mock(PortalMyCarlosPatientBinding.class);
+        when(binding.id()).thenReturn(7L);
+        when(binding.demographicNo()).thenReturn(6001);
+        when(bindings.findByClinicRecipientForUpdate(CLINIC, KNOWN_RECIPIENT)).thenReturn(Optional.of(binding));
+        when(device.bindingId()).thenReturn(7L);
+        when(devices.findByKidForUpdate(KID)).thenReturn(Optional.of(device));
+        portalSends(deviceRemoved(1, NOW - 86400, KNOWN_RECIPIENT));
+        var failure = new IllegalStateException("FAKE log table unavailable");
+
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> collector(audit -> { throw failure; }).poll());
+
+        assertSame(failure, thrown);
+        // The entry is written in the collection's transaction, before the cursor: the failure stops the commit.
+        assertEquals(0L, committed, "the cursor has not moved past the removal");
+        assertTrue(acks.isEmpty(), "nothing was acknowledged to the portal");
+
+        // The collection rolled back; once the writer's lease runs out the next poll fetches the same event again.
+        writerId = null;
+        writerUntil = null;
+        List<PortalMyCarlosDeviceApprovalService.Audit> removals = new ArrayList<>();
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector(removals::add).poll());
+
+        assertEquals(1L, committed);
+        assertEquals(List.of(new PortalMyCarlosDeviceApprovalService.Audit(CLINIC, 7L, 11L, 6001, "removed", null, "source=portal")),
+                removals);
     }
 
     @Test

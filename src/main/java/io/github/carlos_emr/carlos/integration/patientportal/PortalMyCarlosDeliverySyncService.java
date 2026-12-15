@@ -35,7 +35,11 @@ final class PortalMyCarlosDeliverySyncService {
     private final Clock clock;
     private final PropertyDao properties;
     private final SkipAudit audit;
-    /** Audit of an accepted device the portal reports removed; written only after the collection that applied it commits. */
+    /**
+     * Audit of an accepted device the portal reports removed; written inside the collection that applies it, so the entry
+     * commits with the removal or both are rolled back and collected again. The consumer must write in the caller's
+     * transaction and throw when it cannot.
+     */
     private final java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removalAudit;
     private static final String COLLECTOR_BINDING = "mycarlos.delivery.collector.binding.v1";
     /**
@@ -97,8 +101,7 @@ final class PortalMyCarlosDeliverySyncService {
 
     enum Result { BUSY, COLLECTED, RECOVERED_ACK, QUARANTINED }
     private record Writer(String clinic, String token, long through, long acknowledged, String configHash) {}
-    private record Collected(long through, boolean quarantined, List<Skip> skipped,
-            List<PortalMyCarlosDeviceApprovalService.Audit> removed) {}
+    private record Collected(long through, boolean quarantined, List<Skip> skipped) {}
     private record Skip(long sequence, String kind) {}
     private record Prepared(Runnable apply, boolean proofVerified, boolean skipped) {
         Prepared(Runnable apply, boolean proofVerified) { this(apply, proofVerified, false); }
@@ -166,11 +169,14 @@ final class PortalMyCarlosDeliverySyncService {
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
+            // A portal removal's audit entry is written in this transaction, before the cursor moves past its event:
+            // if the entry cannot be written, the removal and the cursor roll back with it, and the next collection
+            // fetches the same events and applies them again. After the commit it could be lost with nothing to retry it.
+            removed.forEach(removalAudit);
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
-            return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(removed));
+            return new Collected(through, failure != null, List.copyOf(skipped));
         });
         collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
-        collected.removed().forEach(removalAudit);
         // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
         // keeps the feed visibly paused until reconciled and can never become Picked up by status.
         if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
