@@ -217,11 +217,18 @@ public class CaseManagementEntryFormBean implements Serializable {
         selectedDraftId = id;
     }
 
-    /** A concurrent autosave or editor switch takes precedence over a completed Rx paste. */
-    public synchronized void advanceAfterPaste(CaseManagementNote opened, Integer draftId, CaseManagementNote saved) {
-        if (caseNote == opened && Objects.equals(selectedDraftId, draftId)) {
-            setCaseNote(saved);
-        }
+    /** Called only while holding the form monitor. A newer autosave or editor switch wins. */
+    private boolean stillSelected(CaseManagementNote opened, Integer draftId) {
+        return caseNote == opened && Objects.equals(selectedDraftId, draftId);
+    }
+
+    public synchronized void advanceIfSelected(CaseManagementNote opened, Integer draftId, CaseManagementNote saved) {
+        if (stillSelected(opened, draftId)) setCaseNote(saved);
+    }
+
+    /** Preserve recovery text without publishing any uncommitted signature, issue or date changes. */
+    public synchronized void retainFailedSaveText(CaseManagementNote opened, Integer draftId, String text) {
+        if (stillSelected(opened, draftId)) setCaseNote_note(text);
     }
 
     /** A late cancel must not detach a newer autosave in this window. */

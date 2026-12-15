@@ -208,7 +208,7 @@ public class RxWriteToEncounter2Action extends ActionSupport {
         if (saved == null) return rejectBeforeWrite(HttpServletResponse.SC_CONFLICT);
         // The popup can stay open for another paste without reloading the chart.
         // Advance only the editor that supplied this selection, even for a signed note.
-        if (editor != null) editor.advanceAfterPaste(opened, capturedDraftId, saved);
+        if (editor != null) editor.advanceIfSelected(opened, capturedDraftId, saved);
         if (capturedDraftId != null) caseManagementTmpSaveDao.removeCaptured(capturedDraftId);
         if (saved.getId() != null && !saved.isSigned()) {
             response.setHeader("X-Carlos-Encounter-Note-Id", saved.getId().toString());
