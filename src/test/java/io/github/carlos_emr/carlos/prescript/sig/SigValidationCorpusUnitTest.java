@@ -108,7 +108,7 @@ class SigValidationCorpusUnitTest {
                 }
             }
         }
-        assertThat(rows).hasSizeGreaterThanOrEqualTo(75);
+        assertThat(rows).hasSizeGreaterThanOrEqualTo(200);
         return rows.stream();
     }
 

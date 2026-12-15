@@ -146,7 +146,7 @@ final class SigVocabulary {
     static final Pattern ORAL_CONTEXT = Pattern.compile(
             "\\b(?:by\\s++mouth|orally|per\\s++os|p\\.o\\.)(?!\\w)", Pattern.CASE_INSENSITIVE);
 
-    static final Pattern PER_OS_ROUTE = Pattern.compile("\\bper\\s++os\\b", Pattern.CASE_INSENSITIVE);
+    static final Pattern PER_OS_ROUTE = Pattern.compile("\\b(?:per\\s++os\\b|p\\.o\\.(?!\\w))", Pattern.CASE_INSENSITIVE);
 
     static final String ROUTE_TOKEN_LIST = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|O\\.S\\.|O\\.U\\.|OD|OS|OU";
 
