@@ -192,7 +192,9 @@ final class PortalMyCarlosDeliveryOutboxService {
      * transaction; P4b's unique (original, kind) key, in a later migration, backs this rule later.
      * The scan has no page cap, and it is bounded all the same: an aid can only be staged once its
      * original has a row, and row ids only grow, so every aid of {@code originalRowId} is newer than it
-     * and the scan stops there. Only rows for the same device are opened.
+     * and the scan stops there. Only rows for the same device are opened. A future purge or table
+     * rebuild that renumbers outbox rows would break that order; it must keep ids, or land after the
+     * unique key.
      */
     private void requireNoLiveTwin(PortalMyCarlosDeliverySnapshot aid, long originalRowId) {
         long before = 0;

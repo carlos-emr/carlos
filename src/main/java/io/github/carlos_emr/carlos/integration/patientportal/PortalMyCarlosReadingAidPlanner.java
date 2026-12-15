@@ -35,10 +35,24 @@ final class PortalMyCarlosReadingAidPlanner {
         Optional<Offer> current(int demographicNo, int documentNo, String originalSha256);
 
         /**
-         * Throws {@link IllegalStateException} unless {@code approvalId} exists and names exactly this
-         * patient, document, original hash and summary version.
+         * Throws {@link NoLongerMatches} unless {@code approvalId} exists and names exactly this
+         * patient, document, original hash and summary version. Any other exception means the store
+         * could not answer, not that the approval changed.
          */
         void requireMatching(String approvalId, int demographicNo, int documentNo, String originalSha256, String summaryVersion);
+    }
+
+    /**
+     * The approval does not cover what is being sent now. Its own type, so that an infrastructure
+     * {@link IllegalStateException} from the store (this package uses several) is audited as the store
+     * being unavailable, not as a changed approval.
+     */
+    static final class NoLongerMatches extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        NoLongerMatches() {
+            super("reading-aid approval no longer matches");
+        }
     }
 
     /** One audit row per send that had an offer. Carries ids only: no reviewer, model or document text. */
@@ -96,21 +110,21 @@ final class PortalMyCarlosReadingAidPlanner {
     Plan plan(int demographicNo, int documentNo, String originalSha256, Offer shown, boolean leaveOut) {
         if (shown == null) return new Plan(Outcome.NO_APPROVED_SUMMARY, null);
         if (leaveOut) {
-            writeAudit(demographicNo, documentNo,shown.approvalId(), Action.LEFT_OUT);
+            writeAudit(demographicNo, documentNo, shown.approvalId(), Action.LEFT_OUT);
             return new Plan(Outcome.LEFT_OUT, null);
         }
         try {
             approvals.requireMatching(shown.approvalId(), demographicNo, documentNo, originalSha256, shown.summaryVersion());
-        } catch (IllegalStateException noLongerMatches) {
+        } catch (NoLongerMatches noLongerMatches) {
             // The document or its summary changed after the form was shown. The original still goes.
-            writeAudit(demographicNo, documentNo,shown.approvalId(), Action.NOT_INCLUDED_APPROVAL_CHANGED);
+            writeAudit(demographicNo, documentNo, shown.approvalId(), Action.NOT_INCLUDED_APPROVAL_CHANGED);
             return new Plan(Outcome.APPROVAL_NO_LONGER_MATCHES, null);
         } catch (RuntimeException unavailable) {
             // The approval store could not answer (a database failure, say): no aid, and the original still goes.
             // Log the exception class only: its message or cause may name the patient or the document.
             LOGGER.warn("myCarlos reading-aid approval check failed; the aid is not included; exceptionClass={}",
                     unavailable.getClass().getName());
-            writeAudit(demographicNo, documentNo,shown.approvalId(), Action.NOT_INCLUDED_APPROVAL_UNAVAILABLE);
+            writeAudit(demographicNo, documentNo, shown.approvalId(), Action.NOT_INCLUDED_APPROVAL_UNAVAILABLE);
             return new Plan(Outcome.APPROVAL_UNAVAILABLE, null);
         }
         // INCLUDED is audited by included(), once staging has accepted the aid.
@@ -124,7 +138,7 @@ final class PortalMyCarlosReadingAidPlanner {
      */
     void included(int demographicNo, int documentNo, Plan plan, boolean staged) {
         if (!plan.includesAid()) throw new IllegalArgumentException("plan does not include an aid");
-        writeAudit(demographicNo, documentNo,plan.approvalId(),
+        writeAudit(demographicNo, documentNo, plan.approvalId(),
                 staged ? Action.INCLUDED : Action.NOT_INCLUDED_STAGING_REFUSED);
     }
 

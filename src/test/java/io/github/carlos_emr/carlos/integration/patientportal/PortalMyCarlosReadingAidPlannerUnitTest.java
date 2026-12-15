@@ -41,7 +41,9 @@ class PortalMyCarlosReadingAidPlannerUnitTest {
                 @Override public void requireMatching(String id, int patient, int document, String original, String version) {
                     if (storeFailure != null) throw storeFailure;
                     if (!OFFER.approvalId().equals(id) || patient != PATIENT || document != DOCUMENT
-                            || !storedOriginal.equals(original) || !storedVersion.equals(version)) throw new IllegalStateException("no match");
+                            || !storedOriginal.equals(original) || !storedVersion.equals(version)) {
+                        throw new PortalMyCarlosReadingAidPlanner.NoLongerMatches();
+                    }
                 }
             }, (patient, document, approval, action) -> {
                 if (auditFailure != null) throw auditFailure;
@@ -59,6 +61,15 @@ class PortalMyCarlosReadingAidPlannerUnitTest {
         assertEquals(Outcome.APPROVAL_UNAVAILABLE, plan.outcome());
         assertFalse(plan.includesAid());
         assertNull(plan.approvalId());
+        assertEquals(List.of(new Row(PATIENT, DOCUMENT, OFFER.approvalId(), Action.NOT_INCLUDED_APPROVAL_UNAVAILABLE)), rows);
+    }
+
+    @Test void shouldAuditTheStoreAsUnavailable_whenItFailsWithAnInfrastructureIllegalStateException() {
+        // The package uses IllegalStateException for infrastructure states too ("standalone approval operation required").
+        storeFailure = new IllegalStateException("FAKE standalone approval operation required");
+        var plan = planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, false);
+        assertEquals(Outcome.APPROVAL_UNAVAILABLE, plan.outcome());
+        assertFalse(plan.includesAid());
         assertEquals(List.of(new Row(PATIENT, DOCUMENT, OFFER.approvalId(), Action.NOT_INCLUDED_APPROVAL_UNAVAILABLE)), rows);
     }
 

@@ -450,8 +450,10 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertThrows(PortalMyCarlosDeliveryOutboxService.ImmutableConflict.class,
                 () -> f.service.stageAid(f.staff, twin.copy(), twin.snapshot()));
         assertEquals(2, f.rowInserts);
-        // The other device's rows are passed over by their reference; none of them is opened.
+        // The other device's rows are passed over by their reference; none of them is opened. The scan
+        // stops at the original's row: it never opens it, nor anything older.
         verify(f.outbox, never()).find(longThat(id -> id > originalRow + 1));
+        verify(f.outbox, never()).find(longThat(id -> id <= originalRow));
     }
 
     private static PortalMyCarlosDeliveryComposer.Copy withManifest(PortalMyCarlosDeliveryComposer.Copy copy, String manifest) {
