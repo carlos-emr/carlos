@@ -35,6 +35,9 @@
 
   @since 2026-11-27
 --%>
+<%-- Included with jsp:include, so Jasper reads this file on its own: without this it reads it as ISO-8859-1
+     and the script's "…" reaches staff as "â€¦". --%>
+<%@ page pageEncoding="UTF-8" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingONCHeader1" %>
 <%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings" %>
