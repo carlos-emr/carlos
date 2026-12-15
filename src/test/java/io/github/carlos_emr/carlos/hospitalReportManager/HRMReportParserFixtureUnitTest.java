@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.AuditFormat;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNamePrefixCode;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNameSuffixCode;
@@ -114,6 +116,37 @@ class HRMReportParserFixtureUnitTest {
             assertThat(report.getSendingFacilityId()).isEqualTo("DEMO");
             assertThat(report.getMessageUniqueId()).isEqualTo("demo-hrm-diagnostic-imaging-0001");
             assertThat(report.getResultStatus()).isEqualTo("S");
+        }
+    }
+
+    @Test
+    void shouldSkipHealthNumberMatchingAndReturnNoCardFields_whenCardIsAbsent() throws Exception {
+        String xml = Files.readString(FIXTURE);
+        Files.writeString(documentDir.resolve("no-card.xml"), xml.replaceFirst("(?s)<HealthCard>.*?</HealthCard>", ""));
+        Files.writeString(documentDir.resolve("card.xml"), xml);
+        var patients = mock(DemographicDao.class);
+        try (var config = mockStatic(CarlosProperties.class); var spring = mockStatic(SpringUtils.class)) {
+            CarlosProperties props = mock(CarlosProperties.class);
+            config.when(CarlosProperties::getInstance).thenReturn(props);
+            when(props.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
+            spring.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
+
+            HRMReport missing = HRMReportParser.parseReport(null, "no-card.xml", new ArrayList<>());
+            assertThat(missing).isNotNull();
+            assertThat(missing.getHCN()).isNull();
+            assertThat(missing.getHCNVersion()).isNull();
+            assertThat(missing.getHCNProvinceCode()).isNull();
+            assertThat(missing.getHCNExpiryDate()).isNull();
+            assertThat(HRMReportParser.matchesByHealthNumber(missing)).isEmpty();
+            org.mockito.Mockito.verifyNoInteractions(patients);
+
+            HRMReport present = HRMReportParser.parseReport(null, "card.xml", new ArrayList<>());
+            assertThat(present).isNotNull();
+            assertThat(present.getHCNVersion()).isEqualTo("XX");
+            assertThat(present.getHCNProvinceCode()).isEqualTo("CA-ON");
+            assertThat(present.getHCNExpiryDate()).isNull();
+            HRMReportParser.matchesByHealthNumber(present);
+            org.mockito.Mockito.verify(patients).searchDemographicByHIN("0000000000");
         }
     }
 

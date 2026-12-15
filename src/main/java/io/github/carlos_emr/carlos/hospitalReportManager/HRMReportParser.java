@@ -261,6 +261,13 @@ public class HRMReportParser {
         return null;
     }
 
+    /** A missing health card leaves the report unmatched and must not trigger a patient lookup. */
+    static List<Demographic> matchesByHealthNumber(HRMReport report) {
+        String number = report.getHCN();
+        if (number == null || number.isBlank()) return List.of();
+        return SpringUtils.getBean(DemographicDao.class).searchDemographicByHIN(number);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static void routeReportToDemographic(HRMReport report, HRMDocument mergedDocument) {
@@ -273,10 +280,7 @@ public class HRMReportParser {
 
         logger.info("Routing Report To Demographic, for file");
 
-        // Search the demographics on the system for a likely match and route it to them automatically
-        DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-
-        List<Demographic> matchingDemographicListByHin = demographicDao.searchDemographicByHIN(report.getHCN());
+        List<Demographic> matchingDemographicListByHin = matchesByHealthNumber(report);
 
         if (matchingDemographicListByHin.size() > 0) {
             if (CarlosProperties.getInstance().isPropertyActive("omd_hrm_demo_matching_criteria")) {
@@ -543,10 +547,9 @@ public class HRMReportParser {
         }
 
         if (CarlosProperties.getInstance().isPropertyActive("queens_resident_tagging")) {
-            DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-            List<Demographic> matchingDemographicListByHin = demographicDao.searchDemographicByHIN(report.getHCN());
+            List<Demographic> matchingDemographicListByHin = matchesByHealthNumber(report);
             if (!matchingDemographicListByHin.isEmpty()) {
-                Demographic demographic = demographicDao.searchDemographicByHIN(report.getHCN()).get(0);
+                Demographic demographic = matchingDemographicListByHin.getFirst();
                 DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
                 //add mrp if not already in list
                 if (sendToProvider != null && !sendToProvider.getProviderNo().equals(demographic.getProviderNo()) && demographic.getProvider() != null) {

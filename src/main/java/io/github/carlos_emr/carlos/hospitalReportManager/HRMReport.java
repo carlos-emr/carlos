@@ -113,15 +113,19 @@ public class HRMReport {
     }
 
     public String getHCNVersion() {
-        return demographics.getHealthCard().getVersion();
+        var card = demographics.getHealthCard();
+        return card == null ? null : card.getVersion();
     }
 
     public Calendar getHCNExpiryDate() {
-        return demographics.getHealthCard().getExpirydate().toGregorianCalendar();
+        var card = demographics.getHealthCard();
+        var expiry = card == null ? null : card.getExpirydate();
+        return expiry == null ? null : expiry.toGregorianCalendar();
     }
 
     public String getHCNProvinceCode() {
-        return demographics.getHealthCard().getProvinceCode();
+        var card = demographics.getHealthCard();
+        return card == null ? null : card.getProvinceCode();
     }
 
     public String getGender() {

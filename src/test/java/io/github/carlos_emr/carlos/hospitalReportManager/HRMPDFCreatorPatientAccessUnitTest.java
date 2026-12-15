@@ -92,6 +92,7 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_hrm", "r", Integer.toString(PATIENT))).thenReturn(true);
         HRMReport report = mock(HRMReport.class);
         when(report.getLegalName()).thenReturn("FAKE-Readable Patient");
+        when(report.getGender()).thenReturn("F");
         when(report.getFirstReportTextContent()).thenReturn("FAKE-Report body");
 
         try (var parser = mockStatic(HRMReportParser.class)) {
@@ -100,7 +101,7 @@ class HRMPDFCreatorPatientAccessUnitTest extends CarlosUnitTestBase {
         }
 
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
-            assertThat(new PDFTextStripper().getText(pdf)).contains("FAKE-Report body");
+            assertThat(new PDFTextStripper().getText(pdf)).contains("FAKE-Report body").doesNotContain("null null F");
         }
     }
 
