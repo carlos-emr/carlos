@@ -185,6 +185,43 @@ class PortalMyCarlosSendAckUnitTest {
                 good.at()))).isInstanceOf(IllegalArgumentException.class).hasMessage("bad_hash");
     }
 
+    private static Map<String, Object> baseAck() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ack = (Map<String, Object>) plain(FIXTURE.at("/ack_cases/0/object"));
+        return ack;
+    }
+
+    @Test
+    @DisplayName("should refuse a message id that is not a random lowercase UUID")
+    void shouldRefuse_forAMessageIdThatIsNotAVersion4Uuid() {
+        Map<String, Object> timeBased = baseAck();
+        timeBased.put("message_id", "5b0f6f0a-1c3d-1e8a-9a41-0d1e2f3a4b5c");
+        Map<String, Object> upper = baseAck();
+        upper.put("message_id", "5B0F6F0A-1C3D-4E8A-9A41-0D1E2F3A4B5C");
+
+        assertThat(PortalMyCarlosSendAck.check(timeBased)).isEqualTo("bad_id");
+        assertThat(PortalMyCarlosSendAck.check(upper)).isEqualTo("bad_id");
+        assertThat(PortalMyCarlosSendAck.check(baseAck())).isNull();
+    }
+
+    @Test
+    @DisplayName("should give the reference checker's first reason when an acknowledgement has two faults")
+    void shouldGiveTheReferenceOrder_whenTwoFieldsAreWrong() {
+        Map<String, Object> reasonAndRef = baseAck();
+        reasonAndRef.put("reason", "expired");
+        reasonAndRef.put("ref", "short");
+        Map<String, Object> scanAndId = baseAck();
+        scanAndId.put("scan", "clean");
+        scanAndId.put("clinic_id", 5L);
+        Map<String, Object> idAndHead = baseAck();
+        idAndHead.put("kid", "has space");
+        idAndHead.put("chain_head", "nothex");
+
+        assertThat(PortalMyCarlosSendAck.check(reasonAndRef)).isEqualTo("reason_mismatch");
+        assertThat(PortalMyCarlosSendAck.check(scanAndId)).isEqualTo("scan_mismatch");
+        assertThat(PortalMyCarlosSendAck.check(idAndHead)).isEqualTo("bad_id");
+    }
+
     @Test
     @DisplayName("should say clean only on a filed and rejected only on a scan_rejected refusal")
     void shouldDeriveTheScan_fromStateAndReason() {

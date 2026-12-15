@@ -53,8 +53,8 @@ final class PortalMyCarlosSendAck {
     private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
     private static final Pattern REF = Pattern.compile("[A-Za-z0-9_-]{22}");
     private static final Pattern HEAD = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern UUID_TEXT =
-            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    /** A random (version 4) UUID in lowercase, as every message and attachment id is. */
+    static final Pattern UUID4 = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
 
     /**
      * What an acknowledgement says, before the clinic key's id and the scan are added.
@@ -146,44 +146,40 @@ final class PortalMyCarlosSendAck {
         if (overCeiling(object)) {
             return "object_too_large";
         }
-        if (!TYPE.equals(object.get("typ"))) {
-            return "bad_type";
-        }
+        // From here the order is the shared reference checker's (send_contract_reference.check_ack),
+        // so an acknowledgement with two faults gets the same reason on every side.
         Object state = object.get("state");
-        if (!(state instanceof String) || !STATES.contains(state)) {
+        if (!TYPE.equals(object.get("typ")) || !(state instanceof String) || !STATES.contains(state)) {
             return "bad_type";
         }
-        if (!(object.get("ref") instanceof String ref) || !REF.matcher(ref).matches()) {
-            return "bad_ref";
+        Object reason = object.get("reason");
+        boolean needsReason = REFUSED.equals(state) || RECALL_REFUSED.equals(state);
+        if (needsReason != (reason != null)) {
+            return "reason_mismatch";
+        }
+        Set<String> allowed = REFUSED.equals(state) ? REFUSAL_REASONS : RECALL_REFUSAL_REASONS;
+        if (needsReason && !(reason instanceof String text && allowed.contains(text))) {
+            return "bad_reason";
+        }
+        if (!Objects.equals(object.get("scan"), scanFor((String) state, needsReason ? (String) reason : null))) {
+            return "scan_mismatch";
+        }
+        if (!(object.get("message_id") instanceof String id) || !UUID4.matcher(id).matches()) {
+            return "bad_id";
         }
         for (String field : new String[] {"clinic_id", "recipient_id", "device_key_id", "kid"}) {
-            if (!(object.get(field) instanceof String id) || !ID_TEXT.matcher(id).matches()) {
+            if (!(object.get(field) instanceof String text) || !ID_TEXT.matcher(text).matches()) {
                 return "bad_id";
             }
         }
-        if (!(object.get("message_id") instanceof String id) || !UUID_TEXT.matcher(id).matches()) {
-            return "bad_id";
+        if (!(object.get("ref") instanceof String ref) || !REF.matcher(ref).matches()) {
+            return "bad_ref";
         }
         if (!(object.get("chain_head") instanceof String head) || !HEAD.matcher(head).matches()) {
             return "bad_hash";
         }
         if (integer(object.get("at")) == null) {
             return "bad_number";
-        }
-        Object reason = object.get("reason");
-        if (REFUSED.equals(state) || RECALL_REFUSED.equals(state)) {
-            if (reason == null) {
-                return "reason_mismatch";
-            }
-            Set<String> allowed = REFUSED.equals(state) ? REFUSAL_REASONS : RECALL_REFUSAL_REASONS;
-            if (!(reason instanceof String text) || !allowed.contains(text)) {
-                return "bad_reason";
-            }
-        } else if (reason != null) {
-            return "reason_mismatch";
-        }
-        if (!Objects.equals(object.get("scan"), scanFor((String) state, (String) reason))) {
-            return "scan_mismatch";
         }
         return null;
     }
