@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8aceb88b323d3810c66d63d88980948e32c39002",
+  "comparisonSha256": "5d147d7ddf76fe08c01fdcaa2dbd13e4e8eb7b104d65a3c3240cb7bf4a95610f",
+  "baselineCommit": "c71472190b51a7b56c0bbcbe93e888463642b3cf",
+  "baselineSourceTree": "8aceb88b323d3810c66d63d88980948e32c39002",
+  "baselineReportSha256": "4b0a2cee0cb6e1f7adec02a463bc854aa6b5b9112e3641933c6526e1d5b2bea4",
+  "baselineLane": "Focused Java 25 Surefire run for the HRM health-card reliability finding on PR #7301 with JaCoCo 0.8.16. 119 tests passed, no failures, errors or skips. This run does not qualify full release coverage.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMPDFCreator.java": {
+      "lines": 86.11111111111111,
+      "instructions": 85.26011560693641,
+      "branches": 60.97560975609756,
+      "missedLines": [
+        145,
+        153,
+        163,
+        164,
+        165,
+        168,
+        207,
+        220,
+        227,
+        231
+      ],
+      "missedBranchLines": [
+        144,
+        152,
+        156,
+        157,
+        164,
+        204,
+        219,
+        226,
+        230,
+        248,
+        311
+      ],
+      "executableLines": 72,
+      "sourceBlob": "5ac35052a93b9258ffdad9281d2b2b6c5be35b5f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java": {
+      "lines": 90.9090909090909,
+      "instructions": 82.1917808219178,
+      "branches": 61.111111111111114,
+      "missedLines": [
+        198
+      ],
+      "missedBranchLines": [
+        123,
+        198,
+        215
+      ],
+      "executableLines": 11,
+      "sourceBlob": "cbbb3158a2cfc99da07c29b9656da742acd94d9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java": {
+      "lines": 69.56521739130434,
+      "instructions": 77.41935483870968,
+      "branches": 75.0,
+      "missedLines": [
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        239,
+        245,
+        281,
+        283,
+        332,
+        434,
+        550,
+        552
+      ],
+      "missedBranchLines": [
+        140,
+        151,
+        267
+      ],
+      "executableLines": 46,
+      "sourceBlob": "8e1a6b1e6c525d50903090abcaeb310cdc01ce22"
+    }
+  }
+}

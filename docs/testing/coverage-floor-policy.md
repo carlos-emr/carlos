@@ -1350,3 +1350,8 @@ The HRM follow-up at `37f12f630e9` passed 86 tests across 11 classes
 with no failures, errors or skips. The [updated evidence](../../scripts/coverage/evidence/7d37c72f9a2f7ba5b9fe269f192f361485037507ea1ddda3c2b768f65e314239.json)
 covers three Java files and retains all higher thresholds. The H2 cases use
 a parsed report with and without an optional health card in both inbox date modes.
+
+The health-card reliability fix at `c71472190b5` passed 119 focused tests
+across 15 classes without failures, errors or skips. The [JaCoCo evidence](../../scripts/coverage/evidence/7b2bb9212baf3493f6b2d9656eb6b751801ba64eb4ec57c1acfeb251efed71c1.json)
+binds the HRM report, parser and PDF renderer to their new source versions.
+All higher coverage floors remain in effect.
