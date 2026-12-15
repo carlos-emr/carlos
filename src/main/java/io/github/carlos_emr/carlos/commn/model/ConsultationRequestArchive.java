@@ -70,7 +70,7 @@ public class ConsultationRequestArchive extends AbstractModel<Integer> implement
 
     private Integer serviceId;
 
-    @ManyToOne(fetch = FetchType.EAGER, cascade = CascadeType.ALL)
+    @ManyToOne(fetch = FetchType.EAGER, cascade = CascadeType.MERGE)
     @JoinColumn(name = "specId")
     private ProfessionalSpecialist professionalSpecialist;
 
@@ -96,7 +96,7 @@ public class ConsultationRequestArchive extends AbstractModel<Integer> implement
     private String concurrentProblems;
     private String urgency;
     private String appointmentInstructions;
-    private boolean patientWillBook;
+    private Boolean patientWillBook = Boolean.FALSE;
 
     @Column(name = "site_name")
     private String siteName;
@@ -116,8 +116,7 @@ public class ConsultationRequestArchive extends AbstractModel<Integer> implement
     private Integer fdid = null;
     private String source;
 
-    @ManyToOne(fetch = FetchType.EAGER, targetEntity = LookupListItem.class)
-    @JoinColumn(name = "appointmentInstructions", referencedColumnName = "value", insertable = false, updatable = false)
+    @Transient
     private LookupListItem lookupListItem;
 
     @Override
@@ -254,7 +253,7 @@ public class ConsultationRequestArchive extends AbstractModel<Integer> implement
     }
 
     public boolean isPatientWillBook() {
-        return patientWillBook;
+        return Boolean.TRUE.equals(patientWillBook);
     }
 
     public void setPatientWillBook(boolean patientWillBook) {

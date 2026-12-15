@@ -79,8 +79,8 @@
     String temp = "";
     Encounter enc = encounterDao.find(Integer.parseInt(request.getParameter("encounter_no")));
     if (enc != null) {
-        content = enc.getContent();
-        encounterattachment = enc.getEncounterAttachment();
+        content = StringUtils.noNull(enc.getContent());
+        encounterattachment = StringUtils.noNull(enc.getEncounterAttachment());
         xmlContent = SxmlMisc.getXmlContent(content, "xml_content");
         xmlUsername = SxmlMisc.getXmlContent(content, "xml_username");
 %>

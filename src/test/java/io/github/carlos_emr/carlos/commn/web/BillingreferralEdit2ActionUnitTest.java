@@ -171,11 +171,15 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"123", "000123", "+123"})
-    void shouldRetainNumericReferralSearch_whenAdvancedInputContainsLeadingZerosOrSign(String input) {
+    @org.junit.jupiter.params.provider.CsvSource({
+            "123,123",
+            "000123,000123",
+            "+123,123"
+    })
+    void shouldRetainNumericReferralSearch_whenAdvancedInputContainsLeadingZerosOrSign(String input, String expected) {
         var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
         createAndRegisterMock(SecurityInfoManager.class);
-        when(dao.findDirectoryPage("123", null, null, null, null, true, 0))
+        when(dao.findDirectoryPage(expected, null, null, null, null, true, 0))
                 .thenReturn(new QueryPage<>(List.of(), 0, 0, 15));
         var request = new MockHttpServletRequest();
         request.addParameter("nameQuery", input);
@@ -184,7 +188,7 @@ class BillingreferralEdit2ActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
             assertThat(new BillingreferralEdit2Action().advancedSearch()).isEqualTo("list");
         }
-        verify(dao).findDirectoryPage("123", null, null, null, null, true, 0);
+        verify(dao).findDirectoryPage(expected, null, null, null, null, true, 0);
     }
 
     @ParameterizedTest

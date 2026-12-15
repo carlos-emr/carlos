@@ -223,8 +223,8 @@
             if (searchMode.equals("search_name") || searchMode.equals("search_providerno")) {
                 if (!filterTargets) {
                     providerList = searchMode.equals("search_name")
-                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset)
-                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
+                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset, orderBy)
+                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset, orderBy);
                     hasMorePages = providerList != null && providerList.size() == limit;
                     scanOffset = offset + limit;
                 } else {
@@ -232,8 +232,8 @@
                     int maxBatches = 10;
                     for (int batch = 0; batch < maxBatches && filtered.size() < limit; batch++) {
                         List<ProviderData> pageRows = searchMode.equals("search_name")
-                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset)
-                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset);
+                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset, orderBy)
+                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset, orderBy);
                         if (pageRows == null || pageRows.isEmpty()) {
                             hasMorePages = false;
                             break;
@@ -260,16 +260,6 @@
                         }
                     }
                     providerList = filtered;
-                }
-            }
-
-            if (providerList != null) {
-                if (orderBy.equals("last_name")) {
-                    Collections.sort(providerList, ProviderData.LastNameComparator);
-                } else if (orderBy.equals("first_name")) {
-                    Collections.sort(providerList, ProviderData.FirstNameComparator);
-                } else if (orderBy.equals("provider_no")) {
-                    Collections.sort(providerList, ProviderData.ProviderNoComparator);
                 }
             }
 

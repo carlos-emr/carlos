@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Encounter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ac0be36137b9d841d0f9a1213dcf3c6701519bf3"
+  },
+  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+}

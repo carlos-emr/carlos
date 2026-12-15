@@ -48,19 +48,19 @@ test('every mode the form offers is checked, and no mode that it does not', () =
 });
 
 test('the name predicate is a PREFIX match on the surname, as the DAO writes it', () => {
-  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName/);
-  assert.match(LIST_QUERY, /parameters\.put\("lastName", names\[0\]\.trim\(\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName ESCAPE '!'/);
+  assert.match(LIST_QUERY, /parameters\.put\("lastName", escapeLike\(names\[0\]\.trim\(\)\) \+ "%"\)/);
   const sql = MODES.find((mode) => mode.name === 'search_name').predicate('d', 'fake-smith,jo');
   assert.match(sql, /d\.last_name LIKE 'fake-smith%'/);
   // The DAO also matches the alias on the given-name half.
-  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName OR d\.alias LIKE :firstName/);
+  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName ESCAPE '!' OR d\.alias LIKE :firstName ESCAPE '!'/);
   assert.match(sql, /d\.alias LIKE 'jo%'/);
 });
 
 test('the HIN oracle matches the shared list query used by the search page', () => {
   assert.match(RESULTS_JSP, /searchForPatientList\(new DemographicListSearch\(searchMode, keyword, orderBy,/);
-  assert.match(LIST_QUERY, /parameters\.put\("hin", keyword \+ "%"\)/);
-  assert.match(LIST_QUERY, /d\.hin LIKE :hin/);
+  assert.match(LIST_QUERY, /parameters\.put\("hin", escapeLike\(keyword\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.hin LIKE :hin ESCAPE '!'/);
   const sql = MODES.find((mode) => mode.name === 'search_hin').predicate('d', '1234567890');
   assert.match(sql, /d\.hin LIKE '1234567890%'/);
   assert.ok(!/hin LIKE '%/.test(sql), 'a HIN search must remain a prefix match');
@@ -83,14 +83,14 @@ test('phone and address are SUBSTRING matches, and phone covers both numbers', (
   assert.equal(mode.predicate('d', '---'), '1 = 0');
 
   assert.match(DAO, /PARAM_ADDRESS = "address"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_address').predicate('d', 'Main'),
     /d\.address LIKE '%Main%'/);
 });
 
 test('chart number is a prefix match and demographic number is an equality', () => {
   assert.match(DAO, /PARAM_CHART_NO = "chartNo"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_chart_no').predicate('d', 'AB1'),
     /d\.chart_no LIKE 'AB1%'/);
 

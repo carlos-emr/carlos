@@ -1185,12 +1185,12 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        @DisplayName("should parse comma-separated provider numbers")
-        void shouldParseCommaSeparatedProviderNumbers() {
+        @DisplayName("should parse comma-separated provider numbers as Strings")
+        void shouldParseCommaSeparatedProviderNumbers_whenValidProvidersGiven() {
             // Given
             Date sDate = createTime(8, 0);
             Date eDate = createTime(17, 0);
-            String providers = "100,200,300";
+            String providers = "100,00047,DR01";
 
             when(mockOscarAppointmentDao.listAppointmentsByPeriodProvider(
                 any(Date.class), any(Date.class), anyList()))
@@ -1200,9 +1200,22 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             scheduleManager.listAppointmentsByPeriodProvider(
                 mockLoggedInInfo, sDate, eDate, providers);
 
-            // Then - verify the parsed provider list was passed
+            // Then - verify provider IDs are preserved as Strings without numeric coercion
             verify(mockOscarAppointmentDao).listAppointmentsByPeriodProvider(
-                eq(sDate), eq(eDate), eq(Arrays.asList(100, 200, 300)));
+                eq(sDate), eq(eDate), eq(Arrays.asList("100", "00047", "DR01")));
+        }
+
+        @Test
+        @DisplayName("should return empty list without querying DAO when providers list is empty commas")
+        void shouldReturnEmptyList_whenProvidersContainsOnlyCommas() {
+            Date sDate = createTime(8, 0);
+            Date eDate = createTime(17, 0);
+
+            List<Object[]> result = scheduleManager.listAppointmentsByPeriodProvider(
+                mockLoggedInInfo, sDate, eDate, " , ");
+
+            assertThat(result).isEmpty();
+            verify(mockOscarAppointmentDao, never()).listAppointmentsByPeriodProvider(any(), any(), anyList());
         }
     }
 

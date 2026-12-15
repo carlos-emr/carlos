@@ -32,7 +32,9 @@ package io.github.carlos_emr.carlos.commn.model;
 
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBooleanConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -74,7 +76,9 @@ public class Relationships extends AbstractModel<Integer> {
 
     private String notes;
 
-    private boolean deleted;
+    @Column(name = "deleted", length = 1)
+    @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
+    private Boolean deleted = Boolean.FALSE;
 
     private String creator;
 
@@ -163,7 +167,7 @@ public class Relationships extends AbstractModel<Integer> {
     }
 
     public boolean getDeleted() {
-        return deleted;
+        return Boolean.TRUE.equals(deleted);
     }
 
     public void setDeleted(boolean deleted) {

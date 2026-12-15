@@ -109,6 +109,9 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
         if (searchConfig == null) {
             try {
                 AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(providerNo);
+                if (appointmentSearch == null) {
+                    return null;
+                }
                 searchId = appointmentSearch.getId();
                 Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
                 searchConfig = SearchConfig.fromDocument(doc);

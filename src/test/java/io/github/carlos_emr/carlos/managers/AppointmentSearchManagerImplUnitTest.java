@@ -115,4 +115,17 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
                 .hasMessage("Unknown AvailableTimeSlotFilter key: UnknownFilterClass");
     }
+
+    @Test
+    @DisplayName("should return null without NPE when no appointment search config exists for provider")
+    void shouldReturnNull_whenAppointmentSearchIsNotFoundForProvider() {
+        io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao appointmentSearchDao =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao.class);
+        injectDependency(appointmentSearchManager, "appointmentSearchDao", appointmentSearchDao);
+        when(appointmentSearchDao.findForProvider("999998")).thenReturn(null);
+
+        SearchConfig result = appointmentSearchManager.getProviderSearchConfig("999998");
+
+        org.assertj.core.api.Assertions.assertThat(result).isNull();
+    }
 }

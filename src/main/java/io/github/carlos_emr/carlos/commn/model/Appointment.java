@@ -67,7 +67,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     private String name;
 
     @Column(name = "demographic_no")
-    private int demographicNo;
+    private Integer demographicNo = 0;
 
     @Column(name = "program_id")
     private Integer programId = 0;
@@ -186,7 +186,7 @@ public class Appointment extends AbstractModel<Integer> implements Serializable,
     }
 
     public int getDemographicNo() {
-        return demographicNo;
+        return demographicNo == null ? 0 : demographicNo;
     }
 
     public void setDemographicNo(int demographicNo) {

@@ -251,7 +251,7 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     public List<io.github.carlos_emr.carlos.commn.dao.projection.BillingOnNewReportUnbilledRow>
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate);
 
-    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<Integer> providerNos);
+    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<String> providerNos);
 
     public List<Object[]> listProviderAppointmentCounts(Date sDate, Date eDate);
 

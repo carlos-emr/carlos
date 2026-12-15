@@ -2,15 +2,16 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "8e547afab9cde950bde67e5d5ca83edd41264b82ca59f8a2c1db717103681982"
+      "physicalContractSha256": "84caa6542f1640c08c394fc02680b3cc5b6fa651989369b6cc541d638ed97d64"
     },
     "bc": {
-      "physicalContractSha256": "78b423d24a4246f9bb6178f3f731ff8120076529e6267e3f0d7315922a1a024e"
+      "physicalContractSha256": "1b2babe6715c4c91c0a796021f2745a930da02e21d5433e4a428040748e57f09"
     }
   },
   "tables": {
     "AppDefinition": "OPERATIONAL",
     "AppUser": "OPERATIONAL",
+    "AppointmentSearch": "OPERATIONAL",
     "CVCImmunization": "MAPPED_SOURCE",
     "CVCMapping": "MAPPED_SOURCE",
     "CVCMedication": "REFERENCE",
@@ -1313,6 +1314,7 @@
     "drugReason": "Indications (reasons) of a patient's prescriptions, captured in the MedicationsAndTreatments scope through read plan DRUG_REASONS: a reason whose demographicNo and drug owner are both the patient. A reason on which the two disagree, or whose drug is missing, holds the drug's owner and the named patient (CDS_EXPORT_AMBIGUOUS_SOURCE). Every reason the chart shows (archivedFlag 0) travels whole in CARLOS.Medication.Reasons.v1; the indication's ICD-9 code (the one active primary reason, or the only active reason when none is primary) is ProblemCode when it fits. Archived reasons are shown nowhere in CARLOS and are accounted ARCHIVED_DRUG_REASON_NOT_SHOWN_IN_CHART. On an imported medication an original ProblemCode is kept and CARLOS reasons are added beside it.",
     "dsGuidelineProviderMap": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "dsGuidelines": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
+    "AppointmentSearch": "Online appointment search filter configuration per provider/clinic; no patient data, not a patient clinical occurrence.",
     "dx_associations": "Clinic-wide code crosswalk, no patient data.",
     "dxresearch": "Disease Registry entries are exported as ProblemList (ProblemList scope; read plan DISEASE_REGISTRY): status A as Active, C as Resolved with the update date as ResolutionDate, the start date at its stored partial_date precision, and the code with its public code-table description. Status D entries are deleted from the registry list and are accounted, not exported.",
     "eChart": "Exported as a CARLOS data-summary Report (legacy encounter): every column of each patient row is rendered with its exact value. The pre-CME encounter: social, family and medical history, ongoing concerns, reminders and encounter text. CARLOS still writes it (EctSaveEncounter2Action, EChartRevisionPersister) and shows it (report/ViewReportecharthistory). Every saved row is a revision, exported as \"eChart revision n of m\".",

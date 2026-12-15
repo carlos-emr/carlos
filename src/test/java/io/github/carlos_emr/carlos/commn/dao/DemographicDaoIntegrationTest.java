@@ -1333,7 +1333,10 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             var page = new DemographicMergeSearch("search_name", uniquePrefix, "date_of_birth", 0, 1, true);
             assertThat(demographicDao.searchForMerge(page, "999998", true))
                     .extracting(Demographic::getDemographicNo).containsExactly(second.getDemographicNo());
-            assertThat(demographicDao.searchDemographicByName(uniquePrefix, 1, 0, "dob", null, true))
+            // first and second are merged records; ignoreMerged=true excludes them (#6912 BUG-D03-05)
+            assertThat(demographicDao.searchDemographicByName(uniquePrefix, 1, 0, "dob", null, true)).isEmpty();
+            assertThat(demographicDao.searchDemographicByNameAndStatus(
+                    uniquePrefix, null, 1, 0, "dob", null, true, false, false))
                     .extracting(Demographic::getDemographicNo).containsExactly(second.getDemographicNo());
         }
 
@@ -1346,8 +1349,13 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                     .extracting(Demographic::getDemographicNo).containsExactly(first.getDemographicNo());
             assertThat(demographicDao.searchForMerge(new DemographicMergeSearch(
                     "search_phone", uniquePrefix, "demographic_no", 1, 1, false), "999998", false)).isEmpty();
+            // first is a merged record; ignoreMerged=true excludes it while ignoreMerged=false respects domain
             assertThat(demographicDao.searchDemographicByExtKeyAndValueLike(
                     DemographicExt.DemographicProperty.demo_cell, uniquePrefix, 10, 0, null, "999998", false))
+                    .isEmpty();
+            assertThat(demographicDao.searchDemographicByExtKeyAndValueLikeAndStatus(
+                    DemographicExt.DemographicProperty.demo_cell, uniquePrefix, null, 10, 0, null, "999998",
+                    false, false, false))
                     .extracting(Demographic::getDemographicNo).containsExactly(first.getDemographicNo());
         }
     }
@@ -1620,8 +1628,13 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
             patientEntityManager.createNativeQuery("UPDATE demographic SET patient_status=NULL WHERE demographic_no=:id")
                     .setParameter("id", first.getDemographicNo()).executeUpdate();
             patientEntityManager.clear();
-            // Check restricted scope before loading the NULL row into the legacy property-mapped entity.
+            // Check status scopes before loading the NULL row into the legacy property-mapped entity.
+            // Excluding IN must retain NULL patient_status (SQL 3VL fix, #6912 MED1-D02-04),
+            // whereas explicit inclusion of AC excludes NULL.
             assertThat(search("search_phone", uniquePrefix, List.of("IN"), true, 0, 10))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactly(first.getDemographicNo(), second.getDemographicNo());
+            assertThat(search("search_phone", uniquePrefix, List.of("AC"), false, 0, 10))
                     .extracting(Demographic::getDemographicNo).containsExactly(second.getDemographicNo());
             assertThat(search("search_phone", uniquePrefix, null, false, 0, 10))
                     .extracting(Demographic::getDemographicNo)
@@ -1843,6 +1856,114 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                     .extracting(Demographic::getDemographicNo).containsExactly(first.getDemographicNo());
             assertThat(search("search_band_number", "8" + number.substring(1), null, false, 0, 10)).isEmpty();
             assertThat(search("search_band_number", "  ", null, false, 0, 10)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Issue #6912 search, merge, and catchment regressions")
+    class Issue6912Regressions {
+
+        @Test
+        @DisplayName("all five searchDemographicBy*AndStatus methods should honor ignoreMerged")
+        void shouldHonorIgnoreMerged_acrossAllFiveStatusSearchMethods() {
+            Demographic active = createDemographic("Alex", "MergedTest" + uniquePrefix, "ON", "H" + uniquePrefix, "AC");
+            active.setYearOfBirth("1985");
+            active.setMonthOfBirth("04");
+            active.setDateOfBirth("12");
+            active.setPhone("416555" + uniquePrefix.substring(0, 4));
+            active.setAddress("99 " + uniquePrefix + " Ave");
+            demographicDao.save(active);
+
+            Demographic retired = createDemographic("Alex", "MergedTest" + uniquePrefix, "ON", "H" + uniquePrefix, "AC");
+            retired.setYearOfBirth("1985");
+            retired.setMonthOfBirth("04");
+            retired.setDateOfBirth("12");
+            retired.setPhone("416555" + uniquePrefix.substring(0, 4));
+            retired.setAddress("99 " + uniquePrefix + " Ave");
+            demographicDao.save(retired);
+
+            DemographicMerged merge = new DemographicMerged();
+            merge.setDemographicNo(retired.getDemographicNo());
+            merge.setMergedTo(active.getDemographicNo());
+            merge.setDeleted(0);
+            demographicMergedDao.persist(merge);
+            hibernateTemplate.flush();
+
+            assertThat(demographicDao.searchDemographicByNameAndStatus(
+                    "MergedTest" + uniquePrefix, null, 10, 0, null, null, true, false, true))
+                    .extracting(Demographic::getDemographicNo).containsExactly(active.getDemographicNo());
+            assertThat(demographicDao.searchDemographicByDOBAndStatus(
+                    "1985-04-12", null, 10, 0, null, null, true, false))
+                    .extracting(Demographic::getDemographicNo)
+                    .contains(active.getDemographicNo()).doesNotContain(retired.getDemographicNo());
+            assertThat(demographicDao.searchDemographicByPhoneAndStatus(
+                    "416555" + uniquePrefix.substring(0, 4), null, 10, 0, null, null, true, false, true))
+                    .extracting(Demographic::getDemographicNo).containsExactly(active.getDemographicNo());
+            assertThat(demographicDao.searchDemographicByHINAndStatus(
+                    "H" + uniquePrefix, null, 10, 0, null, null, true, false, true))
+                    .extracting(Demographic::getDemographicNo).containsExactly(active.getDemographicNo());
+            assertThat(demographicDao.searchDemographicByAddressAndStatus(
+                    uniquePrefix + " Ave", null, 10, 0, null, null, true, false, true))
+                    .extracting(Demographic::getDemographicNo).containsExactly(active.getDemographicNo());
+            // ignoreMerged=false returns both
+            assertThat(demographicDao.searchDemographicByHINAndStatus(
+                    "H" + uniquePrefix, null, 10, 0, null, null, true, false, false))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(active.getDemographicNo(), retired.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("patient list search should escape LIKE wildcards and preserve multi-comma names")
+        void shouldEscapeLikeWildcardsAndHandleMultiCommaNames_inPatientListSearch() {
+            Demographic literal = createDemographic("Jr, Lee", "Esc" + uniquePrefix, "ON", "L" + uniquePrefix, "AC");
+            Demographic other = createDemographic("Other", "Esc" + uniquePrefix, "ON", "L" + uniquePrefix + "X", "AC");
+            demographicDao.save(literal);
+            demographicDao.save(other);
+            hibernateTemplate.flush();
+
+            // Literal % should not match arbitrary names
+            assertThat(demographicDao.searchForPatientList(
+                    new DemographicListSearch("search_name", "%", "last_name", null, false, 0, 10), null, true))
+                    .extracting(Demographic::getDemographicNo)
+                    .doesNotContain(literal.getDemographicNo(), other.getDemographicNo());
+
+            // Multi-comma name preserves everything after first comma
+            assertThat(demographicDao.searchForPatientList(
+                    new DemographicListSearch("search_name", "Esc" + uniquePrefix + ",Jr, Lee",
+                            "last_name", null, false, 0, 10), null, true))
+                    .extracting(Demographic::getDemographicNo).containsExactly(literal.getDemographicNo());
+
+            // Trailing comma with blank first name still matches by last name
+            assertThat(demographicDao.searchForPatientList(
+                    new DemographicListSearch("search_name", "Esc" + uniquePrefix + ",",
+                            "last_name", null, false, 0, 10), null, true))
+                    .extracting(Demographic::getDemographicNo)
+                    .containsExactlyInAnyOrder(literal.getDemographicNo(), other.getDemographicNo());
+        }
+
+        @Test
+        @DisplayName("search_catchment should include NULL postal rows and return deterministic order")
+        void shouldIncludeNullPostalAndSortDeterministically_whenSearchingCatchment() {
+            String roster = "R" + uniquePrefix.substring(0, 3);
+            Demographic zulu = createDemographic("Anna", "Zulu" + uniquePrefix, "ON", "C1" + uniquePrefix, "AC");
+            zulu.setRosterStatus(roster);
+            zulu.setPostal("M5V 1A1");
+            demographicDao.save(zulu);
+
+            Demographic alphaNullPostal = createDemographic("Ben", "Alpha" + uniquePrefix, "ON", "C2" + uniquePrefix, "AC");
+            alphaNullPostal.setRosterStatus(roster);
+            alphaNullPostal.setPostal(null);
+            demographicDao.save(alphaNullPostal);
+
+            Demographic excluded = createDemographic("Carl", "Mid" + uniquePrefix, "ON", "C3" + uniquePrefix, "AC");
+            excluded.setRosterStatus(roster);
+            excluded.setPostal("L8P 1A1");
+            demographicDao.save(excluded);
+            hibernateTemplate.flush();
+
+            List<Demographic> results = demographicDao.search_catchment(roster, 0, 10);
+            assertThat(results).extracting(Demographic::getDemographicNo)
+                    .containsExactly(alphaNullPostal.getDemographicNo(), zulu.getDemographicNo());
         }
     }
 

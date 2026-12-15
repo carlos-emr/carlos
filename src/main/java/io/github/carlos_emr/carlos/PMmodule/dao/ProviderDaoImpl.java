@@ -258,13 +258,16 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
 
     @Override
     public List<SecProvider> getActiveProviders(Integer programId) {
-        String sSQL = "FROM  SecProvider p where p.status='1' and p.providerNo in " +
-                "(select sr.providerNo from secUserRole sr, LstOrgcd o " +
-                " where o.code = 'P' || ?1 " +
-                " and o.codecsv  like '%' || sr.orgcd || ',%' " +
+        if (programId == null) {
+            return Collections.emptyList();
+        }
+        String sSQL = "FROM SecProvider p where p.status='1' and p.providerNo in " +
+                "(select sr.providerNo from Secuserrole sr, LstOrgcd o " +
+                " where o.code = ?1 and sr.activeyn = 1 " +
+                " and o.codecsv like concat('%', sr.orgcd, ',%') " +
                 " and not (sr.orgcd like 'R%' or sr.orgcd like 'O%'))" +
                 " ORDER BY p.lastName";
-        return (List<SecProvider>) JpqlQueryHelper.find(entityManager(), sSQL, programId);
+        return (List<SecProvider>) JpqlQueryHelper.find(entityManager(), sSQL, "P" + programId);
     }
 
     @Override

@@ -957,8 +957,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
      */
     @Override
     public List<Integer> findAllDemographicIdByProgramProvider(Integer programId, String providerNo) {
-        String sql = "select distinct(x.demographicNo)from Appointment x where x.providerNo=?1"
-                + (programId == null ? "" : " and x.programId=?2");
+        String sql = "select distinct(x.demographicNo) from Appointment x where x.providerNo=?1"
+                + (programId == null ? "" : " and coalesce(x.programId, 0)=?2");
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
         if (programId != null)
@@ -1052,22 +1052,34 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     }
 
     @Override
-    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<Integer> providerNos) {
-        String sql = "SELECT a.appointment_no, a.provider_no, a.appointment_date, a.start_time, a.demographic_no, a.notes, a.location, "
-                +
-                "a.resources, a.status,d.last_name, d.first_name, d.phone, d.phone2,  d.email, e1.value as demo_cell, e2.value as reminderPreference, "
-                +
-                "e3.value as hPhoneExt,  e4.value as wPhoneExt " +
-                "FROM appointment a LEFT JOIN demographic d ON a.demographic_no = d.demographic_no " +
-                getJoin4LatestDemographicExtValue("demo_cell", 1) +
-                getJoin4LatestDemographicExtValue("reminderPreference", 2) +
-                getJoin4LatestDemographicExtValue("hPhoneExt", 3) +
-                getJoin4LatestDemographicExtValue("wPhoneExt", 4) +
-                "WHERE a.provider_no IN (?1) AND a.appointment_date >= ?2 AND a.appointment_date <= ?3";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, providerNos != null && providerNos.size() > 0 ? providerNos : Arrays.asList());
-        query.setParameter(2, sDate == null ? new Date(Long.MIN_VALUE) : sDate);
-        query.setParameter(3, eDate == null ? new Date(Long.MAX_VALUE) : eDate);
+    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<String> providerNos) {
+        if (providerNos == null || providerNos.isEmpty()) {
+            return Collections.emptyList();
+        }
+        StringBuilder sql = new StringBuilder(
+                "SELECT a.appointment_no, a.provider_no, a.appointment_date, a.start_time, a.demographic_no, a.notes, a.location, "
+                + "a.resources, a.status, d.last_name, d.first_name, d.phone, d.phone2, d.email, e1.value as demo_cell, e2.value as reminderPreference, "
+                + "e3.value as hPhoneExt, e4.value as wPhoneExt "
+                + "FROM appointment a LEFT JOIN demographic d ON a.demographic_no = d.demographic_no "
+                + getJoin4LatestDemographicExtValue("demo_cell", 1)
+                + getJoin4LatestDemographicExtValue("reminderPreference", 2)
+                + getJoin4LatestDemographicExtValue("hPhoneExt", 3)
+                + getJoin4LatestDemographicExtValue("wPhoneExt", 4)
+                + "WHERE a.demographic_no IS NOT NULL AND a.provider_no IN (:providerNos)");
+        if (sDate != null) {
+            sql.append(" AND a.appointment_date >= :sDate");
+        }
+        if (eDate != null) {
+            sql.append(" AND a.appointment_date <= :eDate");
+        }
+        Query query = entityManager.createNativeQuery(sql.toString());
+        query.setParameter("providerNos", providerNos);
+        if (sDate != null) {
+            query.setParameter("sDate", sDate);
+        }
+        if (eDate != null) {
+            query.setParameter("eDate", eDate);
+        }
         return query.getResultList();
     }
 
@@ -1085,13 +1097,24 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
      */
     @Override
     public List<Object[]> listProviderAppointmentCounts(Date sDate, Date eDate) {
-        String sql = "SELECT a.provider_no, p.first_name, p.last_name, COUNT(a.provider_no) as count " +
-                "FROM appointment a JOIN provider p ON a.provider_no=p.provider_no " +
-                "WHERE a.appointment_date BETWEEN ?1 AND ?2 AND p.status=1 " +
-                "GROUP BY a.provider_no";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, sDate == null ? new Date(Long.MIN_VALUE) : sDate);
-        query.setParameter(2, eDate == null ? new Date(Long.MIN_VALUE) : eDate);
+        StringBuilder sql = new StringBuilder(
+                "SELECT a.provider_no, p.first_name, p.last_name, COUNT(a.provider_no) as count "
+                + "FROM appointment a JOIN provider p ON a.provider_no=p.provider_no "
+                + "WHERE p.status='1'");
+        if (sDate != null) {
+            sql.append(" AND a.appointment_date >= :sDate");
+        }
+        if (eDate != null) {
+            sql.append(" AND a.appointment_date <= :eDate");
+        }
+        sql.append(" GROUP BY a.provider_no, p.first_name, p.last_name");
+        Query query = entityManager.createNativeQuery(sql.toString());
+        if (sDate != null) {
+            query.setParameter("sDate", sDate);
+        }
+        if (eDate != null) {
+            query.setParameter("eDate", eDate);
+        }
         return query.getResultList();
     }
 

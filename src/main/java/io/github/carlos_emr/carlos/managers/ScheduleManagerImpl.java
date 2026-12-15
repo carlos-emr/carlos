@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -465,17 +466,26 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     public List<Object[]> listAppointmentsByPeriodProvider(LoggedInInfo loggedInInfo, Date sDate, Date eDate, String providers) {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
-        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + df.format(sDate)
-                + "/" + df.format(eDate) + "/" + providers);
+        String sDateFormatted = sDate != null ? df.format(sDate) : "";
+        String eDateFormatted = eDate != null ? df.format(eDate) : "";
+        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + sDateFormatted
+                + "/" + eDateFormatted + "/" + providers);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        List<Integer> providerNos = new ArrayList<Integer>();
-        String[] providersArray = providers.split(",");
-        for (String prv : providersArray) {
-            providerNos.add(Integer.parseInt(prv));
+        List<String> providerNos = new ArrayList<>();
+        if (providers != null) {
+            for (String prv : providers.split(",")) {
+                String trimmed = prv.trim();
+                if (!trimmed.isEmpty()) {
+                    providerNos.add(trimmed);
+                }
+            }
+        }
+        if (providerNos.isEmpty()) {
+            return Collections.emptyList();
         }
 
         List<Object[]> apptsExt = oscarAppointmentDao.listAppointmentsByPeriodProvider(sDate, eDate, providerNos);

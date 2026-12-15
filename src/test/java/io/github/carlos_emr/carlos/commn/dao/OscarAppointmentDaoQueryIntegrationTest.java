@@ -1546,5 +1546,41 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             assertThat(row[1]).isEqualTo("John");
             assertThat(row[2]).isEqualTo("Smith");
         }
+
+        @Test
+        @DisplayName("listProviderAppointmentCounts should tolerate null start and end dates (#6912 BUG-D03-07)")
+        void shouldExecuteListProviderAppointmentCounts_withNullDateBounds() {
+            createAndPersistProvider("DR01", "Alice", "Alpha");
+            createAndPersist(today, "DR01", 100, "A");
+
+            List<Object[]> result = oscarAppointmentDao.listProviderAppointmentCounts(null, null);
+            assertThat(result).anySatisfy(row -> assertThat(row[0]).isEqualTo("DR01"));
+        }
+
+        @Test
+        @DisplayName("listAppointmentsByPeriodProvider should short-circuit empty lists and accept String providers with null dates (#6912 BUG-D03-07)")
+        void shouldSupportStringProvidersEmptyListsAndNullDates_inPeriodProviderQuery() {
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, List.of())).isEmpty();
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, null)).isEmpty();
+
+            createAndPersistProvider("00047", "Zero", "Padded");
+            createAndPersistProvider("DR02", "Alpha", "Num");
+            createAndPersistProvider("47", "Unpadded", "Control");
+            Appointment apptPadded = createAndPersist(today, "00047", 101, "A");
+            Appointment apptAlpha = createAndPersist(today, "DR02", 102, "A");
+            Appointment apptControl = createAndPersist(today, "47", 103, "A");
+            Appointment legacy = createAndPersist(today, "DR02", 104, "A");
+            entityManager.flush();
+            entityManager.createNativeQuery("UPDATE appointment SET demographic_no = NULL WHERE appointment_no = ?1")
+                    .setParameter(1, legacy.getId()).executeUpdate();
+
+            // Execute with alphanumeric and zero-padded String provider IDs and null date bounds
+            List<Object[]> results = oscarAppointmentDao.listAppointmentsByPeriodProvider(
+                    null, null, List.of("00047", "DR02"));
+            assertThat(results)
+                    .extracting(row -> ((Number) row[0]).intValue())
+                    .containsExactlyInAnyOrder(apptPadded.getId(), apptAlpha.getId())
+                    .doesNotContain(apptControl.getId());
+        }
     }
 }

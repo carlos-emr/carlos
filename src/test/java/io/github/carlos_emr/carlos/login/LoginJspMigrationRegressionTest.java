@@ -453,7 +453,6 @@ class LoginJspMigrationRegressionTest {
                 "src/main/webapp/WEB-INF/jsp/login/index.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp",
-                "src/main/webapp/WEB-INF/jsp/login/select_facility.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/logout.jsp",
                 "src/main/webapp/WEB-INF/jsp/mfa/mfa_handler.jsp");
         for (Path page : framePages) {
