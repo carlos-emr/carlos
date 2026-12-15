@@ -1345,3 +1345,8 @@ on Java 25 without failures, errors or skips. The [JaCoCo 0.8.16 evidence](../..
 covers the 21 Java sources changed during review. Higher existing thresholds
 remain in effect for the full release suite. This run verifies source freshness
 and adds no waivers.
+
+The HRM follow-up at `37f12f630e9` passed 86 tests across 11 classes
+with no failures, errors or skips. The [updated evidence](../../scripts/coverage/evidence/7d37c72f9a2f7ba5b9fe269f192f361485037507ea1ddda3c2b768f65e314239.json)
+covers three Java files and retains all higher thresholds. The H2 cases use
+a parsed report with and without an optional health card in both inbox date modes.
