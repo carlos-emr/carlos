@@ -206,7 +206,7 @@ function failedLoginText(pinShown) {
  */
 async function submitLoginForm(context, config, credentials) {
   const lockedText = bundleMessage('login.errorAccountLocked',
-    'Oops! Your account is now locked due to incorrect password attempts.');
+    'Too many incorrect sign-in attempts. Try again later, or ask an administrator to unlock your account.');
   const page = await context.newPage();
   await gotoApp(page, config.baseUrl, '/');
   await page.waitForLoadState('load', { timeout: 30000 });
