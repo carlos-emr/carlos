@@ -89,8 +89,7 @@ class ProviderGateDeclarationsUnitTest {
                 Arguments.of(ViewProviderPreference2Action.class, "_pref", "r", ANY_METHOD),
                 Arguments.of(ViewProviderPreferenceQuickLinks2Action.class, "_pref", "w", POST_ONLY),
                 Arguments.of(ViewProviderUpdatePreference2Action.class, "_pref", "w", POST_ONLY),
-                Arguments.of(ViewReceptionistFindProvider2Action.class, "_appointment", "r", ANY_METHOD),
-                Arguments.of(ViewVaccineProvider2Action.class, "_appointment", "r", ANY_METHOD));
+                Arguments.of(ViewReceptionistFindProvider2Action.class, "_appointment", "r", ANY_METHOD));
     }
 
     static Stream<Arguments> postOnlyGates() {

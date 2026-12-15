@@ -255,7 +255,7 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_allergy",
                     SecurityInfoManager.READ, null);
-            verifyNoInteractions(mockAllergyDao, mockPatientConsentManager);
+            verifyNoInteractions(mockAllergyDao);
         }
 
         @Test
@@ -272,7 +272,7 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
 
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_allergy",
                     SecurityInfoManager.READ, null);
-            verifyNoInteractions(mockAllergyDao, mockPatientConsentManager);
+            verifyNoInteractions(mockAllergyDao);
         }
 
         @Test

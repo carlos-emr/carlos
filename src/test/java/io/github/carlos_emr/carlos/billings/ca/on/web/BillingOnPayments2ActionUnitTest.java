@@ -1080,7 +1080,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         new BillingOnPayments2Action().deletePayment();
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo, LogConst.DELETE,
-                LogConst.CON_BILLING, "4242", null, "paymentId=9"), times(1));
+                LogConst.CON_BILLING, "4242", (String) null, "paymentId=9"), times(1));
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1125,7 +1125,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = deletePayment9Of4242(deletion);
 
         logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(),
-                any(), any())).thenThrow(new IllegalStateException("An audit entry needs the signed-in user"));
+                (String) any(), any())).thenThrow(new IllegalStateException("An audit entry needs the signed-in user"));
 
         String result = new BillingOnPayments2Action().deletePayment();
 

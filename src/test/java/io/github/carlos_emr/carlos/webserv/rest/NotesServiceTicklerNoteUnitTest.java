@@ -141,8 +141,7 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         when(caseManagementMgr.getLatestLinkByTableId(CaseManagementNoteLink.TICKLER, Long.valueOf(TICKLER_NO))).thenReturn(linkTo(NOTE_ID));
         when(caseManagementMgr.getNote(NOTE_ID.toString())).thenReturn(note);
         when(note.getDemographic_no()).thenReturn(OWNING_DEMOGRAPHIC_NO);
-        when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(false);
-        when(caseManagementMgr.isClientReferredInProgramDomain(any(List.class), eq(OWNING_DEMOGRAPHIC_NO))).thenReturn(false);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
         TicklerNoteResponse response = service.ticklerGetNote(TICKLER_NO);
 
@@ -171,8 +170,7 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("ticklerSaveNote should deny access when demographicNo is outside the caller's program domain")
     void shouldDenyTicklerSaveNote_whenDemographicNoOutsideCallerProgramDomain() {
-        when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(false);
-        when(caseManagementMgr.isClientReferredInProgramDomain(any(List.class), eq(OWNING_DEMOGRAPHIC_NO))).thenReturn(false);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
         ObjectNode json = ticklerSaveNoteJson();
 
         assertThatThrownBy(() -> service.ticklerSaveNote(json))

@@ -351,7 +351,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         when(provider.getProviderNo()).thenReturn("123");
         var identity = new Security();
         identity.setSecurityNo(7);
-        session = new LoggedInInfo(null, null, provider, identity, Locale.ENGLISH);
+        session = new LoggedInInfo(null, provider, identity, Locale.ENGLISH);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString()))
                 .thenAnswer(call -> !call.getArgument(2).equals(SecurityInfoManager.WRITE) || write);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> patientAccess);

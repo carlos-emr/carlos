@@ -196,7 +196,7 @@ class EmailSendOutcomeUnitTest extends EmailWorkflowUnitTestBase {
                 .thenReturn(EmailSendResult.accepted(resolvedLog, true));
 
         doThrow(new IllegalStateException("cleanup unavailable"))
-                .when(eformDataManager).removeEFormData(loggedInInfo, "42");
+                .when(eformDataManager).removeEFormData(loggedInInfo, 42, 123);
         prepareSubmission(request);
         EmailSend2Action action = new EmailSend2Action();
         action.request = request;

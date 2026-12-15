@@ -123,9 +123,7 @@ class NotesServiceTmpSaveNoteUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should deny access when demographicNo is outside the caller's program domain")
     void shouldDenyAccess_whenDemographicNoOutsideCallerProgramDomain() {
-        when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(false);
-        when(caseManagementMgr.isClientReferredInProgramDomain(any(List.class), eq(String.valueOf(DEMOGRAPHIC_NO))))
-                .thenReturn(false);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
         NoteTo1 note = draft(0);
 

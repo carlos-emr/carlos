@@ -202,6 +202,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         objectMapper.registerModule(module);
     }
 
+    static final Set<String> POST_ONLY_METHODS = Set.of(
+            "save", "saveAndExit", "autosave", "cancel", "ajaxsave",
+            "issueNoteSave", "issueNoteSaveJson", "ticklerSaveNote",
+            "isNoteEdited", "updateNoteLock", "renewNoteLock", "releaseNoteLock",
+            "makeIssue", "issueAdd", "submitChangeDiagnosis", "ajaxChangeDiagnosis",
+            "issueChange", "issueDelete");
+
     // Whitelist for the 'from' request parameter — only "casemgmt" is a known valid value
     private static final Set<String> ALLOWED_FROM_VALUES = Set.of("casemgmt");
 
@@ -439,6 +446,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     private String dispatchRequest() throws Exception {
         String method = request.getParameter("method") != null ? request.getParameter("method") : (String) request.getAttribute("method");
+        if (method != null && POST_ONLY_METHODS.contains(method) && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
 
         if ("setUpMainEncounter".equals(method)) {
             return setUpMainEncounter();

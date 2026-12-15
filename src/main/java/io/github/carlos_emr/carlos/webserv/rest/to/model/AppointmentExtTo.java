@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.webserv.rest.to.model;
 
 import io.github.carlos_emr.carlos.phone.PhoneWire;
 
-import java.text.SimpleDateFormat;
 import java.util.Date;
 
 @jakarta.xml.bind.annotation.XmlType(propOrder = {

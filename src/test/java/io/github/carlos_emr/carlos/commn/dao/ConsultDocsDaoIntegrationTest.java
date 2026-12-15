@@ -21,6 +21,13 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -60,7 +67,11 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private EFormDocsDao eFormDocsDao;
 
+    @Autowired
+    private EFormDataDao eFormDataDao;
+
     private static final String PROVIDER_NO = "999001";
+    private static final String INSERT_DEMOGRAPHIC_SQL = "INSERT INTO demographic (demographic_no, first_name, last_name, sex, provider_no, patient_status) VALUES (:id, 'Test', 'Patient', 'M', :providerNo, 'AC')";
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -83,6 +94,84 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         else consultDocsDao.persist(doc);
         entityManager.flush();
         return doc;
+    }
+
+    private void createDemographic(int demographicNo) {
+        entityManager.createNativeQuery(INSERT_DEMOGRAPHIC_SQL)
+                .setParameter("id", demographicNo)
+                .setParameter("providerNo", PROVIDER_NO)
+                .executeUpdate();
+        entityManager.flush();
+    }
+
+    private ConsultationRequest createConsultationRequest(int demographicNo) {
+        ConsultationRequest consult = new ConsultationRequest();
+        consult.setDemographicId(demographicNo);
+        consult.setProviderNo(PROVIDER_NO);
+        consult.setReferralDate(new Date());
+        consult.setServiceId(1);
+        consult.setStatus("1");
+        entityManager.persist(consult);
+        entityManager.flush();
+        return consult;
+    }
+
+    private Document createDocument(char status) {
+        Date now = new Date();
+        Document document = new Document();
+        document.setDoctype("consult");
+        document.setDocdesc("Test document");
+        document.setDocfilename("test.pdf");
+        document.setDoccreator(PROVIDER_NO);
+        document.setResponsible(PROVIDER_NO);
+        document.setStatus(status);
+        document.setContenttype("application/pdf");
+        document.setPublic1(0);
+        document.setNumberofpages(1);
+        document.setObservationdate(now);
+        document.setUpdatedatetime(now);
+        document.setContentdatetime(now);
+        entityManager.persist(document);
+        entityManager.flush();
+        return document;
+    }
+
+    private void createCtlDocument(int demographicNo, Integer documentNo) {
+        createCtlDocument(demographicNo, documentNo, String.valueOf(Document.STATUS_ACTIVE));
+    }
+
+    private void createCtlDocument(int demographicNo, Integer documentNo, String status) {
+        CtlDocument ctlDocument = new CtlDocument();
+        ctlDocument.setId(new CtlDocumentPK("demographic", demographicNo, documentNo));
+        ctlDocument.setStatus(status);
+        entityManager.persist(ctlDocument);
+        entityManager.flush();
+    }
+
+    private PatientLabRouting createPatientLabRouting(int labNo, String labType, int demographicNo) {
+        PatientLabRouting patientLabRouting = new PatientLabRouting(labNo, labType, demographicNo);
+        entityManager.persist(patientLabRouting);
+        entityManager.flush();
+        return patientLabRouting;
+    }
+
+    private HRMDocument createHrmDocument() {
+        HRMDocument hrmDocument = new HRMDocument();
+        hrmDocument.setReportType("Diagnostic Imaging Report");
+        hrmDocument.setReportStatus("S");
+        hrmDocument.setTimeReceived(new Date());
+        entityManager.persist(hrmDocument);
+        entityManager.flush();
+        return hrmDocument;
+    }
+
+    private void matchHrmDocumentToDemographic(Integer hrmDocumentId, int demographicNo) {
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(hrmDocumentId);
+        link.setDemographicNo(demographicNo);
+        link.setTimeAssigned(new Date());
+        entityManager.persist(link);
+        entityManager.flush();
     }
 
     /** A saved eForm instance owning attachments in the {@code eform_docs} tests. */

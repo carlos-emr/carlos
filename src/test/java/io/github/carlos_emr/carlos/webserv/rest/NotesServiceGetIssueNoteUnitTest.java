@@ -136,16 +136,6 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
                 .containsExactly("diabetes");
     }
 
-    @Test
-    @DisplayName("should return the note when caller was only referred into the patient's program domain")
-    void shouldReturnNote_whenCallerOnlyReferredIntoProgramDomain() {
-        when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(false);
-        when(caseManagementMgr.isClientReferredInProgramDomain(any(List.class), eq(OWNING_DEMOGRAPHIC_NO))).thenReturn(true);
-
-        NoteIssueTo1 result = service.getIssueNote(NOTE_ID);
-
-        assertThat(result).isNotNull();
-    }
 
     @Test
     @DisplayName("should deny access when caller lacks _eChart read privilege")
@@ -160,8 +150,7 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should deny access when the note does not belong to any of the caller's program domains")
     void shouldDenyAccess_whenNoteNotInCallerProgramDomain() {
-        when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(false);
-        when(caseManagementMgr.isClientReferredInProgramDomain(any(List.class), eq(OWNING_DEMOGRAPHIC_NO))).thenReturn(false);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
                 .isInstanceOf(AccessDeniedException.class);

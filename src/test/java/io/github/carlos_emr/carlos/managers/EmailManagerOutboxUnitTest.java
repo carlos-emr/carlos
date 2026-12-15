@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Copyright (C) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.managers;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;

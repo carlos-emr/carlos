@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -300,7 +301,15 @@ public class DemographicEdit2Action extends ActionSupport {
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            request.setAttribute("consentTypes", patientConsentManager.getActiveConsentTypes());
+            List<ConsentType> consentTypes = patientConsentManager.getActiveConsentTypes();
+            request.setAttribute("consentTypes", consentTypes);
+            // Set when the save that led here refused a consent change made against a record that
+            // had since changed. Only names looked up here reach the page, never the parameter.
+            List<String> consentNotSavedNames = ConsentNotSavedNotice.consentTypeNames(
+                    request.getParameter(ConsentNotSavedNotice.PARAMETER), consentTypes);
+            if (!consentNotSavedNames.isEmpty()) {
+                request.setAttribute(ConsentNotSavedNotice.NAMES_ATTRIBUTE, consentNotSavedNames);
+            }
             request.setAttribute("patientConsents", patientConsentManager.getAllConsentsByDemographic(
                     loggedInInfo, Integer.parseInt(demographic_no)));
         }

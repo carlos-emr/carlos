@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 

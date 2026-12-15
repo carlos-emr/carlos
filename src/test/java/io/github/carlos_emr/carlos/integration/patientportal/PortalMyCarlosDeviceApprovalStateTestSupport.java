@@ -188,7 +188,7 @@ final class PortalMyCarlosDeviceApprovalStateTestSupport {
             when(provider.getProviderNo()).thenReturn("123");
             var identity = new Security();
             identity.setSecurityNo(7);
-            session = new LoggedInInfo(null, null, provider, identity, Locale.ENGLISH);
+            session = new LoggedInInfo(null, provider, identity, Locale.ENGLISH);
             when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenAnswer(a -> !a.getArgument(2).equals(SecurityInfoManager.WRITE) || write);
             when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(a -> patientAccess);
             when(properties.findByNameForUpdate(PortalMyCarlosKeyInventoryService.PROPERTY_NAME)).thenAnswer(a -> {
