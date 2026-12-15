@@ -54,6 +54,13 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
 
 @Repository
 public class DocumentDaoImpl extends AbstractDaoImpl<Document> implements DocumentDao {
+    @Override
+    public List<Document> findInboxDocuments(java.util.Collection<Integer> ids) {
+        if (ids.isEmpty()) return List.of();
+        return entityManager.createQuery("select d from Document d where d.documentNo in :ids", Document.class)
+                .setParameter("ids", ids).getResultList();
+    }
+
 
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)

@@ -114,6 +114,7 @@
 
 <fmt:message key="report.appointmentReceipt.title" var="appointmentReceiptTitle"/>
 <fmt:message key="appointment.editappointment.msgReceiptPending" var="appointmentReceiptPending"/>
+<fmt:message key="appointment.editappointment.msgNoShowBilledConfirmation" var="noShowBilledConfirmation"/>
 
 
 
@@ -177,9 +178,8 @@
     }
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -203,11 +203,6 @@
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
     List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
 
     CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
 
@@ -458,6 +453,17 @@
                     receiptDocument.title = '${carlos:forJavaScript(appointmentReceiptTitle)}';
                     receiptDocument.body.textContent = '${carlos:forJavaScript(appointmentReceiptPending)}';
                 }
+            }
+
+            function onButNoShow() {
+                var form = document.EDITAPPT;
+                if (form.status.value.indexOf('B') === 0 && !confirm('${carlos:forJavaScript(noShowBilledConfirmation)}')) {
+                    return;
+                }
+                form.action = '<%=request.getContextPath() %>/appointment/UpdateRecord';
+                form.displaymode.value = 'Update Appt';
+                form.buttoncancel.value = 'No Show';
+                CarlosAppointmentPatientLink.submitForm(form);
             }
 
             function onButCancel() {
@@ -1128,8 +1134,8 @@
                                 <c:when test="${ not empty reasonCodes  }">
                                     <c:forEach items="${ reasonCodes.items }" var="reason">
                                         <c:if test="${ reason.active }">
-                                            <option value="${ reason.id }"
-                                                    id="${ reason.value }" ${ rCode eq reason.id ? 'selected="selected"' : '' } >
+                                            <option value="${carlos:forHtmlAttribute(reason.id)}"
+                                                    id="${carlos:forHtmlAttribute(reason.value)}" ${ rCode eq reason.id ? 'selected="selected"' : '' } >
                                                 ${carlos:forHtml(reason.label)}
                                             </option>
                                         </c:if>
@@ -1185,28 +1191,10 @@
                         </select>
                         <% } else {
                             isSiteSelected = true;
-                            if (locationEnabled) {
                         %>
-		<label for="locationProgram" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
-		<select name="location" id="locationProgram" class="form-select">
-                            <%
-                                String location = SafeEncode.forJava(bFirstDisp ? (appt.getLocation()) : (request.getParameter("location") != null ? request.getParameter("location") : ""));
-                                if (programs != null && !programs.isEmpty()) {
-                                    for (Program program : programs) {
-                                        String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                            %>
-                            <option value="<%=program.getId()%>" <%=(program.getId().toString().equals(location) ? "selected='selected'" : "") %>><carlos:encode value='<%= description %>' context="html"/>
-                            </option>
-
-                            <% }
-                            }
-                            %>
-                        </select>
-                        <% } else { %>
 		        <label for="locationText" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
 		        <input type="text" class="form-control" name="location" id="locationText"
                        value="<carlos:encode value='<%= bFirstDisp?appt.getLocation():(request.getParameter("location") != null ? request.getParameter("location") : "") %>' context="htmlAttribute"/>" >
-                        <% } %>
                         <% } %>
                     </td>
                 </tr>
@@ -1499,7 +1487,7 @@
                     <input type="button"
                            name="noShowButton" id="noShowButton" class="btn btn-secondary"
                            value="<fmt:message key="appointment.editappointment.btnNoShow"/>"
-                           onClick="document.EDITAPPT.action='<%=request.getContextPath() %>/appointment/UpdateRecord';document.EDITAPPT.displaymode.value='Update Appt';document.EDITAPPT.buttoncancel.value='No Show';CarlosAppointmentPatientLink.submitForm(document.EDITAPPT);">
+                           onClick="onButNoShow();">
                     <br>
                     <a class="btn"
                        onClick="window.location='<%=request.getContextPath() %>/appointment/appointmentviewrecordcard?appointment_no=' + encodeURIComponent(document.forms['EDITAPPT'].appointment_no.value)">

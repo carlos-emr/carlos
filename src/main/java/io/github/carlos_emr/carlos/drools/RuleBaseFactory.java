@@ -169,6 +169,7 @@ public final class RuleBaseFactory {
     public static void flushAllCached() {
         lock.writeLock().lock();
         try {
+            ruleBaseInstances.close();
             ruleBaseInstances = new QueueCache<String, KieBase>(4, 2048, java.time.Duration.ofDays(1).toMillis(), null);
         } finally {
             lock.writeLock().unlock();

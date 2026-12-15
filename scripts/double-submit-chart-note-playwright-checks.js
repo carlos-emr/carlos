@@ -112,7 +112,10 @@ async function workflow(s) {
         const posts = watchPosts(chart.context(), route),mark=failureMark(s.recorder),responses=[];
         const observed=response=>{if(response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&response.request().frame()===chart.mainFrame())responses.push(response);};
         chart.on('response',observed);
-        const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
+        // Playwright routes see the complete URL. Ajax Save includes ?chartContext=,
+        // whereas Sign & Save submits a native form. Delay both before the second click.
+        const disarm = mode.key === 'slowResubmit'
+          ? await armSlowServer(s.context, url => route.test(url.pathname)) : null;
         try {
         const {savingMessage,lockLost,saveError}=await chart.evaluate(()=>({savingMessage:window.noteSavingMessage,lockLost:window.noteLockLostError,saveError:window.savingNoteError}));
         h.assert(typeof savingMessage==='string'&&savingMessage.length>0,'Native saving-state message is unavailable');

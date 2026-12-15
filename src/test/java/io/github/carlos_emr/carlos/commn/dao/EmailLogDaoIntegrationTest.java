@@ -34,6 +34,37 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldCompareCurrentRecipients_underTheOutboxLock(boolean changed) {
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setFirstName("Synthetic");
+        patient.setLastName("Patient");
+        patient.setSex("F");
+        patient.setPrefName("");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        patient.setEmail("first@example.com;second@example.com");
+        entityManager.persist(patient);
+        entityManager.flush();
+        EmailLog log = new EmailLog();
+        log.setDemographic(patient);
+        log.setToEmail(new String[]{"first@example.com"});
+        log.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+        if (changed) {
+            entityManager.createQuery("update Demographic d set d.email = :email where d.demographicNo = :patient")
+                    .setParameter("email", "second@example.com")
+                    .setParameter("patient", patient.getDemographicNo()).executeUpdate();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> emailLogDao.persistForCurrentRecipients(log))
+                    .isInstanceOf(EmailLogDao.RecipientsChangedException.class);
+            assertThat(log.getId()).isNull();
+        } else {
+            emailLogDao.persistForCurrentRecipients(log);
+            assertThat(log.getId()).isNotNull();
+        }
+    }
+
     @Test
     @DisplayName("should reload a stored status even when the persistence context holds the previous status")
     void shouldReloadStatus_whenPersistenceContextIsStale() {

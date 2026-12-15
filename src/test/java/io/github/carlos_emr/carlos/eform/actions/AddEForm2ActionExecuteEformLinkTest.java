@@ -141,6 +141,8 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         // Set required request parameters — minimal set for a clean execute() path
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf("123")))).thenReturn(true);
         mockRequest.setParameter(io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER,
                 io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.issue(mockRequest.getSession(),
                         mockRequest.getParameter("efmfid"), "123"));
@@ -339,6 +341,8 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectCrossPatientIdentity_beforeSaving() {
         mockRequest.setParameter("efmdemographic_no", "456");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("456"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(456))).thenReturn(true);
         assertThat(submissionAction().execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
@@ -566,5 +570,12 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute(poisonKey))
             .as("Session attribute '%s' should NOT be overwritten by eform_link injection", poisonKey)
             .isNull();
+    }
+
+    @Test
+    void shouldRefuseSubmission_whenTheChartIsRestricted() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submissionAction().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
     }
 }

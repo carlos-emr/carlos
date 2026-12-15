@@ -766,14 +766,7 @@ public final class EDocUtil {
     }
 
     private static ArrayList<EDoc> documentFacilityFiltering(LoggedInInfo loggedInInfo, List<EDoc> eDocs) {
-        ArrayList<EDoc> results = new ArrayList<EDoc>();
-
-        for (EDoc eDoc : eDocs) {
-            Integer programId = eDoc.getProgramId();
-            if (programManager().hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) results.add(eDoc);
-        }
-
-        return results;
+        return new ArrayList<EDoc>(eDocs);
     }
 
     /*

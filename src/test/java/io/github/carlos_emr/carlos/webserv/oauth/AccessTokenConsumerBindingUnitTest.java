@@ -168,6 +168,36 @@ class AccessTokenConsumerBindingUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse a request token whose client row differs although the consumer key matches")
+    void shouldRefuseExchange_whenRequestTokenClientIdDiffers() {
+        signatureVerifies();
+        client.setId(7);
+        Client sameKeyOtherRow = new Client(CONSUMER, "fixture-consumer-secret", "Fixture", "");
+        sameKeyOtherRow.setId(8);
+        when(provider.getRequestToken(REQUEST_TOKEN)).thenReturn(requestToken(sameKeyOtherRow, VERIFIER));
+
+        assertRefused();
+        verify(provider, never()).createAccessToken(any());
+    }
+
+    @ParameterizedTest(name = "request token client id {0}")
+    @CsvSource(value = {"7", "NULL"}, nullValues = "NULL")
+    @DisplayName("should issue an access token when the request token's client row is the same or not recorded")
+    void shouldIssueAccessToken_whenRequestTokenClientIdMatchesOrIsAbsent(Integer requestTokenClientId) {
+        signatureVerifies();
+        client.setId(7);
+        Client owner = new Client(CONSUMER, "fixture-consumer-secret", "Fixture", "");
+        owner.setId(requestTokenClientId);
+        RequestToken rt = requestToken(owner, VERIFIER);
+        when(provider.getRequestToken(REQUEST_TOKEN)).thenReturn(rt);
+        when(provider.createAccessToken(rt)).thenReturn(new AccessToken(client, "issued", "secret", 3600, 0));
+
+        try (Response response = endpoint.exchange()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
     @DisplayName("should refuse a request token that names no client")
     void shouldRefuseExchange_whenRequestTokenHasNoClient() {
         signatureVerifies();

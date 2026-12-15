@@ -233,16 +233,13 @@ public class HRMReportParser {
 
                 tmpXMLholder = null;
             } catch (FileNotFoundException e) {
-                logger.error("File Not Found " + e);
+                logger.error("HRM document unavailable: {}", LogSafe.exceptionTrace(e));
                 if (errors != null) errors.add(e);
             } catch (SAXException | ParserConfigurationException e) {
-                logger.error("SAX ERROR PARSING XML " + e);
+                logger.error("HRM XML parse error: {}", LogSafe.exceptionTrace(e));
                 if (errors != null) errors.add(e);
             } catch (JAXBException e) {
-                String msg = (e.getLinkedException() != null)
-                    ? e.getLinkedException().getMessage()
-                    : e.getMessage();
-                logger.error("HRM JAXB parse error:  {}" + msg, LogSafe.exceptionTrace(e));
+                logger.error("HRM JAXB parse error: {}", LogSafe.exceptionTrace(e));
                 if (errors != null) errors.add(e);
             } catch (IOException e) {
                 logger.error("ERROR READING report_manager_cds.xsd RESOURCE: {}", LogSafe.exceptionTrace(e));

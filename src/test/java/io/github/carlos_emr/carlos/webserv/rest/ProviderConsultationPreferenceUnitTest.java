@@ -121,4 +121,25 @@ class ProviderConsultationPreferenceUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getAllValues()).anyMatch(property -> property == retained)
                 .noneMatch(property -> property == unrelatedNull);
     }
+
+    @Test
+    void shouldRefuseInvalidQuickLinks_beforeEitherSettingsPathUpdatesPreferences() {
+        var service = mock(ProviderService.class, CALLS_REAL_METHODS);
+        var user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        doReturn(user).when(service).getLoggedInInfo();
+        var manager = mock(ProviderManager2.class, CALLS_REAL_METHODS);
+        injectDependency(service, "providerManager", manager);
+        var settings = new ProviderSettings();
+        settings.setConsultationTimePeriodWarning("6");
+        var link = new io.github.carlos_emr.carlos.managers.model.QuickLink();
+        link.setUrl("data:text/plain,invalid");
+        settings.getAppointmentScreenQuickLinks().add(link);
+        assertThatThrownBy(() -> service.saveProviderSettings(settings, "999998"))
+                .isInstanceOfSatisfying(WebApplicationException.class,
+                        error -> assertThat(error.getResponse().getStatus()).isEqualTo(400));
+        verifyNoInteractions(manager);
+        assertThatThrownBy(() -> manager.updateProviderSettings(user, "999998", settings))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

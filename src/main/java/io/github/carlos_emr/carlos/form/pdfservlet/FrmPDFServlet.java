@@ -220,20 +220,20 @@ public class FrmPDFServlet extends HttpServlet {
                 for (int x = 0; x < Integer.parseInt(req.getParameter("multiple")); x++) {
                     baosPDF = new ByteArrayOutputStream();
                     baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), baosPDF, x);
-                    File pageTmp = File.createTempFile("formpdf", ".pdf");
+                    File pageTmp = PathValidationUtils.createSecureTempFile("formpdf", ".pdf");
                     tempFiles.add(pageTmp);
                     try (FileOutputStream fos = new FileOutputStream(pageTmp)) {
                         baosPDF.writeTo(fos);
                     }
                     files.add(pageTmp.getAbsolutePath());
                 }
-                tmpFile = File.createTempFile("formpdf", ".pdf");
+                tmpFile = PathValidationUtils.createSecureTempFile("formpdf", ".pdf");
                 tempFiles.add(tmpFile);
                 ConcatPDF.concatRequired(files, tmpFile.getAbsolutePath());
             } else {
                 baosPDF = new ByteArrayOutputStream();
                 baosPDF = generatePDFDocumentBytes(req, this.getServletContext(), baosPDF, 0);
-                tmpFile = File.createTempFile("formpdf", ".pdf");
+                tmpFile = PathValidationUtils.createSecureTempFile("formpdf", ".pdf");
                 tempFiles.add(tmpFile);
                 try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
                     baosPDF.writeTo(fos);
@@ -245,7 +245,7 @@ public class FrmPDFServlet extends HttpServlet {
             sbFilename.append(".pdf");
 
             // set the Cache-Control header
-            res.setHeader("Cache-Control", "max-age=0");
+            res.setHeader("Cache-Control", "no-store");
             //res.setHeader("Cache-Control","no-cache"); //HTTP 1.1
             res.setDateHeader("Expires", 0);
             res.setContentType("application/pdf");

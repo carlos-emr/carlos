@@ -193,7 +193,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ProgramProvider storedRole = membership(801L, "Stored doctor");
         when(programs.getProgramProvider("999998", "7")).thenReturn(originRole);
         when(programs.getProgramProvider("999998", "8")).thenReturn(storedRole);
-        when(programs.hasAccessBasedOnCurrentFacility(any(), anyInt())).thenReturn(true);
         target.setProgramManager(programs);
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originRole));
@@ -243,8 +242,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("issue0", "on");
         request.setParameter("hourOfEncounterTime", "2");
         request.setParameter("minuteOfEncounterTime", "17");
-        request.setParameter("hourOfEncTransportationTime", "1");
-        request.setParameter("minuteOfEncTransportationTime", "29");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
         LoggedInInfo login = mock(LoggedInInfo.class);
@@ -547,15 +544,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote stored = entityManager.find(CaseManagementNote.class, originalId);
             stored.setHourOfEncounterTime(5);
             stored.setMinuteOfEncounterTime(6);
-            stored.setHourOfEncTransportationTime(7);
-            stored.setMinuteOfEncTransportationTime(8);
         });
         original.setHourOfEncounterTime(5);
         original.setMinuteOfEncounterTime(6);
-        original.setHourOfEncTransportationTime(7);
-        original.setMinuteOfEncTransportationTime(8);
-        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-                "hourOfEncTransportationTime", "minuteOfEncTransportationTime")) {
+        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime")) {
             if (blank) request.setParameter(field, "");
             else request.removeParameter(field);
         }
@@ -565,19 +557,18 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
-        assertDurations(saved, blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8);
+        assertDurations(saved, blank ? null : 5, blank ? null : 6);
         tx().executeWithoutResult(status -> assertDurations(caseManagementNoteDAO.getNote(saved.getId()),
-                blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8));
+                blank ? null : 5, blank ? null : 6));
         Snapshot after = snapshot();
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
-        assertDurations(original, 5, 6, 7, 8);
+        assertDurations(original, 5, 6);
     }
 
     @ParameterizedTest
     @CsvSource({"hourOfEncounterTime,not-a-duration", "minuteOfEncounterTime,not-a-duration",
-            "hourOfEncTransportationTime,not-a-duration", "minuteOfEncTransportationTime,not-a-duration",
             "hourOfEncounterTime,' '", "minuteOfEncounterTime,' 2'"})
     void shouldRefuseMalformedDurationBeforeWrites_andKeepTheSelectedEditor(String field, String value) throws Exception {
         request.setParameter(field, value);
@@ -594,7 +585,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private void assertTimes(CaseManagementNote note) {
-        assertDurations(note, 2, 17, 1, 29);
+        assertDurations(note, 2, 17);
     }
 
     @ParameterizedTest
@@ -602,8 +593,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     void shouldClearExplicitlyBlankFullSaveDurations_andPreserveAbsentFields(String operation, boolean blank) throws Exception {
         prepareFullSave(submittedText);
         seedFullSaveDurations();
-        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-                "hourOfEncTransportationTime", "minuteOfEncTransportationTime")) {
+        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime")) {
             if (blank) request.setParameter(field, "");
             else request.removeParameter(field);
         }
@@ -616,9 +606,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CaseManagementNote saved = form.getCaseNote();
         assertThat(saved.getNote()).isEqualTo(submittedText);
         assertThat(saved.getProgram_no()).isEqualTo("8");
-        assertDurations(saved, blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8);
+        assertDurations(saved, blank ? null : 5, blank ? null : 6);
         tx().executeWithoutResult(status -> assertDurations(caseManagementNoteDAO.getNote(saved.getId()),
-                blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8));
+                blank ? null : 5, blank ? null : 6));
         Snapshot after = snapshot();
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
         assertThat(after.issues()).isEqualTo(before.issues());
@@ -628,7 +618,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
     @ParameterizedTest
     @CsvSource({"save,hourOfEncounterTime,not-a-duration", "saveAndExit,minuteOfEncounterTime,not-a-duration",
-            "save,hourOfEncTransportationTime,not-a-duration", "saveAndExit,minuteOfEncTransportationTime,not-a-duration",
             "save,hourOfEncounterTime,' '", "saveAndExit,minuteOfEncounterTime,' 2'"})
     void shouldRefuseMalformedFullSaveDurationsBeforeSessionMutation_andPublishTheRawRecoveryDraft(
             String operation, String field, String value) throws Exception {
@@ -644,7 +633,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(snapshot()).isEqualTo(before);
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(original.getNote()).isEqualTo(marker + " original");
-        assertDurations(original, 5, 6, 7, 8);
+        assertDurations(original, 5, 6);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(raw);
         assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("observationDateRejected")).isNull();
@@ -1338,8 +1327,104 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(storedLockRows(selected.getId())).as("requested own-session lock must be released").isEmpty();
         assertThat(storedLockRows(otherLock.getId(), foreignSession.getId(), foreignProvider.getId())).isEqualTo(controlsBefore);
         assertThat(snapshot()).isEqualTo(before);
-        assertThat(request.getSession().getAttribute("casemgmtNoteLock1"))
-                .isSameAs("matching".equals(cache) ? null : cached);
+        Object cachedAfter = request.getSession().getAttribute("casemgmtNoteLock1");
+        if ("matching".equals(cache)) {
+            // The session still holds otherLock on this patient (another editor of this login), so
+            // the chart's cache moves to that row instead of going empty.
+            assertThat(cachedAfter).isInstanceOf(CasemgmtNoteLock.class);
+            assertThat(((CasemgmtNoteLock) cachedAfter).getId()).isEqualTo(otherLock.getId());
+        } else {
+            assertThat(cachedAfter).isSameAs(cached);
+        }
+    }
+
+    @Test
+    void shouldClearDeletedLockAndSignalFailure_whenReplacementLookupFails() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
+
+        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+    }
+
+    @Test
+    void shouldRetainConcurrentEditor_whenAnotherLockIsFoundDuringRelease() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        var newEditor = new CasemgmtNoteLock();
+        var remaining = new CasemgmtNoteLock();
+        remaining.setProviderNo("999998");
+        remaining.setSessionId(session.getId());
+        remaining.setDemographicNo(1);
+        remaining.setNoteId(0L);
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenAnswer(invocation -> {
+            assertThat(Thread.holdsLock(org.springframework.web.util.WebUtils.getSessionMutex(session))).isFalse();
+            assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+            session.setAttribute("casemgmtNoteLock1", newEditor);
+            return List.of(remaining);
+        });
+
+        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
+    }
+
+    @Test
+    void shouldKeepTheOpenNotesLockCached_whenAnAbandonedSwitchReleasesTheNoteItTook() {
+        CaseManagementNote other = anotherStoredNote();
+        long now = System.currentTimeMillis();
+        String session = request.getSession().getId();
+        CasemgmtNoteLock olderOpen = storeLock(1, other.getId(), "999998", session, new Date(now - 120_000));
+        CasemgmtNoteLock open = storeLock(1, 0L, "999998", session, new Date(now - 60_000));
+        CasemgmtNoteLock taken = storeLock(1, originalId, "999998", session, new Date(now));
+        // Newer rows this login holds for another patient or as another provider are not the chart's.
+        storeLock(2, originalId, "999998", session, new Date(now + 60_000));
+        storeLock(1, other.getId(), "999997", session, new Date(now + 60_000));
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", taken);
+        request.setParameter("noteId", originalId.toString());
+        List<List<String>> openBefore = storedLockRows(olderOpen.getId(), open.getId());
+
+        String result = tx().execute(status -> action.releaseNoteLock());
+
+        assertThat(result).isNull();
+        assertThat(storedLockRows(taken.getId())).isEmpty();
+        assertThat(storedLockRows(olderOpen.getId(), open.getId())).isEqualTo(openBefore);
+        CasemgmtNoteLock cachedAfter = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock1");
+        assertThat(cachedAfter.getId()).isEqualTo(open.getId());
+        // CPP saves and issue deletes find the chart's lock through this cache.
+        Boolean held = tx().execute(status -> ReflectionTestUtils.invokeMethod(action, "hasNoteLock", "1"));
+        assertThat(held).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "another-patient", "another-provider", "another-session"})
+    void shouldClearTheChartCache_whenThisLoginHoldsNoOtherLockOnThePatient(String remaining) {
+        String session = request.getSession().getId();
+        CasemgmtNoteLock taken = storeLock(originalId, "999998", session);
+        Date later = new Date(System.currentTimeMillis() + 60_000);
+        CasemgmtNoteLock control = switch (remaining) {
+            case "another-patient" -> storeLock(2, 0L, "999998", session, later);
+            case "another-provider" -> storeLock(1, 0L, "999997", session, later);
+            case "another-session" -> storeLock(1, 0L, "999998", "foreign-login-session", later);
+            default -> null;
+        };
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", taken);
+        request.setParameter("noteId", originalId.toString());
+        List<List<String>> controlBefore = control == null ? List.of() : storedLockRows(control.getId());
+
+        String result = tx().execute(status -> action.releaseNoteLock());
+
+        assertThat(result).isNull();
+        assertThat(storedLockRows(taken.getId())).isEmpty();
+        if (control != null) assertThat(storedLockRows(control.getId())).isEqualTo(controlBefore);
+        assertThat(request.getSession().getAttribute("casemgmtNoteLock1")).isNull();
     }
 
     @ParameterizedTest
@@ -1979,9 +2064,13 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private CasemgmtNoteLock storeLock(Long noteId, String provider, String sessionId, Date renewed) {
+        return storeLock(1, noteId, provider, sessionId, renewed);
+    }
+
+    private CasemgmtNoteLock storeLock(int demographicNo, Long noteId, String provider, String sessionId, Date renewed) {
         return tx().execute(status -> {
             CasemgmtNoteLock owned = new CasemgmtNoteLock();
-            owned.setDemographicNo(1);
+            owned.setDemographicNo(demographicNo);
             owned.setNoteId(noteId);
             owned.setProviderNo(provider);
             owned.setSessionId(sessionId);
@@ -2059,7 +2148,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             entityManager.flush();
             return stored.getId();
         });
-        doReturn(true).when(properties).isCaisiLoaded();
         var securityRoles = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
         when(securityRoles.findAllNames()).thenReturn(List.of("doctor"));
         target.setSecRoleDao(securityRoles);
@@ -2082,8 +2170,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     entityManager.flush();
                     assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId)).isNull();
                     CaseManagementCPP written = cpps.getCPP("1");
-                    assertThat(written.getOngoingConcerns()).doesNotContain("Compact transaction issue");
-                    assertThat(written.getMedicalHistory()).doesNotContain("Compact transaction issue");
                     assertThat(written.getReminders()).isEqualTo(marker + " retained reminder");
                     assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
                     throw failure;
@@ -2097,8 +2183,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 tx().executeWithoutResult(status -> {
                     assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId)).isNull();
                     CaseManagementCPP committed = cpps.getCPP("1");
-                    assertThat(committed.getOngoingConcerns()).doesNotContain("Compact transaction issue");
-                    assertThat(committed.getMedicalHistory()).doesNotContain("Compact transaction issue");
+                    assertThat(committed.getOngoingConcerns()).isEqualTo("Compact transaction issue\n");
                     assertThat(committed.getReminders()).isEqualTo(marker + " retained reminder");
                 });
                 assertThat(snapshot().notes()).hasSize(2);
@@ -2211,20 +2296,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote stored = entityManager.find(CaseManagementNote.class, originalId);
             stored.setHourOfEncounterTime(5);
             stored.setMinuteOfEncounterTime(6);
-            stored.setHourOfEncTransportationTime(7);
-            stored.setMinuteOfEncTransportationTime(8);
         });
         original.setHourOfEncounterTime(5);
         original.setMinuteOfEncounterTime(6);
-        original.setHourOfEncTransportationTime(7);
-        original.setMinuteOfEncTransportationTime(8);
     }
 
-    private void assertDurations(CaseManagementNote note, Integer hours, Integer minutes, Integer transportHours, Integer transportMinutes) {
+    private void assertDurations(CaseManagementNote note, Integer hours, Integer minutes) {
         assertThat(note.getHourOfEncounterTime()).isEqualTo(hours);
         assertThat(note.getMinuteOfEncounterTime()).isEqualTo(minutes);
-        assertThat(note.getHourOfEncTransportationTime()).isEqualTo(transportHours);
-        assertThat(note.getMinuteOfEncTransportationTime()).isEqualTo(transportMinutes);
     }
 
     private void setSigned(boolean signed) {

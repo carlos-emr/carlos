@@ -33,6 +33,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -57,6 +59,17 @@ public class TeleplanResponseLog extends AbstractModel<Integer> {
     private String realFilename;
 
     private String msgs;
+
+    // MariaDB's compatibility SQL mode silently shortens an oversized result.
+    // Never commit a partial status as the outcome of a submission. The caller
+    // reports the failed log write independently of the accepted send.
+    @PrePersist
+    @PreUpdate
+    private void validateResult() {
+        if (result != null && result.codePointCount(0, result.length()) > 255) {
+            throw new IllegalArgumentException("Teleplan result exceeds the 255-character log column");
+        }
+    }
 
     public Integer getId() {
         return id;

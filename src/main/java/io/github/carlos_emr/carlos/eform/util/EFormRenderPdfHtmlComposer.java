@@ -944,7 +944,7 @@ public final class EFormRenderPdfHtmlComposer {
      * safe to place in an {@code src} attribute (after {@link #buildSignatureImageMarkup} applies
      * HTML-attribute encoding).</p>
      */
-    static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
+    public static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
         if (rawUrl == null) {
             return null;
         }

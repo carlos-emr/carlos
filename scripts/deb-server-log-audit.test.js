@@ -447,7 +447,7 @@ function invalidCmlJournal(marker, minute = '00', reference = ownUpload) {
     time + `100 ERROR parsers.Factory (Factory.java:242) - [lab-upload ${reference}] Could not create message handler: ` + app + 'parsers.CMLHandler. Using default message handler instead.',
     'ca.uhn.hl7v2.parser.EncodingNotSupportedException: ' + marker + '\rend of synthetic segment\r', at('parsers.CMLHandler.init(CMLHandler.java:90)'),
     time + `101 ERROR parsers.Factory (Factory.java:251) - [lab-upload ${reference}] Could not create message handler`,
-    'java.lang.StringIndexOutOfBoundsException: index 3', at('parsers.DefaultGenericHandler.init(DefaultGenericHandler.java:121)'),
+    'ca.uhn.hl7v2.parser.EncodingNotSupportedException: ' + marker, at('parsers.DefaultGenericHandler.init(DefaultGenericHandler.java:121)'),
     time + `102 ERROR handlers.CMLHandler (CMLHandler.java:96) - [lab-upload ${reference}] Could not upload message: `,
     'java.lang.Exception: Unabled to continue. No valid handler found.', at('upload.MessageUploader.routeReport(MessageUploader.java:105)'),
     time + `103 ERROR handlers.CMLHandler (CMLHandler.java:97) - [lab-upload ${reference}] Error`,

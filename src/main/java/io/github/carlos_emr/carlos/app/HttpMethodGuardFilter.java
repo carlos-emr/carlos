@@ -177,8 +177,10 @@ public class HttpMethodGuardFilter implements Filter {
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
             "resetmfa",
-            // PMmodule write dispatches whose names do not match a general mutation verb.
-            "add_to_facility", "disable_restriction", "enable_restriction", "activetmplstatus", "inactivetmplstatus"
+            // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
+            "expire",
+            "enroll", "hold", "resume", "decline", "withdraw",
+            "deactivate", "activate", "addstaff", "removestaff", "refer"
     );
 
     /**
@@ -205,6 +207,7 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
             Map.entry("/messenger/HandleMessages", Set.of("delete")),
+            Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),
             // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
             Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu

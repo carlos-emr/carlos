@@ -1209,6 +1209,87 @@ def build_cases(phrases, corpus, repo=ROOT):
                           expect="inbound", signatures=html_sigs,
                           request_content_type=json_ct))
 
+        # Rule 1079: eForm PDF-page template saves (/ws/(rs|services)/eform[/<fid>]/pdf-pages).
+        # formHtml carries the six document families; pdfPages.pngs carries the three Base64
+        # families (941120/932140/942100). formName, pdfPages.names.*, RFI/LFI/PHP on pngs,
+        # and lookalike routes stay fully inspected.
+        page_names = [f"pdf-20261213-{'1' * 32}.png", f"pdf-20261213-{'2' * 32}.png", f"pdf-{'3' * 32}.png"]
+        noisy_pngs = ",".join((lab_upload_blob(5756), lab_upload_blob(1106), LAB_UPLOAD_SQLI))
+        pdf_payload = {
+            "formName": "Imported Template",
+            "formHtml": html_doc,
+            "baseFormName": "Imported Template",
+            "baseFingerprint": "01234567",
+            "pdfPages": {"names": page_names, "pngs": noisy_pngs},
+        }
+        for name, method, route in (
+            (f"eform-pdf-pages-{mount}-create", "POST", f"/carlos/ws/{mount}/eform/pdf-pages"),
+            (f"eform-pdf-pages-{mount}-update", "PUT", f"/carlos/ws/{mount}/eform/12/pdf-pages"),
+        ):
+            cases.append(Case(name, 7220, method, route, json.dumps(pdf_payload),
+                              request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-formname-xss-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "formName": XSS}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-rfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "formHtml": RFI}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-names-xss-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [XSS], "pngs": quiet}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-pngs-lfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [page_names[0]], "pngs": "../../etc/passwd"}}),
+                          expect="inbound", signatures=("930110",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-pngs-rfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [page_names[0]], "pngs": RFI}}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-wrong-route-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pagesEvil",
+                          json.dumps(pdf_payload),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+
+    # Exclusions 1069/1070: swapped method/path pairs, sibling formSubject XSS, other methods,
+    # non-numeric IDs, route suffixes, and wrong buses stay scored.
+    eform_html = "<html><body><script>alert(1)</script><img src='../images/logo.png'><form><input name='f'></form></body></html>"
+    eform_json_doc = json.dumps({"formName": "Template", "formSubject": "Routine", "formHtml": eform_html})
+    for bus in ("rs", "services"):
+        for label, method, route in (("swapped-post-id", "POST", f"/carlos/ws/{bus}/eform/42/json"),
+                                     ("swapped-put-noid", "PUT", f"/carlos/ws/{bus}/eform/json")):
+            cases.append(Case(f"eform-json-{bus}-{label}-blocked", 6177, method, route,
+                              body=eform_json_doc, expect="inbound",
+                              signatures=("941100", "941110"), request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{bus}-formSubject-xss-blocked", 6177, "POST",
+                          f"/carlos/ws/{bus}/eform/json",
+                          body=json.dumps({"formSubject": XSS, "formHtml": "<p>ok</p>"}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+    cases.append(request_case("eform-json-get-query-blocked", 6177,
+                              "/carlos/ws/services/eform/json", "json.formHtml", XSS, "GET",
+                              expect="inbound", signatures=("941100", "941110")))
+    for label, method, route in (
+        ("delete-method", "DELETE", "/carlos/ws/services/eform/42/json"),
+        ("patch-method", "PATCH", "/carlos/ws/services/eform/42/json"),
+        ("non-numeric-id", "PUT", "/carlos/ws/services/eform/abc/json"),
+        ("route-suffix", "POST", "/carlos/ws/services/eform/jsonEvil"),
+        ("child-subpath", "POST", "/carlos/ws/services/eform/json/extra"),
+        ("sibling-nonjson", "PUT", "/carlos/ws/services/eform/42"),
+        ("wrong-bus", "POST", "/carlos/ws/other/eform/json"),
+    ):
+        cases.append(Case(f"eform-json-{label}-blocked", 6177, method, route,
+                          body=eform_json_doc, expect="inbound",
+                          signatures=("941100", "941110"), request_content_type=json_ct))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases

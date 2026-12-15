@@ -326,6 +326,33 @@ class MoveMohFiles2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockRequest.getSession().getAttribute(WebUtils.INFO_MESSAGE_SESSION_KEY)).isNull();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(EDTFolder.class)
+    void shouldServeOnlySelectedDownloadableFolders_whenBillingAdministratorRequestsReport(
+            EDTFolder folder, @org.junit.jupiter.api.io.TempDir Path root) throws Exception {
+        Object original = ReflectionTestUtils.getField(folder, "path");
+        ReflectionTestUtils.setField(folder, "path", root.toString());
+        var audit = logActionMock;
+        try {
+            Files.writeString(root.resolve("A 1.txt"), "report");
+            mockRequest.setMethod("GET");
+            mockRequest.addParameter("folder", folder.name());
+            mockRequest.addParameter("download", "A 1.txt");
+            assertThat(new MoveMohFiles2Action().execute()).isEqualTo(ActionSupport.NONE);
+            if (folder.providesAccessToFiles()) {
+                assertThat(mockResponse.getContentAsString()).isEqualTo("report");
+                assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+                audit.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                        mockLoggedInInfo, "MOH file download", folder.name()));
+            } else {
+                assertThat(mockResponse.getStatus()).isEqualTo(400);
+                audit.verifyNoInteractions();
+            }
+        } finally {
+            ReflectionTestUtils.setField(folder, "path", original);
+        }
+    }
+
     @Test
     void shouldWarnOnUnknownFolder_whenRenderingGetFallback() throws Exception {
         Path inbox = Files.createTempDirectory("moh-inbox");
@@ -349,7 +376,7 @@ class MoveMohFiles2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockRequest.getSession().getAttribute(WebUtils.INFO_MESSAGE_SESSION_KEY)).isNull();
         ViewMohFilesViewModel model = (ViewMohFilesViewModel) mockRequest.getAttribute("mohModel");
         assertThat(model.isInbox()).isTrue();
-        assertThat(mockRequest.getSession().getAttribute("backupfilepath")).isEqualTo(inbox.toString());
+        assertThat(mockRequest.getSession().getAttribute("backupfilepath")).isNull();
     }
 
     /**

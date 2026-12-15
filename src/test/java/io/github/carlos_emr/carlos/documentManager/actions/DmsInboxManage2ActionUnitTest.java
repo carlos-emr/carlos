@@ -492,7 +492,7 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             case "data-access" -> new org.springframework.dao.DataAccessResourceFailureException("synthetic count failure");
             default -> new IllegalStateException("synthetic incomplete counts");
         };
-        when(counts.count(any(), any(), isNull())).thenThrow(failure);
+        when(counts.count(any(), any(), isNull(), any())).thenThrow(failure);
 
         assertThat(new DmsInboxManage2Action().prepareForIndexPage()).isEqualTo("error");
         assertThat(response.getStatus()).isEqualTo(500);
@@ -517,6 +517,36 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(omitted != 0);
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            // An omitted row held a place on this page; a truly empty page ends the inbox.
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(omitted != 0 ? Boolean.TRUE : null);
+        }
+    }
+
+    /** Page.jsp must not report the end of the inbox when this page's rows were only hidden. */
+    @Test
+    void shouldKeepPaging_whenEveryDocumentOnThePageIsHidden() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "documents");
+        var inbox = mock(InboxResultsDao.class);
+        registerMock(InboxResultsDao.class, inbox);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        var hidden = new io.github.carlos_emr.carlos.lab.ca.on.LabResultData(
+                io.github.carlos_emr.carlos.lab.ca.on.LabResultData.DOCUMENT);
+        hidden.setSegmentID("77");
+        when(inbox.readDocumentResults(anyString(), nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(String.class), anyString(), eq(true), eq(0), eq(20),
+                eq(false), isNull(), nullable(Date.class), isNull(), isNull()))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.dao.InboxDocumentResults(List.of(hidden), 0));
+        try (var hrm = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData.class);
+             var access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class,
+                     CALLS_REAL_METHODS)) {
+            access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                            .requireStoredDocumentListReadAccess(any(), any(), eq(77)))
+                    .thenThrow(new SecurityException("synthetic"));
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
     }
 
@@ -663,18 +693,16 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFilterRestrictedQueuesByActiveRolesAndPriority_whenGettingDocumentsInQueues() throws Exception {
+    void shouldUseAuthenticatedQueuePrivileges_whenSearchingAnotherProvidersInbox() throws Exception {
         var privilegeDao = mock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class, privilegeDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class, mock(DocumentDao.class));
+        when(documents.find(10)).thenReturn(new Document());
+        when(documents.find(12)).thenReturn(new Document());
+        when(documents.find(13)).thenReturn(new Document());
+        when(patients.findDocByDemographic(13)).thenReturn(List.of(new PatientLabRouting(13, "DOC", 17)));
         registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mock(CtlDocumentDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-
-        var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
-        doctorRole.setRoleName("doctor");
-        var nullRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
-        when(secUserRoleDao.getUserRoles("999998")).thenReturn(List.of(doctorRole, nullRole));
 
         var defaultQueueLink = new QueueDocumentLink();
         defaultQueueLink.setDocId(10);
@@ -685,27 +713,13 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         var allowedQueueLink = new QueueDocumentLink();
         allowedQueueLink.setDocId(12);
         allowedQueueLink.setQueueId(8);
+        var restrictedLink = new QueueDocumentLink();
+        restrictedLink.setDocId(13);
+        restrictedLink.setQueueId(io.github.carlos_emr.carlos.commn.model.Queue.DEFAULT_QUEUE_ID);
         when(queueDocumentLinkDao.getActiveQueueDocLink())
-                .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink));
+                .thenReturn(List.of(defaultQueueLink, deniedQueueLink, allowedQueueLink, restrictedLink));
         when(queueDao.getHashMapOfQueues()).thenReturn(new java.util.HashMap<>());
 
-        var roleGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        roleGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.7"));
-        roleGrant.setPrivilege("x");
-        roleGrant.setPriority(0);
-        var providerDeny = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        providerDeny.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("999998", "_queue.7"));
-        providerDeny.setPrivilege("o");
-        providerDeny.setPriority(0);
-        var allowedGrant = new io.github.carlos_emr.carlos.commn.model.SecObjPrivilege();
-        allowedGrant.setId(new io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey("doctor", "_queue.8"));
-        allowedGrant.setPrivilege("r");
-        allowedGrant.setPriority(0);
-        when(privilegeDao.findByObjectNames(List.of("_queue.1"))).thenReturn(List.of());
-        when(privilegeDao.findByObjectNames(List.of("_queue.7"))).thenReturn(List.of(roleGrant, providerDeny));
-        when(privilegeDao.findByObjectNames(List.of("_queue.8"))).thenReturn(List.of(allowedGrant));
-
-        request.setParameter("searchProviderNo", "999998");
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
         var provider = new Provider();
@@ -714,8 +728,16 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         login.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
 
+        request.setParameter("searchProviderNo", "777777");
+        when(securityInfoManager.hasPrivilege(login, "_edoc", "r", (String) null)).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(login, 17)).thenReturn(true);
+        when(securityInfoManager.hasPrivilegeReadOnly(login, "_edoc", "r", "17")).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(login, "_queue.8", "r", (String) null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(login, "_queue.7", "r", (String) null)).thenReturn(false);
         DmsInboxManage2Action action = new DmsInboxManage2Action();
         assertThat(action.getDocumentsInQueues()).isEqualTo("document_in_queues");
+        verify(securityInfoManager).hasPrivilege(login, "_queue.7", "r", (String) null);
+        verify(securityInfoManager).hasPrivilege(login, "_queue.8", "r", (String) null);
 
         @SuppressWarnings("unchecked")
         var typeDocLab = (java.util.Map<String, List<Integer>>) request.getAttribute("typeDocLab");

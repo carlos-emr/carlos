@@ -102,4 +102,21 @@ class HCMagneticStripeUnitTest {
     void shouldParseIssueDate_fromStripeData() {
         assertThat(stripe.getIssueDate()).isEqualTo("20100101");
     }
+
+    @Test
+    void shouldStripPadding_whenCardHasOneOrNoVersionLetters() {
+        SimpleHCValidator validator = new SimpleHCValidator();
+        for (String version : new String[]{"  ", "A ", "AB"}) {
+            HCMagneticStripe card = new HCMagneticStripe(MAGNETIC_STRIPE_EXAMPLE.replace("DK", version));
+            assertThat(card.getCardVersion()).isEqualTo(version.trim());
+            assertThat(validator.validate(card.getHealthNumber(), version).getResponseCode())
+                    .isEqualTo(HCValidator.VALID_RESPONSE_CODE);
+        }
+        assertThat(validator.validate("123", " ").getResponseCode()).isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+        assertThat(validator.validate(stripe.getHealthNumber(), "").getResponseCode()).isEqualTo(HCValidator.VALID_RESPONSE_CODE);
+        for (String version : new String[]{"A1", "ABC", "A B"}) {
+            assertThat(validator.validate(stripe.getHealthNumber(), version).getResponseCode())
+                    .isEqualTo(HCValidator.NOT_VALID_RESPONSE_CODE);
+        }
+    }
 }

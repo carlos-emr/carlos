@@ -28,6 +28,8 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.utility.ContactIds;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Calendar;
@@ -88,6 +90,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjec
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.AllergyConverter;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.ConversionException;
 import io.github.carlos_emr.carlos.webserv.rest.conversion.DemographicContactFewConverter;
@@ -114,7 +117,6 @@ import io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteConflict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 
 
@@ -249,6 +251,12 @@ public class DemographicService extends AbstractServiceImpl {
 
     /** Record-level privilege check — enforces patient-specific access control. */
     private LoggedInInfo requireDemographicPrivilege(String action, Integer demographicNo) {
+        LoggedInInfo actor = requireDemographicModule(action, demographicNo);
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(actor, securityInfoManager, demographicNo);
+        return actor;
+    }
+
+    private LoggedInInfo requireDemographicModule(String action, Integer demographicNo) {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         if (loggedInInfo == null) {
             throw new WebApplicationException(Response.status(Response.Status.UNAUTHORIZED).entity("Unauthorized").build());
@@ -314,7 +322,14 @@ public class DemographicService extends AbstractServiceImpl {
     @Path("/{dataId}")
     @Produces({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
     public DemographicTo1 getDemographicData(@PathParam("dataId") Integer id, @QueryParam("includes[]") List<String> include) throws PatientDirectiveException {
-        LoggedInInfo loggedInInfo = requireDemographicPrivilege("r", id);
+        LoggedInInfo loggedInInfo = requireDemographicModule("r", id);
+        // CXF binds query parameters independently of the servlet parameter map.
+        if (getHttpServletRequest().getAttribute(OAuthScopes.DEMOGRAPHIC_ACCESS) instanceof OAuthScopes.DemographicAccess access) {
+            String denial = access.denialReason(include);
+            if (denial != null) {
+                throw new WebApplicationException(Response.status(Response.Status.FORBIDDEN).entity(denial).build());
+            }
+        }
         Set<String> categories = authorizeIncludedClinicalCategories(loggedInInfo, id, include);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
@@ -334,7 +349,7 @@ public class DemographicService extends AbstractServiceImpl {
                 categories.addAll(type.sourceCategories);
             }
         }
-        if (!categories.isEmpty() && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))
             throw new SecurityException("Access Denied");
         return Set.copyOf(categories);
     }
@@ -427,7 +442,10 @@ public class DemographicService extends AbstractServiceImpl {
             List<DemographicContactFewTo1> demographicContactFewTo1s = new ArrayList<>();
             List<DemographicContactFewTo1> demographicContactFewTo1Pros = new ArrayList<>();
             for (DemographicContact demoContact : demoContacts) {
-                Integer contactId = Integer.valueOf(demoContact.getContactId());
+                String target = demoContact.getContactId();
+                Integer contactId = ContactIds.numeric(target);
+                if (target == null || target.isBlank()
+                        || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                 DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();
 
                 if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
@@ -440,7 +458,7 @@ public class DemographicService extends AbstractServiceImpl {
                     demographicContactFewTo1s.add(demoContactTo1);
                 } else if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PROFESSIONAL)) {
                     if (demoContact.getType() == DemographicContact.TYPE_PROVIDER) {
-                        Provider contactP = providerDao.getProvider(contactId.toString());
+                        Provider contactP = providerDao.getProvider(target);
                         demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactP);
                     } else if (demoContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
                         ProfessionalSpecialist contactS = specialistDao.find(contactId);
@@ -464,13 +482,13 @@ public class DemographicService extends AbstractServiceImpl {
             result.setPatientStatusList(statusValueTo1s);
         }
 
-        statusValueTo1s.clear();
         if (rosterStatusList != null) {
+            List<StatusValueTo1> rosterValues = new ArrayList<>();
             for (String rs : rosterStatusList) {
                 StatusValueTo1 value = new StatusValueTo1(rs);
-                statusValueTo1s.add(value);
+                rosterValues.add(value);
             }
-            result.setRosterStatusList(statusValueTo1s);
+            result.setRosterStatusList(rosterValues);
         }
 
         if (include.contains(IncludeType.ALLERGIES.getValue())) {
@@ -568,13 +586,13 @@ public class DemographicService extends AbstractServiceImpl {
             result.setPatientStatusList(statusValueTo1s);
         }
 
-        statusValueTo1s.clear();
         if (rosterStatusList != null) {
+            List<StatusValueTo1> rosterValues = new ArrayList<>();
             for (String rs : rosterStatusList) {
                 StatusValueTo1 value = new StatusValueTo1(rs);
-                statusValueTo1s.add(value);
+                rosterValues.add(value);
             }
-            result.setRosterStatusList(statusValueTo1s);
+            result.setRosterStatusList(rosterValues);
         }
 
         // If the contacts are included add Demographic Contacts to the basic results (relationships/healthcareteam/etc)
@@ -590,7 +608,10 @@ public class DemographicService extends AbstractServiceImpl {
                         continue;
                     }
 
-                    Integer contactId = Integer.valueOf(demoContact.getContactId());
+                    String target = demoContact.getContactId();
+                    Integer contactId = ContactIds.numeric(target);
+                    if (target == null || target.isBlank()
+                            || (contactId == null && demoContact.getType() != DemographicContact.TYPE_PROVIDER)) continue;
                     DemographicContactFewTo1 demoContactTo1 = new DemographicContactFewTo1();
 
                     if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL)) {
@@ -603,7 +624,7 @@ public class DemographicService extends AbstractServiceImpl {
                         demographicContactFewTo1s.add(demoContactTo1);
                     } else if (demoContact.getCategory().equals(DemographicContact.CATEGORY_PROFESSIONAL)) {
                         if (demoContact.getType() == DemographicContact.TYPE_PROVIDER) {
-                            Provider contactP = providerDao.getProvider(contactId.toString());
+                            Provider contactP = providerDao.getProvider(target);
                             demoContactTo1 = demoContactFewConverter.getAsTransferObject(demoContact, contactP);
                         } else if (demoContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
                             ProfessionalSpecialist contactS = specialistDao.find(contactId);
@@ -865,7 +886,7 @@ public class DemographicService extends AbstractServiceImpl {
     @DELETE
     @Path("/{dataId}")
     public DemographicTo1 deleteDemographicData(@PathParam("dataId") Integer id) {
-        LoggedInInfo loggedInInfo = requireDemographicPrivilege("w", id);
+        LoggedInInfo loggedInInfo = requireDemographicPrivilege("d", id);
         Demographic demo = demographicManager.getDemographic(loggedInInfo, id);
         if (demo == null) {
             throw new WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity("Demographic record not found: " + id).build());
@@ -899,12 +920,7 @@ public class DemographicService extends AbstractServiceImpl {
 
         DemographicSearchRequest req = new DemographicSearchRequest();
         req.setActive(true);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         if (query.startsWith("addr:")) {
@@ -957,12 +973,7 @@ public class DemographicService extends AbstractServiceImpl {
             throw new BadRequestException("Invalid patient search pagination");
         }
         DemographicSearchRequest req = convertFromJSON(json);
-        //caisi
-        boolean outOfDomain = true;
-        if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-            outOfDomain = false;
-        }
-        req.setOutOfDomain(outOfDomain);
+        req.setOutOfDomain(true);
 
 
         List<DemographicSearchResult> results = new ArrayList<DemographicSearchResult>();

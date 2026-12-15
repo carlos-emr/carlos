@@ -2497,9 +2497,8 @@ def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
     than a warning. Credential-bearing stock defaults are never
     emitted.
 
-    * O19_DEFAULTS: active keys of the stock O19 oscar_mcmaster.properties
-      — the baseline-diff reference: clinic keys equal to these defaults
-      are ignored (CARLOS defaults win).
+    * O19_DEFAULTS: stock values eligible for baseline comparison.
+      An explicit carry decision can require review even at the stock value.
     * SECRET_DEFAULT_KEYS: stock keys whose value is a credential; their
       defaults are deliberately not shipped — the props phase always
       surfaces these for review instead of baseline-diffing them.
@@ -2523,6 +2522,14 @@ def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
             "of the migration without anyone deciding that:\n  ".format(
                 len(undisposed)) + "\n  ".join(undisposed))
     defaults, secret_keys = split_secret_defaults(o19_defaults)
+    # The installed importer compares stock defaults before classifying a
+    # property. Exclude explicit choices from that comparison only. Missing
+    # properties still inherit the new installation's defaults.
+    for key, spec in ov.KEYS.items():
+        if spec.get("preserve_explicit"):
+            if spec["d"] != "carry" or key not in defaults:
+                raise ValueError("expected a stock, non-secret carry property: " + key)
+            del defaults[key]
     data: Dict = {}
     data["PROPS_MAP_VERSION"] = content_version(
         ov.PROPS_MAP_VERSION,

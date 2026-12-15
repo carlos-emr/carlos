@@ -987,52 +987,6 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
                 .containsExactlyInAnyOrder(demo2.getDemographicNo(), demo3.getDemographicNo())
                 .doesNotContain(demo4.getDemographicNo());
         }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should parse VARCHAR DOB columns in findByReportCriteria without CCE")
-        void shouldParseVarcharDobColumns_fromFindByReportCriteria() {
-            // Given - findByReportCriteria joins demographic × admission × program.
-            // Seed one admission / program row so the query produces output for demo1,
-            // which has year_of_birth/month_of_birth/date_of_birth populated ("1980"/"01"/"15").
-            final int demoNo = demo1.getDemographicNo();
-            hibernateTemplate.execute(session -> {
-                session.createNativeQuery(INSERT_PROGRAM)
-                    .setParameter("id", 99001)
-                    .setParameter("name", "TestProg")
-                    .setParameter("type", "Service")
-                    .setParameter("fac", 1)
-                    .executeUpdate();
-                session.createNativeQuery(INSERT_ADMISSION)
-                    .setParameter("cid", demoNo)
-                    .setParameter("pid", 99001)
-                    .setParameter("ad", new java.sql.Timestamp(System.currentTimeMillis()))
-                    .setParameter("prv", "999998")
-                    .executeUpdate();
-                return null;
-            });
-            hibernateTemplate.flush();
-
-            io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientListsReportFormBean form =
-                new io.github.carlos_emr.carlos.PMmodule.web.formbean.ClientListsReportFormBean();
-            form.setProgramId("99001");
-
-            // When - pre-fix this would CCE because row[1..3] are Strings (VARCHAR DOB
-            // columns) being cast to Number by the Task 6b migration.
-            java.util.Map<String, DemographicDaoImpl.ClientListsReportResults> results =
-                demographicDaoImpl.findByReportCriteria(form);
-
-            // Then - demo1's dateOfBirth was parsed correctly from the three
-            // VARCHAR columns (year=1980, month=01 → Calendar.MONTH 0, day=15).
-            assertThat(results).isNotEmpty();
-            DemographicDaoImpl.ClientListsReportResults row = results.values().stream()
-                .filter(r -> r.demographicId == demoNo)
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("demo1 not returned by findByReportCriteria"));
-            assertThat(row.dateOfBirth.get(Calendar.YEAR)).isEqualTo(1980);
-            assertThat(row.dateOfBirth.get(Calendar.MONTH)).isZero();       // January
-            assertThat(row.dateOfBirth.get(Calendar.DAY_OF_MONTH)).isEqualTo(15);
-        }
     }
 
     /**

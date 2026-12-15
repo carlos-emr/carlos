@@ -32,20 +32,15 @@ package io.github.carlos_emr.carlos.PMmodule.service;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.AgencyDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Agency;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 
 public interface ProviderManager {
     void setProviderDao(ProviderDao providerDao);
-
-    void setAgencyDao(AgencyDao agencyDao);
 
     void setProgramProviderDAO(ProgramProviderDAO dao);
 
@@ -68,11 +63,6 @@ public interface ProviderManager {
     List<ProgramProvider> getProgramDomain(String providerNo);
 
     List<ProgramProvider> getProgramDomainByFacility(String providerNo, Integer facilityId);
-
-    List<Facility> getFacilitiesInProgramDomain(String providerNo);
-
-
-    List<Agency> getAgencyDomain(String providerNo);
 
     List<Provider> getProvidersByType(String type);
 

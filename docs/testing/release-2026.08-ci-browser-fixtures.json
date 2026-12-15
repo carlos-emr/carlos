@@ -101,6 +101,16 @@
       "minimumAssertions": 87
     },
     {
+      "id": "eform-pdf-import-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-pdf-import-browser-check.js"
+      ],
+      "source": "scripts/eform-pdf-import-browser-check.js",
+      "sourceSha256": "393ef22c8062c5fc1db8820e588ec6e95de8e8a692a9d52f5910895bf69cc891",
+      "minimumAssertions": 147
+    },
+    {
       "id": "dashboard-tickler-picker-browser-check",
       "command": [
         "node",
@@ -198,13 +208,13 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "3cd54d75ab5cfab984ed36e255b989d51118125edeb5b3d8efc606e5a57730a9",
-      "minimumAssertions": 12,
+      "sourceSha256": "55d386b49c22251b287918903ae6486a454a72979ac18d0934f44223c319134c",
+      "minimumAssertions": 10,
       "requiredCases": [
-        "every parsed row retains its own POST form, including the first facility",
-        "Disable submits only the selected facility: 20959291",
-        "Disable submits only the selected facility: 20959292",
-        "Cancel leaves every facility unsubmitted"
+        "retired ListFacilities.jsp is removed",
+        "every parsed program row retains its own POST form",
+        "Deactivate submits only the selected active program",
+        "Activate submits only the selected inactive program"
       ]
     },
     {
@@ -257,5 +267,5 @@
       "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "16030542603468ca795453bbec7e9821a3408e34d7da085ff3cf8bd257466455"
+  "workflowSha256": "3c29d7bc542855b8bce3b635c5d2487c5de99a5e0989bdf57c7c1ae10ea01886"
 }

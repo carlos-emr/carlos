@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e8e6a7e9df549a6a0e3c8c58d0f164234805ad90",
+  "comparisonSha256": "c71a261723ad3ffb7dd36adadced85cdebed7679ab7e2a96465311b54df69c37",
+  "baselineCommit": "2805e71b2df2c01aec7c4c1abb12ec8091017fab",
+  "baselineSourceTree": "e8e6a7e9df549a6a0e3c8c58d0f164234805ad90",
+  "baselineReportSha256": "35adb3735ef91f2ba386a5f1480758267dbdc1535043c87cec743a12307f2dcb",
+  "baselineLane": "PR #6337 focused JDK 25 run, Maven 3.9.11, JaCoCo 0.8.16, one Surefire fork. Includes SOAP booking, appointment search, recurring series, schedule, appointment audit, REST measurement and H2 integration tests.",
+  "baselineTestCounts": {
+    "tests": 619,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestCountSource": "Surefire testcase elements, cross-checked with the Maven summary. The ScheduleManagerUnitTest report contains 87 cases although its tests attribute says 86.",
+  "baselineTestReportsSha256": "a106286015f8ef40c12822c4a4638f2f54c991fa98dfcce1f6a6f93b3197bafd",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "ScheduleManagerUnitTest,ScheduleServiceAppointmentEndpointsUnitTest,ScheduleServiceEndpointTest,ScheduleServiceReadAccessUnitTest,ScheduleServiceSearchConfigAccessUnitTest,ScheduleServiceUnitTest,AppointmentSearchManagerImplUnitTest,AbstractWsPrivilegeUnitTest,BookingWsEndpointTest,FilterRegistryTest,MeasurementServiceEndpointTest,OscarAppointmentDaoImplUnitTest,OscarAppointmentDaoQueryIntegrationTest,MeasurementServiceWriteReadIntegrationTest,CdsEndpointProjectionInjectionUnitTest,SoapOperationAccessContractUnitTest,AppointmentFieldAuditUnitTest,RecurringAppointmentServiceIntegrationTest,RecurringAppointmentServiceStaleFormUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/ExistingAppointmentFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fcc7350f899e0904a7d0a936afd0240bf195d711"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/SufficientContiguousTimeFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c07d4467fc3a7ff0574f9cbf95c3efb5e5e4522d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/RecurringAppointmentService.java": {
+      "lines": 89.74358974358974,
+      "instructions": 95.39170506912443,
+      "branches": 88.57142857142857,
+      "sourceBlob": "5ab93015131e221596ddf258359aadff8fe8a289"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7c2640a47df75fff1abc39f4d9a899f833b64742"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "73dcb3817c62b6336ed7d39b2e47fc1caf2cf000"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9f0b3b23c03436b3843c3b2b66eb14720762979c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 87.09677419354838,
+      "instructions": 93.14285714285714,
+      "branches": 100.0,
+      "sourceBlob": "c914216b10bb80e211bc5659b4ba984f131a7277"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.69167523124358,
+      "branches": 95.67901234567901,
+      "sourceBlob": "3adce6474d30bb878d2558633465a2efd2914bce"
+    }
+  }
+}

@@ -42,7 +42,8 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
         request.setParameter("page", "2"); request.setParameter("pageSize", "10");
         request.setParameter("demographicFilter", "770001"); request.setParameter("typeFilter", "DOC");
         request.getSession().setAttribute("user", "999998");
-        if (omitted) request.setAttribute("inboxDocumentsIncomplete", true);
+        if (omitted) request.setAttribute(method.equals("displayInboxView")
+                ? "inboxPageFiltered" : "inboxDocumentsIncomplete", true);
         var items = new ArrayList<LabResultData>();
         if (hasVisibleItem) items.add(mock(LabResultData.class));
         LoggedInInfo info = mock(LoggedInInfo.class); LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);

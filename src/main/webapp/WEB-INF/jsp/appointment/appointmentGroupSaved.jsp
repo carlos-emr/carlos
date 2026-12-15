@@ -21,6 +21,5 @@
 <fmt:setBundle basename="oscarResources"/>
 <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddSuccess"/></h1>
 <script LANGUAGE="JavaScript">
-    self.opener.refresh();
-    self.close();
+    <%@ include file="refreshScheduleAndClose.jspf" %>
 </script>

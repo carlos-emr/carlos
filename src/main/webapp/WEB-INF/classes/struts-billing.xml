@@ -608,6 +608,7 @@
             <result name="adminReload">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=&amp;admin&amp;success</result>
             <!-- correctionRefused: BillingCorrectionService refused the
                  correction (HTTP 409 set by the action); nothing was saved. -->
+            <result name="correctionSaved">/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp</result>
             <result name="correctionRefused">/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp</result>
         </action>
 
@@ -615,6 +616,7 @@
              method=add3rdPartyPayment dispatch on /BillingONCorrection. -->
         <action name="billing/CA/ON/Add3rdPartyPayment" class="io.github.carlos_emr.carlos.billings.ca.on.web.AddThirdPartyPayment2Action">
             <result name="success">/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp</result>
+            <result name="correctionSaved">/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp</result>
             <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
         </action>
 

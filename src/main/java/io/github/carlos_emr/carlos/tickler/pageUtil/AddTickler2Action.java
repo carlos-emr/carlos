@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.tickler.TicklerData;
@@ -75,7 +76,8 @@ public class AddTickler2Action extends ActionSupport {
     }
 
     public String execute() {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_tickler", "w", null)) {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_tickler", "w", null)) {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
@@ -83,7 +85,7 @@ public class AddTickler2Action extends ActionSupport {
         String message = request.getParameter("message");
         String status = request.getParameter("status");
         String service_date = request.getParameter("date");
-        String creator = (String) request.getSession().getAttribute("user");
+        String creator = actor.getLoggedInProviderNo();
         String priority = request.getParameter("priority");
         String task_assigned_to = request.getParameter("assignedTo");
 
@@ -117,9 +119,25 @@ public class AddTickler2Action extends ActionSupport {
         }
 
         if (demos != null) {
-            for (int i = 0; i < demos.length; i++) {
-
-                ticklerManager.addTickler(demos[i], message, tStatus, service_date, creator, tPriority, task_assigned_to);
+            // Check the entire selection before creating even the first tickler.
+            for (String patient : demos) {
+                PatientRecordAccess.require(securityInfoManager, actor, patient, "_tickler", "w");
+            }
+            java.util.Date serviceDate = "now()".equals(service_date)
+                    ? new java.util.Date() : java.sql.Date.valueOf(java.time.LocalDate.parse(service_date));
+            for (String patient : demos) {
+                Tickler tickler = new Tickler();
+                tickler.setDemographicNo(Integer.valueOf(patient));
+                tickler.setMessage(message);
+                tickler.setStatus(tStatus);
+                tickler.setPriority(tPriority);
+                tickler.setCreator(creator);
+                tickler.setTaskAssignedTo(task_assigned_to);
+                tickler.setServiceDate(serviceDate);
+                tickler.setUpdateDate(new java.util.Date());
+                if (!ticklerManager.addTickler(actor, tickler)) {
+                    throw new IllegalArgumentException("Invalid tickler");
+                }
             }
         }
         return "close";

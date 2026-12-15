@@ -34,7 +34,6 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ page import="java.nio.charset.StandardCharsets" %>
@@ -93,8 +92,7 @@
     boolean scheduleNavActive = "1".equals(request.getParameter("scheduleNav"));
     boolean scheduleTabActive = NavPath.requestPathMatches(request, "/provider/providercontrol",
             "/provider/appointmentprovideradmin", "/provider/appointmentprovideradminday");
-    boolean searchTabActive = NavPath.requestPathMatches(request, "/demographic/ViewSearch",
-            "/PMmodule/ClientSearch", "/PMmodule/ClientSearch2");
+    boolean searchTabActive = NavPath.requestPathMatches(request, "/demographic/ViewSearch");
     boolean inboxTabActive = NavPath.requestPathMatches(request, "/web/inboxhub",
             "/documentManager/ViewInbox");
     boolean ticklerTabActive = NavPath.requestPathMatches(request, "/tickler/");
@@ -104,7 +102,7 @@
     boolean documentTabActive = NavPath.requestPathMatches(request, "/documentManager/") && !inboxTabActive;
     boolean reportTabActive = NavPath.requestPathMatches(request, "/report/", "/oscarReport/");
     boolean adminTabActive = NavPath.requestPathMatches(request, "/administration", "/admin/");
-    boolean econsultTabActive = NavPath.requestPathMatches(request, "/encounter/econsult");
+    boolean econsultTabActive = NavPath.requestPathMatches(request, "/econsult");
 
     // Build menu destinations once so same-tab navigation and popup fallbacks cannot drift apart.
     String messengerUrl = request.getContextPath() + "/messenger/DisplayMessages?providerNo=" + curUser_no + "&userName=" + encodedUserName;
@@ -114,7 +112,7 @@
     String ticklerUrl = request.getContextPath() + "/tickler/ViewTicklerMain";
     String administrationUrl = request.getContextPath() + "/administration";
     String searchUrl = request.getContextPath() + "/demographic/ViewSearch";
-    String econsultUrl = request.getContextPath() + "/encounter/econsult";
+    String econsultUrl = request.getContextPath() + "/econsult";
 %>
 
 <input type="hidden" value="${pageContext.servletContext.contextPath}" id="contextPath" />
@@ -125,23 +123,21 @@
                 <img alt="CARLOS EMR" src="<%=request.getContextPath()%>/images/oscar_logo_small.png" width="19">
             </div>
             <ul id="navlist">
-                <c:if test="${infirmaryView_isOscar ne 'false'}">
-                    <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
-                    <li class="<%= scheduleTabActive ? "nav-active" : "" %>">
-                        <a href=# onClick="review('0')"
-                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewProvAval"/>">
-                            <fmt:message key="provider.appointmentProviderAdminDay.schedView"/>
-                        </a>
-                    </li>
-                    <% } else { %>
-                    <li class="<%= scheduleTabActive ? "nav-active" : "" %>">
-                        <a href='<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1'>
-                            <fmt:message key="provider.appointmentProviderAdminDay.schedView"/>
-                        </a>
-                    </li>
+                <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
+                <li class="<%= scheduleTabActive ? "nav-active" : "" %>">
+                    <a href=# onClick="review('0')"
+                       title="<fmt:message key="provider.appointmentProviderAdminDay.viewProvAval"/>">
+                        <fmt:message key="provider.appointmentProviderAdminDay.schedView"/>
+                    </a>
+                </li>
+                <% } else { %>
+                <li class="<%= scheduleTabActive ? "nav-active" : "" %>">
+                    <a href='<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%>&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1'>
+                        <fmt:message key="provider.appointmentProviderAdminDay.schedView"/>
+                    </a>
+                </li>
 
-                    <% } %>
-                </c:if>
+                <% } %>
 
                 <%
                     if (isMobileOptimized) {
@@ -154,32 +150,16 @@
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                             <li id="search" class="<%= searchTabActive ? "nav-active" : "" %>">
-                                <caisi:isModuleLoad moduleName="caisi">
-                                    <%
-                                        String caisiSearch = oscarVariables.getProperty("caisi.search.workflow", "true");
-                                        if ("true".equalsIgnoreCase(caisiSearch)) {
-                                    %>
-                                    <a href="<%= request.getContextPath() %>/PMmodule/ClientSearch2"
-                                       TITLE='<fmt:message key="global.searchPatientRecords"/>'
-                                       OnMouseOver="window.status='<fmt:message key="global.searchPatientRecords"/>' ; return true"><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-
-                                    <%
-                                    } else {
-                                    %>
+                                
+                                
                                     <a HREF="#" ONCLICK="popupPage2('<%=SafeEncode.forJavaScriptAttribute(searchUrl)%>');return false;"
                                        TITLE='<fmt:message key="global.searchPatientRecords"/>'
                                        OnMouseOver="window.status='<fmt:message key="global.searchPatientRecords"/>' ; return true"><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                    <% } %>
-                                </caisi:isModuleLoad>
-                                <caisi:isModuleLoad moduleName="caisi" reverse="true">
-                                    <a HREF="#" ONCLICK="popupPage2('<%=SafeEncode.forJavaScriptAttribute(searchUrl)%>');return false;"
-                                       TITLE='<fmt:message key="global.searchPatientRecords"/>'
-                                       OnMouseOver="window.status='<fmt:message key="global.searchPatientRecords"/>' ; return true"><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                </caisi:isModuleLoad>
+                                
                             </li>
                         </security:oscarSec>
 
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
                             <oscar:oscarPropertiesCheck property="NOT_FOR_CAISI" value="no" defaultVal="true">
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_appointment.doctorLink"
                                                    rights="r">
@@ -197,7 +177,7 @@
                                     </li>
                                 </security:oscarSec>
                             </oscar:oscarPropertiesCheck>
-                        </caisi:isModuleLoad>
+                        
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r">
                             <li class="<%= ticklerTabActive ? "nav-active" : "" %>">
@@ -210,7 +190,7 @@
                             </li>
                         </security:oscarSec>
 
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                 <li class="<%= messengerTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -221,8 +201,8 @@
                                         </span></a>
                                 </li>
                             </security:oscarSec>
-                        </caisi:isModuleLoad>
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
+                        
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                 <li id="con" class="<%= consultationTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -231,7 +211,7 @@
                                         <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                 </li>
                             </security:oscarSec>
-                        </caisi:isModuleLoad>
+                        
                         <%
                             boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
                             if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
@@ -243,7 +223,7 @@
                         </li>
                         <% } %>
 
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                 <li class="<%= documentTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -251,9 +231,9 @@
                                        TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                 </li>
                             </security:oscarSec>
-                        </caisi:isModuleLoad>
+                        
 
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                 <li class="<%= reportTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -262,7 +242,7 @@
                                        OnMouseOver="window.status='<fmt:message key="global.genReport"/>' ; return true"><fmt:message key="global.report"/></a>
                                 </li>
                             </security:oscarSec>
-                        </caisi:isModuleLoad>
+                        
 
                         <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
@@ -279,7 +259,27 @@
                             </a></li>
                         </oscar:oscarPropertiesCheck>
 
-                        <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+                        
+                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="r">
+                            <%
+                                long programPendingCount = 0L;
+                                try {
+                                    io.github.carlos_emr.carlos.programs.service.ProgramReferralManager progRefMgr =
+                                            SpringUtils.getBean(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class);
+                                    if (progRefMgr != null) {
+                                        programPendingCount = progRefMgr.countPendingWaitlistForProvider(loggedInInfo);
+                                    }
+                                } catch (RuntimeException ignored) {
+                                    programPendingCount = 0L;
+                                }
+                                pageContext.setAttribute("programPendingCount", programPendingCount);
+                            %>
+                            <li id="programsNav">
+                                <a href="javascript:void(0)" title="Programs &amp; Waitlist"
+                                   onclick="popup(750, 1150, '${pageContext.request.contextPath}/programs/ProgramWaitlist', 'programsWaitlist'); return false;">Programs<c:if test="${programPendingCount > 0}"> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;">${programPendingCount}</span></c:if></a>
+                            </li>
+                        </security:oscarSec>
+
                             <%-- One oscarSec tag per object: see administration-menu-gate.jspf (issues #4238, #4623). --%>
                             <%@ include file="/WEB-INF/jspf/administration-menu-gate.jspf" %>
                             <c:if test="${canOpenAdministration}">
@@ -290,7 +290,7 @@
                                 </li>
 
                             </c:if>
-                        </caisi:isModuleLoad>
+                        
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
                             <%

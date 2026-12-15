@@ -59,7 +59,7 @@ public class OscarJobUtils {
 
     public static boolean isJobTypeCurrentlyValid(OscarJobType oscarJobType) {
 
-        if (oscarJobType.getClassName() == null) {
+        if (oscarJobType == null || oscarJobType.getClassName() == null) {
             return false;
         }
 
@@ -71,19 +71,27 @@ public class OscarJobUtils {
         }
 
         try {
-            Class<?> clazz = Class.forName(className); // nosemgrep: unsafe-reflection -- className is validated against ALLOWED_JOB_PACKAGE_PREFIX above
-            for (Class<?> i : clazz.getInterfaces()) {
-                if (i.getName().equals("io.github.carlos_emr.carlos.commn.jobs.OscarRunnable")) {
-                    return true;
-                }
-            }
-        } catch (Exception e) {
-            //ignore
+            Class<?> clazz = jobClass(className);
+            return OscarRunnable.class.isAssignableFrom(clazz) && !java.lang.reflect.Modifier.isAbstract(clazz.getModifiers());
+        } catch (ClassNotFoundException | LinkageError | SecurityException unavailable) {
+            return false;
         }
-
-        return false;
     }
 
+    private static Class<?> jobClass(String name) throws ClassNotFoundException {
+        if (!name.startsWith(ALLOWED_JOB_PACKAGE_PREFIX)) throw new SecurityException("Unsupported job package");
+        return Class.forName(name, false, OscarRunnable.class.getClassLoader()); // nosemgrep: unsafe-reflection -- package checked above
+    }
+
+    static Runnable withDatabaseCleanup(Runnable job) {
+        return () -> {
+            try {
+                job.run();
+            } finally {
+                io.github.carlos_emr.carlos.utility.DbConnectionFilter.releaseAllThreadDbResources();
+            }
+        };
+    }
 
     public static void initializeJobExecutionFramework() throws Exception {
         //SpringTaskScheduler
@@ -163,7 +171,7 @@ public class OscarJobUtils {
         }
         OscarRunnable oscarRunnableInstance;
         try {
-            oscarRunnableInstance = Class.forName(jobClassName) // nosemgrep: unsafe-reflection -- jobClassName is validated against ALLOWED_JOB_PACKAGE_PREFIX above
+            oscarRunnableInstance = jobClass(jobClassName)
                     .asSubclass(OscarRunnable.class)
                     .getDeclaredConstructor()
                     .newInstance();
@@ -183,7 +191,7 @@ public class OscarJobUtils {
         oscarRunnableInstance.setConfig(job.getConfig());
 
         TaskScheduler taskScheduler = SpringUtils.getBean(TaskScheduler.class);
-        return (ScheduledFuture<Object>) taskScheduler.schedule(oscarRunnableInstance, trigger);
+        return (ScheduledFuture<Object>) taskScheduler.schedule(withDatabaseCleanup(oscarRunnableInstance), trigger);
     }
 
 }

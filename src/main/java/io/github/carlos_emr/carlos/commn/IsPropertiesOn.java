@@ -44,10 +44,6 @@ public class IsPropertiesOn {
 
     }
 
-    public static boolean isCaisiEnable() {
-        return propertiesOn("caisi");
-    }
-
     public static boolean isProgramEnable() {
         return propertiesOn("program");
     }
