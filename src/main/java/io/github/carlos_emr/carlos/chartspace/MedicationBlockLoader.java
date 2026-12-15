@@ -25,15 +25,18 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.IntFunction;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2Action;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -60,18 +63,29 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
 
     private final SecurityInfoManager securityInfoManager;
     private final IntFunction<List<Prescription>> uniquePrescriptions;
+    private final CdsTemporalReadService medicationDates;
+    private final ChartSpaceCppPreferences preferences;
 
     @Autowired
-    public MedicationBlockLoader(SecurityInfoManager securityInfoManager) {
+    public MedicationBlockLoader(SecurityInfoManager securityInfoManager, CdsTemporalReadService medicationDates) {
         this(securityInfoManager,
-                demographicNo -> Arrays.asList(new RxPrescriptionData().getUniquePrescriptionsByPatient(demographicNo)));
+                demographicNo -> Arrays.asList(new RxPrescriptionData().getUniquePrescriptionsByPatient(demographicNo)),
+                medicationDates, ChartSpaceCppPreferences.LEGACY);
     }
 
-    /** Test seam: {@code uniquePrescriptions} replaces the prescription-list read. */
+    /** Test seam: {@code uniquePrescriptions} replaces the prescription-list read; no preference dates. */
     MedicationBlockLoader(SecurityInfoManager securityInfoManager,
                           IntFunction<List<Prescription>> uniquePrescriptions) {
+        this(securityInfoManager, uniquePrescriptions, null, providerNo -> null);
+    }
+
+    /** Test seam: the prescription read, the start-date reader and the provider's CPP preferences. */
+    MedicationBlockLoader(SecurityInfoManager securityInfoManager, IntFunction<List<Prescription>> uniquePrescriptions,
+                          CdsTemporalReadService medicationDates, ChartSpaceCppPreferences preferences) {
         this.securityInfoManager = securityInfoManager;
         this.uniquePrescriptions = uniquePrescriptions;
+        this.medicationDates = medicationDates;
+        this.preferences = preferences;
     }
 
     @Override
@@ -90,12 +104,18 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
         EctDisplayRx2Action.stablePartitionActiveFirst(drugs);
 
         long now = System.currentTimeMillis();
+        // As the legacy box: a provider whose CPP preferences are on sees the dates they chose
+        // after each medication's name (EctDisplayRx2Action.preferenceDates).
+        CppPreferencesUIBean prefs = preferences.enabledFor(info.getLoggedInProviderNo());
+        Locale locale = info.getLocale() != null ? info.getLocale() : Locale.getDefault();
         List<MedicationBlockDto.Item> items = new ArrayList<>();
         for (Prescription drug : drugs) {
             if (drug.isArchived() || drug.isHideCpp()) {
                 continue;
             }
-            items.add(toItem(drug, now));
+            String dates = prefs == null ? ""
+                    : EctDisplayRx2Action.preferenceDates(medicationDates, drug, locale, prefs).strip();
+            items.add(toItem(drug, now, dates));
         }
         return items.isEmpty()
                 ? new MedicationBlockDto(BlockStatus.EMPTY, List.of())
@@ -104,6 +124,10 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
 
     /** The legacy box's colour rules ({@code EctDisplayRx2Action.getClassColour}) as flags. */
     static MedicationBlockDto.Item toItem(Prescription drug, long now) {
+        return toItem(drug, now, "");
+    }
+
+    static MedicationBlockDto.Item toItem(Prescription drug, long now, String dates) {
         String name = drug.getCustomName() != null && !drug.getCustomName().isEmpty()
                 ? drug.getCustomName() : drug.getBrandName();
         String outline = drug.getFullOutLine() == null ? "" : drug.getFullOutLine().replace(';', ' ').trim();
@@ -118,6 +142,6 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
                 && end.getTime() - now <= EXPIRING_SOON_MILLIS;
         boolean external = drug.getOutsideProviderName() != null && !drug.getOutsideProviderName().isEmpty();
         return new MedicationBlockDto.Item(name, outline, longTerm, current, expiringSoon, external,
-                drug.isDiscontinued());
+                drug.isDiscontinued(), dates);
     }
 }

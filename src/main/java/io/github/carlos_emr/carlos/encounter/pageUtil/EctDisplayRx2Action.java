@@ -106,13 +106,7 @@ public class EctDisplayRx2Action extends EctDisplayAction {
                         descr = drug.getBrandName();
                     }
 
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
-                        descr += " Start Date:" + startDateDisplay(drug, locale);
-                    }
-                    if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !drug.isLongTerm()) {
-                        descr += " End Date:" + (drug.getCdsCurrentness() != null && drug.getEndDate() == null
-                                ? "Unknown" : DateUtils.formatDate(drug.getEndDate(), locale));
-                    }
+                    descr += preferenceDates(medicationDates, drug, locale, prefsBean);
                     String tmp = "";
                     if (drug.getFullOutLine() != null)
                         tmp = drug.getFullOutLine().replaceAll(";", " ");
@@ -141,9 +135,37 @@ public class EctDisplayRx2Action extends EctDisplayAction {
     }
 
     String startDateDisplay(Prescription medication, Locale locale) {
+        return startDateDisplay(medicationDates, medication, locale);
+    }
+
+    private static String startDateDisplay(CdsTemporalReadService medicationDates, Prescription medication, Locale locale) {
         if (medication.getCdsCurrentness() == null) return DateUtils.formatDate(medication.getRxDate(), locale);
         return medicationDates.medicationStart(medication.getDrugId(), medication.getRxDate(),
                 medication.getStartDateUnknown()).display();
+    }
+
+    /**
+     * The dates a provider's CPP preferences add after a medication's name: {@code " Start Date:..."}
+     * and, for a medication that is not long-term, {@code " End Date:..."}. Empty when the
+     * preferences add neither. Shared with ChartSpace's Medications box (#4349).
+     *
+     * @param medicationDates the CDS-aware start date reader
+     * @param medication      the medication
+     * @param locale          the date format's locale
+     * @param prefsBean       the provider's CPP preferences; {@code null} adds nothing
+     * @return the text to append, starting with a space, or empty
+     */
+    public static String preferenceDates(CdsTemporalReadService medicationDates, Prescription medication, Locale locale,
+                                         CppPreferencesUIBean prefsBean) {
+        String dates = "";
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationStartDate())) {
+            dates += " Start Date:" + startDateDisplay(medicationDates, medication, locale);
+        }
+        if (prefsBean != null && "on".equals(prefsBean.getMedicationEndDate()) && !medication.isLongTerm()) {
+            dates += " End Date:" + (medication.getCdsCurrentness() != null && medication.getEndDate() == null
+                    ? "Unknown" : DateUtils.formatDate(medication.getEndDate(), locale));
+        }
+        return dates;
     }
 
     /**

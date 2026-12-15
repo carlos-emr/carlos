@@ -94,6 +94,18 @@ test('render writes each status as a text tag and a row class, never colour alon
   });
 });
 
+test('render shows the dates the provider\'s CPP preferences add after the line, and in the tooltip', () => {
+  withDom((block, doc) => {
+    const body = doc.createElement('div');
+    block.render(body, block.toViewModel({ status: 'OK', items: [
+      { ...ITEM, dates: 'Start Date:2026-01-05 End Date:2026-02-05' }, ITEM] }), I18N);
+    const rows = byTag(body, 'li');
+    assert.deepEqual(rows.map((r) => byClass(r, 'cs-med-dates').map((d) => d.textContent)),
+      [['Start Date:2026-01-05 End Date:2026-02-05'], []]);
+    assert.match(rows[0].getAttribute('data-tip'), /Start Date:2026-01-05/);
+  });
+});
+
 test('render shows markup-looking drug text as text and never creates elements from it', () => {
   withDom((block, doc) => {
     const body = doc.createElement('div');
