@@ -133,7 +133,10 @@ async function writeCustomRxThroughUi(page, testCase) {
   await page.locator('#searchString').waitFor({ state: 'visible', timeout: 30000 });
   await page.locator('#searchString').fill(testCase.drugName);
   await withExpectedDialogs(page, () => page.locator('#customDrug').click());
-  await page.locator("[id^='drugName_'], [id^='quantity_']").first().waitFor({ state: 'attached', timeout: 30000 });
+  // Save and Print refuses the draft while the new drug's initial calculation is pending.
+  await page.locator('fieldset[id^="set_"]:not([data-calculation-blocked="true"])')
+    .filter({ has: page.locator('[id^="quantity_"]') })
+    .waitFor({ state: 'visible', timeout: 30000 });
   await page.locator('#saveButton').click();
   const modalFrame = page.frameLocator('#carlosModalBody iframe');
   await modalFrame.locator('#faxPasteButton').waitFor({ state: 'visible', timeout: 30000 });
