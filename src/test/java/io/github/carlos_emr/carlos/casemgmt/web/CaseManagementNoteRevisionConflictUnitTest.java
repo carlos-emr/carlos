@@ -179,6 +179,19 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    void shouldRefuseToStageTheSave_whenTheEditorNoteIsMissingOrForAnotherPatient(boolean missing) throws Exception {
+        note.setDemographic_no("202");
+        if (missing) form.setCaseNote(null);
+
+        action.save();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(note.getNote()).isEqualTo("Original");
+        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     void shouldIsolateTheFullSave_whenAnRxPasteAdvancesTheEditorDuringPersistence(boolean conflict) throws Exception {
         var pasted = note.copyForRevision();
         pasted.setId(601L);
