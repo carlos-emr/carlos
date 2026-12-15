@@ -561,9 +561,9 @@ public class BillingOnLookupService {
 
     // The claim header reserves one character. Never infer male from missing data.
     static String billingSex(String sex) {
-        return switch (sex) {
-            case "M" -> "1";
-            case "F" -> "2";
+        return switch (sex == null ? null : sex.trim()) {
+            case "M", "m" -> "1";
+            case "F", "f" -> "2";
             case null, default -> " ";
         };
     }

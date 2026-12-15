@@ -341,6 +341,10 @@ class BillingOnLookupServiceUnitTest {
         }
         assertThat(BillingOnLookupService.billingSex("F")).isEqualTo("2");
         assertThat(BillingOnLookupService.billingSex("M")).isEqualTo("1");
+        assertThat(BillingOnLookupService.billingSex("m")).isEqualTo("1");
+        assertThat(BillingOnLookupService.billingSex(" F ")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex("  f ")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex(" m ")).isEqualTo("1");
     }
 
     @Test
