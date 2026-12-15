@@ -72,18 +72,18 @@ public class EReferAttachmentDaoImpl extends AbstractDaoImpl<EReferAttachment> i
      */
     @Override
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry) {
-        return recent(demographicNo, expiry, false);
+        return selectBatch(demographicNo, expiry, false, false);
     }
 
     @Override
-    public EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry) {
-        return recent(demographicNo, expiry, true);
+    public EReferAttachment lockOldestByDemographic(Integer demographicNo, Date expiry) {
+        return selectBatch(demographicNo, expiry, true, true);
     }
 
     @Override
     @org.springframework.transaction.annotation.Transactional
     public void appendRecent(Integer demographicNo, Date expiry, int documentId, String type) {
-        EReferAttachment batch = lockRecentByDemographic(demographicNo, expiry);
+        EReferAttachment batch = selectBatch(demographicNo, expiry, true, false);
         if (batch == null) {
             batch = new EReferAttachment(demographicNo);
             batch.setAttachments(new java.util.ArrayList<>());
@@ -94,10 +94,11 @@ public class EReferAttachmentDaoImpl extends AbstractDaoImpl<EReferAttachment> i
         entityManager.persist(child);
     }
 
-    private EReferAttachment recent(Integer demographicNo, Date expiry, boolean lock) {
+    private EReferAttachment selectBatch(Integer demographicNo, Date expiry, boolean lock, boolean oldest) {
         EReferAttachment eReferAttachment = null;
 
-        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2 ORDER BY e.created DESC, e.id DESC";
+        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2 "
+                + (oldest ? "ORDER BY e.created ASC, e.id ASC" : "ORDER BY e.created DESC, e.id DESC");
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
         query.setParameter(2, expiry);

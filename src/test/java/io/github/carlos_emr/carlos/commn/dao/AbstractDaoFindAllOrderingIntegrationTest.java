@@ -210,11 +210,13 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             assertThat(visited).doesNotHaveDuplicates();
         }
 
-        @Test
-        void shouldStopReturningTheLockedBatch_afterArchive() {
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(longs = {0L, 60000L})
+        void shouldConsumeBatchesOnceInQueueOrder_whenAppendingToNewest(long interval) {
             var previous = persistAttachment(971398);
+            entityManager.persist(new EReferAttachmentData(previous, 98018, "DOC"));
             var row = persistAttachment(971398);
-            row.setCreated(previous.getCreated());
+            row.setCreated(new java.util.Date(previous.getCreated().getTime() + interval));
             entityManager.flush();
             entityManager.clear();
             var dao = new EReferAttachmentDaoImpl();
@@ -224,17 +226,17 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             dao.appendRecent(971398, start, 98019, "DOC");
             entityManager.flush();
             entityManager.clear();
-            var locked = dao.lockRecentByDemographic(971398, start);
-            assertThat(locked.getAttachments()).hasSize(1);
-            assertThat(locked.getId()).isEqualTo(row.getId());
+            var locked = dao.lockOldestByDemographic(971398, start);
+            assertThat(locked.getAttachments()).extracting(EReferAttachmentData::getLabId).containsExactly(98018);
+            assertThat(locked.getId()).isEqualTo(previous.getId());
             locked.setArchived(true);
             entityManager.flush();
-            var remaining = dao.lockRecentByDemographic(971398, start);
-            assertThat(remaining.getId()).isEqualTo(previous.getId());
-            assertThat(remaining.getAttachments()).isEmpty();
+            var remaining = dao.lockOldestByDemographic(971398, start);
+            assertThat(remaining.getId()).isEqualTo(row.getId());
+            assertThat(remaining.getAttachments()).extracting(EReferAttachmentData::getLabId).containsExactly(98019);
             remaining.setArchived(true);
             entityManager.flush();
-            assertThat(dao.lockRecentByDemographic(971398, start)).isNull();
+            assertThat(dao.lockOldestByDemographic(971398, start)).isNull();
             dao.appendRecent(971398, start, 98020, "DOC");
             entityManager.flush();
             entityManager.clear();

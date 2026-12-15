@@ -50,8 +50,8 @@ public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
      */
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry);
 
-    /** Lock the next unarchived batch in the current transaction. */
-    EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry);
+    /** Lock the oldest unexpired, unarchived batch (lowest ID on ties) in the current transaction. */
+    EReferAttachment lockOldestByDemographic(Integer demographicNo, Date expiry);
 
     /** Choose and append to a still-active referral in the transaction that owns the parent lock. */
     void appendRecent(Integer demographicNo, Date expiry, int documentId, String type);
