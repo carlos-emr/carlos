@@ -291,7 +291,7 @@ class IHAPOIUploadHandlerUnitTest {
         IHAPOIHandler handler = new IHAPOIHandler();
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
                 MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, content, route)).isNull();
+            assertThat(upload(handler, content)).isNull();
             assertThat(handler.getRejectionReason()).isEqualTo(reason);
             route.verifyNoInteractions();
         }
@@ -302,14 +302,14 @@ class IHAPOIUploadHandlerUnitTest {
         IHAPOIHandler handler = new IHAPOIHandler();
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
                 MockedStatic<MessageUploader> route = mockStatic(MessageUploader.class)) {
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"), route)).isNull();
+            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace("FAKE-C", "FAKE-A"))).isNull();
             assertThat(handler.getRejectionReason()).contains("repeats the message id");
             try (var paths = mockStatic(PathValidationUtils.class)) {
                 paths.when(() -> PathValidationUtils.validateExistingDocumentPath(anyString()))
                         .thenThrow(new SecurityException());
                 paths.when(() -> PathValidationUtils.validateUpload(any(File.class)))
                         .thenThrow(new SecurityException());
-                assertThat(upload(handler, FILE_WITH_THREE_MESSAGES, route)).isNull();
+                assertThat(upload(handler, FILE_WITH_THREE_MESSAGES)).isNull();
                 assertThat(handler.getRejectionReason()).isEqualTo("Invalid IHAPOI file.");
             }
             route.verifyNoInteractions();
@@ -324,8 +324,8 @@ class IHAPOIUploadHandlerUnitTest {
             route.when(() -> MessageUploader.routeReport(isNull(), eq("qa"), eq("IHAPOI"), anyString(), eq(7)))
                     .thenReturn("success");
             String single = "<messageSpec><messages><message>MSH|first</message></messages></messageSpec>";
-            assertThat(upload(handler, single, route)).isEqualTo("success:");
-            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace(" msgId=\"FAKE-B\"", ""), route))
+            assertThat(upload(handler, single)).isEqualTo("success:");
+            assertThat(upload(handler, FILE_WITH_THREE_MESSAGES.replace(" msgId=\"FAKE-B\"", "")))
                     .isEqualTo("success:FAKE-A,success:,success:FAKE-C");
             assertThat(handler.getRejectionReason()).isNull();
         }
