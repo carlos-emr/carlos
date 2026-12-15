@@ -264,6 +264,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
             "//example.invalid/imageRenderingServlet?digitalSignatureId=7",

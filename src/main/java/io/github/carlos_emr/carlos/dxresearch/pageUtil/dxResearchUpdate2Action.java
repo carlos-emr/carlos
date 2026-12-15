@@ -75,7 +75,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
 
         String status = request.getParameter("status");
         String did = request.getParameter("did");
-        String demographicNo = request.getParameter("demographicNo");
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         String providerNo = request.getParameter("providerNo");
         String startDate = request.getParameter("startdate");
 
@@ -83,7 +83,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid did parameter");
             return NONE;
         }
-        if (demographicNo == null || !demographicNo.matches("\\d+")) {
+        if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid demographicNo parameter");
             return NONE;
         }
@@ -95,14 +95,14 @@ public class dxResearchUpdate2Action extends ActionSupport {
         int demographicNoInt = Integer.parseInt(demographicNo);
         int providerNoInt = Integer.parseInt(providerNo);
 
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, "_dxresearch", "u");
         DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
         Dxresearch research = dao.find(ConversionUtils.fromIntString(did));
         if (research == null || !Integer.valueOf(demographicNoInt).equals(research.getDemographicNo())) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                demographicNo, "_dxresearch", "u");
         partialDateDao.setPartialDate(startDate, PartialDate.DXRESEARCH, Integer.valueOf(did), PartialDate.DXRESEARCH_STARTDATE);
         startDate = partialDateDao.getFullDate(startDate);
 

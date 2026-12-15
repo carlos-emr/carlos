@@ -111,6 +111,15 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
 
     // --- eForm endpoints: _eform ---
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1})
+    void shouldRefuseNonPositivePatientsBeforeReadingForms(int patient) {
+        assertThatThrownBy(() -> service.getFormsForHeading(patient, "Completed"))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+        assertThatThrownBy(() -> service.getCompletedFormNames(patient))
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
+    }
+
     @Test
     @DisplayName("should return eform group names when caller has _eform read privilege")
     @Tag("read")
