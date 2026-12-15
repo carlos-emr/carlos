@@ -52,7 +52,7 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-Cz6UaU07ZKUC0vUjIzwoFuTJIvzjaeBZaPgVb4rYmHfxWvqzvOIp3y3FMDMA5NoA"></script>
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-HxcTQd8HrHut1ndIwOe9Dgjb48NKKoGom714PXX8bihS1UbMXYTA/AD+a1fvK33/"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-OCBOwqGqZVl9gM0uF4XUA5UVp/8yWg5TJsSJyt8mZUrp2O+bC65OUjVmkYtY2pnu"></script>
 </head>
 <body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
