@@ -1,0 +1,117 @@
+# Synthetic, PHI-free clinical SIG validation corpus for CARLOS prescript.sig
+# Columns (pipe-delimited so commas inside SIG prose require no quoting):
+# category|sig|drugForm|dosage|unit|unitName|expectedMin|expectedMax|expectedFreq|expectedRoute|expectedDuration|expectedDurationUnit|expectedQty|expectedEligibility
+#
+# 1. Standard oral, ranges, and written rates (FHIR Dosage / PrescribeIT patterns)
+oral_standard|Take 1 tablet PO BID x 14 days|TABLET|500.0mg|||1|1|BID|PO|14|D|28|CALCULABLE
+oral_range|Take 1-2 tablets PO Q4-6H PRN x 7 days|TABLET|500.0mg|||1|2|Q4-6H|PO|7|D|84|CALCULABLE
+oral_written_rate|Take 1 tablet by mouth three times daily for 10 days|TABLET|250.0mg|||1|1|TID||10|D|30|CALCULABLE
+oral_twice_weekly|Take 1 tablet twice weekly x 4 weeks|TABLET|10.0mg|||1|1|twice weekly||4|W|8|CALCULABLE
+oral_weekly|Take 1 tablet once every week for 4 weeks|TABLET|70.0mg|||1|1|Q1Week||4|W|4|CALCULABLE
+oral_biweekly|Take 1 tablet every 2 weeks for 8 weeks|TABLET|40.0mg|||1|1|Q2Week||8|W|4|CALCULABLE
+oral_monthly|Take 1 tablet monthly for 3 months|TABLET|150.0mg|||1|1|Q1Month||3|M|3|CALCULABLE
+oral_q3month|Inject 1 vial every 3 months for 6 months|INJECTION||||1|1|Q3Month||6|M|2|CALCULABLE
+oral_word_numbers|Take two tablets PO daily for thirty days|TABLET|10.0mg|||2|2|OD|PO|0|D|0|MANUAL_ONLY
+oral_five_times_daily|Take 1 tablet 5 times daily x 7 days|TABLET|800.0mg|||1|1|5 times daily||7|D|35|CALCULABLE
+#
+# 2. Fractions, mixed numbers, and Unicode normalization
+frac_half_tab|Take 1/2 tablet daily x 30 days|TABLET|50.0mg|||0.5|0.5|OD||30|D|15|CALCULABLE
+frac_mixed_space|Take 1 1/2 tablets BID x 10 days|TABLET|500.0mg|||1.5|1.5|BID||10|D|30|CALCULABLE
+frac_mixed_and|Take 2 and 1/2 tablets daily x 14 days|TABLET|5.0mg|||2.5|2.5|OD||14|D|35|CALCULABLE
+frac_word_half|Take one and a half tablets daily x 6 days|TABLET|5.0mg|||1.5|1.5|OD||6|D|9|CALCULABLE
+frac_unicode|Take 1½ tabs daily × 10 days|TABLET|25.0mg|||1.5|1.5|OD||10|D|15|CALCULABLE
+frac_five_sixths|Take 5/6 tablet daily x 6 days|TABLET|12.0mg|||0.8333333|0.8333333|OD||6|D|5|CALCULABLE
+frac_written_quarter|Take one quarter tablet daily x 20 days|TABLET|100.0mg|||0.25|0.25|OD||20|D|5|CALCULABLE
+#
+# 3. Product strength conversion & tablet splittability (PrescribeIT / ISMP Canada)
+strength_dexamethasone|Take 8 mg PO daily x 14 days|TABLET|4.0mg|||2|2|OD|PO|14|D|28|CALCULABLE
+strength_half_scored|Take 250 mg PO BID x 10 days|TABLET|500.0mg|||0.5|0.5|BID|PO|10|D|10|CALCULABLE
+strength_mcg_to_mg|Take 0.1 mg PO daily x 30 days|TABLET|100.0mcg|||1|1|OD|PO|30|D|30|CALCULABLE
+strength_er_unsplittable|Take 250 mg PO daily x 30 days|TABLET (EXTENDED-RELEASE)|500.0mg|||0|0|OD|PO|30|D|0|MANUAL_ONLY
+strength_ec_whole|Take 1000 mg PO daily x 14 days|TABLET (ENTERIC-COATED)|500.0mg|||2|2|OD|PO|14|D|28|CALCULABLE
+strength_combo_fallback|Take 500 mg PO TID x 7 days|TABLET|5.0 mg / 325.0 mg|||1|1|TID|PO|7|D|21|CALCULABLE
+strength_explicit_count_wins|1000 mg (2 tabs) PO BID x 7 days|TABLET|500.0mg|||2|2|BID|PO|7|D|28|CALCULABLE
+strength_liquid_explicit_ml|250 mg/5 mL: take 7.5 mL PO TID x 10 days|ORAL SUSPENSION|250.0mg/5.0ml|||7.5|7.5|TID|PO|10|D|225|CALCULABLE
+strength_liquid_no_volume|Take 250 mg PO TID x 10 days|ORAL SUSPENSION|250.0mg/5.0ml|||0|0|TID|PO|10|D|0|MANUAL_ONLY
+strength_metered_inhaler|Inhale 200 mcg BID x 30 days|AEROSOL|100.0mcg/act|||2|2|BID||30|D|120|CALCULABLE
+strength_vit_d_iu_oral|Take 2000 IU PO daily x 30 days|TABLET|1000.0unit|||2|2|OD|PO|30|D|60|CALCULABLE
+strength_insulin_iu|Inject 12 units QHS x 30 days|SOLUTION|100.0unit/ml|||12|12|QHS||30|D|360|CALCULABLE
+strength_topical_grams|Apply 2 g topically BID x 14 days|CREAM|10.0mg/1.0g|||2|2|BID||14|D|56|CALCULABLE
+strength_gram_unit_preserved|Take 17 g PO daily x 30 days|POWDER||gm||17|17|OD|PO|30|D|510|CALCULABLE
+strength_body_weight_only|10 mg/kg PO BID x 7 days|ORAL SUSPENSION|250.0mg/5.0ml|||0|0|BID|PO|7|D|0|MANUAL_ONLY
+#
+# 4. Multi-step tapers (THEN / followed by / then stop)
+taper_prednisone_3step|Take 3 tabs daily x 3 days, then 2 tabs daily x 3 days, then 1 tab daily x 3 days|TABLET|5.0mg|||3|3|OD||9|D|18|CALCULABLE
+taper_exact_sum_before_round|Take 1 1/2 tabs daily x 3 days, then 1/2 tab daily x 3 days|TABLET|5.0mg|||1.5|1.5|OD||6|D|6|CALCULABLE
+taper_then_stop|Take 2 tabs daily x 5 days, then stop|TABLET|5.0mg|||2|2|OD||5|D|10|CALCULABLE
+taper_followed_by|Take 2 tabs BID x 3 days followed by 1 tab BID x 4 days|TABLET|20.0mg|||2|2|BID||7|D|20|CALCULABLE
+taper_incomplete_step|Take 2 tabs daily x 5 days, then 1 tab daily|TABLET|5.0mg|||0|0|||0||0|CLARIFY_REQUIRED
+taper_topical_inherit_method|Apply 2 g BID x 2 weeks then 1 g daily x 2 weeks|CREAM||||2|2|BID||28|D|70|CALCULABLE
+#
+# 5. Ophthalmic & OD / OS / OU disambiguation
+eye_bilateral_ou|Instill 1 drop OU BID x 14 days|OPHTHALMIC SOLUTION||||1|1|BID|OU|14|D|56|CALCULABLE
+eye_blank_form_ou|1 drop OU BID x 10 days|||||1|1|BID|OU|10|D|40|CALCULABLE
+eye_blank_form_dotted_ou|1 drop O.U. TID x 7 days|||||1|1|TID|O.U.|7|D|42|CALCULABLE
+eye_unilateral_os|Instill 1 drop OS QHS x 30 days|OPHTHALMIC SOLUTION||||1|1|QHS|OS|30|D|30|CALCULABLE
+eye_od_with_freq|Instill 1 drop OD BID x 7 days|OPHTHALMIC SOLUTION||||1|1|BID|OD|7|D|14|CALCULABLE
+eye_od_ambiguous|Instill 1 drop OD x 7 days|OPHTHALMIC SOLUTION||||1|1|||7|D|0|CLARIFY_REQUIRED
+eye_allocated_total|Instill 2 drops (1 drop in each eye) BID x 7 days|OPHTHALMIC SOLUTION||||2|2|BID|OU|7|D|28|CALCULABLE
+eye_allocated_mismatch|Instill 3 drops (1 drop in each eye) BID x 7 days|OPHTHALMIC SOLUTION||||3|3||OU|7|D|0|CLARIFY_REQUIRED
+eye_per_eye_with_total|Instill 1 drop each eye (2 drops total) BID x 7 days|OPHTHALMIC SOLUTION||||1|1|BID|OU|7|D|28|CALCULABLE
+eye_equal_named_pair|Instill 1 drop right eye and 1 drop left eye BID x 7 days|OPHTHALMIC SOLUTION||||1|1|BID|OU|7|D|28|CALCULABLE
+eye_unequal_named_pair|Instill 2 drops right eye and 1 drop left eye BID x 7 days|OPHTHALMIC SOLUTION||||2|2|||7|D|0|CLARIFY_REQUIRED
+eye_opposite_excluded|Instill 1 drop right eye BID x 7 days. Do not use in left eye.|OPHTHALMIC SOLUTION||||1|1|BID|OD|7|D|14|CALCULABLE
+eye_course_count_match|Instill 1 drop OS BID x 7 days (14 drops total)|OPHTHALMIC SOLUTION||||1|1|BID|OS|7|D|14|CALCULABLE
+eye_course_count_mismatch|Instill 1 drop OS BID x 7 days (20 drops total)|OPHTHALMIC SOLUTION||||0|0|||0||0|CLARIFY_REQUIRED
+eye_taper_bilateral|Instill 1 drop OU QID x 7 days, then 1 drop BID x 7 days|OPHTHALMIC SOLUTION||||1|1|QID|OU|14|D|84|CALCULABLE
+eye_taper_missing_dose|Instill 1 drop OU QID x 7 days, then BID x 7 days|OPHTHALMIC SOLUTION||||0|0|||0||0|CLARIFY_REQUIRED
+#
+# 6. Canadian shorthand & EN/FR phrasing
+canadian_days_shorthand|Take 1 tab PO BID x 5/7|TABLET|500.0mg|||1|1|BID|PO|5|D|10|CALCULABLE
+canadian_weeks_shorthand|Take 1 tab PO daily for 2/52|TABLET|20.0mg|||1|1|OD|PO|2|W|14|CALCULABLE
+canadian_months_shorthand|Take 1 tab PO daily x 3/12|TABLET|10.0mg|||1|1|OD|PO|3|M|90|CALCULABLE
+canadian_per_os|Take 1 tab per os BID x 10 days|TABLET|500.0mg|||1|1|BID|PO|10|D|20|CALCULABLE
+french_ou_not_eye|Take 1 ou 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|1|OD|PO|10|D|10|CALCULABLE
+#
+# 7. Intermittent cycles & daytime/variable schedule guards
+intermittent_days_per_week|Take 1 tab daily 5 days/week x 4 weeks|TABLET|20.0mg|||1|1|OD||4|W|20|CALCULABLE
+intermittent_on_off|Take 1 tab daily 5 days on 2 days off x 4 weeks|TABLET|20.0mg|||1|1|OD||4|W|20|CALCULABLE
+intermittent_weeks_on_off|Take 1 tab daily 3 weeks on 1 week off x 12 weeks|TABLET|10.0mg|||1|1|OD||12|W|63|CALCULABLE
+intermittent_every_other_week|Take 1 tab BID every other week x 4 weeks|TABLET|25.0mg|||1|1|BID||4|W|28|CALCULABLE
+intermittent_nonwhole_cycle|Take 1 tab daily 5 days on 2 days off x 10 days|TABLET|20.0mg|||1|1|||5|D|0|MANUAL_ONLY
+daytime_hourly_eye|Instill 1 drop OS Q2H during daytime x 7 days|OPHTHALMIC SOLUTION||||1|1||OS|7|D|0|CLARIFY_REQUIRED
+daytime_hourly_oral|Take 1 tab Q2H during the day x 5 days|TABLET|50.0mg|||1|1|||5|D|0|MANUAL_ONLY
+variable_while_awake|Take 1 tab Q4H while awake x 7 days|TABLET|50.0mg|||1|1|||7|D|0|MANUAL_ONLY
+variable_clock_window|Take 1 tab Q2H 8am-8pm x 7 days|TABLET|50.0mg|||1|1|||7|D|0|MANUAL_ONLY
+variable_mwf|Take 1 tab M/W/F x 4 weeks|TABLET|50.0mg|||1|1|||4|W|0|MANUAL_ONLY
+non_schedule_start_day|Take 1 tab daily starting Monday x 14 days|TABLET|10.0mg|||1|1|OD||14|D|14|CALCULABLE
+non_schedule_avoid_sun|Take 1 tab BID x 10 days; avoid sun exposure|TABLET|100.0mg|||1|1|BID||10|D|20|CALCULABLE
+#
+# 8. Holds, dose modifications, vital thresholds, and negated counseling
+hold_vital_sbp|Take 1 tab daily x 30 days. Hold if SBP < 100.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_vital_hr|Take 1 tab BID x 30 days. Hold dose if HR < 55.|TABLET|25.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_qualified_bp|Take 1 tab daily x 30 days. Hold if BP sitting < 90.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_surgery|Take 1 tab daily x 30 days; withhold for surgery.|TABLET|81.0mg|||1|1|||30|D|0|MANUAL_ONLY
+mod_double_dose|Take 1 tab daily x 30 days; double the dose if fever occurs.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
+mod_extra_tab|Take 1 tab daily x 30 days; take an extra tablet before exercise.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+negated_do_not_skip|Take 1 tab daily x 30 days. Do not skip doses.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+negated_do_not_double|Take 1 tab daily x 30 days. Do not double the dose.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+negated_never_extra|Take 1 tab daily x 30 days. Never take an extra tablet.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+inhaler_breath_hold|Inhale 2 puffs BID x 30 days. Hold breath for 10 seconds, then rinse mouth.|INHALER||||2|2|BID||30|D|120|CALCULABLE
+sublingual_hold|Take 1 tab SL daily x 30 days. Hold under tongue until dissolved.|TABLET||||1|1|OD|SL|30|D|30|CALCULABLE
+#
+# 9. Monitoring notes, test supplies, daily limits, dispense counts, and safety guards
+monitoring_aside|Take 1 tab BID (check BP sitting twice daily) x 14 days|TABLET|5.0mg|||1|1|BID||14|D|28|CALCULABLE
+monitoring_trailing|Take 1 tab daily x 30 days; check INR weekly|TABLET|2.0mg|||1|1|OD||30|D|30|CALCULABLE
+test_supply_attached_comma|Take 1 tab daily x 30 days, use 1 blood glucose test strip QID|TABLET|500.0mg|||1|1|OD||30|D|30|CALCULABLE
+test_supply_dispensed_item|Use 1 blood glucose test strip to check blood glucose QID x 30 days|STRIP||||1|1|QID||30|D|120|CALCULABLE
+daily_limit_within|Take 1 tab Q6H PRN max 4 tabs daily x 7 days|TABLET|500.0mg|||1|1|Q6H||7|D|28|CALCULABLE
+daily_limit_exceeded|Take 2 tabs Q4H PRN max 8 tabs daily x 7 days|TABLET|500.0mg|||2|2|Q4H||7|D|0|MANUAL_ONLY
+dispense_count_matches|Take 1 tab BID x 15 days. Dispense 30 tablets.|TABLET|500.0mg|||1|1|BID||15|D|30|CALCULABLE
+dispense_count_conflict|Take 1 tab BID x 15 days. Dispense 20 tablets.|TABLET|500.0mg|||1|1|BID||15|D|0|CLARIFY_REQUIRED
+non_eye_pair_ears|Instill 2 drops in each ear BID x 7 days|OTIC SOLUTION||||2|2|||7|D|0|MANUAL_ONLY
+alternate_duration_range|Take 1 tab BID x 5-7 days|TABLET|500.0mg|||1|1|BID||0|D|0|MANUAL_ONLY
+reversed_dose_bounds|Take 3-1 tabs BID x 7 days|TABLET|500.0mg|||3|1|||0||0|CLARIFY_REQUIRED
+benign_prose_type2|Take 1 tab PO BID x 30 days for type 2 diabetes|TABLET|500.0mg|||1|1|BID|PO|30|D|60|CALCULABLE
+unit_typed_quantity_preserved|Take 1 tab BID x 14 days|TABLET|500.0mg||bottles|1|1|BID||14|D|0|MANUAL_ONLY
+custom_note_preserves_parse|Take 1 tab BID x 10 days|TABLET|500.0mg|||1|1|BID||10|D|20|CALCULABLE

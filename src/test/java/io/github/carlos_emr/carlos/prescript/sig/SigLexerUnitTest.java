@@ -1,0 +1,236 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+
+/**
+ * Unit tests for {@link SigLexer}, {@link ExactAmount}, {@link ProductContext}, and {@link ParsedSig}.
+ *
+ * @since 2026-12-15
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("SigLexer and core prescript.sig domain model")
+class SigLexerUnitTest {
+
+    private final SigLexer lexer = SigLexer.DEFAULT;
+
+    @Nested
+    @DisplayName("Lexical disambiguation")
+    class LexicalDisambiguation {
+
+        @Test
+        void shouldEmitMixedNumber_whenSpacesOrAndJoinWholeAndFraction() {
+            List<SigToken> spaceMixed = lexer.tokenize("Take 1 1/2 tabs BID");
+            assertThat(spaceMixed).extracting(SigToken::kind, SigToken::normalized)
+                    .containsExactly(
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.METHOD_VERB, "take"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MIXED_NUMBER, "3/2"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "tabs"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"));
+
+            List<SigToken> andMixed = lexer.tokenize("Take 2 and 1/2 tablets daily");
+            assertThat(andMixed).anySatisfy(tok -> {
+                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
+                assertThat(tok.normalized()).isEqualTo("5/2");
+            });
+
+            List<SigToken> wordHalf = lexer.tokenize("Take one and a half tabs");
+            assertThat(wordHalf).anySatisfy(tok -> {
+                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
+                assertThat(tok.normalized()).isEqualTo("3/2");
+            });
+
+            List<SigToken> unicodeMixed = lexer.tokenize("Take 1\u00bd tabs");
+            assertThat(unicodeMixed).anySatisfy(tok -> {
+                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
+                assertThat(tok.normalized()).isEqualTo("3/2");
+            });
+        }
+
+        @Test
+        void shouldDistinguishHrTimeUnitFromHrVitalMeasurement() {
+            List<SigToken> durationTokens = lexer.tokenize("Wait 4 hr before lying down");
+            assertThat(durationTokens).filteredOn(t -> t.lower().equals("hr"))
+                    .singleElement()
+                    .extracting(SigToken::kind, SigToken::normalized)
+                    .containsExactly(SigToken.Kind.TIME_UNIT, "hr");
+
+            List<SigToken> vitalTokens = lexer.tokenize("Hold if HR < 55");
+            assertThat(vitalTokens).filteredOn(t -> t.lower().equals("hr"))
+                    .singleElement()
+                    .extracting(SigToken::kind, SigToken::normalized)
+                    .containsExactly(SigToken.Kind.MEASUREMENT, "HR");
+        }
+
+        @Test
+        void shouldDistinguishPerOsRouteFromOsEyeSite() {
+            List<SigToken> perOs = lexer.tokenize("Take 1 tab per os BID");
+            assertThat(perOs).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
+            assertThat(perOs).anySatisfy(t -> {
+                assertThat(t.kind()).isEqualTo(SigToken.Kind.ROUTE_CODE);
+                assertThat(t.normalized()).isEqualTo("PO");
+            });
+
+            List<SigToken> leftEye = lexer.tokenize("Instill 1 drop OS BID");
+            assertThat(leftEye).anySatisfy(t -> {
+                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
+                assertThat(t.normalized()).isEqualTo("OS");
+            });
+        }
+
+        @Test
+        void shouldDistinguishFrenchNumericOuFromOphthalmicOu() {
+            List<SigToken> french = lexer.tokenize("Prendre 1 ou 2 comprimes par jour");
+            assertThat(french).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
+            assertThat(french).anySatisfy(t -> {
+                assertThat(t.kind()).isEqualTo(SigToken.Kind.CONNECTOR);
+                assertThat(t.normalized()).isEqualTo("or");
+            });
+
+            List<SigToken> ophthalmic = lexer.tokenize("Instill 1 drop OU BID");
+            assertThat(ophthalmic).anySatisfy(t -> {
+                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
+                assertThat(t.normalized()).isEqualTo("OU");
+            });
+        }
+
+        @Test
+        void shouldKeepDottedAbbreviationsIntactWithoutSentenceBreaks() {
+            List<SigToken> tokens = lexer.tokenize("Take 1 tab. p.o. b.i.d. p.r.n.");
+            assertThat(tokens).noneMatch(SigToken::isSentenceBreak);
+            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
+                    .contains(
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "tab"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.ROUTE_CODE, "PO"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "prn"));
+        }
+
+        @Test
+        void shouldTokenizeQIntervalCodesAndMultiWordClinicalPhrases() {
+            List<SigToken> tokens = lexer.tokenize(
+                    "Take 1 tab Q4-6H, check blood pressure, followed by 1 tab Q1Week; rub well in");
+            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
+                    .contains(
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q4-6H"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "blood pressure"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "followed by"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q1Week"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.METHOD_VERB, "rub well in"));
+        }
+
+        @Test
+        void shouldNormalizeUnicodeSymbolsAndComparisons() {
+            List<SigToken> tokens = lexer.tokenize("Hold if SBP \u2264 90 or HR \u2265 110; \u00bd tab \u00d7 7d");
+            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
+                    .contains(
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "sbp"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.COMPARISON, "<="),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.COMPARISON, ">="),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FRACTION, "1/2"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "x"));
+        }
+
+        @Test
+        void shouldTokenizeSpecialClinicalTokensNewlinesAndMixedVulgarFractions() {
+            List<SigToken> tokens = lexer.tokenize(
+                    "Check SpO2 and O2 sat or O2 sats\r\nHold if heart rate < 50; f/u 2 weeks then d/c. Take 1 and \u00bd tabs, 1000 international units, 1 Q2Week, 1 Q3Month.");
+            assertThat(tokens).anyMatch(SigToken::isSentenceBreak);
+            assertThat(tokens).allSatisfy(t -> assertThat(t.length()).isGreaterThan(0));
+            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
+                    .contains(
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "SpO2"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "O2 sat"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "O2 sats"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "heart rate"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "f/u"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "d/c"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MIXED_NUMBER, "3/2"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "international units"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q2Week"),
+                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q3Month"));
+            assertThat(lexer.tokenize(null)).isEmpty();
+            assertThat(lexer.tokenize("")).isEmpty();
+        }
+
+        @Test
+        void shouldTokenizeLongAdversarialInputInLinearTime() {
+            String adversarial = "Take 1 tab daily ".repeat(3500) + ", ".repeat(5000);
+            List<SigToken> tokens = assertTimeout(Duration.ofSeconds(1), () -> lexer.tokenize(adversarial));
+            assertThat(tokens).hasSizeGreaterThan(18_000);
+        }
+    }
+
+    @Nested
+    @DisplayName("ExactAmount and ProductContext")
+    class DomainValueObjects {
+
+        @Test
+        void shouldPreserveExactRationalArithmeticUntilFinalCeiling() {
+            ExactAmount fiveSixths = ExactAmount.parse("5/6");
+            ExactAmount sixDays = fiveSixths.times(6);
+            assertThat(sixDays.ceilingUnits()).isEqualTo(5);
+            assertThat(fiveSixths.times(BigDecimal.valueOf(6)).ceilingUnits()).isEqualTo(5);
+            assertThat(ExactAmount.of(BigDecimal.TEN)).isEqualTo(ExactAmount.parse("10"));
+            assertThat(ExactAmount.of(null)).isEqualTo(ExactAmount.ZERO);
+            assertThat(ExactAmount.parse(null)).isEqualTo(ExactAmount.ZERO);
+            assertThat(ExactAmount.parse("   ")).isEqualTo(ExactAmount.ZERO);
+
+            ExactAmount step1 = ExactAmount.parse("3/2").times(3); // 9/2 = 4.5
+            ExactAmount step2 = ExactAmount.parse("1/2").times(3); // 3/2 = 1.5
+            assertThat(step1.plus(step2).ceilingUnits()).isEqualTo(6);
+
+            assertThat(ExactAmount.parse("bad")).isEqualTo(ExactAmount.ZERO);
+            assertThat(ExactAmount.parse("1/0")).isEqualTo(ExactAmount.ZERO);
+            assertThatThrownBy(() -> new ExactAmount(BigDecimal.ONE, BigDecimal.ZERO))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void shouldConvertProductStrengthRespectingTabletSplittability() {
+            ProductContext scoredTab = new ProductContext("TABLET", "500.0mg", "", "", "", "", false);
+            assertThat(scoredTab.unitsPerDose("1000", "1000", "mg")).containsExactly("2", "2");
+            assertThat(scoredTab.unitsPerDose("250", "250", "mg")).containsExactly("0.5", "0.5");
+
+            ProductContext erTab = new ProductContext("TABLET (EXTENDED-RELEASE)", "500.0mg", "", "", "", "", false);
+            assertThat(erTab.unitsPerDose("250", "250", "mg")).containsExactly("0", "0");
+            assertThat(erTab.unitsPerDose("1000", "1000", "mg")).containsExactly("2", "2");
+
+            ProductContext liquid = new ProductContext("ORAL SUSPENSION", "250.0mg/5.0ml", "", "", "", "", false);
+            assertThat(liquid.isLiquidOrRate()).isTrue();
+            assertThat(liquid.unitsPerDose("250", "250", "mg")).containsExactly("0", "0");
+        }
+    }
+}
