@@ -28,16 +28,54 @@ class PortalMyCarlosReadingAidPlannerUnitTest {
     private final List<Row> rows = new ArrayList<>();
     private String storedOriginal = ORIGINAL;
     private String storedVersion = VERSION;
+    /** When set, the approval store throws it, as a database outage would. */
+    private RuntimeException storeFailure;
+    /** When set, the audit log throws it on every write. */
+    private RuntimeException auditFailure;
     private final PortalMyCarlosReadingAidPlanner planner = new PortalMyCarlosReadingAidPlanner(
             new PortalMyCarlosReadingAidPlanner.Approvals() {
                 @Override public Optional<Offer> current(int patient, int document, String originalSha256) {
+                    if (storeFailure != null) throw storeFailure;
                     return originalSha256.equals(storedOriginal) ? Optional.of(new Offer(OFFER.approvalId(), storedVersion)) : Optional.empty();
                 }
                 @Override public void requireMatching(String id, int patient, int document, String original, String version) {
+                    if (storeFailure != null) throw storeFailure;
                     if (!OFFER.approvalId().equals(id) || patient != PATIENT || document != DOCUMENT
                             || !storedOriginal.equals(original) || !storedVersion.equals(version)) throw new IllegalStateException("no match");
                 }
-            }, (patient, document, approval, action) -> rows.add(new Row(patient, document, approval, action)));
+            }, (patient, document, approval, action) -> {
+                if (auditFailure != null) throw auditFailure;
+                rows.add(new Row(patient, document, approval, action));
+            });
+
+    @Test void shouldOfferNothing_whenTheApprovalStoreCannotAnswer() {
+        storeFailure = new org.springframework.dao.DataAccessResourceFailureException("FAKE store down");
+        assertEquals(Optional.empty(), planner.offer(PATIENT, DOCUMENT, ORIGINAL));
+    }
+
+    @Test void shouldDropTheAidButNotTheOriginal_whenTheApprovalCheckCannotAnswer() {
+        storeFailure = new org.springframework.dao.DataAccessResourceFailureException("FAKE store down");
+        var plan = planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, false);
+        assertEquals(Outcome.APPROVAL_UNAVAILABLE, plan.outcome());
+        assertFalse(plan.includesAid());
+        assertNull(plan.approvalId());
+        assertEquals(List.of(new Row(PATIENT, DOCUMENT, OFFER.approvalId(), Action.NOT_INCLUDED_APPROVAL_UNAVAILABLE)), rows);
+    }
+
+    @Test void shouldKeepEveryPlanAndNeverThrow_whenTheAuditLogCannotBeWritten() {
+        auditFailure = new org.springframework.dao.DataAccessResourceFailureException("FAKE audit down");
+        assertEquals(Outcome.LEFT_OUT, planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, true).outcome());
+        storedVersion = "d".repeat(64);
+        assertEquals(Outcome.APPROVAL_NO_LONGER_MATCHES, planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, false).outcome());
+        storedVersion = VERSION;
+        var plan = planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, false);
+        assertEquals(Outcome.INCLUDE, plan.outcome());
+        assertDoesNotThrow(() -> planner.included(PATIENT, DOCUMENT, plan, true));
+        assertDoesNotThrow(() -> planner.included(PATIENT, DOCUMENT, plan, false));
+        storeFailure = new IllegalArgumentException("FAKE store refused");
+        assertEquals(Outcome.APPROVAL_UNAVAILABLE, planner.plan(PATIENT, DOCUMENT, ORIGINAL, OFFER, false).outcome());
+        assertTrue(rows.isEmpty());
+    }
 
     @Test void shouldOfferTheApprovedSummary_whenOneExistsForTheOriginalBeingSent() {
         assertEquals(Optional.of(OFFER), planner.offer(PATIENT, DOCUMENT, ORIGINAL));

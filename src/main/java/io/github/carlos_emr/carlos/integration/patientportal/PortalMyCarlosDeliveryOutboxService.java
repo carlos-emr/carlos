@@ -108,14 +108,16 @@ final class PortalMyCarlosDeliveryOutboxService {
     /**
      * Stages the original, then its reading aid as a delivery of its own, in separate owner
      * transactions. Whatever goes wrong with the aid half, the original stays staged and its row id
-     * is returned with the reason: there is no both-or-neither. Pass a null {@code aid} for an
-     * original alone (no approval, or the tick left out).
+     * is returned with the reason: there is no both-or-neither. Pass a null {@code aid} and a null
+     * {@code aidSnapshot} for an original alone (no approval, or the tick left out). Only one of the two
+     * is a caller error, not a request for the original alone: the aid is refused as INVALID.
      */
     Staged stageWithAid(LoggedInInfo session, PortalMyCarlosDeliveryComposer.Copy original,
             PortalMyCarlosDeliverySnapshot originalSnapshot, PortalMyCarlosDeliveryComposer.Copy aid,
             PortalMyCarlosDeliverySnapshot aidSnapshot) {
         long originalRow = stageOriginal(session, original, originalSnapshot);
-        if (aid == null || aidSnapshot == null) return new Staged(originalRow, 0, AidResult.NOT_REQUESTED);
+        if (aid == null && aidSnapshot == null) return new Staged(originalRow, 0, AidResult.NOT_REQUESTED);
+        if (aid == null || aidSnapshot == null) return new Staged(originalRow, 0, AidResult.REFUSED, AidRefusal.INVALID);
         try {
             return new Staged(originalRow, stageAid(session, aid, aidSnapshot), AidResult.STAGED);
         } catch (ImmutableConflict refused) {
@@ -146,6 +148,12 @@ final class PortalMyCarlosDeliveryOutboxService {
         standalone();
         validateCopy(copy, snapshot);
         if (!copy.recipientId().equals(snapshot.recipientId())) throw invalid();
+        // The claims and limit composeAid checks, against what this row will store and send: staging does
+        // not trust that a caller-built copy came from composeAid.
+        PortalMyCarlosDeliveryComposer.requireAidClaims(copy.manifest(), snapshot.deliveryId(), snapshot.recipientId(),
+                snapshot.device().kid(), snapshot.signerKid(), copy.originalPdf().copy(), snapshot.createdAt(),
+                snapshot.expiresAt());
+        PortalMyCarlosDeliveryComposer.requireAidSealedSize(snapshot.sealedSize());
         return transactions.withSigningInventory(inventory -> {
             var signer = inventory.orElseThrow(() -> unavailable());
             eligible(snapshot);
@@ -161,7 +169,7 @@ final class PortalMyCarlosDeliveryOutboxService {
                     || (originalSnapshot.createdAt() != snapshot.createdAt() || originalSnapshot.expiresAt() != snapshot.expiresAt())
                     || !pairable(original.state())) throw conflict();
             requirePairScope(originalSnapshot, snapshot);
-            requireNoLiveTwin(snapshot);
+            requireNoLiveTwin(snapshot, original.id());
             return stageWithinOwner(copy, snapshot);
         });
     }
@@ -180,14 +188,18 @@ final class PortalMyCarlosDeliveryOutboxService {
      * fresh delivery ID (a double submit, a retry that lost its first ID) is refused. A changed aid
      * (a newer review) is allowed: the device decides which review wins by the signed review time
      * and acknowledges the stale one, so the portal stops offering it. Without a pair column the
-     * original's aids are found by scanning the patient's newest rows (two pages) inside the owner
+     * original's aids are found by scanning the patient's rows, newest first, inside the owner
      * transaction; P4b's unique (original, kind) key, in a later migration, backs this rule later.
+     * The scan has no page cap, and it is bounded all the same: an aid can only be staged once its
+     * original has a row, and row ids only grow, so every aid of {@code originalRowId} is newer than it
+     * and the scan stops there. Only rows for the same device are opened.
      */
-    private void requireNoLiveTwin(PortalMyCarlosDeliverySnapshot aid) {
+    private void requireNoLiveTwin(PortalMyCarlosDeliverySnapshot aid, long originalRowId) {
         long before = 0;
-        for (int page = 0; page < 2; page++) {
+        while (true) {
             var references = outbox.historyReferences(aid.clinicId(), aid.demographicNo(), before, 51);
             for (var reference : references) {
+                if (reference.id() <= originalRowId) return;
                 if (!reference.deviceKid().equals(aid.device().kid()) || reference.deliveryId().equals(aid.deliveryId())) continue;
                 var row = outbox.find(reference.id()).orElseThrow(() -> unavailable());
                 if (!pairable(row.state())) continue;

@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,8 +52,6 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
     private static final String RAW_MAPPING = base64(marker(4));
     private static final Bytes ACCEPTANCE_HASH = new Bytes(marker(5));
     private final Fixture f = new Fixture();
-
-    @AfterEach void noProviderSendUnlessAsked() { }
 
     @Test void shouldStageAnAidAsItsOwnRow_andLeaveTheOriginalRowUntouched() {
         var b = f.original(B_ID, 11);
@@ -386,6 +383,77 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertTrue(f.service.stageAid(f.staff, c.copy(), c.snapshot()) > 0);
     }
 
+    @Test void shouldRefuseAnAid_whoseValidlySignedManifestDescribesAnotherAid() {
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var c = f.aid(C_ID, 12, b);
+        String claims = new String(java.util.Base64.getUrlDecoder().decode(c.copy().manifest().split("\\.")[0]), StandardCharsets.US_ASCII);
+        String jsonHash = PortalMyCarlosDeviceApprovalCrypto.sha256(c.copy().originalPdf().copy());
+        int jsonSize = c.copy().originalPdf().copy().length;
+        // Each one is signed by the active clinic key and keeps the right pair claims; only another claim differs.
+        for (String other : List.of(
+                claims.replace("\"delivery_id\":\"" + C_ID + "\"", "\"delivery_id\":\"" + D_ID + "\""),
+                claims.replace("\"recipient_id\":\"" + RECIPIENT + "\"", "\"recipient_id\":\"recipient-b\""),
+                claims.replace("\"device_key_id\":\"" + f.deviceKeys.kid() + "\"", "\"device_key_id\":\"" + keys(21, 22).kid() + "\""),
+                claims.replace(jsonHash, "f".repeat(64)),
+                claims.replace("\"size\":" + jsonSize + "}", "\"size\":" + (jsonSize + 1) + "}"),
+                claims.replace("\"created_at\":" + CREATED + ",", "\"created_at\":" + (CREATED + 1) + ","),
+                claims.replace("\"expires_at\":" + (CREATED + 3600) + ",", "\"expires_at\":" + (CREATED + 3601) + ","),
+                claims.replace("mycarlos-reading-aid-manifest", "mycarlos-delivery-manifest"),
+                claims.replace("\"v\":1,", "\"v\":2,"))) {
+            assertNotEquals(claims, other);
+            var mismatched = withManifest(c.copy(), signed(other, f.clinicKeys));
+            assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, mismatched, c.snapshot()), other);
+        }
+        assertEquals(1, f.rowInserts);
+        assertTrue(f.service.stageAid(f.staff, c.copy(), c.snapshot()) > 0);
+    }
+
+    @Test void shouldRefuseAnAid_whoseSealedPartIsOverTheAidLimit_butStageOneAtTheLimit() {
+        var b = f.original(B_ID, 11);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        f.sealedBytes = PortalMyCarlosDeliveryComposer.MAX_AID_SEALED_BYTES + 1;
+        var over = f.aid(C_ID, 12, b);
+        assertThrows(IllegalArgumentException.class, () -> f.service.stageAid(f.staff, over.copy(), over.snapshot()));
+        assertEquals(1, f.rowInserts);
+        f.sealedBytes = PortalMyCarlosDeliveryComposer.MAX_AID_SEALED_BYTES;
+        var atLimit = f.aid(C_ID, 12, b);
+        assertTrue(f.service.stageAid(f.staff, atLimit.copy(), atLimit.snapshot()) > 0);
+    }
+
+    @Test void shouldStageTheOriginalAndRefuseTheAidAsInvalid_whenOnlyHalfOfTheAidIsSupplied() {
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
+        for (var half : List.of(
+                f.service.stageWithAid(f.staff, b.copy(), b.snapshot(), c.copy(), null),
+                f.service.stageWithAid(f.staff, b.copy(), b.snapshot(), null, c.snapshot()))) {
+            assertEquals(PortalMyCarlosDeliveryOutboxService.AidResult.REFUSED, half.aid());
+            assertEquals(PortalMyCarlosDeliveryOutboxService.AidRefusal.INVALID, half.reason());
+            assertEquals(0, half.readingAidRowId());
+            assertEquals("staged", f.rows.get(half.originalRowId()).state());
+        }
+        assertEquals(1, f.rows.size());
+    }
+
+    @Test void shouldRefuseATwin_whenMoreThanTwoPagesOfNewerRowsLieBetweenItAndTheFirstAid() {
+        var b = f.original(B_ID, 11);
+        long originalRow = f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        var first = f.aid(C_ID, 12, b);
+        f.service.stageAid(f.staff, first.copy(), first.snapshot());
+        // 110 newer rows of this patient for another device: more than the 102 a two-page scan reads.
+        String otherKid = keys(21, 22).kid();
+        for (int i = 0; i < 110; i++) {
+            long id = f.nextRowId++;
+            f.rows.put(id, withDevice(f.rows.get(originalRow), id, otherKid));
+        }
+        var twin = f.aid(D_ID, 12, b);
+        assertThrows(PortalMyCarlosDeliveryOutboxService.ImmutableConflict.class,
+                () -> f.service.stageAid(f.staff, twin.copy(), twin.snapshot()));
+        assertEquals(2, f.rowInserts);
+        // The other device's rows are passed over by their reference; none of them is opened.
+        verify(f.outbox, never()).find(longThat(id -> id > originalRow + 1));
+    }
+
     private static PortalMyCarlosDeliveryComposer.Copy withManifest(PortalMyCarlosDeliveryComposer.Copy copy, String manifest) {
         return new PortalMyCarlosDeliveryComposer.Copy(copy.deliveryId(), copy.recipientId(), copy.device(), copy.signerKid(),
                 copy.createdAt(), copy.expiresAt(), copy.originalPdf(), copy.documentSha256(), manifest, copy.sealed(),
@@ -457,6 +525,8 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         boolean owned, failSecondInsert;
         int owners, originalInserts, rowInserts;
         long nextOriginalId = 100, nextRowId = 200;
+        /** The length of the opaque sealed marker the next copy carries. */
+        int sealedBytes = 49;
         List<Integer> stateAtFailure;
 
         Fixture() {
@@ -610,11 +680,17 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         }
         Intent aid(String id, int marker, Intent original, String recipient, String signer, String source, DeviceKeys keys,
                 long expires, String claimedHash, String claimedOriginalId) {
-            String claims = "{\"kid\":\"" + signer + "\",\"pair\":{\"original_delivery_id\":\"" + claimedOriginalId
-                    + "\",\"original_document_sha256\":\"" + claimedHash + "\"}}";
+            byte[] json = ("FAKE reading aid JSON " + marker).getBytes(StandardCharsets.US_ASCII);
+            // Every claim composeAid binds, as the clinic's signer writes them for this very aid.
+            String claims = "{\"v\":1,\"typ\":\"mycarlos-reading-aid-manifest\",\"delivery_id\":\"" + id
+                    + "\",\"recipient_id\":\"" + recipient + "\",\"device_key_id\":\"" + keys.kid() + "\",\"kid\":\"" + signer
+                    + "\",\"created_at\":" + CREATED + ",\"expires_at\":" + expires
+                    + ",\"pair\":{\"original_delivery_id\":\"" + claimedOriginalId
+                    + "\",\"original_document_sha256\":\"" + claimedHash + "\"},\"reading_aid\":{\"sha256\":\""
+                    + PortalMyCarlosDeviceApprovalCrypto.sha256(json) + "\",\"size\":" + json.length + "}}";
             String compact = signed(claims, clinicKeys);
             return build(id, marker, recipient, signer, source, keys, expires, "reading-aid/1",
-                    original.snapshot().deliveryId(), compact, ("FAKE reading aid JSON " + marker).getBytes(StandardCharsets.US_ASCII));
+                    original.snapshot().deliveryId(), compact, json);
         }
         Intent intent(String id, int marker, String recipient, String signer, String source, DeviceKeys keys) {
             return build(id, marker, recipient, signer, source, keys, CREATED + 3600, null, null, "FAKE unverified manifest",
@@ -622,7 +698,7 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         }
         private Intent build(String id, int marker, String recipient, String signer, String source, DeviceKeys keys,
                 long expires, String kind, String paired, String manifest, byte[] pdf) {
-            byte[] sealed = new byte[49];
+            byte[] sealed = new byte[sealedBytes];
             sealed[0] = (byte) marker;
             String ciphertextHash = PortalMyCarlosDeviceApprovalCrypto.sha256(sealed);
             var outer = new LinkedHashMap<String, Object>();

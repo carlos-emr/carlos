@@ -201,23 +201,11 @@ final class PortalMyCarlosDeliveryComposer {
         String signerKid = activeSigner.kid();
         byte[] json = readingAidJson.clone();
         String jsonHash = PortalMyCarlosDeviceApprovalCrypto.sha256(json);
-        var claims = PortalMyCarlosDeviceApprovalCodec.envelope(compactManifest).payload().copy();
-        com.fasterxml.jackson.databind.JsonNode m = PortalMyCarlosDeliveryCodec.object(claims, 8192);
-        com.fasterxml.jackson.databind.JsonNode aid = m.get("reading_aid");
-        if (aid == null || m.get("pair") == null || PortalMyCarlosDeliveryCodec.epoch(m, "v") != 1
-                || !"mycarlos-reading-aid-manifest".equals(PortalMyCarlosDeliveryCodec.text(m, "typ"))
-                || !deliveryId.equals(PortalMyCarlosDeliveryCodec.text(m, "delivery_id"))
-                || !recipientId.equals(PortalMyCarlosDeliveryCodec.text(m, "recipient_id"))
-                || !acceptedDevice.kid().equals(PortalMyCarlosDeliveryCodec.text(m, "device_key_id"))
-                || !signerKid.equals(PortalMyCarlosDeliveryCodec.text(m, "kid"))
-                || !jsonHash.equals(PortalMyCarlosDeliveryCodec.text(aid, "sha256"))
-                || PortalMyCarlosDeliveryCodec.epoch(aid, "size") != json.length
-                || PortalMyCarlosDeliveryCodec.epoch(m, "created_at") != createdAt
-                || PortalMyCarlosDeliveryCodec.epoch(m, "expires_at") != expiresAt) throw invalid();
+        requireAidClaims(compactManifest, deliveryId, recipientId, acceptedDevice.kid(), signerKid, json, createdAt, expiresAt);
         byte[] plaintext = PortalMyCarlosDeviceApprovalCrypto.frame(AID_MAGIC,
                 compactManifest.getBytes(StandardCharsets.US_ASCII), json);
         byte[] sealed = seal(plaintext, acceptedDevice, aad(deliveryId, recipientId, acceptedDevice.kid()));
-        if (sealed.length > MAX_AID_SEALED_BYTES) throw invalid();
+        requireAidSealedSize(sealed.length);
         String ciphertextHash = PortalMyCarlosDeviceApprovalCrypto.sha256(sealed);
         byte[] outer = outer(deliveryId, recipientId, acceptedDevice.kid(), sealed.length, ciphertextHash,
                 createdAt, expiresAt, PortalMyCarlosDeliverySnapshot.READING_AID_KIND);
@@ -227,6 +215,42 @@ final class PortalMyCarlosDeliveryComposer {
         return new Copy(deliveryId, recipientId, acceptedDevice, signerKid, createdAt, expiresAt,
                 new Bytes(json), jsonHash, compactManifest, new Bytes(sealed), new Bytes(body),
                 ciphertextHash, PortalMyCarlosDeviceApprovalCrypto.sha256(body));
+    }
+
+    /**
+     * Refuses an aid whose signed manifest does not describe this very delivery: its version and type,
+     * delivery id, recipient, device key, signer {@code kid}, the JSON's hash and size, and the exact
+     * lifetime the delivery carries; and an aid whose JSON is empty or over the contract's limit. Shared
+     * by {@link #composeAid} and by staging, so a copy that did not come from {@code composeAid} meets
+     * the same claims before it is stored. It does not check the signature: {@link #requireSignedBy} does.
+     *
+     * @throws IllegalArgumentException for any claim that is missing or differs
+     */
+    static void requireAidClaims(String compactManifest, String deliveryId, String recipientId, String deviceKid,
+            String signerKid, byte[] json, long createdAt, long expiresAt) {
+        if (compactManifest == null || deliveryId == null || recipientId == null || deviceKid == null || signerKid == null
+                || json == null || json.length == 0 || json.length > MAX_AID_JSON_BYTES) throw invalid();
+        var claims = PortalMyCarlosDeviceApprovalCodec.envelope(compactManifest).payload().copy();
+        com.fasterxml.jackson.databind.JsonNode m = PortalMyCarlosDeliveryCodec.object(claims, 8192);
+        com.fasterxml.jackson.databind.JsonNode aid = m.get("reading_aid");
+        if (aid == null || m.get("pair") == null || PortalMyCarlosDeliveryCodec.epoch(m, "v") != 1
+                || !"mycarlos-reading-aid-manifest".equals(PortalMyCarlosDeliveryCodec.text(m, "typ"))
+                || !deliveryId.equals(PortalMyCarlosDeliveryCodec.text(m, "delivery_id"))
+                || !recipientId.equals(PortalMyCarlosDeliveryCodec.text(m, "recipient_id"))
+                || !deviceKid.equals(PortalMyCarlosDeliveryCodec.text(m, "device_key_id"))
+                || !signerKid.equals(PortalMyCarlosDeliveryCodec.text(m, "kid"))
+                || !PortalMyCarlosDeviceApprovalCrypto.sha256(json).equals(PortalMyCarlosDeliveryCodec.text(aid, "sha256"))
+                || PortalMyCarlosDeliveryCodec.epoch(aid, "size") != json.length
+                || PortalMyCarlosDeliveryCodec.epoch(m, "created_at") != createdAt
+                || PortalMyCarlosDeliveryCodec.epoch(m, "expires_at") != expiresAt) throw invalid();
+    }
+
+    /**
+     * Refuses an aid whose sealed part is over {@link #MAX_AID_SEALED_BYTES}, the contract's limit for an
+     * aid (far below an original's). Shared by {@link #composeAid} and by staging.
+     */
+    static void requireAidSealedSize(long sealedBytes) {
+        if (sealedBytes <= 0 || sealedBytes > MAX_AID_SEALED_BYTES) throw invalid();
     }
 
     /**
