@@ -134,10 +134,6 @@ public class EctDisplayRx2Action extends EctDisplayAction {
         }
     }
 
-    String startDateDisplay(Prescription medication, Locale locale) {
-        return startDateDisplay(medicationDates, medication, locale);
-    }
-
     private static String startDateDisplay(CdsTemporalReadService medicationDates, Prescription medication, Locale locale) {
         if (medication.getCdsCurrentness() == null) return DateUtils.formatDate(medication.getRxDate(), locale);
         return medicationDates.medicationStart(medication.getDrugId(), medication.getRxDate(),

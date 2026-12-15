@@ -84,6 +84,57 @@ class MedicationBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should read an imported medication's dates through CDS in the provider's locale, and keep its quantity")
+    void shouldUseCdsDatesAndLocale_forImportedMedication() {
+        allowRxRead();
+        when(info.getLocale()).thenReturn(java.util.Locale.CANADA_FRENCH);
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getMedicationStartDate()).thenReturn("on");
+        io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService cds =
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
+                        org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        Prescription drug = drug("FAKE IMPORTED 10 MG Qty:30", 60);
+        drug.setCustomName("");
+        drug.setCdsCurrentness("Current");
+        drug.setOutsideProviderName("");
+        drug.setLongTerm(true);
+        when(cds.medicationStart(any(), any(), org.mockito.ArgumentMatchers.anyBoolean()).display()).thenReturn("2026");
+        stored.add(drug);
+
+        MedicationBlockDto.Item item = new MedicationBlockLoader(security, demographicNo -> stored, cds,
+                providerNo -> prefs).load(info, 2).items().get(0);
+
+        assertThat(item.name()).as("empty custom name: the brand name").isEqualTo("FAKE BRAND");
+        assertThat(item.dates()).isEqualTo("Start Date:2026");
+        assertThat(item.external()).isFalse();
+        assertThat(item.longTerm()).isTrue();
+        assertThat(item.expiringSoon()).as("long-term never expires soon").isFalse();
+    }
+
+    @Test
+    @DisplayName("should be created by Spring with the legacy preference reader, under the medications id")
+    void shouldBuildWithLegacyPreferences_forSpring() {
+        MedicationBlockLoader spring = new MedicationBlockLoader(security,
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class));
+
+        assertThat(spring.blockId()).isEqualTo(MedicationBlockLoader.BLOCK_ID);
+        assertThat(spring.load(info, 2).status()).as("no _rx read: nothing read").isEqualTo(BlockStatus.NO_ACCESS);
+    }
+
+    @Test
+    @DisplayName("should keep only an OK box's items, and give missing text as empty")
+    void shouldNormaliseItems_inTheDto() {
+        MedicationBlockDto.Item bare = new MedicationBlockDto.Item(null, null, false, true, false, false, false);
+        assertThat(bare.name()).isEmpty();
+        assertThat(bare.instructions()).isEmpty();
+        assertThat(bare.dates()).isEmpty();
+        assertThat(new MedicationBlockDto(BlockStatus.OK, null).items()).isEmpty();
+        assertThat(new MedicationBlockDto(BlockStatus.ERROR, List.of(bare)).items()).isEmpty();
+        assertThat(new MedicationBlockDto(BlockStatus.OK, List.of(bare)).items()).containsExactly(bare);
+    }
+
+    @Test
     @DisplayName("should add the start and end dates the provider's CPP preferences choose, as the legacy box does")
     void shouldAddPreferenceDates_whenPreferencesOn() {
         allowRxRead();

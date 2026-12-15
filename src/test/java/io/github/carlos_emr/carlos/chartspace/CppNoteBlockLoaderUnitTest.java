@@ -145,6 +145,39 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should be empty when the issue lookup or the note list comes back null")
+    void shouldBeEmpty_whenLookupsReturnNull() {
+
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(null);
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+        verify(notes, never()).getActiveNotes(any(), any(), any());
+
+        Issue issue = new Issue();
+        issue.setId(7L);
+        when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(null);
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should read no extensions for an unsaved note, and skip a note with no text, when preferences are on")
+    void shouldSkipExtensionsAndEmptyNotes_withPreferencesOn() {
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        CaseManagementNote unsaved = note("Smoker");
+        CaseManagementNote blank = note(null);
+        blank.setId(42L);
+        when(notes.getExtByNote(42L)).thenReturn(List.of());
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(unsaved, blank));
+        CppNoteBlockLoader withPrefs = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs);
+
+        RowBlockDto dto = withPrefs.load(new ChartSpaceBlockContext(info, 2, null));
+
+        assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Smoker");
+        verify(notes, never()).getExtByNote(null);
+    }
+
+    @Test
     @DisplayName("should cap a very long note's tooltip")
     void shouldCapTooltip_whenLong() {
         when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("x".repeat(5000))));

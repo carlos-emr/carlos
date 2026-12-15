@@ -247,6 +247,19 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should give no version or choice for a missing provider, and show a preset unchanged")
+        void shouldGiveNoVersion_forMissingProvider() {
+            assertThat(service.providerVersion(null)).isEmpty();
+            assertThat(service.providerVersion(" ")).isEmpty();
+            assertThat(service.providerChoice(" ")).isEmpty();
+            assertThat(service.providerChoice("999998")).as("nothing stored").isEmpty();
+            providerHas("eyeCare");
+            assertThat(service.providerChoice("999998")).contains(ChartSpacePreset.EYE_CARE);
+            assertThat(service.presetLayout(ChartSpacePreset.EYE_CARE).left())
+                    .isEqualTo(ChartSpacePreset.EYE_CARE.layout().left());
+        }
+
+        @Test
         @DisplayName("should use the provider's preset choice over the clinic's customised layout")
         void shouldUseProviderChoice_overClinicCustomisedLayout() {
             providerHas("eyeCare");

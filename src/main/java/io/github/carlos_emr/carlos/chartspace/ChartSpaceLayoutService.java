@@ -21,13 +21,10 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -298,13 +295,8 @@ public class ChartSpaceLayoutService {
         if (layoutJson == null && presetId.isEmpty()) {
             return "";
         }
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-                    (presetId + "\n" + (layoutJson == null ? "" : layoutJson)).getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest, 0, 16);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required of every Java platform", e);
-        }
+        // The first 128 bits of a SHA-256 digest: ample to tell two stored layouts apart.
+        return DigestUtils.sha256Hex(presetId + "\n" + (layoutJson == null ? "" : layoutJson)).substring(0, 32);
     }
 
     /**
