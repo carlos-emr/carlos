@@ -239,6 +239,8 @@
 <fmt:message key="chartspace.edit.saving" var="csEdit_saving"/>
 <fmt:message key="chartspace.edit.saved" var="csEdit_saved"/>
 <fmt:message key="chartspace.edit.saveFailed" var="csEdit_saveFailed"/>
+<fmt:message key="chartspace.edit.changedElsewhere" var="csEdit_changedElsewhere"/>
+<fmt:message key="chartspace.edit.clinicChangedElsewhere" var="csEdit_clinicChangedElsewhere"/>
 <fmt:message key="chartspace.edit.clinicSaved" var="csEdit_clinicSaved"/>
 <fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
@@ -551,10 +553,12 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-6T7QZuluPBcwPgoJuZ/EmxZkFkaagdmN+/vKEzOE9Du8WAk572N1aTM8UbUjCezl"
+     data-editor-integrity="sha384-MgLeEuTI1yqH/TtRiMx3FDZdlclkqwokE7LXOmUElsaazxrVRZicPS2Rg0rcj6tP"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
+     data-layout-version="${carlos:forHtmlAttribute(csPage.layout.version)}"
+     data-clinic-layout-version="${carlos:forHtmlAttribute(csPage.layout.clinicVersion)}"
      data-legacy-boxes="${carlos:forHtmlAttribute(csPage.chart.legacyBoxesJson)}"
      data-ocean-configured="${csPage.ocean.configured ? 'true' : 'false'}"
      data-ocean-shown="${csPage.ocean.shown ? 'true' : 'false'}"
@@ -724,6 +728,8 @@
     <span data-label="edit.saving"><carlos:encode value="${csEdit_saving}"/></span>
     <span data-label="edit.saved"><carlos:encode value="${csEdit_saved}"/></span>
     <span data-label="edit.saveFailed"><carlos:encode value="${csEdit_saveFailed}"/></span>
+    <span data-label="edit.changedElsewhere"><carlos:encode value="${csEdit_changedElsewhere}"/></span>
+    <span data-label="edit.clinicChangedElsewhere"><carlos:encode value="${csEdit_clinicChangedElsewhere}"/></span>
     <span data-label="edit.clinicSaved"><carlos:encode value="${csEdit_clinicSaved}"/></span>
     <span data-label="edit.resetDone"><carlos:encode value="${csEdit_resetDone}"/></span>
     <span data-label="edit.edited"><carlos:encode value="${csEdit_edited}"/></span>
@@ -821,7 +827,7 @@
     <span data-label="severity.none"><carlos:encode value="${csSevNone}"/></span>
     <span data-label="severity.unknown"><carlos:encode value="${csSevUnknown}"/></span>
 </div>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-mIhhRsvD+qYYh4nTdxMKi/Y7R5cl2DlVmiPwZOnYJaZRpIxQQ3K3RVgF8NXYo58R"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-uHcc5dq8dQKRft0VAlQJn4Di+jCrRXNNMTPBAsV8o0oF8tyA5C2z9QBL00U2x7+L"></script>
 <%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>

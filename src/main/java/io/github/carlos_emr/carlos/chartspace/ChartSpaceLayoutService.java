@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -104,6 +108,16 @@ public class ChartSpaceLayoutService {
      * @param storedInvalid whether a value is stored that is not a known preset id
      */
     public record ClinicDefault(ChartSpacePreset preset, boolean chosen, boolean storedInvalid) {
+    }
+
+    /**
+     * The versions of the stored layouts a page shows, which its saves send back ({@code basedOn}) so
+     * a save never silently replaces a layout another window saved since (#4349).
+     *
+     * @param provider the provider's own layout and preset choice, {@link #providerVersion}
+     * @param clinic   the clinic's layout and preset choice, {@link #clinicVersion}
+     */
+    public record Versions(String provider, String clinic) {
     }
 
     private final UserPropertyDAO userPropertyDao;
@@ -245,6 +259,52 @@ public class ChartSpaceLayoutService {
      */
     public Optional<ChartSpaceLayout> checkLayout(String json) {
         return validator.parseSubmitted(json);
+    }
+
+    /**
+     * @param providerNo the signed-in provider
+     * @return the versions of their own and the clinic's stored layouts
+     */
+    public Versions versions(String providerNo) {
+        return new Versions(providerVersion(providerNo), clinicVersion());
+    }
+
+    /**
+     * The version of what decides a provider's layout: their saved layout and their preset choice.
+     * A digest of the stored text, not its save time, which the table keeps only to the second: two
+     * saves in one second would otherwise share a version. Equal layouts share one, which is right,
+     * since replacing one with the other loses nothing.
+     *
+     * @param providerNo the provider
+     * @return the version, or {@code ""} when they have neither (the clinic's layout applies)
+     */
+    public String providerVersion(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return "";
+        }
+        ChartSpaceStoredLayout own = storedLayouts.findProvider(providerNo);
+        return version(own == null ? null : own.getLayoutJson(),
+                providerChoice(providerNo).map(ChartSpacePreset::id).orElse(""));
+    }
+
+    /** @return the version of the clinic's saved layout and preset choice, as {@link #providerVersion} */
+    public String clinicVersion() {
+        ChartSpaceStoredLayout clinic = storedLayouts.findClinic();
+        ClinicDefault preset = clinicDefault();
+        return version(clinic == null ? null : clinic.getLayoutJson(), preset.chosen() ? preset.preset().id() : "");
+    }
+
+    private static String version(String layoutJson, String presetId) {
+        if (layoutJson == null && presetId.isEmpty()) {
+            return "";
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                    (presetId + "\n" + (layoutJson == null ? "" : layoutJson)).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required of every Java platform", e);
+        }
     }
 
     /**

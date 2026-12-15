@@ -146,6 +146,7 @@ class ViewChartSpaceActionIntegrationTest extends CarlosWebTestBase {
         ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
         when(layouts.resolve(anyString())).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.DEFAULT.layout(), ChartSpaceLayoutService.Source.BUILT_IN, false));
+        when(layouts.versions(anyString())).thenReturn(new ChartSpaceLayoutService.Versions("", ""));
         beans.registerBean(ChartSpaceLayoutService.class, () -> layouts);
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve(anyString())).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));

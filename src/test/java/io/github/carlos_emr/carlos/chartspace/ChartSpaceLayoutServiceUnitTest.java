@@ -219,6 +219,34 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should version a layout by what is stored, so another window's save changes it")
+        void shouldChangeVersion_whenTheStoredLayoutOrChoiceChanges() {
+            assertThat(service.providerVersion("999998")).as("nothing of their own").isEmpty();
+            assertThat(service.clinicVersion()).as("nothing stored for the clinic").isEmpty();
+
+            ChartSpaceStoredLayout first = stored("provider", CUSTOM);
+            when(storedLayouts.findProvider("999998")).thenReturn(first);
+            String saved = service.providerVersion("999998");
+            assertThat(saved).hasSize(32).isEqualTo(service.providerVersion("999998"));
+
+            ChartSpaceStoredLayout second = stored("provider", CUSTOM.replace("\"rows\":9", "\"rows\":8"));
+            when(storedLayouts.findProvider("999998")).thenReturn(second);
+            assertThat(service.providerVersion("999998")).as("saved again in the same second").isNotEqualTo(saved);
+
+            when(storedLayouts.findProvider("999998")).thenReturn(null);
+            providerHas("eyeCare");
+            assertThat(service.providerVersion("999998")).as("a preset chosen elsewhere").isNotEmpty();
+
+            clinicHas("cardiology");
+            String clinicPreset = service.clinicVersion();
+            ChartSpaceStoredLayout clinic = stored("clinic", CUSTOM);
+            when(storedLayouts.findClinic()).thenReturn(clinic);
+            assertThat(service.clinicVersion()).isNotEmpty().isNotEqualTo(clinicPreset);
+            assertThat(service.versions("999998"))
+                    .isEqualTo(new ChartSpaceLayoutService.Versions(service.providerVersion("999998"), service.clinicVersion()));
+        }
+
+        @Test
         @DisplayName("should use the provider's preset choice over the clinic's customised layout")
         void shouldUseProviderChoice_overClinicCustomisedLayout() {
             providerHas("eyeCare");

@@ -82,6 +82,7 @@ class ViewChartSpaceTemplateActionUnitTest {
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        when(layoutService.versions("999998")).thenReturn(new ChartSpaceLayoutService.Versions("p-version", "c-version"));
         EchartDisplayPreferenceResolver displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(Map.of()));
         action = new ViewChartSpaceTemplateAction(layoutService, securityInfoManager,
@@ -89,7 +90,7 @@ class ViewChartSpaceTemplateActionUnitTest {
                         mock(ChartSpaceHeaderViewModelAssembler.class),
                         new ChartSpaceLayoutValidator(ChartSpaceTestBlocks.resolver(), java.util.List.of(
                                 ChartSpaceTestBlocks.widgetType("latestResult", false),
-                                ChartSpaceTestBlocks.widgetType("photos", true)))));
+                                ChartSpaceTestBlocks.widgetType("photos", true))), layoutService));
     }
 
     @AfterEach

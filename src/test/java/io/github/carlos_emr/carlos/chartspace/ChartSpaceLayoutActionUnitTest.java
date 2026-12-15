@@ -89,6 +89,9 @@ class ChartSpaceLayoutActionUnitTest {
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        when(layoutService.versions("999998")).thenReturn(new ChartSpaceLayoutService.Versions("p-now", "c-now"));
+        when(layoutService.providerVersion("999998")).thenReturn("p-now");
+        when(layoutService.clinicVersion()).thenReturn("c-now");
         action = new ChartSpaceLayoutAction(securityInfoManager, layoutService);
     }
 
@@ -192,6 +195,55 @@ class ChartSpaceLayoutActionUnitTest {
         assertThat(body.get("source").asText()).isEqualTo("PROVIDER");
         assertThat(body.get("customised").asBoolean()).isTrue();
         assertThat(body.get("layout").get("preset").asText()).isEqualTo("eyeCare");
+    }
+
+    @Test
+    @DisplayName("should answer a save with the versions of the stored layouts, for the next save to send")
+    void shouldAnswerSave_withTheStoredVersions() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("basedOn", "p-now");
+        when(layoutService.saveProviderLayout("999998", LAYOUT))
+                .thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+
+        action.execute();
+
+        verify(layoutService).saveProviderLayout("999998", LAYOUT);
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("version").asText()).isEqualTo("p-now");
+        assertThat(body.get("clinicVersion").asText()).isEqualTo("c-now");
+        assertThat(body.get("conflict").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse a save based on a layout another window has replaced, with what is stored now")
+    void shouldRefuseSave_whenAnotherWindowSavedSince() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        request.setParameter("basedOn", "p-older");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentType()).startsWith("application/json");
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("conflict").asBoolean()).isTrue();
+        assertThat(body.get("layout").get("preset").asText()).isEqualTo("eyeCare");
+        assertThat(body.get("version").asText()).isEqualTo("p-now");
+    }
+
+    @Test
+    @DisplayName("should refuse a clinic save based on a clinic layout replaced since, checking the clinic's version")
+    void shouldRefuseClinicSave_whenTheClinicLayoutChangedSince() throws Exception {
+        grant("_admin");
+        ask("save", "clinic");
+        request.setParameter("basedOn", "p-now");
+
+        action.execute();
+
+        assertThat(response.getStatus()).as("the provider's version is not the clinic's").isEqualTo(409);
+        verify(layoutService, never()).saveClinicLayout(anyString(), anyString());
     }
 
     @Test

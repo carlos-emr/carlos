@@ -60,13 +60,16 @@ public class ChartSpaceViewModelAssembler {
     private final SecurityInfoManager security;
     private final ChartSpaceHeaderViewModelAssembler headers;
     private final ChartSpaceLayoutValidator validator;
+    private final ChartSpaceLayoutService layouts;
 
     public ChartSpaceViewModelAssembler(EchartDisplayPreferenceResolver preferences, SecurityInfoManager security,
-                                       ChartSpaceHeaderViewModelAssembler headers, ChartSpaceLayoutValidator validator) {
+                                       ChartSpaceHeaderViewModelAssembler headers, ChartSpaceLayoutValidator validator,
+                                       ChartSpaceLayoutService layouts) {
         this.preferences = preferences;
         this.security = security;
         this.headers = headers;
         this.validator = validator;
+        this.layouts = layouts;
     }
 
     /** Only the additional patient details selected by an authorized layout editor. */
@@ -124,10 +127,13 @@ public class ChartSpaceViewModelAssembler {
 
     private ChartSpaceViewModel.Layout layout(LoggedInInfo viewer, EchartDisplayPreferences display,
                                               ChartSpaceLayoutService.Resolved resolved, Locale locale) throws JsonProcessingException {
+        var versions = layouts.versions(viewer.getLoggedInProviderNo());
         return new ChartSpaceViewModel.Layout(ChartSpaceLayoutValidator.toJson(resolved.layout()), catalogue(locale),
                 resolved.preset().labelKey(), resolved.preset().id(), resolved.source().name(), resolved.customised(),
                 security.hasPrivilege(viewer, "_pref", "w", null), security.hasPrivilege(viewer, "_admin", "w", null),
-                display.chartSpaceExpandOnHover(), resolved.unavailable());
+                display.chartSpaceExpandOnHover(), resolved.unavailable(),
+                // The versions a save sends back (basedOn), so it never replaces a layout another window saved.
+                versions.provider(), versions.clinic());
     }
 
     private static boolean oceanConfigured() {

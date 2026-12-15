@@ -53,7 +53,13 @@ import java.util.Optional;
  * <p>Check order is the contract: POST only (405 otherwise, before anything else), signed in,
  * known method and scope (400), privilege for the scope, then the work. A layout the validator
  * refuses is a 400 and nothing is stored. The answer is the layout the provider now sees, as JSON:
- * {@code {"layout": ..., "source": "PROVIDER", "customised": true}}; for {@code check}, the checked
+ * {@code {"layout": ..., "source": "PROVIDER", "customised": true, "version": ..., "clinicVersion": ...}},
+ * the versions being those of the provider's and the clinic's stored layouts
+ * ({@link ChartSpaceLayoutService#versions}). A save may send {@code basedOn}, the version of the
+ * layout its page showed (the provider's, or the clinic's for the clinic scope); when another window
+ * has saved since, the save is refused with 409 and the same answer, with {@code "conflict": true},
+ * holding what is now stored, so neither window silently undoes the other. A save without
+ * {@code basedOn} (an older page) is stored as before. For {@code check}, the checked
  * layout, with {@code "checked": true}, its widgets' keys ({@code "widgetKeys"}: widget id to
  * {@link ChartSpaceWidgetKey}, issued to this session by {@link ChartSpaceIssuedWidgets} so that the
  * chart reads those widgets as checked) and the provider's stored layout unchanged. It never
@@ -72,7 +78,8 @@ public class ChartSpaceLayoutAction extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceLayoutService layoutService;
 
-    private record SavedLayout(ChartSpaceLayout layout, ChartSpaceLayoutService.Source source, boolean customised) { }
+    private record SavedLayout(ChartSpaceLayout layout, ChartSpaceLayoutService.Source source, boolean customised,
+                               String version, String clinicVersion, boolean conflict) { }
 
     private record CheckedLayout(ChartSpaceLayout layout, boolean checked, Map<String, String> widgetKeys) { }
 
@@ -137,6 +144,16 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         return switch (operation) {
             case CHECK -> writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
             case SAVE_PROVIDER, SAVE_CLINIC -> {
+                // The page sends the version of the layout it showed; another window may have saved
+                // since. Last save wins would drop that window's change without a word, so the save
+                // is refused (409) with what is now stored, which the page shows instead.
+                String basedOn = request.getParameter("basedOn");
+                String current = operation.clinic() ? layoutService.clinicVersion()
+                        : layoutService.providerVersion(providerNo);
+                if (basedOn != null && !basedOn.equals(current)) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    yield writeResolved(response, providerNo, true);
+                }
                 String submitted = request.getParameter("layout");
                 var saved = operation.clinic() ? layoutService.saveClinicLayout(submitted, providerNo)
                         : layoutService.saveProviderLayout(providerNo, submitted);
@@ -167,9 +184,15 @@ public class ChartSpaceLayoutAction extends ActionSupport {
     }
 
     private String writeResolved(HttpServletResponse response, String providerNo) throws IOException {
+        return writeResolved(response, providerNo, false);
+    }
+
+    private String writeResolved(HttpServletResponse response, String providerNo, boolean conflict) throws IOException {
         // A provider override can still take precedence after a clinic save.
         var now = layoutService.resolve(providerNo);
-        return write(response, new SavedLayout(now.layout(), now.source(), now.customised()));
+        var versions = layoutService.versions(providerNo);
+        return write(response, new SavedLayout(now.layout(), now.source(), now.customised(),
+                versions.provider(), versions.clinic(), conflict));
     }
 
     /**

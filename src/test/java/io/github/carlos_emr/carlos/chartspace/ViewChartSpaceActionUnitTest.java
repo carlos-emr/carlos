@@ -98,6 +98,7 @@ class ViewChartSpaceActionUnitTest {
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+        when(layoutService.versions("999998")).thenReturn(new ChartSpaceLayoutService.Versions("p-version", "c-version"));
         headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
@@ -105,7 +106,8 @@ class ViewChartSpaceActionUnitTest {
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator(),
+                        layoutService),
                 (req, login) -> CHART_CONTEXT);
     }
 
@@ -209,6 +211,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(page().chart().canAddPhoto()).as("no _edoc w for the patient in this test").isEqualTo(false);
         assertThat(page().layout().presets()).containsExactly(ChartSpacePreset.values());
         assertThat(page().layout().source()).isEqualTo("PROVIDER");
+        assertThat(page().layout().version()).as("the saves' basedOn").isEqualTo("p-version");
+        assertThat(page().layout().clinicVersion()).isEqualTo("c-version");
         assertThat(page().layout().customised()).isEqualTo(true);
     }
 
@@ -397,7 +401,8 @@ class ViewChartSpaceActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator(),
+                        layoutService),
                 (req, login) -> {
                     throw new SecurityException("Unavailable chart program selection");
                 });

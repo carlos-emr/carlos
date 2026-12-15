@@ -20,6 +20,19 @@ const OK = (layout) => ({
   json: () => Promise.resolve({ layout, source: 'PROVIDER', customised: true })
 });
 const REFUSED = { ok: false, headers: { get: () => 'text/html' } };
+const SAVED_AS = (layout, version) => ({
+  ok: true,
+  status: 200,
+  headers: { get: () => 'application/json' },
+  json: () => Promise.resolve({ layout, source: 'PROVIDER', customised: true, version, clinicVersion: 'c1' })
+});
+// Another window saved first: 409 with the layout now stored and its version.
+const CONFLICT = (layout, version) => ({
+  ok: false,
+  status: 409,
+  headers: { get: () => 'application/json' },
+  json: () => Promise.resolve({ layout, source: 'PROVIDER', customised: true, version, clinicVersion: 'c1', conflict: true })
+});
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) {
@@ -31,7 +44,7 @@ const settle = async () => {
  * Attaches the editor to a minimal page on the fake DOM. Requests wait in a queue the test answers;
  * the save timer runs only when the test says so.
  */
-function attach({ template, buttons = [], opener, extra } = {}) {
+function attach({ template, buttons = [], opener, extra, versions } = {}) {
   const doc = new FakeDocument();
   // The add dialogs: a <dialog> opens and closes (firing close), and a form finds its inputs.
   const create = doc.createElement.bind(doc);
@@ -109,7 +122,8 @@ function attach({ template, buttons = [], opener, extra } = {}) {
   win.ChartSpace.editor.attach({
     doc,
     options: { widgetCatalogue: { latestResult: { label: 'Latest result', single: false }, photos: { label: 'Photo', single: true } },
-      canSaveClinic: true, contextPath: '/carlos', i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved' } }, layout: START, template },
+      canSaveClinic: true, contextPath: '/carlos', layoutVersions: versions,
+      i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved', changedElsewhere: 'Changed elsewhere' } }, layout: START, template },
     cards: {},
     regions: { top },
     drawer: null,
@@ -774,4 +788,41 @@ test('an incompatible layout response leaves the current configuration in the ed
   await settle();
   assert.deepEqual(page.layout(), current);
   assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+});
+
+test('a save sends the version it is based on, and the next one the version its answer gave', async () => {
+  const page = attach({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(0).basedOn, 'v1');
+  page.requests[0].resolve(SAVED_AS(JSON.parse(page.sent(0).layout), 'v2'));
+  await settle();
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(1).basedOn, 'v2');
+});
+
+test('a page given no version (an older one) saves without one', async () => {
+  const page = attach();
+  page.change();
+  await page.tick();
+  assert.equal('basedOn' in page.sent(0), false);
+});
+
+test('a save refused because another window saved first shows that layout and sends nothing over it', async () => {
+  const page = attach({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  await page.tick();
+  page.change(); // waits behind the save on its way
+  const elsewhere = { version: 2, left: ['allergies'], sizes: { topRows: 4 } };
+  page.requests[0].resolve(CONFLICT(elsewhere, 'v9'));
+  await settle();
+  await page.tick();
+  assert.equal(page.requests.length, 1, 'the change waiting is not sent over the other window\'s layout');
+  assert.deepEqual(page.layout(), elsewhere);
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(1).basedOn, 'v9', 'a new change is based on the layout now shown');
+  assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 5);
 });

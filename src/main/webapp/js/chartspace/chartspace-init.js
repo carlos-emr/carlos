@@ -49,6 +49,8 @@
       canSaveClinic: data.canSaveClinic === 'true',
       layoutSource: data.layoutSource,
       layoutCustomised: data.layoutCustomised === 'true',
+      // The versions of the stored layouts this page shows; a save sends its own back (basedOn).
+      layoutVersions: {provider: data.layoutVersion, clinic: data.clinicLayoutVersion},
       legacyBoxes: JSON.parse(data.legacyBoxes || '{}'),
       ocean: {
         configured: data.oceanConfigured === 'true',
