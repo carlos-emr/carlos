@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,9 @@ import java.util.Optional;
  * are made here, never from the request. The document is not routed to an inbox: the provider who
  * took it has seen it. {@link DocumentManager#createDocument} writes the file through
  * {@code PathValidationUtils}, checks {@code _edoc w}, and logs the action.</p>
+ *
+ * <p>The photo is filed without its metadata ({@link PhotoMetadata}: no location, device or time),
+ * and only for a patient who exists ({@link #patientExists}).</p>
  *
  * @since 2026-12-07
  */
@@ -74,10 +78,21 @@ public class ChartSpacePhotoPersister {
     }
 
     private final DocumentManager documentManager;
+    private final DemographicManager demographicManager;
 
     @Autowired
-    public ChartSpacePhotoPersister(DocumentManager documentManager) {
+    public ChartSpacePhotoPersister(DocumentManager documentManager, DemographicManager demographicManager) {
         this.documentManager = documentManager;
+        this.demographicManager = demographicManager;
+    }
+
+    /**
+     * @param loggedInInfo  the provider
+     * @param demographicNo the patient
+     * @return whether the patient exists, so a photo is never filed against no chart
+     */
+    public boolean patientExists(LoggedInInfo loggedInInfo, int demographicNo) {
+        return demographicManager.getDemographic(loggedInInfo, demographicNo) != null;
     }
 
     /**
@@ -116,6 +131,8 @@ public class ChartSpacePhotoPersister {
         if (kind.isEmpty() || bytes.length > MAX_BYTES) {
             return Optional.empty();
         }
+        // Only the picture goes in the chart: no location, device or time from the camera.
+        byte[] stored = PhotoMetadata.strip(kind.get(), bytes);
         Date now = new Date();
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         Document document = new Document();
@@ -132,7 +149,7 @@ public class ChartSpacePhotoPersister {
         document.setObservationdate(now);
         document.setPublic1(0);
         // No provider routing: the photo is not sent to anyone's inbox.
-        Document saved = documentManager.createDocument(loggedInInfo, document, demographicNo, null, bytes);
+        Document saved = documentManager.createDocument(loggedInInfo, document, demographicNo, null, stored);
         return Optional.of(new SavedPhotoDto(saved.getId(), saved.getDocdesc()));
     }
 }

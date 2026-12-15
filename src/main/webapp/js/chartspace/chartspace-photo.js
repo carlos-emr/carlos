@@ -210,8 +210,9 @@
       if (response.status === 415) {
         throw new Error('type');
       }
-      // Request errors that reject the upload before the action can store the document.
-      if ([400, 401, 403, 405, 413].indexOf(response.status) !== -1) {
+      // Request errors that reject the upload before the action can store the document (404: no
+      // such patient; 413: over the size limit).
+      if ([400, 401, 403, 404, 405, 413].indexOf(response.status) !== -1) {
         throw new Error('failed');
       }
       var type = response.headers.get('Content-Type') || '';

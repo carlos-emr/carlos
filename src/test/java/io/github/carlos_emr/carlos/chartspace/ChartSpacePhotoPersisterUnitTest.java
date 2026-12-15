@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.DocumentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Arrays;
@@ -55,6 +56,7 @@ class ChartSpacePhotoPersisterUnitTest {
     private DocumentManager documents;
     private LoggedInInfo info;
     private ChartSpacePhotoPersister persister;
+    private DemographicManager demographics;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -67,7 +69,8 @@ class ChartSpacePhotoPersisterUnitTest {
                     document.setDocumentNo(77);
                     return document;
                 });
-        persister = new ChartSpacePhotoPersister(documents);
+        demographics = mock(DemographicManager.class);
+        persister = new ChartSpacePhotoPersister(documents, demographics);
     }
 
     @Test
@@ -108,5 +111,14 @@ class ChartSpacePhotoPersisterUnitTest {
         byte[] huge = Arrays.copyOf(JPEG, ChartSpacePhotoPersister.MAX_BYTES + 1);
         assertThat(persister.save(info, 2, huge)).isEmpty();
         verifyNoInteractions(documents);
+    }
+
+    @Test
+    @DisplayName("should say whether the patient exists")
+    void shouldTellPatientExists_byTheDemographicRecord() {
+        when(demographics.getDemographic(info, 2)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic());
+
+        assertThat(persister.patientExists(info, 2)).isTrue();
+        assertThat(persister.patientExists(info, 3)).isFalse();
     }
 }

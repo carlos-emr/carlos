@@ -146,7 +146,12 @@ public class ChartSpacePhotoAction extends ActionSupport implements UploadedFile
             return NONE;
         }
         if (photo.length() > ChartSpacePhotoPersister.MAX_BYTES) {
-            response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+            return NONE;
+        }
+        // A patient number no chart has: nothing is filed against it.
+        if (!persister.patientExists(validated.get().loggedInInfo(), patient)) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         if (!claimUpload(request)) {

@@ -286,7 +286,7 @@ test('a photo rejected before storage leaves the picker available to try again',
     const body = page.doc.createElement('div');
     block.render(body, block.toViewModel(NONE), I18N);
     const picker = byClass(body, 'cs-photo-file')[0];
-    for (const status of [400, 401, 403, 405, 413]) {
+    for (const status of [400, 401, 403, 404, 405, 413]) {
       picker.files = [{ name: 'FAKE.jpg' }];
       picker.dispatch('change');
       await settle();
