@@ -1384,7 +1384,8 @@ provisioner. `carlos-ctl` (through 1.5.1) writes each setting by replacing the f
 new one that keeps only its owner, group and mode, which turned the link into a regular file
 that later edits of the managed file never reached. The package now runs the `carlos-ctl`
 commands it calls that write settings through `carlos-emr-properties-keeper`: `init-config`
-and `db-users` in the configure, and `finish-install --boot` in `carlos-emr-provision.service`.
+and `db-users` in the configure (the `db-users` of the `carlos-emr-drugref` package's configure
+too), and `finish-install --boot` in `carlos-emr-provision.service`.
 The keeper records what `carlos.properties` was, writes the new settings into that original
 file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
 other hard links, ACLs and extended attributes. The file takes the mode and owner `carlos-ctl`
