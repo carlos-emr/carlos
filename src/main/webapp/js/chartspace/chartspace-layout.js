@@ -135,8 +135,8 @@
    * auto-hidden, and not an "always" one: NO_ACCESS, ERROR and LOADING stay
    * visible so "no access" is never mistaken for "no data". An off block is in
    * hidden when it has data or a read failed. Only a confirmed EMPTY stays absent after loading.
-   * hiddenHasData is true when a hidden block holds data (OK), so the UI can
-   * flag it.
+   * hiddenHasData is true when a hidden block holds data (OK), and hiddenHasError
+   * when one could not be read (ERROR or NO_ACCESS), so the UI can flag either.
    *
    * matches, while the chart is searched, holds each block's number of matching
    * rows; a block with any is placed in its own region (in layout order) even
@@ -184,6 +184,9 @@
 
     out.hiddenHasData = out.hidden.some(function (id) {
       return state[id] === 'OK';
+    });
+    out.hiddenHasError = out.hidden.some(function (id) {
+      return state[id] === 'ERROR' || state[id] === 'NO_ACCESS';
     });
     return out;
   }

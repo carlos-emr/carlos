@@ -1094,8 +1094,13 @@
       if (!chips) {
         return;
       }
+      // Boxes that could not be read (failed, or no access) first, then those with data: neither
+      // may pass for an empty box.
+      var rank = function (id) {
+        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS' ? 2 : statuses[id] === 'OK' ? 1 : 0;
+      };
       var ordered = parts.hidden.slice().sort(function (a, b) {
-        return (statuses[b] === 'OK') - (statuses[a] === 'OK');
+        return rank(b) - rank(a);
       });
       // Chips are kept and updated, not rebuilt, so one being dragged is never replaced.
       ordered.forEach(function (id) {
@@ -1110,13 +1115,26 @@
             chip.setAttribute('draggable', 'true');
           }
         }
-        var label = (titles[id] || '') + (n ? ' ' + n : '');
+        var failed = statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
+        var why = statuses[id] === 'NO_ACCESS' ? (i18n.msgNoAccess || '') : (i18n.msgError || '');
+        var label = (titles[id] || '') + (n ? ' ' + n : '') + (failed ? ' !' + statuses[id] : '');
         if (chip.getAttribute('data-label') !== label) {
           chip.setAttribute('data-label', label);
-          chip.className = 'cs-chip' + (n ? ' has-data' : '');
+          chip.className = 'cs-chip' + (n ? ' has-data' : '') + (failed ? ' has-error' : '');
           chip.textContent = titles[id] || '';
           if (n) {
             chip.appendChild(el('span', 'cs-chip-n', String(n)));
+          }
+          if (failed) {
+            // Not an empty box: its data could not be read, which the chip says in words too.
+            var mark = el('span', 'cs-chip-error', '\u26A0');
+            mark.setAttribute('aria-hidden', 'true');
+            chip.appendChild(mark);
+            chip.setAttribute('title', why);
+            chip.setAttribute('aria-label', (titles[id] || '') + ': ' + why);
+          } else {
+            chip.removeAttribute('title');
+            chip.removeAttribute('aria-label');
           }
         }
       });
