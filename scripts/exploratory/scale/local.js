@@ -16,11 +16,14 @@ function record(id, scope, metric, expected, observed, detail = '') {
   console.log(JSON.stringify({ id, scope, metric, expected, observed, detail, result: pass ? 'pass' : 'review' }));
   if (!pass && process.exitCode !== 2) process.exitCode = 1;
 }
-async function run({ setup, plan, visit, verify }) {
+async function run({ setup, plan, visit, verify, formattedNotes = false }) {
   assert.equal(env.QA_7277_DISPOSABLE, 'yes');
   assert.equal(env.QA_7277_SCALE, 'yes');
   const config = h.readConfig();
-  assert.equal(String(config.baseUrl), 'http://127.0.0.1:19081/carlos');
+  assert.equal(
+    String(config.baseUrl),
+    formattedNotes ? 'http://127.0.0.1:19082/carlos' : 'http://127.0.0.1:19081/carlos'
+  );
   assert.ok(['127.0.0.1', 'localhost'].includes(config.mysql.host));
   const sql = h.createSqlRunner(config.mysql);
   let browser;

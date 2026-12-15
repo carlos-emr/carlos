@@ -5,14 +5,15 @@ const { execFileSync } = require('node:child_process');
 const h = require('../../../lib/playwright-harness');
 const { assert, env, step, quote } = require('../local');
 const { login, config, app, base, legacy } = require('../../billing-pairs');
-function oscarDb() {
+function oscarDb(schema) {
+  assert.ok(['oscarpaired', 'oscarfollow'].includes(schema));
   function rows(query, values = []) {
     let i = 0;
     const sql = query.replace(/\?/g, () => quote(String(values[i++])));
     assert.equal(i, values.length);
     const out = execFileSync(
       'docker',
-      ['exec', '-i', 'pay19db', 'mysql', '--default-character-set=utf8', '-NB', 'oscarpaired'],
+      ['exec', '-i', 'pay19db', 'mysql', '--default-character-set=utf8', '-NB', schema],
       { input: sql + ';\n', encoding: 'utf8', maxBuffer: 24 * 1024 * 1024 }
     ).replace(/\n$/, '');
     return out ? out.split('\n').map((l) => l.split('\t')) : [];
@@ -22,7 +23,7 @@ function oscarDb() {
 function record(id, area, expected, observed, detail = '') {
   console.log(JSON.stringify({ app, id, area, expected, observed, detail }));
 }
-function run({ setup, plan, visit }) {
+function run({ setup, plan, visit, schema = 'oscarpaired' }) {
   async function execute() {
     assert.equal(env.QA_7277_DISPOSABLE, 'yes');
     assert.equal(env.QA_7277_SCALE, 'yes');
@@ -31,7 +32,7 @@ function run({ setup, plan, visit }) {
     assert.equal(String(base), legacy ? 'http://127.0.0.1:19083/oscar' : 'http://127.0.0.1:19081/carlos');
     assert.ok(['localhost', '127.0.0.1'].includes(config.mysql.host));
     assert.equal(config.mysql.database || 'carlos', 'carlos');
-    const sql = legacy ? oscarDb() : h.createSqlRunner(config.mysql);
+    const sql = legacy ? oscarDb(schema) : h.createSqlRunner(config.mysql);
     let browser;
     try {
       const args = { sql, base: String(base), legacy };
