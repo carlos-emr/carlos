@@ -243,10 +243,7 @@ public final class PortalMyCarlosDeliveryApplicationService {
         var runtime = runtime(portal);
         String source = sourceId(documentId);
         latestStop(runtime.sync());
-        boolean stopped = transactions.withApprovalState(() -> runtime.bindings()
-                .findByClinicPatientForUpdate(runtime.current().clinic, patient)
-                .map(binding -> runtime.outbox().sendingStopped(runtime.current().clinic, binding.recipientId())).orElse(false));
-        if (stopped) throw new SendingStopped();
+        refuseIfStopped(transactions, runtime.bindings(), runtime.outbox(), runtime.current().clinic, patient);
         var existing = transactions.withApprovalState(() -> runtime.outbox().findForDelivery(runtime.current().clinic, deliveryId));
         long rowId;
         if (!existing.isEmpty()) {
@@ -321,6 +318,20 @@ public final class PortalMyCarlosDeliveryApplicationService {
             logger.warn("myCarlos delivery feed not stored before a send ({}); the portal still enforces a stop",
                     failedCollection.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Refuses a staff send, a new copy or a retry alike, when the patient asked the clinic to stop sending to
+     * myCarlos and has not resumed. Runs after {@link #latestStop} and before anything is staged, read for a retry
+     * or uploaded, so the refusal is {@link SendingStopped} (staff are told only the patient can lift it), not the
+     * outbox's general "unavailable". A patient with no binding has no stop to honour here; the send then fails
+     * later for the missing binding.
+     */
+    static void refuseIfStopped(PortalMyCarlosDeviceApprovalTransactions transactions, PortalMyCarlosPatientBindingDao bindings,
+            PortalMyCarlosDeliveryOutboxDao outbox, String clinic, int patient) {
+        boolean stopped = transactions.withApprovalState(() -> bindings.findByClinicPatientForUpdate(clinic, patient)
+                .map(binding -> outbox.sendingStopped(clinic, binding.recipientId())).orElse(false));
+        if (stopped) throw new SendingStopped();
     }
 
     /**

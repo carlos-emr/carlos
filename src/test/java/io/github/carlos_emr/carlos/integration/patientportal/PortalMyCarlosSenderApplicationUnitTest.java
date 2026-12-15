@@ -71,6 +71,47 @@ class PortalMyCarlosSenderApplicationUnitTest {
         assertThrows(SecurityException.class, () -> PortalMyCarlosDeliveryApplicationService.latestStop(sync));
     }
 
+    /** The stop check before a send, with its transaction run inline and FAKE ids. */
+    private static final class StopGate {
+        final PortalMyCarlosDeviceApprovalTransactions transactions = mock(PortalMyCarlosDeviceApprovalTransactions.class);
+        final PortalMyCarlosPatientBindingDao bindings = mock(PortalMyCarlosPatientBindingDao.class);
+        final PortalMyCarlosDeliveryOutboxDao outbox = mock(PortalMyCarlosDeliveryOutboxDao.class);
+        StopGate(boolean bound, boolean stopped) {
+            when(transactions.withApprovalState(any())).thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(0)).get());
+            var binding = mock(PortalMyCarlosPatientBinding.class);
+            when(binding.recipientId()).thenReturn("FAKE-recipient");
+            when(bindings.findByClinicPatientForUpdate("clinic-a", 6001))
+                    .thenReturn(bound ? java.util.Optional.of(binding) : java.util.Optional.empty());
+            when(outbox.sendingStopped("clinic-a", "FAKE-recipient")).thenReturn(stopped);
+        }
+        void check() { PortalMyCarlosDeliveryApplicationService.refuseIfStopped(transactions, bindings, outbox, "clinic-a", 6001); }
+    }
+
+    @Test void shouldRefuseTheSend_whenThePatientStoppedSending() {
+        var gate = new StopGate(true, true);
+        assertThrows(PortalMyCarlosDeliveryApplicationService.SendingStopped.class, gate::check);
+        verify(gate.outbox).sendingStopped("clinic-a", "FAKE-recipient");
+        verifyNoMoreInteractions(gate.outbox);
+    }
+
+    @Test void shouldLetTheSendGoOn_whenThePatientHasNotStoppedSending() {
+        var gate = new StopGate(true, false);
+        assertDoesNotThrow(gate::check);
+        verify(gate.outbox).sendingStopped("clinic-a", "FAKE-recipient");
+    }
+
+    @Test void shouldLetTheSendGoOn_whenThePatientHasNoBinding() {
+        var gate = new StopGate(false, true);
+        assertDoesNotThrow(gate::check);
+        verifyNoInteractions(gate.outbox);
+    }
+
+    @Test void shouldReadTheStop_insideTheApprovalTransaction() {
+        var gate = new StopGate(true, true);
+        assertThrows(PortalMyCarlosDeliveryApplicationService.SendingStopped.class, gate::check);
+        verify(gate.transactions).withApprovalState(any());
+    }
+
     @Test void shouldNotHideAnUnexpectedFailure_whenReadingTheFeedBeforeASend() {
         var sync = mock(PortalMyCarlosDeliverySyncService.class);
         when(sync.poll()).thenThrow(new IllegalArgumentException("FAKE programming error"));
