@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.casemgmt.web.CheckIssueBoxBean;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Objects;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -204,15 +205,30 @@ public class CaseManagementEntryFormBean implements Serializable {
         return caseNote;
     }
 
-    public void setCaseNote(CaseManagementNote caseNote) {
+    public synchronized void setCaseNote(CaseManagementNote caseNote) {
         this.caseNote = caseNote;
         restoredDraftPending = false;
         selectedDraftId = null;
     }
 
     /** Database identity from restore or a committed autosave, never bound from a request. */
-    public void trackDraft(Integer id) {
+    public synchronized void trackDraft(Integer id) {
         selectedDraftId = id;
+    }
+
+    /** A concurrent autosave or editor switch takes precedence over a completed Rx paste. */
+    public synchronized void advanceAfterPaste(CaseManagementNote opened, Integer draftId, CaseManagementNote saved) {
+        if (caseNote == opened && Objects.equals(selectedDraftId, draftId)) {
+            setCaseNote(saved);
+        }
+    }
+
+    /** A late cancel must not detach a newer autosave in this window. */
+    public synchronized void forgetDraft(int discardedId) {
+        if (Objects.equals(selectedDraftId, discardedId)) {
+            selectedDraftId = null;
+            restoredDraftPending = false;
+        }
     }
 
     public Integer selectedDraftId() {

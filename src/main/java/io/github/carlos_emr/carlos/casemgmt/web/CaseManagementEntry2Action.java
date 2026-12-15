@@ -857,6 +857,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // The form crosses a request boundary before ChartNotesAjax renders this editor.
         // Carry only the comparison, keeping the original chart text out of the page.
         if (restoredDraft != null) {
+            // When another provider holds the lock, the new editor carries this text.
+            // Keep the original identity until autosave rebinds it. A paste must not
+            // consume the locked note's draft as if it belonged to the new note.
             cform.trackDraft(tmpsavenote.getId());
             cform.setRestoredDraftPending(!restoredDraft.replace("\r\n", "\n").equals(savedText.replace("\r\n", "\n")));
         }
@@ -3039,9 +3042,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 if (!requireNoteWriteAccess()) return NONE;
                 int requestedDraft = Integer.parseInt(draftId);
                 if (requestedDraft <= 0) throw new NumberFormatException("Invalid draft identifier");
-                this.caseManagementMgr.discardTmpSave(providerNo, (String) request.getAttribute("casemgmt_DemoNo"),
+                String patient = (String) request.getAttribute("casemgmt_DemoNo");
+                CaseManagementEntryFormBean editor = (CaseManagementEntryFormBean) session.getAttribute(
+                        ChartProgramContext.formKey(request, patient));
+                this.caseManagementMgr.discardTmpSave(providerNo, patient,
                         (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM), requestedDraft);
+                if (editor != null) editor.forgetDraft(requestedDraft);
             } else {
+                // Clinic mode does not delete a draft without its ID. Keep its selection, too.
                 this.caseManagementMgr.deleteTmpSave(providerNo, demo, programNo);
             }
         } catch (NumberFormatException invalidDraft) {

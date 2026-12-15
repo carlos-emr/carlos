@@ -401,6 +401,38 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(session.getAttribute("restoring")).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"discarded", "replaced", "failed", "no-id", "no-editor"})
+    void shouldDetachOnlyTheDiscardedDraft_whenCancellingAClinicEditor(String state) {
+        var request = request("101");
+        ChartProgramContext.remember(request, "0");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        var entry = action(request);
+        entry.setDemographicNo("101");
+        var form = new CaseManagementEntryFormBean();
+        form.trackDraft(42);
+        form.setRestoredDraftPending(true);
+        if (!"no-editor".equals(state)) session.setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        if (!"no-id".equals(state)) request.setParameter("encounterDraftId", "42");
+        if ("failed".equals(state)) {
+            doThrow(new IllegalStateException("discard failed")).when(manager).discardTmpSave("999998", "101", "0", 42);
+        }
+        if ("replaced".equals(state)) {
+            doAnswer(call -> {
+                form.trackDraft(43);
+                return null;
+            }).when(manager).discardTmpSave("999998", "101", "0", 42);
+        }
+
+        assertThat(entry.cancel()).isEqualTo("windowClose");
+
+        if ("no-id".equals(state)) verify(manager).deleteTmpSave("999998", "101", "0");
+        else verify(manager).discardTmpSave("999998", "101", "0", 42);
+        if ("discarded".equals(state)) assertThat(form.selectedDraftId()).isNull();
+        else assertThat(form.selectedDraftId()).isEqualTo("replaced".equals(state) ? 43 : 42);
+        assertThat(form.isRestoredDraftPending()).isEqualTo(!"discarded".equals(state));
+    }
+
     private record EditedNote(CaseManagementNote note, MockHttpServletRequest request) { }
 
     @Test

@@ -91,6 +91,7 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         when(notes.filterNotes(eq(login), eq("999998"), anyCollection(), anyString()))
                 .thenAnswer(invocation -> new ArrayList<>(invocation.<Collection<CaseManagementNote>>getArgument(2)));
         when(notes.getLastSaved("0", "42", "999998")).thenReturn(note);
+        when(notes.saveNoteRevisionSimple(any())).thenAnswer(call -> call.getArgument(0));
         servlet = mockStatic(ServletActionContext.class);
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -198,12 +199,86 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
     }
 
-    private void openClinicEditor(CaseManagementNote selected, Integer draft) {
+    private CaseManagementEntryFormBean openClinicEditor(CaseManagementNote selected, Integer draft) {
         var form = new CaseManagementEntryFormBean();
         form.setCaseNote(selected);
         form.trackDraft(draft);
         request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "42"), form);
+        return form;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAppendToTheCommittedRevision_whenPastingTwiceWithoutReloadingTheChart(boolean hasDraft) throws Exception {
+        var form = openClinicEditor(note, hasDraft ? 17 : null);
+        var draft = referencedDraft();
+        if (hasDraft) when(tmpDao.find(17)).thenReturn(draft);
+        when(notes.getNote("7")).thenReturn(note);
+        var committed = note.copyForRevision();
+        committed.setId(18L);
+        committed.setRevision("2");
+        committed.setNote((hasDraft ? "draft text" : "existing text") + "\nexact prescription text");
+        when(notes.saveNoteRevisionSimple(any())).thenReturn(committed).thenAnswer(call -> call.getArgument(0));
+        when(notes.getNote("18")).thenReturn(committed);
+
+        new RxWriteToEncounter2Action().execute();
+        assertThat(form.getCaseNote()).isSameAs(committed);
+        assertThat(form.selectedDraftId()).isNull();
+        request.setParameter("body", "second prescription");
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(form.getCaseNote().getNote()).isEqualTo(committed.getNote() + "\nsecond prescription");
+        assertThat(form.getCaseNote().getRevision()).isEqualTo("3");
+        verify(tmpDao, times(hasDraft ? 1 : 0)).find(17);
+        verify(tmpDao, times(hasDraft ? 1 : 0)).removeCaptured(17);
+        verify(notes, never()).getTmpSave(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheNewEditorSelection_whenTheWindowChangesDuringPaste(boolean switchNote) throws Exception {
+        var form = openClinicEditor(note, 17);
+        var draft = referencedDraft();
+        when(tmpDao.find(17)).thenReturn(draft);
+        when(notes.getNote("7")).thenReturn(note);
+        var replacement = new CaseManagementNote();
+        when(notes.saveNoteRevisionSimple(any())).thenAnswer(call -> {
+            if (switchNote) form.setCaseNote(replacement);
+            form.trackDraft(23);
+            return call.getArgument(0);
+        });
+
+        new RxWriteToEncounter2Action().execute();
+
+        assertThat(form.getCaseNote()).isSameAs(switchNote ? replacement : note);
+        assertThat(form.selectedDraftId()).isEqualTo(23);
+        verify(tmpDao).removeCaptured(17);
+    }
+
+    @Test
+    void shouldPreserveTheLockedDraftUntilAutosaveRebindsIt_whenTheEditorFallsBackToANewNote() throws Exception {
+        var form = openClinicEditor(new CaseManagementNote(), 17);
+        var original = referencedDraft();
+        when(tmpDao.find(17)).thenReturn(original);
+        new RxWriteToEncounter2Action().execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(tmpDao, never()).removeCaptured(anyInt());
+        assertNoClinicalWrite();
+
+        response.reset();
+        var rebound = referencedDraft();
+        when(rebound.getId()).thenReturn(23);
+        when(rebound.getNoteId()).thenReturn(0);
+        when(tmpDao.find(23)).thenReturn(rebound);
+        form.trackDraft(23);
+        new RxWriteToEncounter2Action().execute();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(form.getCaseNote().getNote()).isEqualTo("draft text\nexact prescription text");
+        assertThat(form.selectedDraftId()).isNull();
+        verify(tmpDao).removeCaptured(23);
+        verify(tmpDao, never()).removeCaptured(17);
     }
 
     @Test
@@ -250,7 +325,7 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
     void shouldSignOnlyTheNewClinicNoteWithoutProgramMembership_whenTheEditorHasNoDraft(String state) throws Exception {
         CaseManagementNote blank = new CaseManagementNote();
         if ("zero".equals(state)) blank.setId(0L);
-        openClinicEditor("empty".equals(state) ? null : blank, null);
+        var form = openClinicEditor("empty".equals(state) ? null : blank, null);
         request.setParameter("sign", "sign");
         doAnswer(call -> {
             call.<CaseManagementNote>getArgument(0).setId(88L);
@@ -262,6 +337,8 @@ class RxWriteToEncounter2ActionUnitTest extends CarlosUnitTestBase {
         verify(notes, never()).getTmpSave(any(), any(), any());
         verify(notes, never()).getLastSaved(any(), any(), any());
         assertThat(response.getHeader("X-Carlos-Encounter-Note-Id")).isNull();
+        assertThat(form.getCaseNote().getId()).isEqualTo(88L);
+        assertThat(form.getCaseNote().isSigned()).isTrue();
         verify(notes).saveNoteSimple(argThat(saved -> "0".equals(saved.getProgram_no())
                 && "0".equals(saved.getReporter_caisi_role()) && saved.isSigned()
                 && "42".equals(saved.getDemographic_no()) && "999998".equals(saved.getSigning_provider_no())
