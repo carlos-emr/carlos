@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/FeeCodeSuffixExceptions.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 94.11764705882354,
+    "sourceBlob": "96f53edae3cbe8bb9ab59609eb6fc61afb8f7424"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}

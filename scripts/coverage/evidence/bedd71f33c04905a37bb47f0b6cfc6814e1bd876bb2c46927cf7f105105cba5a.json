@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d293a5f614690824d7de776e53da571a938ae3bc",
+  "comparisonSha256": "f57c31f548d5eb18d9d2c4877f4ecd8858cc62a4951ce60352d60b6da9f1374d",
+  "baselineCommit": "c2dde17f5407c8f1a5322c668a1bc7a75597b18c",
+  "baselineSourceTree": "d293a5f614690824d7de776e53da571a938ae3bc",
+  "baselineReportSha256": "dbaf5b04e5411224ceb8a42331ee42d7e8a343521fffddcab51f5a9640764c43",
+  "baselineLane": "PR #7221 after integrating release 2026.08. Focused JDK 25 H2 appointment search, schedule and filter tests, with native MariaDB checks for appointment export, day sheets and overnight availability. Maven 3.9.11, JaCoCo 0.8.16. Exact-class reruns replace the wildcard reports for ScheduleServiceUnitTest (nested tests selected twice) and OscarAppointmentDaoImplUnitTest (added program and site coverage). Reviewed changes cover clock transitions, overnight bookings and query boundaries. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 725,
+    "skipped": 17,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "eb959dab59162e6224bb85903f46c2548ce77c9931a5a50bb7c8d8969ad26113",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "AppointmentSearchManagerImplUnitTest,ScheduleManagerUnitTest,FilterRegistryTest,OscarAppointmentDao*Test,BookingWs*Test,RecurringAppointmentService*Test,ScheduleService*Test,CdsExportSelectionIntegrationTest,AppointmentDaySheetServiceIntegrationTest,ScheduleLegacySyncIntegrationTest,ScheduleSyncEndpointTest,ScheduleWsEndpointTest,AppointmentUpdateDaoIntegrationTest,AppointmentFieldAudit*Test,RestPrivilegeGuardContractUnitTest,RestTransferObjectDateShapeContractUnitTest,AppointmentArchiveDateTimeContractUnitTest,CdsRulesetFingerprintMappingUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 63,
+      "sourceBlob": "a74551b0ddbdcdd8ddc4ae0277fe14ad56761044"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 18,
+      "sourceBlob": "91d195bdc5d56f5ad1120fc815dc41081a5fec37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 195,
+      "sourceBlob": "cd52cc1336f09444dd7689c3dfabc59722597472"
+    }
+  }
+}

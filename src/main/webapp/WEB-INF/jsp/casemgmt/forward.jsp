@@ -31,7 +31,8 @@
   Forwards encounter navigation to the case-management chart with URI-encoded parameters.
   Preserves the patient, provider, appointment and message context across the redirect.
   Parameters: demographicNo, providerNo, reason, msgId, reasonCode, appointmentNo,
-              appointmentDate, start_time, apptProvider, providerview.
+              appointmentDate, start_time, apptProvider, providerview, chartspaceNotes
+              (ChartSpace's notes-only frame, passed on unchanged).
   @since 2026-07-07
 --%>
 
@@ -43,9 +44,14 @@
 <%@ page import="java.nio.charset.StandardCharsets" %>
 
 <%
+    // An acknowledged Rx paste names its committed revision. Retain the hint across
+    // this redirect so the editor authorizes that note instead of restoring a sibling draft.
+    String selectedNote = request.getParameter("noteId");
     String redirectURL = request.getContextPath() +
         "/CaseManagementEntry?method=setUpMainEncounter&from=casemgmt&chain=list" +
         (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request))) +
+        (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")
+            ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&forceNote=true" : "") +
         "&demographicNo=" + (request.getParameter("demographicNo") != null ? URLEncoder.encode(request.getParameter("demographicNo"), StandardCharsets.UTF_8) : "") +
         "&providerNo=" + (request.getParameter("providerNo") != null ? URLEncoder.encode(request.getParameter("providerNo"), StandardCharsets.UTF_8) : "") +
         "&reason=" + (request.getParameter("reason") != null ? URLEncoder.encode(request.getParameter("reason"), StandardCharsets.UTF_8) : "") +
@@ -55,6 +61,8 @@
         "&appointmentDate=" + (request.getParameter("appointmentDate") != null ? URLEncoder.encode(request.getParameter("appointmentDate"), StandardCharsets.UTF_8) : "") +
         "&start_time=" + (request.getParameter("start_time") != null ? URLEncoder.encode(request.getParameter("start_time"), StandardCharsets.UTF_8) : "") +
         "&apptProvider=" + (request.getParameter("apptProvider") != null ? URLEncoder.encode(request.getParameter("apptProvider"), StandardCharsets.UTF_8) : "") +
-        "&providerview=" + (request.getParameter("providerview") != null ? URLEncoder.encode(request.getParameter("providerview"), StandardCharsets.UTF_8) : "");
+        "&providerview=" + (request.getParameter("providerview") != null ? URLEncoder.encode(request.getParameter("providerview"), StandardCharsets.UTF_8) : "") +
+        // ChartSpace's notes frame (#4349): the chart layout renders its notes and editor only.
+        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
     response.sendRedirect(redirectURL);
 %>

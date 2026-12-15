@@ -1,0 +1,934 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e0fff70da01416f458196d17fe749b71b0024c44",
+  "comparisonSha256": "e0b50ca7f97754d1baa339df757e72c352db399ca154446c972d4ff5fa3c0985",
+  "files": {
+    "src/main/java/io/github/carlos_emr/SxmlMisc.java": {
+      "lines": 91.07142857142857,
+      "instructions": 92.36111111111111,
+      "branches": 78.57142857142857,
+      "sourceBlob": "44f8947799be2fa050f48808c98a2d08c231b421"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProgramDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e4ea75d4363ff33ec976949e3060a2d4a4044266"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ca0cbf1bbc60abe8ca59429c3d0c58e9d13e9fb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/model/Program.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e62ce9e4059457d1a34c81fd66602f1ec2c41c34"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/FacilityManager2Action.java": {
+      "lines": 86.41975308641975,
+      "instructions": 85.9504132231405,
+      "branches": 81.81818181818181,
+      "sourceBlob": "e38a43f795380427a8fa40bd00ca6a041caf2623"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/web/admin/ProgramManager2Action.java": {
+      "lines": 43.90243902439025,
+      "instructions": 65.8119658119658,
+      "branches": 32.142857142857146,
+      "sourceBlob": "e0b7ba5691bd958cb036a52300c4246e9e622c35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecord2Action.java": {
+      "lines": 48.0,
+      "instructions": 39.6551724137931,
+      "branches": 27.77777777777778,
+      "sourceBlob": "c4a1ea3cd5cfa1d1d3bb344f13623e9c156e5480"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+      "lines": 93.02325581395348,
+      "instructions": 91.06796116504854,
+      "branches": 85.18518518518519,
+      "sourceBlob": "ebcb22ecce4ce1e9879f6e35de831c07c4b8dd82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdate2Action.java": {
+      "lines": 50.0,
+      "instructions": 42.74809160305343,
+      "branches": 30.0,
+      "sourceBlob": "fbd87f510f03ea476136f03271f07e75329084b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContact.java": {
+      "lines": 100.0,
+      "instructions": 90.9090909090909,
+      "branches": 91.66666666666667,
+      "sourceBlob": "e5c40591de7a3a08433add1d11992892882a953c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/ON/model/Billing3rdPartyAddress.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4a5d6453f25043aca67207db86bba86a54856387"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDoc2Action.java": {
+      "lines": 92.85714285714286,
+      "instructions": 93.93939393939394,
+      "branches": 93.75,
+      "sourceBlob": "c9dd66e13371df93d0a4c539eea314aab802c52b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/OnAddEdit3rdAddr2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b4d52f931e66272d24730e0a7857587798afd4b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingThirdPartyService.java": {
+      "lines": 88.57142857142857,
+      "instructions": 78.78787878787878,
+      "branches": 72.22222222222223,
+      "sourceBlob": "08b86c9199f91fdd54f2165ce85c3cccf5dd4c0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnThirdPartyAddressEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.36842105263158,
+      "branches": 83.33333333333333,
+      "sourceBlob": "e15c13aa21f69bb6e57ca365f085f39336ab1f4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 83.91959798994975,
+      "instructions": 82.58426966292134,
+      "branches": 69.58762886597938,
+      "sourceBlob": "d3460b171f5d87ea31876b954cb27f1b1d7d3d35"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoImpl.java": {
+      "lines": 66.66666666666667,
+      "instructions": 64.58333333333333,
+      "branches": 50.0,
+      "sourceBlob": "5729a8a0228125f352caa406d15699c879d6e5b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea7a34fdb013fffe738fb420cbf258930e1b7e04"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java": {
+      "lines": 20.833333333333332,
+      "instructions": 18.556701030927837,
+      "branches": 16.666666666666668,
+      "sourceBlob": "bf5f2c7f4433ef1f72ae22bad75f078cb0042b9b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Billingreferral.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b88e9faea084a317edfb5ce257410079df621935"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Clinic.java": {
+      "lines": 96.42857142857143,
+      "instructions": 97.84172661870504,
+      "branches": 100.0,
+      "sourceBlob": "c41e4903d8c9f940aa15904b8be6868898d230b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Contact.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "26ea23794751cdbb8699d82ba992193e339b9439"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Demographic.java": {
+      "lines": 100.0,
+      "instructions": 95.62841530054645,
+      "branches": 66.66666666666667,
+      "sourceBlob": "0c8b7e7502af12141435ce400a85b0ba01e52bbe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicArchive.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "90ffc4b5ac9cee0ddece36395504d39ec5f1c628"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0236c74aee930570b94d465bf6447ec46fe1a97b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "05a2cd15bb7f3dd534bf90d6a820d3c96d9bd533"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Facility.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "49fee2f1f32058c62a45789e29bd2c106bc11049"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Institution.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f1995c9ff534ebc91391efc7e9780942fa182053"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PharmacyInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "50d73a7cedf99324dc402b353e59ba7d4a42d399"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProfessionalSpecialist.java": {
+      "lines": 100.0,
+      "instructions": 99.57446808510639,
+      "branches": 76.47058823529412,
+      "sourceBlob": "586aeb89215e6f26d43256a2289653f0502bbf2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Property.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "592837018495a82f25f1d441187a3a5d426677c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Provider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4d0e36171e4d55130b2e5bc280402ee44271adf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "930ec3bc012a31723bb97b580e75deed629c4792"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Site.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3f85a6dbb0f4835ef0e561b1321fb225ffcef533"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/UserProperty.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4bc1dbc70fae161e5002d0a7c1fdaf7ec0675415"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManage2Action.java": {
+      "lines": 82.05128205128206,
+      "instructions": 86.03603603603604,
+      "branches": 78.57142857142857,
+      "sourceBlob": "cd2a3979ce4741ea55254646fe67403480f80ab4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 86.3157894736842,
+      "instructions": 86.81318681318682,
+      "branches": 79.54545454545455,
+      "sourceBlob": "cba692a0e653c073929a193162455efd8e8c131b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0bf953323d989b6b378d400b9cf6ea1836f2e254"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/SitesManage2Action.java": {
+      "lines": 91.66666666666667,
+      "instructions": 95.29411764705883,
+      "branches": 100.0,
+      "sourceBlob": "674b99c83b7ee58c4dc83d8cb1b2c0d516364da8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportContactFieldReconciler.java": {
+      "lines": 86.52094717668488,
+      "instructions": 88.26224885442369,
+      "branches": 69.40133037694014,
+      "sourceBlob": "032fc6edfa259b588eb055a3c11c533c48371885"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicProjectionEvidence.java": {
+      "lines": 95.01661129568106,
+      "instructions": 96.11081513052744,
+      "branches": 63.793103448275865,
+      "sourceBlob": "381d95e34778ea01f99483343cd4d4f983badc3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDemographicRetainedPhonesReconciler.java": {
+      "lines": 90.9090909090909,
+      "instructions": 91.37836353651839,
+      "branches": 72.48520710059172,
+      "sourceBlob": "905363d469397ba42384f710912ebe110e19f918"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicNativeDto.java": {
+      "lines": 90.9090909090909,
+      "instructions": 89.76377952755905,
+      "branches": 58.333333333333336,
+      "sourceBlob": "c7b6052224fb38cf23a4118e7017a1fe9e0790d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsDemographicRelationsDto.java": {
+      "lines": 93.47826086956522,
+      "instructions": 92.20183486238533,
+      "branches": 57.142857142857146,
+      "sourceBlob": "514c1e29f3cbdbb95aa4f87cf5121d49d68dfa48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicPersister.java": {
+      "lines": 88.62275449101796,
+      "instructions": 84.98074454428755,
+      "branches": 75.3623188405797,
+      "sourceBlob": "6d2d96bc5b7fe7df9e0126ba1cdda9feed06080c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java": {
+      "lines": 82.55813953488372,
+      "instructions": 83.07453416149069,
+      "branches": 55.367231638418076,
+      "sourceBlob": "ac895055af829e5de96a48a49bde290f9f7c1ce4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
+      "lines": 100.0,
+      "instructions": 88.88888888888889,
+      "branches": 50.0,
+      "sourceBlob": "8e79322bad5f4df35a85a07ef78da473829f7ab5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+      "lines": 92.5,
+      "instructions": 90.95238095238095,
+      "branches": 90.0,
+      "sourceBlob": "f222607892765db343f63f786d1dc27b32f35076"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 87.5,
+      "instructions": 88.20224719101124,
+      "branches": 78.57142857142857,
+      "sourceBlob": "7ed180cd823d9d5f5bcde2fbdd39dbcbb45340a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditVersion.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1e02802c8c1b2630b835633d66351cee73956fec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
+      "lines": 89.65517241379311,
+      "instructions": 90.50279329608938,
+      "branches": 68.75,
+      "sourceBlob": "c904faa9e1cdead0aedf97f3384bbd2a494d4ff6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "lines": 95.83333333333333,
+      "instructions": 91.49425287356321,
+      "branches": 73.13432835820896,
+      "sourceBlob": "b5e8f9f98777066e653a03443bb2b78f6b8228b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 75.67567567567568,
+      "instructions": 79.21052631578948,
+      "branches": 83.33333333333333,
+      "sourceBlob": "39d3be3d7177b1d43da174119684c441d966c885"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 27.611940298507463,
+      "instructions": 27.891156462585034,
+      "branches": 25.0,
+      "sourceBlob": "c41f3c0ce7bdc443be7a326c62adb0eefc26b32e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitution2Action.java": {
+      "lines": 69.56521739130434,
+      "instructions": 80.1418439716312,
+      "branches": 56.25,
+      "sourceBlob": "f62520c6b69e5735ea598ed6668919c6bd4c0069"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+      "lines": 100.0,
+      "instructions": 73.30097087378641,
+      "branches": 27.77777777777778,
+      "sourceBlob": "1c2764c1e592c076155b78c09e2b97f9d83e4d26"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
+      "lines": 92.3076923076923,
+      "instructions": 91.61290322580645,
+      "branches": 75.0,
+      "sourceBlob": "2220810eadc4ba32eed7c1d9f0646ee78e238ff5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 35.714285714285715,
+      "instructions": 38.372093023255815,
+      "branches": 25.0,
+      "sourceBlob": "f512173a277e2a0b8ed07f357f69ee86aeeaa069"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/facility/FacilityManager2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.70550161812298,
+      "branches": 100.0,
+      "sourceBlob": "09a9bd7766e4e3692f58eb891b99c6b90c9f3d78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/action/Fax2Action.java": {
+      "lines": 79.06976744186046,
+      "instructions": 78.22878228782288,
+      "branches": 45.833333333333336,
+      "sourceBlob": "d2bfe0bcea29f3d9cbfa4cdcde0ce96890b24949"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "lines": 62.5,
+      "instructions": 52.63157894736842,
+      "branches": 0.0,
+      "sourceBlob": "18c7185caa65c48732cd5d6a6f9840cc748da9cc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxCoverForm.java": {
+      "lines": 100.0,
+      "instructions": 89.10891089108911,
+      "branches": 55.55555555555556,
+      "sourceBlob": "7e4b890d26038a4a9fd5442153bf24f57568ef7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxRecipient.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ea9e3e35e59cec7f429c4b12a78befdf99b89dfb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/dto/FaxJobParams.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b07176216e875f06aad4942ad9f60b645d7a9b7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxDestination.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1255573a9658a4d82e3c24c4fa8bc6a883323221"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxNumberRefusedException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "24ae445c7f0851a2a5f1b3b4d84b326d0254f760"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "70206d674a44ca2606f592319176855ec1698836"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/rehab/FormIntakeInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "83161c3392bc9bcd33e86f70dd3fdd97bdf74eb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.9090909090909,
+      "sourceBlob": "01e3fd7d7bbd2cdb6811d983c7c01278d2d1d3f4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8f746312774ce80367c7bbe7d196edfb3d3a7f55"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/FaxManagerImpl.java": {
+      "lines": 80.64516129032258,
+      "instructions": 80.74866310160428,
+      "branches": 90.9090909090909,
+      "sourceBlob": "07cab0a84855db48ffe820c7abe4de355f4c752c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/model/security/SecProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e5b456ddced03c046310f75f529e0880d3962599"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/ExtensionReading.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "321fb34090c41f5b0b00f8c780ffc642054e034b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumn.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c5cc557d15c6fac798fa51832534061c07558678"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneColumnForm.java": {
+      "lines": 97.1830985915493,
+      "instructions": 96.15004935834156,
+      "branches": 84.52380952380952,
+      "sourceBlob": "3c4ad45151ecf21c8250ce8aba1b9be87e30e3ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoader.java": {
+      "lines": 96.55172413793103,
+      "instructions": 95.95959595959596,
+      "branches": 100.0,
+      "sourceBlob": "93834a33db20bb7987a486d652f7c9a04a870f51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneField.java": {
+      "lines": 79.41176470588235,
+      "instructions": 79.91803278688525,
+      "branches": 80.0,
+      "sourceBlob": "8d0b4e26ad4d930f413ac3ec2d689cd51d693b72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFieldKind.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "156b7e4c3d35bc4c059b25457d7d66e885a319dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFields.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "30d3cd7c1c078fa1e22c658d5b56a1b0893241a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFix.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "66e766b92965de132698c512cd0142383b60e5f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormErrors.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "934143d373a668e8a5305112841e3557331e0067"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormResult.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fa6e217874da8c26a4bcf00e59563cda03efa5fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValidator.java": {
+      "lines": 98.4251968503937,
+      "instructions": 98.59550561797752,
+      "branches": 91.40625,
+      "sourceBlob": "2306033c0cc6d5c9f3412c96c6de92dd72b08a0d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValue.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c1c98df03ecaf67268c668485841bd4e7d78b6bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumber.java": {
+      "lines": 88.59649122807018,
+      "instructions": 93.61370716510903,
+      "branches": 83.33333333333333,
+      "sourceBlob": "6563ad4cdfd844183782014a083c0015a07dbd76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneNumberParser.java": {
+      "lines": 98.56527977044476,
+      "instructions": 99.29257200606366,
+      "branches": 94.96644295302013,
+      "sourceBlob": "118be34421889e61ef15d02ab98fc78a2b3151dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneReadContext.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "65b5bd0f01ec5df9ce209a7e825c17ee2b8c578d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneReading.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2ebf426d3883ad9c992c0a5e27c3d5f5b19034fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneRefusal.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2e8515434e4c8b25e71b5b0a476b9eb6651e0bdb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneRoute.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9fa0fefae4403112342ba4821aff5b88274a5aa4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java": {
+      "lines": 99.08256880733946,
+      "instructions": 97.24137931034483,
+      "branches": 87.5,
+      "sourceBlob": "5b881c5264c645994e2765b345574981360936c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageState.java": {
+      "lines": 92.3076923076923,
+      "instructions": 93.33333333333333,
+      "branches": 75.0,
+      "sourceBlob": "84f9c0de35956d6f19709810e7e9a8ed6dffc642"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/StoredPhoneExtensionConverter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "sourceBlob": "f618195e98962846446d22c04a3c84affaeea9af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/StoredPhoneNumberConverter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a23c22ec1994507b137d02c595e9b579fdc3b5b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneComposer.java": {
+      "lines": 100.0,
+      "instructions": 88.23529411764706,
+      "branches": 75.0,
+      "sourceBlob": "ee44b00090757f7b2b9ccb61b3e4f854d73c67f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": {
+      "lines": 100.0,
+      "instructions": 98.67549668874172,
+      "branches": 85.71428571428571,
+      "sourceBlob": "bd17f0550916373d91492cecf60f080e6a03c1ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/ContactPointPhoneComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "81cdf72551df23b3cd1b7651140962943e32c3b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "347d0b55e180eb2ff56c586ebf7029e988bd54c3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "ca5ac940eaf258becd763634397f69d644ad4ec1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalDao.java": {
+      "lines": 95.83333333333333,
+      "instructions": 99.16666666666667,
+      "branches": 80.0,
+      "sourceBlob": "705ba95db934949b063aeecd1c2eb8a68d757c9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalRow.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "94c562faa196e5a37e751cc5166133e77f9766d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/PhoneOriginalWriter.java": {
+      "lines": 96.29629629629629,
+      "instructions": 95.6140350877193,
+      "branches": 75.0,
+      "sourceBlob": "8e12bd9a112c740a4deda8dd2e70601cc3c6fb56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/conversion/PublicSourceCorrections.java": {
+      "lines": 82.3529411764706,
+      "instructions": 85.42713567839196,
+      "branches": 83.33333333333333,
+      "sourceBlob": "7605d62951b97e50afd587dcff040f2afb64546a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "23ba93c208febacb6aa912db63b0b45a17f76e71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java": {
+      "lines": 83.6734693877551,
+      "instructions": 82.00589970501476,
+      "branches": 67.3913043478261,
+      "sourceBlob": "cbc13bd1ee27371613f5308229064a1e0ec47fab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java": {
+      "lines": 98.50746268656717,
+      "instructions": 95.60117302052785,
+      "branches": 81.3953488372093,
+      "sourceBlob": "57e4f2fd61ae28ec61008832f684454cda4d2830"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderProperty2Action.java": {
+      "lines": 9.022556390977444,
+      "instructions": 11.263318112633181,
+      "branches": 10.256410256410257,
+      "sourceBlob": "40ae93d858b4dc58f1bcf018665cc03fcac8a542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "lines": 100.0,
+      "instructions": 98.11320754716981,
+      "branches": 87.5,
+      "sourceBlob": "e84d7b46a2326aa7dc618a2980a5a26648de083a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreference2Action.java": {
+      "lines": 76.74418604651163,
+      "instructions": 76.05633802816901,
+      "branches": 73.21428571428571,
+      "sourceBlob": "9d94c9ca56aa073dcbff69c6f6ee25ad1484ef18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
+      "lines": 58.064516129032256,
+      "instructions": 51.04895104895105,
+      "branches": 41.666666666666664,
+      "sourceBlob": "e04d19b51a52dc6c90f21a1859ab4885b8e917fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.2,
+      "branches": 95.45454545454545,
+      "sourceBlob": "f42c3811e47bfa96d3730e907cb05b7b81a33592"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNum2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a882c2c69a0c4f35549ebe143e314277c0c2d583"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "instructions": 92.89617486338798,
+      "branches": 75.5813953488372,
+      "sourceBlob": "0687cd5c09c2f3654eb677b47022011e0ad50e81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/DemographicContactCreator.java": {
+      "lines": 96.61016949152543,
+      "instructions": 91.97324414715719,
+      "branches": 81.81818181818181,
+      "sourceBlob": "118ccd1d06f5996ae1defc66358ccab36d6b933f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c04dd77dcbefdffc4cd88163d642df222a2046bc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8e2b0b2fae804d9ee8a3ecbc3d820496cced1212"
+    }
+  },
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/package-info.java": {
+      "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+      "tests": [
+        "CdsPhoneUnitTest",
+        "XtnPhoneUnitTest",
+        "ContactPointPhoneUnitTest"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/package-info.java": {
+      "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+      "tests": [
+        "PhoneOriginalWriterIntegrationTest",
+        "PhoneSchemaMariaDbIntegrationTest"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/phone/package-info.java": {
+      "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+      "tests": [
+        "PhoneLibraryBoundaryUnitTest",
+        "PhoneNumberCasesUnitTest"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/phone/adapter/package-info.java": "f725287070d8c01df499ea469579e2f5d241f501",
+    "src/main/java/io/github/carlos_emr/carlos/phone/archive/package-info.java": "56c45f5a7923440140e6800b60efadf74387d2cc",
+    "src/main/java/io/github/carlos_emr/carlos/phone/package-info.java": "d32ba27868eef1b837b48611c7f0706224c32df2"
+  },
+  "baselineCommit": "e701779aa3d471c7a0c76b008f9d33c7e642ffbd",
+  "baselineSourceTree": "e0fff70da01416f458196d17fe749b71b0024c44",
+  "baselineReportSha256": "a278711d5869e5eddbca0761b490be1ac7dcebb8038ae555ed6cadb9629895c7",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16: H2/unit and isolated Ontario MariaDB Flyway phone, CDS import and CDS export tests. Includes one H2 selection class routed to native by its missing-property prerequisite; full release lane union is not claimed. Two scanner-only comments recompiled byte-identically to the focused compiled classes.",
+  "baselineTestCounts": {
+    "tests": 3177,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 16
+  },
+  "baselineTestReportsSha256": "b69538208213254fcc1addae1227fc1bd49e538fdbaa81ba86436c1d8e262a84",
+  "baselineTestReportsHashFormat": "SHA-256 of a lane-relative report name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineLaneTestCounts": {
+    "focused-H2-unit": {
+      "tests": 3104,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 16
+    },
+    "native-phone": {
+      "tests": 22,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native-CDS-demographics": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native-CDS-clinical": {
+      "tests": 18,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native-CDS-merged-export": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native-CDS-selection": {
+      "tests": 28,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.MiscPhoneNumberUnitTest",
+    "io.github.carlos_emr.SxmlMiscPhoneUnitTest",
+    "io.github.carlos_emr.carlos.PMmodule.dao.ProgramDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentServiceUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderAddARecord2ActionUnitTest",
+    "io.github.carlos_emr.carlos.admin.web.ProviderUpdate2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.SurefireIncludeCoverageUnitTest",
+    "io.github.carlos_emr.carlos.appointment.AppointmentCardContactUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BcThirdPartyAddressEdit2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyServiceUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.service.OnThirdPartyAddressEdit2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEdit2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.Billing3rdPartyAddressDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.BillingreferralDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ClinicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoImplAfterCommitUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicExtDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicHydrationFlushIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.DemographicNullableFieldsFlushIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FacilityDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.InstitutionDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.PropertyDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ProviderDataDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.ServerTablePagingIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.SiteDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.UserPropertyDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.model.ClinicDelimitedPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.DemographicExtPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialistAddressUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialistProfessionalContactUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.PropertyPhoneUnitTest",
+    "io.github.carlos_emr.carlos.commn.model.UserPropertyScheduleNavigationModeUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.Demographic2ActionAddressPhoneHistoryUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2ActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.web.ProfessionalContactEditorJspIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.SitesManage2ActionUnitTest",
+    "io.github.carlos_emr.carlos.daos.ProviderDAOIntegrationTest",
+    "io.github.carlos_emr.carlos.daos.security.SecProviderDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportContactFieldReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhoneProjectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicPhonesMapperUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicProjectionEvidenceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDemographicRetainedPhonesReconcilerUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportMergedChartMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSelectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceCatalogueUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalStorageMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsCoreProjectionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsDemographicCarrierRoundTripUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsDemographicRelationsServiceUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsDemographicStorageMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2ActionSubmissionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEdit2ActionTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersionUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostbackUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionStaleFormUnitTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2ActionTest",
+    "io.github.carlos_emr.carlos.eform.EFormApValuesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConConfigurationWrites2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2ActionUnitTest",
+    "io.github.carlos_emr.carlos.facility.FacilityManager2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.FaxCoverPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionDocumentClaimUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionQueueUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ManageFaxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxRecipientUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest",
+    "io.github.carlos_emr.carlos.fax.util.PdfCoverPageCreatorUnitTest",
+    "io.github.carlos_emr.carlos.form.model.rehab.RehabStudyEntitySchemaContractUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.managers.ConsultationManagerUnitTest",
+    "io.github.carlos_emr.carlos.managers.DemographicManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.DemographicUpdateDaoTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplUnitTest",
+    "io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManagerUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneColumnUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneConversionStateLoaderUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntityBeanShapeUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntityMappingIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneEntryGeneratedUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFieldsContractUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFixUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFormControlsPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneFormValidatorUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneLibraryBoundaryUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneMappingPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberCasesUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberParserUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneNumberUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneRawReaderPolicyUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneSchemaMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneStorageCheckMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.PhoneStorageCheckUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneTakeOutUnitTest",
+    "io.github.carlos_emr.carlos.phone.PhoneWriterInventoryUnitTest",
+    "io.github.carlos_emr.carlos.phone.StoredPhoneExtensionConverterUnitTest",
+    "io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverterUnitTest",
+    "io.github.carlos_emr.carlos.phone.WholeRecordPhoneWritesUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.CdsPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.ContactPointPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.adapter.XtnPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.archive.PhoneOriginalWriterIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.conversion.PublicSourceCorrectionsUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.AddReferralDoc2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.ClinicManage2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.DirectoryPhoneCreationIntegrationTest",
+    "io.github.carlos_emr.carlos.phone.writers.EctConAddInstitution2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.FacilityManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.PmFacilityManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.ProgramManager2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.phone.writers.SitesManage2ActionPhoneUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPharmacyDataComposePhoneUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPharmacyDataUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxSatelliteClinicAddressUnitTest",
+    "io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacy2ActionTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionAppointmentCardUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderProperty2ActionSaveTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionFullFormUnitTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionScheduleNavigationModeTest",
+    "io.github.carlos_emr.carlos.provider.web.UserPreference2ActionPasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.test.examples.DemographicDaoModernTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorHealthCareTeamUnitTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorSpecialistConversionUnitTest",
+    "io.github.carlos_emr.carlos.utility.DemographicContactCreatorUnitTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.SpecialistContactEditPersisterUnitTest",
+    "io.github.carlos_emr.carlos.webserv.XmlWireProfileSoapIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicIdentifierPreservationTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.DemographicServiceUnitTest",
+    "io.github.carlos_emr.carlos.www.AdminEntityBindingAndFacilityScopeUnitTest"
+  ]
+}

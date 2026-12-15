@@ -70,6 +70,15 @@
 		<constructor-arg value="${billregion:ON}" />
 	</bean>
 
+	<!-- Phone numbers: whether a conversion is on record, read once at start after the Flyway
+	     gate. Until it is (a run row in phone_number_original and no contact value out of the
+	     stored form), StoredPhoneNumberConverter rewrites no stored number. Never fails the
+	     start: a failed check leaves the converter passive. -->
+	<bean id="phoneConversionStateLoader" class="io.github.carlos_emr.carlos.phone.PhoneConversionStateLoader"
+	      depends-on="flywaySchemaValidator" init-method="load">
+		<constructor-arg ref="dataSource" />
+	</bean>
+
 	<!-- JPA -->
     <bean id="cdsJdbcAdmissionInitializer"
           class="io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer"

@@ -233,7 +233,10 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   }
   wirePage(resultPage, 'schedule-provider-search');
 
-  const resultLoadedPromise = resultPage.waitForLoadState('domcontentloaded', { timeout: 30000 })
+  // The initial about:blank popup can already be loaded. Wait for the search document
+  // before clicking a row, while still accepting an automatic single-result POST.
+  const resultLoadedPromise = resultPage.waitForURL(url => url.pathname === providerSearchPath,
+    { waitUntil: 'domcontentloaded', timeout: 30000 })
     .then(() => true)
     .catch(() => false);
   let providerRequest = await Promise.race([
@@ -301,9 +304,16 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   if (!new URLSearchParams(requestBody).get(tokenName)) {
     findings.push({ label: 'schedule-provider-search', type: 'missing-csrf-token', tokenName });
   }
-  await resultPage.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
-  await assertNoErrorPage(resultPage, 'schedule-provider-search');
-  await resultPage.close();
+  // Response headers can arrive while the search document is still current. Wait for
+  // the POST document and its scripts before closing any popup left open (e.g. an error).
+  if (response && !resultPage.isClosed()) {
+    await resultPage.waitForURL(providerRequest.url(), { waitUntil: 'domcontentloaded', timeout: 30000 })
+      .catch(error => { if (!resultPage.isClosed()) throw error; });
+  }
+  if (!resultPage.isClosed()) {
+    await assertNoErrorPage(resultPage, 'schedule-provider-search');
+    await resultPage.close();
+  }
   // The successful preference page refreshes the MAIN schedule window before
   // closing itself, so schedulePage may still be mid-reload. Wait for that reload
   // to settle before the caller asserts the schedule nav links — otherwise every link

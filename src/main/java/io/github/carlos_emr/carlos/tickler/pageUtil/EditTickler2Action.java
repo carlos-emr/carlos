@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.time.DateUtils;
@@ -218,16 +219,23 @@ public class EditTickler2Action extends ActionSupport {
         if (t == null) {
             return refuseEdit(HttpServletResponse.SC_NOT_FOUND, "tickler.ticklerEdit.msgMissing");
         }
-        if (!TicklerEditVersion.of(t).equals(request.getParameter(TicklerEditVersion.PARAMETER))) {
-            return refuseEdit(HttpServletResponse.SC_CONFLICT, "tickler.ticklerEdit.msgStale");
-        }
-
         if (t.getCreator() == null || t.getCreator().isBlank()
                 || t.getDemographicNo() == null || t.getDemographicNo() <= 0) {
             addActionError(getText("tickler.ticklerEdit.arg.error"));
             return "failure";
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, t.getDemographicNo().toString(), "_tickler", "u");
+        if (!TicklerEditVersion.of(t).equals(request.getParameter(TicklerEditVersion.PARAMETER))) {
+            // Someone else completed, deleted, reassigned or commented on the task after this
+            // popup was opened. Its fields would overwrite that change (a completed task went back
+            // to Active), so nothing is written: no attachment, comment, field or history row.
+            logger.info("Refused a stale tickler edit: ticklerNo={}", LogSafe.sanitize(String.valueOf(ticklerNo)));
+            addActionError(getText("tickler.ticklerEdit.stale.error"));
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setHeader("Cache-Control", "no-store");
+            return STALE_RESULT;
+        }
 
         // A user may change only the attachments. Keep field, comment, history and attachment
         // writes in one transaction, and synchronise only an explicitly submitted selection.

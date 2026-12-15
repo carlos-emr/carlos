@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "900008d786987e1407793d573fff34d67ddc4674",
+  "comparisonSha256": "fda51c6fef760847997240b8236a64b7b242279d7a0d6f186b8b8b98eaf37637",
+  "baselineCommit": "ebb5c8ecd7bfd5b8000784b9a1e048f5b1b0223c",
+  "baselineSourceTree": "900008d786987e1407793d573fff34d67ddc4674",
+  "baselineReportSha256": "6490a8538931e8f3eb1da7a0a67b46ad1edc42e055137baee9d00dd7aba5f382",
+  "baselineLane": "Focused Java 25 Maven contact authorization and contact DAO tests on Debian 13",
+  "baselineTestCounts": {
+    "tests": 169,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.DemographicContactDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.web.Contact2ActionUnitTest"
+  ],
+  "baselineTestReportsSha256": "fc2d3de085ad1a07496bf412dc6f625c7ec0c8450a30660bffae27ad4869457e",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 99.39393939393939,
+      "instructions": 99.66024915062287,
+      "branches": 100.0,
+      "missedLines": [
+        1265
+      ],
+      "missedBranchLines": [],
+      "executableLines": 165,
+      "sourceBlob": "500b1c879e1b2644d65b6a6814c10af50008b000"
+    }
+  }
+}

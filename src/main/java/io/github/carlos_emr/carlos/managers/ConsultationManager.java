@@ -91,6 +91,15 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData;
  */
 public interface ConsultationManager {
 
+    /** One page of authorized consultation results and the total across all visible pages. */
+    record VisiblePage<T>(List<T> items, int total) { }
+
+    /** Counts visible requests by chart and loads only the requested page. */
+    VisiblePage<ConsultationRequestSearchResult> searchPage(LoggedInInfo actor, ConsultationRequestSearchFilter filter);
+
+    /** Counts visible responses by chart and loads only the requested page. */
+    VisiblePage<ConsultationResponseSearchResult> searchPage(LoggedInInfo actor, ConsultationResponseSearchFilter filter);
+
     /** Property name for enabling/disabling consultation requests. */
     public final String CON_REQUEST_ENABLED = "consultRequestEnabled";
     /** Property name for enabling/disabling consultation responses. */
@@ -273,7 +282,7 @@ public interface ConsultationManager {
 
     /**
      * Retrieves prepared eReferral attachments for a demographic, limited to
-     * those prepared within the past hour. Archives the attachments after retrieval.
+     * those prepared within the past hour. Reading leaves the batch available.
      *
      * @param loggedInInfo LoggedInInfo the current user's session info
      * @param request HttpServletRequest for form rendering
@@ -283,6 +292,9 @@ public interface ConsultationManager {
      * @throws PDFGenerationException if an error occurs generating a PDF attachment
      */
     public List<ConsultationAttachment> getEReferAttachments(LoggedInInfo loggedInInfo, HttpServletRequest request, HttpServletResponse response, Integer demographicNo) throws PDFGenerationException;
+
+    /** Render and archive an authorized batch in one transaction for a POST request. */
+    List<ConsultationAttachment> consumeEReferAttachments(LoggedInInfo actor, Integer demographicNo) throws PDFGenerationException;
 
     /**
      * Finds professional specialists associated with a named consultation service.

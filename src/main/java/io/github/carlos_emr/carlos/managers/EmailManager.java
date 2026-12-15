@@ -1124,7 +1124,7 @@ public class EmailManager {
         emailLog.setAdditionalParams(emailData.getAdditionalParams());
         emailLog.setDemographic(demographic);
         emailLog.setProvider(provider);
-        emailLogDao.persist(emailLog);
+        emailLogDao.persistForCurrentRecipients(emailLog);
 
         return emailLog;
     }

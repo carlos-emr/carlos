@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 60.714285714285715,
+    "instructions": 66.24203821656052,
+    "branches": 58.333333333333336,
+    "missedLines": [
+      67,
+      68,
+      79,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      111,
+      112
+    ],
+    "missedBranchLines": [
+      92,
+      105,
+      108
+    ],
+    "executableLines": 28,
+    "sourceBlob": "8c6a8eb1448213d0ef5d488960b028395fe1c1be"
+  },
+  "evidenceSha256": "02ca60f1d9b959898202ff44fac372f60955869f7cdbe55000cfd75dd5c2bb06"
+}

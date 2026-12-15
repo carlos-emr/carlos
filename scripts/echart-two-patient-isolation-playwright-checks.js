@@ -743,10 +743,9 @@ async function run(s) {
     const fresh = await context.newPage();
     await fresh.goto(chart.url(), { waitUntil: 'domcontentloaded' });
     await waitForNavbars(fresh, TIMEOUT);
-    const browse = fresh.locator('#note-control-panel button[onclick*="ViewNoteBrowser"]');
+    const browse = fresh.locator('#note-control-panel button[data-note-action="browser"]');
     await browse.waitFor({ state: 'attached', timeout: TIMEOUT });
-    const onclick = await browse.getAttribute('onclick');
-    return { ...await bannerOwner(fresh), noteBrowser: (onclick.match(/demographic_no=(\d+)/) || [])[1] };
+    return { ...await bannerOwner(fresh), noteBrowser: await browse.getAttribute('data-patient') };
   }
 
   // ---- Controls: with a single chart open nothing can cross, so a failure here is a broken
@@ -1433,7 +1432,9 @@ async function run(s) {
       const doseLink = page.locator('#tblSet0 button.imm-edit-trigger').first();
       h.assert(await doseLink.count() === 1, `${d.label}'s schedule offers no dose to record`);
       const [dose] = await Promise.all([context.waitForEvent('page', {timeout: TIMEOUT}), doseLink.click()]);
-      await dose.waitForLoadState('domcontentloaded');
+      // The popup can still be on its initial blank document. ScheduleEdit fills in the dose on load.
+      await dose.waitForURL(url => url.pathname.endsWith('/encounter/immunization/ViewScheduleEdit'),
+        {waitUntil: 'load', timeout: TIMEOUT});
       await h.assertNotErrorPage(dose, `${d.label}'s dose window`);
       const doseText = norm(await dose.locator('body').innerText());
       h.assert(d.ownName(doseText) && !d.otherName(doseText),

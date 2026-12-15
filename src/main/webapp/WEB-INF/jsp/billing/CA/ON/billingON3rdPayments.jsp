@@ -337,8 +337,8 @@
 </table>
 
 <c:if test="${paymentsViewModel.amountsUnconfirmed}">
-    <p>Some payments recorded before this invoice was imported show no amount, because their
-        amounts cannot be confirmed from the stored records. The balances include them.</p>
+    <p>Some payments show no amount, because their amounts cannot be confirmed from the stored
+        records. The balances include them.</p>
 </c:if>
 
 <c:forEach var="errMsg" items="${paymentsViewModel.errors}">

@@ -4,23 +4,16 @@
  */
 package io.github.carlos_emr.carlos.www;
 
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
-import io.github.carlos_emr.carlos.commn.dao.FacilityMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
-import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
-import io.github.carlos_emr.carlos.commn.dto.FacilityMessageFormDto;
-import io.github.carlos_emr.carlos.commn.model.Facility;
-import io.github.carlos_emr.carlos.commn.model.FacilityMessage;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto;
+import io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
-import io.github.carlos_emr.carlos.daos.DefaultIssueDao;
-import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.model.DefaultIssue;
 import io.github.carlos_emr.carlos.services.IssueAdminManager;
-import io.github.carlos_emr.carlos.services.OrganizationMessageManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,23 +29,23 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests verifying POST enforcement, privilege checks, read-path
- * preservation, and authorized POST saves/deletes across {@code www} admin
- * actions ({@link IssueAdmin2Action}, {@link SystemMessage2Action},
- * {@link OrganizationMessage2Action}, {@link DefaultEncounterIssue2Action}).
+ * Unit tests verifying POST enforcement, privilege checks, read-path preservation, and authorized
+ * POST writes across {@code www} admin actions ({@link IssueAdmin2Action}, {@link ClinicMessage2Action}).
  *
  * @since 2026-12-04
  */
@@ -63,11 +56,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private IssueAdminManager issueAdminManager;
     private SecRoleDao secRoleDao;
-    private SystemMessageDao systemMessageDao;
-    private OrganizationMessageManager orgMsgManager;
-    private FacilityDao facilityDao;
-    private DefaultIssueDao defaultIssueDao;
-    private IssueDAO issueDao;
+    private ClinicMessageManager clinicMessageManager;
+    private SiteDao siteDao;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -78,14 +68,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         issueAdminManager = createAndRegisterMock(IssueAdminManager.class);
         secRoleDao = createAndRegisterMock(SecRoleDao.class);
-        systemMessageDao = createAndRegisterMock(SystemMessageDao.class);
-        orgMsgManager = createAndRegisterMock(OrganizationMessageManager.class);
-        facilityDao = createAndRegisterMock(FacilityDao.class);
-        createAndRegisterMock(FacilityMessageDao.class);
-        createAndRegisterMock(ProgramManager.class);
-        createAndRegisterMock(ProgramManager2.class);
-        defaultIssueDao = createAndRegisterMock(DefaultIssueDao.class);
-        issueDao = createAndRegisterMock(IssueDAO.class);
+        clinicMessageManager = createAndRegisterMock(ClinicMessageManager.class);
+        siteDao = createAndRegisterMock(SiteDao.class);
 
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -125,76 +109,52 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(issueAdmin.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        SystemMessage2Action systemMessage = new SystemMessage2Action();
-        response.reset();
-        request.setParameter("method", "save");
-        assertThat(systemMessage.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        response.reset();
-        assertThat(systemMessage.save()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        ClinicMessage2Action clinicMessage = new ClinicMessage2Action();
+        for (String verb : List.of("save", "expire", "delete")) {
+            response.reset();
+            request.setParameter("method", verb);
+            assertThat(clinicMessage.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
 
-        OrganizationMessage2Action orgMessage = new OrganizationMessage2Action();
-        response.reset();
-        request.setParameter("method", "save");
-        assertThat(orgMessage.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        response.reset();
-        assertThat(orgMessage.save()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-        DefaultEncounterIssue2Action defaultIssue = new DefaultEncounterIssue2Action();
-        response.reset();
-        request.setParameter("method", "save");
-        assertThat(defaultIssue.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        response.reset();
-        request.setParameter("method", "remove");
-        assertThat(defaultIssue.execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-        verifyNoInteractions(issueAdminManager, systemMessageDao, orgMsgManager, defaultIssueDao, issueDao);
+        verifyNoInteractions(issueAdminManager, clinicMessageManager);
     }
 
     @Test
-    void shouldThrowSecurityExceptionBeforeMethodRefusal_onUnauthorizedSystemOrOrgMessageSave() {
+    void shouldThrowSecurityExceptionBeforeMethodRefusal_onUnauthorizedClinicMessageSave() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.systemMessage", "w", null)).thenReturn(false);
         request.setMethod("GET");
         request.setParameter("method", "save");
 
-        SystemMessage2Action systemMessage = new SystemMessage2Action();
-        OrganizationMessage2Action organizationMessage = new OrganizationMessage2Action();
-        DefaultEncounterIssue2Action defaultEncounterIssue = new DefaultEncounterIssue2Action();
-
-        assertThatThrownBy(systemMessage::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(organizationMessage::execute).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(defaultEncounterIssue::execute).isInstanceOf(SecurityException.class);
+        ClinicMessage2Action clinicMessage = new ClinicMessage2Action();
+        assertThatThrownBy(clinicMessage::execute).isInstanceOf(SecurityException.class);
     }
 
     @Test
-    void shouldPreserveGetReadsAndAuthorizedPostMutations_forIssueAndMessageActions() {
+    void shouldPreserveGetReadsAndAuthorizedPostMutations_forIssueAndClinicMessageActions() {
         request.setMethod("GET");
         when(issueAdminManager.getIssueAdmins()).thenReturn(List.of());
-        when(secRoleDao.findAll()).thenReturn(List.of());
-        when(systemMessageDao.findAll()).thenReturn(List.of());
-        when(defaultIssueDao.findAll()).thenReturn(List.of());
-        when(orgMsgManager.getMessages()).thenReturn(List.of());
+        SecRole role = new SecRole();
+        role.setName("doctor");
+        when(secRoleDao.findAll()).thenReturn(List.of(role));
+        when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
+        when(siteDao.getAllSites()).thenReturn(List.of());
 
         assertThat(new IssueAdmin2Action().execute()).isEqualTo("list");
         request.setParameter("method", "edit");
         assertThat(new IssueAdmin2Action().execute()).isEqualTo("edit");
         request.removeAllParameters();
-        assertThat(new SystemMessage2Action().execute()).isEqualTo("list");
-        assertThat(new OrganizationMessage2Action().execute()).isEqualTo("list");
-        request.setParameter("method", "editRemove");
-        assertThat(new DefaultEncounterIssue2Action().execute()).isEqualTo("editRemove");
+        assertThat(new ClinicMessage2Action().execute()).isEqualTo("list");
 
         request.setMethod("POST");
         request.removeAllParameters();
         request.setParameter("method", "save");
-        io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto issue =
-                new io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto();
+        IssueAdminFormDto issue = new IssueAdminFormDto();
         issue.setCode("FAKE01");
+        issue.setDescription("Custom issue");
+        issue.setRole(role.getName());
         IssueAdmin2Action issueAction = new IssueAdmin2Action() {
             @Override
             public String getText(String aTextName) {
@@ -203,74 +163,37 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         };
         issueAction.setIssueAdmin(issue);
         assertThat(issueAction.execute()).isEqualTo("list");
-        verify(issueAdminManager).saveIssueAdmin(argThat(saved -> saved != null && "FAKE01".equals(saved.getCode())));
+        verify(issueAdminManager).saveIssueAdmin(argThat(saved ->
+                saved != null && "FAKE01".equals(saved.getCode()) && Issue.CUSTOM_ISSUE.equals(saved.getType())
+                        && role.getName().equals(saved.getRole())));
 
+        Issue deletable = new Issue();
+        deletable.setId(12L);
+        deletable.setType(Issue.CUSTOM_ISSUE);
+        when(issueAdminManager.getIssueAdmin("12")).thenReturn(deletable);
         request.setParameter("method", "delete");
         request.setParameter("issueAdmin.id", "12");
         assertThat(issueAction.execute()).isEqualTo("list");
         verify(issueAdminManager).removeIssueAdmin("12");
 
-        SystemMessage msg = new SystemMessage();
-        msg.setMessage("FAKE system msg");
-        SystemMessage2Action sysAction = new SystemMessage2Action() {
+        ClinicMessageFormDto msgForm = new ClinicMessageFormDto();
+        msgForm.setMessage("FAKE clinic banner");
+        msgForm.setExpiryDate("2099-12-31");
+        msgForm.setExpiryTime("23:59");
+        SystemMessage persisted = new SystemMessage();
+        persisted.setId(55);
+        when(clinicMessageManager.saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class)))
+                .thenReturn(persisted);
+        ClinicMessage2Action msgAction = new ClinicMessage2Action() {
             @Override
             public String getText(String aTextName) {
                 return aTextName;
             }
         };
-        sysAction.setSystem_message(msg);
+        org.springframework.test.util.ReflectionTestUtils.setField(msgAction, "clinicMessage", msgForm);
+        request.removeAllParameters();
         request.setParameter("method", "save");
-        assertThat(sysAction.execute()).isEqualTo("list");
-        verify(systemMessageDao).persist(msg);
-
-        Facility facility = new Facility();
-        facility.setId(5);
-        facility.setName("FAKE Clinic");
-        request.getSession().setAttribute("currentFacility", facility);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
-        when(orgMsgManager.getMessagesByFacilityIdOrNull(5)).thenReturn(List.of());
-        FacilityMessageFormDto facMsg = new FacilityMessageFormDto();
-        facMsg.setFacilityId(5);
-        facMsg.setMessage("FAKE facility msg");
-        when(facilityDao.find((Object) Integer.valueOf(5))).thenReturn(facility);
-        OrganizationMessage2Action orgAction = new OrganizationMessage2Action() {
-            @Override
-            public String getText(String aTextName) {
-                return aTextName;
-            }
-        };
-        orgAction.setFacility_message(facMsg);
-        assertThat(orgAction.execute()).isEqualTo("list");
-        verify(orgMsgManager).saveFacilityMessage(argThat(saved ->
-                saved != null && Integer.valueOf(5).equals(saved.getFacilityId())));
-
-        Issue matched = new Issue();
-        matched.setId(77L);
-        DefaultIssue storedDefault = new DefaultIssue();
-        storedDefault.setIssueIds("77,88");
-        when(issueDao.findIssueByCode(new String[]{"FAKECODE"})).thenReturn(List.of(matched));
-        when(defaultIssueDao.getLastestDefaultIssue()).thenReturn(storedDefault);
-        request.setParameter("issueNames", "FAKECODE");
-        assertThat(new DefaultEncounterIssue2Action().execute()).isEqualTo("list");
-        verify(defaultIssueDao).saveDefaultIssue(storedDefault);
-        assertThat(storedDefault.getIssueIds()).isEqualTo("77");
-
-        storedDefault.setIssueIds("77,88");
-        request.setParameter("method", "remove");
-        assertThat(new DefaultEncounterIssue2Action().execute()).isEqualTo("list");
-        verify(defaultIssueDao, times(2)).saveDefaultIssue(storedDefault);
-        assertThat(storedDefault.getIssueIds()).isEqualTo("88");
-    }
-
-    @Test
-    void shouldRequireLoggedInSessionAndRenderView_inOrganizationMessageView() {
-        OrganizationMessage2Action viewAction = new OrganizationMessage2Action();
-        assertThat(viewAction.view()).isEqualTo("view");
-
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
-        OrganizationMessage2Action unauthenticatedAction = new OrganizationMessage2Action();
-        assertThatThrownBy(unauthenticatedAction::view)
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("not logged in");
+        assertThat(msgAction.execute()).isEqualTo("list");
+        verify(clinicMessageManager).saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class));
     }
 }

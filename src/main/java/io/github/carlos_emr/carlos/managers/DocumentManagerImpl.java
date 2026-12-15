@@ -58,11 +58,15 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
@@ -83,8 +87,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * OpenPDF's {@link ImagePDFCreator} or resolving PDF document paths).
  *
  * <p>All document operations are protected by {@link SecurityInfoManager} privilege checks
- * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects. Patient consent
- * is verified for provider-specific document access.
+ * on the {@code _edoc} and {@code _newCasemgmt.documents} security objects.
  *
  * <p>Documents are stored on the file system in the directory configured by the
  * {@code DOCUMENT_DIR} property, with metadata persisted in the {@code document} and
@@ -113,6 +116,7 @@ public class DocumentManagerImpl implements DocumentManager {
 
     @Autowired
     private OutboundEmailArchiveDao outboundEmailArchiveDao;
+    private io.github.carlos_emr.carlos.commn.dao.DemographicDao demographicDao;
 
     @Autowired
     private CtlDocumentDao ctlDocumentDao;
@@ -125,9 +129,6 @@ public class DocumentManagerImpl implements DocumentManager {
 
     @Autowired
     private ProviderInboxRoutingDao providerInboxRoutingDao;
-
-    @Autowired
-    private PatientConsentManager patientConsentManager;
 
     @Autowired
     private ProviderLabRoutingDao providerLabRoutingDao;
@@ -194,6 +195,7 @@ public class DocumentManagerImpl implements DocumentManager {
      * @throws IOException If actions related to getting document data fail
      * @throws SecurityException if the caller cannot write documents to the specified patient record
      */
+    @Transactional(rollbackFor = IOException.class)
     public Document createDocument(LoggedInInfo loggedInInfo, Document document, Integer demographicNo, String providerNo, byte[] documentData) throws IOException {
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", "")) {
@@ -205,24 +207,8 @@ public class DocumentManagerImpl implements DocumentManager {
                     securityInfoManager, loggedInInfo, demographicNo.toString());
         }
 
-        // Generates filename and path data and saves the document data to the file system
-        String documentPath = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        String rawFileName = document.getDocfilename();
-        File file;
-        String fileName;
-        try {
-            String normalizedFileName = PathValidationUtils.validateFileName(rawFileName);
-            file = createUniqueDocumentFile(normalizedFileName, new File(documentPath), documentData);
-            fileName = file.getName();
-            // Assigned here rather than after the page-count/persist steps below: a caller that
-            // cleans up an orphaned file when a later step fails can only find it by the
-            // server-generated name, and its own pre-normalization name matches nothing on disk.
-            // OutboundEmailArchiveServiceImpl depends on this ordering.
-            document.setDocfilename(fileName);
-        } catch (SecurityException e) {
-            logger.error("Document filename failed path validation");
-            throw new IOException("Document filename failed path validation", e);
-        }
+        File file = writeNewDocument(document, documentData);
+        String fileName = file.getName();
 
         // Gets the number of pages for the document
         int numberOfPages = 1;
@@ -352,17 +338,10 @@ public class DocumentManagerImpl implements DocumentManager {
     }
 
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Document> results = new ArrayList<Document>();
-        //If the consent type does not exist in the table assume this consent type is not being managed by the clinic, otherwise ensure patient has consented
-        boolean hasConsent = patientConsentManager.hasProviderSpecificConsent(loggedInInfo) || patientConsentManager.getConsentType(ConsentType.PROVIDER_CONSENT_FILTER) == null;
-        if (hasConsent) {
-            results = withoutOutboundEmailArchiveEntries(
-                    documentDao.findByDemographicUpdateAfterDate(
-                            demographicId, updatedAfterThisDateExclusive),
-                    Document::getDocumentNo);
-            LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
-        return (results);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_edoc", "r");
+        List<Document> results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
+        return results;
     }
 
     public List<Document> getDocumentsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive, int itemsToReturn) {
@@ -622,70 +601,94 @@ public class DocumentManagerImpl implements DocumentManager {
         return document;
     }
 
-    /**
-     * Add a document to the CARLOS document library.
-     * <p>
-     * This method actually saves the Document contents to the file system. The document resource
-     * MUST contain valid Base64 encoded document binary data.
-     *
-     * @param loggedInInfo
-     * @param document
-     * @return
-     * @throws Exception
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public Document addDocument(LoggedInInfo loggedInInfo, Document document, CtlDocument ctlDocument) throws Exception {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.documents", SecurityInfoManager.WRITE, null)) {
-            throw new RuntimeException("Access Denied");
+    private File writeNewDocument(Document document, byte[] documentData) throws IOException {
+        if (documentData == null || documentData.length == 0) {
+            throw new IOException("Document content is required");
         }
-
+        // Generates filename and path data and saves the document data to the file system
+        String documentPath = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String rawFileName = document.getDocfilename();
+        File file;
         try {
-
-            // is this new file or an update?
-            Document existingDocument = getDocumentByDemographicAndFilename(loggedInInfo, ctlDocument.getId().getModuleId(), document.getDocfilename());
-
-            if (existingDocument != null && existingDocument.getId() != null && existingDocument.getId() > 0) {
-                document.setDocumentNo(existingDocument.getId());
-            }
-
-            // Always write to file system, updates will overwrite.
-            EDocUtil.writeDocContent(document.getDocfilename(), document.getBase64Binary());
-
-            /*
-             *  This ensures that all incoming documents contain the highly required default of 0.
-             *  A null here will break other parts of CARLOS functionality.
-             */
-            if (document.getNumberofpages() == null) {
-                document.setNumberofpages(0);
-            }
-
-            /*
-             *  Get the page count if the document is PDF and the page count is not already given.
-             *  The page count is usually missing in documents that are imported from external sources.
-             *  This method is a catch-all to ensure that the page count is not missed in all PDFs.
-             */
-            if ("application/pdf".equalsIgnoreCase(document.getContenttype()) && document.getNumberofpages() == 0) {
-                int pagecount = EDocUtil.getPDFPageCount(document.getDocfilename());
-                document.setNumberofpages(pagecount);
-            }
-
-            // save document method handles both new saves and updates
-            saveDocument(loggedInInfo, document, ctlDocument);
-
-            // confirm success if the file saved correctly.
-            if (document.getId() != null && document.getId() > 0) {
-                LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.addDocument", "Document Id: " + document.getId());
-                return document;
-            }
-
-        } catch (Exception e) {
-            // catch exception, document, and then throw.
-            LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.addDocument", "Exception thrown during document save: " + e.getMessage());
-            throw e;
+            String normalizedFileName = PathValidationUtils.validateFileName(rawFileName);
+            File directory = PathValidationUtils.resolveConfiguredDirectory(documentPath, "DOCUMENT_DIR");
+            file = createUniqueDocumentFile(normalizedFileName, directory, documentData);
+        } catch (SecurityException e) {
+            logger.error("Document filename failed path validation");
+            throw new IOException("Document filename failed path validation", e);
         }
 
-        return null;
+        // The file was created exclusively for this row. A flush or commit can still
+        // fail after this method returns, so use the actual transaction outcome.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        try {
+                            Files.deleteIfExists(file.toPath());
+                        } catch (IOException failure) {
+                            logger.error("Could not remove a rolled-back document file");
+                        }
+                    } else if (status == STATUS_UNKNOWN) {
+                        logger.warn("Document transaction outcome unknown, retaining the file");
+                    }
+                }
+            });
+        }
+
+        return file;
+    }
+
+    /**
+     * Imports a new patient document into a unique file and rolls it back with its database rows.
+     * No existing document is selected or replaced by its supplied filename.
+     *
+     * @param loggedInInfo authenticated importer
+     * @param document new document and its binary content
+     * @param ctlDocument link to the authorized patient
+     * @return the persisted document
+     * @throws Exception if authorization, file creation or persistence fails
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Document addDocument(LoggedInInfo loggedInInfo, Document document, CtlDocument ctlDocument) throws Exception {
+        if (document == null || document.getId() != null && document.getId() > 0
+                || ctlDocument == null || ctlDocument.getId() == null
+                || !DocumentDao.Module.DEMOGRAPHIC.getName().equals(ctlDocument.getId().getModule())) {
+            throw new IllegalArgumentException("A new patient document is required");
+        }
+        Integer patient = ctlDocument.getId().getModuleId();
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.require(
+                loggedInInfo, securityInfoManager, "_newCasemgmt.documents", "w", patient);
+        // Serialize exact retries with the first import for this chart, including on a second node.
+        // A changed attachment or a different consultation has a different import digest.
+        if (DocumentDao.DocumentType.ECONSULT.getName().equals(document.getDoctype())
+                && document.getDocxml() != null && document.getDocxml().startsWith("<otn-import sha256=")) {
+            if (!demographicDao.lockForMerge(patient)) throw new IllegalArgumentException("Missing eConsult patient");
+            for (Document prior : documentDao.findByDemographicAndDoctype(patient, DocumentDao.DocumentType.ECONSULT)) {
+                if (document.getDocxml().equals(prior.getDocxml())
+                        && loggedInInfo.getLoggedInProviderNo().equals(prior.getDoccreator())) {
+                    return prior;
+                }
+            }
+        }
+        File file = writeNewDocument(document, document.getBase64Binary());
+        document.setDocfilename(file.getName());
+        if (document.getNumberofpages() == null) {
+            document.setNumberofpages(0);
+        }
+        String mediaType = document.getContenttype();
+        if (mediaType != null && com.google.common.base.Ascii.equalsIgnoreCase("application/pdf", mediaType)
+                && document.getNumberofpages() == 0) {
+            document.setNumberofpages(EDocUtil.getPDFPageCount(file.getName()));
+        }
+        saveDocument(loggedInInfo, document, ctlDocument);
+        if (document.getId() == null || document.getId() <= 0) {
+            throw new IOException("Unable to persist document");
+        }
+        LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.addDocument", "Document Id: " + document.getId());
+        return document;
     }
 
     public List<String> getProvidersThatHaveAcknowledgedDocument(LoggedInInfo loggedInInfo, Integer documentId) {

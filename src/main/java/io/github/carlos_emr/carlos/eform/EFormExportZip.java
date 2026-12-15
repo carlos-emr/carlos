@@ -490,7 +490,7 @@ public class EFormExportZip {
         for (Entry<String, EForm> entry : eformTable.entrySet()) {
             StagedEntry staged = tempFiles.get(entry.getKey());
             if (staged == null) {
-                throw new IOException("ZIP form refers to a missing HTML entry");
+                throw new EFormImportHtmlMissingException(entry.getValue().getFormName(), entry.getKey());
             }
             File htmlFile = PathValidationUtils.validateExistingPath(staged.file(), imageTempFolderDir);
             String html = new String(Files.readAllBytes(htmlFile.toPath()));

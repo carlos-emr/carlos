@@ -111,7 +111,7 @@ class ViewSearchRefDocAjax2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         // Default: empty results
         when(mockProfessionalSpecialistDao.findByFullName(any(), any())).thenReturn(Collections.emptyList());
-        when(mockProfessionalSpecialistDao.findByReferralNo(any())).thenReturn(Collections.emptyList());
+        when(mockProfessionalSpecialistDao.findByReferralNoPrefix(any())).thenReturn(Collections.emptyList());
         when(mockProfessionalSpecialistDao.findByFullNameAndSpecialtyAndAddress(
                 any(), any(), any(), any(), any())).thenReturn(Collections.emptyList());
         when(mockProfessionalSpecialistDao.findByPhoneContains(any(), anyInt())).thenReturn(Collections.emptyList());
@@ -161,7 +161,7 @@ class ViewSearchRefDocAjax2ActionUnitTest extends CarlosUnitTestBase {
 
         when(mockProfessionalSpecialistDao.findByFullName("Smit", ""))
                 .thenReturn(Arrays.asList(a, b));
-        when(mockProfessionalSpecialistDao.findByReferralNo("Smit%"))
+        when(mockProfessionalSpecialistDao.findByReferralNoPrefix("Smit"))
                 .thenReturn(Collections.singletonList(aDup));
 
         mockRequest.setParameter("term", "Smit");

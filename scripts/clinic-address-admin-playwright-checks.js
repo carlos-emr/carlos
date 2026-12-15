@@ -6,9 +6,9 @@
  *   shell's iframe) ▸ change every field ▸ Submit (POST method=update) ▸ open the page again.
  * Asserts:
  *   - The page opens on the stored `clinic` row: every input shows its column.
- *   - Submit stores exactly what was typed into the one clinic row, punctuation, accents and the
- *     phone/fax delimiter fields included, and adds no second row.
- *   - The page shown after Submit, and the page opened again from the menu, show the stored values.
+ *   - Submit stores the phone and fax fields in canonical form and preserves punctuation and
+ *     accents in the other fields. No second row is added.
+ *   - Both the submitted page and the page reopened from the menu show readable phone numbers.
  *   - The letterheads follow the edit, for the owned patient: the Rx print preview (E-Chart ▸ Prescriptions ▸ a
  *     custom drug ▸ Save And Print, the nested ViewPreview2 frame) shows the edited clinic name and address, and
  *     its phone and fax unless the prescriber's own Rx contact details replace them (RxProviderData.convertProvider:
@@ -29,6 +29,7 @@ const ui = require('./lib/playwright-ui');
 const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers');
 const { stageCustomDrug, clearOwnedPrescriptionRows } = require('./rx-stash-patient-isolation-playwright-checks');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
+const { shownPhone } = require('./lib/phone-fixture');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 20000;
@@ -68,8 +69,8 @@ function rxLetterhead(sql, providerNo, typed) {
     city: rxAddress ? prop('rxCity') : typed['clinic.clinicCity'],
     province: rxAddress ? prop('rxProvince') : typed['clinic.clinicProvince'],
     postal: rxAddress ? prop('rxPostal') : typed['clinic.clinicPostal'],
-    phone: prop('rxPhone') || workPhone || typed['clinic.clinicPhone'],
-    fax: prop('faxnumber') || xmlFax || typed['clinic.clinicFax'],
+    phone: shownPhone(prop('rxPhone') || workPhone || typed['clinic.clinicPhone']),
+    fax: shownPhone(prop('faxnumber') || xmlFax || typed['clinic.clinicFax']),
   };
 }
 
@@ -117,12 +118,19 @@ async function workflow(s) {
     'clinic.clinicAddress': `12-B O'Neil Street, Suite #3`,
     'clinic.clinicCity': 'Trois-Rivières',
     'clinic.clinicPostal': 'A1A 1A1',
-    'clinic.clinicPhone': '555-010-0199',
-    'clinic.clinicFax': '555-010-0198',
+    'clinic.clinicPhone': '613-555-0199',
+    'clinic.clinicFax': '613-555-0198',
     'clinic.clinicLocationCode': `F${tag.slice(0, 3)}`,
     'clinic.clinicProvince': 'QC',
-    'clinic.clinicDelimPhone': '555-010-0199 x12',
-    'clinic.clinicDelimFax': '555-010-0198',
+    'clinic.clinicDelimPhone': '613-555-0199 ext. 12',
+    'clinic.clinicDelimFax': '613-555-0198',
+  };
+  const expectedStorage = {
+    ...typed,
+    'clinic.clinicPhone': '+16135550199',
+    'clinic.clinicFax': '+16135550198',
+    'clinic.clinicDelimPhone': '+16135550199;ext=12',
+    'clinic.clinicDelimFax': '+16135550198',
   };
   const stored = () => {
     const [row] = sql.rows(`SELECT ${Object.values(COLUMNS).join(',')} FROM clinic WHERE clinic_no=${clinicNo}`);
@@ -154,7 +162,8 @@ async function workflow(s) {
   const shown = async () => Object.fromEntries(await Promise.all(Object.keys(COLUMNS).map(async name =>
     [name, await frame.locator(`input[name="${name}"]`).inputValue()])));
   // A NULL column reads back as null, and the page shows it as an empty input.
-  const asStored = values => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, value ?? '']));
+  const asStored = values => Object.fromEntries(Object.entries(values).map(([name, value]) =>
+    [name, /(?:Phone|Fax)$/.test(name) ? shownPhone(value) : value ?? '']));
 
   await s.step('Administration ▸ Clinic/Agency Address opens on the stored clinic row', async () => {
     await openFromMenu('the clinic address page');
@@ -168,7 +177,7 @@ async function workflow(s) {
     }
     await frameNavigation(() => frame.locator('form[action$="/admin/ManageClinic"] input[type="submit"]').click(), 'the page after Submit');
     const after = stored();
-    for (const [name, value] of Object.entries(typed)) {
+    for (const [name, value] of Object.entries(expectedStorage)) {
       h.assert(after[name] === value, `${name} was stored as "${after[name]}", not "${value}"`);
     }
     h.assert(sql.value('SELECT COUNT(*) FROM clinic') === '1', 'Submit added a second clinic row instead of updating the one');

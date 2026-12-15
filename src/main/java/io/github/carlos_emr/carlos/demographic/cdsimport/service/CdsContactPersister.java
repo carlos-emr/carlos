@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.model.Contact;
@@ -38,6 +40,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** Creates an external contact and its source role associations without creating another patient. */
 @Service
 public class CdsContactPersister {
+    private PhoneOriginalDao originals;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void usePhoneOriginals(PhoneOriginalDao dao) {
+        this.originals = dao;
+    }
+
     private final ContactDao contacts;
     private final DemographicContactDao associations;
     private final CdsImportLedgerService ledger;
@@ -66,6 +75,7 @@ public class CdsContactPersister {
         contacts.flush();
         Map<String, String> references = new LinkedHashMap<>();
         references.put("Contact", contact.getId().toString());
+        CdsPhoneProjection.archive(originals, value.phoneChanges(), "Contact", contact.getId().toString(), Map.of());
         int index = 0;
         for (String role : value.roles()) {
             DemographicContact association =
@@ -94,7 +104,10 @@ public class CdsContactPersister {
     }
 
     private static String summary(String code) {
+        if (code.startsWith("CDS_PHONE_TYPO_FIXED_")) return "A telephone typo was corrected; the source was archived";
         return switch (code) {
+            case "CDS_PHONE_TEXT_MOVED", "CDS_PHONE_FIELD_EMPTIED", "CDS_PHONE_EXTENSION_CONFLICT" ->
+                    "Telephone details were moved to the contact note and archived";
             case "CDS_CONTACT_CONSENT_NOT_ASSERTED" ->
                     "The source does not assert permission to contact; consent remains unknown";
             case "CDS_CONTACT_MULTIPLE_PURPOSES_SOURCE_VIEW" ->
@@ -140,7 +153,7 @@ public class CdsContactPersister {
         row.setType(DemographicContact.TYPE_CONTACT);
         row.setCategory(DemographicContact.CATEGORY_PERSONAL);
         row.setRole(role);
-        row.setNote(value.note());
+        row.setNote(value.associationNote());
         row.setEc(Boolean.TRUE.equals(value.emergencyContact()) ? "true" : null);
         row.setSdm(Boolean.TRUE.equals(value.substituteDecisionMaker()) ? "true" : null);
         row.setConsentToContact(

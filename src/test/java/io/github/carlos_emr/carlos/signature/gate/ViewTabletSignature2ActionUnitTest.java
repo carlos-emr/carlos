@@ -50,11 +50,18 @@ class ViewTabletSignature2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("w"), isNull()))
                 .thenReturn(true);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        mockRequest.getSession();
+        mockRequest.setParameter("demographicNo", "42");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", (String) null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", "42")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
         action = new ViewTabletSignature2Action();
     }
 
     @AfterEach
     void tearDown() {
+        mockRequest.getSession().invalidate();
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
     }
@@ -62,6 +69,16 @@ class ViewTabletSignature2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnSuccess_whenAuthorized() throws Exception {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("captureModule")).isEqualTo("E_FORM");
+        assertThat(mockRequest.getAttribute("capturePatient")).isEqualTo("42");
+    }
+
+    @Test
+    void shouldRefuseMismatchedPatient_whenPadAlreadyIssued() throws Exception {
+        action.execute();
+        mockRequest.setParameter("signatureRequestId", (String) mockRequest.getAttribute("signatureRequestId"));
+        mockRequest.setParameter("demographicNo", "41");
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -73,10 +90,10 @@ class ViewTabletSignature2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldThrow_whenPrivilegeDenied() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_con w");
+                .hasMessageContaining("capture unavailable");
     }
 
     @Test

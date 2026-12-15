@@ -77,6 +77,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     void prepare() {
         login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("101");
+        when(createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProviderManager2.class)
+                .getProvider(login, "101")).thenReturn(new io.github.carlos_emr.carlos.commn.model.Provider("101"));
         security = createAndRegisterMock(SecurityInfoManager.class);
         mappings = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao.class);
         when(security.hasPrivilege(eq(login), eq("_msg"), eq("r"), isNull())).thenReturn(true);
@@ -269,6 +271,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     @CsvSource({"true", "false"})
     void shouldRequireWritePrivilege_whenUnlinkingOwnedMessage(boolean writable) throws Exception {
         allowSharedChart();
+        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = new org.springframework.transaction.support.SimpleTransactionStatus();
         request.setMethod("POST");
         request.addParameter("demographic_no", "42");
         when(security.hasPrivilege(login, "_msg", "w", null)).thenReturn(writable);
@@ -280,11 +284,14 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         action.setMessageNo(new String[]{"100"});
 
         if (writable) {
+            when(transactions.getTransaction(any())).thenReturn(status);
             assertThat(action.execute()).isEqualTo("demoMsg");
             verify(mappings).remove(100, 42);
+            verify(transactions).commit(status);
         } else {
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             verify(mappings, never()).remove(anyInt(), anyInt());
+            verifyNoInteractions(transactions);
         }
     }
 

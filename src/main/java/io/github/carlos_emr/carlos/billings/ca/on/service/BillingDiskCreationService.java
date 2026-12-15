@@ -362,8 +362,6 @@ public class BillingDiskCreationService {
         // Preserve the stored batch identity and counts; the persister updates
         // only the operator-editable fields, so the rendered DTO must match it.
         obj.setMohOffice(moh_office);
-        String batchid = UtilDateUtilities.getToday("yyyyMMdd") + getDefaultRightJust("0", 4, seqNum);
-        obj.setBatchId(batchid);
         obj.setSpecialty(providerData.getSpecialtyCode());
         String strDateTime = UtilDateUtilities.getToday("yyyy-MM-dd HH:mm:ss");
         obj.setUpdatedatetime(strDateTime);

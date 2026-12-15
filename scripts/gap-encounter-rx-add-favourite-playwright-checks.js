@@ -119,14 +119,21 @@ async function workflow(s) {
   // The write-script page lists every staged card of the patient, each with its own "Add to Favorites".
   let writeScript;
   const favouriteByLink = async (link, favouriteName) => {
-    const saved = writeScript.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/addFavoriteWriteScript'), { timeout: 30000 });
     let response;
     const dialogs = await h.withExpectedDialogs(writeScript, async () => {
-      await link.click();
-      response = await saved;
+      // Keep the dialog handler scoped to this click through the asynchronous save callback.
+      [response] = await Promise.all([
+        writeScript.waitForResponse(r => r.request().method() === 'POST'
+          && new URL(r.url()).pathname.endsWith('/rx/addFavoriteWriteScript')
+          && new URLSearchParams(r.request().postData() || '').get('favoriteName') === favouriteName, { timeout: 30000 }),
+        writeScript.waitForEvent('dialog', { predicate: dialog => dialog.type() === 'alert', timeout: 30000 }),
+        link.click(),
+      ]);
     }, { accept: true, promptText: favouriteName });
-    h.assert(dialogs.length === 1 && dialogs[0].type === 'prompt', 'The write-script Add to Favorites did not ask for a name');
-    h.assert(response.request().method() === 'POST', 'rx/addFavoriteWriteScript was not a POST');
+    // Only the save callback's localized success notice is valid here (oscarrx.editfavorites.msgchangessaved).
+    const savedNotices = ['Changes saved!', 'Changements savegardés!', '¡Cambios guardados!', 'Zmiany zapisane!', 'Mudança salva!'];
+    h.assert(dialogs.length === 2 && dialogs[0].type === 'prompt' && dialogs[1].type === 'alert'
+      && savedNotices.includes(dialogs[1].text), 'Add to Favorites did not prompt for a name then confirm the save');
     return response;
   };
 

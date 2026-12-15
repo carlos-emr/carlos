@@ -8,6 +8,12 @@ carlos-emr (2026.09.0~snapshot33) resolute; urgency=medium
 
   * Preserve encounter notes, appointment and prescription details, patient
     privacy choices, lab routing and the clinic follow-up workflows.
+  * Keep Programs unavailable during development. On install and the next
+    upgrade, disable program and facility record filtering. Keep facility
+    login context and facility-dependent signing and routing.
+  * Use CARLOS as patient program index 0. Retire operational CAISI
+    admissions and provider-specific consent filtering. Preserve their history.
+    Records previously hidden solely by the retired filters may become visible.
   * Preserve longer OSCAR billing identifiers, lab disciplines and measurement
     mapping types on import. Include the companion preflight and recovery changes.
 

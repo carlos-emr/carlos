@@ -86,6 +86,33 @@ test('bound insertId reads its generated key from the INSERT connection without 
   assert.throws(() => harness.insertId({ insertId: () => '0' }, 'INSERT INTO t VALUES(?)', 'row', ['x']), /not created/);
 });
 
+test('a large bound fixture transaction stays on one connection and keeps SQL out of argv', () => {
+  const calls = [];
+  const runner = createSqlRunner({ host: '127.0.0.1', password: 'secret' }, {
+    exec: (_file, args, options) => {
+      if (args.some(arg => Buffer.byteLength(arg) >= 128 * 1024)) {
+        throw Object.assign(new Error('argument too large'), { code: 'E2BIG' });
+      }
+      calls.push({ args, options });
+      return '';
+    }, env: {},
+  });
+  const statements = Array.from({ length: 1500 }, (_, row) => ({
+    query: 'DELETE FROM synthetic_only WHERE owner_id=?', parameters: [row + 1],
+  }));
+  try {
+    runner.transaction(statements);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].args.includes('-e'), false);
+    assert.ok(calls[0].args.includes('--skip-force'));
+    const input = calls[0].options.input;
+    assert.ok(Buffer.byteLength(input) > 128 * 1024);
+    assert.equal(input.match(/EXECUTE carlos_pw_statement USING/g).length, statements.length);
+    assert.match(input, /^START TRANSACTION;/);
+    assert.match(input, /; COMMIT;\n$/);
+  } finally { runner.dispose(); }
+});
+
 test('TLS verification is only waived for a demonstrably local target (issue #3598)', () => {
   for (const host of ['localhost', '127.0.0.1', '::1', '10.1.2.3', '192.168.0.9', '172.16.0.1']) {
     assert.equal(isLocalTlsTarget(host), true, `${host} should count as local`);
@@ -1152,6 +1179,16 @@ test('shouldNotRecordFailedStep_whenTheCheckWasInterrupted', async () => {
   assert.equal('failedStep' in result, false);
 });
 
+test('shouldRecordAnInterruptionDuringCleanup_whenTheCheckHadPassed', async () => {
+  const cancellation = { throwIfCancelled() {}, dispose() {}, exitCode: undefined };
+  const processRef = { env: {} };
+  const result = await runCheck({ name: 'interrupted-cleanup', run: async () => {},
+    cleanup: async () => { cancellation.exitCode = 130; }, createCancellation: () => cancellation, processRef, stdout: { log() {} } });
+  assert.equal(result.outcome, 'FAIL');
+  assert.equal(result.detail, 'interrupted');
+  assert.equal(processRef.exitCode, 130);
+});
+
 test('shouldFlagCleanupFailure_whenCleanupFailsAfterALabelledFailure', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-runcheck-cleanup-'));
   try {
@@ -1567,4 +1604,30 @@ for (const [body, headings, refused] of [
 test('error-page detector preserves a failed body read', async () => {
   const page = {locator: () => ({innerText: async () => {throw new Error('page closed');}})};
   await assert.rejects(harness.assertNotErrorPage(page, 'fixture'), /page closed/);
+});
+
+test('runCheck reports late cancellation in structured results and retains cleanup errors', async () => {
+  for (const phase of ['final request', 'cleanup', 'failed cleanup']) {
+    const proc = fakeSignalProcess();
+    let record;
+    const lines = [];
+    await runCheck({
+      name: 'late-interruption', processRef: proc, env: { RESULT_JSON: 'result.json' },
+      stdout: { log: line => lines.push(line) },
+      writeFile: (_, body) => { record = JSON.parse(body); },
+      run: async () => { if (phase === 'final request') await proc.emit('SIGTERM'); },
+      cleanup: async () => {
+        if (phase !== 'final request') await proc.emit('SIGTERM');
+        if (phase === 'failed cleanup') throw new Error('fixture retained');
+      },
+    });
+    assert.equal(proc.exitCode, 143);
+    assert.equal(record.outcome, 'FAIL');
+    assert.match(record.detail, /interrupted/);
+    assert.match(lines[0], /^FAIL /);
+    if (phase === 'failed cleanup') {
+      assert.equal(record.cleanupFailed, true);
+      assert.match(record.detail, /fixture retained/);
+    }
+  }
 });

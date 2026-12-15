@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,17 +73,15 @@ public class User2Action extends ActionSupport {
 
     public String changePassword() throws Exception {
         try {
-
-            UserProperty prop = userPropertyDAO.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            if (prop == null) {
-                prop = new UserProperty();
-                prop.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            }
-            prop.setValue(this.getPassword());
-            userPropertyDAO.saveProp(prop);
+            if (password == null || password.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
+            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
+            DelegateFactory.refreshDelegates();
             request.getSession().setAttribute("isPassChange", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } catch (Exception e) {
+            logger.warn("Could not update the MCEDT account ({})", e.getClass().getSimpleName());
             request.getSession().setAttribute("isPassChange", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
+        } finally {
+            password = null;
         }
 
         return SUCCESS;

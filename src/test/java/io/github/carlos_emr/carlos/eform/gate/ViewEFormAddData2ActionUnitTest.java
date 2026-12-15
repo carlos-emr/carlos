@@ -80,6 +80,9 @@ class ViewEFormAddData2ActionUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/efmformadd_data.jsp"))
                 .thenReturn(mockDispatcher);
 
+        when(mockRequest.getParameter("demographic_no")).thenReturn("123");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", "123")).thenReturn(true);
         action = new ViewEFormAddData2Action();
     }
 
@@ -114,5 +117,12 @@ class ViewEFormAddData2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
+    }
+
+    @Test
+    void shouldRejectForm_whenPatientIsRestricted() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
     }
 }

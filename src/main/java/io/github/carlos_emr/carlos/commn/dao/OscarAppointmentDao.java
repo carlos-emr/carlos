@@ -52,6 +52,21 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public boolean checkForConflict(Appointment appt);
 
+    /** Read the provider's day, including the previous day's overnight visits. */
+    default List<Appointment> findDayForAvailability(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This DAO cannot read provider availability");
+    }
+
+    /** Lock the provider's day while a reservation checks for existing bookings and blocks. */
+    default List<Appointment> findDayForBooking(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This DAO cannot reserve appointments");
+    }
+
+    /** Whether an appointment or block occupies any part of the requested half-open window. */
+    default boolean hasBooking(String providerNo, Date day, Date start, Date end) {
+        throw new UnsupportedOperationException("This DAO cannot check overlapping appointments");
+    }
+
     /**
      * Locks and refreshes an appointment from the current database row, including
      * when it was already loaded in the persistence context. Callers must invoke
@@ -246,7 +261,7 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     public List<io.github.carlos_emr.carlos.commn.dao.projection.BillingOnNewReportUnbilledRow>
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate);
 
-    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<Integer> providerNos);
+    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<String> providerNos);
 
     public List<Object[]> listProviderAppointmentCounts(Date sDate, Date eDate);
 

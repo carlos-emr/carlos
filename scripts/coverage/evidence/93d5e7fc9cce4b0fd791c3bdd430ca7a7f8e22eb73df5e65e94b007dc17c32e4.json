@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1cf1b29996e6800d6caf5769c6a3a44160cbdf9c",
+  "comparisonSha256": "2ecc626579e404d6bbff2518108c97f7ca7574c1d5f05d04e87e1c83a00cdbe3",
+  "baselineCommit": "8a24d0689361de1fcec2b418c76146f41920399b",
+  "baselineSourceTree": "1cf1b29996e6800d6caf5769c6a3a44160cbdf9c",
+  "baselineReportSha256": "183d5e2fb7199be992ada49c28d2a3e95a1adde55b8c6aebb76b6b1b5436d45f",
+  "baselineLane": "PR #6337 focused JDK 25 appointment search, schedule and filter tests. Maven 3.9.11, JaCoCo 0.8.16. Reviewed changes cover availability for each minute of a visit, schedule codes, clock gaps and optional filters. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 106,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "45946900b1a17170623a62e88f370cfc4bedde144e16f11a2d6a3d0227f8fb57",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "AppointmentSearchManagerImplUnitTest,ScheduleManagerUnitTest,FilterRegistryTest,SufficientContiguousTimeFilter*Test",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/ExistingAppointmentFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1c5e010b57b0907e2d011f6e11467b8643f45e31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d3cfefb637c4346a17b1f5cd7ad369b4ca345411"
+    }
+  }
+}

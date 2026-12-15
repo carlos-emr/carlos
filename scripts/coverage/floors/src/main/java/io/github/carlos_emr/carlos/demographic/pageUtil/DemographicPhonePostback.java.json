@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.16981132075472,
+    "instructions": 95.85253456221199,
+    "branches": 83.19327731092437,
+    "missedLines": [
+      73,
+      74,
+      98
+    ],
+    "missedBranchLines": [
+      90,
+      97,
+      105,
+      109,
+      112,
+      113,
+      121,
+      123,
+      138,
+      140,
+      143,
+      147,
+      150,
+      154,
+      163,
+      197
+    ],
+    "executableLines": 106,
+    "sourceBlob": "49a62faca08acdbf8c7f6ca4a9b2cdc0863a170c"
+  },
+  "evidenceSha256": "e481a3f5507d2bf5e396dbc56d0aab9bc9e01ac0e8314c852bcbb2123563723b"
+}

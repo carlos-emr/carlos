@@ -63,6 +63,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("priority", "Normal");
         mockRequest.setParameter("assignedToProviders", "999998");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         tickler = new Tickler();
         tickler.setId(456);
         tickler.setDemographicNo(123);
@@ -155,6 +156,16 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         assertThat(new DbTicklerAdd2Action().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat(mockRequest.getAttribute("rowsAffected")).isNull();
+    }
+
+    @Test
+    void shouldRefuseLockedTicklerBeforeChangingStatusOrAddingComments() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        mockRequest.setParameter("status", "C");
+        mockRequest.setParameter("newMessage", "must not persist");
+        var action = editAction();
+        org.assertj.core.api.Assertions.assertThatThrownBy(action::editTickler).isInstanceOf(SecurityException.class);
+        assertUnchanged();
     }
 
     @Test

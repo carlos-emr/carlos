@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -111,6 +113,23 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
         cal.setTime(today);
         cal.add(Calendar.DAY_OF_MONTH, 7);
         nextWeek = cal.getTime();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"2 times weekly,twice weekly", "5 times daily,5 times daily"})
+    void shouldRoundTripTheCountedSchedule_whenPersistingDirections(String schedule, String expected) {
+        var rx = new RxPrescriptionData.Prescription(0, "000000", DEMO_NO);
+        rx.setSpecial("Take 1 tablet " + schedule + " for 2 weeks");
+        RxUtil.instrucParser(rx);
+        Drug drug = createAndPersist(DEMO_NO, "Synthetic product", "", false);
+        drug.setFreqCode(rx.getFrequencyCode());
+        drug.setSpecial(rx.getSpecial());
+        entityManager.flush();
+        entityManager.clear();
+
+        Drug stored = drugDao.find(drug.getId());
+        assertThat(stored.getFreqCode()).isEqualTo(expected);
+        assertThat(stored.getSpecial()).isEqualTo(rx.getSpecial());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -216,6 +235,34 @@ public class DrugDaoIntegrationTest extends CarlosTestBase {
                     assertThat(copy.getFormat()).isEqualTo(PartialDate.YEARMONTH);
                 });
     }
+
+    @Test
+    void shouldReturnDistinctDirections_forThisPatientAndPrescriber() {
+        for (int index = 0; index < 55; index++) {
+            Drug row = createDrug(DEMO_NO, "Synthetic", "X01", false);
+            row.setSpecial("Take " + index + " with food.");
+            entityManager.persist(row);
+        }
+        Drug duplicate = createDrug(DEMO_NO, "Synthetic", "X01", false);
+        duplicate.setSpecial("Take 54 with food.");
+        entityManager.persist(duplicate);
+        Drug otherPatient = createDrug(DEMO_NO_2, "Synthetic", "X01", false);
+        otherPatient.setSpecial("Other patient");
+        entityManager.persist(otherPatient);
+        Drug otherProvider = createDrug(DEMO_NO, "Synthetic", "X01", false);
+        otherProvider.setProviderNo("998877");
+        otherProvider.setSpecial("Other provider");
+        entityManager.persist(otherProvider);
+        entityManager.flush();
+        var rows = drugDao.findByParameter("BN", "Synthetic", DEMO_NO, PROVIDER_NO);
+        assertThat(rows).hasSize(50);
+        assertThat(rows.stream().map(row -> row[0].toString()).toList())
+                .doesNotHaveDuplicates().doesNotContain("Other patient", "Other provider")
+                .startsWith("Take 54 with food.");
+        assertThat(drugDao.findByParameter("BN", "Missing", DEMO_NO, PROVIDER_NO)).isEmpty();
+        assertThat(drugDao.findByParameter("BN", "Synthetic", DEMO_NO, "")).isEmpty();
+    }
+
 
     private Drug createDrug(int demoNo, String brandName, String atc, boolean archived) {
         Drug drug = new Drug();

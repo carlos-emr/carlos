@@ -82,7 +82,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderLoginCreationService {
 
     /** Program that new case management files notes under (see providerRole.jsp). */
-    static final String CASE_MANAGEMENT_PROGRAM_NAME = "OSCAR";
+    static final String CASE_MANAGEMENT_PROGRAM_NAME = CarlosProperties.DEFAULT_PROGRAM_NAME;
 
     private final SecurityDao securityDao;
     private final SecuserroleDao secuserroleDao;
@@ -239,15 +239,11 @@ public class ProviderLoginCreationService {
 
     /**
      * The {@code OSCAR} program id when new case management is in use, else {@code null}.
-     *
-     * <p>providerRole.jsp also counts a non-empty servlet-context {@code CaseMgmtUsers} list, but
-     * Login2Action only fills that list when CAISI is enabled, and CAISI being enabled already
-     * rules the program out; the property alone decides it.</p>
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private Long caseManagementProgramId() {
-        if (IsPropertiesOn.isCaisiEnable()
+        if (!CarlosProperties.getInstance().isProgramsEnabled()
                 || !"all".equalsIgnoreCase(CarlosProperties.getInstance().getProperty("CASEMANAGEMENT", ""))) {
             return null;
         }

@@ -77,7 +77,7 @@ test('#2771 providerPreferenceQuickLinksAction.jsp sanitizes action parameter be
   assert.match(source, /error\("Missing action case\. action=\{\}",\s*LogSafe\.sanitize\(action\)\)/);
 });
 
-test('#2426 demographicswipe.jsp encodes response text, attributes, and Attach() JS arguments', () => {
+test('#2426 demographicswipe.jsp encodes card fields once for the linked confirmation handler', () => {
   const source = read('src/main/webapp/WEB-INF/jsp/demographic/demographicswipe.jsp');
   assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
   assert.match(source, /<carlos:encode\s+value='<%=\s*responseDescription\s*%>'\s+context="html"\s*\/>/);
@@ -89,8 +89,11 @@ test('#2426 demographicswipe.jsp encodes response text, attributes, and Attach()
     'endyear', 'endmonth', 'enddate',
   ]) {
     assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${attr}\\s*%>'\\s+context="htmlAttribute"\\s*/>`));
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${attr}\\s*%>'\\s+context="javaScriptAttribute"\\s*/>`));
   }
+  assert.doesNotMatch(source, /onclick=|javascript:|javaScriptAttribute/i);
+  const confirmation = read('src/main/webapp/js/demographic/card-confirm.js');
+  assert.match(confirmation, /Attach\(\.\.\.fields\.map/);
+  assert.ok(confirmation.includes('input[readonly][name='));
   assert.match(source, /hcMagneticStripe\.getCardVersion\(\)\s*!=\s*null/);
 });
 

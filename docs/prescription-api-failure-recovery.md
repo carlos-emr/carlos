@@ -36,6 +36,11 @@ catalogue lookup. The `/rxlookup/search` summary uses its existing format.
 On `/rx/favorites`, the opt-in also returns `providerIdentifier` when recorded,
 including leading zeros. The default response retains the numeric `providerNo`.
 
+`POST /rxlookup/parse` returns whole courses in `drug.duration` as an integer, including
+when the input uses `2.0 weeks`. For a fractional course such as `1.5 weeks`, the
+response leaves `drug.duration` empty and returns `drug.durationText="1.5"` and
+`drug.durationUnit="W"` in both JSON and XML.
+
 Detailed favourite reads return the stored course in the top-level `durationText` field.
 For example, a course of 1.5 weeks returns `durationText="1.5"` and `durationUnit="W"`.
 The legacy integer `duration` is empty for this course. A detailed POST accepts up to

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
-const { clickOpensPopup, clickDownloadsOrOpens, clickOpensPopupOrNavigates, typeAutocomplete } = require('./lib/playwright-ui');
+const { clickAndAwaitClose, clickOpensPopup, clickDownloadsOrOpens, clickOpensPopupOrNavigates, typeAutocomplete } = require('./lib/playwright-ui');
 const { createRecorder, wireStrictPage, assertStrictPage } = require('./lib/playwright-harness');
 const { workflow: echartWorkflow } = require('./echart-playwright-checks');
 
@@ -563,3 +563,32 @@ for (const outcome of ['expected-close', 'no-popup', 'other-error', 'opener-stil
     noOutcomeListeners(page, context);
   });
 }
+
+test('clickAndAwaitClose accepts a click interrupted by an observed popup close', async () => {
+  let close;
+  let closed = false;
+  const page = {
+    waitForEvent(event) {
+      assert.equal(event, 'close');
+      return new Promise(resolve => { close = resolve; });
+    },
+    isClosed: () => closed,
+  };
+  await clickAndAwaitClose(page, control(async options => {
+    assert.equal(options.noWaitAfter, true);
+    closed = true;
+    close();
+    throw new Error('locator.click: Target page, context or browser has been closed');
+  }));
+});
+
+test('clickAndAwaitClose rejects missing closes and unrelated click failures', async () => {
+  const page = { waitForEvent: async () => {}, isClosed: () => true };
+  await assert.rejects(clickAndAwaitClose(page, control(async () => { throw new Error('unrelated'); })), /unrelated/);
+  page.isClosed = () => false;
+  await assert.rejects(clickAndAwaitClose(page, control(async () => {
+    throw new Error('Target page, context or browser has been closed');
+  })), /Target page/);
+  page.waitForEvent = async () => { throw new Error('close timed out'); };
+  await assert.rejects(clickAndAwaitClose(page, control(async () => {})), /close timed out/);
+});

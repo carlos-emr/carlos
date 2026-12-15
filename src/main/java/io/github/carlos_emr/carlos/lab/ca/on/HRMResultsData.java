@@ -19,6 +19,8 @@ import java.util.*;
 import java.util.function.Predicate;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
@@ -128,10 +130,31 @@ public class HRMResultsData {
         if (patient != null) {
             demographicManager.checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         }
+        var mode = SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve();
         List<HRMDocumentToProvider> hrmDocResultsProvider = hrmDocumentToProviderDao.findForInbox(
                 providerNo, demographicNumbers, patient, newestDate, oldestDate, viewed, signedOff,
-                isPaged, page, pageSize, signedOffSince);
+                isPaged, page, pageSize, signedOffSince, mode);
 
+        return groupReports(loggedInInfo, hrmDocResultsProvider, mode);
+    }
+
+    /** Read all unsigned routes in a stable order. A version group can span several pages. */
+    public Collection<LabResultData> unsignedForProvider(LoggedInInfo loggedInInfo) {
+        String provider = loggedInInfo.getLoggedInProviderNo();
+        if (provider == null || provider.isBlank()) return List.of();
+        var mode = SpringUtils.getBean(InboxDateSearchTypeResolver.class).resolve();
+        int pageSize = 100;
+        var pages = java.util.stream.IntStream.iterate(0, page -> page + 1)
+                .mapToObj(page -> hrmDocumentToProviderDao.findForInbox(provider, List.of(), null,
+                        null, null, 2, 0, true, page, pageSize, null, mode))
+                .takeWhile(page -> !page.isEmpty())
+                .flatMap(Collection::stream)
+                .filter(route -> provider.equals(route.getProviderNo()));
+        return groupReports(loggedInInfo, pages::iterator, mode);
+    }
+
+    private Collection<LabResultData> groupReports(LoggedInInfo loggedInInfo, Iterable<HRMDocumentToProvider> routes,
+            DateSearchType mode) {
         HashMap<ReportGroup, LabResultData> labResults = new HashMap<>();
         HashMap<ReportGroup, HRMReport> labReports = new HashMap<>();
         Set<Integer> seenDocumentIds = new HashSet<>();
@@ -144,7 +167,7 @@ public class HRMResultsData {
         Predicate<Collection<HRMDocumentToDemographic>> listable = HRMReportAccess.listFilter(
                 SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
 
-        for (HRMDocumentToProvider hrmDocResult : hrmDocResultsProvider) {
+        for (HRMDocumentToProvider hrmDocResult : routes) {
             Integer id = hrmDocResult.getHrmDocumentId();
             // A report can have several provider routes; only distinct documents are versions.
             if (!seenDocumentIds.add(id)) {
@@ -156,17 +179,18 @@ public class HRMResultsData {
             }
             LabResultData lbData = new LabResultData(LabResultData.HRM);
 
-            List<HRMDocument> hrmDocument = hrmDocumentDao.findById(id);
+            HRMDocument document = hrmDocumentDao.findById(id).getFirst();
 
-            lbData.dateTime = Objects.toString(hrmDocument.get(0).getTimeReceived(), "");
+            lbData.dateTime = Objects.toString(document.getTimeReceived(), "");
             lbData.acknowledgedStatus = "U";
-            lbData.reportStatus = hrmDocument.get(0).getReportStatus();
-            lbData.segmentID = hrmDocument.get(0).getId().toString();
-            lbData.setDateObj(hrmDocument.get(0).getReportDate());
+            lbData.reportStatus = document.getReportStatus();
+            lbData.segmentID = document.getId().toString();
+            lbData.setDateObj(mode == DateSearchType.RECEIVED_CREATED
+                    ? document.getTimeReceived() : document.getReportDate());
             lbData.patientName = "Not, Assigned";
 
             // check if patient is matched (the links were read above, for the access decision)
-            HRMReport hrmReport = HRMReportParser.parseReport(loggedInInfo, hrmDocument.get(0).getReportFile());
+            HRMReport hrmReport = HRMReportParser.parseReport(loggedInInfo, document.getReportFile());
             if (hrmReport == null) continue;
 
             hrmReport.setHrmDocumentId(id);

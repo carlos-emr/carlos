@@ -28,6 +28,9 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.to.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneWire;
+
+import java.text.SimpleDateFormat;
 import java.util.Date;
 
 @jakarta.xml.bind.annotation.XmlType(propOrder = {
@@ -81,10 +84,10 @@ public class AppointmentExtTo {
         this.status = status != null ? Character.toString(status) : null;
         this.lastName = lastName;
         this.firstName = firstName;
-        this.phone = phone;
-        this.phone2 = phone2;
+        this.phone = PhoneWire.shown(phone);
+        this.phone2 = PhoneWire.shown(phone2);
         this.email = email;
-        this.demoCell = demoCell;
+        this.demoCell = PhoneWire.shown(demoCell);
         this.reminderPreference = reminderPreference;
         this.hPhoneExt = hPhoneExt;
         this.wPhoneExt = wPhoneExt;
@@ -183,7 +186,7 @@ public class AppointmentExtTo {
     }
 
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = PhoneWire.shown(phone);
     }
 
     public String getPhone2() {
@@ -191,7 +194,7 @@ public class AppointmentExtTo {
     }
 
     public void setPhone2(String phone2) {
-        this.phone2 = phone2;
+        this.phone2 = PhoneWire.shown(phone2);
     }
 
     public String getEmail() {
@@ -207,7 +210,7 @@ public class AppointmentExtTo {
     }
 
     public void setDemoCell(String demoCell) {
-        this.demoCell = demoCell;
+        this.demoCell = PhoneWire.shown(demoCell);
     }
 
     public String getReminderPreference() {

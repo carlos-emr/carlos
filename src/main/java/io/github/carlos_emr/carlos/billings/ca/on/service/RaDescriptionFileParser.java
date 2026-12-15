@@ -55,9 +55,14 @@ public class RaDescriptionFileParser {
         INCOMPLETE_HEADER
     }
 
+    public ParsedFile parse(String filename) {
+        return parse(filename, null);
+    }
+
+    /** Parses the sections belonging to one payment date, including repeated headers for that date. */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public ParsedFile parse(String filename) {
+    public ParsedFile parse(String filename, String selectedPaymentDate) {
         ParsedFile out = new ParsedFile();
         if (filename == null || filename.isEmpty()) {
             out.parseFailureReason = ParseFailureReason.MISSING_FILENAME;
@@ -80,12 +85,19 @@ public class RaDescriptionFileParser {
         try (FileInputStream file = new FileInputStream(raFile);
              InputStreamReader reader = new InputStreamReader(file, StandardCharsets.ISO_8859_1);
              BufferedReader input = new BufferedReader(reader)) {
+            boolean selected = selectedPaymentDate == null;
             String nextline;
             while ((nextline = input.readLine()) != null) {
                 if (nextline.length() < 3 || !"H".equals(nextline.substring(0, 1))) {
                     continue;
                 }
                 String headerCount = nextline.substring(2, 3);
+                if ("1".equals(headerCount) && selectedPaymentDate != null) {
+                    selected = nextline.length() >= 29 && selectedPaymentDate.equals(nextline.substring(21, 29));
+                }
+                if (!selected) {
+                    continue;
+                }
                 switch (headerCount) {
                     case "1" -> parseH1(nextline, out);
                     case "4" -> out.recordCount++;
@@ -129,7 +141,7 @@ public class RaDescriptionFileParser {
                 + "<xml_total>" + newTotal + "</xml_total>"
                 + "<xml_other_total>" + otherTotal + "</xml_other_total>"
                 + "<xml_ob_total>" + obTotal + "</xml_ob_total>"
-                + "<xml_co_total>" + coTotal + "</xml_co_total>";
+                + "<xml_co_total>" + coTotal + "</xml_co_total>" + BillingOnRaService.sourceHashFragment(safeExisting);
     }
 
     private static void parseH1(String line, ParsedFile out) {

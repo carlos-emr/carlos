@@ -721,7 +721,7 @@ public class PATHL7Handler implements MessageHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
+            String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abnormalFlag.equals("") && !abnormalFlag.equalsIgnoreCase("N")) {
                 return (true);
             } else {
@@ -735,7 +735,7 @@ public class PATHL7Handler implements MessageHandler {
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);
             return ("");

@@ -147,14 +147,14 @@ async function workflow(s) {
         await invalid.locator('[name="pcontact.address"]').fill('123 Valid Street');
         h.assert(await saveEditor(invalid) === 200, 'Corrected address could not be saved after validation refusal');
         const first = await editor(); const stale = await editor();
-        await first.locator('[name="pcontact.workPhone"]').fill('555-0109');
+        await first.locator('[name="pcontact.workPhone"]').fill('613-555-0109');
         h.assert(await saveEditor(first) === 200, 'Fresh specialist edit failed');
-        await stale.locator('[name="pcontact.workPhone"]').fill('555-0110');
+        await stale.locator('[name="pcontact.workPhone"]').fill('613-555-0110');
         await expectRejectedEdit(stale, 409);
-        h.assert(await stale.locator('[name="pcontact.workPhone"]').inputValue() === '555-0110', 'Rejected edit lost submitted text');
-        h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '555-0109', 'Stale edit overwrote the newer contact');
+        h.assert(await stale.locator('[name="pcontact.workPhone"]').inputValue() === '613-555-0110', 'Rejected edit lost submitted text');
+        h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '+16135550109', 'Stale edit overwrote the newer contact');
         await expectRejectedEdit(stale, 409);
-        h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '555-0109',
+        h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [referrals.specId]) === '+16135550109',
             'Retrying the stale form overwrote the newer contact');
     });
 

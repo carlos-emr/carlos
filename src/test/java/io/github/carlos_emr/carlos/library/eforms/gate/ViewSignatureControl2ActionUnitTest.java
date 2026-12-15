@@ -48,7 +48,7 @@ class ViewSignatureControl2ActionUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
         action = new ViewSignatureControl2Action();
     }
@@ -73,10 +73,10 @@ class ViewSignatureControl2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldThrow_whenPrivilegeDenied() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("w"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_con w");
+                .hasMessageContaining("_eform w");
     }
 
     @Test

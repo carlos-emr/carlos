@@ -40,8 +40,10 @@
     from the configured number of previous passwords.
 --%>
 <%
-    if (session.getAttribute("user") == null)
+    if (session.getAttribute("user") == null) {
         response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
     String curUser_no = (String) session.getAttribute("user");
 %>
 
@@ -49,117 +51,27 @@
         import="java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityManager" %>
-<%@ page import="io.github.carlos_emr.carlos.security.AccountAccessRevocationService" %>
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-	SecurityManager securityManager = SpringUtils.getBean(SecurityManager.class);
-
-%>
+<%@ page import="io.github.carlos_emr.carlos.security.SelfServiceCredentialService" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogAction" %>
 <%@ page import="io.github.carlos_emr.carlos.log.LogConst" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
-    SecurityDao securityDao = SpringUtils.getBean(SecurityDao.class);
-    Security signedIn = loggedInInfo == null ? null : loggedInInfo.getLoggedInSecurity();
-    Security s = signedIn == null ? null : securityDao.find(signedIn.getId());
-    if (s == null || !curUser_no.equals(s.getProviderNo())) {
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    if (loggedInInfo == null || !curUser_no.equals(loggedInInfo.getLoggedInProviderNo())) {
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
         return;
     }
-    {
-        boolean pinUpdateRequired = false;
-        String updatedPin = null;
-        String updatedPasswordHash = null;
-        String errorMsg = "";
-        //check if the user will change the  PIN
-        if (request.getParameter("pin") != null && request.getParameter("pin").length() > 0 &&
-                request.getParameter("newpin") != null && request.getParameter("newpin").length() > 0 &&
-                request.getParameter("confirmpin") != null && request.getParameter("confirmpin").length() > 0) {
-
-            String pin = request.getParameter("pin");
-            String newPin = request.getParameter("newpin");
-            String confPin = request.getParameter("confirmpin");
-
-            // PINs are stored as salted hashes, so the current PIN can only be checked through
-            // SecurityManager (which still accepts not-yet-migrated legacy values), and the
-            // replacement must be hashed before it is saved. A raw comparison against s.getPin()
-            // would reject every correct PIN once the record has been migrated.
-            if (!securityManager.validatePin(pin, s)) {
-                errorMsg = "PIN Update Error: PIN doesn't match the exisitng one in the system. ";
-            } else if (!newPin.equals(confPin)) {
-                errorMsg = "PIN Update Error: New PIN doesn't match the Confirm PIN. ";
-            } else if (securityManager.validatePin(newPin, s)) {
-                errorMsg = "PIN Update Error: New PIN must be different from the existing PIN. ";
-            } else {
-                pinUpdateRequired = true;
-                // Hash before handing it to updateOwnCredentials, which stores the value as given.
-                updatedPin = securityManager.encodePin(newPin);
-            }
-        }
-
-        boolean passwordUpdateRequired = false;
-		 String oldPassword = request.getParameter("oldpassword");
-		 String newPassword = request.getParameter("mypassword");
-		 String confirmPassword = request.getParameter("confirmpassword");
-
-        //check if the user will change the  Password
-	     if (oldPassword != null && !oldPassword.isEmpty() &&
-				 newPassword != null && !newPassword.isEmpty() &&
-				 confirmPassword != null && !confirmPassword.isEmpty()) {
-
-             if (securityManager.matchesPassword(oldPassword, s.getPassword()) && newPassword.equals(confirmPassword)) {
-		     	if (securityManager.matchesPassword(newPassword, s.getPassword())) {
-                    errorMsg = errorMsg + " Password Update Error: New Password must be different from the existing Password. ";
-                } else {
-		         updatedPasswordHash = securityManager.encodePassword(newPassword);
-                    passwordUpdateRequired = true;
-                }
-            } else {
-		       errorMsg = errorMsg + " Password Update Error: Password doesn't match the existing one in the system. ";
-            }
-        }
-
-        //Persist it if one of them has gone thru.
-        if (passwordUpdateRequired || pinUpdateRequired) {
-
-           	 if(securityManager.checkPasswordAgainstPrevious(newPassword, s.getProviderNo())) {
-                passwordUpdateRequired = false;
-                pinUpdateRequired = false;
-                errorMsg = errorMsg + " Password Update Error: Password cannot be one of your previous records";
-            } else {
-                boolean saved = SpringUtils.getBean(AccountAccessRevocationService.class)
-                        .updateOwnCredentials(loggedInInfo, s, updatedPasswordHash, updatedPin, request);
-                if (saved) {
-                    LogAction.addLog(curUser_no, LogConst.UPDATE, "Password/PIN update.", "", request.getRemoteAddr());
-                } else {
-                    passwordUpdateRequired = false;
-                    pinUpdateRequired = false;
-                    errorMsg += " Login credentials changed. Please retry.";
-                }
-            }
-        }
-
-
-        //In case of the error for any reason go back.
-        if (!errorMsg.isEmpty()) {
-            if (passwordUpdateRequired) {
-                errorMsg = "Password Update Sucsessful However, " + errorMsg;
-            }
-            if (pinUpdateRequired) {
-                errorMsg = "PIN Update Sucsessfull However, " + errorMsg;
-            }
-            response.sendRedirect(request.getContextPath() + "/provider/ViewProviderChangePassword?errormsg=" + SafeEncode.forUriComponent(errorMsg));
-        }
-
-        out.println("<script language='javascript'>self.close();</script>");
-
+    if (!SpringUtils.getBean(SelfServiceCredentialService.class).change(loggedInInfo, request)) {
+        response.sendRedirect(request.getContextPath() + "/provider/ViewProviderChangePassword?errormsg="
+                + SafeEncode.forUriComponent("Credentials unchanged. Check the current values, confirmation and password policy. "
+                        + "After repeated failed checks, wait five minutes before trying again."));
+        return;
     }
+    LogAction.addLog(curUser_no, LogConst.UPDATE, "Password/PIN update.", "", request.getRemoteAddr());
+    out.println("<script>self.close();</script>");
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>

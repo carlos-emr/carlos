@@ -77,8 +77,7 @@ public final class ChartClinicalSummaryProvider implements ClinicalSummaryArtifa
         }
         CarlosProperties properties = CarlosProperties.getInstance();
         if (!"true".equals(properties.getProperty("program_domain.show_echart", "false"))
-                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(demographicNo))
-                && !notes.isClientReferredInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(demographicNo))) {
+                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(demographicNo))) {
             throw new SecurityException("missing required sec object (_eChart)");
         }
         Demographic patient = demographics.getDemographic(user, Integer.valueOf(demographicNo));

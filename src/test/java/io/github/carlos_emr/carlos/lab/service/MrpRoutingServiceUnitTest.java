@@ -52,10 +52,12 @@ import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -172,6 +174,94 @@ class MrpRoutingServiceUnitTest extends CarlosUnitTestBase {
         }
     }
 
+
+    @Nested
+    @DisplayName("matched provider reach (#7112)")
+    class MatchedProviderReach {
+
+        private IncomingLabRulesDao forwardingRules;
+
+        @BeforeEach
+        void setUpForwardingRules() {
+            // ForwardingRules looks its DAO up through SpringUtils.
+            forwardingRules = createAndRegisterMock(IncomingLabRulesDao.class);
+            when(forwardingRules.findRules(anyString())).thenReturn(new java.util.ArrayList<>());
+        }
+
+        private void givenForwarding(String fromProviderNo, String toProviderNo, String forwardType) {
+            IncomingLabRules rule = new IncomingLabRules();
+            rule.setProviderNo(fromProviderNo);
+            rule.setFrwdProviderNo(toProviderNo);
+            rule.addForwardType(forwardType);
+            Provider recipient = new Provider();
+            recipient.setProviderNo(toProviderNo);
+            java.util.List<Object[]> rows = new java.util.ArrayList<>();
+            rows.add(new Object[] {rule, recipient});
+            when(forwardingRules.findRules(fromProviderNo)).thenReturn(rows);
+        }
+
+        @Test
+        @DisplayName("should reach an inbox when the matched provider is active")
+        void shouldReachInbox_whenProviderIsActive() {
+            givenProvider("201", "1");
+            assertThat(service.reachesActiveInbox(" 201 ", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should reach an inbox when an inactive provider forwards to an active covering provider")
+        void shouldReachInbox_whenInactiveProviderForwardsToActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "1");
+            givenForwarding("201", "202", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should follow a chain of inactive providers to an active one")
+        void shouldReachInbox_whenForwardingChainEndsAtActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "0");
+            givenProvider("203", "1");
+            givenForwarding("201", "202", "HL7");
+            givenForwarding("202", "203", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isTrue();
+        }
+
+        @Test
+        @DisplayName("should not reach an inbox when an inactive provider has no forwarding rule")
+        void shouldNotReachInbox_whenInactiveProviderHasNoForwardingRule() {
+            givenProvider("201", "0");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should ignore a forwarding rule that does not cover HL7 labs")
+        void shouldNotReachInbox_whenForwardingRuleIsForAnotherType() {
+            givenProvider("201", "0");
+            givenProvider("202", "1");
+            givenForwarding("201", "202", "DOC");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @Test
+        @DisplayName("should stop on a forwarding cycle of inactive providers")
+        void shouldNotReachInbox_whenForwardingCycleHasNoActiveProvider() {
+            givenProvider("201", "0");
+            givenProvider("202", "0");
+            givenForwarding("201", "202", "HL7");
+            givenForwarding("202", "201", "HL7");
+            assertThat(service.reachesActiveInbox("201", "HL7")).isFalse();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"  "})
+        @DisplayName("should not reach an inbox for a blank provider number")
+        void shouldNotReachInbox_forBlankProviderNumber(String providerNo) {
+            assertThat(service.reachesActiveInbox(providerNo, "HL7")).isFalse();
+            verifyNoInteractions(forwardingRules);
+        }
+    }
 
     @Test
     void shouldTrackFallbackProvenance_whenRulesAreOff() {

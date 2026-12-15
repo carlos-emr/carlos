@@ -66,16 +66,18 @@ class RootEntryRedirectFilterUnitTest {
         dispatcher = mock(RequestDispatcher.class);
     }
 
-    @Test
-    @DisplayName("should forward context root with trailing slash to login JSP")
-    void shouldForwardContextRootWithTrailingSlash_toLoginJsp() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"/carlos", "/carlos/"})
+    @DisplayName("should forward both context root forms to the login JSP without caching")
+    void shouldForwardContextRoot_toLoginJspWithoutCaching(String requestUri) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
-        when(request.getRequestURI()).thenReturn("/carlos/");
+        when(request.getRequestURI()).thenReturn(requestUri);
         when(request.getMethod()).thenReturn("GET");
         when(request.getRequestDispatcher("/WEB-INF/jsp/login/index.jsp")).thenReturn(dispatcher);
 
         filter.doFilter(request, response, chain);
 
+        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(dispatcher).forward(request, response);
         verify(chain, never()).doFilter(request, response);
     }
@@ -90,6 +92,7 @@ class RootEntryRedirectFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
+        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(dispatcher).forward(request, response);
         verify(chain, never()).doFilter(request, response);
     }
@@ -104,6 +107,7 @@ class RootEntryRedirectFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
+        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(dispatcher).forward(request, response);
         verify(chain, never()).doFilter(request, response);
     }
@@ -193,6 +197,7 @@ class RootEntryRedirectFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
+        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(dispatcher).forward(request, response);
         verify(chain, never()).doFilter(request, response);
     }
@@ -219,6 +224,7 @@ class RootEntryRedirectFilterUnitTest {
 
         filter.doFilter(request, response, chain);
 
+        verify(response).setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         verify(dispatcher).forward(request, response);
         verify(chain, never()).doFilter(request, response);
     }

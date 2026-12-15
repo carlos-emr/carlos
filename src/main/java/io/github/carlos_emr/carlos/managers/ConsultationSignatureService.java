@@ -109,8 +109,8 @@ public class ConsultationSignatureService {
      * @param signatureRequestId the manual signature-pad request id
      * @return {@code true} when a non-empty captured signature file exists for the request id
      */
-    public boolean wasManualSignatureCaptured(String signatureRequestId) {
-        byte[] captured = readTempSignatureImage(signatureRequestId);
+    public boolean wasManualSignatureCaptured(LoggedInInfo loggedInInfo, String signatureRequestId) {
+        byte[] captured = readTempSignatureImage(loggedInInfo, signatureRequestId);
         return captured != null && captured.length > 0;
     }
 
@@ -127,7 +127,7 @@ public class ConsultationSignatureService {
             // "signature expected but silently not saved" condition is diagnosable
             // without debug logging, yet normal consult-form views stay quiet.
             MiscUtils.getLogger().warn("Consultation stamp not saved (" + invalidSessionOutcome.status()
-                + "); check session facility and Administration > Facility > Enable Digital Signatures");
+                + "); check session and Administration > System Management > Manage Clinic Info > Enable Digital Signatures");
             return invalidSessionOutcome;
         }
         if (!canUseProviderStamp(loggedInInfo, providerNo)) {
@@ -146,7 +146,7 @@ public class ConsultationSignatureService {
 
         try {
             DigitalSignature saved = digitalSignatureManager.saveDigitalSignature(
-                    loggedInInfo.getCurrentFacility().getId(),
+                    io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(),
                     providerNo,
                     demographicNo,
                     imageData,
@@ -186,7 +186,7 @@ public class ConsultationSignatureService {
             return ConsultationPreviewSignatureOutcome.of(ConsultationPreviewSignatureOutcome.Status.DEMOGRAPHIC_MISMATCH);
         }
 
-        boolean manualCaptured = wasManualSignatureCaptured(manualSignatureRequestId);
+        boolean manualCaptured = wasManualSignatureCaptured(loggedInInfo, manualSignatureRequestId);
         boolean manualSignatureSubmitted = StringUtils.isNotBlank(submittedSignatureImg)
                 && !SignatureReference.isStoredId(submittedSignatureImg);
         DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(
@@ -234,7 +234,7 @@ public class ConsultationSignatureService {
         }
 
         if (newSignature) {
-            byte[] manualSignature = readTempSignatureImage(resolveManualSignatureRequestId(submittedSignatureImg, newSignatureImg));
+            byte[] manualSignature = readTempSignatureImage(loggedInInfo, resolveManualSignatureRequestId(submittedSignatureImg, newSignatureImg));
             if (manualSignature != null && manualSignature.length > 0) {
                 return manualSignature;
             }
@@ -242,7 +242,7 @@ public class ConsultationSignatureService {
                 return null;
             }
         } else {
-            // Stamp preview: enforce the same facility/authorization gating as saveConsultationStamp so
+            // Stamp preview: enforce the same clinic/authorization gating as saveConsultationStamp so
             // a preview cannot embed a stamp that the save path would suppress.
             if (validateDigitalSignatureSession(loggedInInfo) != null
                     || !canUseProviderStamp(loggedInInfo, signatureProviderNo)) {
@@ -256,17 +256,15 @@ public class ConsultationSignatureService {
 
     @SuppressWarnings("java:S1168")
     private ConsultationStampOutcome validateDigitalSignatureSession(LoggedInInfo loggedInInfo) {
-        // Keep these at debug: this validator is also called on the stamp-PREVIEW path
-        // (resolvePreviewSignatureImage), which runs on normal consult-form views, so a
-        // warn here would spam logs on every view when a facility legitimately runs with
-        // signatures disabled. The genuine "signature expected but not saved" warn is
-        // emitted by saveConsultationStamp (an actual save attempt) instead.
-        if (loggedInInfo == null || loggedInInfo.getCurrentFacility() == null) {
-            MiscUtils.getLogger().debug("No facility in session - consultation stamp not saved");
+        if (loggedInInfo == null) {
+            MiscUtils.getLogger().debug("No session - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.NO_SESSION);
         }
-        if (!loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) {
-            MiscUtils.getLogger().debug("Digital signatures disabled for facility - consultation stamp not saved");
+        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+        if (prefs == null || !prefs.isReadBooleanPreference(
+                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) {
+            MiscUtils.getLogger().debug("Digital signatures disabled for clinic - consultation stamp not saved");
             return ConsultationStampOutcome.of(ConsultationStampOutcome.Status.SIGNATURES_DISABLED);
         }
         return null;
@@ -308,41 +306,16 @@ public class ConsultationSignatureService {
         return null;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: DigitalSignatureUtils and PathValidationUtils constrain the temp signature path to java.io.tmpdir.
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "DigitalSignatureUtils and PathValidationUtils constrain the temp signature path to java.io.tmpdir")
-    @SuppressWarnings("java:S1168")
-    private byte[] readTempSignatureImage(String signatureRequestId) {
-        if (StringUtils.isBlank(signatureRequestId)) {
+    private byte[] readTempSignatureImage(LoggedInInfo actor, String signatureRequestId) {
+        var capture = DigitalSignatureUtils.find(actor.getSession(), actor.getLoggedInProviderNo(), signatureRequestId);
+        if (capture == null || capture.module() != ModuleType.CONSULTATION || !capture.writable(actor, securityInfoManager)) {
             return null;
         }
-
         try {
-            String filename = DigitalSignatureUtils.getTempFilePath(signatureRequestId);
-            if (StringUtils.isBlank(filename)) {
-                return null;
-            }
-
-            File baseDirFile = new File(System.getProperty("java.io.tmpdir"));
-            File validatedFile = PathValidationUtils.validatePath(filename, baseDirFile);
-            Path filePath = validatedFile.toPath();
-            if (!Files.isRegularFile(filePath)) {
-                return null;
-            }
-
-            long fileSize = Files.size(filePath);
-            if (fileSize > 5 * 1024 * 1024L) {
-                MiscUtils.getLogger().error("Temporary consultation signature file exceeds size limit ({} bytes)", fileSize);
-                return null;
-            }
-
-            return Files.readAllBytes(filePath);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Blocked unsafe temporary consultation signature access", e);
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Error reading temporary consultation signature", e);
+            return capture.read();
+        } catch (java.io.IOException failure) {
+            return null;
         }
-
-        return null;
     }
 
     private boolean canUseProviderStamp(LoggedInInfo loggedInInfo, String providerNo) {

@@ -52,6 +52,9 @@ public interface UserPropertyDAO extends AbstractDao<UserProperty> {
     /** Atomically replaces the owner's tickler assignee, or removes all copies for Default. */
     void replaceTicklerTaskAssignee(String providerNo, String value);
 
+    /** Serializes the first save and replaces all existing copies of the clinic account. */
+    void replaceMcedtPassword(String encrypted);
+
     void saveProp(String provider, String userPropertyName, String value);
 
     void saveProp(UserProperty prop);

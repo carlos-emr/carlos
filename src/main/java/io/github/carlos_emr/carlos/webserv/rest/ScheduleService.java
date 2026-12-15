@@ -29,8 +29,13 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -548,6 +553,35 @@ public class ScheduleService extends AbstractServiceImpl {
         return response;
     }
 
+    /** Read-only free/busy snapshot for a single clinic-local day. The historical path spelling is intentional. */
+    @GET
+    @Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response checkProviderAvailability(@PathParam("appDate") String date,
+                                              @PathParam("providerId") String provider,
+                                              @PathParam("startTime") String start,
+                                              @PathParam("endTime") String end) {
+        requireAppointmentRead(getLoggedInInfo());
+        if (provider == null || !provider.matches("[A-Za-z0-9_-]{1,6}")
+                || date == null || !date.matches("[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}")
+                || start == null || end == null || start.length() != 5 || end.length() != 5) {
+            throw new BadRequestException("Expected a provider, yyyy-MM-dd date and HH:mm times");
+        }
+        LocalDate day;
+        LocalTime from;
+        LocalTime until;
+        try {
+            day = LocalDate.parse(date);
+            from = LocalTime.parse(start);
+            until = LocalTime.parse(end);
+        } catch (DateTimeException invalid) {
+            throw new BadRequestException("Invalid appointment date or time");
+        }
+        if (!from.isBefore(until)) throw new BadRequestException("End must be after start");
+        return Response.ok(Map.of("available", scheduleManager.isProviderAvailable(provider, day, from, until)))
+                .header("Cache-Control", "no-store").build();
+    }
+
 	/*
 	 * These are some method from the ERO branch which I didn't get to.
 	 * 
@@ -555,13 +589,6 @@ public class ScheduleService extends AbstractServiceImpl {
 	@Path("/{startDate}/{endDate}/{providerId}/fetchFlipView")
 	@Produces("application/json")
 	public Response fetchFlipView(@PathParam("startDate") String startDate, @PathParam("endDate") String endDate, @PathParam("providerId") String providerId) {
-		return Response.status(Status.OK).build();
-	}
-
-	@GET
-	@Path("/{appDate}/{providerId}/{startTime}/{endTime}/checkProvAvali")
-	@Produces("application/json")
-	public Response checkProviderAvaliablity(@PathParam("appDate") String appDate, @PathParam("providerId") String providerId, @PathParam("startTime") String startTime, @PathParam("endTime") String endTime) {
 		return Response.status(Status.OK).build();
 	}
 
@@ -636,9 +663,9 @@ public class ScheduleService extends AbstractServiceImpl {
     public AppointmentExtResponse listAppointmentsByPeriodProvider(@PathParam(value = "sDate") String sDateStr,
                                                                    @PathParam(value = "eDate") String eDateStr,
                                                                    @PathParam(value = "providers") String providers) {
-        if (sDateStr == null || sDateStr.length() == 0
-                || eDateStr == null || sDateStr.length() == 0
-                || providers == null)
+        if (sDateStr == null || sDateStr.isEmpty()
+                || eDateStr == null || eDateStr.isEmpty()
+                || providers == null || providers.isBlank())
             throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is missing").build());
 
         try {
@@ -676,10 +703,10 @@ public class ScheduleService extends AbstractServiceImpl {
                     Character status = toCharacter(obj[8]);
                     String lastName = (String) obj[9];
                     String firstName = (String) obj[10];
-                    String phone = (String) obj[11];
-                    String phone2 = (String) obj[12];
+                    String phone = PhoneColumn.shown((String) obj[11]);
+                    String phone2 = PhoneColumn.shown((String) obj[12]);
                     String email = (String) obj[13];
-                    String demoCell = (String) obj[14];
+                    String demoCell = PhoneColumn.shown((String) obj[14]);
                     String reminderPreference = (String) obj[15];
                     String hPhoneExt = (String) obj[16];
                     String wPhoneExt = (String) obj[17];

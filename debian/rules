@@ -115,6 +115,8 @@ override_dh_auto_configure:
 	mkdir -p $(BUILDDIR) $(MVN_REPO)
 
 override_dh_auto_build:
+	# CARLOS_NAR_ZIP may point to a local copy of the same pinned archive.
+	python3 debian/build-address-index.py $(BUILDDIR)/addresses.zip
 	# Clean source builds so stale versioned WARs cannot make the output glob ambiguous.
 	set -e; \
 	if [ -n "$$CARLOS_WAR" ]; then \
@@ -210,6 +212,7 @@ override_dh_clean:
 	dh_clean -X.bak
 
 override_dh_auto_test:
+	python3 -B debian/test-address-index.py
 	# Application tests are the app repo's own CI concern; a package build
 	# must not require a live database. (The carlos-ctl(8) render gate moved
 	# with the man page to the carlos-ctl package's own build.) What IS
@@ -218,7 +221,7 @@ override_dh_auto_test:
 	# because a malformed one fails an import at a clinic, not a build.
 	set -e; for f in debian/assets/o19-manifest/*.json; do \
 	  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); \
-	    formats={"o19map-schema":4,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
+	    formats={"o19map-schema":6,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
 	    sys.exit(not (type(d.get("format")) is int and d["format"]==formats.get(d.get("kind"))))' "$$f" \
 	    || { echo "carlos-emr: OSCAR 19 manifest $$f is malformed (unsupported kind/format, or not JSON)" >&2; exit 1; }; \
 	done
@@ -232,6 +235,8 @@ override_dh_auto_install:
 	set -e; \
 	install -d $(STAGE)/$(SHAREDIR)/webapp/carlos; \
 	cd $(STAGE)/$(SHAREDIR)/webapp/carlos && $(JAVA_HOME)/bin/jar xf $(BUILDDIR)/carlos.war
+	test -f $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/classes/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordAddress2Action.class
+	install -m 0644 $(BUILDDIR)/addresses.zip $(STAGE)/$(SHAREDIR)/addresses.zip
 	# Configure runs this read-only check with the candidate WAR's Spring libraries.
 	test -f $(STAGE)/$(SHAREDIR)/webapp/carlos/WEB-INF/classes/io/github/carlos_emr/carlos/config/PackagedReportLeaseCheck.class
 	# Packaged JSPs change on upgrades, which restart Tomcat. Keep the shared
@@ -248,6 +253,9 @@ override_dh_auto_install:
 	# diff the SQL that carlos-ctl applies without unpacking a webapp.
 	install -d $(STAGE)/$(SHAREDIR)/schema
 	cp -a database/mysql/migration $(STAGE)/$(SHAREDIR)/schema/
+	# The compiled migration runs from the WAR. The CLI verifies the source
+	# alongside SQL against the digest in both provincial contracts.
+	install -m 0644 src/main/java/db/migration/common/V*__*.java $(STAGE)/$(SHAREDIR)/schema/migration/common/
 	install -d $(STAGE)/$(SHAREDIR)/schema/contracts
 	install -m 0644 database/mysql/schema-contract/*.json $(STAGE)/$(SHAREDIR)/schema/contracts/
 	install -m 0644 database/mysql/collation-policy.json $(STAGE)/$(SHAREDIR)/schema/
@@ -380,6 +388,7 @@ override_dh_auto_install:
 	# front-door ports or keeps MariaDB from answering root; the postinst runs
 	# it on configure (see the file's header).
 	install -m 0755 debian/assets/bin/carlos-emr-host-conflicts $(STAGE)/$(LIBDIR)/carlos-emr-host-conflicts
+	install -m 0755 debian/assets/bin/carlos-emr-nginx-modsecurity-current $(STAGE)/$(LIBDIR)/carlos-emr-nginx-modsecurity-current
 	# The OSCAR 19 import manifests, generated from THIS tree's schema by
 	# scripts/migration/o19/generate_manifests.py and read by carlos-ctl's
 	# importer at run time (its loader checks the "format" every file
@@ -429,6 +438,7 @@ override_dh_auto_install:
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/fax-incoming
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/eform/images
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document
+	install -m 0644 debian/assets/disable-legacy-chart-filters.py $(STAGE)/$(SHAREDIR)/
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/document_cache
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/export
 	install -d $(STAGE)/$(SHAREDIR)/document-skeleton/carlos/billing/invoices

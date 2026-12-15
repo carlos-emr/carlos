@@ -22,6 +22,10 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
@@ -32,7 +36,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -40,12 +43,10 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import io.github.carlos_emr.carlos.demographic.DemographicCustomFieldSelect;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.demographic.util.DemographicXml;
-import io.github.carlos_emr.carlos.managers.ChartConsentOutcome;
-import io.github.carlos_emr.carlos.managers.ChartConsentRequest;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
@@ -71,8 +72,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
+import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -90,21 +91,20 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class DemographicUpdate2Action extends ActionSupport {
 
+    // Omitted controls belong to another clinic configuration. Only an explicit blank clears a value.
+    private static final Set<String> OPTIONAL_IDENTITY_FIELDS = Set.of(
+            "aboriginal", "ethnicity", "statusNum", "fNationCom", "labelfNationCom",
+            "fNationFamilyNumber", "fNationFamilyPosition");
+
     private static final Logger logger = MiscUtils.getLogger();
+    /** The form's waiting-list note field. */
+    private static final String DEMO_NUMBER_ATTRIBUTE = "demographicNo";
     private static final String WAITING_LIST_NOTE = "waiting_list_note";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private transient SecurityInfoManager securityInfoManager;
-
-    public DemographicUpdate2Action(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    public DemographicUpdate2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
+    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
@@ -118,17 +118,27 @@ public class DemographicUpdate2Action extends ActionSupport {
      * Validates session and privileges, then applies all update logic extracted
      * from the former {@code demographicupdatearecord.jsp} scriptlets.
      *
-     * @return {@code "success"}, {@code "duplicate"}, or {@code "methodNotAllowed"},
+     * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, or {@code "methodNotAllowed"},
      *         {@code NONE} after an HTTP 409 for a waiting list that is no longer
      *         selectable, or {@code null} when a redirect has been issued
      * @throws SecurityException if the session is missing or the provider lacks
      *         {@code _demographic} write privilege
      */
+    @Override
+    public String execute() throws IOException {
+        try {
+            return updateRecord();
+        } catch (DemographicConsentInput.InvalidChoiceException _) {
+            request.setAttribute("invalidConsent", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
+        }
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    @Override
-    public String execute() throws IOException {
+    private String updateRecord() throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";
         }
@@ -183,28 +193,21 @@ public class DemographicUpdate2Action extends ActionSupport {
         try {
             demographicNo = Integer.parseInt(demoNo);
         } catch (NumberFormatException e) {
-            logger.warn("DemographicUpdate2Action: invalid demographic_no={}", LogSafe.sanitize(demoNo));
+            logger.warn("DemographicUpdate2Action: invalid patient record identifier");
             addActionError("Invalid patient record identifier");
             return ERROR;
         }
 
         // The record-level check the Master Record itself enforces (DemographicEdit2Action): a user
         // kept from this patient may neither change the record nor read it back from the conflict page.
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))) {
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))
+                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
-        }
-
-        List<String> identityFieldErrors = Demographic.validateIdentityFieldLengths(
-                request.getParameter("nameUsed"), request.getParameter("pronouns"), request.getParameter("gender"));
-        if (!identityFieldErrors.isEmpty()) {
-            request.setAttribute("fieldLengthValidationErrors", identityFieldErrors);
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return "validationError";
         }
 
         Demographic demographic = demographicDao.getDemographic(demoNo);
         if (demographic == null) {
-            logger.warn("DemographicUpdate2Action: demographic_no={} not found", LogSafe.sanitize(demoNo));
+            logger.warn("DemographicUpdate2Action: patient record not found");
             addActionError("Patient record not found");
             return ERROR;
         }
@@ -234,7 +237,13 @@ public class DemographicUpdate2Action extends ActionSupport {
                 properties.getProperty("demographicExt"), properties.getProperty("demographicExtForm"));
         List<DemographicExt> extensions = new ArrayList<>();
         for (String key : DemographicEditVersion.editedExtensionKeys()) {
+            if (DemographicPhoneForm.EXTRA_KEYS.contains(key)) {
+                continue;
+            }
             String value = request.getParameter(key);
+            if (value == null && OPTIONAL_IDENTITY_FIELDS.contains(key)) {
+                continue;
+            }
             // Browsers omit a select whose current choice is disabled. An empty submitted value
             // still means the clinician deliberately cleared the field.
             if (value == null && Set.of("usSigned", "privacyConsent", "informedConsent").contains(key)
@@ -278,8 +287,6 @@ public class DemographicUpdate2Action extends ActionSupport {
         // the conflict page instead.
         final int patientNo = demographicNo;
         final String postedVersion = request.getParameter(DemographicEditVersion.PARAMETER);
-        PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-        List<ConsentType> consentNotSaved = new ArrayList<>();
         UpdateOutcome outcome = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                 .execute(status -> {
                     Demographic current = demographicDao.findForUpdate(patientNo);
@@ -287,22 +294,56 @@ public class DemographicUpdate2Action extends ActionSupport {
                         status.setRollbackOnly();
                         return UpdateOutcome.whenMissing();
                     }
+                    List<DemographicExt> storedRows = demographicExtDao.getDemographicExtByDemographicNo(patientNo);
+                    Map<String, DemographicExt> contactRows = new LinkedHashMap<>();
+                    for (DemographicExt row : storedRows) {
+                        if (DemographicPhoneForm.EXTRA_KEYS.contains(row.getKey())) {
+                            // The page's getAllValuesForDemo chooses the last row in creation order.
+                            contactRows.put(row.getKey(), row);
+                        }
+                    }
+                    PhoneFormResult phones = PhoneFormValidator.check(DemographicPhoneForm.values(request,
+                            current.phoneAsNumber().stored(), current.phone2AsNumber().stored(), contactRows), PhoneRoute.FORM,
+                            DemographicPhoneForm.notesLabel(request));
                     if (DemographicEditVersion.isPresent(postedVersion)) {
                         Map<String, String> currentExtensions = demographicExtDao.getAllValuesForDemo(patientNo);
                         DemographicCust currentCust = demographicCustDao.find(patientNo);
                         String currentVersion = DemographicEditVersion.of(current, currentExtensions, currentCust);
                         if (!currentVersion.equals(postedVersion)) {
                             status.setRollbackOnly();
+                            // The conflict page shows the submitted draft. Never bind these values onto the locked row.
+                            if (request.getParameter("phone") != null) {
+                                demographic.setPhone(request.getParameter("phone"));
+                            }
+                            if (request.getParameter("phone2") != null) {
+                                demographic.setPhone2(request.getParameter("phone2"));
+                            }
+                            Map<String, String> posted = postedExtensionValues(extensions);
+                            for (String key : DemographicPhoneForm.EXTRA_KEYS) {
+                                if (!DemographicPhoneForm.PREFERENCE.equals(key) && request.getParameter(key) != null) {
+                                    posted.put(key, request.getParameter(key));
+                                }
+                            }
+                            String preferred = DemographicPhoneForm.submittedPreference(request, phones,
+                                    currentExtensions.get(DemographicPhoneForm.PREFERENCE));
+                            if (preferred != null) posted.put(DemographicPhoneForm.PREFERENCE, preferred);
                             return UpdateOutcome.whenStale(currentVersion, DemographicEditVersion.differences(
-                                    demographic, postedExtensionValues(extensions), postedCust(patientNo),
+                                    demographic, posted, postedCust(patientNo),
                                     current, currentExtensions, currentCust));
                         }
                     }
 
                     // The form is applied to the locked row, not to the copy read before the lock, so a
                     // column the form does not write keeps the value the row holds now.
+                    phones = DemographicPhoneForm.checkExtensionKeys(patientNo, contactRows, phones, demographicExtDao);
+                    if (phones.refused()) {
+                        status.setRollbackOnly();
+                        return UpdateOutcome.whenRefused(phones);
+                    }
+                    writeConsents(loggedInInfo, current);
                     applyForm(current, proNo);
-                    consentNotSaved.addAll(saveConsents(request, loggedInInfo, patientNo, patientConsentManager));
+                    DemographicPhoneForm.applyNumbers(current, phones.toStore());
+                    DemographicPhoneForm.saveExtrasAndOriginals(request, current, proNo, contactRows, phones, demographicExtDao);
 
                     // Each extension row is matched to the patient's existing row by key, never by an
                     // id the form posted: a form rendered before the rows existed posts no ids and
@@ -310,7 +351,11 @@ public class DemographicUpdate2Action extends ActionSupport {
                     // another patient's row.
                     Map<String, Integer> rowIds = new HashMap<>();
                     List<DemographicExt> archivedExtensions = new ArrayList<>(extensions);
-                    for (DemographicExt row : demographicExtDao.getDemographicExtByDemographicNo(patientNo)) {
+                    archivedExtensions.addAll(contactRows.values());
+                    for (DemographicExt row : storedRows) {
+                        if (DemographicPhoneForm.EXTRA_KEYS.contains(row.getKey())) {
+                            continue;
+                        }
                         rowIds.putIfAbsent(row.getKey(), row.getId());
                         if (configuredSelects.contains(row.getKey()) && request.getParameter(row.getKey()) == null) {
                             archivedExtensions.add(row);
@@ -348,6 +393,9 @@ public class DemographicUpdate2Action extends ActionSupport {
             addActionError("Patient record not found");
             return ERROR;
         }
+        if (outcome.phones() != null) {
+            return PhoneFormErrors.refuse(request, response, outcome.phones(), DemographicPhoneForm.LABELS);
+        }
         if (!outcome.saved()) {
             return refuseStaleForm(demoNo, outcome);
         }
@@ -375,23 +423,33 @@ public class DemographicUpdate2Action extends ActionSupport {
                     waitingListId, demographicNo);
             if (waitingListList.isEmpty()) {
                 List<Appointment> apptList = appointmentDao.findNonCancelledFutureAppointments(demographicNo);
-                request.setAttribute("demographicNo", demoNo);
+                request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
                 request.setAttribute("wlDemoNo", demoNo);
                 request.setAttribute("wlListId", listId);
                 request.setAttribute("wlNote", StringUtils.noNull(request.getParameter(WAITING_LIST_NOTE)));
                 request.setAttribute("wlReferralDate", StringUtils.noNull(request.getParameter("waiting_list_referral_date")));
                 request.setAttribute("addToWl", Boolean.TRUE);
                 request.setAttribute("needsWlConfirm", Boolean.valueOf(!apptList.isEmpty()));
-                if (!consentNotSaved.isEmpty()) {
-                    request.setAttribute(ConsentNotSavedNotice.PARAMETER,
-                            ConsentNotSavedNotice.parameterValue(consentNotSaved));
-                }
                 return SUCCESS;
             }
         }
-        String editRedirectUrl = request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + demographicNo;
-        response.sendRedirect(ConsentNotSavedNotice.appendTo(editRedirectUrl, ConsentNotSavedNotice.parameterValue(consentNotSaved)));
+        // The transaction has committed. A known chart conflict must not send the user
+        // straight to a 409 with no indication of whether the update was saved.
+        if (!canReopenAfterSave(demographicNo)) {
+            request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
+            return SUCCESS;
+        }
+        response.sendRedirect(request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + demographicNo);
         return null;
+    }
+
+    private static boolean canReopenAfterSave(int demographicNo) {
+        try {
+            return SpringUtils.getBean(DemographicMergeResolver.class).findHead(demographicNo) != null;
+        } catch (RuntimeException failure) {
+            logger.warn("Chart resolution unavailable after demographic save ({})", failure.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /**
@@ -415,8 +473,6 @@ public class DemographicUpdate2Action extends ActionSupport {
         demographic.setResidentialCity(request.getParameter("residentialCity"));
         demographic.setResidentialProvince(request.getParameter("residentialProvince"));
         demographic.setResidentialPostal(request.getParameter("residentialPostal"));
-        demographic.setPhone(request.getParameter("phone"));
-        demographic.setPhone2(request.getParameter("phone2"));
         demographic.setEmail(request.getParameter("email"));
 
         if ("yes".equals(request.getParameter("consentToUseEmailForCare"))) {
@@ -525,148 +581,21 @@ public class DemographicUpdate2Action extends ActionSupport {
     }
 
     /** Records the consent choices the form posted (the new patient consent module). */
-    static List<ConsentType> saveConsents(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo,
-                                          PatientConsentManager patientConsentManager) {
-        List<ConsentType> refused = new ArrayList<>();
-        for (ConsentType consentType : patientConsentManager.getActiveConsentTypes()) {
-            String type = consentType.getType();
-            ChartConsentRequest.Choice choice = readChoice(request, consentType);
-            if (choice == ChartConsentRequest.Choice.NONE) {
-                continue;
-            }
-            ShownRecord shown;
-            try {
-                shown = readShownRecord(request, type);
-            } catch (IllegalArgumentException e) {
-                // Without a readable shown record the choice cannot be checked, so it is not
-                // applied. The values are not logged: they are raw request input.
-                logger.warn("DemographicUpdate2Action: consent change refused, unreadable shown record for consent type id {}",
-                        consentType.getId());
-                // Recorded against the patient too, as the manager records its own refusals.
-                LogAction.addLogSynchronous(loggedInInfo, "DemographicUpdate2Action.saveConsents", "consent", null,
-                        demographicNo, " Demographic: " + demographicNo + " ConsentTypeId: " + consentType.getId()
-                                + " refused: the consent the page showed could not be read");
-                refused.add(consentType);
-                continue;
-            }
-
-            boolean explicitRequested = choice == ChartConsentRequest.Choice.OPT_IN
-                    && "1".equals(request.getParameter("recordExplicit_" + type));
-            ChartConsentOutcome outcome = patientConsentManager.saveChartConsent(loggedInInfo, demographicNo,
-                    consentType.getId(), new ChartConsentRequest(choice, explicitRequested, shown != null,
-                            shown == null ? null : shown.id(), shown == null ? null : shown.optOut()));
-            if (outcome == ChartConsentOutcome.STALE) {
-                logger.warn("DemographicUpdate2Action: consent change refused, the record changed after the page was loaded, for consent type id {}",
-                        consentType.getId());
-                refused.add(consentType);
-            } else if (outcome == ChartConsentOutcome.EXPLICIT_NOT_RECORDED) {
-                // Staff ticked the box, so they believe it happened; leave a trace when it did not.
-                logger.warn("DemographicUpdate2Action: explicit consent was requested but not recorded for consent type id {}",
-                        consentType.getId());
+    private void writeConsents(LoggedInInfo loggedInInfo, Demographic demographic) {
+        if (!CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
+            return;
+        }
+        PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
+        var choices = DemographicConsentInput.parse(patientConsentManager.getActiveConsentTypes(),
+                request::getParameterValues, true);
+        for (DemographicConsentInput input : choices) {
+            if (input.choice() == DemographicConsentInput.Choice.CLEAR) {
+                patientConsentManager.deleteConsent(loggedInInfo, demographic.getDemographicNo(), input.typeId());
+            } else if (!patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
+                    input.typeId(), true, input.choice() == DemographicConsentInput.Choice.OPT_OUT)) {
+                throw new IllegalStateException("Consent was not recorded during patient update");
             }
         }
-        return refused;
-    }
-
-    /**
-     * Reads one consent type's posted choice: the radio (0 opt in, 1 opt out) or, without one, the
-     * Clear flag. Anything else, including an unrecognised value, is {@code NONE}: the type is left
-     * unchanged, and the value is not logged because it is raw request input.
-     */
-    private static ChartConsentRequest.Choice readChoice(HttpServletRequest request, ConsentType consentType) {
-        String type = consentType.getType();
-        String consentRecord = request.getParameter(type);
-        if (consentRecord != null) {
-            ChartConsentRequest.Choice choice = parseConsentChoice(consentRecord);
-            if (choice == ChartConsentRequest.Choice.NONE) {
-                logger.warn("DemographicUpdate2Action: ignoring an unrecognised choice for consent type id {}",
-                        consentType.getId());
-            }
-            return choice;
-        }
-        String delete = request.getParameter("deleteConsent_" + type);
-        if ("1".equals(delete)) {
-            return ChartConsentRequest.Choice.CLEAR;
-        }
-        if (delete != null && !delete.isEmpty() && !"0".equals(delete)) {
-            logger.warn("DemographicUpdate2Action: ignoring an unrecognised clear flag for consent type id {}",
-                    consentType.getId());
-        }
-        return ChartConsentRequest.Choice.NONE;
-    }
-
-    /** The consent record the chart page showed for one type: both fields null when it showed none. */
-    private record ShownRecord(Integer id, Boolean optOut) {
-    }
-
-    /**
-     * Reads the record the page showed for one consent type, or returns null when the form posted
-     * neither field (an older form, applied without the check). The page always posts both, empty
-     * when it showed no record.
-     *
-     * @throws IllegalArgumentException when only one field was posted, either value cannot be read,
-     *                                  or one is empty and the other is not
-     */
-    private static ShownRecord readShownRecord(HttpServletRequest request, String type) {
-        String shownIdValue = request.getParameter("consentShownId_" + type);
-        String shownChoiceValue = request.getParameter("consentShownChoice_" + type);
-        if (shownIdValue == null && shownChoiceValue == null) {
-            return null;
-        }
-        if (shownIdValue == null || shownChoiceValue == null) {
-            throw new IllegalArgumentException("consent shown record incomplete");
-        }
-        Integer shownId = parseShownId(shownIdValue);
-        ChartConsentRequest.Choice shownChoice = parseShownChoice(shownChoiceValue);
-        Boolean shownOptOut = shownChoice == ChartConsentRequest.Choice.NONE
-                ? null : Boolean.valueOf(shownChoice == ChartConsentRequest.Choice.OPT_OUT);
-        if ((shownId == null) != (shownOptOut == null)) {
-            throw new IllegalArgumentException("consent shown record half empty");
-        }
-        return new ShownRecord(shownId, shownOptOut);
-    }
-
-    /**
-     * Builds the chart page URL a save redirects to, naming the consent types whose consent change
-     * was refused so the page can say so. Only consent type ids are added, nothing about the patient.
-     */
-    static String editRedirectUrl(String contextPath, int demographicNo, List<ConsentType> consentNotSaved) {
-        return ConsentNotSavedNotice.appendTo(
-                contextPath + "/demographic/DemographicEdit?demographic_no=" + demographicNo,
-                ConsentNotSavedNotice.parameterValue(consentNotSaved));
-    }
-
-    /** Returns the id, or null for an empty value: the page showed no record. */
-    private static Integer parseShownId(String value) {
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (!trimmed.matches("\\d{1,9}")) {
-            throw new IllegalArgumentException("consent shown id");
-        }
-        return Integer.valueOf(trimmed);
-    }
-
-    /** Returns the choice the page showed, or {@code NONE} for an empty value: the page showed no record. */
-    private static ChartConsentRequest.Choice parseShownChoice(String value) {
-        if (value.trim().isEmpty()) {
-            return ChartConsentRequest.Choice.NONE;
-        }
-        ChartConsentRequest.Choice choice = parseConsentChoice(value);
-        if (choice == ChartConsentRequest.Choice.NONE) {
-            throw new IllegalArgumentException("consent shown choice");
-        }
-        return choice;
-    }
-
-    /** Returns {@code OPT_OUT} for "1", {@code OPT_IN} for "0", and {@code NONE} for anything else. */
-    private static ChartConsentRequest.Choice parseConsentChoice(String value) {
-        return switch (value.trim()) {
-            case "0" -> ChartConsentRequest.Choice.OPT_IN;
-            case "1" -> ChartConsentRequest.Choice.OPT_OUT;
-            default -> ChartConsentRequest.Choice.NONE;
-        };
     }
 
     /** The custom-row values the form posted, applied to {@code cust}. */
@@ -675,7 +604,7 @@ public class DemographicUpdate2Action extends ActionSupport {
         cust.setNurse(request.getParameter("nurse"));
         cust.setAlert(request.getParameter("alert"));
         cust.setMidwife(request.getParameter("midwife"));
-        cust.setNotes(DemographicXml.userNotes(request.getParameter("notes")));
+        cust.setNotes("<unotes>" + request.getParameter("notes") + "</unotes>");
     }
 
     /** A new custom row for patient {@code patientNo} holding the values the form posted. */
@@ -715,7 +644,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                 draft.add(new String[]{name, value});
             }
         }
-        request.setAttribute("demographicNo", demoNo);
+        request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
         request.setAttribute("conflictDifferences", outcome.differences());
         request.setAttribute("conflictVersion", outcome.currentVersion());
         request.setAttribute("conflictDraft", draft);
@@ -727,17 +656,21 @@ public class DemographicUpdate2Action extends ActionSupport {
      * and the fields the refused form differs in), or found no patient row.
      */
     private record UpdateOutcome(boolean saved, boolean missing, String currentVersion,
-                                 List<DemographicEditVersion.Difference> differences) {
+                                 List<DemographicEditVersion.Difference> differences, PhoneFormResult phones) {
+        static UpdateOutcome whenRefused(PhoneFormResult phones) {
+            return new UpdateOutcome(false, false, null, List.of(), phones);
+        }
+
         static UpdateOutcome whenSaved() {
-            return new UpdateOutcome(true, false, null, List.of());
+            return new UpdateOutcome(true, false, null, List.of(), null);
         }
 
         static UpdateOutcome whenMissing() {
-            return new UpdateOutcome(false, true, null, List.of());
+            return new UpdateOutcome(false, true, null, List.of(), null);
         }
 
         static UpdateOutcome whenStale(String currentVersion, List<DemographicEditVersion.Difference> differences) {
-            return new UpdateOutcome(false, false, currentVersion, differences);
+            return new UpdateOutcome(false, false, currentVersion, differences, null);
         }
     }
 

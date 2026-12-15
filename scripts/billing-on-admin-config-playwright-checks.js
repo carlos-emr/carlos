@@ -420,15 +420,20 @@ async function workflow(s) {
       predicate: r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(route) });
 
     await attempt('correction ▸ dx Search ▸ Update', async () => {
+      // An exact diagnosis opens a single result that attaches itself and closes.
+      // Clear the correction's unsaved field to open the search before refining it.
+      await correction.locator('input[name="xml_diagnostic_detail"]').fill('');
       const search = await s.popup(correction, correction.locator('a[href="javascript:ScriptAttach()"]'), 'dx-search');
       try {
         await search.locator('form[name="codesearch"] input[name="codedesc"]').fill(token);
         await Promise.all([search.waitForNavigation(), search.locator('form[name="codesearch"] input[name="search1"]').click()]);
         h.assert(await search.locator('form[name="diagcode"] tbody tr').count() === 2, 'the search did not list exactly the two owned dx codes');
         await search.locator(`form[name="diagcode"] input[name="desc_${dxB}"]`).fill(`${dxDescB} edited`);
-        const [response] = await Promise.all([posted('/billing/CA/ON/BillingDigUpdate'),
+        const [response] = await Promise.all([search.waitForNavigation({ waitUntil: 'domcontentloaded' }),
           search.locator(`form[name="diagcode"] input[name="update"][value$=" ${dxB}"]`).click()]);
-        h.assert(response.status() === 200, `BillingDigUpdate answered HTTP ${response.status()}`);
+        h.assert(response && response.request().method() === 'POST'
+          && new URL(response.url()).pathname.endsWith('/billing/CA/ON/BillingDigUpdate') && response.status() === 200,
+        'The diagnosis Update did not navigate its popup through a successful BillingDigUpdate POST');
         await expectValue(sql, `SELECT description FROM diagnosticcode WHERE diagnostic_code=${h.sqlString(dxB)}`, `${dxDescB} edited`,
           'the description was not rewritten');
         h.assert(sql.value(`SELECT description FROM diagnosticcode WHERE diagnostic_code=${h.sqlString(dxA)}`) === dxDescA,

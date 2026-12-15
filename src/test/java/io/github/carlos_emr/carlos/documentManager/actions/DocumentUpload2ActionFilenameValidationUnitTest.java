@@ -483,4 +483,32 @@ class DocumentUpload2ActionFilenameValidationUnitTest extends CarlosUnitTestBase
         cleanupFailure.addSuppressed(exception);
         return cleanupFailure;
     }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "setUploadDestination,destination,incomingDocs",
+            "setUploadDestination,destination,pendingDocs",
+            "setUploadIncomingDocumentFolder,destFolder,Refile"
+    })
+    void shouldDispatchOnlyKnownPreferences_forTheCurrentProvider(String method, String field, String value)
+            throws Exception {
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        request.getSession().setAttribute("user", "other");
+        request.setMethod("POST");
+        request.setParameter("method", method);
+        request.setParameter(field, value);
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO.class);
+        var upload = new DocumentUpload2Action();
+        assertThat(upload.execute()).isNull();
+        var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.UserProperty.class);
+        org.mockito.Mockito.verify(dao).saveProp(saved.capture());
+        assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(saved.getValue().getValue()).isEqualTo(value);
+        request.setParameter(field, "unknown");
+        assertThat(upload.execute()).isEqualTo(DocumentUpload2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        org.mockito.Mockito.verify(dao).saveProp(org.mockito.ArgumentMatchers.any());
+    }
 }

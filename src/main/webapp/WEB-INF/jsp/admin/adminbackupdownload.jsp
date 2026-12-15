@@ -72,7 +72,6 @@
     Properties oscarVars = CarlosProperties.getInstance();
     ResourceBundle backupBundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
     String backuppath = oscarVars.getProperty("backup_path");
-    session.setAttribute("backupfilepath", backuppath);
 
     File dir = new File(backuppath);
     boolean exists = dir.exists();

@@ -36,11 +36,13 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -268,6 +270,11 @@ public class BillingONPaymentDaoIntegrationTest extends CarlosTestBase {
         ext.setKeyVal("payment");
         ext.setValue("25.00");
         linked.getBillingONExtItems().add(ext);
+        BillingONExt method = new BillingONExt();
+        method.setBillingNo(first);
+        method.setKeyVal("payMethod");
+        method.setValue("1");
+        linked.getBillingONExtItems().add(method);
         BillingONPayment plain = new BillingONPayment();
         plain.setBillingNo(second);
         plain.setPaymentDate(new Date(dfm.parse("20260201").getTime()));
@@ -280,13 +287,14 @@ public class BillingONPaymentDaoIntegrationTest extends CarlosTestBase {
         hibernateTemplate.flush();
         entityManager.clear();
 
-        List<BillingONPayment> result = dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of(second, first));
+        List<BillingONPayment> result = dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of(second, first, second));
 
         assertThat(result).extracting(BillingONPayment::getBillingNo).containsExactly(first, second);
         assertThat(result.get(0).getBillingONExtItems())
-                .extracting(BillingONExt::getValue).containsExactly("25.00");
+                .extracting(BillingONExt::getValue).containsExactlyInAnyOrder("25.00", "1");
         assertThat(result.get(1).getBillingONExtItems()).isEmpty();
         assertThat(dao.find3rdPartyPaymentsByBillingNosWithExtItems(List.of())).isEmpty();
+        assertThat(dao.find3rdPartyPaymentsByBillingNosWithExtItems(null)).isEmpty();
     }
 
     private int persistInvoice() {
@@ -389,6 +397,27 @@ public class BillingONPaymentDaoIntegrationTest extends CarlosTestBase {
     void shouldReturnNoPayments_whenInvoiceSelectionIsEmpty() {
         assertThat(dao.find3rdPartyPayRecordsByBills(List.of(), null, null)).isEmpty();
         assertThat(dao.find3rdPartyPayRecordsByBills(null, null, null)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"MISSING|0|false", "cash|0|false", "2147483648|0|false", "' 1 '|1|true"},
+            delimiter = '|', nullValues = "MISSING")
+    void shouldPersistThePaymentTypeOnly_whenTheLegacyMethodNamesAValidId(
+            String method, int expectedType, boolean refund) {
+        BillingONCHeader1 invoice = paymentReportHeader();
+        invoice.setPaid(new BigDecimal("30.00"));
+
+        dao.createPayment(invoice, Locale.CANADA, refund ? BillingONPayment.REFUND : BillingONPayment.PAYMENT,
+                new BigDecimal("5.25"), method, "111111");
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(dao.find3rdPartyPaymentsByBillingNo(invoice.getId())).singleElement().satisfies(payment -> {
+            assertThat(payment.getPaymentTypeId()).isEqualTo(expectedType);
+            assertThat(payment.getTotal_payment()).isEqualByComparingTo(refund ? "0.00" : "5.25");
+            assertThat(payment.getTotal_refund()).isEqualByComparingTo(refund ? "5.25" : "0.00");
+        });
+        assertThat(daoBONCH.find(invoice.getId()).getPaid()).isEqualByComparingTo(refund ? "24.75" : "35.25");
     }
 
     private BillingONCHeader1 paymentReportHeader() {

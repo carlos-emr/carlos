@@ -57,7 +57,7 @@ import org.springframework.stereotype.Service;
  * @author Marc Dumontier
  */
 @Service
-//@Transactional
+@org.springframework.transaction.annotation.Transactional
 public class EFormReportToolManagerImpl implements EFormReportToolManager {
     private static final int FORM_DATA_ID_BATCH_SIZE = 500;
 
@@ -121,7 +121,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
 
     public void populateReportTable(LoggedInInfo loggedInInfo, Integer eformReportToolId) {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eformreporttool", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eformreporttool", "w", null)) {
             throw new RuntimeException("Access Denied [_admin.eformreporttool]");
         }
 
@@ -198,7 +198,7 @@ public class EFormReportToolManagerImpl implements EFormReportToolManager {
         }
 
         EFormReportTool eft = eformReportToolDao.find(eformReportToolId);
-        remove(eft);
+        if (eft != null) remove(eft);
 
     }
 

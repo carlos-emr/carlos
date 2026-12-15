@@ -84,6 +84,10 @@ $SQL drugref2 < /database/mysql/drugref/2026-04-19-drugref-tc-atc-f.sql
 # the baseline reference rows with the demo dataset (patients, appointments, notes, etc.).
 echo 'Loading demo data for development...'
 $SQL carlos < /scripts/development.sql
+# development.sql reloads the contact tables with the same row numbers, so an original kept in
+# phone_number_original would name a row that now holds another value. Empty the archive with them.
+echo 'Emptying the archive of phone and fax originals...'
+$SQL carlos -e "TRUNCATE TABLE phone_number_original;"
 # development.sql also truncate-reloads measurement and billing reference tables
 # (measurementType, validations, billingservice, ctl_billingservice) from the old
 # snapshot, undoing the reference-data migrations applied above. Re-apply those
@@ -201,6 +205,8 @@ fi
 # block is nested inside the privateConsentEnabled one). The devcontainer's
 # carlos.properties turns both off; flip both there to record or see the consent.
 
+echo 'Restoring clinic feature flags in SystemPreferences after demo reload...'
+$SQL carlos < /database/mysql/migration/common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
 # Same shape of problem: development.sql truncate-reloads `clinic` with the snapshot's
 # placeholder ('MHI Org '), undoing V1.0.24 applied above. clinic_name is what the eForm AP of
 # that name returns, so it is the letterhead the Rich Text Letter's ##letterhead## button prints

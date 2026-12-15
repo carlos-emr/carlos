@@ -87,10 +87,8 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        boolean outOfDomain = false;
-        if (request.getParameter("outofdomain") != null && request.getParameter("outofdomain").equals("true")) {
-            outOfDomain = true;
-        }
+        boolean outOfDomain = !CarlosProperties.getInstance().isProgramsEnabled()
+                || "true".equals(request.getParameter("outofdomain"));
 
         DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
         String searchStr = request.getParameter("demographicKeyword");
@@ -140,7 +138,7 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
 
         List<Demographic> list = null;
 
-        if (searchStr.length() == 8 && searchStr.matches("([0-9]*)")) {
+        if (!"phone".equals(searchType) && searchStr.length() == 8 && searchStr.matches("([0-9]*)")) {
             list = demographicDao.searchDemographicByDOB(searchStr.substring(0, 4) + "-" + searchStr.substring(4, 6) + "-" + searchStr.substring(6, 8), 100, 0, providerNo, outOfDomain);
         } else if ("hin".equals(searchType)) {
             if (activeOnly) {
@@ -228,6 +226,8 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
             nextAppointments = AppointmentUtil.getNextAppointments(demographicNos);
         }
 
+        // Edit Appointment displays the chart number alongside the selected patient's name.
+        boolean includeChartNo = jqueryJSON && "true".equals(request.getParameter("includeChartNo"));
         List<HashMap<String, String>> secondList = new ArrayList<HashMap<String, String>>();
         for (Demographic demo : list) {
             HashMap<String, String> h = new HashMap<String, String>();
@@ -237,6 +237,7 @@ public class SearchDemographicAutoComplete2Action extends ActionSupport {
             h.put("demographicNo", String.valueOf(demo.getDemographicNo()));
             h.put("status", demo.getPatientStatus() != null ? demo.getPatientStatus() : "");
             h.put("rosterStatus", demo.getRosterStatus() != null ? demo.getRosterStatus() : "");
+            if (includeChartNo) h.put("chartNo", StringUtils.trimToEmpty(demo.getChartNo()));
             h.put("cellPhone", demo.getCellPhone() != null ? demo.getCellPhone() : "");
             h.put("phone", demo.getPhone() != null ? demo.getPhone() : "");
             h.put("email", demo.getEmail() != null ? demo.getEmail() : "");

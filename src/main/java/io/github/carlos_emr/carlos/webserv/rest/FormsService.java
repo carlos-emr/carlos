@@ -127,6 +127,11 @@ public class FormsService extends AbstractServiceImpl {
      * @param demographicNo  the patient the read is scoped to, or {@code null} when not patient-scoped
      */
     private void requireRead(String secObj, String demographicNo) {
+        if (demographicNo != null) {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, getLoggedInInfo(), demographicNo, secObj, "r");
+            return;
+        }
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(), secObj, "r", demographicNo)) {
             throw new SecurityException("missing required sec object (" + secObj + ")");
         }
@@ -137,7 +142,8 @@ public class FormsService extends AbstractServiceImpl {
     @Path("/{demographicNo}/all")
     @Produces("application/json")
     public FormListTo1 getFormsForHeading(@PathParam("demographicNo") Integer demographicNo, @QueryParam("heading") String heading) {
-        requireRead(SECOBJ_EFORM, demographicNo == null ? null : demographicNo.toString());
+        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
+        requireRead(SECOBJ_EFORM, demographicNo.toString());
         FormListTo1 formListTo1 = new FormListTo1();
         if ("Completed".equals(heading)) {
             List<EFormData> completedEforms = formsManager.findByDemographicId(getLoggedInInfo(), demographicNo);
@@ -212,6 +218,7 @@ public class FormsService extends AbstractServiceImpl {
     @Produces("application/json")
     public FormListTo1 getCompletedFormNames(@PathParam("demographicNo") Integer demographicNo) {
         // Authorization and lookup must use the same patient identity, including for paths like /01/.
+        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
         String patientId = demographicNo.toString();
         requireRead(SECOBJ_FORMS, patientId);
         FormListTo1 formListTo1 = new FormListTo1();
@@ -317,6 +324,10 @@ public class FormsService extends AbstractServiceImpl {
         // Generic forms-panel menu spanning both eForms and encounter forms; allow read on either
         // of this service's two security objects, failing closed when the caller holds neither.
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        demographicNo = io.github.carlos_emr.carlos.utility.PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
+        if (demographicNo == null) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
+        io.github.carlos_emr.carlos.webserv.rest.util.PatientApiAccess.requireChart(
+                loggedInInfo, securityInfoManager, Integer.valueOf(demographicNo));
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SECOBJ_EFORM, "r", demographicNo)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, SECOBJ_FORMS, "r", demographicNo)) {
             throw new SecurityException("missing required sec object (" + SECOBJ_EFORM + ")");

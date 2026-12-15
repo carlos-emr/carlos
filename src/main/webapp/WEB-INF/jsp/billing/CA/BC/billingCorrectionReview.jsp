@@ -30,6 +30,7 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -56,15 +57,18 @@
 <%@ page import="io.github.carlos_emr.*, java.util.*" %>
 <%@ page import="io.github.carlos_emr.BillingItemBean" %>
 <%@ page import="io.github.carlos_emr.SxmlMisc" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<jsp:useBean id="billing" scope="session" class="io.github.carlos_emr.BillingBean"/>
+<%-- The correction this window staged (issue #7114), handed over by ViewBillingCorrectionReview2Action
+     from BcCorrectionStaging; never the login-wide session, which another window's correction replaces. --%>
+<jsp:useBean id="billing" scope="request" class="io.github.carlos_emr.BillingBean"/>
 <jsp:useBean id="billingItem" scope="page" class="io.github.carlos_emr.BillingItemBean"/>
 <jsp:useBean id="billingDataBean" class="io.github.carlos_emr.BillingDataBean"
-             scope="session"/>
+             scope="request"/>
 <jsp:useBean id="billingPatientDataBean"
-             class="io.github.carlos_emr.BillingPatientDataBean" scope="session"/>
+             class="io.github.carlos_emr.BillingPatientDataBean" scope="request"/>
 <table width="100%" border="0" cellspacing="0" cellpadding="0">
     <tr bgcolor="#000000">
         <td height="40" width="10%"></td>
@@ -109,7 +113,7 @@
         <td width="293"><b><font face="Arial, Helvetica, sans-serif"><u>Correction
             Review</u></font></b></td>
         <td width="297"><font size="2"
-                              face="Arial, Helvetica, sans-serif"><b>Last update: <%=_p0_0%>
+                              face="Arial, Helvetica, sans-serif"><b>Last update: <%= SafeEncode.forHtmlContent(_p0_0) %>
         </b></font></td>
     </tr>
 </table>
@@ -122,42 +126,42 @@
     </tr>
     <tr>
         <td width="54%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Patient Name: <carlos:encode value='<%= _p0_10 %>' context="html"/>
+                                 size="2">Patient Name: <%= SafeEncode.forHtmlContent(_p0_10) %>
         </font></b></td>
         <td width="46%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Health# : <carlos:encode value='<%= _p0_2 %>' context="html"/>
+                                 size="2">Health# : <%= SafeEncode.forHtmlContent(_p0_2) %>
         </font></b></td>
     </tr>
     <tr bgcolor="#EEEEFF">
         <td><font size="2" face="Arial, Helvetica, sans-serif"><b>Sex:
-            <carlos:encode value='<%= _p0_15 %>' context="html"/>
+            <%= SafeEncode.forHtmlContent(_p0_15) %>
         </b></font></td>
         <td><font size="2"><b><font
-                face="Arial, Helvetica, sans-serif">D.O.B. : <carlos:encode value='<%= _p0_6 %>' context="html"/>
+                face="Arial, Helvetica, sans-serif">D.O.B. : <%= SafeEncode.forHtmlContent(_p0_6) %>
         </font></b></font></td>
     </tr>
     <tr>
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">Address:
-            <carlos:encode value='<%= _p0_11 %>' context="html"/>
+            <%= SafeEncode.forHtmlContent(_p0_11) %>
         </font></b></td>
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">City:
-            <carlos:encode value='<%= _p0_13 %>' context="html"/>
+            <%= SafeEncode.forHtmlContent(_p0_13) %>
         </font></b></td>
     </tr>
     <tr bgcolor="#EEEEFF">
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">Province:
-            <carlos:encode value='<%= _p0_12 %>' context="html"/>
+            <%= SafeEncode.forHtmlContent(_p0_12) %>
         </font></b></td>
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">Postal
-            Code: <carlos:encode value='<%= _p0_14 %>' context="html"/>
+            Code: <%= SafeEncode.forHtmlContent(_p0_14) %>
         </font></b></td>
     </tr>
     <tr>
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">Referral:
-            <%=SxmlMisc.getXmlContent(billingDataBean.getContent(), "<rd>", "</rd>")%>
+            <%= SafeEncode.forHtmlContent(SxmlMisc.getXmlContent(billingDataBean.getContent(), "<rd>", "</rd>")) %>
         </font></b></td>
         <td><b><font size="2" face="Arial, Helvetica, sans-serif">Referral
-            #: <%=SxmlMisc.getXmlContent(billingDataBean.getContent(), "<rdohip>", "</rdohip>")%>
+            #: <%= SafeEncode.forHtmlContent(SxmlMisc.getXmlContent(billingDataBean.getContent(), "<rdohip>", "</rdohip>")) %>
         </font></b></td>
     </tr>
 </table>
@@ -168,7 +172,7 @@
     </tr>
     <tr>
         <td width="320"><strong><font size="2"
-                                      face="Arial, Helvetica, sans-serif">HC-Type: <%=SxmlMisc.getXmlContent(billingDataBean.getContent(), "<hctype>", "</hctype>")%>
+                                      face="Arial, Helvetica, sans-serif">HC-Type: <%= SafeEncode.forHtmlContent(SxmlMisc.getXmlContent(billingDataBean.getContent(), "<hctype>", "</hctype>")) %>
         </font></strong></td>
         <td width="270"><strong><font size="2"
                                       face="Arial, Helvetica, sans-serif">Manual
@@ -182,7 +186,7 @@
         </font></strong></td>
         <td><strong><font size="2"
                           face="Arial, Helvetica, sans-serif">Roster
-            Status: <%=SxmlMisc.getXmlContent(billingDataBean.getContent(), "<xml_roster>", "</xml_roster>")%>
+            Status: <%= SafeEncode.forHtmlContent(SxmlMisc.getXmlContent(billingDataBean.getContent(), "<xml_roster>", "</xml_roster>")) %>
         </font></strong></td>
     </tr>
 </table>
@@ -194,26 +198,26 @@
     </tr>
     <tr>
         <td width="54%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Billing Type: <%=_p0_5%>
+                                 size="2">Billing Type: <%= SafeEncode.forHtmlContent(_p0_5) %>
         </font></b></td>
         <td width="46%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Billing Date: <%=_p0_9%>
+                                 size="2">Billing Date: <%= SafeEncode.forHtmlContent(_p0_9) %>
         </font></b></td>
     </tr>
     <tr bgcolor="#EEEEFF">
         <td width="54%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Visit Location: <%=_p0_8%>
+                                 size="2">Visit Location: <%= SafeEncode.forHtmlContent(_p0_8) %>
         </font></b></td>
         <td width="46%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Billing Physician#: <%=_p0_7%>
+                                 size="2">Billing Physician#: <%= SafeEncode.forHtmlContent(_p0_7) %>
         </font></b></td>
     </tr>
     <tr>
         <td width="54%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Visit Type: <%=_p0_3%>
+                                 size="2">Visit Type: <%= SafeEncode.forHtmlContent(_p0_3) %>
         </font></b></td>
         <td width="46%"><b><font face="Arial, Helvetica, sans-serif"
-                                 size="2">Visit Date: <%=_p0_4%>
+                                 size="2">Visit Date: <%= SafeEncode.forHtmlContent(_p0_4) %>
         </font></b></td>
     </tr>
 </table>
@@ -240,14 +244,14 @@
     %>
     <tr>
         <td width="25%"><font face="Arial, Helvetica, sans-serif"
-                              size="2"><%=billingItem.getService_code()%>
+                              size="2"><%= SafeEncode.forHtmlContent(billingItem.getService_code()) %>
         </font></td>
 
         <td width="50%"><font face="Arial, Helvetica, sans-serif"
-                              size="2"><%=billingItem.getDesc()%>
+                              size="2"><%= SafeEncode.forHtmlContent(billingItem.getDesc()) %>
         </font></td>
         <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                              size="2"><%=billingItem.getQuantity()%>
+                              size="2"><%= SafeEncode.forHtmlContent(billingItem.getQuantity()) %>
         </font></td>
         <td width="13%">
             <div align="right"><font face="Arial, Helvetica, sans-serif"
@@ -267,7 +271,7 @@
     </tr>
     <tr>
         <td colspan="4"><font face="Arial, Helvetica, sans-serif"
-                              size="2"><%=_p0_17%>
+                              size="2"><%= SafeEncode.forHtmlContent(_p0_17) %>
         </font></td>
 
     </tr>
@@ -288,7 +292,10 @@
         } catch (java.lang.ArrayIndexOutOfBoundsException _e0) {
         }%>
 </table>
-<form action="<%= request.getContextPath() %>/billing/CA/BC/BillingCorrectionSubmit" method="post"><input type="submit"
+<form action="<%= request.getContextPath() %>/billing/CA/BC/BillingCorrectionSubmit" method="post">
+    <%-- Which staged correction this page applies, and its once-only token (FormSubmissionGuard.PARAMETER). --%>
+    <input type="hidden" name="correctionKey" value="<carlos:encode value='${correctionKey}' context='htmlAttribute'/>"/>
+    <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/><input type="submit"
                                                   name="submit" value="Submit"><input type="button" name="cancel"
                                                                                       value="Cancel"
                                                                                       onclick="history.go(-1);return false;">

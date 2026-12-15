@@ -138,9 +138,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         Security security = loggedInInfo.getLoggedInSecurity();
         if (session == null
                 || security == null
-                || security.getSecurityNo() == null
-                || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
-                || session.getAttribute(SessionConstants.CURRENT_FACILITY) == null) {
+                || security.getSecurityNo() == null) {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 

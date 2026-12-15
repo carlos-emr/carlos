@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +45,6 @@ public abstract class AppointmentUnitTestBase extends CarlosUnitTestBase {
 
     protected SecurityInfoManager mockSecurityInfoManager;
     protected LoggedInInfo mockLoggedInInfo;
-    protected Facility mockFacility;
 
     protected static final Integer TEST_DEMO_NO = 12345;
     protected static final String TEST_PROVIDER = "999990";
@@ -58,9 +56,6 @@ public abstract class AppointmentUnitTestBase extends CarlosUnitTestBase {
     void setUpAppointmentMocks() {
         mockSecurityInfoManager = Mockito.mock(SecurityInfoManager.class);
         mockLoggedInInfo = Mockito.mock(LoggedInInfo.class);
-        mockFacility = Mockito.mock(Facility.class);
-
-        Mockito.lenient().when(mockLoggedInInfo.getCurrentFacility()).thenReturn(mockFacility);
         Mockito.lenient().when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);

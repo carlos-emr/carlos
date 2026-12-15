@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterTemplateDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 83.33333333333333,
+    "instructions": 79.16666666666667,
+    "branches": 100.0,
+    "sourceBlob": "0e4f6e0f2c110b0296eb979407a4a523107b055f"
+  },
+  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+}

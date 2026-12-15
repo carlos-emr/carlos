@@ -1,14 +1,15 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
-import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.sql.Date;
 import java.sql.Time;
@@ -36,14 +37,14 @@ public class RecurringAppointmentService {
     private final OscarAppointmentDao appointments;
     private final AppointmentArchiveDao archives;
     private final SecurityInfoManager security;
-    private final AppointmentLocationResolver locations;
+    private final ScheduleDateDao scheduleDates;
 
     public RecurringAppointmentService(OscarAppointmentDao appointments, AppointmentArchiveDao archives,
-                                       SecurityInfoManager security, AppointmentLocationResolver locations) {
+                                       SecurityInfoManager security, ScheduleDateDao scheduleDates) {
         this.appointments = appointments;
         this.archives = archives;
         this.security = security;
-        this.locations = locations;
+        this.scheduleDates = scheduleDates;
     }
 
     /**
@@ -55,17 +56,25 @@ public class RecurringAppointmentService {
     @Transactional
     public int apply(LoggedInInfo user, Map<String, String> values, int programId) {
         String requestedId = values.get("appointment_no");
+        boolean deleting = "Group Delete".equals(values.get("groupappt"));
         boolean editsExisting = !"Add Group Appointment".equals(values.get("groupappt"))
                 || (requestedId != null && !requestedId.isBlank());
         if (user == null || !security.hasPrivilege(user, "_appointment", "w", null)
-                || (editsExisting && !security.hasPrivilege(user, "_appointment", "u", null))) {
-            throw new SecurityException("missing required appointment privileges");
+                || (editsExisting && !deleting && !security.hasPrivilege(user, "_appointment", "u", null))) {
+            throw new SecurityException("missing required sec object (_appointment w/u)");
         }
         String operation = values.getOrDefault("groupappt", "");
         if (!Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete").contains(operation)) {
             throw new IllegalArgumentException("Choose a recurring appointment action.");
         }
+        if (deleting && !security.hasPrivilege(user, "_appointment", "d", null)) {
+            throw new SecurityException("missing required sec object (_appointment d)");
+        }
+        String right = deleting ? "d" : "w";
         Appointment template = template(values, programId, user.getLoggedInProviderNo());
+        if (operation.equals("Group Update") || operation.equals("Add Group Appointment")) {
+            AppointmentPatientAccess.require(user, security, template.getDemographicNo(), "w");
+        }
         LocalDate start = Date.valueOf(values.get("appointment_date")).toLocalDate();
         LocalDate end;
         try {
@@ -79,6 +88,9 @@ public class RecurringAppointmentService {
         String unit = values.getOrDefault("everyUnit", "");
         RecurrenceDates.validateRange(start, end, interval, unit);
         List<LocalDate> dates = adding ? RecurrenceDates.between(start, end, interval, unit) : List.of();
+        // SOAP locks the provider before the day's appointments. Follow the same order
+        // before locking the anchor or its series, since persist also locks the provider.
+        if (adding) scheduleDates.lockProviderForScheduleChange(template.getProviderNo());
         String id = values.get("appointment_no");
         Appointment anchor = id == null || id.isBlank() ? null
                 : appointments.findForUpdate(number(id, "appointment number"));
@@ -88,19 +100,9 @@ public class RecurringAppointmentService {
         // These fields have no controls in the standard edit form. Absence is
         // not a request to erase existing scheduling/billing metadata.
         if (anchor != null) {
+            AppointmentPatientAccess.require(user, security, anchor.getDemographicNo(), right);
             if (!values.containsKey("style")) template.setStyle(anchor.getStyle());
             if (!values.containsKey("billing")) template.setBilling(anchor.getBilling());
-        }
-        // Resolved against the saved appointment, as a single booking's edit is: its own item stays
-        // bookable even if deactivated since, and a form without the dropdown keeps it while the text
-        // is unchanged (AppointmentLocationResolver, #3982).
-        if (anchor != null) {
-            template.setLocation(anchor.getLocation());
-            template.setLocationCode(anchor.getLocationCode());
-        }
-        if (adding || operation.equals("Group Update")) {
-            locations.applyPostedLocation(template, values.get(AppointmentLocationResolver.LOCATION_CODE_PARAM),
-                    values.getOrDefault(AppointmentLocationResolver.LOCATION_PARAM, ""));
         }
         // The repeat page is opened from the Edit Appointment form and carries its fields and the
         // version they were rendered from. A form another user's change has overtaken must not
@@ -126,6 +128,10 @@ public class RecurringAppointmentService {
                 : appointments.findRecurringSeries(anchor, Date.valueOf(end));
         if (existing.size() > 366) {
             throw new IllegalArgumentException("This range exceeds 366 appointments. Choose an earlier end date.");
+        }
+        // Check the complete selection before the first archive, write or deletion.
+        for (Appointment occurrence : existing) {
+            AppointmentPatientAccess.require(user, security, occurrence.getDemographicNo(), right);
         }
         Set<LocalDate> existingDates = existing.stream()
                 .map(a -> new Date(a.getAppointmentDate().getTime()).toLocalDate())
@@ -233,7 +239,7 @@ public class RecurringAppointmentService {
         a.setName(v.getOrDefault("keyword", ""));
         a.setNotes(v.getOrDefault("notes", ""));
         a.setReason(v.getOrDefault("reason", ""));
-        // The location is resolved in apply(), once the saved appointment it may keep is known.
+        a.setLocation(v.getOrDefault("location", ""));
         a.setResources(v.getOrDefault("resources", ""));
         a.setType(v.getOrDefault("type", ""));
         a.setStyle(v.getOrDefault("style", ""));
@@ -288,7 +294,7 @@ public class RecurringAppointmentService {
                 && equalText(a.getName(), b.getName())
                 && equalText(Appointment.normalizeLineEndings(a.getNotes()), Appointment.normalizeLineEndings(b.getNotes()))
                 && equalText(Appointment.normalizeLineEndings(a.getReason()), Appointment.normalizeLineEndings(b.getReason()))
-                && AppointmentLocationResolver.isSameLocation(a, b)
+                && equalText(a.getLocation(), b.getLocation())
                 && equalText(a.getResources(), b.getResources()) && equalText(a.getType(), b.getType())
                 && equalText(a.getStyle(), b.getStyle()) && equalText(a.getBilling(), b.getBilling())
                 && equalText(a.getStatus(), b.getStatus()) && equalText(a.getRemarks(), b.getRemarks())
@@ -303,9 +309,7 @@ public class RecurringAppointmentService {
         target.setDemographicNo(source.getDemographicNo());
         target.setNotes(source.getNotes());
         target.setReason(source.getReason());
-        // The code and its label snapshot travel together.
         target.setLocation(source.getLocation());
-        target.setLocationCode(source.getLocationCode());
         target.setResources(source.getResources());
         target.setType(source.getType());
         if (updateStyle) target.setStyle(source.getStyle());

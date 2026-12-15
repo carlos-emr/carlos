@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -59,6 +60,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -158,6 +160,7 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
 
     @BeforeEach
     void setUpSecurityDefaults() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class);
         var existing = createTestDemographic(42, "Existing", "Patient");
         existing.setSin("FAKE-SIN"); existing.setHin("FAKE-HIN");
         org.mockito.Mockito.lenient().when(updateRecords.findForUpdate(42)).thenReturn(existing);
@@ -182,6 +185,18 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         return demo;
     }
 
+    @Test
+    void shouldDisplayCellPhone_whenSummaryHasStoredExtension() {
+        when(mockDemographicManager.getDemographic(any(), eq(42)))
+                .thenReturn(createTestDemographic(42, "FAKE", "Patient"));
+        when(mockDemographicManager.getDemographicExt(any(), eq(42), eq(DemographicExt.DemographicProperty.demo_cell)))
+                .thenReturn(new DemographicExt("999998", 42, "demo_cell", "+14165550100;ext=123"));
+        try (Response response = request().path("/demographics/summary/42").get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).path("cellPhone").asText()).isEqualTo("416-555-0100 ext. 123");
+        }
+    }
+
     @Nested
     @DisplayName("Demographic write field lengths")
     class WriteFieldLengths {
@@ -201,6 +216,88 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             data.setDobMonth("06");
             data.setDobDay("15");
             return data;
+        }
+
+        @ParameterizedTest
+        @CsvSource({"42,application/json", "0,application/json", "-1,application/xml"})
+        void shouldRejectPatientNumber_beforeCreatingPatient(int number, String accept) {
+            var data = payload("POST");
+            data.setDemographicNo(number);
+            try (Response response = request().path("/demographics").replaceHeader("Accept", accept)
+                    .invoke("POST", data)) {
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.readEntity(String.class)).contains("demographicNo", "PUT")
+                        .doesNotContain("FAKE", "PATIENT");
+            }
+            verifyNoInteractions(mockDemographicManager, mockWaitingListDao, updateRecords);
+        }
+
+        @Test
+        void shouldAllowUnassignedPatient_whenRetiredAdmissionIsZero() {
+            var data = payload("POST");
+            data.setAdmissionProgramId(0);
+            try (Response response = request().path("/demographics").invoke("POST", data)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+            }
+            verify(mockDemographicManager).createDemographic(any(), any(), eq(0));
+        }
+
+        @Test
+        void shouldAcceptBothPostmanExamples_whenCreatingPatients() throws Exception {
+            var items = createTestObjectMapper().readTree(java.nio.file.Files.readString(
+                    java.nio.file.Path.of("docs/postman-rest-collection.json"))).path("item");
+            int creates = 0;
+            for (var item : items) {
+                var post = item.path("request");
+                if (!"POST".equals(post.path("method").asText())
+                        || !post.path("url").path("raw").asText().endsWith("/demographics")) continue;
+                var body = post.path("body").path("raw").asText();
+                var data = createTestObjectMapper().readValue(body, DemographicTo1.class);
+                assertThat(data.getDemographicNo()).isNull();
+                assertThat(data.getAdmissionProgramId()).isNull();
+                try (Response response = request().path("/demographics").invoke("POST", body)) {
+                    assertThat(response.getStatus()).isEqualTo(200);
+                }
+                creates++;
+            }
+            assertThat(creates).isEqualTo(2);
+            verify(mockDemographicManager, times(creates)).createDemographic(any(), any(), eq(null));
+        }
+
+        @Test
+        void shouldRejectRetiredAdmission_beforeCreatingPatient() {
+            var dto = payload("POST");
+            dto.setAdmissionProgramId(10034);
+            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+                assertThat(response.getStatus()).isEqualTo(410);
+            }
+            verifyNoInteractions(mockDemographicManager, mockWaitingListDao);
+        }
+
+        @Test
+        void shouldArchiveCreatedPhoneAndCellUsingAssignedPhysicalKeys() {
+            var dto = payload("POST");
+            dto.setPhone("604=555-0101");
+            dto.setCellPhone("416-555-0102 (mom)*");
+            dto.setPhoneComment("Existing");
+            var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+            org.mockito.Mockito.doAnswer(inv -> {
+                Demographic patient = inv.getArgument(1);
+                patient.setDemographicNo(71);
+                int id = 101;
+                for (var extra : patient.getExtras()) extra.setId(id++);
+                return null;
+            }).when(mockDemographicManager).createDemographic(any(), any(), eq(null));
+            try (Response response = request().path("/demographics").invoke("POST", dto)) {
+                assertThat(response.getStatus()).isEqualTo(200);
+                var json = responseJson(response);
+                assertThat(json.path("cellPhone").asText()).isEqualTo("416-555-0102");
+                assertThat(json.path("phoneComment").asText()).contains("Existing", "mom");
+            }
+            verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 3
+                    && rows.stream().allMatch(row -> "rest".equals(row.route()))
+                    && "71".equals(rows.getFirst().rowKey()) && "101".equals(rows.get(1).rowKey())
+                    && "102".equals(rows.getLast().rowKey())), eq("71"));
         }
 
         @ParameterizedTest
@@ -363,6 +460,33 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             assertThat(note.getValue().getListId()).isEqualTo(7);
         }
 
+        @Test
+        void shouldRefuseUpdate_whenWaitingListEntryDisappeared() {
+            registerMock(WaitingListDao.class, mockWaitingListDao);
+            when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenReturn(List.of());
+            var data = payload("PUT");
+            data.setWaitingListID(7);
+            data.setWaitingListNote("FAKE note");
+            try (Response response = request().path("/demographics").invoke("PUT", data)) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.readEntity(String.class)).contains("WAITING_LIST_ENTRY_NOT_FOUND")
+                        .doesNotContain("FAKE note");
+            }
+            verify(mockDemographicManager, never()).updateDemographic(any(), any());
+        }
+
+        @Test
+        void shouldReturnConflict_whenPatientExtensionNoLongerExists() {
+            doThrow(new io.github.carlos_emr.carlos.managers.DemographicExtensionNotFoundException())
+                    .when(mockDemographicManager).updateDemographic(any(), any());
+            try (Response response = request().path("/demographics").invoke("PUT", payload("PUT"))) {
+                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.readEntity(String.class)).contains("DEMOGRAPHIC_EXTENSION_NOT_FOUND")
+                        .doesNotContain("FAKE");
+            }
+            verify(mockDemographicManager, never()).createDemographic(any(), any(), any());
+        }
+
         @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
         void shouldReportOnlyWaitingListLockConflicts_asRetryable(boolean lockConflict) {
@@ -402,6 +526,30 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             verify(mockDemographicManager).updateDemographic(any(LoggedInInfo.class), any(Demographic.class));
             verifyNoInteractions(mockWaitingListDao);
         }
+    }
+
+    @Test
+    void shouldStoreAMarkedRestNumberAndItsPreference_togetherThroughTheUpdateCommand() {
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("u"), eq(42)))
+                .thenReturn(true);
+        var data = new DemographicTo1();
+        data.setDemographicNo(42);
+        data.setDobYear("1980"); data.setDobMonth("06"); data.setDobDay("15");
+        data.setPhone("416-555-0100*");
+
+        try (Response response = request().path("/demographics").invoke("PUT", data)) {
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        var saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(mockDemographicManager).updateDemographic(eq(mockLoggedInInfo), saved.capture());
+        assertThat(saved.getValue().phoneAsNumber().stored()).isEqualTo("+14165550100");
+        assertThat(saved.getValue().getExtras()).singleElement().satisfies(ext -> {
+            assertThat(ext.getKey()).isEqualTo("phone_preference");
+            assertThat(ext.getValue()).isEqualTo("home");
+        });
+        verify(archive).save(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
+                && "416-555-0100*".equals(rows.getFirst().before())), eq("42"));
     }
 
     @ParameterizedTest

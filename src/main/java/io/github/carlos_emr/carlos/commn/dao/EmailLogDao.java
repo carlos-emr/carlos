@@ -36,6 +36,14 @@ import java.util.List;
  */
 public interface EmailLogDao extends AbstractDao<EmailLog> {
 
+    /** The patient address list changed before outbox insertion. */
+    final class RecipientsChangedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** Recheck the current patient address list under lock and record the outbox entry atomically. */
+    void persistForCurrentRecipients(EmailLog log);
+
     /**
      * Retrieves email log records filtered by date range, patient, sender, and delivery status.
      * <p>

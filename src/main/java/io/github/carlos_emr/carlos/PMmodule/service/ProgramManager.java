@@ -30,11 +30,19 @@
  */
 package io.github.carlos_emr.carlos.PMmodule.service;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.*;
-import io.github.carlos_emr.carlos.PMmodule.model.*;
+import io.github.carlos_emr.carlos.PMmodule.dao.DefaultRoleAccessDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramTeamDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.AccessType;
+import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 
 import java.util.List;
@@ -45,15 +53,9 @@ public interface ProgramManager {
 
     void setEnabled(boolean enabled);
 
-    ProgramSignatureDao getProgramSignatureDao();
-
-    void setProgramSignatureDao(ProgramSignatureDao programSignatureDao);
-
     void setProgramDao(ProgramDao dao);
 
     void setProgramProviderDAO(ProgramProviderDAO dao);
-
-    void setProgramFunctionalUserDAO(ProgramFunctionalUserDAO dao);
 
     void setProgramTeamDAO(ProgramTeamDAO dao);
 
@@ -62,8 +64,6 @@ public interface ProgramManager {
     void setAdmissionDao(AdmissionDao dao);
 
     void setDefaultRoleAccessDAO(DefaultRoleAccessDAO dao);
-
-    void setProgramClientStatusDAO(ProgramClientStatusDAO dao);
 
     Program getProgram(String programId);
 
@@ -87,11 +87,9 @@ public interface ProgramManager {
 
     List<Program> getPrograms();
 
-
     List<Program> getServicePrograms();
 
     Program[] getExternalPrograms();
-
 
     boolean isServiceProgram(String programId);
 
@@ -115,30 +113,18 @@ public interface ProgramManager {
 
     void deleteProgramProviderByProgramId(Long programId);
 
-    List<FunctionalUserType> getFunctionalUserTypes();
-
-    FunctionalUserType getFunctionalUserType(String id);
-
-    void saveFunctionalUserType(FunctionalUserType fut);
-
-    void deleteFunctionalUserType(String id);
-
-    List<ProgramFunctionalUser> getFunctionalUsers(String programId);
-
-    ProgramFunctionalUser getFunctionalUser(String id);
-
-    void saveFunctionalUser(ProgramFunctionalUser pfu);
-
-    void deleteFunctionalUser(String id);
-
-    Long getFunctionalUserByUserType(Long programId, Long userTypeId);
-
     List<ProgramTeam> getProgramTeams(String programId);
 
     ProgramTeam getProgramTeam(String id);
 
     void saveProgramTeam(ProgramTeam team);
 
+    /**
+     * Deletes a team only when it has no provider or admission references.
+     *
+     * @param id team identifier
+     * @throws org.springframework.dao.DataIntegrityViolationException if the team is still in use
+     */
     void deleteProgramTeam(String id);
 
     boolean teamNameExists(Integer programId, String teamName);
@@ -159,6 +145,16 @@ public interface ProgramManager {
 
     List<Admission> getAllClientsInTeam(Integer programId, Integer teamId);
 
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the team.
+     *
+     * @param programId Integer program identifier
+     * @param teamId Integer team identifier
+     * @return boolean {@code true} if at least one admission references the team
+     * @throws IllegalArgumentException if either identifier is null or non-positive
+     */
+    boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
+
     List<Program> search(Program criteria);
 
     List<Program> searchByFacility(Program criteria, Integer facilityId);
@@ -170,8 +166,6 @@ public interface ProgramManager {
     List<Program> getProgramDomain(String providerNo);
 
     List<Program> getActiveProgramDomain(String providerNo);
-
-    List<Program> getProgramDomainInCurrentFacilityForCurrentProvider(LoggedInInfo loggedInInfo, boolean activeOnly);
 
     Program[] getCommunityPrograms();
 
@@ -186,30 +180,6 @@ public interface ProgramManager {
     void deleteDefaultRoleAccess(String id);
 
     DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId);
-
-    List<ProgramClientStatus> getProgramClientStatuses(Integer programId);
-
-    void saveProgramClientStatus(ProgramClientStatus status);
-
-    void deleteProgramClientStatus(String id);
-
-    boolean clientStatusNameExists(Integer programId, String statusName);
-
-    List<Admission> getAllClientsInStatus(Integer programId, Integer statusId);
-
-    ProgramClientStatus getProgramClientStatus(String statusId);
-
-    ProgramSignature getProgramFirstSignature(Integer programId);
-
-    List<ProgramSignature> getProgramSignatures(Integer programId);
-
-    void saveProgramSignature(ProgramSignature programSignature);
-
-    VacancyTemplate getVacancyTemplate(Integer templateId);
-
-    void setVacancyTemplateDao(VacancyTemplateDao vacancyTemplateDao);
-
-    boolean hasAccessBasedOnCurrentFacility(LoggedInInfo loggedInInfo, Integer programId);
 
     List<Program> getAllProgramsByRole(String providerNo, int roleId);
 }

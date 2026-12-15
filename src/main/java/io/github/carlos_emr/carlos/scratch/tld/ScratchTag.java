@@ -38,10 +38,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 public class ScratchTag extends TagSupport {
 
-    public ScratchTag() {
-        scratchFilled = false;
-    }
-
     public void setProviderNo(String providerNo1) {
         providerNo = providerNo1;
     }
@@ -52,10 +48,8 @@ public class ScratchTag extends TagSupport {
 
     public int doStartTag() throws JspException {
 
-        if (providerNo != null) {
-            //isScratchFilled is inefficient, removed until a more efficient method is available. by default show the filled graphic
-            scratchFilled = true; //spm.isScratchFilled(providerNo);
-        }
+        // A pooled tag can follow another provider's invocation.
+        boolean scratchFilled = providerNo != null;
 
         try {
             JspWriter out = super.pageContext.getOut();
@@ -70,9 +64,9 @@ public class ScratchTag extends TagSupport {
     }
 
     public int doEndTag() throws JspException {
+        providerNo = null;
         return EVAL_PAGE;
     }
 
     private String providerNo;
-    private boolean scratchFilled;
 }

@@ -44,6 +44,12 @@ mariadb -h db -u root -ppassword carlos < /workspace/.devcontainer/db/scripts/de
 
 This file is approximately 54 MB and contains TRUNCATE + INSERT statements for all demo data.
 
+It reloads the contact tables with the same row numbers, so empty the archive of phone and fax originals with them, as `populate_db.sh` does (an original kept there would name a row that now holds another value):
+
+```bash
+mariadb -h db -u root -ppassword carlos -e "TRUNCATE TABLE phone_number_original"
+```
+
 ### Step 3: Restore Privileges
 
 The snapshot carries an older security set. First re-apply every Flyway migration that touches the `sec*` tables (it wipes the security objects added after it was taken, issue #4369), then restore the role rows it carries differently from the Flyway seeds (issue #4566). Run them in this order, as `populate_db.sh` does:

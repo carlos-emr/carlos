@@ -554,4 +554,51 @@ public class AdmissionDaoIntegrationTest extends CarlosTestBase {
             assertThat(result.get(0).getClientId()).isEqualTo(DEMO_NO);
         }
     }
+
+    @Nested
+    @DisplayName("hasAnyAdmissionsInTeam and findAdmissionsByProgramAndDate (#6912)")
+    @Tag("query")
+    class HasAnyAdmissionsInTeamAndProgramDate {
+
+        @Test
+        @DisplayName("should detect discharged and active admissions in team and reject invalid IDs")
+        void shouldDetectAdmissionsInTeam_whenActiveOrDischarged() {
+            int teamId = 711;
+            int unusedTeamId = 712;
+            Admission discharged = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_DISCHARGED, yesterday);
+            discharged.setTeamId(teamId);
+            discharged.setDischargeDate(today);
+            entityManager.flush();
+
+            assertThat(admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, teamId)).isTrue();
+            assertThat(admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, unusedTeamId)).isFalse();
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(null, teamId))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(0, teamId))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> admissionDao.hasAnyAdmissionsInTeam(PROGRAM_ID, 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("should query and count admissions by program and date with deterministic ordering")
+        void shouldQueryAndCountAdmissions_byProgramAndDate() {
+            Admission second = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+            Admission first = createAndPersist(DEMO_NO + 1, PROGRAM_ID, Admission.STATUS_CURRENT, lastWeek);
+            Admission third = createAndPersist(DEMO_NO + 1, PROGRAM_ID, Admission.STATUS_CURRENT, yesterday);
+            createAndPersist(DEMO_NO, PROGRAM_ID_2, Admission.STATUS_CURRENT, yesterday);
+            createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_CURRENT, nextWeek);
+            Admission past = createAndPersist(DEMO_NO, PROGRAM_ID, Admission.STATUS_DISCHARGED, lastWeek);
+            past.setDischargeDate(yesterday);
+            entityManager.flush();
+
+            assertThat(admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 0, 2))
+                    .extracting(Admission::getId).containsExactly(first.getId(), second.getId());
+            assertThat(admissionDao.findAdmissionsByProgramAndDate(PROGRAM_ID, today, 2, 2))
+                    .extracting(Admission::getId).containsExactly(third.getId());
+            assertThat(admissionDao.findAdmissionsByProgramAndDateAsCount(PROGRAM_ID, today)).isEqualTo(3);
+        }
+    }
 }

@@ -144,7 +144,7 @@
                     <table width="80%">
                         <tr>
                             <td><fmt:message key="form.mmse.label.name"/>: <input type="hidden" name="pName"
-                                             value="<%=props.getProperty("pName", "")%>"/> <%=props.getProperty("pName", "")%>
+                                             value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= props.getProperty("pName", "") %>' context="html"/>
                             </td>
                             <td><fmt:message key="form.mmse.label.age"/>: <input type="hidden" name="age"
                                             value="<%=props.getProperty("age", "")%>"/> <%=props.getProperty("age", "")%>

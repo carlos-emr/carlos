@@ -62,11 +62,8 @@ class CarlosPropertiesRuntimeDefaultsUnitTest extends CarlosUnitTestBase {
             "WAF_TRUSTED_PROXY_CIDRS",
             "INACTIVITY_LIMIT_MINS",
             "sec.token.manager",
-            "caisi",
-            "useProgramLocation",
             "APPT_SHOW_FULL_NAME",
             "display_timeline",
-            "NOT_FOR_CAISI",
             "WORKFLOW",
             "view.appointmentdaysheetbutton");
 
@@ -95,11 +92,8 @@ class CarlosPropertiesRuntimeDefaultsUnitTest extends CarlosUnitTestBase {
         assertThat(properties.getProperty("WAF_TRUSTED_PROXY_CIDRS")).isEmpty();
         assertThat(properties.getProperty("INACTIVITY_LIMIT_MINS")).isEqualTo("60");
         assertThat(properties.getProperty("sec.token.manager")).isEmpty();
-        assertThat(properties.getProperty("caisi")).isEqualTo("off");
-        assertThat(properties.getProperty("useProgramLocation")).isEqualTo("false");
         assertThat(properties.getProperty("APPT_SHOW_FULL_NAME")).isEqualTo("false");
         assertThat(properties.getProperty("display_timeline")).isEqualTo("true");
-        assertThat(properties.getProperty("NOT_FOR_CAISI")).isEqualTo("no");
         assertThat(properties.getProperty("WORKFLOW")).isEqualTo("no");
         assertThat(properties.getProperty("view.appointmentdaysheetbutton")).isEqualTo("off");
     }

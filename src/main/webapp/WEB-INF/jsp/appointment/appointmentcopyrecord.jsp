@@ -82,8 +82,7 @@
         </p>
         <script LANGUAGE="JavaScript">
             localStorage.setItem('copyPaste', '1');
-            try { self.opener.refresh(); } catch (e) { /* opener may be closed or cross-origin */ }
-            self.close();
+            <%@ include file="refreshScheduleAndClose.jspf" %>
         </script>
         <%
         } else {

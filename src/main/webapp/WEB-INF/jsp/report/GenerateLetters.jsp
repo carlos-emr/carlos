@@ -143,7 +143,10 @@
             function completedProcedure(idval, followUpType, procedure, demographic) {
                 var comment = prompt("<fmt:message key='report.GenerateLetters.prompt.addComment'/>", '');
                 if (comment != null) {
-                    var params = "id=" + idval + "&followupType=" + followUpType + "&followupValue=" + procedure + "&demos=" + demographic + "&message=" + comment;
+                    var params = new URLSearchParams({
+                        id: idval, followupType: followUpType, followupValue: procedure,
+                        demos: demographic, message: comment
+                    }).toString();
                     var url = "<%=request.getContextPath()%>/oscarMeasurement/AddShortMeasurement";
                     var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                     var csrfToken = csrfEl ? csrfEl.value : '';

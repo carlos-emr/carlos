@@ -1,12 +1,17 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.FaxJob, io.github.carlos_emr.carlos.commn.model.FaxClientLog, io.github.carlos_emr.carlos.commn.dao.ProviderDataDao, io.github.carlos_emr.carlos.commn.model.ProviderData, io.github.carlos_emr.carlos.commn.dao.DemographicDao, io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.List" %>
+<%@ page import="java.util.List, java.util.Set" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
 <%@ page import="org.apache.commons.lang3.time.DateFormatUtils"%>
-<%@ page import="io.github.carlos_emr.carlos.managers.FaxManager" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxRouting" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxDestination" %>
 
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security"%>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 <%
       String roleName2$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 	boolean authed=true;
@@ -39,6 +44,9 @@ if(!authed) {
 	DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
 	List<FaxJob> faxJobs = (List<FaxJob>)request.getAttribute("faxes");
 	List<FaxClientLog> faxClientLogs = (List<FaxClientLog>) request.getAttribute("faxClientLogs");
+	List<FaxConfig> accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
+	Set<String> activeLines = FaxRouting.activeLines(accounts);
+	Set<String> blockedLines = FaxRouting.blockedLines(accounts);
 	String type;
 	int count = 0;
 	for( FaxJob faxJob : faxJobs ) {
@@ -131,10 +139,16 @@ if(!authed) {
 			<carlos:encode value='<%= faxJob.getStatusString() %>' context="html"/></td>
 			<td class="small"><%=DateFormatUtils.format(faxJob.getStamp(), "yyyy-MM-dd HH:mm:ss")%></td>
 			<td class="small">
-<div class="btn-group">
-				<button class="btn btn-link btn-view" title="Open a preview image of this fax" onclick="view(<%=faxJob.getId()%>)">view</button>
+<div class="btn-group" data-job-id="<carlos:encode value='<%= String.valueOf(faxJob.getId()) %>' context="htmlAttribute"/>" data-status="status<%=count%>">
+				<button class="btn btn-link btn-view" title="Open a preview image of this fax" type="button" data-fax-action="view">view</button>
+				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="false">
 <%
-			if( ! FaxJob.STATUS.RECEIVED.equals(faxJob.getStatus()) ) {
+			boolean localOnly = faxJob.getStatus() == FaxJob.STATUS.WAITING && faxJob.getJobId() == null
+                    && faxJob.getDirection() != FaxJob.Direction.IN
+                    && FaxRouting.isBlocked(blockedLines, faxJob.getFax_line());
+            boolean canSend = faxJob.getDirection() != FaxJob.Direction.IN
+                    && activeLines.contains(FaxDestination.accountNumber(faxJob.getFax_line()));
+            if( ! FaxJob.STATUS.RECEIVED.equals(faxJob.getStatus()) ) {
 
 			    if( FaxJob.STATUS.ERROR.equals(faxJob.getStatus()) || FaxJob.STATUS.COMPLETE.equals(faxJob.getStatus())) {
 					/*
@@ -145,31 +159,33 @@ if(!authed) {
 					* same fax as a duplicate document. The mutating endpoints require write rights,
 					* so the buttons render only for users who can actually use them.
 					*/
-					if(FaxManager.isEnabled() && faxJob.getDirection() != FaxJob.Direction.IN) {
+					if (canSend) {
 %>
-						<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" onclick="resend(<%=faxJob.getId()%>,'<carlos:encode value='<%= faxJob.getDestination() %>' context="javascriptAttribute"/>','status<%=count%>')">resend</button>
-						</security:oscarSec>
+							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" type="button" data-fax-action="resend" data-destination="<carlos:encode value='<%= faxJob.getDestination() %>' context="htmlAttribute"/>">resend</button>
 <%
 					}
 					if( faxJob.getStatus().equals(FaxJob.STATUS.ERROR) ) {
 %>
-							<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" onclick="complete(<%=faxJob.getId()%>,'status<%=count%>')">resolve</button>
-							</security:oscarSec>
+								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" type="button" data-fax-action="complete">resolve</button>
 <%
 					}
 				}
-				else if( FaxJob.STATUS.SENT.equals(faxJob.getStatus())  || FaxJob.STATUS.WAITING.equals(faxJob.getStatus())) {
+                else if (faxJob.getStatus() == FaxJob.STATUS.UNKNOWN && faxJob.getJobId() == null
+                        && faxJob.getDirection() != FaxJob.Direction.IN && faxJob.getFax_line() != null) {
 %>
-				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="<%=false%>">
-					<button class="btn btn-link btn-cancel" title="Cancel this fax before it is sent to the destination by the fax gateway service" id="cancel_<%=faxJob.getId()%>" onclick="cancel(<%=faxJob.getId()%>,'status<%=count%>')">cancel</button>
-				</security:oscarSec>
+                        <button type="button" class="btn btn-link" data-fax-action="delivered">verify delivered</button>
+                        <button type="button" class="btn btn-link" data-fax-action="notDelivered">verify not delivered</button>
+<%
+                }
+				else if (localOnly || (canSend && (faxJob.getStatus() == FaxJob.STATUS.SENT || faxJob.getStatus() == FaxJob.STATUS.WAITING))) {
+%>
+					<button class="btn btn-link btn-cancel" data-local-only="<carlos:encode value='<%= String.valueOf(localOnly) %>' context="htmlAttribute"/>" id="cancel_<%=faxJob.getId()%>" type="button" data-fax-action="cancel"><% if (localOnly) { %><fmt:message key="admin.manageFaxes.localCancel"/><% } else { %>cancel<% } %></button>
 
 <%
 				}
 			}
 %>
+				</security:oscarSec>
 </div>
 			</td>
 		</tr>
@@ -181,4 +197,3 @@ if(!authed) {
 	</tbody>
 
 </table>
-<script>HideSpin(true);</script>

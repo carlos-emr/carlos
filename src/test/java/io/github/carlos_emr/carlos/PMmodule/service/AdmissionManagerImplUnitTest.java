@@ -21,7 +21,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramQueue;
 import io.github.carlos_emr.carlos.PMmodule.model.Vacancy;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.JointAdmission;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -890,22 +889,6 @@ class AdmissionManagerImplUnitTest extends CarlosUnitTestBase {
 
         assertThat(manager.getCurrentTemporaryProgramAdmission(CLIENT_ID)).containsExactly(admission);
         assertThat(manager.getCurrentTemporaryProgramAdmission(43)).isNull();
-    }
-
-    @DisplayName("should say a client is active in the current facility when an admission lists for that facility")
-    @Test
-    void shouldBeActiveInTheFacility_whenAnAdmissionListsForIt() {
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        Facility facility = new Facility();
-        facility.setId(3);
-        when(loggedInInfo.getCurrentFacility()).thenReturn(facility);
-        when(admissionDao.getCurrentAdmissionsByFacility(CLIENT_ID, 3)).thenReturn(List.of(new Admission()));
-        when(admissionDao.getCurrentAdmissionsByFacility(43, 3)).thenReturn(List.of());
-        when(admissionDao.getCurrentAdmissionsByFacility(44, 3)).thenReturn(null);
-
-        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, CLIENT_ID)).isTrue();
-        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, 43)).isFalse();
-        assertThat(manager.isActiveInCurrentFacility(loggedInInfo, 44)).isFalse();
     }
 
     @DisplayName("should log each admission read for a program and a day, by its id, and return the list as it is")

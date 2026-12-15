@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JointAdmissionDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 0,
+    "sourceBlob": "28ae416b924b0588c8468b7fe5b36a333bddc036"
+  },
+  "evidenceSha256": "270f7262acedf209090f843d19daef9ec922b3dcf44e072a591b7701e3e4ee15"
+}

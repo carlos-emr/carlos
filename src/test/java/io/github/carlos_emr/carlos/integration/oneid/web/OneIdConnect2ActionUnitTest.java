@@ -69,7 +69,6 @@ class OneIdConnect2ActionUnitTest {
 
     private OneIdConnect2Action action(OneIdActionScenario scenario) {
         scenario.grantOnly(OneIdPrivileges.USE, "r");
-        scenario.request.getSession(true).setAttribute(SessionConstants.CURRENT_FACILITY, "fake-facility");
         return new OneIdConnect2Action(
                 scenario.securityInfoManager, OneIdActionScenario.ontario(), flowService, enforcementService);
     }

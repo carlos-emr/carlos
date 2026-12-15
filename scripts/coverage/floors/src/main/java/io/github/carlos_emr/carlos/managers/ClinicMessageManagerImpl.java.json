@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/ClinicMessageManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 57.04697986577181,
+    "instructions": 55.87301587301587,
+    "branches": 44.52054794520548,
+    "sourceBlob": "abf1ff14fbd2bcdab0f6d18e1b7760748b173cb5"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

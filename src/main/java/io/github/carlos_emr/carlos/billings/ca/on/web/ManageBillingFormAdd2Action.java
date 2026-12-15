@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +60,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class ManageBillingFormAdd2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+
+    /** A service type id is stored in a short column and is shown in URLs: 1 to 3 letters or digits. */
+    private static final Pattern TYPE_ID = Pattern.compile("[A-Za-z0-9]{1,3}");
+    private static final Pattern CONTROL_CHARACTER = Pattern.compile("\\p{Cntrl}");
+    private static final int MAX_TYPE_DESCRIPTION_LENGTH = 150;
+    private static final int MAX_GROUP_DESCRIPTION_LENGTH = 30;
+    /** The bill types the Manage Billing Form page offers ("no" means none). */
+    private static final Set<String> ALLOWED_BILL_TYPES =
+            Set.of("no", "ODP", "WCB", "NOT", "IFH", "PAT", "OCF", "ODS", "CPP", "STD");
+    private static final String MSG_BAD_TYPE_ID = "Error: Service Type ID must be 1 to 3 letters or digits.";
+    private static final String MSG_BAD_DESCRIPTION = "Error: Type Description must be at most 150 characters and "
+            + "Group Descriptions at most 30, without line breaks or other control characters.";
+    private static final String MSG_BAD_BILL_TYPE = "Error: Invalid bill type.";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -124,6 +139,22 @@ public class ManageBillingFormAdd2Action extends ActionSupport {
             return NONE;
         }
 
+        if (!TYPE_ID.matcher(typeid).matches()) {
+            redirectWithError(MSG_BAD_TYPE_ID, typeid, type, group1, group2, group3);
+            return NONE;
+        }
+
+        if (!fits(type, MAX_TYPE_DESCRIPTION_LENGTH) || !fits(group1, MAX_GROUP_DESCRIPTION_LENGTH)
+                || !fits(group2, MAX_GROUP_DESCRIPTION_LENGTH) || !fits(group3, MAX_GROUP_DESCRIPTION_LENGTH)) {
+            redirectWithError(MSG_BAD_DESCRIPTION, typeid, type, group1, group2, group3);
+            return NONE;
+        }
+
+        if (!ALLOWED_BILL_TYPES.contains(billtype)) {
+            redirectWithError(MSG_BAD_BILL_TYPE, typeid, type, group1, group2, group3);
+            return NONE;
+        }
+
         // Check for duplicate service type ID
         if (ctlBillingServiceDao.findByServiceTypeId(typeid).size() > 0) {
             String errMessage = "Error: Service Type ID '" + typeid + "' already exists.";
@@ -167,6 +198,10 @@ public class ManageBillingFormAdd2Action extends ActionSupport {
 
         response.sendRedirect(request.getContextPath() + "/billing/CA/ON/ManageBillingform");
         return NONE;
+    }
+
+    private static boolean fits(String value, int maxLength) {
+        return value.length() <= maxLength && !CONTROL_CHARACTER.matcher(value).find();
     }
 
     /**

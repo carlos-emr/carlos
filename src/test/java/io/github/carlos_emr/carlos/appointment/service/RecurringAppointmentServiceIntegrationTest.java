@@ -1,11 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
-import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
-import io.github.carlos_emr.carlos.appt.location.AppointmentLocationUnavailableException;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -40,18 +39,20 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional
 class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Autowired private OscarAppointmentDao appointments;
+    @Autowired private ScheduleDateDao scheduleDates;
     @Autowired private AppointmentArchiveDao archives;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private final LookupListDao lookupLists = mock(LookupListDao.class);
     private RecurringAppointmentService service;
     private Map<String, String> values;
 
     @BeforeEach void setup() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         service = proxied(appointments);
         values = new HashMap<>(Map.of("provider_no", "999998", "appointment_date", "2027-01-31",
                 "start_time", "10:00", "end_time", "10:14", "demographic_no", "1", "keyword", "Recurrence fixture",
@@ -62,8 +63,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     private RecurringAppointmentService proxied(OscarAppointmentDao dao) {
-        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security,
-                new AppointmentLocationResolver(lookupLists)));
+        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security, scheduleDates));
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (RecurringAppointmentService) factory.getProxy();
     }
@@ -112,8 +112,9 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3);
     }
 
-    @Test
-    void shouldAllowSeries_whenBlocksAreCancelledDeletedOrInAnotherProgram() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRespectProgramScope_whenOnlyActiveBlockIsInAnotherProgram(boolean programsEnabled) {
         for (String status : List.of("C", "D", "t")) {
             Appointment block = new Appointment();
             block.setProviderNo("999998");
@@ -127,8 +128,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
             appointments.persist(block);
         }
         em.flush();
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        assertThat(rows()).hasSize(3);
+        CarlosProperties settings = mock(CarlosProperties.class);
+        when(settings.isProgramsEnabled()).thenReturn(programsEnabled);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            if (programsEnabled) {
+                assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+                assertThat(rows()).hasSize(3);
+            } else {
+                assertThatThrownBy(() -> service.apply(user, values, 10016))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
+                assertThat(rows()).isEmpty();
+            }
+        }
     }
 
     @Test void createsRepeatsFromSavedAppointmentAndRepeatedSubmitDoesNotDuplicate() {
@@ -174,6 +186,44 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated\nreason"));
     }
 
+    @Test
+    void shouldManageAndExtendSeriesWithoutDuplicatingAnchor_whenProgramIdIsNull() {
+        values.put("endDate", "31/01/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+        Appointment anchor = rows().getFirst();
+        em.createNativeQuery("UPDATE appointment SET program_id = NULL WHERE appointment_no = :id")
+                .setParameter("id", anchor.getId())
+                .executeUpdate();
+        em.clear();
+
+        values.put("appointment_no", anchor.getId().toString());
+        values.put("endDate", "14/02/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        em.flush();
+        em.clear();
+        assertThat(rows()).extracting(a -> a.getAppointmentDate().toString())
+                .containsExactly("2027-01-31", "2027-02-07", "2027-02-14");
+
+        values.put("groupappt", "Group Update");
+        values.put("reason", "Updated with null program");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated with null program"));
+
+        values.put("groupappt", "Group Cancel");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
+
+        values.put("groupappt", "Group Delete");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).isEmpty();
+    }
+
     @Test void updatesCancelsAndArchivesEveryMatchingDate() {
         service.apply(user, values, 10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
@@ -185,141 +235,11 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
         values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "u", null)).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).isEmpty();
         Number count = (Number) em.createNativeQuery("SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();
         assertThat(count.intValue()).isEqualTo(9);
-    }
-
-    private void offerLocation(int id, String label) {
-        io.github.carlos_emr.carlos.commn.model.LookupListItem item = new io.github.carlos_emr.carlos.commn.model.LookupListItem();
-        item.setId(id);
-        item.setLabel(label);
-        item.setActive(true);
-        io.github.carlos_emr.carlos.commn.model.LookupList list = new io.github.carlos_emr.carlos.commn.model.LookupList();
-        list.setItems(new java.util.ArrayList<>(List.of(item)));
-        when(lookupLists.findByName(AppointmentLocationResolver.LIST_NAME)).thenReturn(list);
-    }
-
-    @Test void shouldBookEveryOccurrenceAtChosenItem_whenLocationListItemPosted() {
-        offerLocation(501, "Virtual");
-        values.put("locationCode", "501");
-        values.put("location", "");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        em.flush();
-        em.clear();
-        assertThat(rows()).hasSize(3).allSatisfy(a -> {
-            assertThat(a.getLocationCode()).isEqualTo(501);
-            assertThat(a.getLocation()).isEqualTo("Virtual");
-        });
-    }
-
-    @Test void shouldKeepSavedItem_whenUpdateFormHasNoDropdownAndSameText() {
-        offerLocation(501, "Virtual");
-        values.put("locationCode", "501");
-        service.apply(user, values, 10016);
-        values.remove("locationCode");
-        values.put("location", "Virtual");
-        values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", "Group Update");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        assertThat(rows()).allSatisfy(a -> assertThat(a.getLocationCode()).isEqualTo(501));
-
-        values.put("location", "Room 9");
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        em.flush();
-        em.clear();
-        assertThat(rows()).allSatisfy(a -> {
-            assertThat(a.getLocationCode()).isNull();
-            assertThat(a.getLocation()).isEqualTo("Room 9");
-        });
-    }
-
-    @Test
-    void shouldRejectEntireNewSeries_whenSelectedLocationWasDisabled() {
-        offerLocation(501, "Virtual");
-        lookupLists.findByName(AppointmentLocationResolver.LIST_NAME).getItems().getFirst().setActive(false);
-        values.put("locationCode", "501");
-
-        assertThatThrownBy(() -> service.apply(user, values, 10016))
-                .isInstanceOf(AppointmentLocationUnavailableException.class);
-
-        assertThat(rows()).isEmpty();
-    }
-
-    @Test
-    void shouldLeaveSeriesAndArchivesUntouched_whenNewLocationIsUnavailable() {
-        service.apply(user, values, 10016);
-        values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", "Group Update");
-        values.put("reason", "Unsaved reason");
-        offerLocation(501, "Virtual");
-        lookupLists.findByName(AppointmentLocationResolver.LIST_NAME).getItems().getFirst().setActive(false);
-        values.put("locationCode", "501");
-
-        assertThatThrownBy(() -> service.apply(user, values, 10016))
-                .isInstanceOf(AppointmentLocationUnavailableException.class);
-
-        assertThat(rows()).hasSize(3).allSatisfy(a -> {
-            assertThat(a.getReason()).isEmpty();
-            assertThat(a.getLocationCode()).isNull();
-        });
-        Number count = (Number) em.createNativeQuery(
-                "SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();
-        assertThat(count.intValue()).isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Group Cancel", "Group Delete"})
-    void shouldAllowStatusOnlyOperations_whenPostedLocationIsUnavailable(String operation) {
-        service.apply(user, values, 10016);
-        values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", operation);
-        values.put("locationCode", "501");
-
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-
-        if ("Group Delete".equals(operation)) assertThat(rows()).isEmpty();
-        else assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
-    }
-
-    @Test void shouldCreateRepeats_whenDropdownOffersTypedLocationAsItsItem() {
-        offerLocation(501, "Virtual");
-        values.put("endDate", "31/01/2027");
-        values.put("location", "virtual");
-        service.apply(user, values, 10016);
-        values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("endDate", "14/02/2027");
-        // The edit screen starts on the item the typed text names; saving it unchanged is no change.
-        values.put("locationCode", "501");
-        values.put("location", "");
-
-        assertThat(service.apply(user, values, 10016)).isEqualTo(2);
-        em.flush();
-        em.clear();
-        assertThat(rows()).hasSize(3).allSatisfy(a -> {
-            assertThat(a.getLocation()).isEqualTo("virtual");
-            assertThat(a.getLocationCode()).isNull();
-        });
-    }
-
-    @Test void shouldKeepBookedName_whenItemRenamedBeforeGroupUpdate() {
-        offerLocation(501, "Room A");
-        values.put("locationCode", "501");
-        values.put("location", "");
-        service.apply(user, values, 10016);
-        offerLocation(501, "Room 1");
-        values.put("appointment_no", rows().getFirst().getId().toString());
-        values.put("groupappt", "Group Update");
-        values.put("reason", "Renamed room");
-
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        em.flush();
-        em.clear();
-        assertThat(rows()).hasSize(3).allSatisfy(a -> {
-            assertThat(a.getLocation()).isEqualTo("Room A");
-            assertThat(a.getLocationCode()).isEqualTo(501);
-        });
     }
 
     @Test void preservesUnsubmittedStyleAndBillingWhenCreatingSavedRepeats() {
@@ -426,6 +346,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
     }
 
+    @Test void refusesDeleteWithoutDeleteRightAndRefusesLockedSeriesBeforeArchiving() {
+        service.apply(user, values, 10016);
+        values.put("appointment_no", rows().getFirst().getId().toString());
+        values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 1)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThat(rows()).hasSize(3);
+    }
+
     @Test void requiresAppointmentPrivileges() {
         values.put("groupappt", "Group Update");
         when(security.hasPrivilege(eq(user), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
@@ -435,7 +368,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void shouldRollBackEarlierOccurrences_whenDatabaseWriteFails() {
+    void databaseFailureRollsBackEarlierOccurrences() {
         OscarAppointmentDao failing = mock(OscarAppointmentDao.class, delegatesTo(appointments));
         AtomicInteger calls = new AtomicInteger();
         doAnswer(invocation -> {

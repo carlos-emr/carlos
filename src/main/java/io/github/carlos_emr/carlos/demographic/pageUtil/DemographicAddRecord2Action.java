@@ -22,24 +22,22 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator.NewPatientHomeSource;
 import io.github.carlos_emr.MyDateFormat;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
-import io.github.carlos_emr.carlos.demographic.util.DemographicXml;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,7 +58,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -69,7 +69,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Extracts all business logic previously embedded in
  * {@code demographicaddarecord.jsp} scriptlets. Performs security checks,
  * builds and persists the {@link Demographic} entity and related records
- * (DemographicCust, DemographicExt, archive, program admission, waiting list),
+ * (DemographicCust, DemographicExt, archive, waiting list),
  * then sets request attributes for the view template.</p>
  *
  * <p>Only POST requests are accepted. Returns {@code "duplicate"} when a HIN
@@ -88,43 +88,22 @@ public class DemographicAddRecord2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient DemographicDao demographicDao;
-    private final transient DemographicCustDao demographicCustDao;
-    private final transient DemographicExtDao demographicExtDao;
-    private final transient DemographicArchiveDao demographicArchiveDao;
-    private final transient DemographicExtArchiveDao demographicExtArchiveDao;
-    private final transient WaitingListDao waitingListDao;
-
-    public DemographicAddRecord2Action(
-            SecurityInfoManager securityInfoManager,
-            DemographicDao demographicDao,
-            DemographicCustDao demographicCustDao,
-            DemographicExtDao demographicExtDao,
-            DemographicArchiveDao demographicArchiveDao,
-            DemographicExtArchiveDao demographicExtArchiveDao,
-            WaitingListDao waitingListDao) {
-        this.securityInfoManager = securityInfoManager;
-        this.demographicDao = demographicDao;
-        this.demographicCustDao = demographicCustDao;
-        this.demographicExtDao = demographicExtDao;
-        this.demographicArchiveDao = demographicArchiveDao;
-        this.demographicExtArchiveDao = demographicExtArchiveDao;
-        this.waitingListDao = waitingListDao;
-    }
-
-    public DemographicAddRecord2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(DemographicDao.class), SpringUtils.getBean(DemographicCustDao.class), SpringUtils.getBean(DemographicExtDao.class), SpringUtils.getBean(DemographicArchiveDao.class), SpringUtils.getBean(DemographicExtArchiveDao.class), SpringUtils.getBean(WaitingListDao.class));
-    }
+    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+    private final transient DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
+    private final transient DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
+    private final transient DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
+    private final transient DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
+    private final transient WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
 
     /** Set once the patient row has committed, so a later failure can be told apart from one before it. */
-    private String registeredDemographicNo;
+    private boolean patientRegistered;
 
     /**
      * Processes a demographic add form POST, persisting all related records and
      * setting response attributes for the view template.
      *
-     * @return {@code "success"}, {@code "duplicate"}, or {@code "methodNotAllowed"}
+     * @return {@code "success"}, {@code "duplicate"}, {@code "validationError"}, or {@code "methodNotAllowed"}
      * @throws SecurityException if the session is missing or the provider lacks
      *                           {@code _demographic} write privilege
      */
@@ -154,11 +133,9 @@ public class DemographicAddRecord2Action extends ActionSupport {
         // A post without a token keeps the previous behaviour.
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD,
-                null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+                request.getParameter("homePhoneBinding"), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED, ABSENT -> {
-                // Continue with the claim, or the legacy tokenless submission.
-            }
+            case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
                 return showAdded(attempt.result(), demographicDao.getDemographic(attempt.result()));
             }
@@ -168,51 +145,32 @@ public class DemographicAddRecord2Action extends ActionSupport {
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             return addRecord(loggedInInfo, claim);
+        } catch (DemographicConsentInput.InvalidChoiceException _) {
+            request.setAttribute("invalidConsent", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
         } catch (RuntimeException e) {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
             // The exception itself is logged with its incident id by the exception interceptor.
-            if (registeredDemographicNo != null) {
-                logger.error("DemographicAddRecord2Action: patient {} was registered, but a later registration step failed;"
-                        + " its custom, consent, extension, archive or admission rows may be incomplete",
-                        LogSafe.sanitize(registeredDemographicNo));
+            if (patientRegistered) {
+                logger.error("DemographicAddRecord2Action: patient was registered, but a later registration step failed;"
+                        + " its custom, consent, extension, archive or admission rows may be incomplete");
             }
             throw e;
         }
     }
 
     /**
-     * Builds, validates and stores the new patient and its related rows. The patient row is
-     * committed on its own (the related writes are not one transaction), so the claim is told the
+     * Builds, validates and stores the new patient and its related rows. The patient, consent,
+     * contact fields and original phone values commit together. The claim is told the
      * patient was saved as soon as that row exists: a later failure must not let a repeat of the
      * form register the patient a second time.
      */
     private String addRecord(LoggedInInfo loggedInInfo, FormSubmissionGuard.Claim claim) {
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-        Demographic demographic = buildDemographic(providerNo);
-        DemographicCust demographicCust = buildCustomFields();
-        if (refuseInvalidFieldLengths(demographic, demographicCust)) {
-            return "validationError";
-        }
-        if (hasDuplicateHealthCard()) {
-            return "duplicate";
-        }
+        String curUser_no = (String) request.getSession().getAttribute("user");
+        String proNo = curUser_no;
 
-        String demographicNo = savePrimaryRecord(demographic, claim);
-        demographicCust.setId(demographic.getDemographicNo());
-        demographicCustDao.persist(demographicCust);
-        savePatientConsents(loggedInInfo, demographic);
-        saveExtensionFields(providerNo, demographic);
-        OtherIdManager.saveIdDemographic(demographicNo, "meditech_id", request.getParameter("meditech_id"));
-        saveConfiguredExtensions(providerNo, demographic);
-        LogAction.addLog(providerNo, "add", "demographic", demographicNo, request.getRemoteAddr(), demographicNo);
-        archiveInitialRecord(demographicNo, demographic);
-        addToWaitingList(demographic);
-        admitToProgram(providerNo, demographicNo, demographic);
-        return showAdded(demographicNo, demographic);
-    }
-
-    private Demographic buildDemographic(String providerNo) {
         // --- Build Demographic entity ---
         Demographic demographic = new Demographic();
         demographic.setLastName(StringUtils.trimToEmpty(request.getParameter("last_name")));
@@ -237,8 +195,19 @@ public class DemographicAddRecord2Action extends ActionSupport {
             demographic.setResidentialProvince("");
         }
         demographic.setResidentialPostal(request.getParameter("residentialPostal"));
-        demographic.setPhone(request.getParameter("phone"));
-        demographic.setPhone2(request.getParameter("phone2"));
+        // A new rendering binds either its actual clinic default or the lab source to the claim.
+        // Older and tokenless submissions can only exempt the configured clinic prefix.
+        String binding = request.getParameter("homePhoneBinding");
+        boolean lab = "lab".equals(binding);
+        String clinicDefault = claim != null && binding != null && binding.startsWith("clinic:")
+                ? binding.substring("clinic:".length()) : CarlosProperties.getInstance().getProperty("phoneprefix", "905-");
+        PhoneFormResult phones = PhoneFormValidator.checkNewPatient(
+                DemographicPhoneForm.values(request, clinicDefault, null, Map.of()), DemographicPhoneForm.notesLabel(request),
+                lab ? NewPatientHomeSource.LAB_SUPPLIED : NewPatientHomeSource.CLINIC_DEFAULT);
+        if (phones.refused()) {
+            return PhoneFormErrors.refuse(request, response, phones, DemographicPhoneForm.LABELS);
+        }
+        DemographicPhoneForm.applyNumbers(demographic, phones.toStore());
         demographic.setEmail(request.getParameter("email"));
         demographic.setYearOfBirth(request.getParameter("year_of_birth"));
         String monthOfBirth = request.getParameter("month_of_birth");
@@ -260,58 +229,80 @@ public class DemographicAddRecord2Action extends ActionSupport {
         demographic.setPronoun(request.getParameter("pronouns"));
         demographic.setGender(request.getParameter("gender"));
 
-        demographic.setEndDate(optionalDate("end_date"));
+        String year = StringUtils.trimToNull(request.getParameter("end_date_year"));
+        String month = StringUtils.trimToNull(request.getParameter("end_date_month"));
+        String day = StringUtils.trimToNull(request.getParameter("end_date_date"));
+        if (year != null && month != null && day != null) {
+            demographic.setEndDate(MyDateFormat.getSysDate(year + "-" + month + "-" + day));
+        } else {
+            demographic.setEndDate(null);
+        }
 
-        demographic.setEffDate(optionalDate("eff_date"));
+        year = StringUtils.trimToNull(request.getParameter("eff_date_year"));
+        month = StringUtils.trimToNull(request.getParameter("eff_date_month"));
+        day = StringUtils.trimToNull(request.getParameter("eff_date_date"));
+        if (year != null && month != null && day != null) {
+            demographic.setEffDate(MyDateFormat.getSysDate(year + "-" + month + "-" + day));
+        } else {
+            demographic.setEffDate(null);
+        }
 
         demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
         demographic.setHcType(request.getParameter("hc_type"));
 
-        demographic.setRosterDate(optionalDate("roster_date"));
+        year = StringUtils.trimToNull(request.getParameter("roster_date_year"));
+        month = StringUtils.trimToNull(request.getParameter("roster_date_month"));
+        day = StringUtils.trimToNull(request.getParameter("roster_date_date"));
+        if (year != null && month != null && day != null) {
+            demographic.setRosterDate(MyDateFormat.getSysDate(year + "-" + month + "-" + day));
+        } else {
+            demographic.setRosterDate(null);
+        }
 
-        demographic.setHcRenewDate(optionalDate("hc_renew_date"));
+        year = StringUtils.trimToNull(request.getParameter("hc_renew_date_year"));
+        month = StringUtils.trimToNull(request.getParameter("hc_renew_date_month"));
+        day = StringUtils.trimToNull(request.getParameter("hc_renew_date_date"));
+        if (year != null && month != null && day != null) {
+            demographic.setHcRenewDate(MyDateFormat.getSysDate(year + "-" + month + "-" + day));
+        } else {
+            demographic.setHcRenewDate(null);
+        }
 
-        demographic.setFamilyDoctor(DemographicXml.familyDoctor(
-                request.getParameter("r_doctor_ohip"),
-                request.getParameter("r_doctor"),
-                request.getParameter("family_doc")));
+        demographic.setFamilyDoctor(
+                "<rdohip>" + request.getParameter("r_doctor_ohip") + "</rdohip>" +
+                "<rd>" + request.getParameter("r_doctor") + "</rd>" +
+                (request.getParameter("family_doc") != null
+                        ? "<family_doc>" + request.getParameter("family_doc") + "</family_doc>"
+                        : ""));
         demographic.setCountryOfOrigin(request.getParameter("countryOfOrigin"));
         demographic.setNewsletter(request.getParameter("newsletter"));
         demographic.setSin(request.getParameter("sin"));
         demographic.setTitle(request.getParameter("title"));
         demographic.setOfficialLanguage(request.getParameter("official_lang"));
         demographic.setSpokenLanguage(request.getParameter("spoken_lang"));
-        demographic.setLastUpdateUser(providerNo);
+        demographic.setLastUpdateUser(curUser_no);
         demographic.setLastUpdateDate(new Date());
 
-        demographic.setPatientStatusDate(patientStatusDate());
-        return demographic;
-    }
-
-    private Date optionalDate(String prefix) {
-        String year = StringUtils.trimToNull(request.getParameter(prefix + "_year"));
-        String month = StringUtils.trimToNull(request.getParameter(prefix + "_month"));
-        String day = StringUtils.trimToNull(request.getParameter(prefix + "_date"));
-        if (year == null || month == null || day == null) {
-            return null;
+        if (request.getParameter("patient_status_date") != null) {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+            try {
+                demographic.setPatientStatusDate(fmt.parse(request.getParameter("patient_status_date")));
+            } catch (Exception e) {
+                demographic.setPatientStatusDate(new Date());
+            }
+        } else {
+            demographic.setPatientStatusDate(new Date());
         }
-        return MyDateFormat.getSysDate(year + "-" + month + "-" + day);
-    }
 
-    private Date patientStatusDate() {
-        String submitted = request.getParameter("patient_status_date");
-        if (submitted == null) {
-            return new Date();
-        }
-        try {
-            return new SimpleDateFormat("yyyy-MM-dd").parse(submitted);
-        } catch (Exception _) {
-            // Legacy registration uses today's date when the submitted status date cannot parse.
-            return new Date();
-        }
-    }
+        // The custom row is built here so its fields are checked with the patient row's, before
+        // anything is saved; it is written after the patient row has its number (#5869).
+        DemographicCust demographicCust = new DemographicCust();
+        demographicCust.setResident(request.getParameter("cust2"));
+        demographicCust.setNurse(request.getParameter("cust1"));
+        demographicCust.setAlert(request.getParameter("cust3"));
+        demographicCust.setMidwife(request.getParameter("cust4"));
+        demographicCust.setNotes("<unotes>" + request.getParameter("content") + "</unotes>");
 
-    private boolean refuseInvalidFieldLengths(Demographic demographic, DemographicCust demographicCust) {
         List<String> fieldLengthValidationErrors = new ArrayList<>(demographic.validateFieldLengths());
         fieldLengthValidationErrors.addAll(demographicCust.validateFieldLengths());
         String waitingListChoice = request.getParameter("list_id");
@@ -320,19 +311,13 @@ public class DemographicAddRecord2Action extends ActionSupport {
                     .validateNoteLength(request.getParameter("waiting_list_note")));
         }
         if (!fieldLengthValidationErrors.isEmpty()) {
-            if (logger.isWarnEnabled()) {
-                logger.warn("DemographicAddRecord2Action: rejected demographic input due to field length limits: {}",
-                        LogSafe.sanitize(String.join("; ", fieldLengthValidationErrors)));
-            }
+            logger.warn("DemographicAddRecord2Action: rejected demographic input due to field length limits: {}",
+                    LogSafe.sanitize(String.join("; ", fieldLengthValidationErrors)));
             request.setAttribute("fieldLengthValidationErrors", fieldLengthValidationErrors);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return true;
+            return "validationError";
         }
 
-        return false;
-    }
-
-    private boolean hasDuplicateHealthCard() {
         // --- HIN duplicate check ---
         boolean hinDupCheckException = false;
         String hcType = request.getParameter("hc_type");
@@ -347,14 +332,17 @@ public class DemographicAddRecord2Action extends ActionSupport {
             if (!demographics.isEmpty()) {
                 Demographic dupDemo = demographics.get(0);
                 request.setAttribute("hinDuplicateDemo", dupDemo);
-                return true;
+                return "duplicate";
             }
         }
 
-        return false;
-    }
+        // Check the entire submission before registration commits and spends the form token.
+        boolean useConsent = CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true");
+        PatientConsentManager patientConsents = useConsent ? SpringUtils.getBean(PatientConsentManager.class) : null;
+        List<DemographicConsentInput> consentChoices = useConsent
+                ? DemographicConsentInput.parse(patientConsents.getActiveConsentTypes(), request::getParameterValues, false)
+                : List.of();
 
-    private String savePrimaryRecord(Demographic demographic, FormSubmissionGuard.Claim claim) {
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
@@ -362,59 +350,27 @@ public class DemographicAddRecord2Action extends ActionSupport {
                 claim.storageStarted();
             }
             demographicDao.save(demographic);
+            for (DemographicConsentInput input : consentChoices) {
+                if (!patientConsents.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
+                        input.typeId(), true, input.choice() == DemographicConsentInput.Choice.OPT_OUT)) {
+                    throw new IllegalStateException("Consent was not recorded during patient registration");
+                }
+            }
+            DemographicPhoneForm.saveExtrasAndOriginals(request, demographic, proNo, new LinkedHashMap<>(),
+                    phones, demographicExtDao);
         });
 
         String dem = demographic.getDemographicNo().toString();
-        registeredDemographicNo = dem;
+        patientRegistered = true;
         if (claim != null) {
             claim.saved(dem);
         }
 
-        return dem;
-    }
+        // --- DemographicCust (built and checked before the save above) ---
+        demographicCust.setId(demographic.getDemographicNo());
+        demographicCustDao.persist(demographicCust);
 
-    private DemographicCust buildCustomFields() {
-        DemographicCust demographicCust = new DemographicCust();
-        demographicCust.setResident(request.getParameter("cust2"));
-        demographicCust.setNurse(request.getParameter("cust1"));
-        demographicCust.setAlert(request.getParameter("cust3"));
-        demographicCust.setMidwife(request.getParameter("cust4"));
-        demographicCust.setNotes(DemographicXml.userNotes(request.getParameter("content")));
-        return demographicCust;
-    }
-
-    private void savePatientConsents(LoggedInInfo loggedInInfo, Demographic demographic) {
-        // --- Patient consents ---
-        if (CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            List<ConsentType> consentTypes = patientConsentManager.getActiveConsentTypes();
-            boolean explicitConsent = true;
-            for (ConsentType consentType : consentTypes) {
-                String type = consentType.getType();
-                String consentRecord = request.getParameter(type);
-                if (consentRecord != null) {
-                    boolean optOut;
-                    try {
-                        optOut = Integer.parseInt(consentRecord) == 1;
-                    } catch (NumberFormatException _) {
-                        if (logger.isWarnEnabled()) {
-                            logger.warn("DemographicAddRecord2Action: invalid consent value={}, defaulting to false",
-                                    LogSafe.sanitize(consentRecord));
-                        }
-                        optOut = false;
-                    }
-                    patientConsentManager.addEditConsentRecord(loggedInInfo, demographic.getDemographicNo(),
-                            consentType.getId(), explicitConsent, optOut);
-                }
-            }
-        }
-    }
-
-    private void saveExtensionFields(String proNo, Demographic demographic) {
         // --- DemographicExt keys ---
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "hPhoneExt", request.getParameter("hPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "wPhoneExt", request.getParameter("wPhoneExt"), "");
-        demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "demo_cell", request.getParameter("demo_cell"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "aboriginal", request.getParameter("aboriginal"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "cytolNum", request.getParameter("cytolNum"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "ethnicity", request.getParameter("ethnicity"), "");
@@ -434,112 +390,67 @@ public class DemographicAddRecord2Action extends ActionSupport {
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "fNationFamilyNumber", request.getParameter("fNationFamilyNumber"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "fNationFamilyPosition", request.getParameter("fNationFamilyPosition"), "");
         demographicExtDao.addKey(proNo, demographic.getDemographicNo(), "labelfNationCom", request.getParameter("labelfNationCom"), "");
-    }
 
-    private void saveConfiguredExtensions(String proNo, Demographic demographic) {
+        OtherIdManager.saveIdDemographic(dem, "meditech_id", request.getParameter("meditech_id"));
+
         // --- Customized extension keys from properties ---
         java.util.Properties oscarVariables = CarlosProperties.getInstance();
         if (oscarVariables.getProperty("demographicExt") != null) {
             String[] propDemoExt = oscarVariables.getProperty("demographicExt", "").split("\\|");
             for (String propKey : propDemoExt) {
                 String key = propKey.replace(' ', '_');
-                demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                if (!DemographicPhoneForm.EXTRA_KEYS.contains(key)) {
+                    demographicExtDao.addKey(proNo, demographic.getDemographicNo(), key, request.getParameter(key), "");
+                }
             }
         }
-    }
 
-    private void archiveInitialRecord(String dem, Demographic demographic) {
+        // --- Audit log ---
+        String ip = request.getRemoteAddr();
+        LogAction.addLog(curUser_no, "add", "demographic", dem, ip, dem);
+
         // --- Archive the initial record ---
         Long archiveId = demographicArchiveDao.archiveRecord(demographicDao.getDemographic(dem));
         List<DemographicExt> extensions = demographicExtDao.getDemographicExtByDemographicNo(demographic.getDemographicNo());
         for (DemographicExt extension : extensions) {
             DemographicExtArchive archive = new DemographicExtArchive(extension);
             archive.setArchiveId(archiveId);
-            archive.setValue(request.getParameter(archive.getKey()));
             demographicExtArchiveDao.saveEntity(archive);
         }
-    }
 
-    private void addToWaitingList(Demographic demographic) {
         // --- Waiting list ---
-        io.github.carlos_emr.carlos.waitinglist.WaitingList waitingLists = io.github.carlos_emr.carlos.waitinglist.WaitingList.getInstance();
-        if (!waitingLists.getFound() || !CarlosProperties.getInstance().getBooleanProperty("DEMOGRAPHIC_WAITING_LIST", "true")) {
-            return;
-        }
-        String listId = request.getParameter("list_id");
-        if (listId == null || listId.isEmpty() || listId.equals("0")) {
-            return;
-        }
-        final int listIdInt;
-        try {
-            listIdInt = Integer.parseInt(listId);
-        } catch (NumberFormatException _) {
-            if (logger.isWarnEnabled()) {
-                logger.warn("DemographicAddRecord2Action: invalid list_id={}, skipping waiting list entry",
-                        LogSafe.sanitize(listId));
+        io.github.carlos_emr.carlos.waitinglist.WaitingList wL = io.github.carlos_emr.carlos.waitinglist.WaitingList.getInstance();
+        if (wL.getFound() && CarlosProperties.getInstance().getBooleanProperty("DEMOGRAPHIC_WAITING_LIST", "true")) {
+            String listId = request.getParameter("list_id");
+            if (listId != null && !listId.isEmpty() && !listId.equals("0")) {
+                try {
+                    int listIdInt = Integer.parseInt(listId);
+                    Integer maxPosition = waitingListDao.getMaxPosition(listIdInt);
+                    if (maxPosition == null) {
+                        maxPosition = 0;
+                    }
+                    io.github.carlos_emr.carlos.commn.model.WaitingList waitingList =
+                            new io.github.carlos_emr.carlos.commn.model.WaitingList();
+                    waitingList.setListId(listIdInt);
+                    waitingList.setDemographicNo(demographic.getDemographicNo());
+                    waitingList.setNote(request.getParameter("waiting_list_note"));
+                    waitingList.setPosition((long) maxPosition + 1L);
+                    Date referralDate = MyDateFormat.getSysDate(request.getParameter("waiting_list_referral_date"));
+                    if (referralDate == null) {
+                        referralDate = new Date();
+                    }
+                    waitingList.setOnListSince(referralDate);
+                    waitingList.setIsHistory("N");
+                    waitingListDao.persist(waitingList);
+                } catch (NumberFormatException e) {
+                    logger.warn("DemographicAddRecord2Action: invalid list_id={}, skipping waiting list entry; failure={}",
+                            io.github.carlos_emr.carlos.utility.LogSafe.sanitize(listId),
+                            io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
+                }
             }
-            return;
         }
-        Integer maxPosition = waitingListDao.getMaxPosition(listIdInt);
-        if (maxPosition == null) {
-            maxPosition = 0;
-        }
-        io.github.carlos_emr.carlos.commn.model.WaitingList waitingList =
-                new io.github.carlos_emr.carlos.commn.model.WaitingList();
-        waitingList.setListId(listIdInt);
-        waitingList.setDemographicNo(demographic.getDemographicNo());
-        waitingList.setNote(request.getParameter("waiting_list_note"));
-        waitingList.setPosition((long) maxPosition + 1L);
-        Date referralDate = MyDateFormat.getSysDate(request.getParameter("waiting_list_referral_date"));
-        if (referralDate == null) {
-            referralDate = new Date();
-        }
-        waitingList.setOnListSince(referralDate);
-        waitingList.setIsHistory("N");
-        waitingListDao.persist(waitingList);
-    }
 
-    private void admitToProgram(String providerNo, String dem, Demographic demographic) {
-        // --- Program admission ---
-        String rps = request.getParameter("rps");
-        if (rps == null || rps.trim().isEmpty()) {
-            ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
-            Program oscarProgram = programDao.getProgramByName("OSCAR");
-            if (oscarProgram != null) {
-                rps = String.valueOf(oscarProgram.getId());
-            }
-        }
-        if (rps != null && !rps.trim().isEmpty()) {
-            Integer programId = parseProgramId(rps, dem);
-            if (programId == null) {
-                return;
-            }
-            try {
-                Admission admission = new Admission();
-                admission.setClientId(demographic.getDemographicNo());
-                admission.setProgramId(programId);
-                admission.setProviderNo(providerNo);
-                admission.setAdmissionDate(new Date());
-                admission.setAdmissionStatus("current");
-                admission.setAdmissionFromTransfer(false);
-                AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
-                admissionDao.saveAdmission(admission);
-            } catch (Exception e) {
-                logger.warn("Failed to create program admission for demographic {}", dem, e);
-            }
-        }
-    }
-
-    private static Integer parseProgramId(String submitted, String demographicNo) {
-        try {
-            return Integer.valueOf(submitted);
-        } catch (NumberFormatException _) {
-            if (logger.isWarnEnabled()) {
-                logger.warn("DemographicAddRecord2Action: invalid rps={}, skipping admission for demographic {}",
-                        LogSafe.sanitize(submitted), LogSafe.sanitize(demographicNo));
-            }
-            return null;
-        }
+        return showAdded(dem, demographic);
     }
 
     /**
@@ -578,7 +489,6 @@ public class DemographicAddRecord2Action extends ActionSupport {
         request.setAttribute("notes", request.getParameter("notes"));
         request.setAttribute("reason", request.getParameter("reason"));
         request.setAttribute("location", request.getParameter("location"));
-        request.setAttribute("locationCode", request.getParameter("locationCode"));
         request.setAttribute("resources", request.getParameter("resources"));
         request.setAttribute("type", request.getParameter("type"));
         request.setAttribute("style", request.getParameter("style"));

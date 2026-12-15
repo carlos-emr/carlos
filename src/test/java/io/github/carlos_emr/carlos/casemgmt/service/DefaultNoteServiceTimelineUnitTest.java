@@ -16,7 +16,8 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -77,7 +78,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         criteria.setUserName(PROVIDER);
         criteria.setProgramId("1");
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        when(manager.filterNotes1(eq(PROVIDER), anyCollection(), eq("1"))).thenAnswer(call -> {
+        when(manager.filterNotes1(eq(user), anyCollection(), eq("1"))).thenAnswer(call -> {
             Collection<EChartNoteEntry> entries = call.getArgument(1);
             return entries.stream().filter(entry -> entry.getProgramId() != 99).toList();
         });
@@ -157,17 +158,39 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldChooseLatestRowsBeforeAccessFiltering_forRevisionsAndLegacyNullUuids() {
+    void shouldChooseLatestRowsBeforeAccessFiltering_andKeepIndependentLegacyNotes() {
         addLocal(9, "hidden-revision", TIE, PROVIDER, 99);
         addLocal(8, "hidden-revision", TIE, PROVIDER, 1);
         addLocal(7, null, TIE, PROVIDER, 1).setSigned(true);
-        addLocal(6, null, TIE, PROVIDER, 1);
+        addLocal(6, null, TIE, PROVIDER, 1).setSigned(true);
         addLocal(5, "other", null, "other-provider", 1).setSigned(true);
         var result = select();
-        assertThat(result.getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(7, 5);
-        assertThat(result.getNotes()).extracting(NoteDisplay::isEditable).containsExactly(true, false);
-        assertThat(result.getNotes()).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 7", "Synthetic note 5");
-        verify(notes).getNotes(List.of(7L, 5L));
+        assertThat(result.getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(7, 6, 5);
+        assertThat(result.getNotes()).extracting(NoteDisplay::isEditable).containsExactly(true, true, false);
+        assertThat(result.getNotes()).extracting(NoteDisplay::getNote).containsExactly("Synthetic note 7", "Synthetic note 6", "Synthetic note 5");
+        verify(notes).getNotes(List.of(7L, 6L, 5L));
+    }
+
+    @Test
+    void shouldPageAndLoadAllIndependentLegacyNotesOnce_whenDatesAreTied() {
+        addLocal(9, null, TIE, PROVIDER, 1);
+        addLocal(8, "", TIE, PROVIDER, 1);
+        addLocal(7, "   ", TIE, PROVIDER, 1);
+        addLocal(6, "", TIE, PROVIDER, 99);
+        addLocal(5, "   ", TIE, PROVIDER, 1);
+        addLocal(4, null, TIE, PROVIDER, 1);
+        addLocal(3, "", TIE, PROVIDER, 1);
+        addLocal(2, "revision", TIE, PROVIDER, 1);
+        addLocal(1, "revision", TIE, PROVIDER, 1);
+
+        criteria.setSliceFromEndOfList(true);
+        criteria.setMaxResults(3);
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(4, 3, 2);
+        criteria.setFirstResult(3);
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(8, 7, 5);
+        criteria.setMaxResults(1_000_000);
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNote)
+                .containsExactly("Synthetic note 9", "Synthetic note 8", "Synthetic note 7", "Synthetic note 5");
     }
 
     @Test
@@ -202,9 +225,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var local = addLocal(11, "shared", TIE, PROVIDER, 1);
         metadata.clear();
         local.setDemographic_no("707");
-        var facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
         link.setCreated(TIE);
@@ -214,7 +236,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(result.get(0).isGroupNote()).isTrue();
         assertThat(result.get(0).isReadOnly()).isTrue();
         assertThat(result.get(0).getLocation()).isEqualTo("707");
-        facility.setEnableGroupNotes(false);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(select().getNotes()).isEmpty();
     }
 
@@ -278,9 +300,8 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSurfaceAMissingGroupBodyAndRetry_whenTheLinkChangesDuringLoading() {
-        var facility = new Facility();
-        facility.setEnableGroupNotes(true);
-        when(user.getCurrentFacility()).thenReturn(facility);
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var link = new GroupNoteLink();
         link.setNoteId(11);
         link.setCreated(TIE);

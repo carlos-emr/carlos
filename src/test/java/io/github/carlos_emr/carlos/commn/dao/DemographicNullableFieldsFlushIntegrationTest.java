@@ -131,7 +131,9 @@ class DemographicNullableFieldsFlushIntegrationTest extends CarlosTestBase {
     private void assertWrittenValues(Integer id, String input) {
         String expected = input == null ? "" : input;
         String doctor = input == null || input.isBlank() ? "" : input;
-        assertThat(storedColumns(id)).containsExactly(expected, expected, expected, doctor, expected,
+        // A blank phone holds no number, so the phone setters store it as empty (phone normalization, "Saving").
+        String phone = input == null || input.isBlank() ? "" : input;
+        assertThat(storedColumns(id)).containsExactly(phone, phone, expected, doctor, expected,
                 expected, expected, expected, expected);
     }
 

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class BillingStatusLoaderUnitTest {
     void shouldNormalizeAnySentinelsToNull_forSortedStatusSearch() {
         List<String> mergedCodes = List.of();
         when(claimLoader.mergeServiceCodes(null, null)).thenReturn(mergedCodes);
-        when(claimLoader.getBillWithSorting(null, null, null, null, null, null, mergedCodes,
+        when(claimLoader.getItemReportWithSorting(null, null, null, null, null, null, mergedCodes,
                 null, null, null, "billing_date", "desc", null, null, null))
                 .thenReturn(List.of());
 
@@ -76,7 +77,7 @@ class BillingStatusLoaderUnitTest {
                 "%", "1", "1", "---", "0000", "billing_date", "desc", "", "", "");
 
         verify(claimLoader).mergeServiceCodes(isNull(), isNull());
-        verify(claimLoader).getBillWithSorting(
+        verify(claimLoader).getItemReportWithSorting(
                 isNull(),
                 isNull(),
                 isNull(),
@@ -98,9 +99,9 @@ class BillingStatusLoaderUnitTest {
     void shouldUppercaseConcreteServiceCode_beforeMerging() {
         List<String> mergedCodes = List.of("A001A");
         when(claimLoader.mergeServiceCodes("A001A", "FORM")).thenReturn(mergedCodes);
-        when(claimLoader.getBillWithSorting(null, "O", "999998", "2026-05-01", "2026-05-02",
+        when(claimLoader.getItemReportWithSorting(null, "O", "999998", "2026-05-01", "2026-05-02",
                 "123", mergedCodes, "250", "00", "1234", null, null, null, null, "42"))
-                .thenReturn(List.of(new BillingClaimHeaderDto().withId("42")));
+                .thenReturn(List.of(ItemReportRow.headerOnly(new BillingClaimHeaderDto().withId("42"))));
 
         List<BillingClaimHeaderDto> bills = loader.getBillsWithSorting(null, "O", "999998",
                 "2026-05-01", "2026-05-02", "123", "a001a", "250", "00", "FORM",

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.session;
 
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import jakarta.servlet.http.HttpSession;
 
@@ -55,7 +54,6 @@ public final class PrimarySessionCompletionOutcome {
     private final Status status;
     private final HttpSession session;
     private final Provider provider;
-    private final Facility resolvedFacility;
     private final Integer resolvedFacilityId;
     private final String landingTarget;
     private final String auditFacilityData;
@@ -65,7 +63,6 @@ public final class PrimarySessionCompletionOutcome {
             Status status,
             HttpSession session,
             Provider provider,
-            Facility resolvedFacility,
             Integer resolvedFacilityId,
             String landingTarget,
             String auditFacilityData,
@@ -73,7 +70,6 @@ public final class PrimarySessionCompletionOutcome {
         this.status = Objects.requireNonNull(status, "status");
         this.session = session;
         this.provider = provider;
-        this.resolvedFacility = resolvedFacility;
         this.resolvedFacilityId = resolvedFacilityId;
         this.landingTarget = landingTarget;
         this.auditFacilityData = auditFacilityData != null ? auditFacilityData : "";
@@ -87,7 +83,7 @@ public final class PrimarySessionCompletionOutcome {
      */
     public static PrimarySessionCompletionOutcome missingProvider() {
         return new PrimarySessionCompletionOutcome(
-                Status.MISSING_PROVIDER, null, null, null, null, null, "", null);
+                Status.MISSING_PROVIDER, null, null, null, null, "", null);
     }
 
     /**
@@ -97,7 +93,7 @@ public final class PrimarySessionCompletionOutcome {
      */
     public static PrimarySessionCompletionOutcome revoked() {
         return new PrimarySessionCompletionOutcome(
-                Status.REVOKED, null, null, null, null, null, "", null);
+                Status.REVOKED, null, null, null, null, "", null);
     }
 
     /**
@@ -115,7 +111,7 @@ public final class PrimarySessionCompletionOutcome {
             String landingTarget,
             CommittedOneIdPrimaryGrant committedGrant) {
         return new PrimarySessionCompletionOutcome(
-                Status.PENDING_FACILITY, session, provider, null, null, landingTarget, "", committedGrant);
+                Status.PENDING_FACILITY, session, provider, null, landingTarget, "", committedGrant);
     }
 
     /**
@@ -123,7 +119,6 @@ public final class PrimarySessionCompletionOutcome {
      *
      * @param session            HttpSession newly rotated session
      * @param provider           Provider loaded provider entity
-     * @param resolvedFacility   Facility resolved current facility (null if zero active facilities exist)
      * @param resolvedFacilityId Integer resolved facility id (null if zero active facilities exist)
      * @param landingTarget      String canonical landing target ({@code provider}, {@code caisiPMM}, {@code programLocation})
      * @param auditFacilityData  String audit data string ({@code facilityId=N} or empty)
@@ -133,7 +128,6 @@ public final class PrimarySessionCompletionOutcome {
     public static PrimarySessionCompletionOutcome completed(
             HttpSession session,
             Provider provider,
-            Facility resolvedFacility,
             Integer resolvedFacilityId,
             String landingTarget,
             String auditFacilityData,
@@ -142,7 +136,6 @@ public final class PrimarySessionCompletionOutcome {
                 Status.COMPLETED,
                 session,
                 provider,
-                resolvedFacility,
                 resolvedFacilityId,
                 landingTarget,
                 auditFacilityData,
@@ -161,9 +154,6 @@ public final class PrimarySessionCompletionOutcome {
         return provider;
     }
 
-    public Facility getResolvedFacility() {
-        return resolvedFacility;
-    }
 
     public Integer getResolvedFacilityId() {
         return resolvedFacilityId;

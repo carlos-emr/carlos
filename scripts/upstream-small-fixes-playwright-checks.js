@@ -28,7 +28,7 @@
  *   1. Provider autocomplete with a trailing comma ("Lastname,"). String.split
  *      dropped the empty trailing segment and array[1] threw, so the search
  *      endpoint answered 500 and the autocomplete showed nothing.
- *   2. The patient's document list (ViewDocumentReport) is ordered newest-first.
+ *   2. The patient's document list (ViewDocumentReport) is ordered by Observed, newest-first.
  *      The table was configured with the invalid DataTables direction 'dsc'.
  *   3. The consultation request header shows the health card as
  *      "number version (type)"; the three parts used to be run together.
@@ -83,10 +83,10 @@ async function checkProviderTrailingComma(page, sql) {
 async function checkDocumentReportOrder(context, config, recorder, sql) {
   const [demographicNo] = sql.rows(
     'SELECT c.module_id FROM ctl_document c JOIN document d ON d.document_no = c.document_no '
-    + "WHERE c.module = 'demographic' AND d.status <> 'D' GROUP BY c.module_id "
-    + 'HAVING COUNT(DISTINCT DATE(d.updatedatetime)) > 1 ORDER BY COUNT(*) DESC LIMIT 1',
+    + "WHERE c.module = 'demographic' AND d.status <> 'D' AND d.public1 = 0 GROUP BY c.module_id "
+    + 'HAVING COUNT(DISTINCT DATE(d.observationdate)) > 1 ORDER BY COUNT(*) DESC LIMIT 1',
   )[0] || [];
-  if (!demographicNo) throw new SkipCheck('no patient has documents on two different dates');
+  if (!demographicNo) throw new SkipCheck('no patient has private documents with two different observation dates');
   const page = await context.newPage();
   wireStrictPage(page, 'document-report', recorder);
   const response = await gotoApp(page, config.baseUrl,
@@ -96,21 +96,32 @@ async function checkDocumentReportOrder(context, config, recorder, sql) {
   await assertNotErrorPage(page, 'document list');
   const table = page.locator("table[id^='tblDocs']").first();
   await table.waitFor({ state: 'attached', timeout: 30000 });
-  const state = await page.evaluate(() => {
-    const element = document.querySelector("table[id^='tblDocs']");
+  const state = await table.evaluate(element => {
+    if (!window.jQuery.fn.dataTable.isDataTable(element)) throw new Error('document list was not initialized');
     const api = window.jQuery(element).DataTable();
-    const header = element.querySelectorAll('thead th')[6];
+    const headers = Array.from(element.querySelectorAll('thead th'));
+    // dms.documentReport.observationDate in the supported resource bundles.
+    const observedLabels = ['Observed', 'Observé', 'Observado', 'Obserwacja'];
+    const observed = headers.findIndex(header => observedLabels.includes(header.textContent.trim()));
+    if (observed < 0) throw new Error('document list has no Observed column');
+    const dates = api.column(observed, { order: 'applied', search: 'applied' }).nodes().toArray()
+      .map(cell => cell.textContent.trim()).filter(Boolean);
     return {
+      observed,
       order: api.order(),
-      ariaSort: header ? header.getAttribute('aria-sort') : null,
+      ariaSort: headers[observed].getAttribute('aria-sort'),
+      distinctDates: new Set(dates).size,
+      // EDocUtil.toEDoc uses yyyy-MM-dd, so calendar order matches lexical order.
+      newestFirst: dates.every((date, i) => /^\d{4}-\d{2}-\d{2}$/.test(date) && (!i || date <= dates[i - 1])),
       rows: api.rows({ search: 'applied' }).count(),
     };
   });
   assert(Array.isArray(state.order) && state.order.length > 0
-    && Number(state.order[0][0]) === 6 && state.order[0][1] === 'desc',
-    `document list initial order is ${JSON.stringify(state.order)}, expected column 6 descending`);
+    && Number(state.order[0][0]) === state.observed && state.order[0][1] === 'desc',
+    `document list initial order is ${JSON.stringify(state.order)}, expected Observed descending`);
   assert(state.ariaSort === 'descending',
     `the sorted column header reports aria-sort=${state.ariaSort}, expected descending`);
+  assert(state.distinctDates > 1 && state.newestFirst, 'document rows do not show distinct observation dates newest first');
   await page.close();
   return state.rows;
 }

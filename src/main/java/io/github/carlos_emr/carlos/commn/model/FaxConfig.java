@@ -35,20 +35,9 @@ import jakarta.persistence.*;
 /**
  * JPA entity representing fax gateway account configuration.
  *
- * <p>Supports multiple fax provider types (MIDDLEWARE, SRFAX) with encrypted credential storage.
- * Each configuration defines connection parameters, authentication credentials, inbox routing,
- * and active/download flags for scheduler control.</p>
- *
- * <p><strong>Security:</strong> Password fields (passwd, faxPasswd) are automatically encrypted
- * on write and decrypted on read using {@link io.github.carlos_emr.carlos.utility.EncryptionUtils}.
- * Legacy unencrypted passwords are returned as-is on read; re-encryption occurs only
- * when the password is explicitly re-saved through the admin UI.</p>
- *
- * <p><strong>Provider Types:</strong></p>
- * <ul>
- *   <li><strong>MIDDLEWARE:</strong> Relay server intermediary (faxws) - requires url, siteUser, passwd</li>
- *   <li><strong>SRFAX:</strong> Direct SRFax API integration - uses default endpoint (overridable via srfax.api.url property), requires faxUser, faxPasswd</li>
- * </ul>
+ * <p>SRFax is the only supported transport. MIDDLEWARE identifies retired database rows,
+ * including rows with a missing provider. Their gateway credentials stay in the database
+ * and are deliberately not mapped. The SRFax password is encrypted on write.</p>
  *
  * @see io.github.carlos_emr.carlos.fax.provider.FaxProviderClient
  * @see io.github.carlos_emr.carlos.utility.EncryptionUtils
@@ -70,15 +59,11 @@ public class FaxConfig extends AbstractModel<Integer> {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer Id;
 
-    /** Middleware relay server base URL (MIDDLEWARE only; not used by SRFAX) */
+    /** Endpoint metadata. The SRFax client independently uses its configured API endpoint. */
     private String url = "";
-    /** Middleware site-level username for Basic Auth (MIDDLEWARE only) */
-    private String siteUser = "";
-    /** Middleware site-level password, encrypted at rest (MIDDLEWARE only) */
-    private String passwd = "";
-    /** Fax account username: middleware fax user (MIDDLEWARE) or SRFax account number (SRFAX) */
+    /** SRFax account number. */
     private String faxUser = "";
-    /** Fax account password, encrypted at rest: middleware fax credential or SRFax API password */
+    /** SRFax API password, encrypted at rest */
     private String faxPasswd = "";
 
     /** Outbound caller-ID fax number for this account */
@@ -100,7 +85,7 @@ public class FaxConfig extends AbstractModel<Integer> {
 
     /**
      * Provider type used to route fax transport operations.
-     * Defaults to middleware to preserve backward compatibility for existing rows.
+     * Missing values identify retired accounts and cannot select the active transport.
      */
     @Convert(converter = FaxConfigProviderTypeConverter.class)
     @Column(name = "providerType")
@@ -124,32 +109,6 @@ public class FaxConfig extends AbstractModel<Integer> {
      */
     public void setUrl(String url) {
         this.url = url;
-    }
-
-    /**
-     * Returns the site user.
-     */
-    public String getSiteUser() {
-        return siteUser;
-    }
-
-    /**
-     * Sets the site user.
-     */
-    public void setSiteUser(String siteUser) {
-        this.siteUser = siteUser;
-    }
-
-    /**
-     * Returns decrypted plain text site password.
-     */
-    public String getPasswd() {
-        return decryptField(passwd, "password");
-    }
-
-    /** Sets site password (plain text input, encrypted immediately). */
-    public void setPasswd(String passwd) {
-        this.passwd = encryptField(passwd, "password");
     }
 
     /**
@@ -277,7 +236,7 @@ public class FaxConfig extends AbstractModel<Integer> {
     }
 
     /**
-     * Returns the configured provider type or a default middleware type if null.
+     * Treats a missing provider as retired.
      */
     public ProviderType getProviderType() {
         if (providerType == null) {
@@ -287,7 +246,7 @@ public class FaxConfig extends AbstractModel<Integer> {
     }
 
     /**
-     * Sets the provider type for this account, defaulting to MIDDLEWARE if null.
+     * Never infer SRFax from a missing provider.
      */
     public void setProviderType(ProviderType providerType) {
         this.providerType = (providerType != null) ? providerType : ProviderType.MIDDLEWARE;

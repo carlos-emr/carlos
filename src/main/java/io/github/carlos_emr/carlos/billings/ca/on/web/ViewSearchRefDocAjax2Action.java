@@ -179,7 +179,7 @@ public class ViewSearchRefDocAjax2Action extends ActionSupport {
         }
         addAll(merged, professionalSpecialistDao.findByFullName(term, ""));
         addAll(merged, professionalSpecialistDao.findByFullName("", term));
-        addAll(merged, professionalSpecialistDao.findByReferralNo(term + "%"));
+        addAll(merged, professionalSpecialistDao.findByReferralNoPrefix(term));
         addAll(merged, professionalSpecialistDao.findByFullNameAndSpecialtyAndAddress(
                 "", "", "", term, true));
         try {

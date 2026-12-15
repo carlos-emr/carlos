@@ -186,35 +186,28 @@ async function checkDiseaseRegistry(admin) {
   console.log(`  ${label}: ${codingSystems.length} coding system(s), "${status}" checked by <c:if>, code and results tables rendered`);
 }
 
-async function checkFacilityManager(context, recorder, config, contextPath) {
-  const label = 'Facility management';
-  const { page, response } = await openPage(context, recorder, config, label, '/FacilityManager');
+async function checkClinicalPrograms(context, recorder, config, contextPath) {
+  const label = 'Clinical programs management';
+  const { page, response } = await openPage(context, recorder, config, label, '/programs/ProgramAdmin');
   await assertRendered(page, response, label);
-  const table = page.locator('table#facility');
-  // The JSTL table renders only with rows; with none, the empty-list message
-  // (${noFacilitiesMessage}, "No facilities found." in English) stands in its place as plain
-  // text, as displaytag printed it.
+  const table = page.locator('table');
   const tableCount = await table.count();
-  const emptyMessage = tableCount === 0 && /No facilities found\./.test(await page.locator('body').innerText());
-  assert(tableCount === 1 || emptyMessage, 'the facility page rendered neither its table (table#facility) nor an empty-list message');
-  const headers = await table.locator('thead th').evaluateAll(ths => ths.map(th => th.innerText.trim()));
-  // Zero headers only when the table itself is absent; a rendered table must label its columns.
-  assert(tableCount === 0 || (headers.length >= 2 && headers[0] && headers[1]),
-    `column headers from <fmt:message> keys are blank: ${JSON.stringify(headers)}`);
-  const rows = await table.locator('tbody tr').evaluateAll(trs => trs.map(tr => ({
-    cells: tr.cells.length,
-    text: tr.innerText.trim(),
-    edit: (tr.querySelector('a[href*="method=edit"]') || {}).getAttribute?.('href') || '',
-  })));
-  assert(rows.length > 0 || emptyMessage, 'The facility table has no row and no empty-list message');
-  if (rows.length === 0) {
-    console.log(`  ${label}: no facility; empty-list message "${emptyMessage}"`);
-  } else {
-    for (const row of rows) {
-      assert(/\/FacilityManager\?method=edit&id=\d+$/.test(row.edit) && row.edit.startsWith(`${contextPath}/`),
-        `Facility row "${row.text}" has Edit link "${row.edit}", not ${contextPath}/FacilityManager?method=edit&id=<id>`);
+  const bodyText = await page.locator('body').innerText();
+  const emptyMessage = /No clinical programs/i.test(bodyText);
+  assert(tableCount >= 1 || emptyMessage, 'the clinical programs page rendered neither its table nor an empty-list message');
+  if (tableCount >= 1) {
+    const headers = await table.first().locator('thead th').evaluateAll(ths => ths.map(th => th.innerText.trim()));
+    assert(headers.length >= 2 && headers[0] && headers[1],
+      `column headers are blank: ${JSON.stringify(headers)}`);
+    const editLinks = await table.first().locator('a[href*="method=edit"]').evaluateAll(
+      as => as.map(a => a.getAttribute('href') || ''));
+    for (const href of editLinks) {
+      assert(/\/programs\/ProgramAdmin\?method=edit&id=\d+$/.test(href) && href.startsWith(`${contextPath}/`),
+        `Clinical program row has Edit link "${href}", not ${contextPath}/programs/ProgramAdmin?method=edit&id=<id>`);
     }
-    console.log(`  ${label}: ${rows.length} facility row(s) under headers ${JSON.stringify(headers.slice(0, 2))}`);
+    console.log(`  ${label}: ${editLinks.length} program row(s) under headers ${JSON.stringify(headers.slice(0, 2))}`);
+  } else {
+    console.log(`  ${label}: no clinical programs configured; empty-list message rendered`);
   }
   await page.close();
 }
@@ -260,7 +253,7 @@ async function main() {
     const { page: admin, isPopup } = await checkAdministration(schedule, context, recorder, contextPath);
     await checkDiseaseRegistry(admin);
     if (isPopup) await admin.close();
-    await checkFacilityManager(context, recorder, config, contextPath);
+    await checkClinicalPrograms(context, recorder, config, contextPath);
     await checkElFunctions(context, recorder, config);
     assertStrictPage(recorder);
     return { pages: 4 };

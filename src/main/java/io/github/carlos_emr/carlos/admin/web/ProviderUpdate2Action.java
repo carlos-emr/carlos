@@ -112,11 +112,7 @@ public class ProviderUpdate2Action extends ActionSupport {
             }
         }
 
-        // Only an update that passed every check above tells ONE ID the provider changed, and only
-        // after providerupdate.jsp has written it: revoking first left a gap in which a ONE ID
-        // sign-in could finish against the record as it was before the edit.
-        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, providerNo);
-
-        return SUCCESS;
+        String refusal = ProviderRecordPhoneForm.check(request, false).refusal(request, response);
+        return refusal == null ? SUCCESS : refusal;
     }
 }

@@ -33,7 +33,6 @@
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
@@ -291,10 +290,10 @@
                     }
                 %>
                 <td width="15%" align="center" height="25">
-                    <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
-                        <a href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= head != null ? head : "" %>' context="uriComponent"/>" onclick="popupWindow(this.href); return false;"><carlos:encode value='<%= demographicNo %>' context="html"/>
+
+                        <a href="javascript:popupWindow('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= head != null ? head : "" %>' context="uriComponent"/>')"><carlos:encode value='<%= demographicNo %>' context="html"/>
                         </a>
-                    </caisi:isModuleLoad></td>
+                    </td>
                 <td align="center" width="20%" height="25"><carlos:encode value='<%= demo.getLastName() %>' context="html"/>
                 </td>
                 <td align="center" width="20%" height="25"><carlos:encode value='<%= demo.getFirstName() %>' context="html"/>

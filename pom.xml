@@ -82,7 +82,7 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsMSPDocumentTeleplanReportUploadServlet,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083BillingLegacyReport2Action,s2083MoveMohFiles2Action,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUpload2Action,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormImageViewForPdfGenerationServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Download2Action,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083ExcellerisOntarioHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsMSPDocumentTeleplanReportUploadServlet,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083BillingLegacyReport2Action,s2083MoveMohFiles2Action,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUpload2Action,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormImageViewForPdfGenerationServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Download2Action,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
@@ -225,9 +225,6 @@
         <!-- saved upload path -> validateExistingDocumentPath -> FileReader / XML parse -->
         <sonar.issue.ignore.multicriteria.s2083DefaultHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083DefaultHandler.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083DefaultHandler.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/DefaultHandler.java</sonar.issue.ignore.multicriteria.s2083DefaultHandler.resourceKey>
-        <!-- saved upload path -> validateExistingPath(DOCUMENT_DIR) -> XML parse -->
-        <sonar.issue.ignore.multicriteria.s2083ExcellerisOntarioHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083ExcellerisOntarioHandler.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083ExcellerisOntarioHandler.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/ExcellerisOntarioHandler.java</sonar.issue.ignore.multicriteria.s2083ExcellerisOntarioHandler.resourceKey>
         <!-- saved upload path -> validateExistingPath -> FileReader -->
         <sonar.issue.ignore.multicriteria.s2083FHIRCommunicationRequestHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FHIRCommunicationRequestHandler.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FHIRCommunicationRequestHandler.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/FHIRCommunicationRequestHandler.java</sonar.issue.ignore.multicriteria.s2083FHIRCommunicationRequestHandler.resourceKey>
@@ -368,6 +365,9 @@
              mixed set fails at runtime. 2.x stopped loading external entities and external DTDs in
              its XML parser (1.0.1 did; see docs/hapi-hl7v2-xml-hardening.md). -->
         <hapi-hl7.version>2.6.0</hapi-hl7.version>
+        <!-- Phone number parsing and formatting; used only inside io.github.carlos_emr.carlos.phone
+             (PhoneLibraryBoundaryUnitTest enforces the boundary). -->
+        <libphonenumber.version>9.0.45</libphonenumber.version>
         <!-- Flyway schema migrations (Community edition covers MariaDB/MySQL) -->
         <flyway.version>13.12.0</flyway.version>
         <!-- Testing -->
@@ -899,6 +899,13 @@
             <artifactId>tomcat-coyote</artifactId>
             <version>${tomcat.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- ==================== Phone numbers ==================== -->
+        <dependency>
+            <groupId>com.googlecode.libphonenumber</groupId>
+            <artifactId>libphonenumber</artifactId>
+            <version>${libphonenumber.version}</version>
         </dependency>
 
         <!-- ==================== HL7 / HAPI ==================== -->
@@ -1915,6 +1922,15 @@
                 <filtering>false</filtering>
                 <includes><include>on.json</include><include>bc.json</include></includes>
             </resource>
+            <!-- The reviewed public-source phone corrections, read by the phone conversion. The reviewed
+                 copy stays beside the shared phone case file; this copies it to phone/ on the classpath.
+                 Not filtered: the file is data, not configuration. -->
+            <resource>
+                <directory>${basedir}/scripts/fixtures/phone</directory>
+                <targetPath>phone</targetPath>
+                <filtering>false</filtering>
+                <includes><include>public-source-corrections.json</include></includes>
+            </resource>
         </resources>
 
         <plugins>
@@ -2025,6 +2041,12 @@
                     <!-- Suppress framework deprecation warnings during incremental migration.
                          Override via: mvn ... -Dmaven.compiler.showDeprecation=true -->
                     <showDeprecation>${maven.compiler.showDeprecation}</showDeprecation>
+                    <!-- Emit package-info.class for Javadoc-only package-info.java files so
+                         maven-compiler-plugin does not detect missing class outputs and force
+                         a full module recompile on every subsequent mvn invocation (MCOMPILER-205). -->
+                    <compilerArgs>
+                        <arg>-Xpkginfo:always</arg>
+                    </compilerArgs>
                 </configuration>
             </plugin>
 
@@ -2045,6 +2067,40 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.2.0</version>
                 <executions>
+                    <!-- The checked-in flowsheet bindings resolve XMLBeans type handles via
+                         the original schemaorg_apache_xmlbeans system. Generate the matching
+                         metadata without compiling a second copy of those Java bindings. -->
+                    <execution>
+                        <id>flowsheet-schema</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="flowsheet.system" value="sB2AF798ADE52EA1BCFFBCA28E4F3F101"/>
+                                <property name="flowsheet.output" location="${project.build.directory}/flowsheet-schema"/>
+                                <mkdir dir="${flowsheet.output}/src"/>
+                                <mkdir dir="${flowsheet.output}/classes"/>
+                                <java classname="org.apache.xmlbeans.impl.tool.SchemaCompiler" fork="true" failonerror="true">
+                                    <classpath refid="maven.compile.classpath"/>
+                                    <arg value="-srconly"/>
+                                    <arg value="-src"/>
+                                    <arg file="${flowsheet.output}/src"/>
+                                    <arg value="-d"/>
+                                    <arg file="${flowsheet.output}/classes"/>
+                                    <arg value="-name"/>
+                                    <arg value="${flowsheet.system}"/>
+                                    <arg file="docs/flowsheet.xsd"/>
+                                    <arg file="docs/flowsheet.xsdconfig"/>
+                                </java>
+                                <copy todir="${project.build.outputDirectory}/schemaorg_apache_xmlbeans/system/${flowsheet.system}">
+                                    <fileset dir="${flowsheet.output}/classes/org/apache/xmlbeans/metadata/system/${flowsheet.system}"
+                                             includes="*.xsb"/>
+                                </copy>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>git-revision</id>
                         <phase>validate</phase>

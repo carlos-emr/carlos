@@ -39,6 +39,12 @@ async function assertFormLimits(form, sql) {
   for (const [input, column] of FIELD_COLUMNS) {
     const box = form.locator(`[name="${input}"]`).first();
     const declared = b.columnLength(sql, 'demographic', column);
+    if (input === 'phone' || input === 'phone2') {
+      // The phone editor accepts formatted input before the server normalizes it for storage.
+      h.assert(declared === 32 && await box.getAttribute('data-carlos-phone') === 'patient'
+        && Number(await box.getAttribute('maxlength')) === 40, 'Patient phone input or storage limit changed');
+      continue;
+    }
     const codePoints = ['last_name', 'first_name', 'pronouns', 'gender'].includes(input);
     // HTML maxlength counts UTF-16 units; name validation counts the VARCHAR's Unicode code points.
     h.assert(Number(await box.getAttribute('maxlength')) === declared * (codePoints ? 2 : 1),

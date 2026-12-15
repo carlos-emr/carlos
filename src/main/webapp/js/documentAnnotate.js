@@ -1254,6 +1254,32 @@
         })]);
     }
 
+    // Keep aligned with SaveAnnotatedDocument2Action.MAX_BODY_BYTES.
+    var MAX_BODY_BYTES = 256 * 1024;
+
+    function roundCoord(value) {
+        return Math.round(value * 10000) / 10000;
+    }
+
+    function utf8ByteLength(text) {
+        if (typeof TextEncoder === 'function') {
+            return new TextEncoder().encode(text).length;
+        }
+        var bytes = 0;
+        for (var i = 0; i < text.length; i++) {
+            var cp = text.codePointAt(i);
+            if (cp > 0xFFFF) { bytes += 4; i++; }
+            else if (cp >= 0x800) { bytes += 3; }
+            else if (cp >= 0x80) { bytes += 2; }
+            else { bytes += 1; }
+        }
+        return bytes;
+    }
+
+    function bodySizeWithinLimit(body) {
+        return body.length <= MAX_BODY_BYTES && utf8ByteLength(body) <= MAX_BODY_BYTES;
+    }
+
     /** The model as the save endpoint takes it. */
     function savePayload() {
         return {
@@ -1261,7 +1287,11 @@
             annotations: state.annotations.map(function (a) {
                 var out = { type: a.type, page: a.page, color: a.color };
                 if (a.type === 'ink') {
-                    out.points = a.points;
+                    // Encode as a flat numeric string rounded to 4 decimals so large ink strokes
+                    // stay compact and remain one JSON scalar under ModSecurity SecArgumentsLimit.
+                    out.points = a.points.map(function (pt) {
+                        return roundCoord(pt[0]) + ',' + roundCoord(pt[1]);
+                    }).join(',');
                     out.strokeWidth = a.strokeWidth;
                 } else {
                     out.x = a.x; out.y = a.y; out.w = a.w; out.h = a.h;
@@ -1293,6 +1323,16 @@
         }).then(function () {
             // Build the body before marking the save as sent: a failure here has sent nothing.
             var body = JSON.stringify(savePayload());
+            if (!bodySizeWithinLimit(body)) {
+                return {
+                    ok: false,
+                    data: {
+                        success: false,
+                        retryable: true,
+                        error: t('saveTooLarge', 'The annotation data exceeds the save size limit. Remove some marks and try again.')
+                    }
+                };
+            }
             async function submit() {
                 var attempt = 0;
                 while (true) {
@@ -1304,6 +1344,17 @@
                         headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest',
                             'CSRF-TOKEN': csrfToken()}, body: body
                     });
+                    var isClientRefusal = response.status === 400 || response.status === 401
+                        || response.status === 403 || response.status === 405
+                        || response.status === 413 || response.status === 429;
+                    var contentType = (response.headers && typeof response.headers.get === 'function'
+                        ? response.headers.get('content-type') : '') || '';
+                    if (isClientRefusal && contentType.toLowerCase().indexOf('application/json') === -1) {
+                        // A non-JSON 4xx (WAF 400/403, CSRF 403, auth 401, payload 413) rejected
+                        // the request before the server filed a copy: keep Save enabled so the
+                        // clinician is not permanently locked out of their marks.
+                        return {ok: false, data: {success: false, retryable: true, error: null}};
+                    }
                     var data = await response.json();
                     if (response.status !== 503 || !data || data.success !== false || data.retryable !== true) {
                         return {ok: response.ok, data: data};
@@ -1410,10 +1461,16 @@
         prefetchVisibleWordBoxes();
     }
 
+    function updateZoomButtons() {
+        document.getElementById('btnZoomOut').disabled = state.dpiIndex === 0;
+        document.getElementById('btnZoomIn').disabled = state.dpiIndex === DPI_STEPS.length - 1;
+    }
+
     function zoom(direction) {
         var next = state.dpiIndex + direction;
         if (next < 0 || next >= DPI_STEPS.length) { return; }
         state.dpiIndex = next;
+        updateZoomButtons();
         cancelUnwantedCapacityWaits();
         setPlaceholderWidth();
         var images = pagesEl.querySelectorAll('img[data-page]');
@@ -1447,6 +1504,7 @@
                 }
             });
         }
+        updateZoomButtons();
         document.getElementById('btnZoomIn').addEventListener('click', function () { zoom(1); });
         document.getElementById('btnZoomOut').addEventListener('click', function () { zoom(-1); });
         document.getElementById('btnSave').addEventListener('click', function () { save(false); });

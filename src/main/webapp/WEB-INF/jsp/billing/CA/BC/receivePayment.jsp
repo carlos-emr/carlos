@@ -52,6 +52,8 @@
 </c:if>
 <c:if test="${not receivePaymentActionForm.paymentReceived}">
     <form action="${pageContext.request.contextPath}/billing/CA/BC/receivePaymentAction" method="post">
+        <input type="hidden" name="carlosFormSubmission"
+               value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <input type="hidden" name="billingmasterNo" id="billingmasterNo"
                value="<carlos:encode value='${receivePaymentActionForm.billingmasterNo}' context="htmlAttribute"/>"/>
         <input type="hidden" name="billNo" id="billNo"

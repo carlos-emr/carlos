@@ -215,8 +215,8 @@ test('Change carries the persisted patient-issue ID from either row to the curre
   h.input.focus = () => {};
   const issueList = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
-    assert.ok(issueList.includes('data-case-issue-id='));
-    assert.ok(issueList.includes('onclick="return ' + name + "(this.getAttribute('data-case-issue-id'));"));
+    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
+      + `                        data-note-action="${name}"`));
     h.context[name](id);
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});

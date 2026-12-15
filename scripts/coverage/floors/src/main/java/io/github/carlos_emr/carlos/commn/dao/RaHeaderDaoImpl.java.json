@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaHeaderDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.23529411764706,
+    "instructions": 90.0,
+    "branches": 50.0,
+    "sourceBlob": "d766cae260a0e21e6463a6367b2c3af6439cf7ae"
+  },
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+}

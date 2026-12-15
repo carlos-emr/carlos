@@ -103,9 +103,28 @@
                 throw new SecurityException("missing required sec object (_pref w)");
             }
 
-            String programId_forCME = request.getParameter("case_program_id");
-            if (programId_forCME != null && programId_forCME.matches("\\d+")) {
-                request.getSession().setAttribute("case_program_id", programId_forCME);
+            io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties phoneProperties = ProviderPropertyAction.fullFormPhones(request, loggedInInfo.getLoggedInProviderNo());
+            io.github.carlos_emr.carlos.phone.PhoneFormResult phoneResult = phoneProperties.check();
+            if (phoneResult.refused()) {
+                phoneProperties.refuse(request, response, phoneResult);
+                pageContext.forward("/WEB-INF/jsp/common/phoneFormError.jsp");
+                return;
+            }
+
+            Runnable applyProgramPreference = null;
+            if (request.getParameterValues("case_program_id") != null) {
+                if (!"POST".equals(request.getMethod())) {
+                    response.setHeader("Allow", "POST");
+                    response.sendError(405);
+                    return;
+                }
+                try {
+                    applyProgramPreference = new io.github.carlos_emr.carlos.encounter.data.EctProgram(session).preparePreference(
+                            loggedInInfo.getLoggedInProviderNo(), request.getParameterValues("case_program_id"));
+                } catch (SecurityException denied) {
+                    response.sendError(403);
+                    return;
+                }
             }
 
             String selected_site = (String) request.getParameter("site");
@@ -183,6 +202,7 @@
                     session.setAttribute("caisiBillingPreferenceNotDelete", providerPreference.getDefaultDoNotDeleteBilling());
                     session.setAttribute("defaultDxCode", providerPreference.getDefaultDxCode());
 
+                    if (applyProgramPreference != null) applyProgramPreference.run();
                     saveSuccess = true;
                 }
             } catch (IllegalArgumentException e) {
@@ -220,10 +240,13 @@
                 localStorage.setItem('carlos_schedule_navigation_mode', JSON.stringify(scheduleNavigationPreferencePayload));
             } catch (e) {}
             <% } %>
-            if (self.opener && typeof self.opener.refresh1 === 'function') {
-                self.opener.refresh1();
-            }
-            self.close();
+            // Closing during parsing would cancel the shared scripts appended to this response.
+            document.addEventListener('DOMContentLoaded', function () {
+                if (self.opener && typeof self.opener.refresh1 === 'function') {
+                    self.opener.refresh1();
+                }
+                self.close();
+            }, { once: true });
         </script>
         <% } else { %>
         <div style="color: red; font-weight: bold; padding: 20px; text-align: center;">

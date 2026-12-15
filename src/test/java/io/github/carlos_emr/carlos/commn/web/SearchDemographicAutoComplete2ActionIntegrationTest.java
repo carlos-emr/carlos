@@ -328,7 +328,7 @@ class SearchDemographicAutoComplete2ActionIntegrationTest extends CarlosWebTestB
 
             assertThat(results).hasSize(1);
             verify(mockDemographicDao).searchDemographicByNameAndNotStatus(
-                    eq("Smith"), anyList(), anyInt(), anyInt(), anyString(), anyBoolean());
+                    eq("Smith"), anyList(), anyInt(), anyInt(), anyString(), eq(true));
         }
     }
 
@@ -337,6 +337,20 @@ class SearchDemographicAutoComplete2ActionIntegrationTest extends CarlosWebTestB
     @Nested
     @DisplayName("Response Fields")
     class ResponseFields {
+
+        @Test
+        void shouldReturnChartNumberForTheEditAppointmentLookup() throws Exception {
+            addRequestParameter("term", "Smith");
+            addRequestParameter("includeChartNo", "true");
+            Demographic first = createDemographic(1, "Smith", "John");
+            first.setChartNo("A-903-X");
+            Demographic second = createDemographic(2, "Smith", "Jane");
+            second.setChartNo(null);
+            when(mockDemographicDao.searchDemographicByName(anyString(), anyInt(), anyInt(), anyString(), anyBoolean()))
+                    .thenReturn(List.of(first, second));
+
+            assertThat(executeAndParseJsonArray()).extracting(row -> row.get("chartNo")).containsExactly("A-903-X", "");
+        }
 
         @Test
         @DisplayName("Should include both formattedDob and legacy fomattedDob keys")
@@ -350,6 +364,7 @@ class SearchDemographicAutoComplete2ActionIntegrationTest extends CarlosWebTestB
 
             assertThat(results).hasSize(1);
             Map<String, Object> result = results.get(0);
+            assertThat(result).doesNotContainKey("chartNo");
             assertThat(result).containsKey("formattedDob");
             assertThat(result).containsKey("fomattedDob");
             assertThat(result.get("formattedDob")).isEqualTo(result.get("fomattedDob"));

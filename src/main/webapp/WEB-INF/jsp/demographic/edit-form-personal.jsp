@@ -13,7 +13,6 @@
 
 
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
@@ -24,7 +23,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
@@ -32,7 +30,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
@@ -54,7 +51,6 @@
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -91,7 +87,6 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
     String privacyConsent = (String) request.getAttribute("privacyConsent");
@@ -114,7 +109,6 @@
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
     WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
     DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
@@ -123,16 +117,13 @@
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
-    
+
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -154,7 +145,7 @@
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
 
-    
+
     String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
     if (warningLevel == null) warningLevel = "0";
 
@@ -164,7 +155,7 @@
     java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
     LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
     LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
+
     // View section variables also used in edit sections
     String hasPrimaryCarePhysician = "N/A";
     String employmentStatus = "N/A";
@@ -187,13 +178,12 @@
         propDemoExt = demographicExt.split("\\|");
     }
 
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     int nStrShowLen = 20;
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
 <%!
     // Helper methods available in each fragment (delegating to DemographicEditHelper)
@@ -211,6 +201,10 @@
     }
 %>
 <%
+    pageContext.setAttribute("homePhoneDisabled", !getDisabled("phone").isEmpty());
+    pageContext.setAttribute("workPhoneDisabled", !getDisabled("phone2").isEmpty());
+    pageContext.setAttribute("cellPhoneDisabled", !getDisabled("demo_cell").isEmpty());
+
     // Computed intermediate values (set by action)
     String rd = (String) request.getAttribute("rd");
     String rdohip = (String) request.getAttribute("rdohip");
@@ -229,15 +223,18 @@
             && birthDate != null && !"00".equals(birthDate);
     String dobDisplay = hasDob ? (birthYear + "-" + birthMonth + "-" + birthDate) : "";
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
+
     // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <jsp:useBean id="apptMainBean" class="io.github.carlos_emr.AppointmentMainBean" scope="session"/>
 
 <%-- === Original content begins here === --%>
-                                                <table width="100%" bgcolor="#EEEEFF" border=0 id="editDemographic"
+                                                <table role="presentation" id="editDemographic"
                                                        style="display: none;">
+                                                    <tr class="category_table_heading">
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3></td>
+                                                    </tr>
                                                     <tr>
                                                         <td align="right"
                                                             title='<%=demographic.getDemographicNo()%>'>
@@ -247,14 +244,14 @@
                                                                                 name="last_name" <%=getDisabled("last_name")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getLastName() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formFirstName"/>:
                                                         </b></td>
                                                         <td align="left"><input type="text"
                                                                                 name="first_name" <%=getDisabled("first_name")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getFirstName() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                     </tr>
                                                     <tr>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formMiddleNames"/>:
@@ -263,7 +260,7 @@
                                                                                 name="middleNames" <%=getDisabled("middleNames")%>
                                                                                 size="30"
                                                                                 value="<carlos:encode value='<%= demographic.getMiddleNames() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.msgDemoTitle"/>: </b>
                                                         </td>
                                                         <td align="left">
@@ -335,15 +332,15 @@
                                                         </td>
                                                     </tr>
                                                     <tr>
-                                                        <td align="right"><b><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:
+                                                        <td align="right"><b><label for="patientNameUsed"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
                                                         </b></td>
                                                         <td align="left"><input type="text"
-                                                                                name="nameUsed" <%=getDisabled("nameUsed")%>
+                                                                                id="patientNameUsed" name="nameUsed" <%=getDisabled("nameUsed")%>
                                                                                 size="30" maxlength="<%= Demographic.ALIAS_MAX_LENGTH %>"
                                                                                 value="<carlos:encode value='<%= demographic.getAlias() %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"></td>
+                                                                                data-record-blur="up-case-ctrl"></td>
                                                         <td style="text-align: right;">
-                                                            <strong><fmt:message key="demographic.demographicaddrecordhtm.formPronouns"/></strong>
+                                                            <strong><label for="patientPronouns"><fmt:message key="demographic.demographicaddrecordhtm.formPronouns"/></label></strong>
                                                         </td>
                                                         <td style="text-align: left;">
                                                             <input type="text" id="patientPronouns" name="pronouns" maxlength="<%=Demographic.PRONOUN_MAX_LENGTH%>"
@@ -369,19 +366,19 @@
                                                             <b><fmt:message key="demographic.demographiceditdemographic.msgSpoken"/>: </b>
                                                         </td>
                                                         <td>
-                                                            <%
-                                                                String spokenLang = io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getSpokenLanguage()); %>
                                                             <select name="spoken_lang"
                                                                     style="width: 200px;" <%=getDisabled("spoken_lang")%>>
-                                                                <%for (String splang : Util.spokenLangProperties.getLangSorted()) { %>
-                                                                <option value="<%=splang %>" <%=spokenLang.equals(splang) ? "selected" : "" %>><%=splang %>
-                                                                </option>
-                                                                <%} %>
+                                                                <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                                                <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
+                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq requestScope.demographic.spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
                                                             </select>
                                                         </td>
 
                                                     </tr>
 
+                                                    <tr class="category_table_heading">
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3></td>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formAddr"/>: </b>
                                                         </td>
@@ -653,8 +650,8 @@
                                                                                 size="30" <%=getDisabled("postal")%>
                                                                                 data-original-province="<carlos:encode value='<%= StringUtils.trimToEmpty(province) %>' context="htmlAttribute"/>"
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPostal()) %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"
-                                                                                onChange="isPostalCode()"></td>
+                                                                                data-record-blur="up-case-ctrl"
+                                                                                data-record-change="is-postal-code"></td>
                                                     </tr>
 
 
@@ -927,55 +924,63 @@
                                                         <td align="left"><input type="text" name="residentialPostal"
                                                                                 size="30" <%=getDisabled("residentialPostal")%>
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getResidentialPostal()) %>' context="htmlAttribute"/>"
-                                                                                onBlur="upCaseCtrl(this)"
-                                                                                onChange="isPostalCode2()"></td>
+                                                                                data-record-blur="up-case-ctrl"
+                                                                                data-record-change="is-postal-code2"></td>
                                                     </tr>
 
 
                                                     <tr valign="top">
-                                                        <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>: </b>
+                                                        <td align="right"><b><label for="phone"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>:</label></b>
                                                         </td>
                                                         <td align="left">
-                                                            <input type="text" name="phone"
-                                                                   onblur="formatPhoneNum(this);" <%=getDisabled("phone")%>
-                                                                   style="display: inline; width: auto;"
+                                                            <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone" id="phone" <%=getDisabled("phone")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demographic.getPhone())) %>' context="htmlAttribute"/>">
                                                             <label for="hPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text"
                                                                    name="hPhoneExt"
                                                                    id="hPhoneExt" <%=getDisabled("hPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/>
                                                             <input type="hidden" name="hPhoneExtOrig"
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("hPhoneExt"))) %>' context="htmlAttribute"/>"/>
+                                                            <input type="hidden" name="phonePreferenceControls" value="true"/>
+                                                            <label><input type="checkbox" name="homePreferred"
+                                                                    ${pageScope.homePhoneDisabled ? 'disabled' : ''}
+                                                                    ${requestScope.demoExt['phone_preference'] eq 'home' ? 'checked' : ''}/>
+                                                                <fmt:message key="phone.preferred"/></label>
                                                         </td>
-                                                        <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</b>
+                                                        <td align="right"><b><label for="phone2"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>:</label></b>
                                                         </td>
-                                                        <td align="left"><input type="text"
-                                                                                name="phone2" <%=getDisabled("phone2")%>
-                                                                                onblur="formatPhoneNum(this);"
-                                                                                style="display: inline; width: auto;"
+                                                        <td align="left"><input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text"
+                                                                                name="phone2" id="phone2" <%=getDisabled("phone2")%>
                                                                                 value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="htmlAttribute"/>">
                                                             <label for="wPhoneExt"><fmt:message key="demographic.demographiceditdemographic.msgExt"/>:</label>
-                                                            <input type="text" style="width:50% !important;"
+                                                            <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text"
                                                                    name="wPhoneExt"
                                                                    id="wPhoneExt" <%=getDisabled("wPhoneExt")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"
                                                                    size="4"/> <input type="hidden"
                                                                                      name="wPhoneExtOrig"
                                                                                      value="<carlos:encode value='<%= StringUtils.trimToEmpty(StringUtils.trimToEmpty(demoExt.get("wPhoneExt"))) %>' context="htmlAttribute"/>"/>
+                                                            <label><input type="checkbox" name="workPreferred"
+                                                                    ${pageScope.workPhoneDisabled ? 'disabled' : ''}
+                                                                    ${requestScope.demoExt['phone_preference'] eq 'work' ? 'checked' : ''}/>
+                                                                <fmt:message key="phone.preferred"/></label>
                                                         </td>
                                                     </tr>
                                                     <tr valign="top">
-                                                        <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>: </b>
+                                                        <td align="right"><b><label for="demo_cell"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>:</label></b>
                                                         </td>
                                                         <td align="left">
-                                                            <input type="text" name="demo_cell"
-                                                                   onblur="formatPhoneNum(this);"
+                                                            <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell"
                                                                    style="display: inline; width: auto;" <%=getDisabled("demo_cell")%>
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>">
                                                             <input type="hidden" name="demo_cellOrig"
                                                                    value="<carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="htmlAttribute"/>"/>
+                                                            <label><input type="checkbox" name="cellPreferred"
+                                                                    ${pageScope.cellPhoneDisabled ? 'disabled' : ''}
+                                                                    ${requestScope.demoExt['phone_preference'] eq 'cell' ? 'checked' : ''}/>
+                                                                <fmt:message key="phone.preferred"/></label>
                                                         </td>
                                                         <td align="right"><b><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>: </b>
                                                         </td>
@@ -1038,7 +1043,7 @@
                                                                                 value="<%=demographic.getEmail() !=null ? SafeEncode.forHtmlAttribute(demographic.getEmail()) : ""%>">
                                                         </td>
                                                         <td style="text-align: right;">
-                                                            <strong><fmt:message key="demographic.demographicaddrecordhtm.formGender"/></strong>
+                                                            <strong><label for="patientGender"><fmt:message key="demographic.demographicaddrecordhtm.formGender"/></label></strong>
                                                         </td>
                                                         <td style="text-align: left;">
                                                             <input type="text" id="patientGender" name="gender" maxlength="<%=Demographic.GENDER_MAX_LENGTH%>"
@@ -1056,6 +1061,9 @@
                                                         <%--            								<input type="radio" value="unset" id="consentToUseEmailForCareE" name="consentToUseEmailForCare"  <% if (demographic.getConsentToUseEmailForCare() == null){ out.write("checked"); } %> />--%>
                                                         <%--								</td>--%>
                                                         <%--							</tr>--%>
+                                                    <tr class="category_table_heading">
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h3></td>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formDOB"/>
                                                             <fmt:message key="demographic.demographiceditdemographic.formDOBDetais"/>:</b>
@@ -1095,6 +1103,9 @@
                                                         </td>
                                                     </tr>
 
+                                                    <tr class="category_table_heading">
+                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3></td>
+                                                    </tr>
                                                     <tr valign="top">
                                                         <td align="right"><b><fmt:message key="demographic.demographiceditdemographic.formHin"/>: </b>
                                                         </td>
@@ -1106,10 +1117,10 @@
                                                                     type="text" name="ver"
                                                                     style="width:20% !important;" <%=getDisabled("ver")%>
                                                                     value="<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getVer()) %>' context="htmlAttribute"/>"
-                                                                    onBlur="upCaseCtrl(this)" id="verBox">
+                                                                    data-record-blur="up-case-ctrl" id="verBox">
                                                             <%if ("online".equals(oscarProps.getProperty("hcv.type", "simple"))) { %>
                                                             <input type="button" value="Validate"
-                                                                   onClick="validateHC()"/>
+                                                                   data-record-click="validate-h-c"/>
                                                             <% } %>
                                                         </td>
                                                         <td align="right">
@@ -1424,13 +1435,8 @@
                                                                                  name="countryOfOrigin"
                                                                                  style="width: 200px;" <%=getDisabled("countryOfOrigin")%>>
                                                             <option value="-1"><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
-                                                            <%for (CountryCode cc : countryList) { %>
-                                                            <option value="<%=cc.getCountryId()%>"
-                                                                    <% if (io.github.carlos_emr.carlos.util.StringUtils.noNull(demographic.getCountryOfOrigin()).equals(cc.getCountryId())) {
-                                                                        out.print("SELECTED");
-                                                                    }%>><%=cc.getCountryName() %>
-                                                            </option>
-                                                            <%}%>
+                                                            <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                                            <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}" ${origin.countryId eq requestScope.selectedCountry.countryId ? 'selected' : ''}>${carlos:forHtml(origin.countryName)}</option></c:forEach>
                                                         </select></td>
                                                         <td><!-- padding --></td>
                                                         <td><!-- padding --></td>

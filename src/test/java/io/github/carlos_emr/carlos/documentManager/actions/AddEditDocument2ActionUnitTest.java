@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
-import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import org.springframework.web.context.WebApplicationContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -1514,11 +1513,8 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
         // The chart note is written through the web application context the session belongs to.
         CaseManagementManager notes = mock(CaseManagementManager.class);
         when(notes.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(77L);
-        EctProgramManager programs = mock(EctProgramManager.class);
-        when(programs.getProgramBeans("999998", null)).thenReturn(new ArrayList<>());
         WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean(CaseManagementManager.class)).thenReturn(notes);
-        when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getSession().getServletContext()
                 .setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         request.getSession().setAttribute("user", "999998");
@@ -1548,6 +1544,7 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             ArgumentCaptor<CaseManagementNote> note = ArgumentCaptor.forClass(CaseManagementNote.class);
             verify(notes).saveNoteSimpleReturnID(note.capture());
             assertThat(note.getValue().getDemographic_no()).isEqualTo("987");
+            assertThat(note.getValue().getProgram_no()).isEqualTo("0");
             assertThat(note.getValue().getNote())
                     .startsWith("Document FAKE-DESCRIPTION consult letter created at ")
                     .doesNotContain("FAKE-OTHER");
@@ -2079,5 +2076,18 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
             }
             throw new IOException("simulated write failure");
         }
+    }
+
+    @Test
+    void shouldRequireQueueAccess_beforeReadingTheUploadedFile() {
+        request.setMethod("POST");
+        request.setParameter("queue", "981");
+        var guarded = org.mockito.Mockito.spy(action);
+        org.assertj.core.api.Assertions.assertThatThrownBy(guarded::html5MultiUpload)
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verify(guarded, org.mockito.Mockito.never()).getDocFile();
+        org.mockito.Mockito.verify(mockSecurityInfoManager).hasPrivilege(
+                mockLoggedInInfo, "_queue.981", "r", (String) null);
+        assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
     }
 }

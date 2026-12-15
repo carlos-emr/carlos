@@ -64,13 +64,16 @@ class SearchConfigUnitTest {
     }
 
     @Test
-    @DisplayName("should return plaintext unchanged when secret key is null")
-    void shouldReturnPlaintext_whenSecretKeyIsNull() throws Exception {
+    @DisplayName("should refuse issuing or reading an offer without a key")
+    void shouldRefuseBooking_whenSecretKeyIsNull() {
         SearchConfig noKeyConfig = new SearchConfig();
         String plaintext = "someValue";
 
-        assertThat(noKeyConfig.encrypt(plaintext)).isEqualTo(plaintext);
-        assertThat(noKeyConfig.decrypt(plaintext)).isEqualTo(plaintext);
+        assertThatThrownBy(() -> noKeyConfig.encrypt(plaintext)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> noKeyConfig.decrypt(plaintext)).isInstanceOf(IllegalStateException.class);
+        AppointmentType type = new AppointmentType();
+        type.setId(1L);
+        assertThatThrownBy(() -> noKeyConfig.getBookingType(type, "123")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -109,5 +112,65 @@ class SearchConfigUnitTest {
         assertThatThrownBy(() -> config.decrypt(tooShort))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Ciphertext too short");
+    }
+
+    private static final String XML = """
+            <clinic><timezone>America/Toronto</timezone>
+            <appointment_type id="8" name="exam" mappingOscarApptType="1"/>
+            <appointment_code code="A" duration="15"/>
+            <allowedProvider providerNo="777111"><allowed_appointment id="8" appointment_codes="A"/></allowedProvider>
+            </clinic>""";
+
+    private SearchConfig reload(String provider, String encodedKey, String xml) throws Exception {
+        return SearchConfig.forBooking(provider, xml.getBytes(java.nio.charset.StandardCharsets.UTF_8), encodedKey);
+    }
+
+    @Test
+    void shouldReloadOffers_afterRestartAndRefreshConfigurationAfterKeyRotation() throws Exception {
+        String key = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        SearchConfig first = reload("777111", key, XML);
+        String offer = first.getBookingType(first.getAppointmentType(8L), "777111").getId();
+        assertThat(reload("777111", key, XML).getAppointmentTypeId(offer)).isEqualTo(8L);
+        assertThat(reload("777112", key, XML).getAppointmentTypeId(offer)).isNull();
+        assertThat(reload("777111", key, XML.replace("15", "30")).getAppointmentTypeId(offer)).isNull();
+        String replacement = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        SearchConfig next = reload("777111", replacement, XML);
+        assertThat(next.getAppointmentTypeId(offer)).isNull();
+        assertThat(next.getAppointmentType(8L).getName()).isEqualTo("exam");
+        assertThat(next.decrypt(next.encrypt("current"))).isEqualTo("current");
+    }
+
+    @Test
+    void shouldRejectBooking_whenKeyOrConfigurationIsInvalid() throws Exception {
+        String key = io.github.carlos_emr.carlos.utility.EncryptionUtils.generateSecretKey();
+        for (String invalid : java.util.List.of("0", "-5")) {
+            String xml = XML.replace("appointment_codes=", "duration=\"" + invalid + "\" appointment_codes=");
+            assertThatThrownBy(() -> reload("777111", key, xml)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Invalid provider duration");
+        }
+        assertThatThrownBy(() -> reload("777111", null, XML)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> reload("777111", "AA==", XML)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> reload("777111", key, XML.replace("15", "0"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> reload("777111", key, XML.replace("America/Toronto", "no-such-zone")))
+                .isInstanceOf(java.time.DateTimeException.class);
+        assertThatThrownBy(() -> reload("777111", key, XML.replace("code=\"A\"", "code=\"B\"")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldKeepTheOfferedDurationAndLocalStart_whenRoundTrippingAnAppointment() throws Exception {
+        var start = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("GMT-04:00"));
+        start.set(2026, java.util.Calendar.AUGUST, 12, 9, 0, 0);
+        start.set(java.util.Calendar.MILLISECOND, 0);
+        var slot = new TimeSlot("222", "Clinic", start, 'A');
+        slot.setAppointmentType(1L);
+        slot.setDemographicNo(7);
+        assertThat(config.decryptTimeSlot(config.encrypt(slot)).getDurationMinutes()).isNull();
+        slot.setDurationMinutes(30);
+        var read = config.decryptTimeSlot(config.encrypt(slot));
+        assertThat(read.getDurationMinutes()).isEqualTo(30);
+        assertThat(read.getDemographicNo()).isEqualTo(7);
+        assertThat(read.getAvailableApptTime().getTime()).isEqualTo(start.getTime());
+        assertThat(read.getAvailableApptTime().getTimeZone()).isEqualTo(start.getTimeZone());
     }
 }

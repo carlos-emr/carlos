@@ -63,6 +63,61 @@ test('the parser fails loudly if the contract block is renamed', () => {
   );
 });
 
+test('a mutator registered through a String constant is driven like a quoted one', () => {
+  // The contract names the two ChartSpace mutators once, as constants, and calls
+  // them *Action. Reading only quoted *2Action names dropped both routes while the
+  // count assertions above still passed.
+  const classes = unconditionalMutatorClasses();
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction'));
+  const routes = mutatorRoutes().routes.map((entry) => entry.route);
+  assert.ok(routes.includes('encounter/chartspace/layout'));
+  assert.ok(routes.includes('encounter/chartspace/photo'));
+
+  const synthetic = [
+    'private static final String SAVE = "io.example.Save2Action";',
+    'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
+    '  Arguments.of(SAVE, "_pref", "w"),',
+    '  Arguments.of("io.example.Drop2Action", "_admin", "w"));',
+    '}',
+    'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(SAVE);',
+  ].join('\n');
+  assert.deepEqual(unconditionalMutatorClasses(synthetic), ['io.example.Save2Action', 'io.example.Drop2Action']);
+});
+
+test('a registration the parser cannot resolve fails instead of being skipped', () => {
+  const synthetic = [
+    'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
+    '  Arguments.of(UNDECLARED, "_pref", "w"));',
+    '}',
+    'private static final Set<String> CONDITIONAL_MUTATORS = Set.of();',
+  ].join('\n');
+  assert.throws(() => unconditionalMutatorClasses(synthetic), /registers UNDECLARED/);
+});
+
+test('the conditional list is read to its end, past comments that contain ");"', () => {
+  const { conditionalMutatorClasses } = require('./lib/mutator-routes');
+  const synthetic = [
+    'private static final String LATER = "io.example.Later2Action";',
+    'private static final Set<String> CONDITIONAL_MUTATORS = Set.of(',
+    '    "io.example.First2Action",',
+    '    // GET renders the editor (view); only a POST saves -- see Later2Action.',
+    '    /* a block comment ); too */',
+    '    "io.example.Second2Action",',
+    '    LATER);',
+  ].join('\n');
+  assert.deepEqual(conditionalMutatorClasses(synthetic),
+    ['io.example.First2Action', 'io.example.Second2Action', 'io.example.Later2Action']);
+
+  // The real list: every quoted entry between the declaration and the next set.
+  const block = CONTRACT.slice(
+    CONTRACT.indexOf('private static final Set<String> CONDITIONAL_MUTATORS'),
+    CONTRACT.indexOf('private static final Set<String> NON_MUTATOR_GATES'),
+  ).replace(/\/\/[^\n]*/g, '');
+  const quoted = [...block.matchAll(/"([a-zA-Z0-9_.]+Action)"/g)].map((found) => found[1]);
+  assert.deepEqual(conditionalMutatorClasses().slice().sort(), quoted.slice().sort());
+});
+
 test('only unconditional mutators are driven', () => {
   // A CONDITIONAL_MUTATOR rejects GET only when a mutation-intent parameter is
   // present, and this check deliberately sends none -- so including them would
@@ -183,7 +238,7 @@ test('the live check names the conditional mutators it does not probe', () => {
     'the contract declares conditional mutators; parsing none would report full coverage of a contract '
     + 'this check does not fully cover');
   for (const name of conditional) {
-    assert.match(name, /2Action$/);
+    assert.match(name, /Action$/);
   }
 
   const source = require('node:fs').readFileSync(

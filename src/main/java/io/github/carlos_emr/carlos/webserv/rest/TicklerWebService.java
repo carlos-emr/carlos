@@ -409,7 +409,8 @@ public class TicklerWebService extends AbstractServiceImpl {
                     ObjectNode c = (ObjectNode) arr.get(x);
 
                     if (c.has("newComment")) {
-                        ticklerManager.addComment(getLoggedInInfo(), tickler.getId(), c.get("providerNo").asText(), c.get("message").asText());
+                        var author = getLoggedInInfo();
+                        ticklerManager.addComment(author, tickler.getId(), author.getLoggedInProviderNo(), c.path("message").asText(""));
                     }
                 }
             }

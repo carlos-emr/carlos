@@ -31,8 +31,18 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
-import java.util.Properties;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashSet;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.Set;
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
@@ -55,44 +65,88 @@ public class GstReportService {
     private final BillingONExtDao dao;
     private final DemographicManager demographicManager;
     private final BillingServiceDao billingServiceDao;
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
 
     public GstReportService(BillingONExtDao dao,
                      DemographicManager demographicManager,
-                     BillingServiceDao billingServiceDao) {
+                     BillingServiceDao billingServiceDao,
+                     BillingONCHeader1Dao billingONCHeader1Dao) {
         this.dao = dao;
         this.demographicManager = demographicManager;
         this.billingServiceDao = billingServiceDao;
+        this.billingONCHeader1Dao = billingONCHeader1Dao;
     }
 
+    /**
+     * Lists the GST charged on third-party bills of one provider. The end date is inclusive; each
+     * bill is listed once even when it carries several {@code provider_no} ext rows; deleted bills
+     * and bills whose pay program is not third party are left out.
+     */
     public ArrayList<Properties> getGST(LoggedInInfo loggedInInfo, String providerNo, String startDate, String endDate) {
-        Properties props;
-        ArrayList<String> billno = new ArrayList<String>();
-        ArrayList<Properties> list = new ArrayList<Properties>();
-        // First find all the billing_no referring to the selected provider_no.
-        for (BillingONExt e : dao.find("provider_no", providerNo)) {
-            billno.add("" + e.getBillingNo());
+        ArrayList<Properties> list = new ArrayList<>();
+        Date start;
+        Date endExclusive;
+        try {
+            LocalDate firstDay = LocalDate.parse(BillingDates.normalizeIsoDateText(startDate, "report start date"));
+            LocalDate lastDay = LocalDate.parse(BillingDates.normalizeIsoDateText(endDate, "report end date"));
+            ZoneId zone = ZoneId.systemDefault();
+            start = Date.from(firstDay.atStartOfDay(zone).toInstant());
+            endExclusive = Date.from(lastDay.plusDays(1).atStartOfDay(zone).toInstant());
+        } catch (IllegalArgumentException e) {
+            // A report requires both dates. A missing or invalid date must never widen its scope.
+            return list;
         }
 
-        // For every bill the providers is involved with, search the gst value, date, demo no within the chosen dates
-        for (int i = 0; i < billno.size(); i++) {
-            for (BillingONExt e : dao.find(ConversionUtils.fromIntString(billno.get(i)), "gst", ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate))) {
-                props = new Properties();
-                props.setProperty("gst", e.getValue());
-                props.setProperty("date", ConversionUtils.toDateString(e.getDateTime()));
-                props.setProperty("demographic_no", "" + e.getDemographicNo());
+        Set<Integer> billingNumbers = new LinkedHashSet<>();
+        for (BillingONExt provider : dao.find("provider_no", providerNo)) {
+            billingNumbers.add(provider.getBillingNo());
+        }
 
-                Demographic demo = demographicManager.getDemographic(loggedInInfo, e.getDemographicNo());
-                if (demo != null) {
-                    props.setProperty("name", demo.getFirstName() + " " + demo.getLastName());
-                }
-
-                for (BillingONExt ee : dao.find(ConversionUtils.fromIntString(billno.get(i)), "total", ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate))) {
-                    props.setProperty("total", ee.getValue());
-                }
-                list.add(props);
+        for (Integer billingNo : billingNumbers) {
+            BillingONCHeader1 header = billingONCHeader1Dao.find(billingNo);
+            if (header == null || header.isDeleted() || header.getPayProgram() == null
+                    || !header.getPayProgram().matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
+                continue;
+            }
+            Properties row = reportRow(loggedInInfo, billingNo, start, endExclusive);
+            if (row != null) {
+                list.add(row);
             }
         }
         return list;
+    }
+
+    private Properties reportRow(LoggedInInfo loggedInInfo, Integer billingNo, Date start, Date endExclusive) {
+        BillingONExt gst = null;
+        BillingONExt total = null;
+        // Within the selected window, prefer invoice rows, then the highest ID.
+        for (BillingONExt row : dao.getBillingExtItems(billingNo.toString())) {
+            Date timestamp = row.getDateTime();
+            if (timestamp == null || timestamp.before(start) || !timestamp.before(endExclusive)) {
+                continue;
+            }
+            if ("gst".equals(row.getKeyVal())) {
+                gst = row;
+            } else if ("total".equals(row.getKeyVal())) {
+                total = row;
+            }
+        }
+        if (gst == null) {
+            return null;
+        }
+
+        Properties props = new Properties();
+        props.setProperty("gst", Objects.toString(gst.getValue(), ""));
+        props.setProperty("date", ConversionUtils.toDateString(gst.getDateTime()));
+        props.setProperty("demographic_no", String.valueOf(gst.getDemographicNo()));
+        Demographic demo = demographicManager.getDemographic(loggedInInfo, gst.getDemographicNo());
+        if (demo != null) {
+            props.setProperty("name", demo.getFirstName() + " " + demo.getLastName());
+        }
+        if (total != null) {
+            props.setProperty("total", Objects.toString(total.getValue(), ""));
+        }
+        return props;
     }
 
     public String getGstFlag(String code, String date) {

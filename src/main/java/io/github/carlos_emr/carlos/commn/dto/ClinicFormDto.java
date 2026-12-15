@@ -47,6 +47,10 @@ public class ClinicFormDto implements Serializable {
     private String clinicProvince;
     private String clinicDelimPhone;
     private String clinicDelimFax;
+    private boolean enableDigitalSignatures;
+    private int rxInteractionWarningLevel;
+    private boolean enableGroupNotes;
+    private boolean enableEncounterTime;
 
     /**
      * Populates a DTO from an existing {@link Clinic} entity.
@@ -158,5 +162,37 @@ public class ClinicFormDto implements Serializable {
 
     public void setClinicDelimFax(String clinicDelimFax) {
         this.clinicDelimFax = clinicDelimFax;
+    }
+
+    public boolean isEnableDigitalSignatures() {
+        return enableDigitalSignatures;
+    }
+
+    public void setEnableDigitalSignatures(boolean enableDigitalSignatures) {
+        this.enableDigitalSignatures = enableDigitalSignatures;
+    }
+
+    public int getRxInteractionWarningLevel() {
+        return rxInteractionWarningLevel;
+    }
+
+    public void setRxInteractionWarningLevel(int rxInteractionWarningLevel) {
+        this.rxInteractionWarningLevel = rxInteractionWarningLevel;
+    }
+
+    public boolean isEnableGroupNotes() {
+        return enableGroupNotes;
+    }
+
+    public void setEnableGroupNotes(boolean enableGroupNotes) {
+        this.enableGroupNotes = enableGroupNotes;
+    }
+
+    public boolean isEnableEncounterTime() {
+        return enableEncounterTime;
+    }
+
+    public void setEnableEncounterTime(boolean enableEncounterTime) {
+        this.enableEncounterTime = enableEncounterTime;
     }
 }

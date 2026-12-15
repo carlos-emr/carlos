@@ -1018,14 +1018,14 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
 
         @Test
         @DisplayName("should create demographic with admission")
-        void shouldCreateDemographic_withAdmission() {
+        void shouldCreateDemographicWithoutAdmission_evenWhenCallerSuppliesLegacyProgram() {
             Demographic demographic = createTestDemographic();
             demographic.setDemographicNo(null);
 
             manager.createDemographic(mockLoggedInInfo, demographic, TEST_PROGRAM_ID);
 
             verify(mockDemographicDao).save(demographic);
-            verify(mockAdmissionDao).saveAdmission(any(Admission.class));
+            verifyNoInteractions(mockAdmissionDao);
         }
 
         @Test
@@ -1811,9 +1811,13 @@ public class DemographicManagerUnitTest extends DemographicUnitTestBase {
     @DisplayName("Merge Operations")
     @Tag("merge")
     class MergeOperationsTests {
+        @Mock private io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao chartPrivilegeDao;
 
         @BeforeEach
         void provideExistingMergeParticipants() {
+            org.springframework.test.util.ReflectionTestUtils.setField(manager, "secObjPrivilegeDao", chartPrivilegeDao);
+            org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                    eq(mockLoggedInInfo), anyInt())).thenReturn(true);
             org.mockito.Mockito.lenient().when(mockDemographicDao.lockForMerge(anyInt())).thenReturn(true);
         }
 
