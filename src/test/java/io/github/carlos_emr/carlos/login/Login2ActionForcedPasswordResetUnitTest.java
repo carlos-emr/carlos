@@ -1310,9 +1310,23 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
+    @ParameterizedTest(name = "login_lock={0}")
+    @NullSource
+    @ValueSource(strings = "true")
     @DisplayName("should keep counting wrong MFA codes across a new password sign-in")
-    void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge() throws Exception {
+    void shouldKeepCountingWrongMfaCodes_whenPasswordSignInStartsNewChallenge(String loginLock) throws Exception {
+        // Unset, the lockout count is kept by address; with login_lock=true, by (user name, address).
+        // A password sign-in must leave either one as it was.
+        String originalLoginLock = CarlosProperties.getInstance().getProperty("login_lock");
+        restoreProperty("login_lock", loginLock);
+        try {
+            keepCountingWrongMfaCodesAcrossPasswordSignIn();
+        } finally {
+            restoreProperty("login_lock", originalLoginLock);
+        }
+    }
+
+    private void keepCountingWrongMfaCodesAcrossPasswordSignIn() throws Exception {
         request.setRemoteAddr(WAN_ADDRESS);
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
