@@ -583,6 +583,38 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
     }
 
     @Test
+    void shouldKeepTheReplacementPending_whenThePortalAnswersANotFoundOfAnotherKind() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        // An older portal with no system route answers its framework's own 404: not the portal saying
+        // it refuses the request named, so the replacement waits and is sent again.
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), any(), same(settlementKey)))
+                .thenThrow(PatientPortalException.ofStatus(404, "/system-payment-requests", "Not Found"));
+        payment("60.00");
+
+        paymentSaved();
+        retryPass();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        PortalPaymentRequest replacement = rows().getFirst();
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        verify(portal, times(2)).createPaymentRequestAsJob(anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNameTheReplacedRowBeforeThePending_whenALaterReplacedRowFollowsIt() {
+        PortalPaymentRequest held = replacedRow(1L, 501L);
+        PortalPaymentRequest pending = new PortalPaymentRequest();
+        pending.setId(3L);
+        pending.setDemographicNo(PATIENT);
+        // A row replaced after this pending one was made does not belong to it.
+        PortalPaymentRequest later = replacedRow(5L, 505L);
+
+        assertThat(PortalPaymentRequestService.replacedBy(List.of(held, pending, later), pending))
+                .isEqualTo(new ReplacedRequest(held.getOperationId(), held.getInvoiceRef(), 501L));
+    }
+
+    @Test
     void shouldNameNoRequest_whenTheNewestReplacedRowNeverReachedThePortal() {
         PortalPaymentRequest held = replacedRow(1L, 501L);
         PortalPaymentRequest unheld = replacedRow(2L, null);
