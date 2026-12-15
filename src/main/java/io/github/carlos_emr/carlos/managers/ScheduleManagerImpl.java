@@ -266,7 +266,8 @@ public class ScheduleManagerImpl implements ScheduleManager {
         // UI, REST, HL7 and BookingWs store the last occupied minute. A 09:00 half hour
         // occupies 09:00 through 09:29, leaving 09:30 free.
         for (Appointment appointment : appointments) {
-            if (cancelledOrAbsent(appointment.getStatus())) continue;
+            // Match hasBooking: only the exact deletion code frees a slot.
+            if ("D".equals(appointment.getStatus()) || cancelledOrAbsent(appointment.getStatus())) continue;
             if (appointment.getStartTime() == null || appointment.getEndTime() == null) {
                 occupied.set(0, MINUTES_PER_DAY);
                 break;

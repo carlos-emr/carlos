@@ -29,6 +29,17 @@ class AppointmentJspRoutingTest {
             "function\\s+popupFocusPage\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?return\\s+popup;\\s*}");
 
     @Test
+    void shouldUseTheSavedAppointmentIdAndRefuseStaleEditsOnTheRecordCard() throws Exception {
+        String card = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp");
+        assertThat(card).containsSubsequence("schedule.addAppointment(", "savedApptId = a.getId()",
+                "Appointment updated = schedule.updateAppointment(", "savedApptId = updated.getId()",
+                "catch (AppointmentUpdateException", "AppointmentEditConflict.refuse(request, response)",
+                "pageContext.forward(AppointmentEditConflict.VIEW)", "return;",
+                "OtherIdManager.saveIdAppointment(savedApptId,", "appointmentCreated(this, savedApptId.toString()")
+                .doesNotContain("search_appt_no(");
+    }
+
+    @Test
     void shouldRouteLiveAppointmentCallers_directlyToFinalTargets() throws IOException {
         String editAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp");
         String addAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp");
