@@ -251,7 +251,9 @@ public final class ChartProgramContext {
         if (current != null && !captured(request.getSession(false), current).patient().equals(canonical)) {
             throw new SecurityException("Chart patient context mismatch");
         }
-        return "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        String key = "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        if (current != null) ChartEditorForms.touch(request.getSession(false), key);
+        return key;
     }
 
     /**

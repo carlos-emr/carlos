@@ -201,7 +201,7 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.sign = sign;
     }
 
-    public CaseManagementNote getCaseNote() {
+    public synchronized CaseManagementNote getCaseNote() {
         return caseNote;
     }
 
@@ -293,12 +293,12 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.cpp = cpp;
     }
 
-    public String getCaseNote_note() {
+    public synchronized String getCaseNote_note() {
         this.caseNote_note = getCaseNote().getNote();
         return caseNote_note;
     }
 
-    public void setCaseNote_note(String caseNote_note) {
+    public synchronized void setCaseNote_note(String caseNote_note) {
 
         this.caseNote.setNote(caseNote_note);
         this.caseNote_note = caseNote_note;

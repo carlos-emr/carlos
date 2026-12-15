@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -880,6 +881,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
             session.setAttribute("casemgmtNoteLock" + demono, casemgmtNoteLock); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- publish this authorized editor's cache and form together
             mySessionMap.put(frmName, cform);
+            ChartEditorForms.opened(request, demono);
         }
 
         String fwd, finalFwd = null;
@@ -4124,10 +4126,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     /**
-     * Releases what one patient's chart keeps in the session ({@code method=cleanup}): its entry
-     * form, its encounter entry, the text its last save wrote into the legacy eChart record and a
-     * pending draft restore. No page sends this method at present. A request that names no patient
-     * (or names two) releases nothing.
+     * A signed window releases only its own editor. Legacy patient-only callers also release
+     * their encounter metadata. A request that names no patient or names two releases nothing.
      *
      * @return NONE: cleanup does not render a view
      */
@@ -4144,6 +4144,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         } catch (IllegalArgumentException noPatient) {
             // No chart to release, and every key below needs its patient: this used to fail with
             // a 500 when the encounter entry was forgotten.
+            return;
+        }
+        if (ChartProgramContext.token(request) != null) {
+            ChartEditorForms.closePage(request, demoNo);
             return;
         }
         String sessionFrmName = ChartProgramContext.formKey(request, demoNo);

@@ -489,8 +489,20 @@
     // Use pagehide for lock release on actual page unload (navigation, tab close, window close).
     // Do NOT use visibilitychange here — it fires on tab switch and minimize, which would
     // prematurely release the note lock while the user is still editing.
-    window.addEventListener('pagehide', function() {
+    window.addEventListener('pagehide', function(event) {
         onClosing();
+        if (event.persisted || !chartContext || noteSaveAwaitingConfirmation || heldNoteInsertions.length
+                || autoSaveOperation || measurementDraftPending || noteIssuesChanged) return;
+        var editor = document.forms['caseManagementEntryForm'];
+        var editorId = editor?.elements.encounterDraftEditor?.value;
+        var text = $(caseNote);
+        var observation = $("observationDate");
+        if (!editorId || (text && origCaseNote !== text.value)
+                || (observation && origObservationDate !== observation.value)) return;
+        var token = CarlosAjax.getCsrfToken();
+        if (token) navigator.sendBeacon(chartActionUrl("/CaseManagementEntry"), new URLSearchParams({
+            method: 'cleanup', demographicNo: demographicNo, encounterDraftEditor: editorId, 'CSRF-TOKEN': token
+        }));
     });
 
     var numMenus = 3;

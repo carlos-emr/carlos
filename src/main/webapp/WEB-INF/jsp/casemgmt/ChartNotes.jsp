@@ -592,7 +592,7 @@
     <input type="hidden" name="noteId" value="0">
     <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
     <input type="hidden" name="encounterDraftEditor"
-           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
+           value="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms.openPage(request, demographicNo) %>' context="htmlAttribute"/>">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">

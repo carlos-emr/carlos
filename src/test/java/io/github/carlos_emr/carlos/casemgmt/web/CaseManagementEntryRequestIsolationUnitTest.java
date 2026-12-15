@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
@@ -294,6 +295,44 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.invokeMethod(action(request), "bindNoteAppointment", existing);
         assertThat(existing.getAppointmentNo()).isEqualTo(42);
         verifyNoInteractions(appointments);
+    }
+
+    @Test
+    void shouldRetireOnlyClosedEditors_whenAnotherWindowHasAnActiveDraft() {
+        var active = request("101");
+        ChartProgramContext.remember(active, "11");
+        String activeKey = ChartProgramContext.formKey(active, "101");
+        var draft = new CaseManagementEntryFormBean();
+        draft.setCaseNote_note("Still editing");
+        draft.trackDraft(73);
+        session.setAttribute(activeKey, draft);
+        ChartEditorForms.openPage(active, "101");
+        session.setAttribute(ChartSessionKeys.draftRestoring("101"), "true");
+
+        for (int i = 0; i < 40; i++) {
+            var window = request("101");
+            ChartProgramContext.remember(window, "11");
+            String key = ChartProgramContext.formKey(window, "101");
+            var form = new CaseManagementEntryFormBean();
+            session.setAttribute(key, form);
+            ChartEditorForms.opened(window, "101");
+            String first = ChartEditorForms.openPage(window, "101");
+            String reloaded = ChartEditorForms.openPage(window, "101");
+            var close = request("101");
+            close.setParameter("chartContext", ChartProgramContext.token(window));
+            close.setParameter("encounterDraftEditor", first);
+            var editor = action(close);
+            editor.cleanup();
+            assertThat(session.getAttribute(key)).isSameAs(form);
+            close.setParameter("encounterDraftEditor", reloaded + ".1");
+            editor.cleanup();
+            assertThat(session.getAttribute(key)).isNull();
+        }
+        assertThat(session.getAttribute(activeKey)).isSameAs(draft);
+        assertThat(draft.getCaseNote_note()).isEqualTo("Still editing");
+        assertThat(draft.selectedDraftId()).isEqualTo(73);
+        assertThat(session.getAttribute(ChartSessionKeys.draftRestoring("101"))).isEqualTo("true");
+        assertThat(EncounterPatientContext.findEncounter(active, "101")).isNotNull();
     }
 
     @Test

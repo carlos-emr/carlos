@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.common;
 
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -389,6 +390,30 @@ class ChartProgramContextUnitTest extends CarlosUnitTestBase {
         assertThat(ChartProgramContext.token(request)).isNull();
         assertThat(ChartProgramContext.resolve(request)).isNull();
         verify(programs, never()).getProgram("nurse");
+    }
+
+    @Test
+    void shouldSweepOnlyIdleEmptyWindows_whenCloseNotificationsAreLost() {
+        var session = new MockHttpSession();
+        var keys = new ArrayList<String>();
+        for (int i = 0; i < 4; i++) {
+            var window = chart(session, "101");
+            ChartProgramContext.remember(window, "11");
+            String key = ChartProgramContext.formKey(window, "101");
+            var form = new CaseManagementEntryFormBean();
+            if (i == 1) form.setCaseNote_note("Unsubmitted note");
+            if (i == 2) form.trackDraft(27);
+            if (i == 3) form.setRestoredDraftPending(true);
+            session.setAttribute(key, form);
+            ChartEditorForms.opened(window, "101");
+            keys.add(key);
+        }
+        var editors = (ChartEditorForms) session.getAttribute(ChartEditorForms.class.getName());
+        editors.retireIdle(session, System.currentTimeMillis());
+        assertThat(session.getAttribute(keys.getFirst())).isNotNull();
+        editors.retireIdle(session, System.currentTimeMillis() + java.time.Duration.ofHours(1).toMillis());
+        assertThat(session.getAttribute(keys.getFirst())).isNull();
+        for (String key : keys.subList(1, 4)) assertThat(session.getAttribute(key)).isNotNull();
     }
 
     @Test
