@@ -33,6 +33,7 @@ import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -213,7 +214,8 @@ class OscarResourcesBundleParseUnitTest {
         String[][] passwordWords = {
                 {"en", "password"}, {"fr", "mot de passe"}, {"es", "contraseña"},
                 {"pt_BR", "senha"}, {"pl", "hasł"}};
-        assertThat(passwordWords).extracting(entry -> entry[0]).containsExactlyInAnyOrder(LOCALES);
+        assertThat(Arrays.stream(passwordWords).map(entry -> entry[0]).toList())
+                .containsExactlyInAnyOrder(LOCALES);
         for (String[] entry : passwordWords) {
             String notice = loadBundle(entry[0]).getProperty("login.errorAccountLocked");
             assertThat(notice.toLowerCase(Locale.ROOT))
