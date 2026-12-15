@@ -172,6 +172,39 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(securityInfoManager, queueDao, secObjectNameDao);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldKeepPagingWithoutShowingLabs_whenModuleOrLinkedChartIsDenied(boolean labRead) throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        request.setParameter("view", "labs");
+        var provider = new Provider();
+        provider.setProviderNo("991820");
+        var actor = new LoggedInInfo();
+        actor.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        registerMock(InboxResultsDao.class, mock(InboxResultsDao.class));
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        var lab = new io.github.carlos_emr.carlos.lab.ca.on.LabResultData("HL7");
+        lab.setSegmentID("77");
+        lab.setLabPatientId("-1");
+        var owner = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        owner.setLabNo(77);
+        owner.setLabType("HL7");
+        owner.setDemographicNo(42);
+        when(patients.findRoutesByLabNos(List.of(77))).thenReturn(List.of(owner));
+        when(securityInfoManager.hasPrivilegeReadOnly(actor, "_lab", "r", null)).thenReturn(labRead);
+        if (labRead) when(securityInfoManager.hasPrivilegeReadOnly(actor, "_lab", "r", "42")).thenReturn(true);
+        try (var readers = mockConstruction(io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.class,
+                (reader, context) -> when(reader.populateLabResultsData(actor, "991820", null, null, null,
+                        null, "N", true, 0, 20, false, null, null, null))
+                        .thenReturn(new java.util.ArrayList<>(List.of(lab))))) {
+            assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+            assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
+            assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
+        }
+    }
+
     @Test
     @DisplayName("should deny addNewQueue to a read-only _edoc user and write nothing")
     void shouldThrowSecurityException_whenAddNewQueueWithoutEdocWrite() {

@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -442,7 +443,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         String patientHealthNumber = request.getParameter("hnum");
 
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
-        boolean documentPageOccupied = false;
+        boolean sourcePageOccupied = false;
 
         if (!"labs".equals(view)) {
             var documents = inboxResultsDao.readDocumentResults(searchProviderNo, demographicNo, patientFirstName,
@@ -455,12 +456,24 @@ public class DmsInboxManage2Action extends ActionSupport {
                 }
             }
             request.setAttribute("inboxDocumentsIncomplete", documents.omittedRows() != 0);
-            documentPageOccupied = !documents.items().isEmpty() || documents.omittedRows() != 0;
+            sourcePageOccupied = !documents.items().isEmpty() || documents.omittedRows() != 0;
         }
         if (!"documents".equals(view)) {
-            labdocs.addAll(comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
+            var labs = comLab.populateLabResultsData(loggedInInfo, searchProviderNo, demographicNo, patientFirstName,
                     patientLastName, patientHealthNumber, ackStatus, true, page, pageSize,
-                    mixLabsAndDocs, isAbnormal, startDate, endDate));
+                    mixLabsAndDocs, isAbnormal, startDate, endDate);
+            sourcePageOccupied |= !labs.isEmpty();
+            var visibility = CategoryData.visibilityFor(securityInfoManager, loggedInInfo);
+            for (int start = 0; start < labs.size(); start += 500) {
+                var batch = labs.subList(start, Math.min(start + 500, labs.size()));
+                visibility.prepareLabs(batch.stream().map(row -> HRMReportAccess.number(row.getSegmentID()))
+                        .filter(id -> id != null && id > 0).distinct().toList());
+                for (var row : batch) {
+                    var id = HRMReportAccess.number(row.getSegmentID());
+                    var patient = HRMReportAccess.number(row.getLabPatientId());
+                    if (id != null && visibility.lab(id, row.getLabType(), patient)) labdocs.add(row);
+                }
+            }
         }
 
         // Find the oldest lab returned in labdocs, use that as the limit date for the HRM query
@@ -504,7 +517,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         // Rows this user may not see still took places on this database page, so an empty result
         // is not the end of the inbox: the next offset can hold rows they may see. Page.jsp keeps
         // the infinite scroll going instead of reporting no more reports (Inbox Hub does the same).
-        if (documentPageOccupied && labdocs.isEmpty()) {
+        if (sourcePageOccupied && labdocs.isEmpty()) {
             request.setAttribute("inboxPageFiltered", true);
         }
         // An int count cannot carry CR/LF; the taint rule cannot model that.

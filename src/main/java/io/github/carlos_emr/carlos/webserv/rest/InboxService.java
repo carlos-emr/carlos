@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.managers.InboxManager;
 import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.InboxResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.InboxTo1;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,26 +64,29 @@ public class InboxService extends AbstractServiceImpl {
 
     private final InboxManager inboxManager;
     private final InboxReportAccessService access;
+    private final ProviderLabRoutingDao labRoutes;
 
     /**
      * Creates the inbox REST service with its query manager and report access service.
      *
      * @param inboxManager InboxManager manager used to query inbox pages
+     * @param labRoutes provider routes for labs and documents
      * @param access InboxReportAccessService stored-owner access checker for inbox items
      */
     @Autowired
-    public InboxService(InboxManager inboxManager, InboxReportAccessService access) {
+    public InboxService(InboxManager inboxManager, InboxReportAccessService access, ProviderLabRoutingDao labRoutes) {
         this.inboxManager = inboxManager;
         this.access = access;
+        this.labRoutes = labRoutes;
     }
 
-    private enum Source { DOCUMENT, LAB, HRM }
+    private enum Source { DOCUMENT, LAB }
 
     private record Candidate(LabResultData report, Integer id, Integer patient) {}
 
     /**
-     * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs
-     * and documents, mixed, as the Inbox's "all" view selects them.
+     * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs,
+     * documents and hospital reports, newest first.
      *
      * <p>Each item's {@code discipline} is a document's type, in full, or a lab's discipline
      * display string; it is empty for a document saved without a type (#5685). The response's
@@ -108,27 +110,31 @@ public class InboxService extends AbstractServiceImpl {
         query.setStatus("N");
         query.setScannedDocStatus("I");
         query.setPageSize(20);
-        query.setView("all");
         query.setPatientFirstName("");
         query.setPatientLastName("");
         query.setPatientHIN("");
 
 
         int maximum = limit <= 0 ? 20 : Math.min(limit, 20);
-        // Documents, labs and HRM reports have independent offsets. Filling a page with
-        // documents says nothing about the next readable lab after a filtered batch.
-        var candidates = new ArrayList<Candidate>();
+        // Use the same visible version groups for the merged page and its total.
+        var candidates = readableHospitalReports(loggedInInfo);
+        int hospitalCount = candidates.size();
+        // Filling a page with documents says nothing about the next readable lab.
+
         var counts = new EnumMap<Source, Integer>(Source.class);
         var seen = new java.util.HashSet<String>();
         for (int page = 0; ; page++) {
+            // visibleDocuments already scans until it has a full authorized page or runs out.
+            // A later lab offset must never restart that scan from document zero.
+            query.setView(page == 0 ? InboxManager.LABS_AND_DOCUMENTS : InboxManager.REMAINING_LABS);
             // The manager treats both 0 and 1 as its first page.
             query.setPage(page == 0 ? 0 : page + 1);
             InboxManagerResponse response = inboxManager.getInboxResults(loggedInInfo, query);
             var advancing = EnumSet.noneOf(Source.class);
             for (LabResultData result : response.getLabdocs().stream().sorted().toList()) {
                 String type = result.isDocument() ? LabResultData.DOCUMENT : result.getLabType();
-                Source source = result.isDocument() ? Source.DOCUMENT
-                        : LabResultData.HRM.equals(type) ? Source.HRM : Source.LAB;
+                if (LabResultData.HRM.equals(type)) continue;
+                Source source = result.isDocument() ? Source.DOCUMENT : Source.LAB;
                 if (counts.getOrDefault(source, 0) >= maximum) continue;
                 Integer id = HRMReportAccess.number(result.getSegmentID());
                 if (!seen.add(type + ":" + id)) continue;
@@ -154,7 +160,7 @@ public class InboxService extends AbstractServiceImpl {
         resp.setLimit(maximum);
         resp.setOffset(0);
         resp.setTimestamp(new Date());
-        resp.setTotal(getMyUnacknowlegedReportsCount());
+        resp.setTotal(hospitalCount + labAndDocumentCount(loggedInInfo));
 
         return resp;
     }
@@ -164,10 +170,25 @@ public class InboxService extends AbstractServiceImpl {
     public int getMyUnacknowlegedReportsCount() {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
         access.requireInbox(loggedInInfo);
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        return readableHospitalReports(loggedInInfo).size() + labAndDocumentCount(loggedInInfo);
+    }
 
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        return access.countVisible(loggedInInfo, dao.findByProviderNo(providerNo, "N"));
+    private int labAndDocumentCount(LoggedInInfo user) {
+        var pending = labRoutes.findByProviderNo(user.getLoggedInProviderNo(), "N");
+        return access.countVisible(user, pending.stream()
+                .filter(route -> !LabResultData.HRM.equals(route.getLabType())).toList());
+    }
+
+    private List<Candidate> readableHospitalReports(LoggedInInfo user) {
+        var reports = new ArrayList<Candidate>();
+        for (var result : inboxManager.getUnsignedHospitalReports(user)) {
+            Integer id = HRMReportAccess.number(result.getSegmentID());
+            Integer patient = HRMReportAccess.number(result.getLabPatientId());
+            if (access.canRead(user, id, LabResultData.HRM, patient)) {
+                reports.add(new Candidate(result, id, patient));
+            }
+        }
+        return reports;
     }
 
     private static InboxTo1 toInboxItem(LabResultData result, Integer id, Integer patient) {

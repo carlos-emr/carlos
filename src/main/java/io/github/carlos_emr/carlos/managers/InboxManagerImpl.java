@@ -78,6 +78,11 @@ public class InboxManagerImpl implements InboxManager {
     private SecUserRoleDao secUserRoleDao;
 
 
+    @Override
+    public Collection<LabResultData> getUnsignedHospitalReports(LoggedInInfo loggedInInfo) {
+        return new HRMResultsData().unsignedForProvider(loggedInInfo);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public InboxManagerResponse getInboxResults(LoggedInInfo loggedInInfo, InboxManagerQuery query) {
@@ -103,7 +108,8 @@ public class InboxManagerImpl implements InboxManager {
             view = ALL;
         }
 
-        boolean mixLabsAndDocs = NORMAL.equals(view) || ALL.equals(view);
+        boolean remainingLabs = REMAINING_LABS.equals(view);
+        boolean mixLabsAndDocs = NORMAL.equals(view) || ALL.equals(view) || LABS_AND_DOCUMENTS.equals(view) || remainingLabs;
 
         Date startDate = query.getStartDate();
         Date endDate = query.getEndDate();
@@ -151,7 +157,7 @@ public class InboxManagerImpl implements InboxManager {
         ArrayList<LabResultData> labdocs = new ArrayList<LabResultData>();
         int omittedDocumentRows = 0;
 
-        if (!LABS.equals(view) && !ABNORMAL.equals(view)) {
+        if (!remainingLabs && !LABS.equals(view) && !ABNORMAL.equals(view)) {
             String providerFilter = searchProviderNo;
             String effectiveProviderNo = providerNo;
             String statusFilter = ackStatus;
@@ -202,30 +208,13 @@ public class InboxManagerImpl implements InboxManager {
         }
         labdocs = validlabdocs;
 
-        // Find the oldest lab returned in labdocs, use that as the limit date for the HRM query
-        Date oldestLab = null;
-        Date newestLab = query.getNewestDate();
-
-        for (LabResultData result : labdocs) {
-            if (result.getDateObj() != null) {
-                if (oldestLab == null || oldestLab.compareTo(result.getDateObj()) > 0)
-                    oldestLab = result.getDateObj();
-                if (query.getNewestDate() != null && (newestLab == null || newestLab.compareTo(result.getDateObj()) < 0))
-                    newestLab = result.getDateObj();
-            }
+        // HRM offsets refer to a fixed date range, independent of which labs filled this page.
+        if (!LABS_AND_DOCUMENTS.equals(view) && !remainingLabs) {
+            labdocs.addAll(new HRMResultsData().populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo,
+                    ackStatus, query.getNewestDate(), startDate, true, page, pageSize));
         }
-
-        HRMResultsData hrmResult = new HRMResultsData();
-
-        Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProviderNo, ackStatus, newestLab, oldestLab, true, page, pageSize);
-        if (oldestLab == null) {
-            for (LabResultData hrmDocument : hrmDocuments) {
-                if (oldestLab == null || (hrmDocument.getDateObj() != null && oldestLab.compareTo(hrmDocument.getDateObj()) > 0))
-                    oldestLab = hrmDocument.getDateObj();
-            }
-        }
-
-        labdocs.addAll(hrmDocuments);
+        Date oldestLab = labdocs.stream().map(LabResultData::getDateObj)
+                .filter(java.util.Objects::nonNull).min(Date::compareTo).orElse(null);
         Collections.sort(labdocs);
 
         HashMap<String, LabResultData> labMap = new HashMap<String, LabResultData>();

@@ -147,6 +147,10 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             sql.append("AND x.signedOffTimestamp >= :signedOffSince ");
         }
 
+        // Stable offsets even when several reports or routes have the same timestamp.
+        sql.append(dateSearchType.equals("receivedCreated") ? "ORDER BY h.timeReceived" : "ORDER BY h.reportDate");
+        sql.append(" DESC, h.id DESC, x.id DESC");
+
         // Construct the query and set parameters
         Query query = entityManager.createQuery(sql.toString());
         query.setParameter("providerNo", providerNo);

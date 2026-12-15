@@ -146,10 +146,15 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
         List<HRMDocumentToProvider> routes = ids.stream().map(id -> {
             var route = new HRMDocumentToProvider();
             route.setHrmDocumentId(id);
+            route.setProviderNo("999998");
             return route;
         }).toList();
-        when(providers.findForInbox(anyString(), anyList(), isNull(), any(), any(),
-                anyInt(), anyInt(), anyBoolean(), anyInt(), anyInt(), isNull())).thenReturn(routes);
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        // Separate pages can include repeated routes as well as different versions of a report.
+        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 0, 100, null))
+                .thenReturn(java.util.Collections.nCopies(100, routes.getFirst()));
+        when(providers.findForInbox("999998", List.of(), null, null, null, 2, 0, true, 1, 100, null))
+                .thenReturn(routes.subList(1, routes.size()));
 
         try (var parser = mockStatic(HRMReportParser.class)) {
             for (Integer id : ids.stream().distinct().toList()) {
@@ -168,8 +173,7 @@ class HRMResultsDataUnitTest extends CarlosUnitTestBase {
                 parser.when(() -> HRMReportParser.parseReport(info, "synthetic-" + id + ".xml")).thenReturn(report);
             }
 
-            var results = new HRMResultsData().populateHRMdocumentsResultsData(
-                    info, "", "", null, null, false, 0, 100);
+            var results = new HRMResultsData().unsignedForProvider(info);
 
             if (numbered && filed) {
                 assertThat(results).singleElement().satisfies(result -> {

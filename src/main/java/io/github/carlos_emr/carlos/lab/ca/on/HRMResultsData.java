@@ -132,6 +132,24 @@ public class HRMResultsData {
                 providerNo, demographicNumbers, patient, newestDate, oldestDate, viewed, signedOff,
                 isPaged, page, pageSize, signedOffSince);
 
+        return groupReports(loggedInInfo, hrmDocResultsProvider);
+    }
+
+    /** Read all unsigned routes in a stable order. A version group can span several pages. */
+    public Collection<LabResultData> unsignedForProvider(LoggedInInfo loggedInInfo) {
+        String provider = loggedInInfo.getLoggedInProviderNo();
+        if (provider == null || provider.isBlank()) return List.of();
+        int pageSize = 100;
+        var pages = java.util.stream.IntStream.iterate(0, page -> page + 1)
+                .mapToObj(page -> hrmDocumentToProviderDao.findForInbox(provider, List.of(), null,
+                        null, null, 2, 0, true, page, pageSize, null))
+                .takeWhile(page -> !page.isEmpty())
+                .flatMap(Collection::stream)
+                .filter(route -> provider.equals(route.getProviderNo()));
+        return groupReports(loggedInInfo, pages::iterator);
+    }
+
+    private Collection<LabResultData> groupReports(LoggedInInfo loggedInInfo, Iterable<HRMDocumentToProvider> routes) {
         HashMap<ReportGroup, LabResultData> labResults = new HashMap<>();
         HashMap<ReportGroup, HRMReport> labReports = new HashMap<>();
         Set<Integer> seenDocumentIds = new HashSet<>();
@@ -144,7 +162,7 @@ public class HRMResultsData {
         Predicate<Collection<HRMDocumentToDemographic>> listable = HRMReportAccess.listFilter(
                 SpringUtils.getBean(SecurityInfoManager.class), loggedInInfo, false);
 
-        for (HRMDocumentToProvider hrmDocResult : hrmDocResultsProvider) {
+        for (HRMDocumentToProvider hrmDocResult : routes) {
             Integer id = hrmDocResult.getHrmDocumentId();
             // A report can have several provider routes; only distinct documents are versions.
             if (!seenDocumentIds.add(id)) {

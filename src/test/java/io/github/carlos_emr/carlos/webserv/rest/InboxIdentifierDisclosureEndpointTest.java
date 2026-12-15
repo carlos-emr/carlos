@@ -22,18 +22,18 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private InboxManager inbox;
+    @Mock private io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao labRoutes;
     @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
-        return new InboxService(inbox, access) {
-            @Override public int getMyUnacknowlegedReportsCount() { return 7; }
-        };
+        return new InboxService(inbox, access, labRoutes);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReturnTheHealthCardNumber_withInboxSelectionMetadata(boolean document) {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        when(access.countVisible(mockLoggedInInfo, List.of())).thenReturn(7);
         var item = mock(LabResultData.class);
         when(item.getSegmentID()).thenReturn("17");
         when(item.getLabPatientId()).thenReturn("42");
@@ -118,6 +118,8 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
             var page = new InboxManagerResponse();
             int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            String view = call.<InboxManagerQuery>getArgument(1).getView();
+            assertThat(view).isEqualTo(number == 0 ? InboxManager.LABS_AND_DOCUMENTS : InboxManager.REMAINING_LABS);
             page.setLabdocs(switch (number) {
                 case 0 -> first;
                 case 2 -> List.of(next);
@@ -143,10 +145,11 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         var newer = report(13, "HRM", 4);
         when(access.canRead(mockLoggedInInfo, 11, "HL7", 42)).thenReturn(true);
         when(access.canRead(mockLoggedInInfo, 13, "HRM", 42)).thenReturn(true);
+        when(inbox.getUnsignedHospitalReports(mockLoggedInInfo)).thenReturn(List.of(filtered, newer));
         when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
             int number = call.<InboxManagerQuery>getArgument(1).getPage();
             var page = new InboxManagerResponse();
-            page.setLabdocs(number == 0 ? List.of(filtered, lab) : List.of(newer));
+            page.setLabdocs(number == 0 ? List.of(lab) : List.of());
             return page;
         });
         try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
@@ -162,8 +165,10 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         var item = mock(LabResultData.class);
         when(item.getSegmentID()).thenReturn(Integer.toString(id));
         when(item.getLabPatientId()).thenReturn("42");
-        when(item.isDocument()).thenReturn(document);
-        if (!document) when(item.getLabType()).thenReturn(type);
+        if (!"HRM".equals(type)) {
+            when(item.isDocument()).thenReturn(document);
+            if (!document) when(item.getLabType()).thenReturn(type);
+        }
         lenient().when(item.getDateObj()).thenReturn(java.sql.Date.valueOf(java.time.LocalDate.of(2026, 11, day)));
         lenient().when(item.compareTo(any(LabResultData.class))).thenCallRealMethod();
         return item;
