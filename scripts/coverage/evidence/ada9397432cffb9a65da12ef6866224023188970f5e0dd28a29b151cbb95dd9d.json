@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c53f0ecc245b2b172f92d338ad045bbfb7e6d02e",
+  "comparisonSha256": "76446bf8b2f61d706601df154da9f910ead0992c754e205fb45986b6366eb92a",
+  "baselineSourceTree": "c53f0ecc245b2b172f92d338ad045bbfb7e6d02e",
+  "baselineCommit": "087022756b978b8e14f946906c94d2c87498ad61",
+  "baselineReportSha256": "6fd2fb422d9ce5da7bdeda21192be677d21b9632e75d203739d6ea29a64ee7f0",
+  "baselineLane": "Focused JDK 25 Surefire tests with JaCoCo 0.8.16. Not the full release union.",
+  "testCounts": {
+    "tests": 979,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "testClasses": [
+    "BillingOnLookupServiceAnnotationUnitTest",
+    "BillingOnLookupServiceUnitTest",
+    "OhipClaimFileServiceUnitTest",
+    "ChartProgramContextFilterUnitTest",
+    "ChartProgramContextUnitTest",
+    "CaseManagementNoteDraftCleanupIntegrationTest",
+    "CaseManagementLastSavedProgramUnitTest",
+    "CaseManagementAutosaveContextUnitTest",
+    "CaseManagementCompactSaveTransactionIntegrationTest",
+    "CaseManagementDurationStrutsBindingIntegrationTest",
+    "CaseManagementEntryRequestIsolationUnitTest",
+    "CaseManagementIssueWriteAuthorizationUnitTest",
+    "CaseManagementNoteRevisionConflictUnitTest",
+    "CaseManagementNoteWriteAuthorizationUnitTest",
+    "EctProgramUnitTest",
+    "RxWriteToEncounter2ActionUnitTest",
+    "RxWriteToEncounterFacilityPolicyUnitTest"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 15,
+      "sourceBlob": "330dc311eb7678d35184cd5ddc497883c979f87d"
+    }
+  }
+}
