@@ -64,7 +64,8 @@
           HTML to the response body.
         -->
         <action name="demographic/portalBookingPrompt" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action"/>
-        <action name="demographic/portalInvite" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action"/>
+        <action name="demographic/portalUploadRequest" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalUploadRequest2Action"/>
+        <action name="demographic/portalInvite"class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action"/>
         <action name="demographic/portalAccount" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action"/>
         <action name="demographic/PortalDelivery" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalDelivery2Action">
             <result name="success">/WEB-INF/jsp/demographic/mycarlosSend.jsp</result>

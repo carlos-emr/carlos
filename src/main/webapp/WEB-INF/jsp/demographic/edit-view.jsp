@@ -1305,6 +1305,11 @@
                                                                 <jsp:param name="portalBookingPatient" value="<%= demographic_no %>"/>
                                                             </jsp:include>
 
+                                                            <%-- Ask the patient to send something (myCarlos send): its own box. --%>
+                                                            <jsp:include page="/WEB-INF/jsp/demographic/portalUploadRequest.jsp">
+                                                                <jsp:param name="portalUploadPatient" value="<%= demographic_no %>"/>
+                                                            </jsp:include>
+
                                                                 <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
                                                             <oscar:oscarPropertiesCheck
                                                                     property="DEMOGRAPHIC_PROGRAM_ADMISSIONS"

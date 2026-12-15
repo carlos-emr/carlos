@@ -139,8 +139,8 @@ public class PortalUploadRequest2Action extends PortalJsonAction {
             }
             return write(response, HttpServletResponse.SC_OK, payload);
         }
-        int maxFiles = bounded(request.getParameter("maxFiles"), PortalUploadRequestService.DEFAULT_FILES_FOR_SCREEN);
-        int days = bounded(request.getParameter("days"), PortalUploadRequestService.DEFAULT_DAYS_FOR_SCREEN);
+        int maxFiles = bounded(request.getParameter("maxFiles"), PortalUploadRequestService.DEFAULT_FILES);
+        int days = bounded(request.getParameter("days"), PortalUploadRequestService.DEFAULT_DAYS);
         if (maxFiles < 0 || days < 0) {
             return badRequest(response, "upload request is invalid");
         }

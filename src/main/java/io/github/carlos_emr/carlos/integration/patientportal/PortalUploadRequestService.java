@@ -61,9 +61,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class PortalUploadRequestService {
     static final int MAX_OPEN_PER_PATIENT = 3;
-    static final int DEFAULT_DAYS = 7;
-    static final int MAX_DAYS = 30;
-    static final int DEFAULT_FILES = PortalMyCarlosSendContract.REQUEST_MAX_FILES_DEFAULT;
+    public static final int DEFAULT_DAYS = 7;
+    public static final int MAX_DAYS = 30;
+    public static final int DEFAULT_FILES =PortalMyCarlosSendContract.REQUEST_MAX_FILES_DEFAULT;
     private static final long DAY_SECONDS = 86_400;
     private static final int DEVICE_PAGE = 50;
     private static final int MAX_DEVICE_PAGES = 20;

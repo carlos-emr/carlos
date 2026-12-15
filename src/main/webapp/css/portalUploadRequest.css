@@ -1,0 +1,42 @@
+/* "Ask the patient to send something" box. Shares the portal booking box's look
+   (portalBookingPrompt.css); only the form's own layout is here. */
+.portal-upload-form {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.portal-upload-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+}
+
+.portal-upload-form fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    align-items: center;
+}
+
+.portal-upload-form legend {
+    float: left;
+    margin-right: 1rem;
+    padding: 0;
+}
+
+.portal-upload-form fieldset label {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+    min-height: 2rem;
+}
+
+/* Staff words can be long and unbroken; keep the table inside the dialog on a narrow screen. */
+.portal-upload .portal-booking-history td {
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
