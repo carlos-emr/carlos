@@ -51,7 +51,8 @@ Each key has a status:
 - `active`: the key apps seal to. Exactly one, and `active=` names it.
 - `retired`: rotated out. Keep it in the file, because anything sealed to it before the
   rotation still has to be opened. It has no serial.
-- `revoked`: apps are told never to seal to it again. Keep it in the file for the same reason.
+- `revoked`: recorded as never to be sealed to again. Keep it in the file for the same reason.
+  **The revocation is not delivered to apps yet** (see "What is published").
 
 `serial.N` is the number of that key's signed statement. The active key and every revoked key
 need one. Serials start at 1, are never reused, and the active key's is the highest. An app
@@ -72,7 +73,17 @@ tree.
 Every six hours CARLOS signs a statement for the active inbox key with the clinic signing key
 and hands it to the portal, which serves it to patients' apps. A statement is valid for 30
 days; an app refuses an expired one, so a clinic whose server is down for longer than that
-cannot be sent anything until CARLOS is back. The portal refuses a serial lower than the one
+cannot be sent anything until CARLOS is back.
+
+Only the active key's statement is published: the portal holds one statement per clinic.
+A key therefore stops being used by rotation, not by a revocation notice. Apps take the new
+statement the next time they fetch it; an app that does not fetch keeps sealing to the old key
+until that key's last statement runs out, at most 30 days later. **If a key may have been
+exposed, rotate at once and treat anything sealed to it within the next 30 days as readable by
+whoever holds it.** Marking it `revoked` records the fact for when revocations are published;
+today it changes nothing an app sees beyond what the rotation does.
+
+The portal refuses a serial lower than the one
 it holds: if the log shows `myCarlos inbox key statement was not published` after a keyring
 change, check that the active key's serial went up.
 
@@ -88,4 +99,10 @@ request reference and the patient number, never the words.
 - A request cannot be withdrawn yet.
 - If the portal does not answer when a request is sent, the request stays open in the
   clinic's record until it expires, because the patient may have received it. The screen says
-  so, and it counts against the limits meanwhile.
+  so, and it counts against the limits meanwhile: that provider cannot ask this patient again
+  until it expires (up to the days chosen, 30 at most), and three such requests stop anyone
+  asking. Staff have no way to clear it. Sending it again and withdrawing it both wait for the
+  portal's withdraw route. Until then, choose a short time for a request, and contact the
+  patient directly if one is stuck.
+- A revoked inbox key is not announced to apps (see "What is published").
+- With the feature off, the box is not shown at all, including what was asked while it was on.

@@ -61,7 +61,15 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters;
  *
  * <p>Each key has a status. {@code active}: the one key apps seal to; exactly one. {@code retired}:
  * rotated out but still held, so what was sealed to it can still be opened; it gets no statement
- * and its last one runs out by itself. {@code revoked}: apps are told never to seal to it again.
+ * and its last one runs out by itself. {@code revoked}: recorded as never to be sealed to again.
+ * The revocation is not delivered to apps yet: only the active key's statement is published, so
+ * for now a revoked key stops being used the way a retired one does, by the rotation and by its
+ * old statement running out (at most 30 days). The serial rules for revoked keys are enforced
+ * here already, so that a keyring written today stays valid when revocations are published.
+ *
+ * <p>The key bytes are wiped after use, but parsing passes the file's text through strings,
+ * which cannot be wiped: treat the wipe as limiting how long a key sits in memory, not as a
+ * guarantee that no copy remains.
  *
  * <p>{@code serial.N} is the serial of that key's signed statement, required for the active key and
  * every revoked one. Serials are positive, each used once, and the active key's is the highest: an

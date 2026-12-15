@@ -36,6 +36,13 @@ import java.util.Map;
  * publication: letting it run out is how a key stops being used by an app that never saw its
  * revocation. A revoked key gets a statement saying so, at a serial above its last active one.
  *
+ * <p><strong>Only the active statement is published today.</strong> The portal holds one
+ * statement per clinic, so {@link PortalMyCarlosInboxKeyPublicationService} sends the active
+ * key's and nothing else; {@link #statements} composes the revocations too, ready for a portal
+ * that can carry them, and has no caller in production yet. Until then a key stops being used
+ * by rotation alone: apps take the new active statement at their next fetch, and an app that
+ * never fetches stops sealing to the old key when its statement runs out, at most 30 days on.
+ *
  * <p>Pure. Each statement is checked with the app's own rules before it is signed.
  *
  * @since 2026-12-15
@@ -47,8 +54,9 @@ final class PortalMyCarlosInboxKeyStatementComposer {
     private PortalMyCarlosInboxKeyStatementComposer() {}
 
     /**
-     * The statements to publish for a keyring: the active key's first, then one per revoked key.
+     * Every statement a keyring calls for: the active key's first, then one per revoked key.
      * A retired key (rotated out, never revoked) gets none: its last statement runs out by itself.
+     * Not published as a list yet (see the class comment); the publication job sends the first.
      *
      * @param clinicId the clinic's portal id
      * @param keyring the clinic's inbox keys
