@@ -3983,7 +3983,7 @@ function updateCPPNote() {
     // resolved by the server; it is never the row's list position (#6090).
     function changeDiagnosis(issueId) {
         if (!CASE_ISSUE_ID_PATTERN.test(String(issueId)) || noteIssueMutationRefused()) return false;
-        document.forms['caseManagementEntryForm'].change_diagnosis_id.value = issueId;
+        document.forms['caseManagementEntryForm'].changeDiagnosisIssueId.value = issueId;
         var button = document.getElementById('asgnIssues');
         if (button) {
             button.value = changeIssueMsg;

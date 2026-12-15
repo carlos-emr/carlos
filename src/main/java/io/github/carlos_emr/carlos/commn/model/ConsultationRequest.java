@@ -106,7 +106,8 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
     private Integer fdid = null;
     private String source;
 
-    @Transient
+    @ManyToOne(fetch = FetchType.EAGER, targetEntity = LookupListItem.class)
+    @JoinColumn(name = "appointmentInstructions", referencedColumnName = "value", insertable = false, updatable = false)
     private LookupListItem lookupListItem;
 
     @Transient

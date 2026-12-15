@@ -1129,7 +1129,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 return replacement.getId();
             });
             target.setIssueDAO(issueDAO);
-            request.setParameter("change_diagnosis_id", caseIssueId.toString());
+            request.setParameter("changeDiagnosisIssueId", caseIssueId.toString());
             request.setParameter("newIssueId", pendingLookupId.toString());
             action.setIssueCheckList(form.getIssueCheckList());
             CheckIssueBoxBean replacement = new CheckIssueBoxBean();

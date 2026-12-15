@@ -927,7 +927,8 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
                 new ConsultationAttachmentTo1(900, ConsultationAttachmentTo1.TYPE_EFORM, true, "Form", null)));
         EFormData ownForm = new EFormData();
         ownForm.setDemographicId(DEMOGRAPHIC_NO);
-        when(attachmentEforms.find(900)).thenReturn(ownForm);
+        ownForm.setCurrent(true);
+        when(attachmentEforms.lockForAttachmentSync(900)).thenReturn(ownForm);
 
         ConsultDocs archiveDocument = new ConsultDocs(
                 request.getId(), 700, ConsultDocs.DOCTYPE_DOC, PROVIDER_NO);

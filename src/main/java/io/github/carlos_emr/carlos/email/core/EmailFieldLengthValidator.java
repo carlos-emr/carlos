@@ -94,11 +94,16 @@ public final class EmailFieldLengthValidator {
      * @return an unmodifiable list of violations, empty when every field fits
      */
     public static List<Violation> validate(EmailData emailData) {
+        return validate(emailData, false);
+    }
+
+    /** Portal delivery generates its password after the message has passed validation. */
+    public static List<Violation> validate(EmailData emailData, boolean portalPassword) {
         List<Violation> violations = new ArrayList<>();
         checkChars(violations, "email.compose.msg.subjectTooLong", emailData.getSubject(), MAX_SUBJECT_CHARS);
         checkBytes(violations, "email.compose.msg.bodyTooLong", emailData.getBody());
         checkBytes(violations, "email.compose.msg.encryptedMessageTooLong", emailData.getEncryptedMessage());
-        if (emailData.getIsEncrypted()) {
+        if (emailData.getIsEncrypted() && !portalPassword) {
             String password = emailData.getPassword() == null ? "" : emailData.getPassword().strip();
             int length = (int) password.codePoints()
                     .filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)).count();

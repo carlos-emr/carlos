@@ -204,7 +204,7 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
         private void stubDefaultBehaviour() {
             when(mockCountryCodeDao.getAllCountryCodes()).thenReturn(new ArrayList<>());
             when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(new ArrayList<>());
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(new ArrayList<>());
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
             // No UserProperty for HC_Type by default — exercises the fallback path
             when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(null);
         }
@@ -349,16 +349,16 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
             active.setType("consentToContact");
             var retired = new io.github.carlos_emr.carlos.commn.model.ConsentType();
             retired.setType(" PROVIDER_CONSENT_FILTER ");
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(java.util.List.of(active, retired));
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active, retired));
             executeAction(action);
 
-            verify(mockPatientConsentManager).getConsentTypes();
+            verify(mockPatientConsentManager).getActiveConsentTypes();
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
         }
 
         @Test
         void shouldRenderAnEmptyConsentListWhenThereAreNoConfiguredTypes() throws Exception {
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(null);
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(null);
             executeAction(action);
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
         }

@@ -47,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -81,6 +82,9 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
         action = new ProviderProperty2Action();
     }

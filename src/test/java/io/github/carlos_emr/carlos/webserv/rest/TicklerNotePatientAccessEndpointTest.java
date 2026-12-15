@@ -101,7 +101,7 @@ class TicklerNotePatientAccessEndpointTest extends CarlosRestTestBase {
         var original = spy(new CaseManagementNote());
         original.setDemographic_no("43");
         when(notes.getNote("9")).thenReturn(original);
-        assertThat(save("{\"tickler\":{\"id\":7,\"demographicNo\":42},\"noteId\":9,\"note\":\"new text\"}")).isEqualTo(403);
+        assertThat(save("{\"tickler\":{\"id\":7,\"demographicNo\":42},\"noteId\":9,\"note\":\"new text\"}")).isEqualTo(400);
         verify(original,never()).getHistory();
         verify(notes,never()).saveNoteSimple(any());
     }

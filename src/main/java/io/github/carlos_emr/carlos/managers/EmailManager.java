@@ -341,7 +341,7 @@ public class EmailManager {
                 emailData.setPassword("");
                 emailData.setPasswordClue("");
             }
-            List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(emailData);
+            List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(emailData, portalPassword);
             if (!violations.isEmpty()) throw new EmailFieldLengthException(violations);
             EmailConfig emailConfig = findActiveSenderEmailConfig(emailData);
             if (emailConfig == null) {

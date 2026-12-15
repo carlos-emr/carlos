@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
+import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -37,10 +38,13 @@ public class RecurringAppointmentService {
     private final OscarAppointmentDao appointments;
     private final AppointmentArchiveDao archives;
     private final SecurityInfoManager security;
+    private final AppointmentLocationResolver locations;
     private final ScheduleDateDao scheduleDates;
 
     public RecurringAppointmentService(OscarAppointmentDao appointments, AppointmentArchiveDao archives,
-                                       SecurityInfoManager security, ScheduleDateDao scheduleDates) {
+                                       SecurityInfoManager security, ScheduleDateDao scheduleDates,
+                                       AppointmentLocationResolver locations) {
+        this.locations = locations;
         this.appointments = appointments;
         this.archives = archives;
         this.security = security;
@@ -103,6 +107,17 @@ public class RecurringAppointmentService {
             AppointmentPatientAccess.require(user, security, anchor.getDemographicNo(), right);
             if (!values.containsKey("style")) template.setStyle(anchor.getStyle());
             if (!values.containsKey("billing")) template.setBilling(anchor.getBilling());
+        }
+        // Resolved against the saved appointment, as a single booking's edit is: its own item stays
+        // bookable even if deactivated since, and a form without the dropdown keeps it while the text
+        // is unchanged (AppointmentLocationResolver, #3982).
+        if (anchor != null) {
+            template.setLocation(anchor.getLocation());
+            template.setLocationCode(anchor.getLocationCode());
+        }
+        if (adding || operation.equals("Group Update")) {
+            locations.applyPostedLocation(template, values.get(AppointmentLocationResolver.LOCATION_CODE_PARAM),
+                    values.getOrDefault(AppointmentLocationResolver.LOCATION_PARAM, ""));
         }
         // The repeat page is opened from the Edit Appointment form and carries its fields and the
         // version they were rendered from. A form another user's change has overtaken must not
@@ -239,7 +254,7 @@ public class RecurringAppointmentService {
         a.setName(v.getOrDefault("keyword", ""));
         a.setNotes(v.getOrDefault("notes", ""));
         a.setReason(v.getOrDefault("reason", ""));
-        a.setLocation(v.getOrDefault("location", ""));
+        // The location is resolved in apply(), once the saved appointment it may keep is known.
         a.setResources(v.getOrDefault("resources", ""));
         a.setType(v.getOrDefault("type", ""));
         a.setStyle(v.getOrDefault("style", ""));
@@ -294,7 +309,7 @@ public class RecurringAppointmentService {
                 && equalText(a.getName(), b.getName())
                 && equalText(Appointment.normalizeLineEndings(a.getNotes()), Appointment.normalizeLineEndings(b.getNotes()))
                 && equalText(Appointment.normalizeLineEndings(a.getReason()), Appointment.normalizeLineEndings(b.getReason()))
-                && equalText(a.getLocation(), b.getLocation())
+                && AppointmentLocationResolver.isSameLocation(a, b)
                 && equalText(a.getResources(), b.getResources()) && equalText(a.getType(), b.getType())
                 && equalText(a.getStyle(), b.getStyle()) && equalText(a.getBilling(), b.getBilling())
                 && equalText(a.getStatus(), b.getStatus()) && equalText(a.getRemarks(), b.getRemarks())
@@ -309,7 +324,9 @@ public class RecurringAppointmentService {
         target.setDemographicNo(source.getDemographicNo());
         target.setNotes(source.getNotes());
         target.setReason(source.getReason());
+        // The code and its label snapshot travel together.
         target.setLocation(source.getLocation());
+        target.setLocationCode(source.getLocationCode());
         target.setResources(source.getResources());
         target.setType(source.getType());
         if (updateStyle) target.setStyle(source.getStyle());

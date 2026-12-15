@@ -69,7 +69,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         anchor.setUpdateDateTime(new java.util.Date(6000));
         when(appointments.findForUpdate(61)).thenReturn(anchor);
         when(appointments.findRecurringSeries(eq(anchor), any())).thenReturn(List.of(anchor));
-        service = new RecurringAppointmentService(appointments, archives, security, scheduleDates);
+        service = new RecurringAppointmentService(appointments, archives, security, scheduleDates,
+                new io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver(
+                        mock(io.github.carlos_emr.carlos.commn.dao.LookupListDao.class)));
         values = new HashMap<>(Map.of("appointment_no", "61", "provider_no", "999998",
                 "appointment_date", "2027-01-31", "start_time", "10:00", "end_time", "10:14",
                 "keyword", "FAKE-PATIENT,Check", "status", "t", "groupappt", "Group Update",

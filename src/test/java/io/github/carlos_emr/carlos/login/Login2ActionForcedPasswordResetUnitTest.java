@@ -1156,6 +1156,10 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         stubSuccessfulProviderLogin();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
+        // The DAO now owns consumption across challenges. SecurityDaoIntegrationTest
+        // exercises the real row lock. Model its two outcomes for this action test.
+        when(securityDao.recordMfaAttempt(eq(security), org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(SecurityDao.MfaAttempt.ACCEPTED, SecurityDao.MfaAttempt.INVALID);
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
             Login2Action firstAttempt = newAction(null, null, null);
             submitMfaCode(firstAttempt, "123456");

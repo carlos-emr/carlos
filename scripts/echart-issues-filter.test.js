@@ -33,9 +33,9 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   const cpp = element('form', { id: 'frmIssueNotes', elements: { issueChange: { value: '' } }, children: [list],
     querySelector: selector => selector === '#issueIdList' ? list : null });
   const note = element('form', { name: 'caseManagementEntryForm', elements: {
-    newIssueId: { value: '' }, newIssueName: { value: '' }, change_diagnosis_id: { value: '' },
+    newIssueId: { value: '' }, newIssueName: { value: '' }, changeDiagnosisIssueId: { value: '' },
   } });
-  note.change_diagnosis_id = note.elements.change_diagnosis_id;
+  note.changeDiagnosisIssueId = note.elements.changeDiagnosisIssueId;
   const input = element('input', { form: note });
   note.querySelector = selector => selector === '#issueAutocomplete' ? input : null;
   const cppInput = element('input', { form: cpp });
@@ -222,7 +222,7 @@ test('Change carries the persisted patient-issue ID from either row to the curre
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
     assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
-    assert.equal(h.note.elements.change_diagnosis_id.value, id);
+    assert.equal(h.note.elements.changeDiagnosisIssueId.value, id);
   }
 });
 

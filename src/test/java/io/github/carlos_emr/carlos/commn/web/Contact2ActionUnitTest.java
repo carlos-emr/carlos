@@ -1124,7 +1124,7 @@ class Contact2ActionUnitTest extends CarlosWebTestBase {
             assertThat(action.saveContact()).isEqualTo("cForm");
             assertThat(stored.getFirstName()).isEqualTo("Updated");
             assertThat(stored.getId()).isEqualTo(42);
-            verify(mockContactDao).merge(stored);
+            verify(mockContactDao).mergeActive(stored);
             verify(mockContactDao, never()).persist(any(Contact.class));
         });
     }

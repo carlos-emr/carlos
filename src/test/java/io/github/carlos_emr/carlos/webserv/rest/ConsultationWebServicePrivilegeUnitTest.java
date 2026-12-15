@@ -359,13 +359,10 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
 
-        assertThatThrownBy(() -> service.getEReferAttachments(99, request, httpResponse))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+        assertThat(service.getEReferAttachments(99, request, httpResponse).getStatus()).isEqualTo(Response.Status.FORBIDDEN.getStatusCode());
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", "r", 99);
-        verify(consultationManager, never()).getEReferAttachments(any(), any(), any(), any());
+        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 loggedInInfo, "ConsultationWebService.consultationReadDenied", "demographicNo=99"));
     }
@@ -375,7 +372,7 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
     void shouldReturnOkGetEReferAttachments_whenCallerHasReadPrivilege() throws Exception {
         allowGlobalConsultationRead();
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq(7))).thenReturn(true);
-        when(consultationManager.getEReferAttachments(any(), any(), any(), eq(7)))
+        when(consultationManager.consumeEReferAttachments(any(), eq(7)))
                 .thenReturn(Collections.emptyList());
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
@@ -384,7 +381,7 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", "r", 7);
-        verify(consultationManager).getEReferAttachments(any(), any(), any(), eq(7));
+        verify(consultationManager).consumeEReferAttachments(any(), eq(7));
     }
 
     @Test
@@ -394,12 +391,9 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
 
-        assertThatThrownBy(() -> service.getEReferAttachments(7, request, httpResponse))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.FORBIDDEN.getStatusCode()));
+        assertThat(service.getEReferAttachments(7, request, httpResponse).getStatus()).isEqualTo(Response.Status.FORBIDDEN.getStatusCode());
 
-        verify(consultationManager, never()).getEReferAttachments(any(), any(), any(), any());
+        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 loggedInInfo, "ConsultationWebService.consultationReadDenied", "scope=global"));
     }
@@ -460,12 +454,9 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse httpResponse = mock(HttpServletResponse.class);
 
-        assertThatThrownBy(() -> service.getEReferAttachments(null, request, httpResponse))
-                .isInstanceOf(WebApplicationException.class)
-                .satisfies(e -> assertThat(((WebApplicationException) e).getResponse().getStatus())
-                        .isEqualTo(Response.Status.BAD_REQUEST.getStatusCode()));
+        assertThat(service.getEReferAttachments(null, request, httpResponse).getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
 
-        verify(consultationManager, never()).getEReferAttachments(any(), any(), any(), any());
+        verify(consultationManager, never()).consumeEReferAttachments(any(), any());
     }
 
     private void allowGlobalConsultationRead() {
@@ -485,7 +476,7 @@ class ConsultationWebServicePrivilegeUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         // The patient-scoped write check (release #3867) uses the int overload.
         when(securityInfoManager.hasPrivilege(any(), any(), any(), anyInt())).thenReturn(true);
-        when(demographicDao.getDemographicById(99)).thenReturn(new Demographic());
+        when(demographicDao.findForUpdate(99)).thenReturn(new Demographic());
         var data = new io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestTo1();
         data.setId(123);
         data.setDemographicId(99);

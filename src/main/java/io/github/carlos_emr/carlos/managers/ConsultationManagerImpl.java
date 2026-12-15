@@ -627,6 +627,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
         if (consume && !securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, demographicNo)) {
             throw new SecurityException("Missing consultation write access");
         }
+        LogAction.addLogSynchronous(loggedInInfo, consume ? "ConsultationManager.consumeEReferAttachments"
+                : "ConsultationManager.getEReferAttachments", "demographicNo=" + demographicNo);
         EReferAttachment eReferAttachment = consume
                 ? eReferAttachmentDao.lockOldestByDemographic(demographicNo, calendar.getTime())
                 : eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());

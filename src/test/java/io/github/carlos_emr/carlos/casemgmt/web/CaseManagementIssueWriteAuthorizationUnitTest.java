@@ -282,7 +282,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.form.setCaseNote(note);
         when(fixture.manager.getIssue("52")).thenReturn(new Issue());
         fixture.action.setIssueCheckList(fixture.form.getIssueCheckList());
-        ((MockHttpServletRequest) fixture.action.request).setParameter("change_diagnosis_id", "91");
+        ((MockHttpServletRequest) fixture.action.request).setParameter("changeDiagnosisIssueId", "91");
         ((MockHttpServletRequest) fixture.action.request).setParameter("newIssueId", "52");
         doReturn("").when(fixture.action).getDemoName(anyString());
         doReturn("").when(fixture.action).getDemoAge(anyString());
@@ -296,6 +296,13 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(mutation).isInstanceOf(SecurityException.class);
 
         verify(fixture.manager).canWriteIssue(any(), same(fresh), eq(23));
+        if (!"issueDelete".equals(operation)) {
+            verify(fixture.manager).updateExistingIssue(eq(91L), any());
+        }
+        if (operation.endsWith("ChangeDiagnosis")) {
+            verify(fixture.manager).getIssue("52");
+        }
+        verify(fixture.manager, never()).saveCaseIssue(any());
         verifyNoMoreInteractions(fixture.manager);
         assertThat(fresh.isResolved()).isFalse();
         assertThat(rendered.isResolved()).isFalse();
@@ -343,8 +350,8 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
 
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
-        verify(fixture.manager).saveCaseIssue(issue);
+        verify(fixture.manager).canWriteIssue(any(), same(original), eq(0));
+        verify(fixture.manager).updateExistingIssue(eq(91L), any());
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
@@ -374,7 +381,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(ajax ? fixture.action.ajaxChangeDiagnosis() : fixture.action.submitChangeDiagnosis())
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
-        verify(fixture.manager).saveCaseIssue(clicked.getIssue());
+        verify(fixture.manager).updateExistingIssue(eq(91L), any());
         assertThat(clicked.getIssue().getIssue()).isSameAs(replacement);
         assertThat(otherIssue.getIssue()).isNotSameAs(replacement);
     }
@@ -444,7 +451,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         selected.setChecked(true);
         selected.getIssue().setId(52L);
         fixture.action.setNewIssueCheckList(new CheckIssueBoxBean[]{selected});
-        ((MockHttpServletRequest) fixture.action.request).setParameter("change_diagnosis_id", "91");
+        ((MockHttpServletRequest) fixture.action.request).setParameter("changeDiagnosisIssueId", "91");
         ((MockHttpServletRequest) fixture.action.request).setParameter("newIssueId", "52");
         doReturn("").when(fixture.action).getDemoName(anyString());
         doReturn("").when(fixture.action).getDemoAge(anyString());
@@ -586,7 +593,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidIssueIdWithoutWrites_whenChangingDiagnosisOrStatus(String operation, String id) throws Exception {
         var fixture = diagnosisFixture();
         var request = (MockHttpServletRequest) fixture.action.request;
-        request.setParameter("change_diagnosis_id", id);
+        request.setParameter("changeDiagnosisIssueId", id);
         request.setParameter("caseIssueId", id);
 
         String result = switch (operation) {

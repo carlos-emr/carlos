@@ -136,7 +136,7 @@ public class EctConsultationFormRequestUtil {
 
 	public boolean isEReferral = false;
 
-	private final ConsultationRequestDao consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
+	private final ConsultRequestDao consultationRequestDao = SpringUtils.getBean(ConsultRequestDao.class);
 	private final ConsultationRequestExtDao consultationRequestExtDao = SpringUtils.getBean(ConsultationRequestExtDao.class);
 	private final ConsultationServiceDao consultationServiceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
 	private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
@@ -252,7 +252,14 @@ public class EctConsultationFormRequestUtil {
 
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id, boolean editing) {
 
-        ConsultationRequest cr = consultationRequestDao.find(Integer.parseInt(id));
+        final int requestId;
+        try {
+            requestId = Integer.parseInt(id);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        if (requestId <= 0) return false;
+        ConsultationRequest cr = consultationRequestDao.findWithAssociations(requestId);
         List<ConsultationRequestExt> extras = cr == null ? List.of() : consultationRequestExtDao.getConsultationRequestExts(cr.getId());
         if (editing && cr != null) {
             editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(
@@ -262,25 +269,25 @@ public class EctConsultationFormRequestUtil {
     }
 
     boolean loadStoredRequest(LoggedInInfo loggedInInfo, String id, ConsultationRequest cr, List<ConsultationRequestExt> extras) {
-        boolean verdict = true;
+        boolean verdict = cr != null;
         Map<String, String> extensions = new HashMap<>();
         if (cr != null) {
             // The consultant's phone, fax and address the form shows for a saved request: those of
             // the directory specialist the request names. Looking them up by the request's own id
             // (as OSCAR 19 did) showed, and armed Fax with, an unrelated specialist's number when the
             // request's specialist was gone (#6933). With no specialist they stay empty.
-            if (cr.getSpecialistId() != null) {
-                directoryConsultantName = getSpecailistsName(cr.getSpecialistId().toString());
+            if (cr.getProfessionalSpecialist() != null) {
+                directoryConsultantName = cr.getProfessionalSpecialist().getFormattedTitle();
             }
             for (ConsultationRequestExt ext : extras) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }
 			fdid = cr.getFdid();
-			pwb = ConversionUtils.toBoolString(cr.isPatientWillBook());
-			urgency = cr.getUrgency();
-			providerNo = cr.getProviderNo();
-			referalDate = ConversionUtils.toDateString(cr.getReferralDate());
-			service = "" + cr.getServiceId();
+			pwb = StringUtils.noNull(ConversionUtils.toBoolString(cr.isPatientWillBook()));
+			urgency = StringUtils.noNull(cr.getUrgency());
+			providerNo = StringUtils.noNull(cr.getProviderNo());
+			referalDate = StringUtils.noNull(ConversionUtils.toDateString(cr.getReferralDate()));
+			service = cr.getServiceId() != null ? String.valueOf(cr.getServiceId()) : "";
 
             // attempting to make this code as backwards compatible as possible while enabling
             // the use of a patients health care team directly in the Consultation module.
@@ -319,16 +326,17 @@ public class EctConsultationFormRequestUtil {
             professionalSpecialist = teamContact == null
                     ? cr.getProfessionalSpecialist()
                     : healthCareTeamConsultant(loggedInInfo, teamContact);
+            if (professionalSpecialist != null) populateSpecialistContactDetails(professionalSpecialist);
 
 
 			Date appointmentTime = cr.getAppointmentTime();
-			reasonForConsultation = cr.getReasonForReferral();
-			clinicalInformation = cr.getClinicalInfo();
-			concurrentProblems = cr.getConcurrentProblems();
-			currentMedications = cr.getCurrentMeds();
-			allergies = cr.getAllergies();
-			sendTo = cr.getSendTo();
-			status = cr.getStatus();
+			reasonForConsultation = StringUtils.noNull(cr.getReasonForReferral());
+			clinicalInformation = StringUtils.noNull(cr.getClinicalInfo());
+			concurrentProblems = StringUtils.noNull(cr.getConcurrentProblems());
+			currentMedications = StringUtils.noNull(cr.getCurrentMeds());
+			allergies = StringUtils.noNull(cr.getAllergies());
+			sendTo = StringUtils.noNull(cr.getSendTo());
+			status = StringUtils.noNull(cr.getStatus());
 			setAppointmentInstructions( cr.getAppointmentInstructions() );
 			String instructionLabel = cr.getAppointmentInstructionsLabel();
 			if ((instructionLabel == null || instructionLabel.isEmpty())
@@ -351,7 +359,7 @@ public class EctConsultationFormRequestUtil {
             letterheadPhone = letterheadPhone == null ? "" : letterheadPhone;
             letterheadFax = letterheadFax == null ? "" : letterheadFax;
 
-            signatureImg = cr.getSignatureImg();
+            signatureImg = StringUtils.noNull(cr.getSignatureImg());
 
             appointmentNotes = cr.getStatusText();
             if (appointmentNotes == null || appointmentNotes.equals("null")) {
@@ -470,26 +478,31 @@ public class EctConsultationFormRequestUtil {
         ProfessionalSpecialist ps = dao.find(ConversionUtils.fromIntString(id));
         if (ps != null) {
             retval = ps.getFormattedTitle();
-            specPhone = ps.getPhoneNumber();
-            specFax = ps.getFaxNumber();
-            specAddr = ps.getStreetAddress();
-            specEmail = ps.getEmailAddress();
-            if (specPhone == null || specPhone.equals("null")) {
-                specPhone = "";
-            }
-            if (specFax == null || specFax.equals("null")) {
-                specFax = "";
-            }
-            if (specAddr == null || specAddr.equals("null")) {
-                specAddr = "";
-            }
-            if (specEmail == null || specEmail.equalsIgnoreCase("null")) {
-                specEmail = "";
-            }
+            populateSpecialistContactDetails(ps);
         }
 
         return retval;
 
+    }
+
+    /** Uses the specialist attached to the request, including converted health-care-team contacts. */
+    private void populateSpecialistContactDetails(ProfessionalSpecialist ps) {
+        specPhone = ps != null ? ps.getPhoneNumber() : null;
+        specFax = ps != null ? ps.getFaxNumber() : null;
+        specAddr = ps != null ? ps.getStreetAddress() : null;
+        specEmail = ps != null ? ps.getEmailAddress() : null;
+        if (specPhone == null || specPhone.equals("null")) {
+            specPhone = "";
+        }
+        if (specFax == null || specFax.equals("null")) {
+            specFax = "";
+        }
+        if (specAddr == null || specAddr.equals("null")) {
+            specAddr = "";
+        }
+        if (specEmail == null || org.apache.commons.lang3.Strings.CI.equals(specEmail, "null")) {
+            specEmail = "";
+        }
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -563,6 +576,11 @@ public class EctConsultationFormRequestUtil {
         return cs != null ? cs.getServiceDesc() : "";
     }
 
+    /**
+     * Maps the consultation service description to the health-care-team catalogue.
+     * The catalogues have independent identifiers; role "0" means unspecified when
+     * neither the service nor an optional "other" specialty exists.
+     */
     public String getHealthCareTeamRole() {
         ContactSpecialtyDao specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
         int serviceId = ConversionUtils.fromIntString(service);
@@ -842,7 +860,7 @@ public class EctConsultationFormRequestUtil {
     }
 
     public String getSendTo() {
-        return sendTo;
+        return StringUtils.noNull(sendTo);
     }
 
     public void setSendTo(String sendTo) {
@@ -954,7 +972,7 @@ public class EctConsultationFormRequestUtil {
     }
 
     public String getSignatureImg() {
-        return signatureImg;
+        return StringUtils.noNull(signatureImg);
     }
 
     public void setSignatureImg(String signatureImg) {

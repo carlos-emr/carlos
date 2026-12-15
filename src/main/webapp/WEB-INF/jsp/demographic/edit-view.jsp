@@ -26,7 +26,7 @@
 
     Security: authorization is enforced by DemographicEdit2Action (_demographic read) before this
     fragment renders. Everything shown here is PHI: encode every value for its output context with the
-    carlos encoder. nhpup.popup() assigns its argument to innerHTML, so text passed to it must be
+    carlos encoder. The popup helper assigns its argument to innerHTML, so text passed to it must be
     HTML-encoded and then JavaScript-attribute-encoded (see the consent description popup).
 
     @since 2026-04-04
