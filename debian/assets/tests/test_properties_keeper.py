@@ -31,6 +31,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 KEEPER = ROOT / "debian" / "assets" / "bin" / "carlos-emr-properties-keeper"
 POSTINST = ROOT / "debian" / "carlos-emr.postinst"
+DRUGREF_POSTINST = ROOT / "debian" / "carlos-emr-drugref.postinst"
+CONTROL = ROOT / "debian" / "control"
 PROVISION_UNIT = ROOT / "debian" / "carlos-emr.carlos-emr-provision.service"
 RULES = ROOT / "debian" / "rules"
 
@@ -432,6 +434,33 @@ class KeeperWiringTest(unittest.TestCase):
             code = line.split("#", 1)[0]
             if re.search(r"\bcarlos-ctl (init-config|db-users)\b", code) and not re.search(r"echo|printf", code):
                 self.assertIn("with_kept_properties carlos-ctl", code, line)
+
+    def test_drugref_postinst_runs_db_users_through_the_keeper(self):
+        # carlos-emr-drugref is configured after carlos-emr: a direct call here would undo what the
+        # main postinst kept.
+        text = DRUGREF_POSTINST.read_text()
+        self.assertIn("            with_kept_properties carlos-ctl db-users\n", text)
+        definition = re.search(r"\nwith_kept_properties\(\) \{\n(.*?)\n\}\n", text, re.S)
+        self.assertIsNotNone(definition)
+        self.assertIn('"${PROPERTIES_KEEPER}" --properties "${PROPERTIES}" -- "$@"', definition.group(1))
+        self.assertIn('PROPERTIES_KEEPER=/usr/lib/carlos-emr/carlos-emr-properties-keeper', text)
+        self.assertIn('\nPROPERTIES="${CONF_DIR}/carlos.properties"\n', text)
+        self.assertIn('\nCONF_DIR=/etc/carlos-emr\n', text)
+        # No other call of a carlos-ctl command that writes settings (comments and messages aside).
+        calls = 0
+        for line in text.splitlines():
+            code = line.split("#", 1)[0]
+            if re.search(r"\bcarlos-ctl (init-config|db-users|finish-install)\b", code) and not re.search(r"echo|printf", code):
+                self.assertIn("with_kept_properties carlos-ctl", code, line)
+                calls += 1
+        self.assertEqual(calls, 1)
+
+    def test_drugref_depends_on_the_carlos_emr_that_ships_the_keeper(self):
+        # The keeper is in carlos-emr. The DrugRef package must not be configurable beside a
+        # carlos-emr from before the keeper, so it needs this source version or later.
+        stanza = re.search(r"\nPackage: carlos-emr-drugref\n(.*?)(?:\n\n|\Z)", CONTROL.read_text(), re.S)
+        self.assertIsNotNone(stanza)
+        self.assertIn("\n carlos-emr (>= ${source:Version}),\n", stanza.group(1))
 
     def test_rules_install_the_keeper_in_the_library_directory(self):
         self.assertIn("install -m 0755 debian/assets/bin/carlos-emr-properties-keeper $(STAGE)/$(LIBDIR)/",
