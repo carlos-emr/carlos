@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartEditorForms.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.14285714285714,
+    "branches": 70.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      27,
+      69,
+      72,
+      75,
+      77,
+      90,
+      91,
+      94
+    ],
+    "executableLines": 61,
+    "sourceBlob": "83eaabc962f8f720f67391b9b700853a052f4a7d"
+  },
+  "evidenceSha256": "4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224"
+}

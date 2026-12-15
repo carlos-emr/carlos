@@ -1337,3 +1337,11 @@ binds the merged source versions to the existing comparison base. Each metric
 retains at least the higher floor from the two branches. No waivers were added.
 The full release coverage check still requires the complete test suite.
 [Measured evidence](../../scripts/coverage/evidence/aa57ad849e0322a991bfc97194d89d021985b54d53e58dd17cbc9059538afde9.json)
+
+### Promotion review for [#7301](https://github.com/carlos-emr/carlos/pull/7301)
+
+At `23f7adf56c6`, 1,410 focused tests across 56 classes passed
+on Java 25 without failures, errors or skips. The [JaCoCo 0.8.16 evidence](../../scripts/coverage/evidence/4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224.json)
+covers the 21 Java sources changed during review. Higher existing thresholds
+remain in effect for the full release suite. This run verifies source freshness
+and adds no waivers.
