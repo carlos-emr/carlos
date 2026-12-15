@@ -4,6 +4,14 @@
 
 **Prioritize incorrect collection times and incomplete lab comments.** CARLOS put a next-day result under the previous morning's timestamp in 20 reports. Comments changed in 36 reports. Six had both symptoms, leaving 50 distinct cases for review. All 120 saved lab reports reopened with HTTP 200. The discrepancies were visible again on a second login.
 
+## Defect tickets
+
+| Ticket | Priority | Reproduction and retest scope |
+|---|---|---|
+| [#7302](https://github.com/carlos-emr/carlos/issues/7302) | High | [Collection times](#a-next-day-results-display-the-first-time) for repeated CML and GDML tests, with MDS as the control |
+| [#7303](https://github.com/carlos-emr/carlos/issues/7303) | High | [Literal punctuation in manual lab notes](#b-clinical-notation-changes-on-reopening) across all three formats and four row layouts |
+| [#7304](https://github.com/carlos-emr/carlos/issues/7304) | Low | [Visible list tags](#c-visible-markup-in-a-measurement-warning) in the five separate Add All diagnostics |
+
 ## What was counted
 
 | Completed browser workflow | Cases | Passed | Review |
@@ -67,6 +75,8 @@ The generators and the CML timestamp method predate beta11. GDML parsing changed
 ### C. Visible markup in a measurement warning
 
 Open Add All on any of the five flowsheets. Enter a valid reading and 256 characters in its comment. Save. The first warning visibly includes literal `<li>` and `</li>` around the sentence in [all five diagnostics](issue-7277/follow/validation-copy.csv). The [length check](https://github.com/carlos-emr/carlos/blob/44efa2e31597663769ee6704e8d1003e469b00db/src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java#L271-L275) uses [an HTML-wrapped message](https://github.com/carlos-emr/carlos/blob/44efa2e31597663769ee6704e8d1003e469b00db/src/main/resources/oscarResources_en.properties#L8024). [The popup](https://github.com/carlos-emr/carlos/blob/44efa2e31597663769ee6704e8d1003e469b00db/src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementData.jsp#L190-L198) creates its own list item and sets its text. Supply a plain-text message for the popup. Rejection above 255 is intentional. The 60 save cases checked the limit, validation feedback, retry and clinical writes. The copy check is a separate cosmetic finding.
+
+For #7304, the OSCAR 19 comparison is source-only. The [legacy action](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/src/main/java/oscar/oscarEncounter/oscarMeasurements/pageUtil/EctMeasurementsAction.java) checks the reading value's length. Its [popup](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/src/main/webapp/oscarEncounter/oscarMeasurements/AddMeasurementData.jsp) appends the returned message directly. An equivalent OSCAR comment warning was not exercised in the browser.
 
 ## Replay on disposable demos
 
