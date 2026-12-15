@@ -1329,3 +1329,11 @@ branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
 `DHIRSubmissionManager` (branches) retain their higher existing floors for the
 release-lane union. This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)
+
+The 2026.08 promotion through #7276 combines changes from both branches in
+17 Java sources. At `eae055e8c11`, a focused Java 25 run of 64 test classes
+passed 3,701 tests without failures, errors or skips. The JaCoCo 0.8.16 report
+binds the merged source versions to the existing comparison base. Each metric
+retains at least the higher floor from the two branches. No waivers were added.
+The full release coverage check still requires the complete test suite.
+[Measured evidence](../../scripts/coverage/evidence/aa57ad849e0322a991bfc97194d89d021985b54d53e58dd17cbc9059538afde9.json)
