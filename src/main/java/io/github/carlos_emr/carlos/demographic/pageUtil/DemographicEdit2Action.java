@@ -391,6 +391,8 @@ public class DemographicEdit2Action extends ActionSupport {
         // --- Set ALL request attributes for JSP fragments ---
         request.setAttribute("demographic_no", demographic_no);
         request.setAttribute("demographic", demographic);
+        request.setAttribute(PatientNavModel.REQUEST_ATTRIBUTE,
+                PatientNavModel.forRequest(request, demographic, PatientNavModel.Page.RECORD));
         request.setAttribute("demoExt", demoExt);
         request.setAttribute("demographicCust", demographicCust);
         request.setAttribute("demographicCustDao", demographicCustDao);

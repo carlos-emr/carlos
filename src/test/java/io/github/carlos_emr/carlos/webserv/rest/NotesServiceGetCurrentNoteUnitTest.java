@@ -151,14 +151,11 @@ class NotesServiceGetCurrentNoteUnitTest extends CarlosUnitTestBase {
     void shouldDenyAccess_whenRestoredDraftNoteBelongsToAnotherPatient() {
         // A draft can be seeded through /{demographicNo}/tmpSave with any noteId, so the note
         // the draft restores must be re-checked against this patient before it is returned.
-        ProgramProvider programProvider = new ProgramProvider();
-        programProvider.setProgramId(5L);
-        when(programManager2.getCurrentProgramInDomain(any(), eq(PROVIDER_NO))).thenReturn(programProvider);
 
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setNoteId(4242);
         draft.setNote("draft text");
-        when(caseManagementMgr.restoreTmpSave(eq(PROVIDER_NO), eq(String.valueOf(DEMOGRAPHIC_NO)), eq("5")))
+        when(caseManagementMgr.restoreTmpSave(eq(PROVIDER_NO), eq(String.valueOf(DEMOGRAPHIC_NO)), eq("0")))
                 .thenReturn(draft);
 
         CaseManagementNote otherPatientsNote = new CaseManagementNote();

@@ -30,6 +30,20 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.consultation.ConsultationDemographicResolver;
+import io.github.carlos_emr.carlos.consultation.ConsultationDemographicResolver.Resolution;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponseWrapper;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import io.github.carlos_emr.carlos.consultation.ConsultAttachmentApprovalService;
+import io.github.carlos_emr.carlos.consultation.ConsultAttachmentApprovalService.Operation;
+import io.github.carlos_emr.carlos.documentManager.ConsultAttachmentWarning;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.*;
@@ -124,6 +138,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
     private static final String SIGNATURE_NOT_APPLIED_WARNING = "The captured signature could not be saved and will not appear on the PDF.";
     private static final String INVALID_DEMOGRAPHIC_NUMBER = "Invalid demographic number";
     private static final String INVALID_CONSULTATION_REQUEST_ID = "Invalid consultation request id";
+    private static final String PRINT_PREVIEW_ERROR_MESSAGE = "A print preview of this consultation could not be generated. Please try again or contact support.";
     private static final String CONSULTATION_REQUEST_UNAVAILABLE = "Consultation request unavailable";
     private static final String ATTACHMENTS_NOT_VERIFIED =
             "One or more attachments could not be verified for this patient. Please re-open the consultation from the patient's chart and attach the documents again.";
@@ -367,42 +382,61 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         }
     }
 
-    private String resolveConsultationPreviewDemographicNoOrSetError(LoggedInInfo loggedInInfo, ConsultationRequestDao consultationRequestDao, String requestId, String demographicNo) {
+    private String resolveConsultationPreviewDemographicNoOrSetError(LoggedInInfo loggedInInfo,
+            ConsultationRequestDao consultationRequestDao, String requestId, String demographicNo,
+            boolean newSignature) {
         if (StringUtils.isBlank(requestId)) {
             request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_PREFIX + "Missing consultation request id.");
             return null;
         }
 
-        ConsultationWriteTargetVerification verification;
-        try {
-            verification = verifyConsultationWriteTarget(loggedInInfo, consultationRequestDao, requestId, demographicNo,
-                    "Invalid demographic number for consultation print preview: {}",
-                    "Invalid consultation request id for print preview: {}");
-        } catch (SecurityException e) {
+        if (newSignature) {
+            ConsultationWriteTargetVerification verification;
+            try {
+                verification = verifyConsultationWriteTarget(
+                        loggedInInfo, consultationRequestDao, requestId, demographicNo,
+                        "Invalid demographic number for consultation print preview: {}",
+                        "Invalid consultation request id for print preview: {}");
+            } catch (SecurityException e) {
+                request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
+                return null;
+            }
+            if (verification.isVerified()) {
+                // The preview is the consultation packet with every attachment: same indistinguishable
+                // refusal as a failed write check when the user may not access this patient's record.
+                if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, verification.target().demographicId())) {
+                    request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
+                    return null;
+                }
+                return verification.target().demographicNo();
+            }
             request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
             return null;
         }
 
-        if (verification.status() == ConsultationWriteTargetStatus.VERIFIED) {
-            // The preview is the consultation packet with every attachment: same indistinguishable
-            // refusal as a failed write check when the user may not access this patient's record.
-            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, verification.target().demographicId())) {
+        Resolution resolution = ConsultationDemographicResolver.resolve(
+                consultationRequestDao, requestId, demographicNo, "preview", logger);
+        if (!resolution.isResolved()) {
+            if (resolution.failureReason() == ConsultationDemographicResolver.FailureReason.INVALID_REQUEST_ID) {
+                request.setAttribute(ATTR_ERROR_MESSAGE,
+                        CONSULT_PREVIEW_UNAVAILABLE_PREFIX + INVALID_CONSULTATION_REQUEST_ID + ".");
+            } else {
                 request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
-                return null;
             }
-            return verification.target().demographicNo();
-        }
-        if (verification.status() == ConsultationWriteTargetStatus.INVALID_DEMOGRAPHIC) {
-            request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_PREFIX + "Invalid demographic number.");
-            return null;
-        }
-        if (verification.status() == ConsultationWriteTargetStatus.INVALID_CONSULTATION_REQUEST_ID) {
-            request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_PREFIX + INVALID_CONSULTATION_REQUEST_ID + ".");
             return null;
         }
 
-        request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
-        return null;
+        try {
+            requireConsultWritePrivilege(loggedInInfo, resolution.demographicId());
+        } catch (SecurityException e) {
+            request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
+            return null;
+        }
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(resolution.demographicId()))) {
+            request.setAttribute(ATTR_ERROR_MESSAGE, CONSULT_PREVIEW_UNAVAILABLE_MESSAGE);
+            return null;
+        }
+        return resolution.demographicId();
     }
 
     private String storedEditVersion(ConsultationRequest current) {
@@ -624,6 +658,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         if (submission != null && submission.endsWith("And Fax")
                 && !CarlosProperties.getInstance().isConsultationFaxEnabled()) {
             throw new SecurityException("consultation fax is disabled");
+        }
+
+        // Approval after Submit/Update must not execute the save or signature side effects again.
+        if ("Review And Print Preview".equals(submission)) {
+            String patient = resolveConsultationPreviewDemographicNoOrSetError(loggedInInfo,
+                    SpringUtils.getBean(ConsultationRequestDao.class), getRequestId(), getDemographicNo(), false);
+            if (patient == null) return "error";
+            return renderConsultationFormWithAttachments(request, response, getRequestId(), patient)
+                    || Boolean.TRUE.equals(request.getAttribute(ConsultAttachmentApprovalService.REVIEW_REQUIRED))
+                    ? SUCCESS : "error";
         }
 
         String appointmentHour = this.getAppointmentHour();
@@ -879,11 +923,13 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 return NONE;
             }
 
+            request.setAttribute(DocumentAttachmentManager.ATTACHMENT_WARNINGS_ATTRIBUTE,
+                    documentAttachmentManager.getUnavailableConsultAttachmentWarnings(consultationRequestId));
             request.setAttribute("transType", "1");
 
         } else if (submission.equalsIgnoreCase("And Print Preview")) {
             requestId = submittedRequestId;
-            String previewDemographicNo = resolveConsultationPreviewDemographicNoOrSetError(loggedInInfo, consultationRequestDao, requestId, demographicNo);
+            String previewDemographicNo = resolveConsultationPreviewDemographicNoOrSetError(loggedInInfo, consultationRequestDao, requestId, demographicNo, newSignature);
             if (previewDemographicNo != null) {
                 try {
                     if (persistManualSignatureForRendering(loggedInInfo, requestId, previewDemographicNo,
@@ -900,7 +946,19 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                         // POSTed by AJAX precisely so the clinician keeps their edits. Ask the PDF
                         // to render those edits rather than the stored record (issue #3721).
                         request.setAttribute(ConsultationPreviewOverlay.PREVIEW_USES_UNSAVED_VALUES_ATTRIBUTE, Boolean.TRUE);
-                        renderConsultationFormWithAttachments(request, response, requestId, previewDemographicNo);
+                        HttpServletResponse renderResponse = createRenderOnlyResponse(response);
+                        HttpServletResponse previousResponse = ServletActionContext.getResponse();
+                        // The helper withholds PDF bytes until the provider has reviewed and
+                        // approved the omissions found by this render.
+                        request.setAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE, Boolean.TRUE);
+                        ServletActionContext.setResponse(renderResponse);
+                        try {
+                            renderConsultationFormWithAttachments(
+                                    request, renderResponse, requestId, previewDemographicNo);
+                        } finally {
+                            ServletActionContext.setResponse(previousResponse);
+                            request.removeAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE);
+                        }
                     }
                 } catch (RuntimeException e) {
                     // Renderer exceptions can contain clinical text and attachment paths;
@@ -919,7 +977,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         request.setAttribute("teamVar", sendTo);
 
         if (submission.endsWith("And Print Preview")) {
-            if (renderConsultationFormWithAttachments(request, response, requestId, demographicNo)) {
+            if (renderConsultationFormWithAttachments(request, response, requestId, demographicNo)
+                    || Boolean.TRUE.equals(request.getAttribute(ConsultAttachmentApprovalService.REVIEW_REQUIRED))) {
                 return SUCCESS;
             }
             return "error";
@@ -973,6 +1032,13 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 			
 		}
 
+        // An Update that kept unavailable attachments names them on the confirmation page. The
+        // redirect below starts a new request, which would drop the warnings, so forward to that
+        // page instead, as "Update And Print Preview" does.
+        if (request.getAttribute(DocumentAttachmentManager.ATTACHMENT_WARNINGS_ATTRIBUTE) instanceof Collection<?> warnings
+                && !warnings.isEmpty()) {
+            return SUCCESS;
+        }
         String contextPath = request.getContextPath();
         String forward = contextPath + "/encounter/oscarConsultationRequest/ViewConfirmConsultationRequest?de=" + demographicNo;
         Object savedTransactionType = request.getAttribute("transType");
@@ -1187,7 +1253,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 return Optional.of(new SignaturePreview(saved, version));
             });
             if (result.isEmpty()) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute("consultationEditConflict", Boolean.TRUE);
                 request.setAttribute(ATTR_ERROR_MESSAGE, ResourceBundle.getBundle("oscarResources", request.getLocale())
                         .getString("consultation.editConflict.message"));
                 return false;
@@ -1269,20 +1335,49 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         request.setAttribute("demographicId", demographicNo);
         String fileName = generateFileName(loggedInInfo, Integer.parseInt(demographicNo));
         String base64PDF = "";
+        Path pdfPath = null;
+        boolean preview = "And Print Preview".equalsIgnoreCase(getSubmission());
+        Object previousAllow = request.getAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE);
         try {
-            Path pdfPath = documentAttachmentManager.renderConsultationFormWithAttachments(request, response);
+            request.setAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE, Boolean.TRUE);
+            pdfPath = documentAttachmentManager.renderConsultationFormWithAttachments(request, response);
+            List<ConsultAttachmentWarning> warnings = ConsultAttachmentWarning.fromRequest(request);
+            if ((!warnings.isEmpty() || request.getParameter(ConsultAttachmentApprovalService.TOKEN) != null)
+                    && SpringUtils.getBean(ConsultAttachmentApprovalService.class)
+                    .requiresReview(request, loggedInInfo, requestId, demographicNo, preview ? Operation.PREVIEW : Operation.PRINT, warnings)) {
+                return false;
+            }
             base64PDF = documentAttachmentManager.convertPDFToBase64(pdfPath);
         } catch (PDFGenerationException e) {
             // Neither application logs nor the browser may receive renderer paths or causes.
             logger.error("Consultation attachment rendering failed ({})", e.getClass().getSimpleName());
-            request.setAttribute(ATTR_ERROR_MESSAGE, "A print preview of this consultation could not be generated. Please try again or contact support.");
+            request.setAttribute(ATTR_ERROR_MESSAGE, printFailureMessage(request));
             return false;
+        } finally {
+            if (previousAllow == null) request.removeAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE);
+            else request.setAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE, previousAllow);
+            // The base64 copy (or warning decision) owns the response now. Never retain patient PDFs.
+            if (pdfPath != null && PathValidationUtils.isInApplicationTempDirectory(pdfPath.toFile())) {
+                try { java.nio.file.Files.deleteIfExists(pdfPath); }
+                catch (IOException e) { logger.warn("Could not delete temporary consultation PDF"); }
+            }
         }
 
         request.setAttribute("consultPDFName", fileName);
         request.setAttribute("consultPDF", base64PDF);
         request.setAttribute("isPreviewReady", "true");
         return true;
+    }
+
+    private static String printFailureMessage(HttpServletRequest request) {
+        List<ConsultAttachmentWarning> notRendered = ConsultAttachmentWarning.notRenderedOnly(
+                ConsultAttachmentWarning.fromRequest(request));
+        if (notRendered.isEmpty()) {
+            return PRINT_PREVIEW_ERROR_MESSAGE;
+        }
+        return MessageFormat.format(
+                ConsultAttachmentWarning.bundleText(request.getLocale(), "encounter.oscarConsultationRequest.attachmentWarning.printBlocked"),
+                ConsultAttachmentWarning.formatNames(notRendered, request.getLocale()));
     }
 
     /**
@@ -1297,6 +1392,14 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         ObjectNode json = objectMapper.createObjectNode();
         json.put("consultPDF", (String) request.getAttribute("consultPDF"));
         json.put("consultPDFName", (String) request.getAttribute("consultPDFName"));
+        json.put(ConsultAttachmentApprovalService.REVIEW_REQUIRED,
+                Boolean.TRUE.equals(request.getAttribute(ConsultAttachmentApprovalService.REVIEW_REQUIRED)));
+        json.put(ConsultAttachmentApprovalService.TOKEN, (String) request.getAttribute(ConsultAttachmentApprovalService.TOKEN));
+        // One sentence per left-out attachment, in the reader's language, naming its type and id.
+        ArrayNode attachmentWarnings = json.putArray(DocumentAttachmentManager.ATTACHMENT_WARNINGS_ATTRIBUTE);
+        for (ConsultAttachmentWarning warning : ConsultAttachmentWarning.fromRequest(request)) {
+            attachmentWarnings.add(warning.format(request.getLocale()));
+        }
         json.put(ATTR_ERROR_MESSAGE, (String) request.getAttribute(ATTR_ERROR_MESSAGE));
         json.put(ATTR_WARNING_MESSAGE, previewWarning(request));
         json.put(ATTR_SIGNATURE_IMG, (String) request.getAttribute(ATTR_PREVIEW_SIGNATURE_IMG));
@@ -1304,10 +1407,14 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
             if (!response.isCommitted()) {
                 response.resetBuffer();
             }
+            response.setStatus(Boolean.TRUE.equals(request.getAttribute("consultationEditConflict"))
+                    ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_OK);
             response.setCharacterEncoding("UTF-8");
             response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write(json.toString());
-            response.getWriter().flush();
+            byte[] jsonBytes = json.toString().getBytes(StandardCharsets.UTF_8);
+            response.setContentLength(jsonBytes.length);
+            response.getOutputStream().write(jsonBytes);
+            response.getOutputStream().flush();
         } catch (IOException | IllegalStateException e) {
             // IOException: write/flush failed (often a client disconnect). IllegalStateException:
             // a response-pipeline state bug or a post-commit client disconnect.
@@ -1321,6 +1428,161 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     logger.error("Unable to send error response for consultation print preview ({})", sendErrorException.getClass().getSimpleName());
                 }
             }
+        }
+    }
+
+    private HttpServletResponse createRenderOnlyResponse(HttpServletResponse response) {
+        return new RenderOnlyResponseWrapper(response);
+    }
+
+    private static final class RenderOnlyResponseWrapper extends HttpServletResponseWrapper {
+        private final StringWriter body = new StringWriter();
+        private final PrintWriter writer = new PrintWriter(body);
+        private final ServletOutputStream outputStream = new ServletOutputStream() {
+            @Override
+            public boolean isReady() {
+                return true;
+            }
+
+            @Override
+            public void setWriteListener(WriteListener writeListener) {
+                // Intentionally ignored; this wrapper discards nested render output.
+            }
+
+            @Override
+            public void write(int value) {
+                // Intentionally ignored; the final AJAX response is written separately.
+            }
+        };
+        private int status = HttpServletResponse.SC_OK;
+        private String contentType;
+        private String characterEncoding;
+
+        RenderOnlyResponseWrapper(HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public PrintWriter getWriter() {
+            return writer;
+        }
+
+        @Override
+        public ServletOutputStream getOutputStream() {
+            return outputStream;
+        }
+
+        @Override
+        public void sendError(int statusCode) {
+            status = statusCode;
+        }
+
+        @Override
+        public void sendError(int statusCode, String message) {
+            status = statusCode;
+        }
+
+        @Override
+        public void sendRedirect(String location) {
+            status = HttpServletResponse.SC_FOUND;
+        }
+
+        @Override
+        public void setStatus(int statusCode) {
+            status = statusCode;
+        }
+
+        @Override
+        public int getStatus() {
+            return status;
+        }
+
+        @Override
+        public void flushBuffer() {
+            writer.flush();
+        }
+
+        @Override
+        public void resetBuffer() {
+            body.getBuffer().setLength(0);
+        }
+
+        @Override
+        public void reset() {
+            resetBuffer();
+            status = HttpServletResponse.SC_OK;
+            contentType = null;
+            characterEncoding = null;
+        }
+
+        @Override
+        public boolean isCommitted() {
+            return false;
+        }
+
+        @Override
+        public void addCookie(Cookie cookie) {
+            // Intentionally ignored; nested cookies must not leak to the caller response.
+        }
+
+        @Override
+        public void setHeader(String name, String value) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void addHeader(String name, String value) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void setDateHeader(String name, long date) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void addDateHeader(String name, long date) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void setIntHeader(String name, int value) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void addIntHeader(String name, int value) {
+            // Intentionally ignored; nested headers must not leak to the caller response.
+        }
+
+        @Override
+        public void setContentLength(int length) {
+            // Intentionally ignored; nested content length must not leak to JSON output.
+        }
+
+        @Override
+        public void setContentLengthLong(long length) {
+            // Intentionally ignored; nested content length must not leak to JSON output.
+        }
+
+        @Override
+        public void setContentType(String contentType) {
+            this.contentType = contentType;
+        }
+
+        @Override
+        public String getContentType() {
+            return contentType;
+        }
+
+        @Override
+        public void setCharacterEncoding(String characterEncoding) {
+            this.characterEncoding = characterEncoding;
+        }
+
+        @Override
+        public String getCharacterEncoding() {
+            return characterEncoding != null ? characterEncoding : super.getCharacterEncoding();
         }
     }
 

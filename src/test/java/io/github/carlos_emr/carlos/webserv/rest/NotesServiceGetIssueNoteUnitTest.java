@@ -37,7 +37,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
+
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -92,6 +92,7 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "caseManagementMgr", caseManagementMgr);
         injectDependency(service, "securityInfoManager", securityInfoManager);
 
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), any(), any())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), any()))
                 .thenReturn(true);
         lenient().when(caseManagementMgr.getNote(String.valueOf(NOTE_ID))).thenReturn(casemgmtNote);
@@ -127,6 +128,8 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return the note with CPP issues filtered out when caller is in the patient's program domain")
     void shouldReturnNote_whenCallerInProgramDomain() {
+        when(caseManagementMgr.filterNotes(loggedInInfo, PROVIDER_NO, List.of(casemgmtNote), "0"))
+                .thenReturn(List.of(casemgmtNote));
         NoteIssueTo1 result = service.getIssueNote(NOTE_ID);
 
         assertThat(result).isNotNull();
@@ -143,17 +146,18 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(SecurityException.class);
         verify(caseManagementMgr, never()).getNote(any());
     }
 
     @Test
     @DisplayName("should deny access when the note does not belong to any of the caller's program domains")
     void shouldDenyAccess_whenNoteNotInCallerProgramDomain() {
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
+        when(caseManagementMgr.filterNotes(loggedInInfo, PROVIDER_NO, List.of(casemgmtNote), "0")).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -162,16 +166,17 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
-    @DisplayName("should deny access identically when the note id does not exist")
+    @DisplayName("should return not found for a missing note")
     void shouldDenyAccess_whenNoteDoesNotExist() {
         when(caseManagementMgr.getNote(String.valueOf(NOTE_ID))).thenReturn(null);
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(jakarta.ws.rs.NotFoundException.class);
     }
 
     @Test
@@ -183,7 +188,8 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
         when(casemgmtNote.getDemographic_no()).thenReturn("not-a-number");
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -195,7 +201,7 @@ class NotesServiceGetIssueNoteUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(null);
 
         assertThatThrownBy(() -> service.getIssueNote(NOTE_ID))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(SecurityException.class);
         verify(caseManagementMgr, never()).getProgramProviders(any());
         verify(caseManagementMgr, never()).getAdmission(any());
     }

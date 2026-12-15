@@ -14074,7 +14074,7 @@
     "src/main/resources/oscarResources_en.properties": {
       "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -14092,7 +14092,7 @@
     "src/main/resources/oscarResources_fr.properties": {
       "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -14110,7 +14110,7 @@
     "src/main/resources/oscarResources_es.properties": {
       "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -14128,7 +14128,7 @@
     "src/main/resources/oscarResources_pl.properties": {
       "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -14146,7 +14146,7 @@
     "src/main/resources/oscarResources_pt_BR.properties": {
       "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -21307,7 +21307,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2Action.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
@@ -21323,7 +21323,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
@@ -21339,7 +21339,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEditVersion.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
@@ -21355,7 +21355,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhoneForm.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
@@ -21371,7 +21371,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
       "reason": "Patient registration and edit tests cover posted contacts, validation feedback and stale version checks.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2ActionStaleFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostbackUnitTest.java"
@@ -21541,7 +21541,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxSendOutcomeIntegrationTest.java"
@@ -21572,7 +21572,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
       ],
@@ -21588,7 +21588,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
       ],
@@ -21604,7 +21604,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
       ],
@@ -21644,7 +21644,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21658,7 +21658,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/admin/ConfigureFax2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21683,7 +21683,7 @@
     "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
       "reason": "Preserve unconfirmed jobs on retired accounts without contacting SRFax.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdaterTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdaterUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21811,7 +21811,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/SRFaxProviderClientHttpTransportUnitTest.java",
@@ -22094,7 +22094,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
       ],
@@ -22110,7 +22110,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxDestinationUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactoryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/fax/core/FaxSenderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/FaxManagerImplTransactionIntegrationTest.java"
       ],
@@ -22958,7 +22958,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2Action.java": {
       "reason": "Check the pharmacy management action and its contact validation call.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -23761,7 +23761,7 @@
     "src/main/webapp/WEB-INF/jsp/demographic/add-form-personal.jsp": {
       "reason": "Verify the add-patient controls and the registration submission path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -23777,7 +23777,7 @@
     "src/main/webapp/WEB-INF/jsp/demographic/add.jsp": {
       "reason": "Verify the add-patient controls and the registration submission path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAdd2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2ActionSubmissionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -24098,7 +24098,7 @@
     "src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp": {
       "reason": "Check the pharmacy contact controls and the pharmacy management submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacy2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

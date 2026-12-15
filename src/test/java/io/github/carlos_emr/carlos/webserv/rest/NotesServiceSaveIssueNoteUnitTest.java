@@ -31,7 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
+
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -88,6 +88,7 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "securityInfoManager", securityInfoManager);
         injectDependency(service, "programManager2", programManager2);
 
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), any(), any())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("w"), any()))
                 .thenReturn(true);
         lenient().when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class)))
@@ -110,7 +111,8 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         NoteIssueTo1 noteIssue = minimalNoteIssue();
 
         assertThatThrownBy(() -> service.saveIssueNote(DEMOGRAPHIC_NO, noteIssue))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -121,7 +123,8 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         NoteIssueTo1 noteIssue = minimalNoteIssue();
 
         assertThatThrownBy(() -> service.saveIssueNote(DEMOGRAPHIC_NO, noteIssue))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -132,7 +135,8 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         NoteIssueTo1 noteIssue = minimalNoteIssue();
 
         assertThatThrownBy(() -> service.saveIssueNote(DEMOGRAPHIC_NO, noteIssue))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -141,10 +145,10 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         // The caller is authorized for DEMOGRAPHIC_NO but the edit payload names another
         // patient's note; without the ownership check the new revision would be written into
         // that patient's UUID chain.
-        ProgramProvider programProvider = new ProgramProvider();
-        programProvider.setProgramId(5L);
-        when(programManager2.getCurrentProgramInDomain(any(), eq(PROVIDER_NO))).thenReturn(programProvider);
 
+        var patients = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        injectDependency(service, "demographicDao", patients);
+        when(patients.lockForMerge(DEMOGRAPHIC_NO)).thenReturn(true);
         CaseManagementNote otherPatientsNote = new CaseManagementNote();
         otherPatientsNote.setDemographic_no("999");
         when(caseManagementMgr.getNote("4242")).thenReturn(otherPatientsNote);
@@ -153,6 +157,7 @@ class NotesServiceSaveIssueNoteUnitTest extends CarlosUnitTestBase {
         noteIssue.getEncounterNote().setNoteId(4242);
 
         assertThatThrownBy(() -> service.saveIssueNote(DEMOGRAPHIC_NO, noteIssue))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 }

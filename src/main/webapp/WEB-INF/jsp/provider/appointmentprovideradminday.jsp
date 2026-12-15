@@ -21,6 +21,7 @@
     https://github.com/carlos-emr/carlos
 --%>
 <!DOCTYPE html>
+<%@ page import="io.github.carlos_emr.carlos.demographic.util.DemographicXml" %>
 <%@ page import="java.nio.charset.StandardCharsets" %>
 <%@ page import="io.github.carlos_emr.carlos.appt.location.AppointmentLocationList" %>
 <%@ page import="io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver" %>

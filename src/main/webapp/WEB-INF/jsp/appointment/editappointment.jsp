@@ -224,6 +224,8 @@
 
 
     boolean isSiteSelected = false;
+    AppointmentLocationList appointmentLocations = SpringUtils.getBean(AppointmentLocationResolver.class).load();
+    boolean locationMode = appointmentLocations.isLocationMode();
     boolean bMultisites = IsPropertiesOn.isMultisitesEnable();
     List<Site> sites = siteDao.getActiveSitesByProviderNo((String) session.getAttribute("user"));
 
@@ -1227,6 +1229,18 @@
                             %>
 
                         </select>
+                        <% } else if (locationMode) {
+                            isSiteSelected = true;
+                            // First display starts from the saved booking; a re-render (patient search,
+                            // refused save) keeps what the form posted, with its legacy text still offered.
+                            AppointmentLocationList.Choice locationChoice = bFirstDisp
+                                    ? appointmentLocations.choiceFor(appt.getLocationCode(), appt.getLocation())
+                                    : AppointmentLocationList.Choice.posted(request.getParameter("locationCode"), request.getParameter("location"));
+                        %>
+		<label for="locationCode" class="visually-hidden"><fmt:message key="Appointment.formLocation"/></label>
+		<appt:locationSelect choices="<%= appointmentLocations.getChoices(locationChoice.code()) %>"
+		                     selected="<%= locationChoice.value() %>" legacy="<%= locationChoice.legacy() %>"
+		                     selectId="locationCode" cssClass="form-select"/>
                         <% } else {
                             isSiteSelected = true;
                         %>

@@ -261,7 +261,8 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
         @Test
         @DisplayName("should throw and skip consent and DAO when demographic query is called without _allergy read privilege")
         void shouldThrow_whenDemographicQueryPrivilegeDenied() {
-            denyAllergyReadPrivilege();
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy",
+                    SecurityInfoManager.READ, String.valueOf(TEST_DEMO_NO))).thenReturn(false);
 
             Date updatedAfter = new Date();
 
@@ -271,7 +272,7 @@ public class AllergyManagerUnitTest extends AllergyUnitTestBase {
                     .hasMessageContaining("_allergy");
 
             verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_allergy",
-                    SecurityInfoManager.READ, null);
+                    SecurityInfoManager.READ, String.valueOf(TEST_DEMO_NO));
             verifyNoInteractions(mockAllergyDao);
         }
 

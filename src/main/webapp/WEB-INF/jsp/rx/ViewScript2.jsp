@@ -1839,8 +1839,8 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
 
                                         <%}%>
                                         <% if (CarlosProperties.getInstance().isRxSignatureEnabled()
-                                                && loggedInInfo.getCurrentFacility() != null
-                                                && loggedInInfo.getCurrentFacility().isEnableDigitalSignatures()) { %>
+                                                && SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class)
+                                                    .isReadBooleanPreference(io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures)) { %>
                                         <%-- Topaz signature pad check removed - HTML5 signature is now standard --%>
                                         <%-- The pad is hidden once the script carries a stored signature, EXCEPT when that
                                              signature is the prescriber's stamp applied automatically on write: the stamp is

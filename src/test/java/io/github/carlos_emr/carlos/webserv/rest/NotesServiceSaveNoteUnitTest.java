@@ -35,7 +35,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
+
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -87,6 +87,7 @@ class NotesServiceSaveNoteUnitTest extends CarlosUnitTestBase {
         injectDependency(service, "caseManagementMgr", caseManagementMgr);
         injectDependency(service, "securityInfoManager", securityInfoManager);
 
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), any(), any())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("w"), any()))
                 .thenReturn(true);
         lenient().when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class)))
@@ -112,7 +113,8 @@ class NotesServiceSaveNoteUnitTest extends CarlosUnitTestBase {
         ObjectNode json = notePayload(null);
 
         assertThatThrownBy(() -> service.saveNote(DEMOGRAPHIC_NO, json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -123,7 +125,8 @@ class NotesServiceSaveNoteUnitTest extends CarlosUnitTestBase {
         ObjectNode json = notePayload(null);
 
         assertThatThrownBy(() -> service.saveNote(DEMOGRAPHIC_NO, json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -131,12 +134,15 @@ class NotesServiceSaveNoteUnitTest extends CarlosUnitTestBase {
     void shouldDenyAccess_whenUuidBelongsToAnotherPatientsChain() throws Exception {
         CaseManagementNote otherPatientsNote = new CaseManagementNote();
         otherPatientsNote.setDemographic_no("999");
-        when(caseManagementMgr.getNotesByUUID(OTHER_PATIENTS_UUID)).thenReturn(List.of(otherPatientsNote));
+        var noteDao = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO.class);
+        injectDependency(service, "caseManagementNoteDao", noteDao);
+        when(noteDao.getMostRecentNoteForUpdate(OTHER_PATIENTS_UUID)).thenReturn(otherPatientsNote);
 
         ObjectNode json = notePayload(OTHER_PATIENTS_UUID);
 
         assertThatThrownBy(() -> service.saveNote(DEMOGRAPHIC_NO, json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
 
         verify(caseManagementMgr, never()).saveNote(any(), any(), any(), any(), any(), any());
     }

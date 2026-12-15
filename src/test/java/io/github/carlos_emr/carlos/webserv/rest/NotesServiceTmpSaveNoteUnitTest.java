@@ -135,9 +135,6 @@ class NotesServiceTmpSaveNoteUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should deny access when the draft references another patient's note")
     void shouldDenyAccess_whenDraftNoteBelongsToAnotherPatient() {
-        ProgramProvider programProvider = new ProgramProvider();
-        programProvider.setProgramId(5L);
-        when(programManager2.getCurrentProgramInDomain(any(), eq(PROVIDER_NO))).thenReturn(programProvider);
 
         CaseManagementNote otherPatientsNote = new CaseManagementNote();
         otherPatientsNote.setDemographic_no("999");

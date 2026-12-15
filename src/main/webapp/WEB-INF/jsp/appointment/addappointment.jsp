@@ -223,6 +223,8 @@ Ontario, Canada
 
     int iPageSize = 5;
 
+    AppointmentLocationList appointmentLocations = SpringUtils.getBean(AppointmentLocationResolver.class).load();
+    boolean locationMode = appointmentLocations.isLocationMode();
     ApptData apptObj = ApptUtil.getAppointmentFromSession(request);
 
     CarlosProperties pros = CarlosProperties.getInstance();
@@ -1360,7 +1362,7 @@ Ontario, Canada
                         %>
                         <div class="mb-2 row">
                             <%-- The label names whichever location control this clinic's setup shows. --%>
-                            <label class="col-sm-4 col-form-label" for="<%= bMultisites ? "location" : locationEnabled ? "locationSite" : locationMode ? "locationCode" : "locationText" %>"
+                            <label class="col-sm-4 col-form-label" for="<%= bMultisites ? "location" : locationMode ? "locationCode" : "locationText" %>"
                                    id="apptLocationLabel"><fmt:message key="Appointment.formLocation"/>:</label>
                             <div class="col-sm-8">
                                 <% if (bMultisites) { %>
@@ -1381,6 +1383,19 @@ Ontario, Canada
                                     </option>
                                     <% } %>
                                 </select>
+                                <% } else if (locationMode) {
+                                    // A re-render (patient search) starts on what the form posted, as an option value.
+                                    // The hidden location field carries a pasted legacy name, which stays offered.
+                                    // The posted item stays offered even if it was disabled meanwhile (marked inactive),
+                                    // so the choice is kept and the save is refused visibly, not dropped silently.
+                                    AppointmentLocationList.Choice postedLocation = AppointmentLocationList.Choice.posted(
+                                            bFirstDisp ? null : request.getParameter("locationCode"),
+                                            bFirstDisp ? null : request.getParameter("location"));
+                                %>
+                                <appt:locationSelect choices="<%= appointmentLocations.getChoices(postedLocation.code()) %>"
+                                                     selected="<%= postedLocation.value() %>" legacy="<%= postedLocation.legacy() %>"
+                                                     selectId="locationCode" labelledBy="apptLocationLabel"
+                                                     cssClass="form-select form-select-sm"/>
                                 <% } else { %>
                                 <input type="text" id="locationText" aria-labelledby="apptLocationLabel" name="location" value="<carlos:encode value='<%= loc != null ? loc : "" %>' context="htmlAttribute"/>" class="form-control form-control-sm">
                                 <% } %>

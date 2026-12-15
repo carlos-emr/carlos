@@ -972,11 +972,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
-                    // Provider fax number and colour editors (#7110): a bare GET renders the editor;
-                    // faxNumber / colour saves and requires POST. Covered by ProEditFaxNum2ActionUnitTest
-                    // and ProEditColour2ActionUnitTest.
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
@@ -1300,6 +1295,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
+                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalPanel2Action",
                     "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
@@ -1401,8 +1397,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
@@ -2267,6 +2261,21 @@ class MutatorActionGetRejectionContractUnitTest {
                     securityInfoManager,
                     (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
                             BillingCorrectionSubmitService.class, Mockito::mock));
+        }
+        if ("io.github.carlos_emr.carlos.integration.dhdr.web".equals(actionClass.getPackageName())) {
+            // DHDR actions take one constructor. The shared granting SecurityInfoManager stands
+            // in for theirs, so the declared tuple is checked on it; every other dependency is an
+            // auto-mock that the reject path must not touch.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one constructor for the DHDR action").hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
         }
         if (actionClass.equals(DelEForm2Action.class)) {
             return new DelEForm2Action(securityInfoManager);

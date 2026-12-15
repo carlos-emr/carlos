@@ -89,12 +89,11 @@
             // Generating an eform configuration.
             if (typeof options == "undefined" || options == null || options.eform) {
                 options = options || {};
-                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true";
+                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true&ModuleType=E_FORM";
                 element.signatureDisplay = "#signatureDisplay";
                 element.signatureInput = "#signatureInput";
                 element.signatureValue = "#signatureValue"
-                element.demographicNo = options.demographicNo || jQuery("[name='efmdemographic_no']").val()
-                    || new URL(window.location.href).searchParams.get("demographic_no");
+                element.demographicNo = element.patientNumber(options.demographicNo || jQuery("[name='efmdemographic_no']").val());
 
                 var placeholder = jQuery(element.signatureInput);
                 if (!placeholder.length) {
@@ -181,6 +180,7 @@
                 if (/^[1-9][0-9]*$/.test(element.demographicNo)) {
                     pad.searchParams.set("demographicNo", element.demographicNo);
                 } else if (!pad.searchParams.has("signatureRequestId")) {
+                    target.textContent = "A patient is required to save a signature.";
                     return element;
                 }
                 var frame = document.createElement("iframe");

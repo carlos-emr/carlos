@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
-import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
+
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -109,6 +109,7 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         lenient().when(ticklerManager.getTicklerDemographicNo(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(OWNING_DEMOGRAPHIC_ID);
 
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_tickler"), any(), any())).thenReturn(true);
+        lenient().when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), any(), any())).thenReturn(true);
         lenient().when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), any(), any())).thenReturn(true);
         lenient().when(caseManagementMgr.isClientInProgramDomain(any(List.class), any(List.class))).thenReturn(true);
         lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -130,6 +131,7 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         when(note.getProviderNo()).thenReturn(PROVIDER_NO);
         when(providerMgr.getProvider(PROVIDER_NO)).thenReturn(new Provider());
 
+        when(caseManagementMgr.filterNotes(loggedInInfo, PROVIDER_NO, List.of(note), "0")).thenReturn(List.of(note));
         TicklerNoteResponse response = service.ticklerGetNote(TICKLER_NO);
 
         assertThat(response.getTicklerNote()).isNotNull();
@@ -141,11 +143,10 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         when(caseManagementMgr.getLatestLinkByTableId(CaseManagementNoteLink.TICKLER, Long.valueOf(TICKLER_NO))).thenReturn(linkTo(NOTE_ID));
         when(caseManagementMgr.getNote(NOTE_ID.toString())).thenReturn(note);
         when(note.getDemographic_no()).thenReturn(OWNING_DEMOGRAPHIC_NO);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
-
-        TicklerNoteResponse response = service.ticklerGetNote(TICKLER_NO);
-
-        assertThat(response.getTicklerNote()).isNull();
+        when(caseManagementMgr.filterNotes(loggedInInfo, PROVIDER_NO, List.of(note), "0")).thenReturn(List.of());
+        assertThatThrownBy(() -> service.ticklerGetNote(TICKLER_NO))
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -174,7 +175,8 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         ObjectNode json = ticklerSaveNoteJson();
 
         assertThatThrownBy(() -> service.ticklerSaveNote(json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOfSatisfying(jakarta.ws.rs.WebApplicationException.class, error ->
+                        org.assertj.core.api.Assertions.assertThat(error.getResponse().getStatus()).isEqualTo(403));
     }
 
     @Test
@@ -192,11 +194,11 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
     void shouldDenyTicklerSaveNote_whenTicklerBelongsToAnotherPatient() {
         // The caller is authorized for OWNING_DEMOGRAPHIC_ID, but the tickler id they supplied
         // resolves to no tickler for that patient -- it is another patient's tickler.
-        when(ticklerDao.findByTicklerNoDemo(SAVE_TICKLER_ID, OWNING_DEMOGRAPHIC_ID)).thenReturn(Collections.emptyList());
+        when(ticklerDao.findForUpdate(SAVE_TICKLER_ID)).thenReturn(null);
         ObjectNode json = ticklerSaveNoteJson();
 
         assertThatThrownBy(() -> service.ticklerSaveNote(json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(jakarta.ws.rs.NotFoundException.class);
     }
 
     @Test
@@ -215,7 +217,7 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         Tickler tickler = new Tickler();
         tickler.setId(SAVE_TICKLER_ID);
         tickler.setDemographicNo(OWNING_DEMOGRAPHIC_ID);
-        when(ticklerDao.findByTicklerNoDemo(SAVE_TICKLER_ID, OWNING_DEMOGRAPHIC_ID)).thenReturn(List.of(tickler));
+        when(ticklerDao.findForUpdate(SAVE_TICKLER_ID)).thenReturn(tickler);
         when(caseManagementMgr.getNote(NOTE_ID.toString())).thenReturn(note);
         when(note.getDemographic_no()).thenReturn("999");
 
@@ -223,6 +225,6 @@ class NotesServiceTicklerNoteUnitTest extends CarlosUnitTestBase {
         json.put("noteId", NOTE_ID.intValue());
 
         assertThatThrownBy(() -> service.ticklerSaveNote(json))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(jakarta.ws.rs.BadRequestException.class);
     }
 }

@@ -39,6 +39,9 @@ for (const [label, body, expected] of [
     try {
       const dir = path.join(root, 'debian', 'assets', 'o19-manifest');
       fs.mkdirSync(dir, { recursive: true });
+      for (const file of ['test-address-index.py', 'build-address-index.py']) {
+        fs.copyFileSync(path.join(__dirname, '..', 'debian', file), path.join(root, 'debian', file));
+      }
       const shipped = path.join(__dirname, '..', 'debian', 'assets', 'o19-manifest');
       for (const name of fs.readdirSync(shipped).filter((n) => n.endsWith('.json'))) {
         fs.copyFileSync(path.join(shipped, name), path.join(dir, name));

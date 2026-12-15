@@ -2418,7 +2418,7 @@ if (userAgent != null) {
                 dataType: "json",
                 success: function (data, status, xhr) {
                     HideSpin();
-                    const updated = xhr.getResponseHeader('X-Consultation-Version');
+                    const updated = xhr?.getResponseHeader('X-Consultation-Version');
                     if (updated && form.elements.consultationVersion) form.elements.consultationVersion.value = updated;
                     if (data.errorMessage) {
                         alert(data.errorMessage.replace(/\\n/g, '\n'));
@@ -2435,6 +2435,12 @@ if (userAgent != null) {
                         }
                         isSignatureSaved = true;
                     }
+                        if (data.attachmentReviewRequired) {
+                            if (window.confirm(formatPreviewMessage(previewAttachmentsUnavailableMessage, data.attachmentWarnings.join("\n")))) {
+                                getConsultFormPrintPreview(form, data.consultAttachmentApproval);
+                            }
+                            return;
+                        }
                     showPreview(data.consultPDF, data.consultPDFName);
                     if (data.warningMessage) {
                         alert(data.warningMessage.replace(/\\n/g, '\n'));
@@ -2446,6 +2452,18 @@ if (userAgent != null) {
                 }
             });
         }
+
+	        function formatPreviewMessage(template) {
+	            var formatted = template;
+	            for (var i = 1; i < arguments.length; i++) {
+	                var value = arguments[i];
+	                if (value === null || typeof value === 'undefined') {
+	                    value = '';
+	                }
+	                formatted = formatted.split('{' + (i - 1) + '}').join(value);
+	            }
+	            return formatted.replace(/\\n/g, '\n');
+	        }
 
         function showPreview(base64PDF, pdfName) {
             const pdfData = new Uint8Array(atob(base64PDF).split('').map(char => char.charCodeAt(0)));

@@ -116,6 +116,8 @@ public class DocumentManagerImpl implements DocumentManager {
 
     @Autowired
     private OutboundEmailArchiveDao outboundEmailArchiveDao;
+
+    @Autowired
     private io.github.carlos_emr.carlos.commn.dao.DemographicDao demographicDao;
 
     @Autowired
@@ -339,7 +341,9 @@ public class DocumentManagerImpl implements DocumentManager {
 
     public List<Document> getDocumentsByDemographicIdUpdateAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_edoc", "r");
-        List<Document> results = documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive);
+        List<Document> results = withoutOutboundEmailArchiveEntries(
+                documentDao.findByDemographicUpdateAfterDate(demographicId, updatedAfterThisDateExclusive),
+                Document::getDocumentNo);
         LogAction.addLogSynchronous(loggedInInfo, "DocumentManager.getDocumentsByDemographicIdUpdateAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return results;
     }

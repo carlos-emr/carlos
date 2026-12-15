@@ -216,6 +216,14 @@ public class DemographicUpdate2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        List<String> identityFieldErrors = Demographic.validateIdentityFieldLengths(
+                request.getParameter("nameUsed"), request.getParameter("pronouns"), request.getParameter("gender"));
+        if (!identityFieldErrors.isEmpty()) {
+            request.setAttribute("fieldLengthValidationErrors", identityFieldErrors);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
+        }
+
         Demographic demographic = demographicDao.getDemographic(demoNo);
         if (demographic == null) {
             logger.warn("DemographicUpdate2Action: patient record not found");

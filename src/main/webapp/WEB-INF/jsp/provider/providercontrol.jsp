@@ -41,6 +41,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderWriteGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderAppointmentReadGate" %>
