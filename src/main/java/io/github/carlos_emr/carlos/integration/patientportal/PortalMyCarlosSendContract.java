@@ -79,7 +79,13 @@ final class PortalMyCarlosSendContract {
     /** What a signature covers: never the base64 text, never the payload alone. */
     enum SignedObject {
         INBOX_KEY("mycarlos-send/1 inbox-key-signature"),
-        REQUEST("mycarlos-send/1 request-signature");
+        REQUEST("mycarlos-send/1 request-signature"),
+        /** The patient device's signature over what it sent. The clinic verifies it, never makes it. */
+        ENVELOPE("mycarlos-send/1 envelope-signature"),
+        /** The clinic's acknowledgement of a send: collected, filed, refused, recalled. */
+        ACK("mycarlos-send/1 ack-signature"),
+        /** The patient device's signature over a recall. The clinic verifies it, never makes it. */
+        RECALL("mycarlos-send/1 recall-signature");
 
         private final byte[] domain;
 

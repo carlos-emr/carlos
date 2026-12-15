@@ -50,6 +50,8 @@ import org.hibernate.jdbc.ReturningWork;
 final class PortalUploadRequestDao {
     static final String OPEN = "open";
     static final String WITHDRAWN = "withdrawn";
+    static final String ANSWERED = "answered";
+    static final String ANSWER_REFUSED = "answer_refused";
 
     /** One request. {@code need} and {@code why} are the staff member's words to the patient. */
     record Row(long id, String clinicId, String requestRef, int demographicNo, String recipientId,
@@ -84,6 +86,12 @@ final class PortalUploadRequestDao {
             created_by_provider_no,state_changed_at,row_version
             FROM mycarlos_upload_request
             WHERE BINARY clinic_id=BINARY ? AND demographic_no=? AND BINARY request_ref=BINARY ? FOR UPDATE""";
+    private static final String FIND_BY_REF_FOR_UPDATE = """
+            SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
+            created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
+            created_by_provider_no,state_changed_at,row_version
+            FROM mycarlos_upload_request
+            WHERE BINARY clinic_id=BINARY ? AND BINARY request_ref=BINARY ? FOR UPDATE""";
     private static final String OPEN_FOR_UPDATE = """
             SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
             created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
@@ -162,6 +170,20 @@ final class PortalUploadRequestDao {
                 }
             }
         });
+    }
+
+    /**
+     * A request by its reference alone, locked for a state change: for what arrives from the
+     * portal naming a request. The caller must still check that the row's patient and recipient
+     * are the ones the sending device is bound to; the reference by itself proves neither.
+     */
+    Optional<Row> findByRefForUpdate(String clinicId, String requestRef) {
+        List<Row> found = list(FIND_BY_REF_FOR_UPDATE, q -> {
+            q.setString(1, clinicId);
+            q.setString(2, requestRef);
+        });
+        Checks.require(found.size() <= 1);
+        return found.stream().findFirst();
     }
 
     /** One patient's request by its reference, locked for a state change. */

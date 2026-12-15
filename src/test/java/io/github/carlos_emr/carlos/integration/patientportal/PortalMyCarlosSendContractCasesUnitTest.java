@@ -205,6 +205,29 @@ class PortalMyCarlosSendContractCasesUnitTest {
     }
 
     @Test
+    @DisplayName("should hold every signing domain the fixture names, and no other")
+    void shouldHoldSigningDomains_asFixtureNames() {
+        Map<String, PortalMyCarlosSendContract.SignedObject> byName = Map.of(
+                "inbox_key", PortalMyCarlosSendContract.SignedObject.INBOX_KEY,
+                "request", PortalMyCarlosSendContract.SignedObject.REQUEST,
+                "envelope", PortalMyCarlosSendContract.SignedObject.ENVELOPE,
+                "ack", PortalMyCarlosSendContract.SignedObject.ACK,
+                "recall", PortalMyCarlosSendContract.SignedObject.RECALL);
+        List<String> named = new ArrayList<>();
+        FIXTURE.get("signing_domains").fieldNames().forEachRemaining(named::add);
+        assertThat(named).containsExactlyInAnyOrderElementsOf(byName.keySet());
+        assertThat(PortalMyCarlosSendContract.SignedObject.values()).hasSize(byName.size());
+
+        byte[] payload = {1, 2, 3};
+        byName.forEach((name, object) -> assertThat(object.signingInput(payload))
+                .as(name)
+                .isEqualTo(PortalMyCarlosSendJson.frame(hex(FIXTURE.get("signing_domains").get(name)), payload)));
+        // The acknowledgement the clinic signs, byte for byte.
+        assertThat(PortalMyCarlosSendContract.SignedObject.ACK.signingInput(hex(FIXTURE.at("/acks/collected/canonical"))))
+                .isEqualTo(hex(FIXTURE.at("/acks/collected/signing_input")));
+    }
+
+    @Test
     @DisplayName("should name the inbox key and bind a request copy as the fixture does")
     void shouldDeriveKidAndSealAad_asFixtureSays() {
         byte[] publicKey = new byte[32];
