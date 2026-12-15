@@ -109,4 +109,4 @@ if (require.main === module)
     process.exitCode = 2;
   });
 
-module.exports = { cases };
+module.exports = { cases, setup, plan, members };

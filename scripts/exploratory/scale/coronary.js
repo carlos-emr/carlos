@@ -93,9 +93,14 @@ function expected({ sex, age, hdl, chol, bp, therapy, smoke }) {
     .join(',');
   return [score, level, t.percent[i] + '%', highlight, pigments[level]].join(' / ');
 }
-async function visit({ p, base }, t) {
+async function measure({ p, base, legacy }, t) {
   if (p.url() === 'about:blank')
-    await p.goto(base + '/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction');
+    await p.goto(
+      base +
+        (legacy
+          ? '/oscarEncounter/calculators/CoronaryArteryDiseaseRiskPrediction.jsp'
+          : '/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction')
+    );
   const form = p.locator('form[name=calCorArDi]');
   await form.locator('[name=sex][value=' + t.sex + ']').check();
   await form.locator('[name=age]').fill(String(t.age));
@@ -131,6 +136,10 @@ async function visit({ p, base }, t) {
       .join(','),
     [...new Set(cells.map((c) => c[1]))].join(','),
   ].join(' / ');
+  return actual;
+}
+async function visit(ctx, t) {
+  const actual = await measure(ctx, t);
   record(
     t.key,
     'coronary-' + t.sex,
@@ -145,4 +154,4 @@ if (require.main === module)
     console.error(e.stack.slice(0, 500));
     process.exitCode = 2;
   });
-module.exports = { plan, expected };
+module.exports = { plan, expected, measure };

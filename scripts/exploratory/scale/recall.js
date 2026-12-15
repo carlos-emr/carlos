@@ -220,4 +220,4 @@ if (require.main === module)
     process.exitCode = 2;
   });
 
-module.exports = { cases, shift };
+module.exports = { cases, shift, setup, plan, id, variants, expected };

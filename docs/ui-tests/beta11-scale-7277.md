@@ -4,7 +4,7 @@
 
 **Review historical screening eligibility first.** A future exclusion can mark an earlier PAP, mammogram or FOBT result ineligible. A separate FOBT rule also counts future colonoscopies. A date-boundary problem from the previous flowsheet investigation can silently substitute older observations in a limited list.
 
-This run exercised the Ontario demo on [main at 44efa2e3159](https://github.com/carlos-emr/carlos/commit/44efa2e31597663769ee6704e8d1003e469b00db). The test branch stacks on the [parent snapshot](https://github.com/carlos-emr/carlos/commit/36c07163070fd091259b9a87d4536359a861dee2) headed for release/2026.08. [The beta10 diff](https://github.com/carlos-emr/carlos/compare/e82bfe3876f40800581c57d28b88adc8f1498d55...44efa2e31597663769ee6704e8d1003e469b00db) guided the checks. All new observations are from CARLOS. The [paired comparison](family-month-7277.md) remains the source for OSCAR 19 and the original outbound files.
+This run exercised the Ontario demo on [main at 44efa2e3159](https://github.com/carlos-emr/carlos/commit/44efa2e31597663769ee6704e8d1003e469b00db). The test branch stacks on the [parent snapshot](https://github.com/carlos-emr/carlos/commit/36c07163070fd091259b9a87d4536359a861dee2) headed for release/2026.08. [The beta10 diff](https://github.com/carlos-emr/carlos/compare/e82bfe3876f40800581c57d28b88adc8f1498d55...44efa2e31597663769ee6704e8d1003e469b00db) guided the checks. This report covers the CARLOS run. See the [OSCAR 19 follow-up](beta11-paired-7293.md) for the paired checks and investigation of intent, and the [family month](family-month-7277.md) for the original outbound files.
 
 ## What grew
 

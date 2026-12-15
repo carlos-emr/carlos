@@ -110,12 +110,16 @@ function makeFile(week) {
   const lines = week.claims.flatMap((c) => c.items);
   const net = lines.reduce((s, l) => s + l.paid, 0),
     gross = lines.reduce((s, l) => s + l.fee, 0);
-  const records = ['HR1V030000096072800  ' + week.date + field(week.marker, 30) + digits(net, 9) + ' '];
+  const ohip = week.ohip || '960728';
+  assert.match(ohip, /^\d{6}$/);
+  const records = ['HR1V0300000' + ohip + '00  ' + week.date + field(week.marker, 30) + digits(net, 9) + ' '];
   for (const claim of week.claims) {
     records.push(
       'HR4' +
         claim.claimNo +
-        '196072800' +
+        '1' +
+        ohip +
+        '00' +
         digits(claim.id, 8) +
         field('FAKE-FP' + claim.patient, 14) +
         field('DEMO', 5) +
@@ -293,4 +297,4 @@ if (require.main === module)
     console.error(e.stack.slice(0, 500));
     process.exitCode = 2;
   });
-module.exports = { plan, makeFile, feesSQL, cents };
+module.exports = { plan, makeFile, feesSQL, cents, details };
