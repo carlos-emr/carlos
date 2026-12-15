@@ -80,6 +80,8 @@ public class PortalStaffContextResolver {
     /** Clinic-wide email history is an administrator READ operation. */
     public static final String OBJECT_EMAIL_AUDIT = "_admin";
     public static final String OBJECT_BOOKING_PROMPT = "_portal.booking_prompt";
+    /** Asking a patient to send the clinic something (mycarlos-send/1). */
+    public static final String OBJECT_UPLOAD_REQUEST = "_portal.upload_request";
 
     private static final Map<String, String> PERMISSION_BY_OBJECT =
             Map.of(
@@ -96,7 +98,9 @@ public class PortalStaffContextResolver {
                     OBJECT_EMAIL_AUDIT,
                     PatientPortalStaffContext.PERMISSION_EMAIL_AUDIT_READ,
                     OBJECT_BOOKING_PROMPT,
-                    PatientPortalStaffContext.PERMISSION_BOOKING_PROMPT_MANAGE);
+                    PatientPortalStaffContext.PERMISSION_BOOKING_PROMPT_MANAGE,
+                    OBJECT_UPLOAD_REQUEST,
+                    PatientPortalStaffContext.PERMISSION_UPLOAD_REQUEST_MANAGE);
 
     private static final String NO_PRIVILEGE = "missing required sec object (%s r)";
     private static final String OR_READ = " r or ";

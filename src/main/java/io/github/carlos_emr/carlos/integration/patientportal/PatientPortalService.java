@@ -104,6 +104,11 @@ public class PatientPortalService implements Closeable {
             PatientPortalService.CHOICE_WITHDRAWN_DETAIL, PatientPortalService.CHOICE_EXPIRED_DETAIL,
             PatientPortalService.CHOICE_RESULT_CONFLICT_DETAIL,
             "key_missing", "key_revoked", "key_changed",
+            // mycarlos-send/1: the upload request and inbox key statement routes' refusal codes.
+            "request_conflict", "recipient_mismatch", "device_not_accepted", "bad_copies", "duplicate_device",
+            "bad_sealed_copy", "bad_window", "bad_time", "expired", "serial_rollback", "serial_reused",
+            "bad_statement", "object_too_large", "bad_type", "bad_id", "clinic_mismatch", "bad_serial",
+            "bad_number",
             PatientPortalException.MODULE_DISABLED_DETAIL,
             PatientPortalException.MODULE_SWITCHES_UNAVAILABLE_DETAIL);
 
@@ -145,6 +150,8 @@ public class PatientPortalService implements Closeable {
             "/internal/carlos/contact-reviews/%d/decision";
 
     private static final String CLINIC_KEYS_PATH = "/internal/carlos/mycarlos/clinic-keys";
+    private static final String INBOX_KEY_STATEMENT_PATH = "/internal/carlos/mycarlos/send/inbox-key-statement";
+    private static final String UPLOAD_REQUESTS_PATH = "/internal/carlos/patients/%d/upload-requests";
     private static final String PUT = "PUT";
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -247,6 +254,98 @@ public class PatientPortalService implements Closeable {
         }
         return fetch(PUT, CLINIC_KEYS_PATH, inventory.toJson(objectMapper).toString(), OK, caller,
                 payload -> PatientPortalClinicKeysPublishResult.fromJson(payload, settings.clinicId(), inventory));
+    }
+
+    /** What the portal now holds as the clinic's inbox key statement. */
+    public record InboxKeyStatementPublication(long serial, long notAfter, boolean changed) {}
+
+    /**
+     * Hands the portal the clinic's signed inbox key statement ({@code mycarlos-send/1}), which it
+     * serves to patients' apps. The portal keeps one statement, the latest; it does not verify the
+     * signature, the app does.
+     *
+     * @param compactStatement the signed statement for the active inbox key, compact form
+     * @param expectedSerial the statement's serial, which the portal must confirm
+     * @param job the key-publish job identity
+     * @throws PortalRequestPreparationException when the statement or the job identity is unusable
+     * @throws PatientPortalException when transport fails or the portal refuses (for example
+     *     {@code serial_rollback}) or misstates the publication
+     */
+    public InboxKeyStatementPublication publishInboxKeyStatement(
+            String compactStatement, long expectedSerial, PortalJobAssertionSigner job) {
+        if (job == null || job.job() != PortalJob.KEY_PUBLISH) {
+            throw new PortalRequestPreparationException(
+                    "the inbox key statement must be published by the key-publish job");
+        }
+        if (compactStatement == null || compactStatement.length() < 3 || compactStatement.length() > 4096
+                || !compactStatement.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) {
+            throw new PortalRequestPreparationException("the inbox key statement is not a compact signed object");
+        }
+        Caller caller = (request, method, uri, body) -> request.setHeader(JOB_ASSERTION_HEADER,
+                job.sign(PortalJob.PERMISSION_INBOX_KEY_PUBLISH, settings.clinicId(), method, uri, body));
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("statement", compactStatement);
+        return fetch(PUT, INBOX_KEY_STATEMENT_PATH, body.toString(), OK, caller, payload -> {
+            long serial = PortalJson.positiveLong(payload, "serial");
+            if (serial != expectedSerial) {
+                throw new PortalContractException("portal confirmed another inbox key statement");
+            }
+            return new InboxKeyStatementPublication(serial, PortalJson.positiveLong(payload, "not_after"),
+                    PortalJson.requiredBool(payload, "changed"));
+        });
+    }
+
+    /**
+     * Sends one upload request for a patient: the opaque reference, the limits and one sealed copy
+     * per accepted device. The portal cannot read the copies. Sending the same request again is
+     * answered with the request as first stored.
+     *
+     * @return true when the portal stored it now, false when it already held this same request
+     * @throws PatientPortalException when transport fails or the portal refuses: {@code 404} for a
+     *     patient with no portal account, {@code 409} {@code module_disabled} or
+     *     {@code request_conflict}, {@code 422} with the rule broken (for example
+     *     {@code device_not_accepted} when the patient's devices changed)
+     */
+    public boolean createUploadRequest(int demographicNo, PortalUploadRequestComposer.Composed request,
+            PatientPortalStaffContext staff) {
+        if (request == null || request.copies().isEmpty()) {
+            throw new PortalRequestPreparationException("an upload request with a sealed copy is required");
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("request_ref", request.requestRef());
+        body.put("recipient_id", request.recipientId());
+        body.put("created_at", request.createdAt());
+        body.put("expires_at", request.expiresAt());
+        body.put("max_files", request.maxFiles());
+        body.put("max_bytes", request.maxBytes());
+        var copies = body.putArray("copies");
+        for (PortalUploadRequestComposer.Copy copy : request.copies()) {
+            ObjectNode item = copies.addObject();
+            item.put("device_key_id", copy.deviceKeyId());
+            item.put("sealed", PortalMyCarlosSendJson.base64Url(copy.sealed().copy()));
+        }
+        Parsed parsed = send(POST, UPLOAD_REQUESTS_PATH, body.toString(), staff, demographicNo);
+        try {
+            JsonNode payload = parsed.payload();
+            if (parsed.statusCode() != CREATED && parsed.statusCode() != OK
+                    || !request.requestRef().equals(PortalJson.requiredText(payload, "request_ref"))
+                    || PortalJson.positiveInt(payload, "demographic_no") != demographicNo
+                    || !"open".equals(PortalJson.requiredText(payload, "state"))
+                    || PortalJson.requiredLong(payload, "created_at") != request.createdAt()
+                    || PortalJson.requiredLong(payload, "expires_at") != request.expiresAt()
+                    || PortalJson.positiveInt(payload, "max_files") != request.maxFiles()
+                    || PortalJson.positiveLong(payload, "max_bytes") != request.maxBytes()) {
+                throw new PortalContractException("portal did not confirm the upload request");
+            }
+            boolean created = PortalJson.requiredBool(payload, "created");
+            if (created != (parsed.statusCode() == CREATED)) {
+                throw new PortalContractException("portal did not confirm the upload request");
+            }
+            return created;
+        } catch (PortalContractException exception) {
+            throw PatientPortalException.ofMalformedResponse(
+                    parsed.statusCode(), templateOf(UPLOAD_REQUESTS_PATH), exception);
+        }
     }
 
     /** Reads saved attempts using only the administrator read attestation and fixed audit endpoint. */

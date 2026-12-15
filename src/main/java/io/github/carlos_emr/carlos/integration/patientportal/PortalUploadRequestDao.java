@@ -1,0 +1,232 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.patientportal;
+
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Checks;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Jdbc;
+import jakarta.persistence.EntityManagerFactory;
+import java.nio.charset.StandardCharsets;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.hibernate.jdbc.ReturningWork;
+
+/**
+ * The clinic's own record of the upload requests it made ({@code mycarlos_upload_request}). The
+ * portal holds only the opaque reference and the limits; this table is where the clinic can see
+ * what it asked, and it is the authority on whether a request is still open.
+ *
+ * <p>Every call runs inside the caller's myCarlos transaction, as the other myCarlos tables do. A
+ * state change names the row version it read, so two staff acting on one request cannot both win.
+ * Every statement is a fixed text with bound parameters.
+ *
+ * @since 2026-12-15
+ */
+final class PortalUploadRequestDao {
+    static final String OPEN = "open";
+    static final String WITHDRAWN = "withdrawn";
+
+    /** One request. {@code need} and {@code why} are the staff member's words to the patient. */
+    record Row(long id, String clinicId, String requestRef, int demographicNo, String recipientId,
+            String providerNo, String need, String why, int maxFiles, long maxBytes, long createdAt,
+            long expiresAt, String signerKid, String signedRequest, byte[] requestSha256, String state,
+            Long reAsksRequestId, String createdByProviderNo, long stateChangedAt, long rowVersion) {
+        /** Open and not past its time: the patient can still answer it. */
+        boolean openAt(long now) {
+            return OPEN.equals(state) && now < expiresAt;
+        }
+
+        Row withId(long newId) {
+            return new Row(newId, clinicId, requestRef, demographicNo, recipientId, providerNo, need, why, maxFiles,
+                    maxBytes, createdAt, expiresAt, signerKid, signedRequest, requestSha256, state, reAsksRequestId,
+                    createdByProviderNo, stateChangedAt, rowVersion);
+        }
+
+        @Override
+        public String toString() {
+            return "UploadRequestRow[REDACTED]";
+        }
+    }
+
+    private static final String INSERT = """
+            INSERT INTO mycarlos_upload_request (clinic_id,request_ref,demographic_no,recipient_id,provider_no,
+            need,why,max_files,max_bytes,created_at,expires_at,signer_kid,signed_request,request_sha256,state,
+            re_asks_request_id,created_by_provider_no,state_changed_at,row_version)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""";
+    private static final String FIND_FOR_UPDATE = """
+            SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
+            created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
+            created_by_provider_no,state_changed_at,row_version
+            FROM mycarlos_upload_request
+            WHERE BINARY clinic_id=BINARY ? AND demographic_no=? AND BINARY request_ref=BINARY ? FOR UPDATE""";
+    private static final String OPEN_FOR_UPDATE = """
+            SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
+            created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
+            created_by_provider_no,state_changed_at,row_version
+            FROM mycarlos_upload_request
+            WHERE BINARY clinic_id=BINARY ? AND demographic_no=? AND state='open' AND expires_at>?
+            ORDER BY id FOR UPDATE""";
+    private static final String LATEST = """
+            SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
+            created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
+            created_by_provider_no,state_changed_at,row_version
+            FROM mycarlos_upload_request
+            WHERE BINARY clinic_id=BINARY ? AND demographic_no=? ORDER BY id DESC LIMIT ?""";
+    private static final String CLOSE_OPEN = """
+            UPDATE mycarlos_upload_request SET state=?,state_changed_at=?,row_version=row_version+1
+            WHERE id=? AND row_version=? AND state='open'""";
+
+    private final EntityManagerFactory factory;
+
+    PortalUploadRequestDao(EntityManagerFactory factory) {
+        this.factory = Objects.requireNonNull(factory);
+    }
+
+    private <T> T owned(ReturningWork<T> work) {
+        return Jdbc.owned(factory, work);
+    }
+
+    private static Row map(ResultSet rows) throws SQLException {
+        long reAsks = rows.getLong("re_asks_request_id");
+        Long reAsksId = rows.wasNull() ? null : reAsks;
+        Row row = new Row(rows.getLong("id"), rows.getString("clinic_id"), rows.getString("request_ref"),
+                rows.getInt("demographic_no"), rows.getString("recipient_id"), rows.getString("provider_no"),
+                rows.getString("need"), rows.getString("why"), rows.getInt("max_files"), rows.getLong("max_bytes"),
+                rows.getLong("created_at"), rows.getLong("expires_at"), rows.getString("signer_kid"),
+                Jdbc.ascii(rows.getBytes("signed_request")), rows.getBytes("request_sha256"), rows.getString("state"),
+                reAsksId, rows.getString("created_by_provider_no"), rows.getLong("state_changed_at"),
+                rows.getLong("row_version"));
+        Checks.positive(row.id());
+        return row;
+    }
+
+    /** Stores a new request as {@code open}. */
+    Row insert(Row row) {
+        return owned(c -> {
+            Checks.require(row.id() == 0 && OPEN.equals(row.state()) && row.rowVersion() == 0);
+            try (var q = c.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS)) {
+                q.setString(1, row.clinicId());
+                q.setString(2, row.requestRef());
+                q.setInt(3, row.demographicNo());
+                q.setString(4, row.recipientId());
+                q.setString(5, row.providerNo());
+                q.setString(6, row.need());
+                q.setString(7, row.why());
+                q.setInt(8, row.maxFiles());
+                q.setLong(9, row.maxBytes());
+                q.setLong(10, row.createdAt());
+                q.setLong(11, row.expiresAt());
+                q.setString(12, row.signerKid());
+                q.setBytes(13, row.signedRequest().getBytes(StandardCharsets.US_ASCII));
+                q.setBytes(14, row.requestSha256());
+                q.setString(15, row.state());
+                if (row.reAsksRequestId() == null) {
+                    q.setNull(16, Types.BIGINT);
+                } else {
+                    q.setLong(16, row.reAsksRequestId());
+                }
+                q.setString(17, row.createdByProviderNo());
+                q.setLong(18, row.stateChangedAt());
+                q.setLong(19, row.rowVersion());
+                Jdbc.changed(q.executeUpdate());
+                try (var keys = q.getGeneratedKeys()) {
+                    Checks.require(keys.next());
+                    long id = keys.getLong(1);
+                    Checks.positive(id);
+                    return row.withId(id);
+                }
+            }
+        });
+    }
+
+    /** One patient's request by its reference, locked for a state change. */
+    Optional<Row> findForUpdate(String clinicId, int demographicNo, String requestRef) {
+        List<Row> found = list(FIND_FOR_UPDATE, q -> {
+            q.setString(1, clinicId);
+            q.setInt(2, demographicNo);
+            q.setString(3, requestRef);
+        });
+        Checks.require(found.size() <= 1);
+        return found.stream().findFirst();
+    }
+
+    /**
+     * One patient's requests that are open and not past their time, locked, so the caps hold when
+     * two staff ask at once.
+     */
+    List<Row> openForPatientForUpdate(String clinicId, int demographicNo, long now) {
+        return list(OPEN_FOR_UPDATE, q -> {
+            q.setString(1, clinicId);
+            q.setInt(2, demographicNo);
+            q.setLong(3, now);
+        });
+    }
+
+    /** One patient's latest requests, newest first. */
+    List<Row> latestForPatient(String clinicId, int demographicNo, int limit) {
+        Checks.require(limit >= 1 && limit <= 200);
+        return list(LATEST, q -> {
+            q.setString(1, clinicId);
+            q.setInt(2, demographicNo);
+            q.setInt(3, limit);
+        });
+    }
+
+    private List<Row> list(String fixedStatement, Jdbc.Parameters parameters) {
+        return owned(c -> {
+            try (PreparedStatement q = c.prepareStatement(fixedStatement)) {
+                parameters.bind(q);
+                try (var rows = q.executeQuery()) {
+                    List<Row> out = new ArrayList<>();
+                    while (rows.next()) {
+                        out.add(map(rows));
+                    }
+                    return out;
+                }
+            }
+        });
+    }
+
+    /**
+     * Moves an open request to another state.
+     *
+     * @return false when the row is no longer open at the version read, so nothing changed
+     */
+    boolean closeOpen(Row read, String state, long at) {
+        Checks.require(!OPEN.equals(state));
+        return owned(c -> {
+            try (var q = c.prepareStatement(CLOSE_OPEN)) {
+                q.setString(1, state);
+                q.setLong(2, at);
+                q.setLong(3, read.id());
+                q.setLong(4, read.rowVersion());
+                return q.executeUpdate() == 1;
+            }
+        });
+    }
+}

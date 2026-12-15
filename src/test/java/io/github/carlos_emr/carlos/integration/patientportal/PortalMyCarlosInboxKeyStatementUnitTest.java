@@ -179,6 +179,9 @@ class PortalMyCarlosInboxKeyStatementUnitTest {
             // One serial for two keys (serial_reused in the app).
             {"format=1", "active=2", "key.1=" + KEY_A, "status.1=revoked", "serial.1=2", "key.2=" + KEY_B,
                 "status.2=active", "serial.2=2"},
+            // ... or for two revoked keys, both below the active one.
+            {"format=1", "active=3", "key.1=" + KEY_A, "status.1=revoked", "serial.1=2", "key.2=" + KEY_B,
+                "status.2=revoked", "serial.2=2", "key.3=" + KEY_C, "status.3=active", "serial.3=5"},
             // The active key below a revocation (serial_rollback in an app that saw it).
             {"format=1", "active=2", "key.1=" + KEY_A, "status.1=revoked", "serial.1=5", "key.2=" + KEY_B,
                 "status.2=active", "serial.2=4"},

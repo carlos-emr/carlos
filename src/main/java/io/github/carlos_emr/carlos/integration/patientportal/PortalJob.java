@@ -44,7 +44,8 @@ public enum PortalJob {
     BOOKING_SYNC("booking-sync", Set.of(PortalJob.PERMISSION_BOOKING_PROMPT_SYNC)),
 
     /** Publishes the clinic's complete document-signing public key inventory. */
-    KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH)),
+    KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH,
+            PortalJob.PERMISSION_INBOX_KEY_PUBLISH)),
 
     /** Collects device proofs and publishes locally authorized approval decisions. */
     DEVICE_APPROVAL_SYNC("device-approval-sync", Set.of(
@@ -64,6 +65,8 @@ public enum PortalJob {
 
     /** Publish public signing keys; staff callers never hold this job-only permission. */
     public static final String PERMISSION_CLINIC_KEYS_PUBLISH = "portal.mycarlos.clinic_keys.publish";
+    /** Publish the clinic's signed inbox key statement (mycarlos-send/1). */
+    public static final String PERMISSION_INBOX_KEY_PUBLISH = "portal.mycarlos.send.inbox_key.publish";
 
     public static final String PERMISSION_APPROVAL_REQUESTS_READ = "portal.mycarlos.device_approval.requests.read";
     public static final String PERMISSION_APPROVAL_CHALLENGES_PUBLISH = "portal.mycarlos.device_approval.challenges.publish";
