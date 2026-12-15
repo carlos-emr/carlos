@@ -104,6 +104,7 @@ public class PatientPortalService implements Closeable {
             PatientPortalService.PAYMENT_REQUEST_OPERATION_CONFLICT_DETAIL,
             PatientPortalService.PAYMENT_REQUEST_PAST_DUE_DETAIL,
             PatientPortalService.PAYMENT_REQUEST_STATE_CONFLICT_DETAIL,
+            PatientPortalService.PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL,
             "payment request is invalid", PatientPortalService.CHOICE_NOT_PENDING_DETAIL,
             PatientPortalService.CHOICE_WITHDRAWN_DETAIL, PatientPortalService.CHOICE_EXPIRED_DETAIL,
             PatientPortalService.CHOICE_RESULT_CONFLICT_DETAIL,
@@ -132,6 +133,13 @@ public class PatientPortalService implements Closeable {
             "operation id or invoice reference was used for a different payment request";
     public static final String PAYMENT_REQUEST_STATE_CONFLICT_DETAIL =
             "payment request is in a state this cannot apply to";
+    /**
+     * The portal's {@code 409} for a settlement-job replacement that does not match the request it
+     * replaces (asks more, other terms, or that request already has its replacement). The refusal is
+     * lasting: CARLOS closes the unsent replacement on it, as on the uniform not-found.
+     */
+    public static final String PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL =
+            "the replacement does not match the request it replaces";
     private static final String PAYMENT_REQUESTS_PATH = "/internal/carlos/patients/%d/payment-requests";
     private static final String PAYMENT_WITHDRAW_PATH = "/internal/carlos/payment-requests/%d/withdraw";
     private static final String SETTLEMENT_PATH = "/internal/carlos/patients/%d/payment-settlements";

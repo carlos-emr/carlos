@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalServic
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalService.ReplacedRequest;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalStaffContext;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -599,6 +600,61 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
         PortalPaymentRequest replacement = rows().getFirst();
         assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
         verify(portal, times(2)).createPaymentRequestAsJob(anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void shouldCloseTheReplacementUnsent_whenThePortalRefusesItAsNotMatchingTheRequestItNames() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        // A lasting refusal (more than the request it names asked, other terms, or already replaced):
+        // closed at once, as for the uniform not-found, so it is not refused and audited every pass.
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), any(), same(settlementKey)))
+                .thenThrow(PatientPortalException.ofStatus(409, "/system-payment-requests",
+                        PatientPortalService.PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL));
+        payment("60.00");
+
+        paymentSaved();
+        retryPass();
+        retryPass();
+
+        // Listed as withdrawn beside the replaced request, never as being replaced: staff may send anew.
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        PortalPaymentRequest replacement = rows().getFirst();
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+        assertThat(rows()).noneMatch(row -> PortalPaymentRequest.REPLACING.equals(row.getStatus()));
+        verify(portal, times(1)).createPaymentRequestAsJob(anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTheReplacementPendingAndLogOnlyKindAndDetail_whenThePortalAnswersAnotherConflict() {
+        PortalPaymentRequest old = sendRequest();
+        portalWithdrawsAny();
+        // Any other conflict is not the portal refusing the request named: the replacement waits and
+        // is sent again, and the log line carries the allow-listed detail but nothing of the request.
+        PatientPortalException conflict = PatientPortalException.ofStatus(409, "/system-payment-requests",
+                PatientPortalService.PAYMENT_REQUEST_OPERATION_CONFLICT_DETAIL);
+        when(portal.createPaymentRequestAsJob(eq(PATIENT), any(), any(), same(settlementKey))).thenThrow(conflict);
+        payment("60.00");
+
+        List<String> lines;
+        try (LogCapture capture = LogCapture.forLogger(PortalPaymentRequestService.class)) {
+            paymentSaved();
+            retryPass();
+            lines = capture.messages().stream().filter(line -> line.contains("was not sent yet")).toList();
+        }
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        PortalPaymentRequest replacement = rows().getFirst();
+        assertThat(replacement.getStatus()).isEqualTo(PortalPaymentRequest.PENDING);
+        verify(portal, times(2)).createPaymentRequestAsJob(anyInt(), any(), any(), any());
+        assertThat(lines).hasSize(2).allSatisfy(line -> {
+            assertThat(line).endsWith("; kind=" + conflict.kind() + ", detail="
+                    + PatientPortalService.PAYMENT_REQUEST_OPERATION_CONFLICT_DETAIL);
+            // No amount, invoice reference, operation id or patient: the line holds no digit at all.
+            assertThat(line).doesNotContainPattern("\\d")
+                    .doesNotContain(replacement.getInvoiceRef(), replacement.getOperationId(),
+                            old.getInvoiceRef(), old.getOperationId());
+        });
     }
 
     @Test

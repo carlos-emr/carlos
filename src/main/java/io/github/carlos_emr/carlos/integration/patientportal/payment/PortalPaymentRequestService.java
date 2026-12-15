@@ -697,6 +697,12 @@ public class PortalPaymentRequestService {
         return refused.statusCode() == 404 && PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(refused.detail());
     }
 
+    /** The portal's lasting refusal of a job replacement that does not match the request it names. */
+    private static boolean isReplacementMismatch(PatientPortalException refused) {
+        return refused.statusCode() == 409
+                && PatientPortalService.PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL.equals(refused.detail());
+    }
+
     /**
      * Records the withdraw and, in the same transaction and under the invoice's lock, creates the
      * request for the new balance when one may be sent.
@@ -820,13 +826,18 @@ public class PortalPaymentRequestService {
             } catch (PatientPortalException refused) {
                 if ((refused.isAccountAbsent() || absentAfterDueDate(refused)) && row.getPortalRequestId() == null) {
                     transactions.executeWithoutResult(status -> close(row.getId()));
-                } else if (isOperationNotFound(refused) && row.getPortalRequestId() == null) {
-                    // The portal did not take it as the replacement of the request named: it never
-                    // will, so it is closed rather than sent on every pass. Staff may send anew.
+                } else if ((isOperationNotFound(refused) || isReplacementMismatch(refused))
+                        && row.getPortalRequestId() == null) {
+                    // The portal did not take it as the replacement of the request named (no such
+                    // withdrawn request, or one it does not match: more than it asked, other terms, or
+                    // already replaced): it never will, so it is closed rather than sent on every pass.
+                    // The panel then lists it as withdrawn beside the replaced request; staff may send anew.
                     LOGGER.warn("The portal refused a replacement payment request; closed unsent");
                     transactions.executeWithoutResult(status -> close(row.getId()));
                 } else {
-                    LOGGER.warn("A replacement portal payment request was not sent yet; kind={}", refused.kind());
+                    // The detail is an allow-listed contract text or null, never request content.
+                    LOGGER.warn("A replacement portal payment request was not sent yet; kind={}, detail={}",
+                            refused.kind(), refused.detail());
                 }
             } catch (RuntimeException deferred) {
                 LOGGER.warn("A replacement portal payment request was not sent yet; exceptionClass={}",
