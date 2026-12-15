@@ -461,22 +461,40 @@ async function uploadPrescriptionSignature(page) {
     if (!/^\d+$/.test(signatureId)) {
       throw new Error('SaveSignatureUpload did not return a numeric signatureId');
     }
-    return { signatureId, signatureKey };
+    return { signatureId, signatureKey, image: canvas.toDataURL('image/png') };
   }, { demographicNo: prescriptionDemographicNo });
 }
 
-async function refreshLivePreview(page) {
+async function assertUploadedPreview(page, upload) {
+  const state = await readPreviewSignature(page);
+  const image = new URL(state.src);
+  const expected = new URL(appUrl('/imageRenderingServlet'));
+  if (image.origin !== expected.origin || image.pathname !== expected.pathname
+      || image.searchParams.get('source') !== 'signature_stored'
+      || image.searchParams.get('digitalSignatureId') !== upload.signatureId) {
+    throw new Error('The prescription preview did not use the confirmed stored signature');
+  }
+  const frame = await previewFrame(page);
+  const matches = await frame.evaluate(expectedImage => {
+    const img = document.getElementById('signature');
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    return canvas.toDataURL('image/png') === expectedImage;
+  }, upload.image);
+  if (!matches) throw new Error('The prescription preview differs from the uploaded signature image');
+  return state;
+}
+
+async function refreshLivePreview(page, upload) {
   await page.evaluate(() => {
     if (typeof window.refreshImage !== 'function') {
       throw new Error('ViewScript2 refreshImage() is missing');
     }
     window.refreshImage();
   });
-  const state = await readPreviewSignature(page);
-  if (!/source=signature_preview/.test(state.src)) {
-    throw new Error(`Expected live preview image to use signature_preview after add, got ${state.src}`);
-  }
-  return state;
+  return assertUploadedPreview(page, upload);
 }
 
 async function runPrescriptionSignatureCheck(context) {
@@ -518,16 +536,12 @@ async function runPrescriptionSignatureCheck(context) {
     if (!association.lockedWhilePending || !association.saved || association.failed || association.pending) {
       throw new Error('Signature association UI did not enforce pending-to-confirmed fax gating');
     }
-    const livePreview = await refreshLivePreview(page);
-
+    // Acknowledgment selects the persisted image immediately. A refresh and a
+    // full reprint must show that same signature without using a transient preview.
+    await assertUploadedPreview(page, upload);
+    const livePreview = await refreshLivePreview(page, upload);
     await openPrescriptionView(page, 'stored-prescription-view');
-    const storedPreview = await readPreviewSignature(page);
-    if (storedPreview.storedSignatureId !== uploadedSignatureId) {
-      throw new Error('Stored preview did not use the uploaded signature');
-    }
-    if (!/source=signature_stored/.test(storedPreview.src)) {
-      throw new Error('Expected stored preview image after reload');
-    }
+    const storedPreview = await assertUploadedPreview(page, upload);
 
     return {
       signatureMatched: true,
