@@ -26,6 +26,7 @@
     @since 2026-12-15
 --%>
 <%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PortalUploadRequestService" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -44,10 +45,16 @@
             || !uploadSecurity.isAllowedAccessToPatientRecord(uploadSession, uploadPatient)
             || !uploadSecurity.hasPrivilege(uploadSession, PortalStaffContextResolver.OBJECT_UPLOAD_REQUEST,
                     SecurityInfoManager.READ, uploadPatientScope)) { return; }
+    // Off, or misconfigured: no box at all, so a clinic that never turned this on sees nothing.
+    try {
+        if (!SpringUtils.getBean(PortalUploadRequestService.class).isEnabled()) { return; }
+    } catch (RuntimeException unavailable) { return; }
     boolean uploadMayWrite = uploadSecurity.hasPrivilege(uploadSession,
             PortalStaffContextResolver.OBJECT_UPLOAD_REQUEST, SecurityInfoManager.WRITE, uploadPatientScope);
 %>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+<%-- The booking box links portalBookingPrompt.css too, but only for a user who may see that box;
+     this box borrows its layout, so it links the file itself. --%>
 <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/portalBookingPrompt.css">
 <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/portalUploadRequest.css">
 <section class="portal-booking portal-upload demographicSection" data-portal-upload
@@ -114,6 +121,27 @@
         <span data-message="sent"><fmt:message key="portal.upload.sent"/></span>
         <span data-message="failed"><fmt:message key="portal.upload.failed"/></span>
         <span data-message="fill"><fmt:message key="portal.upload.fill"/></span>
+        <%-- One sentence per reason the action can give; the script falls back to the action's
+             own English sentence for a reason that has none here. --%>
+        <span data-message="refusal.disabled"><fmt:message key="portal.upload.refusal.disabled"/></span>
+        <span data-message="refusal.not_connected"><fmt:message key="portal.upload.refusal.not_connected"/></span>
+        <span data-message="refusal.patient_limit"><fmt:message key="portal.upload.refusal.patient_limit"/></span>
+        <span data-message="refusal.provider_limit"><fmt:message key="portal.upload.refusal.provider_limit"/></span>
+        <span data-message="refusal.signing_unavailable"><fmt:message key="portal.upload.refusal.signing_unavailable"/></span>
+        <span data-message="refusal.devices_changed"><fmt:message key="portal.upload.refusal.devices_changed"/></span>
+        <span data-message="refusal.too_many_devices"><fmt:message key="portal.upload.refusal.too_many_devices"/></span>
+        <span data-message="refusal.portal_refused"><fmt:message key="portal.upload.refusal.portal_refused"/></span>
+        <span data-message="refusal.outcome_unknown"><fmt:message key="portal.upload.refusal.outcome_unknown"/></span>
+        <span data-message="refusal.need_empty"><fmt:message key="portal.upload.refusal.need_empty"/></span>
+        <span data-message="refusal.why_empty"><fmt:message key="portal.upload.refusal.why_empty"/></span>
+        <span data-message="refusal.need_too_long"><fmt:message key="portal.upload.refusal.need_too_long"/></span>
+        <span data-message="refusal.why_too_long"><fmt:message key="portal.upload.refusal.why_too_long"/></span>
+        <span data-message="refusal.object_too_large"><fmt:message key="portal.upload.refusal.object_too_large"/></span>
+        <span data-message="refusal.lifetime_too_long"><fmt:message key="portal.upload.refusal.lifetime_too_long"/></span>
+        <span data-message="refusal.bad_limit"><fmt:message key="portal.upload.refusal.bad_limit"/></span>
+        <span data-message="refusal.text"><fmt:message key="portal.upload.refusal.text"/></span>
+        <span data-message="refusal.name"><fmt:message key="portal.upload.refusal.name"/></span>
+        <span data-message="refusal.other"><fmt:message key="portal.upload.refusal.other"/></span>
         <span data-message="state.open"><fmt:message key="portal.upload.state.open"/></span>
         <span data-message="state.answered"><fmt:message key="portal.upload.state.answered"/></span>
         <span data-message="state.withdrawn"><fmt:message key="portal.upload.state.withdrawn"/></span>

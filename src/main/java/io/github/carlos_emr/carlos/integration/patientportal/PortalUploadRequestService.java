@@ -63,7 +63,7 @@ public class PortalUploadRequestService {
     static final int MAX_OPEN_PER_PATIENT = 3;
     public static final int DEFAULT_DAYS = 7;
     public static final int MAX_DAYS = 30;
-    public static final int DEFAULT_FILES =PortalMyCarlosSendContract.REQUEST_MAX_FILES_DEFAULT;
+    public static final int DEFAULT_FILES = PortalMyCarlosSendContract.REQUEST_MAX_FILES_DEFAULT;
     private static final long DAY_SECONDS = 86_400;
     private static final int DEVICE_PAGE = 50;
     private static final int MAX_DEVICE_PAGES = 20;
@@ -208,7 +208,8 @@ public class PortalUploadRequestService {
             if (current.isEmpty()) {
                 throw new Refusal("not_connected");
             }
-            // The open rows are locked, so two staff asking at once cannot both pass the limits.
+            // Two staff asking at once cannot both pass the limits: this transaction already
+            // holds the patient's binding row, so the second waits and then reads the first's row.
             List<PortalUploadRequestDao.Row> open = requests.openForPatientForUpdate(clinic, ask.demographicNo(), now);
             if (open.stream().anyMatch(row -> row.providerNo().equals(ask.requestingProviderNo()))) {
                 throw new Refusal("provider_limit");

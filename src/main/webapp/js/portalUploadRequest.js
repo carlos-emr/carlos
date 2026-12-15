@@ -120,6 +120,27 @@
             }
         }
 
+        /**
+         * Why nothing was sent, in the page's language. The action names the reason; a reason
+         * about the provider's name or about the text has one shared sentence. A reason this
+         * page has no sentence for falls back to the action's own (English) one.
+         */
+        function refusal(body) {
+            const reason = /^[a-z0-9_]{1,64}$/.test(body.reason) ? body.reason : '';
+            const keys = ['refusal.' + reason];
+            if (reason.startsWith('provider_') && reason !== 'provider_limit') {
+                keys.push('refusal.name');
+            } else if (reason.startsWith('need_') || reason.startsWith('why_')) {
+                keys.push('refusal.text');
+            }
+            for (const key of keys) {
+                if (root.querySelector('[data-message="' + key + '"]')) {
+                    return message(key);
+                }
+            }
+            return typeof body.message === 'string' ? body.message : message('refusal.other');
+        }
+
         function chosen(name) {
             const picked = root.querySelector('input[name="' + name + '"]:checked');
             return picked ? picked.value : '';
@@ -145,9 +166,8 @@
                     part('need').value = '';
                     part('why').value = '';
                     status.textContent = message('sent');
-                } else if (answer.body && typeof answer.body.message === 'string') {
-                    // The server's own sentence for why nothing was sent.
-                    status.textContent = answer.body.message;
+                } else if (answer.body && typeof answer.body.reason === 'string') {
+                    status.textContent = refusal(answer.body);
                 } else {
                     status.textContent = message('failed');
                 }
