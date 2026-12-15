@@ -44,6 +44,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -677,16 +678,12 @@ public class PortalPaymentRequestService {
             if (row.getPortalRequestId() != null || !isOperationNotFound(refused)) {
                 throw refused;
             }
-            // A send whose answer was lost: the portal may still be about to store it. As for a staff
-            // withdraw, the same operation is sent once more (the portal is idempotent on it) so the
-            // request it names is the one withdrawn, and a late arrival cannot leave it open.
-            Long portalId = replayCreateAsJob(job, row);
-            if (portalId == null) {
-                // The portal holds nothing and never will (no account, or past its due date).
-                return recordReplaced(row.getId(), null);
-            }
-            receipt = portal.get().withdrawPaymentOperation(row.getDemographicNo(), row.getOperationId(),
-                    row.getInvoiceRef(), portalId, job);
+            // A send whose answer was lost, and the portal holds no request for it: the portal's
+            // withdraw waits for any create of this patient still in progress, so the miss is final.
+            // The job may not create a request it did not withdraw (Ben, 15 Dec 2026), so it does not
+            // replay the send; the row is recorded replaced with nothing to replace it, and staff
+            // see the invoice as theirs to send again.
+            return recordReplaced(row.getId(), null);
         }
         if (receipt.paid()) {
             // Paid at the portal already: the payment stands, so no replacement is sent.
@@ -694,18 +691,6 @@ public class PortalPaymentRequestService {
             return false;
         }
         return recordReplaced(row.getId(), receipt.requestId());
-    }
-
-    /** The send replayed as the job: the portal's id for the operation, or null when it holds none. */
-    private Long replayCreateAsJob(PortalJobAssertionSigner job, PortalPaymentRequest row) {
-        try {
-            return portal.get().createPaymentRequestAsJob(row.getDemographicNo(), wireRequest(row), job).request().id();
-        } catch (PatientPortalException refused) {
-            if (refused.isAccountAbsent() || absentAfterDueDate(refused)) {
-                return null;
-            }
-            throw refused;
-        }
     }
 
     private static boolean isOperationNotFound(PatientPortalException refused) {
@@ -754,9 +739,17 @@ public class PortalPaymentRequestService {
      * pays the invoice, nothing is owing, the new balance is outside what the portal takes (the
      * withdraw stands alone and staff see why), or the old request's due date passed.
      * The category and due date are the old request's: staff chose them.
+     *
+     * <p>The portal takes a job create only as the replacement of a request the job withdrew, asking
+     * no more than it did (Ben, 15 Dec 2026). So there is none when the portal never held the old
+     * request, or when the balance rose above what it asked (a refund, or a payment reversed): staff
+     * send that one, as a person.
      */
     private void createReplacement(BillingONCHeader1 header, PortalPaymentRequest replaced) {
         int billingNo = replaced.getBillingNo();
+        if (replaced.getPortalRequestId() == null) {
+            return;
+        }
         if (header == null || header.getDemographicNo() == null
                 || header.getDemographicNo() != replaced.getDemographicNo() || !patientIsPayer(header)) {
             return;
@@ -776,6 +769,7 @@ public class PortalPaymentRequestService {
         long amountCents = cents(owing);
         if (amountCents < PatientPortalPaymentRequestRequest.MIN_AMOUNT_CENTS
                 || amountCents > PatientPortalPaymentRequestRequest.MAX_AMOUNT_CENTS
+                || amountCents > replaced.getAmountCents()
                 || replaced.getDueOn().isBefore(LocalDate.now(clock))) {
             return;
         }
@@ -803,19 +797,33 @@ public class PortalPaymentRequestService {
      * account, or past its due date, is closed like a staff send's.
      */
     private void sendSystemPending(PortalJobAssertionSigner job, int billingNo) {
-        List<PortalPaymentRequest> pending = Objects.requireNonNull(transactions.execute(status ->
-                requests.findByBillingNo(billingNo).stream()
-                        .filter(row -> PortalPaymentRequest.PENDING.equals(row.getStatus())
-                                && Provider.SYSTEM_PROVIDER_NO.equals(row.getCreatedBy()))
-                        .toList()));
+        List<PortalPaymentRequest> invoiceRows = Objects.requireNonNull(transactions.execute(status ->
+                requests.findByBillingNo(billingNo)));
+        List<PortalPaymentRequest> pending = invoiceRows.stream()
+                .filter(row -> PortalPaymentRequest.PENDING.equals(row.getStatus())
+                        && Provider.SYSTEM_PROVIDER_NO.equals(row.getCreatedBy()))
+                .toList();
         for (PortalPaymentRequest row : pending) {
+            PatientPortalService.ReplacedRequest replaces = replacedBy(invoiceRows, row);
+            if (replaces == null) {
+                // Not a replacement of a request the portal held: the portal would refuse it, so
+                // it is closed rather than sent on every pass.
+                LOGGER.warn("A system portal payment request names no withdrawn request; closed unsent");
+                transactions.executeWithoutResult(status -> close(row.getId()));
+                continue;
+            }
             try {
-                PatientPortalPaymentRequestDto.Creation confirmed =
-                        portal.get().createPaymentRequestAsJob(row.getDemographicNo(), wireRequest(row), job);
+                PatientPortalPaymentRequestDto.Creation confirmed = portal.get().createPaymentRequestAsJob(
+                        row.getDemographicNo(), wireRequest(row), replaces, job);
                 transactions.execute(status ->
                         confirm(row.getId(), confirmed.request().id(), confirmed.request().state()));
             } catch (PatientPortalException refused) {
                 if ((refused.isAccountAbsent() || absentAfterDueDate(refused)) && row.getPortalRequestId() == null) {
+                    transactions.executeWithoutResult(status -> close(row.getId()));
+                } else if (isOperationNotFound(refused) && row.getPortalRequestId() == null) {
+                    // The portal did not take it as the replacement of the request named: it never
+                    // will, so it is closed rather than sent on every pass. Staff may send anew.
+                    LOGGER.warn("The portal refused a replacement payment request; closed unsent");
                     transactions.executeWithoutResult(status -> close(row.getId()));
                 } else {
                     LOGGER.warn("A replacement portal payment request was not sent yet; kind={}", refused.kind());
@@ -825,6 +833,26 @@ public class PortalPaymentRequestService {
                         deferred.getClass().getSimpleName());
             }
         }
+    }
+
+    /**
+     * The request a pending system row replaces, as the portal knows it: the same patient's newest
+     * replaced request of the invoice older than the row. {@link #createReplacement} makes the
+     * pending row in the transaction that records that request replaced, and only for one the
+     * portal held, so no other replaced row comes between them. Null when there is none the portal
+     * held.
+     */
+    static PatientPortalService.ReplacedRequest replacedBy(List<PortalPaymentRequest> invoiceRows,
+            PortalPaymentRequest pending) {
+        return invoiceRows.stream()
+                .filter(row -> PortalPaymentRequest.REPLACED.equals(row.getStatus())
+                        && row.getDemographicNo() == pending.getDemographicNo()
+                        && row.getId() < pending.getId())
+                .max(Comparator.comparingLong(PortalPaymentRequest::getId))
+                .filter(row -> row.getPortalRequestId() != null)
+                .map(row -> new PatientPortalService.ReplacedRequest(row.getOperationId(), row.getInvoiceRef(),
+                        row.getPortalRequestId()))
+                .orElse(null);
     }
 
     long lastPaidRequestId() {

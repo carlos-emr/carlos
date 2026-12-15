@@ -279,13 +279,27 @@ class PatientPortalPaymentRequestCallsUnitTest {
         var job = PortalJobAssertionSigner.from(new PortalJobKey(PortalJob.PAYMENT_SETTLEMENT,
                 PortalSecret.of(PortalTestKeys.JOB_PRIVATE_KEY), "FAKE-settlement"));
         Exchange exchange = new Exchange().reply(201, created(true));
+        var replaces = new PatientPortalService.ReplacedRequest("FAKE-op-old", "FAKE-ref-old", 41L);
 
-        PatientPortalPaymentRequestDto.Creation result = service(exchange).createPaymentRequestAsJob(123, REQUEST, job);
+        PatientPortalPaymentRequestDto.Creation result =
+                service(exchange).createPaymentRequestAsJob(123, REQUEST, replaces, job);
 
         assertThat(result.created()).isTrue();
         assertThat(result.request().amountCents()).isEqualTo(4500);
         var sent = exchange.sent.getFirst();
         assertThat(sent.getRequestUri()).isEqualTo("/internal/carlos/patients/123/system-payment-requests");
+        // The request the job withdrew, which the portal requires of every job create (Ben, 15 Dec 2026).
+        var replacedJson = new ObjectMapper().readTree(body(sent)).get("replaces");
+        assertThat(replacedJson.get("operation_id").asText()).isEqualTo("FAKE-op-old");
+        assertThat(replacedJson.get("invoice_ref").asText()).isEqualTo("FAKE-ref-old");
+        assertThat(replacedJson.get("request_id").asLong()).isEqualTo(41L);
+        assertThat(replacedJson.size()).isEqualTo(3);
+        // A staff create names none.
+        Exchange staff = new Exchange().reply(201, created(true));
+        service(staff).createPaymentRequest(123, REQUEST, STAFF);
+        assertThat(new ObjectMapper().readTree(body(staff.sent.getFirst())).has("replaces")).isFalse();
+        assertThatThrownBy(() -> service(new Exchange()).createPaymentRequestAsJob(123, REQUEST, null, job))
+                .isInstanceOf(NullPointerException.class);
         assertThat(sent.containsHeader(PortalStaffAssertionSigner.HEADER)).isFalse();
         String assertion = sent.getFirstHeader(PortalJobAssertionSigner.HEADER).getValue();
         var claims = new ObjectMapper().readTree(Base64.getUrlDecoder().decode(assertion.substring(0, assertion.indexOf('.'))));
@@ -293,10 +307,10 @@ class PatientPortalPaymentRequestCallsUnitTest {
         assertThat(claims.get("permission").asText()).isEqualTo("portal.payment.request");
         // The same checks on the answer as a staff create: a reply for other values is refused.
         Exchange other = new Exchange().reply(201, created(true).replace("\"amount_cents\":4500", "\"amount_cents\":4400"));
-        assertThatThrownBy(() -> service(other).createPaymentRequestAsJob(123, REQUEST, job))
+        assertThatThrownBy(() -> service(other).createPaymentRequestAsJob(123, REQUEST, replaces, job))
                 .isInstanceOf(PatientPortalException.class);
         Exchange denied = new Exchange();
-        assertThatThrownBy(() -> service(denied).createPaymentRequestAsJob(123, REQUEST, null))
+        assertThatThrownBy(() -> service(denied).createPaymentRequestAsJob(123, REQUEST, replaces, null))
                 .isInstanceOf(PortalRequestPreparationException.class);
         assertThat(denied.sent).isEmpty();
     }

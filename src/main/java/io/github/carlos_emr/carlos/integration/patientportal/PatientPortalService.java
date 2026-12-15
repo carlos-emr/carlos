@@ -545,28 +545,49 @@ public class PatientPortalService implements Closeable {
     public PatientPortalPaymentRequestDto.Creation createPaymentRequest(
             int demographicNo, PatientPortalPaymentRequestRequest request,
             PatientPortalStaffContext staff) {
-        return paymentOperation(demographicNo, request, staffCaller(staff), PAYMENT_REQUESTS_PATH, false);
+        return paymentOperation(demographicNo, request, null, staffCaller(staff), PAYMENT_REQUESTS_PATH, false);
+    }
+
+    /**
+     * The request a settlement-job create replaces: the one the job withdrew, by the references its
+     * withdraw named and the portal's id from the withdraw's answer.
+     */
+    public record ReplacedRequest(String operationId, String invoiceRef, long requestId) {
+        public ReplacedRequest {
+            Objects.requireNonNull(operationId, "operationId");
+            Objects.requireNonNull(invoiceRef, "invoiceRef");
+            if (requestId <= 0) {
+                throw new IllegalArgumentException("requestId must be positive");
+            }
+        }
     }
 
     /**
      * Creates a request as the payment settlement job, not as a person: the request for an invoice's
      * new balance after a payment saved in CARLOS changed it. The same contract and answers as
      * {@link #createPaymentRequest}; a repeat of the operation returns the same request.
+     *
+     * <p>The portal takes nothing else from this key (Ben, 15 Dec 2026): the create must name, in
+     * {@code replaces}, the request the job withdrew, for the same patient and invoice reference,
+     * and ask no more than it did, in its category and by no later a due date. Anything else is a
+     * 404 with {@link #PAYMENT_REQUEST_NOT_FOUND_DETAIL} (the named request did not match) or a 409.
      */
-    public PatientPortalPaymentRequestDto.Creation createPaymentRequestAsJob(
-            int demographicNo, PatientPortalPaymentRequestRequest request, PortalJobAssertionSigner job) {
-        return paymentOperation(demographicNo, request,
+    public PatientPortalPaymentRequestDto.Creation createPaymentRequestAsJob(int demographicNo,
+            PatientPortalPaymentRequestRequest request, ReplacedRequest replaces, PortalJobAssertionSigner job) {
+        return paymentOperation(demographicNo, request, Objects.requireNonNull(replaces, "replaces"),
                 settlementCaller(job, PortalJob.PERMISSION_REQUEST_PAYMENT), JOB_PAYMENT_REQUESTS_PATH, false);
     }
 
     /** Looks up an exact operation without creating a patient-visible request. */
     public PatientPortalPaymentRequestDto lookupPaymentOperation(int demographicNo,
             PatientPortalPaymentRequestRequest request, PatientPortalStaffContext staff) {
-        return paymentOperation(demographicNo, request, staffCaller(staff), PAYMENT_REQUESTS_PATH, true).request();
+        return paymentOperation(demographicNo, request, null, staffCaller(staff), PAYMENT_REQUESTS_PATH, true)
+                .request();
     }
 
     private PatientPortalPaymentRequestDto.Creation paymentOperation(int demographicNo,
-            PatientPortalPaymentRequestRequest request, Caller caller, String path, boolean lookupOnly) {
+            PatientPortalPaymentRequestRequest request, ReplacedRequest replaces, Caller caller, String path,
+            boolean lookupOnly) {
         ObjectNode body = objectMapper.createObjectNode();
         if (lookupOnly) {
             body.put("lookup_only", true);
@@ -579,6 +600,12 @@ public class PatientPortalService implements Closeable {
         body.put("amount_cents", request.amountCents());
         body.put("tax_cents", request.taxCents());
         body.put("due_on", request.dueOn().toString());
+        if (replaces != null) {
+            ObjectNode replaced = body.putObject("replaces");
+            replaced.put("operation_id", replaces.operationId());
+            replaced.put("invoice_ref", replaces.invoiceRef());
+            replaced.put("request_id", replaces.requestId());
+        }
         Parsed parsed = send(POST, path, body.toString(), caller, demographicNo);
         try {
             validateScope(parsed.payload(), path, new Object[]{demographicNo});
