@@ -19,10 +19,27 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** One authoritative clinic collector; proof, exact pages and checkpoint commit BEFORE ack. */
+/**
+ * One authoritative clinic collector; proof, exact pages and checkpoint commit BEFORE ack.
+ *
+ * <p><b>A lasting audit-log failure stalls the whole feed.</b> A device removal the portal reports is applied together
+ * with its audit entry, in the transaction that moves the cursor. If the entry cannot be written, the whole page is
+ * rolled back and nothing on it is applied, for any patient of the clinic; the next check fetches the same page again.
+ * That is deliberate: CARLOS never stops sending to a device without a record of why. Each stalled check logs one
+ * warning (fixed text and the failure's class name only), releases the collector so the next check can retry at once,
+ * and answers the staff page as unavailable. The feed moves again by itself once the audit log accepts writes.
+ *
+ * <p>Nothing here loops on a stall. There is no scheduled collector: {@link #poll()} runs only when staff press Check
+ * status (a POST), and it never retries a stalled page itself. The only retry is the transaction owner's, at most
+ * {@code PortalMyCarlosInventoryTransactions.MAX_ATTEMPTS} attempts and only for a database lock conflict. A lasting
+ * failure therefore costs one rolled-back page and one warning per staff check.</p>
+ */
 final class PortalMyCarlosDeliverySyncService {
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
     private final PortalMyCarlosDeliveryEventDao events;
     private final PortalMyCarlosDeliveryOutboxDao outbox;
@@ -148,7 +165,29 @@ final class PortalMyCarlosDeliverySyncService {
             });
             return Result.QUARANTINED;
         }
-        Collected collected = transactions.withApprovalState(() -> {
+        Collected collected;
+        try {
+            collected = collect(writer, exact, page);
+        } catch (PortalMyCarlosDeliveryFeedStalledException stalled) {
+            // Fixed text and the class name only: the cause may be the log insert, and its message could carry its values.
+            LOGGER.warn("myCarlos delivery feed stalled: a device removal reported by the portal could not be written to"
+                    + " the audit log, so nothing on this page was applied; the next check collects it again."
+                    + " Check that the audit log accepts writes. exceptionClass={}", stalled.getCause().getClass().getName());
+            releaseAfterStall(writer);
+            throw stalled;
+        }
+        collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
+        // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
+        // keeps the feed visibly paused until reconciled and can never become Picked up by status.
+        if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
+        else transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
+            return null; });
+        return collected.quarantined() ? Result.QUARANTINED : Result.COLLECTED;
+    }
+
+    /** Applies one fetched page and moves the cursor, all in one transaction. */
+    private Collected collect(Writer writer, byte[] exact, PortalMyCarlosDeliveryClient.Page page) {
+        return transactions.withApprovalState(() -> {
             requireWriter(writer);
             long pageId = keepPage(writer, exact, null);
             long through = writer.through();
@@ -172,17 +211,29 @@ final class PortalMyCarlosDeliverySyncService {
             // A portal removal's audit entry is written in this transaction, before the cursor moves past its event:
             // if the entry cannot be written, the removal and the cursor roll back with it, and the next collection
             // fetches the same events and applies them again. After the commit it could be lost with nothing to retry it.
-            removed.forEach(removalAudit);
+            for (var removal : removed) {
+                try {
+                    removalAudit.accept(removal);
+                } catch (RuntimeException notWritten) {
+                    throw new PortalMyCarlosDeliveryFeedStalledException(notWritten);
+                }
+            }
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
             return new Collected(through, failure != null, List.copyOf(skipped));
         });
-        collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
-        // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
-        // keeps the feed visibly paused until reconciled and can never become Picked up by status.
-        if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
-        else transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
-            return null; });
-        return collected.quarantined() ? Result.QUARANTINED : Result.COLLECTED;
+    }
+
+    /**
+     * Gives the collector back after a stalled page, so the next check retries at once instead of waiting out the lease.
+     * Best effort: if this fails too, the lease expires by itself within a minute.
+     */
+    private void releaseAfterStall(Writer writer) {
+        try {
+            transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
+                return null; });
+        } catch (RuntimeException leaseLeft) {
+            LOGGER.debug("myCarlos delivery collector lease left to expire; exceptionClass={}", leaseLeft.getClass().getName());
+        }
     }
 
     private void acknowledge(Writer writer, long through) {

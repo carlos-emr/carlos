@@ -18,7 +18,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -26,10 +29,12 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Decision;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Refusal;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +68,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 
 /**
  * The staff approval core against a REAL database: the real JDBC DAOs, a real Hibernate session factory and a real
@@ -177,7 +183,10 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         // The same options in both modes: what Spring's HibernateJpaVendorAdapter sets so a custom isolation level can be applied
         // to the held connection. Demographic has an association to Provider, so both are mapped (the pattern of
         // PregnancyTransactionIntegrationTest); on MariaDB they are only metadata, no table is created or dropped.
+        // OscarLog too: the real audit trail writes its entry through OscarLogDao on this factory (on H2 its table is
+        // created here; on MariaDB the migrated schema has it).
         var configuration = new Configuration().addAnnotatedClass(Demographic.class).addAnnotatedClass(Provider.class)
+                .addAnnotatedClass(OscarLog.class)
                 .setProperty("hibernate.show_sql", "false")
                 .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD");
         if (mariaDb) {
@@ -1069,6 +1078,60 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         assertThat(removed.current()).isFalse();
         assertThat(outboxMessages("removal")).isEqualTo(1L);
         assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("removed");
+    }
+
+    /**
+     * The real audit trail, not a stand-in: {@code PortalMyCarlosAuditTrail} to {@code LogAction.addLogStrict} to
+     * {@code OscarLogDaoImpl.persist}, the DAO holding a shared EntityManager on this factory, which is what
+     * {@code @PersistenceContext} gives it in production. The entry is written in the decision's own transaction: it
+     * commits with the decision and is rolled back with it.
+     */
+    @Test
+    void shouldWriteTheRealAuditEntryInTheDecisionsTransaction_andRollItBackWithTheDecision() throws Exception {
+        EntityManager shared = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        OscarLogDao realDao = new OscarLogDaoImpl() {
+            {
+                entityManager = shared;
+            }
+        };
+        Field cached = LogAction.class.getDeclaredField("oscarLogDao");
+        cached.setAccessible(true);
+        Object previous = cached.get(null);
+        cached.set(null, realDao);
+        try {
+            var real = newService(PortalMyCarlosAuditTrail::deviceDecision);
+            var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+            long approvedBefore = logEntries(PortalMyCarlosAuditTrail.DEVICE_APPROVED);
+            real.acceptFirstFromStaff(session, PATIENT, one.challengeId(), one.challengeHash(), fingerprint(one));
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_APPROVED)).as("committed with the approval")
+                    .isEqualTo(approvedBefore + 1);
+
+            // The entry is written, then something later in the same transaction fails: the entry goes with it.
+            long removedBefore = logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED);
+            long[] seenInside = {-1};
+            var failsAfterTheEntry = newService(event -> {
+                PortalMyCarlosAuditTrail.deviceDecision(event);
+                seenInside[0] = shared.createQuery("select count(o) from OscarLog o where o.content = :content", Long.class)
+                        .setParameter("content", PortalMyCarlosAuditTrail.DEVICE_REMOVED).getSingleResult();
+                throw new IllegalStateException("FAKE failure after the audit entry was written");
+            });
+            assertThatThrownBy(() -> failsAfterTheEntry.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person"))
+                    .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
+            assertThat(seenInside[0]).as("the entry was written inside the removal's transaction").isEqualTo(removedBefore + 1);
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED)).as("and rolled back with it").isEqualTo(removedBefore);
+            assertThat(row("SELECT removed_at FROM mycarlos_accepted_device").get("removed_at")).as("the device is still current").isNull();
+
+            real.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED)).as("committed with the removal")
+                    .isEqualTo(removedBefore + 1);
+        } finally {
+            cached.set(null, previous);
+        }
+    }
+
+    /** Audit-log rows with this content word, read on another connection (so only committed rows count). */
+    private static long logEntries(String content) {
+        return ((Number) row("SELECT COUNT(*) AS n FROM log WHERE content=?", content).get("n")).longValue();
     }
 
     @Test

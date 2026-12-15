@@ -23,9 +23,13 @@ package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +45,8 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The staff page's device list reads the whole approval history, a page at a time, however many devices the patient
@@ -80,6 +86,45 @@ class PortalMyCarlosStaffApprovalHistoryUnitTest {
                 .extracting(PortalMyCarlosStaffApprovalService.Device::deviceKeyId).containsExactlyElementsOf(expected);
         verify(core).readCurrentAndRetainedHistory(info, PATIENT, 0L, 50);
         verify(core).readCurrentAndRetainedHistory(info, PATIENT, 50L, 50);
+    }
+
+    /**
+     * At the page size exactly, and one over: the staff list through the REAL approval core, whose page boundary (it asks
+     * the device store for one row more than a page and says there is more only when it gets it) is what is tested here.
+     * The device store is the in-memory one of the approval state tests, which answers {@code id > after}, in id order,
+     * at most {@code limit} rows, as the SQL does.
+     */
+    @ParameterizedTest(name = "{0} devices")
+    @ValueSource(ints = {50, 51})
+    void shouldListEveryDeviceOnce_atExactlyOnePageAndJustOver(int count) throws Exception {
+        var f = new PortalMyCarlosDeviceApprovalStateTestSupport.Fixture();
+        var accepted = f.acceptFirst(f.install(f.first, false)).device();
+        f.deviceRows.clear();
+        for (long id = 1; id <= count; id++) f.deviceRows.put("history-row-" + id, withId(accepted, id));
+        var transactions = mock(PortalMyCarlosDeviceApprovalTransactions.class);
+        when(transactions.withApprovalState(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(eq(f.session), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(f.session), anyInt())).thenReturn(true);
+        var staff = new PortalMyCarlosStaffApprovalService(transactions, mock(EntityManagerFactory.class), security,
+                mock(PropertyDao.class), () -> {
+                    throw new AssertionError("reading the history needs no configuration here");
+                }, (source, current) -> f.service, portal -> null);
+        clearInvocations(f.devices);
+
+        var state = staff.read(f.session, 1);
+
+        assertThat(state.devices()).as("every row, once").hasSize(count);
+        verify(f.devices).historyForUpdate(accepted.bindingId(), 0L, 51);
+        if (count == 51) verify(f.devices).historyForUpdate(accepted.bindingId(), 50L, 51);
+        verify(f.devices, times(count == 50 ? 1 : 2)).historyForUpdate(anyLong(), anyLong(), anyInt());
+    }
+
+    private static PortalMyCarlosAcceptedDevice withId(PortalMyCarlosAcceptedDevice d, long id) {
+        return new PortalMyCarlosAcceptedDevice(id, d.bindingId(), d.kid(), d.x25519(), d.ed25519(), d.kind(), d.challengeId(),
+                d.providerNo(), d.securityNo(), d.staffMethod(), d.predecessorId(), d.predecessorVersion(), d.predecessorApproval(),
+                d.acceptance(), d.acceptanceHash(), d.acceptedAt(), d.removedAt(), d.removalId(), d.removalReason(), d.removedBy(),
+                d.version());
     }
 
     /** Current devices with ids {@code from..to}; each has its own well-formed key id. */

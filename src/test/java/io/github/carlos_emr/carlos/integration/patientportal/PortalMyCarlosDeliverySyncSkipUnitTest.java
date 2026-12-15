@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,6 +40,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -314,19 +317,31 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
         when(device.bindingId()).thenReturn(7L);
         when(devices.findByKidForUpdate(KID)).thenReturn(Optional.of(device));
         portalSends(deviceRemoved(1, NOW - 86400, KNOWN_RECIPIENT));
-        var failure = new IllegalStateException("FAKE log table unavailable");
+        var failure = new IllegalStateException("FAKE log table unavailable for FAKE-PATIENT-6001");
 
-        var thrown = assertThrows(IllegalStateException.class,
-                () -> collector(audit -> { throw failure; }).poll());
+        try (var log = LogCapture.forLogger(PortalMyCarlosDeliverySyncService.class)) {
+            // Twice: a lasting failure stalls every check, and each stalled check says so once.
+            for (int check = 1; check <= 2; check++) {
+                var thrown = assertThrows(PortalMyCarlosDeliveryFeedStalledException.class,
+                        () -> collector(audit -> { throw failure; }).poll());
+                assertSame(failure, thrown.getCause());
+                // The entry is written in the collection's transaction, before the cursor: the failure stops the commit.
+                assertEquals(0L, committed, "the cursor has not moved past the removal");
+                assertTrue(acks.isEmpty(), "nothing was acknowledged to the portal");
+                assertNull(writerId, "the collector is given back, so the next check retries at once");
+            }
+            var warnings = log.events().stream().filter(event -> event.getLevel() == org.apache.logging.log4j.Level.WARN)
+                    .map(event -> event.getMessage().getFormattedMessage()).toList();
+            assertEquals(2, warnings.size(), "one warning per stalled check: " + warnings);
+            for (String warning : warnings) {
+                assertTrue(warning.startsWith("myCarlos delivery feed stalled:"), warning);
+                assertTrue(warning.endsWith("exceptionClass=java.lang.IllegalStateException"), warning);
+                assertFalse(warning.contains("FAKE"), "the failure's own message stays out of the log: " + warning);
+            }
+            assertTrue(log.events().stream().allMatch(event -> event.getThrown() == null), "no stack trace with the cause's message");
+        }
 
-        assertSame(failure, thrown);
-        // The entry is written in the collection's transaction, before the cursor: the failure stops the commit.
-        assertEquals(0L, committed, "the cursor has not moved past the removal");
-        assertTrue(acks.isEmpty(), "nothing was acknowledged to the portal");
-
-        // The collection rolled back; once the writer's lease runs out the next poll fetches the same event again.
-        writerId = null;
-        writerUntil = null;
+        // The audit log works again: the same event is collected and applied once.
         List<PortalMyCarlosDeviceApprovalService.Audit> removals = new ArrayList<>();
         assertEquals(PortalMyCarlosDeliverySyncService.Result.COLLECTED, collector(removals::add).poll());
 
