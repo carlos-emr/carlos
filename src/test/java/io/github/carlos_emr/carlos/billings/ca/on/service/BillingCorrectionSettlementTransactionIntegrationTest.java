@@ -127,20 +127,23 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
             }).when(delayed).persist(any(BillingONPayment.class));
             BillingCorrectionService firstService = transactionalService(delayed);
             BillingCorrectionService secondService = transactionalService(payments);
-            var first = executor.submit(() -> firstService.updateInvoice(operator(), request(id)));
+            var firstRequest = request(id);
+            var secondRequest = request(id);
+            var first = executor.submit(() -> firstService.updateInvoice(operator(), firstRequest));
             try {
                 assertThat(firstPersisted.await(10, TimeUnit.SECONDS)).isTrue();
                 CountDownLatch secondStarted = new CountDownLatch(1);
                 var second = executor.submit(() -> {
                     secondStarted.countDown();
-                    return secondService.updateInvoice(operator(), request(id));
+                    return secondService.updateInvoice(operator(), secondRequest);
                 });
                 assertThat(secondStarted.await(10, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> second.get(200, TimeUnit.MILLISECONDS))
                         .isInstanceOf(TimeoutException.class);
                 releaseFirst.countDown();
                 assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("submitClose");
-                assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo("submitClose");
+                assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(BillingCorrectionRefusedException.class);
             } finally {
                 releaseFirst.countDown();
             }
@@ -269,7 +272,7 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         provider.setRmaNo("0001");
         when(providers.getProvider("999998")).thenReturn(provider);
         BillingCorrectionService target = new BillingCorrectionService(paymentDao, headers, extensionDao,
-                paymentTypes, mock(BillingONRepoDao.class), providers, mock(BillingServiceDao.class));
+                paymentTypes, mock(BillingONRepoDao.class), providers, mock(BillingServiceDao.class), org.mockito.Mockito.mock(BillingCorrectionAccessService.class));
         TransactionInterceptor transactions = new TransactionInterceptor();
         transactions.setTransactionManager(transactionManager);
         transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
@@ -329,6 +332,12 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setPreferredLocales(List.of(Locale.CANADA));
         request.setParameter("xml_billing_no", String.valueOf(id));
+        String version = new TransactionTemplate(transactionManager).execute(status -> {
+            var bill = headers.findWithItems(id);
+            return BillingOnCorrectionVersion.of(bill, extensions.getBillTo(bill), extensions.getDueDate(bill),
+                    extensions.getUseBillTo(bill));
+        });
+        request.setParameter("correctionVersion", version);
         request.setParameter("status", "S");
         request.setParameter("oldStatus", "O");
         request.setParameter("payProgram", "HCP");

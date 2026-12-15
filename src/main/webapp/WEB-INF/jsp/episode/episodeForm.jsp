@@ -110,8 +110,15 @@
                 $('input[name="episode.status"]').val('<%=SafeEncode.forJavaScript(episode.getStatus())%>');
                 $('input[name="episode.id"]').val('<%=episode.getId()%>');
                 $("#description").val('<%=SafeEncode.forJavaScript(episode.getDescription())%>');
-                $('select[name="episode.codingSystem"]').val('<%=SafeEncode.forJavaScript(episode.getCodingSystem())%>');
-                $('#search_coding_system').val('<%=SafeEncode.forJavaScript(episode.getCodingSystem())%>');
+                var savedSystem = '<%=SafeEncode.forJavaScript(episode.getCodingSystem())%>';
+                if (savedSystem) {
+                    var systems = $('#search_coding_system');
+                    // Keep a historical system visible when it has left the active list.
+                    if (systems.val(savedSystem).val() === null) {
+                        systems.append(new Option(savedSystem, savedSystem, false, true));
+                    }
+                    systems.trigger('change');
+                }
                 $('input[name="episode.demographicNo"]').val('<%=episode.getDemographicNo()%>');
                 $("#startDate").val('<%=episode.getStartDateStr()%>');
                 $("#endDate").val('<%=episode.getEndDateStr()%>');

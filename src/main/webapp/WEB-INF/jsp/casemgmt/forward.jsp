@@ -44,9 +44,14 @@
 <%@ page import="java.nio.charset.StandardCharsets" %>
 
 <%
+    // An acknowledged Rx paste names its committed revision. Retain the hint across
+    // this redirect so the editor authorizes that note instead of restoring a sibling draft.
+    String selectedNote = request.getParameter("noteId");
     String redirectURL = request.getContextPath() +
         "/CaseManagementEntry?method=setUpMainEncounter&from=casemgmt&chain=list" +
         (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request))) +
+        (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")
+            ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&forceNote=true" : "") +
         "&demographicNo=" + (request.getParameter("demographicNo") != null ? URLEncoder.encode(request.getParameter("demographicNo"), StandardCharsets.UTF_8) : "") +
         "&providerNo=" + (request.getParameter("providerNo") != null ? URLEncoder.encode(request.getParameter("providerNo"), StandardCharsets.UTF_8) : "") +
         "&reason=" + (request.getParameter("reason") != null ? URLEncoder.encode(request.getParameter("reason"), StandardCharsets.UTF_8) : "") +

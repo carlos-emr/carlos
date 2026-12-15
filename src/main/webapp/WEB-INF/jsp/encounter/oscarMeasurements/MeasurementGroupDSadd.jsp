@@ -67,7 +67,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <%=groupName%>
+    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <carlos:encode value='<%= groupName %>' context="html"/>
     </title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" media="screen">
@@ -78,11 +78,11 @@
 <div class="container">
 
     <h3><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - Add Decision Support to <em
-            class="text-info"><%=groupName%>
+            class="text-info"><carlos:encode value='<%= groupName %>' context="html"/>
     </em> Group </h3>
     <p><em>The following listed decision support files are available for both the flowsheets and the Health
         Tracker. Make a
-        selection and press "add" to make that decision support available on the <strong><%=groupName%>
+        selection and press "add" to make that decision support available on the <strong><carlos:encode value='<%= groupName %>' context="html"/>
         </strong> measurement group.</em></p>
 
 

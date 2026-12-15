@@ -137,8 +137,9 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         String result = newAction().execute();
 
         assertThat(result).isEqualTo("submitClose");
-        verify(mockAssembler).assemble(eq(mockRequest), eq(mockLoggedInInfo));
-        verify(mockService).updateInvoice(eq(mockLoggedInInfo), eq(mockRequest));
+        var committed = org.mockito.Mockito.inOrder(mockService, mockAssembler);
+        committed.verify(mockService).updateInvoice(eq(mockLoggedInInfo), eq(mockRequest));
+        committed.verify(mockAssembler).assemble(eq(mockRequest), eq(mockLoggedInInfo));
         assertThat(mockRequest.getAttribute("correctionModel")).isNotNull();
     }
 
@@ -200,6 +201,7 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("correctionRefused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        org.mockito.Mockito.verifyNoInteractions(mockAssembler);
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockRequest.getAttribute("correctionRefusalKey"))
                 .isEqualTo(messageKey);
@@ -235,6 +237,7 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(second).isEqualTo("correctionRefused");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(mockAssembler).assemble(mockRequest, mockLoggedInInfo);
         assertThat(mockRequest.getAttribute("correctionRefusalKey"))
                 .isEqualTo("billing.billingCorrection.refused.stale");
         assertThat(mockRequest.getAttribute("correctionRefusalArgument")).isNull();
@@ -251,5 +254,24 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
                 .hasMessage("x");
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockRequest.getAttribute("correctionRefusalKey")).isNull();
+    }
+
+    @Test
+    void shouldOfferReadOnlyReload_whenCommittedCorrectionCannotBeDisplayed() {
+        mockRequest.setParameter("xml_billing_no", "4242");
+        when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("submitClose");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
+        assertThat(mockRequest.getAttribute("correctionRefusalKey")).isNull();
+    }
+
+    @Test
+    void shouldNeverConfirmASave_whenTheRequestOnlyLoadsAnInvoice() {
+        when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("loadOnly");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalStateException.class);
     }
 }

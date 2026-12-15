@@ -142,6 +142,13 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     }
 
     @Override
+    public List<PatientLabRouting> findRoutesByLabNos(Collection<Integer> labNos) {
+        if (labNos.isEmpty()) return List.of();
+        return entityManager.createQuery("select x from PatientLabRouting x where x.labNo in :labNos",
+                PatientLabRouting.class).setParameter("labNos", labNos).getResultList();
+    }
+
+    @Override
     public PatientLabRouting findByLabNo(int labNo) {
         String query = "select x from " + this.modelClass.getName() + " x where x.labNo=?1";
         Query q = entityManager.createQuery(query);

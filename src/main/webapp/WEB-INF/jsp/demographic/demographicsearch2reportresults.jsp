@@ -247,14 +247,14 @@
                 </td>
                 <td><carlos:encode value='<%= demo.getFormattedDob() == null ? "" : demo.getFormattedDob() %>' context="html"/>
                 </td>
-                <td><carlos:encode value='<%= providerBean.getProperty(demo.getProviderNo()) == null ? "" : providerBean.getProperty(demo.getProviderNo()) %>' context="html"/>
+                <td><carlos:encode value='<%= demo.getProviderNo() == null ? "" : providerBean.getProperty(demo.getProviderNo(), "") %>' context="html"/>
                 </td>
             </tr>
             <%
                         bufName = new StringBuilder(demo.getLastName() + "," + demo.getFirstName());
                         bufNo = new StringBuilder(demo.getDemographicNo());
-                        bufChart = new StringBuilder(demo.getChartNo());
-                        bufDoctorNo = new StringBuilder(demo.getProviderNo());
+                        bufChart = new StringBuilder(StringUtils.noNull(demo.getChartNo()));
+                        bufDoctorNo = new StringBuilder(StringUtils.noNull(demo.getProviderNo()));
                     }
                 }
             %>

@@ -988,7 +988,8 @@
                                 if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
                             %>
                             <li id="econ">
-                                <a href="#" onclick="popupOscarRx(625, 1024, '<%=request.getContextPath()%>/encounter/econsult')"
+                                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/econsult"
+                                   onclick="popupOscarRx(625, 1024, this.href); return false;"
                                    title="<fmt:message key="provider.appointmentProviderAdminDay.eConsult"/>">
                                     <span><fmt:message key="provider.appointmentProviderAdminDay.eConsult"/></span></a>
                             </li>
@@ -1338,7 +1339,7 @@
                               target="apptReception"
                               action="<%= request.getContextPath() %>/provider/ViewReceptionistFindProvider">
                             <INPUT TYPE="text" NAME="providername" VALUE=""
-                                   maxlength="10" class="noprint" title="${carlos:forHtmlAttribute(findProviderTitle)}" placeholder="${carlos:forHtmlAttribute(enterLastnameLabel)}">
+                                   maxlength="60" class="noprint" title="${carlos:forHtmlAttribute(findProviderTitle)}" placeholder="${carlos:forHtmlAttribute(enterLastnameLabel)}">
                             <INPUT TYPE="SUBMIT" NAME="Go"
                                    VALUE='<fmt:message key="provider.appointmentprovideradminmonth.btnGo"/>'
                                    class="noprint" onClick="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;">

@@ -32,9 +32,9 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -53,14 +53,17 @@ import io.github.carlos_emr.carlos.appointment.search.AppointmentType;
 import io.github.carlos_emr.carlos.appointment.search.FilterDefinition;
 import io.github.carlos_emr.carlos.appointment.search.Provider;
 import io.github.carlos_emr.carlos.appointment.search.filters.AvailableTimeSlotFilter;
+import io.github.carlos_emr.carlos.appointment.search.filters.ExistingAppointmentFilter;
+import io.github.carlos_emr.carlos.appointment.search.filters.MultiUnitFilter;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.w3c.dom.Document;
 
 @Service
 public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
@@ -84,7 +87,6 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
     @Autowired
     private AppointmentSearchDao appointmentSearchDao;
 
-    private Map<String, SearchConfig> searchConfigCache = new HashMap<String, SearchConfig>();
 
 
     //Right now these two methods return the same but in the future this could be customized based on the demographic
@@ -103,24 +105,41 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
     }
 
 
+    @Override
     public SearchConfig getProviderSearchConfig(String providerNo) {
-        SearchConfig searchConfig = searchConfigCache.get(providerNo);
-        Integer searchId = null;
-        if (searchConfig == null) {
-            try {
-                AppointmentSearch appointmentSearch = appointmentSearchDao.findForProvider(providerNo);
-                if (appointmentSearch == null) {
-                    return null;
-                }
-                searchId = appointmentSearch.getId();
-                Document doc = XmlUtils.toDocument(appointmentSearch.getFileContents());
-                searchConfig = SearchConfig.fromDocument(doc);
-                searchConfigCache.put(providerNo, searchConfig);
-            } catch (Exception e) {
-                logger.error("Error Parsing AppointmentSearch Object id:" + searchId, e);
-            }
+        if (providerNo == null || providerNo.isBlank()) {
+            return null;
         }
-        return searchConfig;
+        // SearchConfig and its filters are mutable. Do not share them between
+        // requests or keep using stale schedules and keys after configuration edits.
+        try {
+            return loadConfig(providerNo, appointmentSearchDao.findForProvider(providerNo));
+        } catch (Exception e) {
+            logger.warn("Appointment search configuration unavailable ({})", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private static SearchConfig loadConfig(String providerNo, AppointmentSearch stored) throws Exception {
+        if (stored == null) return null;
+        return SearchConfig.forBooking(providerNo, stored.getFileContents(),
+                CarlosProperties.getInstance().getProperty(EncryptionUtils.SECRET_KEY_ENV_VAR));
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.SERIALIZABLE,
+            propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public <T> T withBookingConfig(String providerNo, java.util.function.Function<SearchConfig, T> confirm) {
+        if (providerNo == null || providerNo.isBlank()) throw new AppointmentSearchException("Missing provider");
+        SearchConfig config;
+        try {
+            config = loadConfig(providerNo, appointmentSearchDao.lockForBooking(providerNo));
+        } catch (Exception failure) {
+            throw new AppointmentSearchException("Booking configuration unavailable", failure);
+        }
+        if (config == null) throw new AppointmentSearchException("Missing booking configuration");
+        return confirm.apply(config);
     }
 
     @Override
@@ -146,16 +165,17 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                 /// keep? or change ? Element searchedProviderRecord = recordProviderSearched(doc,searchRecord,providers.getProviderNo(),dayWorkScheduleTransfer, providerMap.get(providers));
 
 
-                if (dayWorkSchedule == null || dayWorkSchedule.isHoliday()) continue;
-                // Is this still needed?  probably if (BookingLearningManager.isDaySetToSkip(clinic, providers.getProviderNo(), calDayToSearch, appointmentTypeId)) continue;
+                if (dayWorkSchedule == null || dayWorkSchedule.isHoliday()
+                        || dayWorkSchedule.getTimeSlots().isEmpty()) continue;
+                // The filters have no caller context. Audit the provider day here, before checking occupancy.
+                LogAction.addLogSynchronous(loggedInInfo, "AppointmentSearchManager.findAppointment",
+                        "providerNo=" + LogSafe.sanitize(provider.getProviderNo()) + ", date=" + calDayToSearch.getTime());
 
-                List<TimeSlot> providerAppointments = AppointmentSearchManager.getAllowedTimesByType(dayWorkSchedule, providerMap.get(provider), provider.getProviderNo());
-                /// keep? or change ? recordFilterForSearchedProvider(doc,searchedProviderRecord,dayWorkScheduleTransfer,"N/A", providerAppointments);
-
-                List<FilterDefinition> filterClassNames = provider.getFilter();
-                if (filterClassNames == null || filterClassNames.isEmpty()) {
-                    filterClassNames = config.getFilter();
-                }
+                List<TimeSlot> eligible = AppointmentSearchManager.getAllowedTimesByType(
+                        dayWorkSchedule, providerMap.get(provider), provider.getProviderNo());
+                List<TimeSlot> providerAppointments = eligible;
+                BitSet occupied = null;
+                List<FilterDefinition> filterClassNames = FilterDefinition.effectiveFor(config, provider);
                 if (filterClassNames != null) {
                     for (FilterDefinition className : filterClassNames) {
                         String filterClassName = className.getFilterClassName();
@@ -167,14 +187,36 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
                                     "Unknown AvailableTimeSlotFilter key: " + sanitizedName);
                         }
                         AvailableTimeSlotFilter filterClassInstance = FilterRegistry.create(filterClassName);
-                        providerAppointments = filterClassInstance.filterAvailableTimeSlots(config, mrp, provider.getProviderNo(), appointmentTypeId, dayWorkSchedule, providerAppointments, calDayToSearch, className.getParams());
-                        /// keep? or change ? recordFilterForSearchedProvider(doc,searchedProviderRecord,dayWorkScheduleTransfer,filterClassInstance.getClass().getSimpleName(), providerAppointments);
+                        if (filterClassInstance instanceof ExistingAppointmentFilter existing) {
+                            if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
+                            providerAppointments = existing.filterStarts(providerAppointments, occupied);
+                        } else if (filterClassInstance instanceof MultiUnitFilter multi) {
+                            if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
+                            BitSet available = freeMinutes(eligible, dayWorkSchedule.requireTimeSlotDurationMin(), occupied);
+                            providerAppointments = multi.select(config, mrp, provider.getProviderNo(), appointmentTypeId,
+                                    dayWorkSchedule, providerAppointments, (slot, duration) -> fits(slot, duration, available));
+                        } else {
+                            providerAppointments = filterClassInstance.filterAvailableTimeSlots(config, mrp,
+                                    provider.getProviderNo(), appointmentTypeId, dayWorkSchedule, providerAppointments,
+                                    calDayToSearch, className.getParams());
+                        }
                         if (providerAppointments.size() == 0) {
                             break;
                         }
                     }
                 }
-                appointments.addAll(providerAppointments);
+                if (providerAppointments.isEmpty()) continue;
+                // Filters select possible starts. A visit may use several eligible codes,
+                // and an existing visit can occupy minutes between two grid starts.
+                if (occupied == null) occupied = occupiedMinutes(provider.getProviderNo(), calDayToSearch);
+                BitSet free = freeMinutes(eligible, dayWorkSchedule.requireTimeSlotDurationMin(), occupied);
+                for (TimeSlot slot : providerAppointments) {
+                    Integer duration = config.getAppointmentDuration(mrp, provider.getProviderNo(), appointmentTypeId, slot.getCode());
+                    if (fits(slot, duration, free)) {
+                        slot.setDurationMinutes(duration);
+                        appointments.add(slot);
+                    }
+                }
             }
             if (appointments.size() > config.getNumberOfAppointmentOptionsToReturn()) {
                 break;
@@ -187,5 +229,30 @@ public class AppointmentSearchManagerImpl implements AppointmentSearchManager {
         return appointments;
     }
 
+    private static boolean fits(TimeSlot slot, Integer duration, BitSet free) {
+        var start = slot.clockStart();
+        int minutes = slot.occupiedClockMinutes(duration);
+        int first = start.toLocalTime().toSecondOfDay() / 60;
+        return free.nextClearBit(first) >= first + minutes
+                && !ScheduleManagerImpl.crossesClockGap(start, start.plusMinutes(minutes));
+    }
 
+    private BitSet occupiedMinutes(String providerNo, Calendar day) {
+        try {
+            return scheduleManager.getOccupiedMinutes(providerNo, day.getTime());
+        } catch (RuntimeException e) {
+            throw new AppointmentSearchException("Unable to check occupied appointment minutes", e);
+        }
+    }
+
+    private static BitSet freeMinutes(List<TimeSlot> eligible, int slotMinutes, BitSet occupied) {
+        BitSet free = new BitSet(24 * 60);
+        for (TimeSlot slot : eligible) {
+            Calendar start = slot.getAvailableApptTime();
+            int minute = start.get(Calendar.HOUR_OF_DAY) * 60 + start.get(Calendar.MINUTE);
+            free.set(minute, Math.min(24 * 60, minute + slotMinutes));
+        }
+        free.andNot(occupied);
+        return free;
+    }
 }

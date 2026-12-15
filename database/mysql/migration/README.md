@@ -116,6 +116,8 @@ migration/
            V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
            V1.0.59.80__add_clinical_programs.sql
            V1.0.59.81__fix_hibernate_schema_drift.sql
+           V1.0.59.82__account_mfa_attempts.sql
+           V1.0.59.83__appointment_search.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -137,11 +139,11 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
-           V1.0.59.82__align_wcb_provider_no.sql
+           V1.0.59.84__align_wcb_provider_no.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.82`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.84`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) and #6264
 (patient alerts) must renumber any unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -182,7 +184,10 @@ values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59
 `common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
 and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. Issue #6912 adds `AppointmentSearch`
 and aligns the provider IDs in `billing_preferences` and `program_functional_user` at
-`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.82`. The next available version is `V1.0.59.83`.
+`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.84`. Account-level MFA attempt tracking
+uses `common/V1.0.59.82`. The idempotent booking configuration migration at
+`common/V1.0.59.83` leaves the existing `AppointmentSearch` table intact.
+The next available version is `V1.0.59.85`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

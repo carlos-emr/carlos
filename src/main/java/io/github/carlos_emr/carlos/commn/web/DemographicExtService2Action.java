@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.phone.PatientPhoneCompanions;
 import io.github.carlos_emr.carlos.phone.PhoneField;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -79,7 +80,9 @@ public class DemographicExtService2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        int demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
+        String patient = request.getParameter("demographicNo");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_demographic", "w");
+        int demographicNo = Integer.parseInt(patient);
         String requestedKey = request.getParameter("key");
         String value = request.getParameter("value");
         // The database collation decides which stored key a request matches. Lock before

@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eae6e89b44add139ad53c73b3b9fa51f0924d1c0",
+  "comparisonSha256": "7cd16f458ba6602fb03cfe1c555262a73796fe409839e55475c0a2bac14a3472",
+  "baselineCommit": "a2aa71a74f85772156c44d3405d62dadd912478a",
+  "baselineSourceTree": "eae6e89b44add139ad53c73b3b9fa51f0924d1c0",
+  "baselineReportSha256": "017a87464549ec020471edb6cd0430aa65dbb26af260082f98397c77466196f4",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 oauth. 988 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.61111111111111,
+      "missedLines": [],
+      "missedBranchLines": [
+        1379
+      ],
+      "executableLines": 150,
+      "sourceBlob": "a6e1b759bd94eaf1ba96544f6109f494e68d7f22"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AuthorizeResource.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 81,
+      "sourceBlob": "600b76044a8d034c4b67beba9487c4f7e47d5fb8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/OAuthScopes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 19,
+      "sourceBlob": "740fb84b9d910ddd06f0a7131c7183f7cb79df0b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 46,
+      "sourceBlob": "bd669cf2c68aa1d9dace8177072e9c9f17736ba3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 106,
+      "sourceBlob": "052dbbb9962fce0e3c15486ae6e4b0cc752fb93a"
+    }
+  }
+}

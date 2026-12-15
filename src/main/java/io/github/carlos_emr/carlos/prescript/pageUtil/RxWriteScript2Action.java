@@ -886,7 +886,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             return null;
         }
         List<HashMap<String, String>> retList = new ArrayList();
-        retList = RxUtil.getPreviousInstructions(rx);
+        retList = RxUtil.getPreviousInstructions(rx, bean.getDemographicNo(),
+                LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
 
         bean.setListMedHistory(retList);
         return null;
@@ -3012,7 +3013,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             response.getWriter().write("{\"results\":[]}");
             return NONE;
         }
-        List<HashMap<String, String>> history = RxUtil.getPreviousInstructions(rx);
+        List<HashMap<String, String>> history = RxUtil.getPreviousInstructions(rx, bean.getDemographicNo(),
+                LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
         if (history == null) {
             history = new ArrayList<>();
         }

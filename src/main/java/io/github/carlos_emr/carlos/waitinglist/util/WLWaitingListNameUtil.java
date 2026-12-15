@@ -36,8 +36,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class WLWaitingListNameUtil {
 
-    private static WaitingListNameDao nameDao = SpringUtils.getBean(WaitingListNameDao.class);
-    private static WaitingListDao dao = SpringUtils.getBean(WaitingListDao.class);
+    private static WaitingListName requireCurrentName(String id, String groupNo) {
+        WaitingListName name = SpringUtils.getBean(WaitingListNameDao.class).find(Integer.parseInt(id));
+        if (name == null || groupNo == null || groupNo.isBlank() || !groupNo.equals(name.getGroupNo())
+                || "Y".equals(name.getIsHistory())) {
+            throw new SecurityException("Waiting list is outside the current group");
+        }
+        return name;
+    }
 
 
     static public void removeFromWaitingListName(String wlNameId, String groupNo)
@@ -50,6 +56,7 @@ public class WLWaitingListNameUtil {
                 " for groupNo " + groupNo);
 
 
+        WaitingListName w = requireCurrentName(wlNameId, groupNo);
         boolean isUsed = isWaitingListNameBeingUsed(wlNameId);
         if (isUsed) {
             MiscUtils.getLogger().debug("WLWaitingListNameUtil/removeFromWaitingListName(): Waiting list name is being used.");
@@ -57,9 +64,8 @@ public class WLWaitingListNameUtil {
         }
 
         //update the list and set is_history = 'Y'     
-        WaitingListName w = nameDao.find(Integer.parseInt(wlNameId));
         w.setIsHistory("Y");
-        dao.merge(w);
+        SpringUtils.getBean(WaitingListNameDao.class).merge(w);
 
 
         return;
@@ -93,7 +99,7 @@ public class WLWaitingListNameUtil {
         wln.setProviderNo(providerNo);
         wln.setCreateDate(new Date());
         wln.setIsHistory("N");
-        nameDao.persist(wln);
+        SpringUtils.getBean(WaitingListNameDao.class).persist(wln);
 
 
         return;
@@ -125,6 +131,7 @@ public class WLWaitingListNameUtil {
                 wlNameId + "/" + wlName);
 
 
+        WaitingListName wln = requireCurrentName(wlNameId, groupNo);
         List<WaitingListName> wlns = getWaitingListNameRecords(wlName, groupNo);
         boolean isExist = isWaitingListNameExist(wlns);
 
@@ -133,11 +140,8 @@ public class WLWaitingListNameUtil {
             throw new Exception("wlNameExists");
         }
 
-        WaitingListName wln = nameDao.find(Integer.parseInt(wlNameId));
-        if (wln != null) {
-            wln.setName(wlName);
-            nameDao.merge(wln);
-        }
+        wln.setName(wlName);
+        SpringUtils.getBean(WaitingListNameDao.class).merge(wln);
 
         return;
     }
@@ -150,7 +154,7 @@ public class WLWaitingListNameUtil {
             return true;
         }
 
-        List<WaitingList> wls = dao.findByWaitingListId(Integer.parseInt(wlNameId));
+        List<WaitingList> wls = SpringUtils.getBean(WaitingListDao.class).findByWaitingListId(Integer.parseInt(wlNameId));
         if (wls.size() > 0)
             return true;
 
@@ -170,7 +174,7 @@ public class WLWaitingListNameUtil {
             return null;
         }
 
-        List<WaitingListName> results = nameDao.findCurrentByNameAndGroup(wlName, groupNo);
+        List<WaitingListName> results = SpringUtils.getBean(WaitingListNameDao.class).findCurrentByNameAndGroup(wlName, groupNo);
 
         return results;
     }

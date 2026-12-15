@@ -282,6 +282,7 @@ public class ManageInboxhub2Action extends ActionSupport {
         // An omitted document occupied a position in this database page. Even if
         // none of its rows can be displayed, the next offset can hold valid results.
         request.setAttribute("hasMoreData", !labDocs.isEmpty()
+                || Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"))
                 || Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete")));
         request.setAttribute("searchProviderNo", query.getSearchProviderNo());
     }

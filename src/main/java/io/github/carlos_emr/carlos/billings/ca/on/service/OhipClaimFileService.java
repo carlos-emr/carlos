@@ -405,13 +405,18 @@ public class OhipClaimFileService {
     private String refreshPatientAndCheckSendable(LoggedInInfo loggedInInfo) {
         // Decided from the claim as stored, before updateDemoData replaces its patient fields.
         currentClaimWithoutPatient = isBilledWithoutPatient(currentClaimHeader);
-        updateDemoData(loggedInInfo, currentClaimHeader);
+        if (!updateDemoData(loggedInInfo, currentClaimHeader)) {
+            return " has no matching patient record. It was left out of this file. Check the patient on the claim.";
+        }
         String province = currentClaimHeader.getProvince();
         if ("WCB".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) {
             return LEFT_OUT_WCB_OUT_OF_PROVINCE;
         }
         if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
             return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        if (isRMB() && !"1".equals(currentClaimHeader.getSex()) && !"2".equals(currentClaimHeader.getSex())) {
+            return " has no supported sex code for reciprocal billing. It was left out of this file. Check the patient chart.";
         }
         return null;
     }
@@ -525,9 +530,9 @@ public class OhipClaimFileService {
                 ret += tdOpen + safeIdHtml + "</td>"
                         + tdOpen + safeDemoName + "</td>";
             }
-            ret += "<td class='" + styleClass + "'>" + html(demo.getRosterStatus()) + "</td>"
-                    + "<td class='" + styleClass + "'>" + html(demo.getBirthDayAsString()) + "</td>"
-                    + "<td class='" + styleClass + "'>" + html(demo.getSex()) + "</td>"
+            ret += "<td class='" + styleClass + "'>" + html(demo == null ? "" : demo.getRosterStatus()) + "</td>"
+                    + "<td class='" + styleClass + "'>" + html(demo == null ? "" : demo.getBirthDayAsString()) + "</td>"
+                    + "<td class='" + styleClass + "'>" + html(demo == null ? "" : demo.getSex()) + "</td>"
                     + "<td class='" + styleClass + "'>" + html(currentClaimHeader.getHin(), currentClaimHeader.getVer()) + "</td>"
                     + "<td class='" + styleClass + "'>" + html(currentClaimHeader.billingDate()) + "</td>"
                     + "<td class='" + styleClass + "'>" + html(currentItem.serviceCode()) + "</td>"
@@ -1336,11 +1341,8 @@ public class OhipClaimFileService {
         return value == null || value.isBlank();
     }
 
-    private void updateDemoData(LoggedInInfo loggedInInfo, BillingClaimHeaderDto chObj) {
-        // last_name,first_name,dob,hin,ver,hc_type,sex
-        List<String> demoFields = lookupService
-                .getPatientCurBillingDemo(loggedInInfo, chObj.demographicNo());
-
+    /** Returns false when a patient claim cannot be refreshed from its chart. */
+    private boolean updateDemoData(LoggedInInfo loggedInInfo, BillingClaimHeaderDto chObj) {
         //Bonus Billing (Incentives)? Block out patient data : update with patient data
         if (currentClaimWithoutPatient) {
             currentClaimHeader = currentClaimHeader.withDemographicName("");
@@ -1350,6 +1352,10 @@ public class OhipClaimFileService {
             currentClaimHeader = currentClaimHeader.withProvince("ON");
             currentClaimHeader = currentClaimHeader.withSex("");
         } else {
+            List<String> demoFields = lookupService.getPatientCurBillingDemo(loggedInInfo, chObj.demographicNo());
+            if (demoFields == null) {
+                return false;
+            }
             currentClaimHeader = currentClaimHeader.withDemographicName(demoFields.get(0) + "," + demoFields.get(1));
             currentClaimHeader = currentClaimHeader.withDob(demoFields.get(2));
             currentClaimHeader = currentClaimHeader.withHin(demoFields.get(3));
@@ -1364,6 +1370,7 @@ public class OhipClaimFileService {
         // as RMB blanked the HIN and wrote "null" into the HER province field.
         String province = currentClaimHeader.getProvince();
         if ("HCP".equals(currentClaimHeader.payProgram()) && isOtherProvince(province)) currentClaimHeader = currentClaimHeader.withPayProgram("RMB");
+        return true;
     }
 
     /**

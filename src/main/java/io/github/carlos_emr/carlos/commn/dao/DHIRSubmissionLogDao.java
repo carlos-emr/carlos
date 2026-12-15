@@ -37,6 +37,9 @@ import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 
 public interface DHIRSubmissionLogDao extends AbstractDao<DHIRSubmissionLog> {
 
+    /** Lock each prevention before checking for prior submission attempts. */
+    io.github.carlos_emr.carlos.commn.model.Prevention lockPrevention(int preventionId);
+
     public List<DHIRSubmissionLog> findAll();
 
     public DHIRSubmissionLog findLatestPendingByPreventionId(Integer preventionId);

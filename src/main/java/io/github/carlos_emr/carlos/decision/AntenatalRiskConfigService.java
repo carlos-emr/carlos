@@ -118,9 +118,14 @@ public final class AntenatalRiskConfigService {
      * @throws IOException when the validated document cannot be stored atomically
      */
     public void save(String submittedXml) throws InvalidConfigurationException, IOException {
-        Document document = parseAndValidate(submittedXml);
+        Document document = parse(submittedXml);
+        validateDocument(document);
         dropIgnorableWhitespace(document);
-        byte[] serialized = serialize(document);
+        store(document, true);
+    }
+
+    void store(Document document, boolean indent) throws InvalidConfigurationException, IOException {
+        byte[] serialized = serialize(document, indent);
         // Indentation can push a submission that was under the cap over it. Without
         // this the editor would accept a document it then refuses to save again,
         // stranding the administrator on a file they cannot edit.
@@ -172,7 +177,7 @@ public final class AntenatalRiskConfigService {
 
     // FindSecBugs XXE_DOCUMENT: the parser comes from XmlUtils, which requires DOCTYPE rejection and disables external entities.
     @SuppressFBWarnings(value = "XXE_DOCUMENT", justification = "DocumentBuilder is created by XmlUtils.createSecureDocumentBuilderFactory(), which fails closed unless DOCTYPE declarations are disabled and also disables external entities")
-    private Document parseAndValidate(String submittedXml) throws InvalidConfigurationException {
+    static Document parse(String submittedXml) throws InvalidConfigurationException {
         if (submittedXml == null || submittedXml.isBlank()) {
             throw new InvalidConfigurationException("The risk-list XML cannot be empty.");
         }
@@ -186,7 +191,6 @@ public final class AntenatalRiskConfigService {
             DocumentBuilder builder = factory.newDocumentBuilder();
             builder.setErrorHandler(new RejectingErrorHandler());
             Document document = builder.parse(new InputSource(new StringReader(submittedXml)));
-            validateDocument(document);
             return document;
         } catch (ParserConfigurationException e) {
             throw new InvalidConfigurationException("Secure XML parsing is unavailable.", e);
@@ -345,11 +349,11 @@ public final class AntenatalRiskConfigService {
         }
     }
 
-    private static byte[] serialize(Document document) throws InvalidConfigurationException {
+    private static byte[] serialize(Document document, boolean indent) throws InvalidConfigurationException {
         try {
             Transformer transformer = XmlUtils.createSecureTransformerFactory().newTransformer();
             transformer.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
-            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.setOutputProperty(OutputKeys.INDENT, indent ? "yes" : "no");
             transformer.setOutputProperty(OutputKeys.METHOD, "xml");
 
             ByteArrayOutputStream output = new ByteArrayOutputStream();

@@ -41,4 +41,10 @@ public interface ConsultRequestDao extends AbstractDao<ConsultationRequest> {
     public int getConsultationCount2(ConsultationRequestSearchFilter filter);
 
     public List<Object[]> search(ConsultationRequestSearchFilter filter);
+
+    /** Returns the patient number and matching row count per chart, without loading clinical entities. */
+    List<Object[]> countsByPatient(ConsultationRequestSearchFilter filter);
+
+    /** Excludes inaccessible charts before applying the requested page boundaries. */
+    List<Object[]> search(ConsultationRequestSearchFilter filter, List<Integer> excludedPatients);
 }

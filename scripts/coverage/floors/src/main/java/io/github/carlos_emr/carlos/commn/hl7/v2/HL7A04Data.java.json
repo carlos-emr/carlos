@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/HL7A04Data.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      325,
+      326
+    ],
+    "executableLines": 12,
+    "sourceBlob": "8602af63ea88d5607d5cbd4c0bdeaa53147785d7"
+  },
+  "evidenceSha256": "493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7"
+}

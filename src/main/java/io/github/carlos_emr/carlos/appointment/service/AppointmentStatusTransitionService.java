@@ -13,6 +13,8 @@ import io.github.carlos_emr.carlos.event.EventService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.providers.gate.ProviderAddStatusValidator;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
@@ -35,11 +37,13 @@ public class AppointmentStatusTransitionService {
     private final OscarAppointmentDao appointmentDao;
     private final AppointmentArchiveDao appointmentArchiveDao;
     private final EventService eventService;
+    private final SecurityInfoManager security;
 
     public AppointmentStatusTransitionService(
             OscarAppointmentDao appointmentDao,
             AppointmentArchiveDao appointmentArchiveDao,
-            EventService eventService) {
+            EventService eventService, SecurityInfoManager security) {
+        this.security = security;
         this.appointmentDao = appointmentDao;
         this.appointmentArchiveDao = appointmentArchiveDao;
         this.eventService = eventService;
@@ -55,6 +59,7 @@ public class AppointmentStatusTransitionService {
      * @param submittedCurrentStatus status rendered into the schedule link
      * @param requestedStatus requested next status
      * @param updatedBy authenticated provider applying the transition
+     * @param actor the authenticated operator whose chart access is checked under lock
      * @return authoritative provider and updated status
      * @throws AppointmentStatusTransitionException when a precondition fails
      */
@@ -64,28 +69,12 @@ public class AppointmentStatusTransitionService {
             String submittedProviderNo,
             String submittedCurrentStatus,
             String requestedStatus,
-            String updatedBy) {
-        return transition(appointmentNo, submittedProviderNo, submittedCurrentStatus, requestedStatus,
-                updatedBy, null);
-    }
-
-    /**
-     * As {@link #transition(int, String, String, String, String)}, and audits the committed
-     * change as {@code update}/{@code appointment} for the appointment and its patient. With an
-     * {@code actor} the audit row also carries the client address and the security id; the row
-     * names the new status and never the appointment's reason or notes.
-     *
-     * @param actor the signed-in user the request came from, or {@code null} when none is at hand
-     * @since 2026-11-12
-     */
-    @Transactional
-    public TransitionResult transition(
-            int appointmentNo,
-            String submittedProviderNo,
-            String submittedCurrentStatus,
-            String requestedStatus,
             String updatedBy,
             LoggedInInfo actor) {
+        if (actor == null || updatedBy == null || !updatedBy.equals(actor.getLoggedInProviderNo())
+                || !security.hasPrivilege(actor, "_appointment", "w", null)) {
+            throw new SecurityException("Missing appointment write privilege");
+        }
         Appointment appointment = appointmentDao.findForUpdate(appointmentNo);
         if (appointment == null) {
             throw failure(
@@ -93,6 +82,7 @@ public class AppointmentStatusTransitionService {
                     "Appointment " + appointmentNo + " does not exist");
         }
 
+        AppointmentPatientAccess.require(actor, security, appointment.getDemographicNo(), "w");
         if (!ProviderAddStatusValidator.matchesCurrentStatus(
                 appointment.getStatus(), submittedCurrentStatus)) {
             throw failure(
@@ -125,25 +115,20 @@ public class AppointmentStatusTransitionService {
 
         int demographicNo = appointment.getDemographicNo();
         publishAfterCommit(appointmentNo, authoritativeProviderNo, requestedStatus,
-                () -> audit(actor, updatedBy, appointmentNo, demographicNo, requestedStatus));
+                () -> audit(actor, appointmentNo, demographicNo, requestedStatus));
         return new TransitionResult(authoritativeProviderNo, requestedStatus);
     }
 
     /**
      * Queues the audit row of a committed status change. Best effort, like the event: the status is
-     * already stored, so neither an audit failure nor a missing actor may undo or fail the request.
+     * already stored, so an audit failure cannot undo the transition.
      */
-    private static void audit(LoggedInInfo actor, String updatedBy, int appointmentNo, int demographicNo,
+    private static void audit(LoggedInInfo actor, int appointmentNo, int demographicNo,
                               String appointmentStatus) {
         String patient = demographicNo > 0 ? String.valueOf(demographicNo) : null;
         String data = "status=" + appointmentStatus;
         try {
-            if (actor != null) {
-                LogAction.addLog(actor, LogConst.UPDATE, LogConst.CON_APPT, String.valueOf(appointmentNo), patient, data);
-            } else {
-                LogAction.addLog(updatedBy, LogConst.UPDATE, LogConst.CON_APPT, String.valueOf(appointmentNo), null,
-                        patient, data);
-            }
+            LogAction.addLog(actor, LogConst.UPDATE, LogConst.CON_APPT, String.valueOf(appointmentNo), patient, data);
         } catch (RuntimeException e) {
             LOGGER.error("Unable to queue the audit row of a committed appointment status change ({})",
                     e.getClass().getSimpleName());

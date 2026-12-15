@@ -1257,3 +1257,75 @@ requests wrote. `MrpRoutingService` measures 100% on all three metrics.
 (96.25% and 88.10% measured). The importer binds both records to the new
 blobs. This measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
+
+The OAuth 1.0a, measurement write/correction, Rx lookup, and REST hardening
+reconciliation (Refs #6177, #6136) was measured at `9522b435df` on OpenJDK 25
+in a focused run of 40 unit and integration test classes: 929 tests, with zero
+failures, errors, or skips. All 15 changed Java sources meet or exceed their
+previous release floors (`MeasurementDao`, `MeasurementDaoImpl`,
+`MeasurementManager`, `MeasurementManagerImpl`, `OscarOAuthDataProvider`,
+`AccessTokenResource`, `Client`, `OAuth1SignatureVerifierImplementation`,
+`OAuthInterceptor`, `RxLookupService`, `GeneralExceptionMapper`, and
+`WebServiceLoggingAdvice` measure 100% on lines, instructions, and branches;
+`OscarRequestTokenService` rises to 100% / 100% / 90.00%; `MeasurementService`
+rises to 100% / 99.80% / 97.76%; `DrugLookUpManager` measures 100% / 100% /
+93.18%). The importer binds all 15 per-source floor records to their current
+blobs without lowering any floor or adding any zero-floor waiver. This focused
+measurement does not qualify full release coverage.
+[Measured evidence](../../scripts/coverage/evidence/ba99ca4fe262051c33463dc9b62dfd7939601e103eef43fda027567d6afdbc4d.json)
+
+`e9965454da` retains internal DST overlap-offset extensions on archived
+corrections (`originalId`) and restores them during archived-retry detection in
+`MeasurementManagerImpl`. It was measured at `e9965454da` on OpenJDK 25 in a
+focused run of the 7 measurement unit and integration test classes: 345 tests,
+with zero failures, errors, or skips. `MeasurementManagerImpl` measures 100% on
+lines, instructions, and branches (295 changed executable lines, zero missed
+lines or branches). The importer binds `MeasurementManagerImpl`'s per-source
+floor record to its new blob without lowering any floor or adding any
+zero-floor waiver. This focused measurement does not qualify full release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/56d6140bdc65add6055232fcdd70f4aff887e4e68a850ad14fc4afcbc4b5a03c.json)
+
+At `de230dbdc6`, all 937 tests in the 40 selected classes passed on OpenJDK 25
+with no skips. The ten Java sources changed during review have 100% changed-line
+coverage. The measurement manager and both DAO implementations also have
+100% instruction and branch coverage on changed lines. The import preserved or
+raised every existing threshold. This focused run covers the reviewed changes
+and leaves full release qualification to the combined suite.
+[Measured evidence](../../scripts/coverage/evidence/eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116.json)
+
+The combined release pull request #7271 review follow-ups (unmatched lab
+review, flowsheet undo, schedule template codes, waiting-list removal, BC bill
+reprocessing, digital signatures, the document inbox, the DHIR claim release,
+the Ocean eReferral fetch and imported eForm pad signatures) were measured at
+`e063ffd3e0` on OpenJDK 25 in a focused run of 60 test classes: 1013 tests,
+with no failures or errors. The one skip is the DHIR review browser test,
+which aborts by assumption when no browser driver is configured. The importer
+binds the 14 changed sources to their new blobs. It raises
+`DhirSubmissionService` to 93.94% lines, 92.67% instructions and 80.00%
+branches, `DHIRSubmissionManager` to 98.17% instructions,
+`DigitalSignatureUtils` to 73.68% branches and `WaitingListAvailabilityService`
+to 96.55% instructions and 68.18% branches. Every other floor is kept, including
+those above this run (`BillingReProcessBill2Action`, `FlowSheetCustom2Action`,
+`DmsInboxManage2Action`, `SubmitImmunization2Action`, `CommonLabResultData`,
+`ScheduleTemplateCodeSetting2Action` and `ConsultationWebService` on all three
+metrics, `AddEForm2Action` and `DHIRSubmissionManager` on branches,
+`DigitalSignatureUtils` on lines and instructions); the release-lane union
+must still meet them. No waiver was added, and the 54 unreviewed zero floors
+are unchanged. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c.json)
+
+The PR #7271 SonarCloud blocker and reliability fixes (`EmailSend2Action`,
+`HL7A04Data`, `MeasurementManagerImpl`, the five demographic view gate actions,
+`DHIRSubmissionManager`, `InboxService` and `PreventionManagerImpl`) were
+measured at `0fc09124d6` on OpenJDK 25.0.5.1 in a focused run of 26 test
+classes: 784 recorded Surefire test cases (785 total with JUnit nested
+summary), with zero failures, errors or skips. The importer binds all 11
+changed sources to their new blobs without lowering any floor or adding any
+waiver. It raises `EmailSend2Action` to 98.48% lines and 98.13% instructions,
+and `DHIRSubmissionManager` to 98.26% instructions; `MeasurementManagerImpl`
+and all five demographic gate actions measure 100% on lines, instructions and
+branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
+`DHIRSubmissionManager` (branches) retain their higher existing floors for the
+release-lane union. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)

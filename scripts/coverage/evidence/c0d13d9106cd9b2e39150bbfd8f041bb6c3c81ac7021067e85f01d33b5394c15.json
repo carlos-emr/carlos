@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "15df7aa93a731235a28965949b3931daf022aa59",
+  "comparisonSha256": "6eac8031ae638092be99bf8a4bac24d1eaaebc9de98433df4ed03ed81aa75145",
+  "baselineCommit": "9db37d5dd63803f2434567347791973e256eb02d",
+  "baselineSourceTree": "15df7aa93a731235a28965949b3931daf022aa59",
+  "baselineReportSha256": "3e8d2b7072b036670dc85260df37275ea12d3770d184c6176864919ef79fa018",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 annual. 318 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewConfig.java": {
+      "lines": 97.87234042553192,
+      "instructions": 98.2107355864811,
+      "branches": 91.50943396226415,
+      "missedLines": [
+        144,
+        164
+      ],
+      "missedBranchLines": [
+        58,
+        96,
+        105,
+        110,
+        137,
+        163,
+        192,
+        195
+      ],
+      "executableLines": 94,
+      "sourceBlob": "4f64e440fecb80f5c57d2a6835d26d37f56e2802"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewStorage.java": {
+      "lines": 84.44444444444444,
+      "instructions": 80.87649402390439,
+      "branches": 64.81481481481481,
+      "missedLines": [
+        41,
+        52,
+        74,
+        84,
+        85,
+        88,
+        89
+      ],
+      "missedBranchLines": [
+        37,
+        40,
+        48,
+        56,
+        66,
+        68,
+        71,
+        76,
+        78,
+        83,
+        85
+      ],
+      "executableLines": 45,
+      "sourceBlob": "7d58d95f2c1dcafedf2ce260674c9f4f497c32c7"
+    }
+  }
+}

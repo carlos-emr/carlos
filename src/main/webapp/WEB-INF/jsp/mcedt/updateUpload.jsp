@@ -85,7 +85,8 @@
 
             <div class="mb-3">
                 <label>Upload ID</label>
-                <input type="text" name="resourceId" readonly="true"/>
+                <input type="text" name="resourceId" readonly="true"
+                       value="<%= SafeEncode.forHtmlAttribute(request.getParameter("resourceId")) %>"/>
             </div>
 
             <div class="mb-3">

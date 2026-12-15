@@ -601,6 +601,10 @@ have no CARLOS counterpart at all.
    one that silently changes behaviour at cutover, so such a key (manifest
    `CARLOS_DEFAULTS`, derived by the generator from `carlos.properties`) is still
    not carried but earns a `carlos-default` report row naming both values.
+   Four switches need explicit review even at the stock O19 value of `false`.
+   Health Tracker and the eForm generator's print, fax and signature switches
+   default to enabled in CARLOS. The importer keeps an explicit value for each
+   in the review fragment. Absent switches inherit the installation defaults.
 2. **`carry`** — clinic identity and workflow keys copied verbatim when present
    in CARLOS: `billregion`, `billcenter`/`default_bill_center`, `clinic_no`,
    `dataCenterId`, `phoneprefix`, `visitlocation`/`visittype`, scheduling and

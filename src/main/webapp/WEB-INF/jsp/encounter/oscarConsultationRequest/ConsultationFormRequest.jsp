@@ -2176,12 +2176,17 @@ String signatureImgValue = signatureRetry ? StringUtils.noNull(request.getParame
         : StringUtils.noNull(consultUtil.signatureImg).trim();
 String signatureRequestId = signatureRetry
         ? SignatureReference.parse(true, signatureImgValue, request.getParameter("newSignatureImg")).value() : "";
-if (signatureRequestId.isEmpty() || !signatureRequestId.matches("[a-zA-Z0-9]+")) {
-    signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(loggedInInfo.getLoggedInProviderNo());
+DigitalSignatureUtils.Capture pendingSignature = DigitalSignatureUtils.find(session, loggedInInfo.getLoggedInProviderNo(), signatureRequestId);
+if (!canWriteConsult || verifiedConsultPatient == null) {
+    signatureRequestId = "";
+} else if (pendingSignature == null || pendingSignature.module() != ModuleType.CONSULTATION
+        || pendingSignature.patient() != verifiedConsultPatient) {
+    signatureRequestId = DigitalSignatureUtils.issue(session, loggedInInfo.getLoggedInProviderNo(),
+            ModuleType.CONSULTATION, verifiedConsultPatient);
 }
 ConsultationSignatureService consultationSignatureService = SpringUtils.getBean(ConsultationSignatureService.class);
 if (retryManualSignature) {
-    signatureImgValue = consultationSignatureService.wasManualSignatureCaptured(signatureRequestId)
+    signatureImgValue = consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, signatureRequestId)
             ? signatureRequestId : "";
 }
 String imageUrl=request.getContextPath()+"/imageRenderingServlet?source="+ImageRenderingServlet.Source.signature_preview.name()+"&"+DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY+"="+SafeEncode.forUriComponent(signatureRequestId);
@@ -3618,7 +3623,7 @@ if (userAgent != null) {
                         %>
                         <div class="consult-section-heading"><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formSignature"/></div>
                         <div>
-                                <% if (canWriteConsult) { %>
+                                <% if (canWriteConsult && verifiedConsultPatient != null) { %>
                                 <input type="hidden" name="newSignature" id="newSignature" value="<%= signatureRetry ? (retryManualSignature ? "true" : "false") : (hasStampSignature ? "false" : "true") %>"/>
                                 <input type="hidden" name="signatureProviderNo" id="signatureProviderNo"
                                        value="<%=SafeEncode.forHtmlAttribute(signatureProviderNo)%>"/>

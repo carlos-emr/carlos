@@ -21,7 +21,10 @@
  */
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Msh;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -54,6 +57,33 @@ public class Hl7PidDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private Hl7MshDao mshDao;
+
+    @Autowired
+    private Hl7MessageDao messageDao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    @Test
+    @DisplayName("BC report notes survive a reload and missing patient links do not change messages")
+    void shouldPersistOnlyLinkedMessage_whenSavingDocNotes() throws Exception {
+        Hl7Message message = new Hl7Message();
+        EntityDataGenerator.generateTestDataForModelClass(message);
+        message.setNotes("Initial");
+        messageDao.persist(message);
+        Hl7Pid pid = new Hl7Pid();
+        EntityDataGenerator.generateTestDataForModelClass(pid);
+        pid.setMessageId(message.getId());
+        dao.persist(pid);
+        entityManager.flush();
+        entityManager.clear();
+
+        dao.saveDocNotes(pid.getId(), "Reviewed");
+        dao.saveDocNotes(-999, "Unlinked");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(messageDao.find(message.getId()).getNotes()).isEqualTo("Reviewed");
+    }
 
     @Nested
     @DisplayName("CRUD operations")

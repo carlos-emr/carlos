@@ -1432,7 +1432,9 @@ async function run(s) {
       const doseLink = page.locator('#tblSet0 button.imm-edit-trigger').first();
       h.assert(await doseLink.count() === 1, `${d.label}'s schedule offers no dose to record`);
       const [dose] = await Promise.all([context.waitForEvent('page', {timeout: TIMEOUT}), doseLink.click()]);
-      await dose.waitForLoadState('domcontentloaded');
+      // The popup can still be on its initial blank document. ScheduleEdit fills in the dose on load.
+      await dose.waitForURL(url => url.pathname.endsWith('/encounter/immunization/ViewScheduleEdit'),
+        {waitUntil: 'load', timeout: TIMEOUT});
       await h.assertNotErrorPage(dose, `${d.label}'s dose window`);
       const doseText = norm(await dose.locator('body').innerText());
       h.assert(d.ownName(doseText) && !d.otherName(doseText),

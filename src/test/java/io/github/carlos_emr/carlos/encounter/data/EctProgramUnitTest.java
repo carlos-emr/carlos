@@ -56,7 +56,7 @@ class EctProgramUnitTest {
     void shouldFileEformAndChartNotesTogether_whenProgramsAreEnabled(int preferred, String expected) {
         var manager = mock(EctProgramManager.class);
         when(manager.getProgramBeans("provider", null)).thenReturn(List.of(
-                new LabelValueBean("First", "21"), new LabelValueBean("Second", "42")));
+                new LabelValueBean("Second", "42"), new LabelValueBean("First", "21")));
         when(manager.getDefaultProgramId("provider")).thenReturn(preferred);
         var config = mock(CarlosProperties.class);
         when(config.isProgramsEnabled()).thenReturn(true);
@@ -68,6 +68,54 @@ class EctProgramUnitTest {
             assertThat(chart.getProgram("provider")).isEqualTo(expected);
             assertThat(EctProgram.programFor(manager, "provider")).isEqualTo(expected);
             assertThat(EctProgram.programFor(manager, "other")).isEqualTo("0");
+        }
+    }
+
+    @Test
+    void shouldRestrictSavedChoicesToActiveMembership_atSaveAndReadTime() {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var manager = mock(EctProgramManager.class);
+        var chart = new EctProgram(session) {
+            @Override
+            public EctProgramManager getEctProgramManager() {
+                return manager;
+            }
+        };
+        var config = mock(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    chart.prescriptionProgram(" ")).isInstanceOf(SecurityException.class);
+            chart.preparePreference("provider", null).run();
+            chart.preparePreference("provider", new String[]{"0"}).run();
+            assertThat(session.getAttribute("case_program_id")).isEqualTo("0");
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("0");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    chart.preparePreference("provider", new String[]{"42"})).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(manager);
+
+            when(config.isProgramsEnabled()).thenReturn(true);
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(
+                    new LabelValueBean("First", "21"), new LabelValueBean("Second", "42")));
+            String[] posted = {"42"};
+            Runnable apply = chart.preparePreference("provider", posted);
+            posted[0] = "99";
+            assertThat(session.getAttribute("case_program_id")).isEqualTo("0");
+            apply.run();
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("42");
+            for (String[] invalid : List.of(new String[]{"99"}, new String[]{"0"}, new String[]{"0042"},
+                    new String[]{"21", "42"}, new String[]{"-1"}, new String[]{"x"})) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        chart.preparePreference("provider", invalid)).isInstanceOf(SecurityException.class);
+                assertThat(session.getAttribute("case_program_id")).isEqualTo("42");
+            }
+
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of(new LabelValueBean("First", "21")));
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("21");
+            when(manager.getProgramBeans("provider", null)).thenReturn(List.of());
+            chart.preparePreference("provider", new String[]{"0"}).run();
+            assertThat(session.getAttribute("case_program_id")).isEqualTo("0");
+            assertThat(chart.prescriptionProgram("provider")).isEqualTo("0");
         }
     }
 }

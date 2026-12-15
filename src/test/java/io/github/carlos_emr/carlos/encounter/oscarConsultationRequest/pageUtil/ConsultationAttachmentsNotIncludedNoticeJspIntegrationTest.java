@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -114,6 +116,18 @@ class ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest {
         assertThat(html.select(HRM_OMISSIONS).eachText()).containsExactlyElementsOf(expectedHrmRows);
         assertThat(html.selectFirst("#consultAttachmentsNotIncluded strong").text())
                 .isEqualTo(bundle.getString(PREFIX + "title"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"demographicNo,123,?de=123", "de,456,?de=456", "demographicNo,0,''", "de,12x,''"})
+    void shouldIncludeOnlyValidPatientNumbers_inRenderedFallback(String parameter, String value, String query) throws Exception {
+        Document html = server.request(PAGE).parameter(parameter, value)
+                .render(request -> confirmWithOmissions(request, false, false))
+                .assertOk().document();
+        String target = JspRenderServer.CONTEXT_PATH
+                + "/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests" + query;
+        assertThat(html.data())
+                .contains("window.location.href = '" + SafeEncode.forJavaScriptBlock(target) + "';");
     }
 
     @Test

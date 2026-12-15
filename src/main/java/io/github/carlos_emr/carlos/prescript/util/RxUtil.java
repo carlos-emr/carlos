@@ -4515,11 +4515,11 @@ public class RxUtil {
         rx.setSpecial(trimSpecial(rx));
     }
 
-    private static List<HashMap<String, String>> drugsTableQuery(String parameter, String value) {
+    private static List<HashMap<String, String>> drugsTableQuery(String parameter, String value, int patient, String provider) {
         List<HashMap<String, String>> retList = new ArrayList<HashMap<String, String>>();
 
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-        for (Object[] i : dao.findByParameter(parameter, value)) {
+        for (Object[] i : dao.findByParameter(parameter, value, patient, provider)) {
             HashMap<String, String> hm = new HashMap<String, String>();
             hm.put("instruction", String.valueOf(i[0]));
             hm.put("special_instruction", String.valueOf(i[1]));
@@ -4529,43 +4529,20 @@ public class RxUtil {
         return retList;
     }
 
-    private static List<HashMap<String, String>> getCustomNamePrevInstructions(String customName) {
-        return drugsTableQuery("customName", customName);
-    }
-
-    private static List<HashMap<String, String>> getDinPrevInstructions(String din) {
-        return drugsTableQuery("regional_identifier", din);
-    }
-
-    private static List<HashMap<String, String>> getBNPrevInstructions(String bn) {
-        return drugsTableQuery("BN", bn);
-    }
-
-    public static List<HashMap<String, String>> getPreviousInstructions(RxPrescriptionData.Prescription rx) {
-        List<HashMap<String, String>> retList = new ArrayList<HashMap<String, String>>();
+    /** Use only the signed-in prescriber's directions for the patient authorized by the action. */
+    public static List<HashMap<String, String>> getPreviousInstructions(
+            RxPrescriptionData.Prescription rx, int patient, String provider) {
+        if (rx == null || patient <= 0 || provider == null || provider.isBlank()) return new ArrayList<>();
+        List<HashMap<String, String>> rows;
         if (rx.isCustom()) {
-            String cn = rx.getCustomName();
-            if (cn != null && cn.trim().length() > 0) retList = getCustomNamePrevInstructions(cn);
+            rows = drugsTableQuery("customName", rx.getCustomName(), patient, provider);
         } else {
-            String din = rx.getRegionalIdentifier();
-            if (din != null && din.trim().length() > 0) {
-                retList = getDinPrevInstructions(din);
-                if (retList.size() == 0) {
-                    retList = getBNPrevInstructions(rx.getBrandName());
-                    //if (retList.size()==0)
-                    //retList=getGNPrevInstructions(prescript.getGenericName());
-                }
-            } else {
-                String bn = rx.getBrandName();
-                if (bn != null && bn.trim().length() > 0) retList = getBNPrevInstructions(bn);
-            }
+            rows = drugsTableQuery("regional_identifier", rx.getRegionalIdentifier(), patient, provider);
+            if (rows.isEmpty()) rows = drugsTableQuery("BN", rx.getBrandName(), patient, provider);
         }
-        if (retList.size() > 0) retList = trimMedHistoryList(rx, retList);
-        return retList;
+        return rows.isEmpty() ? rows : trimMedHistoryList(rx, rows);
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private static List<HashMap<String, String>> trimMedHistoryList(RxPrescriptionData.Prescription rx, List<HashMap<String, String>> l) {
 
         String customName = rx.getCustomName();
@@ -4864,26 +4841,10 @@ public class RxUtil {
     }
 
     public static String getSpecialInstructions() {
-        String retStr = "";
-        RxCodesData codesData = new RxCodesData();
-        String[] specArr = codesData.getSpecialInstructions();
-        List<String> specList = Arrays.asList(specArr);
-        // get all past record spec inst from drugs table
-
-        DrugDao dao = SpringUtils.getBean(DrugDao.class);
-        List<String> resultSpecInst = dao.findSpecialInstructions();
-        resultSpecInst.addAll(specList);
-        Set<String> specIntSet = new HashSet<String>(resultSpecInst); //remove duplicates
-        specArr = specIntSet.toArray(specArr);
-        for (int i = 0; i < specArr.length; i++) {
-            retStr += specArr[i];
-            if (i < specArr.length - 1) retStr += "*"; //use * as a delimiter
-        }
-        return retStr;
-
+        return Arrays.stream(new RxCodesData().getSpecialInstructions())
+                .filter(Objects::nonNull).filter(text -> !text.isBlank()).distinct().limit(50)
+                .collect(java.util.stream.Collectors.joining("*"));
     }
-
-    // MyDrugRef callWebserviceLite method removed - no longer needed
 
     public static <T> HashMap<Long, T> createKeyValPair(List<T> lst) {
         HashMap<Long, T> ret = new HashMap<Long, T>();

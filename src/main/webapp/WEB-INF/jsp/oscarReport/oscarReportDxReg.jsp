@@ -109,6 +109,11 @@
             };
 
             $(document).ready(function () {
+                $('input[name="SearchBy"]').on('change', function () {
+                    const action = new URL(this.form.action);
+                    action.searchParams.set('method', this.value);
+                    this.form.action = action.href;
+                });
                 $('#listview').DataTable({
                     responsive: true
                 });
@@ -170,15 +175,16 @@
 
         <div class="card card-body bg-body-tertiary">
             <form action="${pageContext.request.contextPath}/report/DxresearchReport?method=addSearchCode" method="post" accept-charset="UTF-8">
-                <div class="row">
+                <div class="row g-2 align-items-end">
                     <input type="hidden" name="action" value="NA"/>
-                    <label for="dxQuickListName" class="visually-hidden">Add Dx QuickList</label>
+                    <div class="col-12 col-md-4 col-xl-3">
+                    <label for="dxQuickListName" class="form-label">Add Dx QuickList</label>
                     <%-- One-shot Add control: whatever it holds is posted with every Add, a single
                          code included, so it always renders on the empty placeholder. It reads
                          dxReportQuickLists, which the action builds for every render; the patient
                          Disease Registry's session allQuickLists marks a default list and must not
                          reach this page (#4547). --%>
-                    <select name="quickListName" class="sel" id="dxQuickListName">
+                    <select name="quickListName" class="sel form-select" id="dxQuickListName">
                         <option value="">Add Dx QuickList</option>
                         <c:forEach var="quickLists" items="${dxReportQuickLists.dxQuickListBeanVector}">
                             <option value="${carlos:forHtmlAttribute(quickLists.quickListName)}">
@@ -186,31 +192,36 @@
                             </option>
                         </c:forEach>
                     </select>
-                    OR
-                    <select name="codesystem" class="sel" id="codingSystem">
+                    </div>
+                    <span class="col-auto pb-2">OR</span>
+                    <div class="col-12 col-md-4 col-xl-3">
+                    <label for="codingSystem" class="form-label">Coding system</label>
+                    <select name="codesystem" class="sel form-select" id="codingSystem">
                         <option value="">Select Coding System</option>
                         <c:forEach var="codingSys" items="${codingSystem.codingSystems}">
                             <option value="${carlos:forHtmlAttribute(codingSys)}">${carlos:forHtml(codingSys)}</option>
                         </c:forEach>
                     </select>
+                    </div>
+                    <div class="col-12 col-md col-xl-3">
+                    <label for="codesearch" class="form-label">Description</label>
                     <input type="text" id="codesearch" placeholder="search description" name="codesearch"
-                           class="col-md-4 jsonDxSearch"/>
-                </div>
-                <div class="row">
+                           class="form-control jsonDxSearch"/>
+                    </div>
+                    <div class="col-auto d-flex gap-2">
                     <input type="submit" class="btn btn-primary" value="Add" />
                     <input type="button" class="btn btn-danger" value="Clear"
                            onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=clearSearchCode';this.form.submit()"/>
+                    </div>
                 </div>
             </form>
 
         </div>
-        <div class="row">
-            <strong>Search all patients with disease codes:</strong>
-        </div>
+        <h2 class="h5 mt-4">Search all patients with disease codes</h2>
 
-        <form action="<carlos:encode value='<%= formAction %>' context="htmlAttribute"/>" method="post" class="d-flex flex-wrap align-items-center gap-2" accept-charset="UTF-8">
+        <form action="<carlos:encode value='<%= formAction %>' context="htmlAttribute"/>" method="post" class="mb-4" accept-charset="UTF-8">
 
-            <div class="row">
+            <div class="table-responsive mb-3">
                 <c:if test="${not empty codeSearch}">
                 <table class="table table-sm table-striped" id="codeSearch" data-carlos-table data-page-size="0" data-default-sort="0" data-default-order="ascending">
 <thead><tr>
@@ -225,42 +236,45 @@
                 </tr></c:forEach></tbody>
 </table>
                 </c:if>
-<c:if test="${empty codeSearch}">Nothing found to display.</c:if>
+                <c:if test="${empty codeSearch}">
+                    <output class="d-block text-body-secondary p-2 border rounded">Nothing found to display.</output>
+                </c:if>
             </div>
-            <div class="row">
+            <fieldset class="card card-body mb-4">
+                <legend class="h6">Status</legend>
+                <div class="d-flex flex-wrap gap-2 mb-3">
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDistincted"
-                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'patientRegistedDistincted'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedDistincted'">
+                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'patientRegistedDistincted'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Distincted">ALL(distincted)</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedAll"
-                           id="SearchBy_All" <c:if test="${radiostatus == 'patientRegistedAll'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedAll'">
+                           id="SearchBy_All" <c:if test="${radiostatus == 'patientRegistedAll'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_All">ALL</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedActive"
-                           id="SearchBy_Active" <c:if test="${radiostatus == 'patientRegistedActive'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedActive'">
+                           id="SearchBy_Active" <c:if test="${radiostatus == 'patientRegistedActive'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Active">Active</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDeleted"
-                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'patientRegistedDeleted'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedDeleted'">
+                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'patientRegistedDeleted'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Deleted">Deleted</label>
                 </div>
                 <div class="form-check form-check-inline">
                     <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedResolve"
-                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'patientRegistedResolve'}">checked</c:if>
-                           onclick="javascript:this.form.action='<%= request.getContextPath()%>/report/DxresearchReport?method=patientRegistedResolve'">
+                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'patientRegistedResolve'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Resolved">Resolved</label>
                 </div>
 
 
-                <select id="provider_no" name="provider_no" class="sel">
+                </div>
+                <div class="row g-2 align-items-center">
+                <label for="provider_no" class="col-auto col-form-label">Provider</label>
+                <div class="col-12 col-sm-6 col-lg-4">
+                <select id="provider_no" name="provider_no" class="sel form-select">
                     <option value="*" <%= "*".equals(mygroupno) ? "selected" : "" %>><fmt:message key="report.reportindex.formAllProviders"/></option>
 
                     <option disabled>___________</option>
@@ -302,12 +316,16 @@
                 </select>
 
 
-                <input type="submit" class="btn btn-primary" value="Search" />
-            </div>
+                </div>
+                <div class="col-auto">
+                    <input type="submit" class="btn btn-primary" value="Search" />
+                </div>
+                </div>
+            </fieldset>
 
-            <h3>Results</h3>
-            <div class="row">
-                <table class="table table-striped table-hover table-sm" id="listview">
+            <h2 class="h5">Results</h2>
+            <div class="table-responsive mb-3">
+                <table class="table table-striped table-hover table-sm w-100" id="listview">
 <thead><tr>
                     <th scope="col">First Name</th>
                     <th scope="col">Last Name</th>

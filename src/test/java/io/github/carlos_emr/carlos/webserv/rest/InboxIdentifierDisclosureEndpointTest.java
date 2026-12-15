@@ -22,13 +22,12 @@ import static org.mockito.Mockito.*;
 @Tag("security")
 class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
     @Mock private InboxManager inbox;
+    @Mock private io.github.carlos_emr.carlos.lab.service.InboxReportAccessService access;
 
     @Override protected Object getServiceBean() {
-        var service = new InboxService() {
+        return new InboxService(inbox, access) {
             @Override public int getMyUnacknowlegedReportsCount() { return 7; }
         };
-        injectDependency(service, "inboxManager", inbox);
-        return service;
     }
 
     @ParameterizedTest
@@ -40,6 +39,8 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         when(item.getLabPatientId()).thenReturn("42");
         when(item.getPatientName()).thenReturn("Synthetic Patient");
         when(item.isDocument()).thenReturn(document);
+        if (!document) when(item.getLabType()).thenReturn("HL7");
+        when(access.canRead(mockLoggedInInfo, 17, document ? "DOC" : "HL7", 42)).thenReturn(true);
         if (document) when(item.getDiscipline()).thenReturn("Synthetic document type");
         else when(item.getDisciplineDisplayString()).thenReturn("Synthetic laboratory type");
         when(item.getPriority()).thenReturn("U");
@@ -47,7 +48,15 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
         when(item.getDateTime()).thenReturn("2026-08-01 12:00:00");
         when(item.getHealthNumber()).thenReturn("FAKE-HIN");
         var page = new InboxManagerResponse(); page.setLabdocs(List.of(item));
-        when(inbox.getInboxResults(any(LoggedInInfo.class), any(InboxManagerQuery.class))).thenReturn(page);
+        var requested = new java.util.ArrayList<Integer>();
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            var query = call.<InboxManagerQuery>getArgument(1);
+            assertThat(query.getProviderNo()).isEqualTo("41");
+            assertThat(query.getSearchProviderNo()).isEqualTo("41");
+            assertThat(query.getPageSize()).isEqualTo(20);
+            requested.add(query.getPage());
+            return page;
+        });
         try (Response response = request().path("/inbox/mine").query("limit", 5).get()) {
             assertThat(response.getStatus()).isEqualTo(200);
             var payload = responseJson(response);
@@ -65,7 +74,98 @@ class InboxIdentifierDisclosureEndpointTest extends CarlosRestTestBase {
             // Inbox clients match a result to its patient by health card number; the published item carries it.
             assertThat(record.path("hin").asText()).isEqualTo("FAKE-HIN");
         }
-        verify(inbox).getInboxResults(eq(mockLoggedInInfo), argThat(query -> "41".equals(query.getProviderNo())
-                && "41".equals(query.getSearchProviderNo()) && query.getPage() == 0 && query.getPageSize() == 20));
+        assertThat(requested).containsExactly(0, 2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {19, 20})
+    void shouldFillOnlyTheRequestedLimit_whenTheFirstPageIsRestrictedOrCollapsed(int size) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var rows = new java.util.ArrayList<LabResultData>();
+        for (int i = 1; i <= 22; i++) {
+            var item = mock(LabResultData.class);
+            when(item.getSegmentID()).thenReturn(String.valueOf(i));
+            when(item.getLabType()).thenReturn("HL7");
+            when(item.getLabPatientId()).thenReturn("42");
+            rows.add(item);
+        }
+        when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            int pageNumber = call.<InboxManagerQuery>getArgument(1).getPage();
+            assertThat(pageNumber).isIn(0, 2);
+            var page = new InboxManagerResponse();
+            page.setLabdocs(pageNumber == 0 ? rows.subList(0, size) : rows.subList(20, 22));
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(responseJson(response).path("inbox")).hasSize(1);
+        }
+        verify(access).requireInbox(mockLoggedInInfo);
+        org.mockito.Mockito.verify(access, org.mockito.Mockito.never()).canRead(mockLoggedInInfo, 22, "HL7", 42);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void shouldReturnTheNewestReadableRows_whenLabsAndDocumentsAdvanceIndependently(int limit) {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var first = new java.util.ArrayList<LabResultData>();
+        for (int id = 1; id <= 20; id++) first.add(report(id, "HL7", 5));
+        first.add(report(23, "DOC", 1));
+        var next = report(21, "HL7", 4);
+        when(access.canRead(mockLoggedInInfo, 23, "DOC", 42)).thenReturn(true);
+        when(access.canRead(mockLoggedInInfo, 21, "HL7", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            var page = new InboxManagerResponse();
+            int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            page.setLabdocs(switch (number) {
+                case 0 -> first;
+                case 2 -> List.of(next);
+                case 3 -> List.of();
+                default -> throw new AssertionError("Unexpected inbox page " + number);
+            });
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", limit).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var items = responseJson(response).path("inbox");
+            assertThat(items).hasSize(limit);
+            assertThat(items.get(0).path("id").asInt()).isEqualTo(21);
+            if (limit == 2) assertThat(items.get(1).path("id").asInt()).isEqualTo(23);
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldMergeHospitalReportsIndependently_whenLabsHaveAlreadyFilledTheLimit() {
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("41");
+        var lab = report(11, "HL7", 2);
+        var filtered = report(12, "HRM", 5);
+        var newer = report(13, "HRM", 4);
+        when(access.canRead(mockLoggedInInfo, 11, "HL7", 42)).thenReturn(true);
+        when(access.canRead(mockLoggedInInfo, 13, "HRM", 42)).thenReturn(true);
+        when(inbox.getInboxResults(eq(mockLoggedInInfo), any(InboxManagerQuery.class))).thenAnswer(call -> {
+            int number = call.<InboxManagerQuery>getArgument(1).getPage();
+            var page = new InboxManagerResponse();
+            page.setLabdocs(number == 0 ? List.of(filtered, lab) : List.of(newer));
+            return page;
+        });
+        try (Response response = request().path("/inbox/mine").query("limit", 1).get()) {
+            assertThat(response.getStatus()).isEqualTo(200);
+            var items = responseJson(response).path("inbox");
+            assertThat(items).hasSize(1);
+            assertThat(items.get(0).path("id").asInt()).isEqualTo(13);
+        }
+    }
+
+    private LabResultData report(int id, String type, int day) {
+        boolean document = "DOC".equals(type);
+        var item = mock(LabResultData.class);
+        when(item.getSegmentID()).thenReturn(Integer.toString(id));
+        when(item.getLabPatientId()).thenReturn("42");
+        when(item.isDocument()).thenReturn(document);
+        if (!document) when(item.getLabType()).thenReturn(type);
+        lenient().when(item.getDateObj()).thenReturn(java.sql.Date.valueOf(java.time.LocalDate.of(2026, 11, day)));
+        lenient().when(item.compareTo(any(LabResultData.class))).thenCallRealMethod();
+        return item;
     }
 }

@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0d63d90e6c38f3bad3263a58791c587599a6a7c8",
+  "comparisonSha256": "9f2315bdcafbeb936a02ec0148427f46794adfcea9e52726e2c0ce09fe060695",
+  "baselineCommit": "2f4445a378daae286a9de79d55dc7b2db49ffaa8",
+  "baselineSourceTree": "0d63d90e6c38f3bad3263a58791c587599a6a7c8",
+  "baselineReportSha256": "b6e2b48feb0f17d156499f3fb64826bb45c9de7f750694b1089dd30b98f0dc47",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 pin. 505 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/Misc.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "433e63b6d1b5ca6f7e92c29d8cac0ad39048fd1f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java": {
+      "lines": 95.34883720930233,
+      "instructions": 95.08547008547009,
+      "branches": 85.36585365853658,
+      "missedLines": [
+        139,
+        140,
+        141,
+        143
+      ],
+      "missedBranchLines": [
+        140,
+        192,
+        223,
+        231,
+        232,
+        234,
+        235,
+        236,
+        237,
+        238,
+        243
+      ],
+      "executableLines": 86,
+      "sourceBlob": "a5cdba31cffa8948d3a57c4ad14e95ade9ce6bdf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLoginBean.java": {
+      "lines": 98.24561403508773,
+      "instructions": 97.42647058823529,
+      "branches": 96.7741935483871,
+      "missedLines": [
+        308
+      ],
+      "missedBranchLines": [
+        307,
+        493
+      ],
+      "executableLines": 57,
+      "sourceBlob": "258c0a5bfd8b3fe110460ca8c04cb57623c3cf9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 91.30434782608695,
+      "missedLines": [],
+      "missedBranchLines": [
+        370,
+        375,
+        376,
+        377
+      ],
+      "executableLines": 46,
+      "sourceBlob": "c052c08b82d2dbc64cb294d6873377a9946e9264"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 96.55172413793103,
+      "instructions": 96.36898920510305,
+      "branches": 71.32352941176471,
+      "missedLines": [
+        150,
+        392,
+        398,
+        410,
+        425,
+        485,
+        490
+      ],
+      "missedBranchLines": [
+        141,
+        143,
+        147,
+        149,
+        190,
+        199,
+        225,
+        233,
+        234,
+        244,
+        357,
+        359,
+        397,
+        407,
+        409,
+        415,
+        422,
+        424,
+        431,
+        433,
+        484,
+        489,
+        504,
+        506,
+        546,
+        549
+      ],
+      "executableLines": 203,
+      "sourceBlob": "802ba47ac4a279a76e556b611e99efea47435e82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/PinCredentials.java": {
+      "lines": 88.88888888888889,
+      "instructions": 93.91304347826087,
+      "branches": 90.0,
+      "missedLines": [
+        27,
+        28
+      ],
+      "missedBranchLines": [
+        33,
+        50,
+        57
+      ],
+      "executableLines": 18,
+      "sourceBlob": "8dcfc00399a1274014d33677e25abdccfa77c910"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/SelfServiceCredentialService.java": {
+      "lines": 80.3921568627451,
+      "instructions": 79.04411764705883,
+      "branches": 42.1875,
+      "missedLines": [
+        44,
+        49,
+        65,
+        68,
+        69,
+        76,
+        79,
+        80,
+        81,
+        82
+      ],
+      "missedBranchLines": [
+        42,
+        43,
+        48,
+        64,
+        67,
+        68,
+        69,
+        74,
+        75,
+        78,
+        79,
+        80,
+        81,
+        85,
+        86,
+        87,
+        95
+      ],
+      "executableLines": 51,
+      "sourceBlob": "6c7e8cf250ea03600b2b97fe6fca48853ee073b0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityAddSecurityHelper.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 1,
+      "sourceBlob": "d7fdc8a090a295b3393fcd3b1e876948ab72b4cd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityUpdatePinHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "75c941ff36d23bc640a9606233b731231c35103a"
+    }
+  }
+}

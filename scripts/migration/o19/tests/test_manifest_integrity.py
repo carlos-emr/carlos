@@ -463,11 +463,13 @@ class TestDroppedPrefixesTrackTheFileRules(unittest.TestCase):
     matching rows survive in the table."""
 
     def test_every_dropped_flag_prefix_is_embedded(self):
-        from carlos_ctl import o19_preflight
+        # Import mode and standalone export both overlay the CLI's fallback data
+        # with the CARLOS package's manifest. Check the same data as the named keys below.
+        installed = o19manifest.load("o19-preflight")
         derived = sorted(
             p for p, spec in o19map_props.PREFIX_RULES
             if spec.get("d") == "dropped-flag")
-        self.assertEqual(sorted(o19_preflight.DROPPED_PROP_PREFIXES),
+        self.assertEqual(sorted(installed["DROPPED_PROP_PREFIXES"]),
                          derived)
 
     def test_every_dropped_flag_key_is_embedded(self):
@@ -627,6 +629,48 @@ class TestPreflightDriftLock(unittest.TestCase):
 class TestPropsManifest(unittest.TestCase):
 
     """The shipped properties manifest, checked as data."""
+
+    def test_clinical_switches_survive_file_and_table_migration_without_copying_pgp_commands(self):
+        deployed = ("PGP_BIN", "PGP_CMD", "PGP_ENV")
+        carried = ("consultation_indivica_attachment_enabled", "health_tracker",
+                   "eform_generator_indivica_print_enabled", "eform_generator_indivica_fax_enabled",
+                   "eform_generator_indivica_signature_enabled")
+        installed = o19manifest.load("o19-preflight")
+        for key in deployed:
+            self.assertEqual(o19props.disposition(key)["d"], "deploy-owned")
+        self.assertEqual(o19props.disposition("PGP_KEY")["d"], "carry-secret")
+        for key in carried:
+            self.assertEqual(o19props.disposition(key)["d"], "carry")
+            self.assertNotIn(key, installed["DROPPED_PROP_KEYS"])
+            self.assertFalse(key.startswith(tuple(installed["DROPPED_PROP_PREFIXES"])), key)
+        self.assertEqual(o19props.disposition("eform_generator_indivica_unknown")["d"], "unknown")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "oscar.properties"
+            target = root / "carlos.properties"
+            target.write_text("billregion=ON\n")
+            switches = {key: "true" if o19map_props.O19_DEFAULTS.get(key) != "true" else "false" for key in carried}
+            source.write_text("".join(k + "=" + v + "\n" for k, v in switches.items())
+                              + "".join(k + "=synthetic\n" for k in deployed))
+            ctx = {"properties": str(source), "deploy_properties": str(target),
+                   "state_dir": tmp, "state": {}, "province": "on", "dry_run": False}
+            with contextlib.redirect_stdout(io.StringIO()):
+                o19props.run_props(ctx)
+            output = dict(o19props.load_clinic_properties(str(root / "o19-derived-carlos.properties")))
+            self.assertEqual({k: output.get(k) for k in carried}, switches)
+            self.assertFalse(set(deployed).intersection(output))
+
+    def test_explicit_clinical_switches_reach_review_even_at_the_stock_off_value(self):
+        keys = ("health_tracker", "eform_generator_indivica_print_enabled",
+                "eform_generator_indivica_fax_enabled", "eform_generator_indivica_signature_enabled")
+        for value in ("false", "true"):
+            entries = [(key, value) for key in keys]
+            translated = o19props.translate_all(entries, documents_root="/tmp/example")
+            self.assertEqual(dict(translated["fragment"]), dict(entries))
+            self.assertEqual({k: d for k, d, _ in translated["rows"]},
+                             {key: "carry" for key in keys})
+        self.assertEqual(o19props.translate_all([], documents_root="/tmp/example")["fragment"], [])
+
     def test_key_dispositions_are_valid(self):
         for key, spec in o19map_props.KEYS.items():
             self.assertIn(spec["d"], VALID_DISPOSITIONS, key)

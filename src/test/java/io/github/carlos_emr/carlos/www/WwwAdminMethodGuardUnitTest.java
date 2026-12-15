@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto;
 import io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -144,7 +145,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldPreserveGetReadsAndAuthorizedPostMutations_forIssueAndClinicMessageActions() {
         request.setMethod("GET");
         when(issueAdminManager.getIssueAdmins()).thenReturn(List.of());
-        var role = new io.github.carlos_emr.carlos.commn.model.SecRole();
+        SecRole role = new SecRole();
         role.setName("doctor");
         when(secRoleDao.findAll()).thenReturn(List.of(role));
         when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
@@ -162,7 +163,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         IssueAdminFormDto issue = new IssueAdminFormDto();
         issue.setCode("FAKE01");
         issue.setDescription("Custom issue");
-        issue.setRole("doctor");
+        issue.setRole(role.getName());
         IssueAdmin2Action issueAction = new IssueAdmin2Action() {
             @Override
             public String getText(String aTextName) {
@@ -172,8 +173,8 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         issueAction.setIssueAdmin(issue);
         assertThat(issueAction.execute()).isEqualTo("list");
         verify(issueAdminManager).saveIssueAdmin(argThat(saved ->
-                saved != null && "FAKE01".equals(saved.getCode()) && "doctor".equals(saved.getRole())
-                        && Issue.CUSTOM_ISSUE.equals(saved.getType())));
+                saved != null && "FAKE01".equals(saved.getCode()) && Issue.CUSTOM_ISSUE.equals(saved.getType())
+                        && role.getName().equals(saved.getRole())));
 
         Issue deletable = new Issue();
         deletable.setId(12L);

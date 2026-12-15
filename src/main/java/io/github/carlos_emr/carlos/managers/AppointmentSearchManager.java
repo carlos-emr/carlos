@@ -48,7 +48,24 @@ public interface AppointmentSearchManager {
 
     public List<AppointmentType> getAppointmentTypes(SearchConfig config, String providerNo);
 
+    /**
+     * Load the current provider configuration for a search.
+     *
+     * @param providerNo provider who owns the configuration
+     * @return a fresh configuration or null if the schedule or deployment key is unavailable or invalid
+     */
     public SearchConfig getProviderSearchConfig(String providerNo);
+
+    /**
+     * Confirm against the current configuration under the same database transaction as the insert.
+     *
+     * @param providerNo provider who owns the configuration
+     * @param confirm booking operation, called only with a valid locked configuration
+     * @param <T> confirmation type
+     * @return the confirmation
+     * @throws AppointmentSearchException if the configuration is unavailable
+     */
+    <T> T withBookingConfig(String providerNo, java.util.function.Function<SearchConfig, T> confirm);
 
     public List<TimeSlot> findAppointment(LoggedInInfo loggedInInfo, SearchConfig config, Integer demographicNo, Long appointmentTypeId, Calendar startDate);
 

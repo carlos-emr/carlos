@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "14c2e2d0dda2b76d62bd386d2d25c3e92581d9fe",
+  "comparisonSha256": "5294902fd6463b97fcc3d936f2efdd5b2fc70bc109f77921807f672419b485cd",
+  "baselineCommit": "4fbc00b713e50c6643b0bb51d5475424da44a4e7",
+  "baselineSourceTree": "14c2e2d0dda2b76d62bd386d2d25c3e92581d9fe",
+  "baselineReportSha256": "8fc632ad2008ae8e50965b1c93c87b179e6a5e8189f6b963123a24d05e7ab662",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 patients. 691 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/InboxReportAccess.java": {
+      "lines": 80.76923076923077,
+      "instructions": 85.31468531468532,
+      "branches": 72.97297297297297,
+      "missedLines": [
+        38,
+        39,
+        40,
+        41,
+        46
+      ],
+      "missedBranchLines": [
+        29,
+        36,
+        44,
+        45,
+        50,
+        56
+      ],
+      "executableLines": 26,
+      "sourceBlob": "0e5833a10aecf71e1cdbd0d2c8f07dfd3a0d7b4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 8,
+      "sourceBlob": "15fa3f0551cdfc6a7483146edf3a8cf4259d0509"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java": {
+      "lines": 94.87179487179488,
+      "instructions": 97.0,
+      "branches": 76.66666666666667,
+      "missedLines": [
+        176,
+        177
+      ],
+      "missedBranchLines": [
+        195,
+        216,
+        614
+      ],
+      "executableLines": 39,
+      "sourceBlob": "4f46d12a638ed7af580777985491d566e8345f2e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/LabManagerImpl.java": {
+      "lines": 63.63636363636363,
+      "instructions": 69.44444444444444,
+      "branches": 61.111111111111114,
+      "missedLines": [
+        155,
+        187,
+        188,
+        189
+      ],
+      "missedBranchLines": [
+        186,
+        188,
+        201,
+        202
+      ],
+      "executableLines": 11,
+      "sourceBlob": "8c154e7c113f28a337b2e79280bcb97d0ea770e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 92.3076923076923,
+      "instructions": 89.84771573604061,
+      "branches": 67.6470588235294,
+      "missedLines": [
+        549,
+        550,
+        551
+      ],
+      "missedBranchLines": [
+        266,
+        268,
+        549,
+        550,
+        551
+      ],
+      "executableLines": 39,
+      "sourceBlob": "4cbf17b9864d98a938fdba506210a1875c64fa14"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java": {
+      "lines": 52.17391304347826,
+      "instructions": 52.82258064516129,
+      "branches": 43.333333333333336,
+      "missedLines": [
+        212,
+        457,
+        458,
+        459,
+        461,
+        462,
+        463,
+        464,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472,
+        473,
+        474,
+        475,
+        477,
+        478,
+        761,
+        766
+      ],
+      "missedBranchLines": [
+        211,
+        226,
+        355,
+        458,
+        468,
+        472,
+        473
+      ],
+      "executableLines": 46,
+      "sourceBlob": "c193ee41ceb786d8023bcedebbf9198d6b01f449"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 99.05660377358491,
+      "instructions": 98.3157894736842,
+      "branches": 94.64285714285714,
+      "missedLines": [
+        874
+      ],
+      "missedBranchLines": [
+        823,
+        829,
+        830
+      ],
+      "executableLines": 106,
+      "sourceBlob": "30d42d8fcd09e73d14379c3a68bca07c696b3be9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/FormsService.java": {
+      "lines": 100.0,
+      "instructions": 70.0,
+      "branches": 70.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        145,
+        221,
+        328
+      ],
+      "executableLines": 12,
+      "sourceBlob": "dd5d688cc2b524c45144f6790e6653c0b53c2fc3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/InboxService.java": {
+      "lines": 58.333333333333336,
+      "instructions": 57.142857142857146,
+      "branches": 50.0,
+      "missedLines": [
+        150,
+        151,
+        152,
+        153,
+        154
+      ],
+      "missedBranchLines": [
+        111,
+        151,
+        152
+      ],
+      "executableLines": 12,
+      "sourceBlob": "147b66d138603f9a065be08d11e5bfba669cc692"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RecordUxService.java": {
+      "lines": 82.85714285714286,
+      "instructions": 70.58823529411765,
+      "branches": 43.47826086956522,
+      "missedLines": [
+        277,
+        281,
+        285,
+        293,
+        302,
+        318,
+        332,
+        376,
+        381,
+        382,
+        383,
+        384
+      ],
+      "missedBranchLines": [
+        153,
+        157,
+        171,
+        210,
+        214,
+        218,
+        226,
+        230,
+        268,
+        272,
+        277,
+        281,
+        285,
+        293,
+        302,
+        318,
+        332,
+        375,
+        378
+      ],
+      "executableLines": 70,
+      "sourceBlob": "2957d8cc9f802e42d7abab0cde526a278dec31c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": {
+      "lines": 99.27007299270073,
+      "instructions": 98.87471867966991,
+      "branches": 94.70899470899471,
+      "missedLines": [
+        900,
+        901
+      ],
+      "missedBranchLines": [
+        414,
+        441,
+        525,
+        609,
+        669,
+        776,
+        900,
+        901
+      ],
+      "executableLines": 274,
+      "sourceBlob": "1722930ea6022e8beb67c7ff87f0e0e0669542bd"
+    }
+  }
+}

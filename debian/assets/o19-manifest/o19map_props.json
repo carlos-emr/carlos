@@ -2,7 +2,7 @@
  "format": 1,
  "kind": "o19map-props",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "PROPS_MAP_VERSION": "o19map-10+667b59ad",
+ "PROPS_MAP_VERSION": "o19map-10+33d5c8a7",
  "O19_DEFAULTS": {
   "ALLOW_UPDATE_DOCUMENT_CONTENT": "false",
   "ALT_DISCHARGE_REASON": "no",
@@ -205,9 +205,6 @@
   "dxResearch_coding_sys": "icd9,ichppccode",
   "eaaps.enabled": "false",
   "eform_fax_enabled": "false",
-  "eform_generator_indivica_fax_enabled": "false",
-  "eform_generator_indivica_print_enabled": "false",
-  "eform_generator_indivica_signature_enabled": "false",
   "eform_signature_enabled": "false",
   "email.connection_security": "ssl",
   "email.host": "localhost",
@@ -232,7 +229,6 @@
   "hcv.service.id": "010637",
   "hcv.service.url": "https://ws.conf.ebs.health.gov.on.ca:1440/HCVService/HCValidationService",
   "hcv.type": "simple",
-  "health_tracker": "false",
   "hibernate.dialect": "org.oscarehr.util.persistence.OscarMySQL5Dialect",
   "hibernate.generate_statistics": "false",
   "hibernate.show_sql": "false",
@@ -711,13 +707,13 @@
    "d": "dropped-flag"
   },
   "PGP_BIN": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_CMD": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_ENV": {
-   "d": "carry"
+   "d": "deploy-owned"
   },
   "PGP_KEY": {
    "d": "carry-secret"
@@ -880,6 +876,9 @@
   "consultation_fax_enabled": {
    "d": "carry"
   },
+  "consultation_indivica_attachment_enabled": {
+   "d": "carry"
+  },
   "consultation_signature_enabled": {
    "d": "carry"
   },
@@ -962,6 +961,18 @@
   "eform_fax_enabled": {
    "d": "carry"
   },
+  "eform_generator_indivica_fax_enabled": {
+   "d": "carry",
+   "preserve_explicit": true
+  },
+  "eform_generator_indivica_print_enabled": {
+   "d": "carry",
+   "preserve_explicit": true
+  },
+  "eform_generator_indivica_signature_enabled": {
+   "d": "carry",
+   "preserve_explicit": true
+  },
   "eform_image": {
    "d": "translate",
    "t": "docpath",
@@ -1019,6 +1030,10 @@
   },
   "groupModuleEnabled": {
    "d": "dropped-flag"
+  },
+  "health_tracker": {
+   "d": "carry",
+   "preserve_explicit": true
   },
   "hl7_a04_build_dir": {
    "d": "translate",
@@ -1396,18 +1411,6 @@
    }
   ],
   [
-   "consultation_indivica",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
-   "eform_generator_indivica",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
    "spire_",
    {
     "d": "dropped-flag"
@@ -1457,12 +1460,6 @@
   ],
   [
    "eaaps.",
-   {
-    "d": "dropped-flag"
-   }
-  ],
-  [
-   "health_tracker",
    {
     "d": "dropped-flag"
    }

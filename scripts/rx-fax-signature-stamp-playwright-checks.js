@@ -292,6 +292,16 @@ function cleanupFixtures() {
   if (throwawayUnsignedScriptId && /^\d+$/.test(throwawayUnsignedScriptId)) {
     ourScriptNos.add(throwawayUnsignedScriptId);
   }
+  attempt('submission receipts', () => {
+    // Save and Print can record more than one receipt for the same prescription.
+    // Older upgrade baselines predate the receipt table.
+    if (!ourScriptNos.size) return;
+    const receiptTable = sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
+      + "AND table_name='rx_submission_receipt'");
+    if (receiptTable === '0') return;
+    sql(`DELETE FROM rx_submission_receipt WHERE provider_no='${providerNo}' AND demographic_no=${demographicNo}
+      AND prescription_id IN (${[...ourScriptNos].join(',')});`);
+  });
   for (const scriptNo of ourScriptNos) {
     attempt(`prescription ${scriptNo}`, () => {
       const sigId = sql(`SELECT COALESCE(digital_signature_id,'') FROM prescription WHERE script_no=${scriptNo};`).trim();

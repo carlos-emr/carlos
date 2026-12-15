@@ -188,6 +188,8 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", "123");
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf("123")))).thenReturn(true);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
                 EFormSubmissionGuard.issue(mockRequest.getSession(), "1", "123"));
     }
@@ -224,6 +226,55 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         int index = stored.get(0).indexOf(field);
         assertThat(index).as("field %s is stored", field).isGreaterThanOrEqualTo(0);
         return stored.get(1).get(index);
+    }
+
+    @Test
+    void shouldRefuseForeignPadUrl_beforeSavingAnyFields() {
+        mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
+        refusingAction().execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldKeepLocalPadUrl_whenSavingSignedForm() {
+        String url = "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @Test
+    void shouldKeepImportedPadUrl_whenSignedUnderAnotherContextPath() {
+        String url = "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
+        mockRequest.setParameter("signatureValue", url);
+        new AddEForm2Action().execute();
+        assertThat(mockResponse.getStatus()).isNotEqualTo(400);
+        assertThat(storedValue("signatureValue")).isEqualTo(url);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=7&r=1",
+            "/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=12",
+            " /oscar_19/imageRenderingServlet?digitalSignatureId=12 "})
+    void shouldAcceptLocalPadReference_forThisOrAnotherContextPath(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isTrue();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
+            "//example.invalid/imageRenderingServlet?digitalSignatureId=7",
+            "/a/b/imageRenderingServlet?digitalSignatureId=7",
+            "/oscar/imageRenderingServlet?digitalSignatureId=seven",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7#top",
+            "/oscar/imageRenderingServlet?digitalSignatureId=7\"onerror=\"x",
+            "/oscar/otherServlet?digitalSignatureId=7",
+            "data:image/png;base64,iVBORw0KGgo="})
+    void shouldRefuseSignatureValue_whenNotALocalPadReference(String value) {
+        assertThat(AddEForm2Action.isLocalSignatureReference(value, "/carlos")).isFalse();
     }
 
     @Test

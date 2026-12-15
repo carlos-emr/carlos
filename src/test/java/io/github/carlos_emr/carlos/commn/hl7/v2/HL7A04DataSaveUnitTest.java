@@ -34,10 +34,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link HL7A04Data#save()}, the A04 file writer that now uses try-with-resources.
+ * Unit tests for {@link HL7A04Data#save()}, the create-only A04 file writer.
  *
  * <p>Drives the happy path (message persisted to the configured build directory and the writer
- * closed) and append-mode behaviour against an existing file. The message/fileName fields are
+ * closed) and collision behaviour against an existing file. The message/fileName fields are
  * populated internally from demographic data in production, so they are set reflectively here to
  * isolate the writer.</p>
  *
@@ -80,8 +80,8 @@ class HL7A04DataSaveUnitTest {
     }
 
     @Test
-    @DisplayName("should append to an existing A04 file rather than truncate it")
-    void shouldAppendToExistingFile_whenFileAlreadyExists() throws Exception {
+    @DisplayName("should refuse a filename collision and preserve the old A04 file")
+    void shouldRefuseToOverwrite_whenFileAlreadyExists() throws Exception {
         try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
             CarlosProperties props = mock(CarlosProperties.class);
             propsMock.when(CarlosProperties::getInstance).thenReturn(props);
@@ -94,9 +94,43 @@ class HL7A04DataSaveUnitTest {
             setField(data, "message", "APPENDED");
             setField(data, "fileName", "append_test.txt");
 
-            assertThat(data.save()).isTrue();
-            // FileWriter is opened in append mode, so prior content is preserved.
-            assertThat(Files.readString(target)).isEqualTo("EXISTING\nAPPENDED");
+            assertThat(data.save()).isFalse();
+            assertThat(Files.readString(target)).isEqualTo("EXISTING\n");
+        }
+    }
+
+    @Test
+    @DisplayName("same-second A04 records preserve names and 24-hour times in distinct UTF-8 files")
+    void shouldEmitDistinctFiles_whenVisitsAreSimultaneous() throws Exception {
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            CarlosProperties props = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(props);
+            when(props.getHL7A04BuildDirectory()).thenReturn(tempDir.toString());
+            var visit = mock(io.github.carlos_emr.carlos.appt.ApptData.class);
+            when(visit.getProviderNo()).thenReturn("7");
+            when(visit.getProviderLastName()).thenReturn("Côté");
+            when(visit.getProviderFirstName()).thenReturn("Renée");
+            when(visit.getAppointment_date()).thenReturn("2026-02-03");
+            when(visit.getStart_time()).thenReturn("15:45:00");
+            var data = new HL7A04Data();
+            setField(data, "demoData", new String[]{"1", "Patient", "Test", "19800101", "F", "Chart"});
+            data.setAppData(visit);
+            var time = java.time.LocalDateTime.of(2026, 2, 3, 15, 45, 12);
+            var ids = new java.util.HashSet<String>();
+            for (int i = 0; i < 2; i++) {
+                data.generateA04MessageGuelph(time);
+                String message = data.getA04Message();
+                String[] header = message.split("\\r")[0].split("\\|");
+                assertThat(header[6]).isEqualTo("20260203154512");
+                assertThat(ids.add(header[9])).isTrue();
+                assertThat(message).contains("7^Côté^Renée", "202602031545");
+                assertThat(data.save()).isTrue();
+                assertThat(Files.readString(tempDir.resolve(header[9] + ".txt"))).isEqualTo(message);
+            }
+            data.generateA04MessageGuelph(time.toLocalDate().atStartOfDay());
+            assertThat(data.getA04Message()).contains("|20260203000000|");
+            data.generateA04MessageGuelph();
+            assertThat(data.getA04Message()).contains("7^Côté^Renée");
         }
     }
 
@@ -110,13 +144,24 @@ class HL7A04DataSaveUnitTest {
 
             HL7A04Data data = new HL7A04Data();
             setField(data, "message", "MSH|^~\\&|CARLOS");
-            // Mirrors the production name format yyyyMMddkkmmss.SSSZ + ".txt", whose RFC-822 'Z' yields
-            // a '+0000'/'-0500' offset. The trusted generated name must be preserved, NOT run through a
+            // Existing exports can include an RFC-822 time zone in the identifier.
             // user-input sanitizer that would strip the '+' and diverge from the MSH control ID.
             setField(data, "fileName", "20260601120000.123+0000.txt");
 
             assertThat(data.save()).isTrue();
             assertThat(tempDir.resolve("20260601120000.123+0000.txt")).exists();
+        }
+    }
+
+    @Test
+    void shouldReportWriteOutcome_whenGeneratingAVisit() {
+        var generator = new io.github.carlos_emr.carlos.integration.hl7.generators.HL7A04Generator();
+        for (boolean saved : new boolean[]{false, true}) {
+            try (var records = org.mockito.Mockito.mockConstruction(HL7A04Data.class,
+                    (data, context) -> when(data.save()).thenReturn(saved))) {
+                assertThat(generator.generateHL7A04(null)).isEqualTo(saved);
+                assertThat(records.constructed()).hasSize(1);
+            }
         }
     }
 }

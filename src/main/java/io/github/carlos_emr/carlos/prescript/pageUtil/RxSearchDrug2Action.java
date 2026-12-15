@@ -197,7 +197,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         try {
             jsonify(results, response);
         } catch (IOException e) {
-            logger.error("Exception creating JSON Object for " + results, e);
+            logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());
             return ERROR;
         }
         return null;
@@ -217,7 +217,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         try {
             jsonify(results, response);
         } catch (IOException e) {
-            logger.error("Exception creating JSON Object for " + results, e);
+            logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());
             return ERROR;
         }
         return null;

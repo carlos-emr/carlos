@@ -1339,6 +1339,40 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     @Test
+    void shouldClearDeletedLockAndSignalFailure_whenReplacementLookupFails() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
+
+        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+    }
+
+    @Test
+    void shouldRetainConcurrentEditor_whenAnotherLockIsFoundDuringRelease() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        var newEditor = new CasemgmtNoteLock();
+        var remaining = new CasemgmtNoteLock();
+        remaining.setProviderNo("999998");
+        remaining.setSessionId(session.getId());
+        remaining.setDemographicNo(1);
+        remaining.setNoteId(0L);
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenAnswer(invocation -> {
+            assertThat(Thread.holdsLock(org.springframework.web.util.WebUtils.getSessionMutex(session))).isFalse();
+            assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+            session.setAttribute("casemgmtNoteLock1", newEditor);
+            return List.of(remaining);
+        });
+
+        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
+    }
+
+    @Test
     void shouldKeepTheOpenNotesLockCached_whenAnAbandonedSwitchReleasesTheNoteItTook() {
         CaseManagementNote other = anotherStoredNote();
         long now = System.currentTimeMillis();

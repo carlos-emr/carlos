@@ -36,7 +36,6 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EncounterTemplate" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.EncounterDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Encounter" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@page import="io.github.carlos_emr.carlos.util.StringUtils" %>
@@ -46,7 +45,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     EncounterTemplateDao encounterTemplateDao = SpringUtils.getBean(EncounterTemplateDao.class);
-    EncounterDao encounterDao = SpringUtils.getBean(EncounterDao.class);
     ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
 %>
 
@@ -77,7 +75,7 @@
     String xmlContent = "";
     String xmlUsername = "";
     String temp = "";
-    Encounter enc = encounterDao.find(Integer.parseInt(request.getParameter("encounter_no")));
+    Encounter enc = (Encounter) request.getAttribute("authorizedEncounter");
     if (enc != null) {
         content = StringUtils.noNull(enc.getContent());
         encounterattachment = StringUtils.noNull(enc.getEncounterAttachment());
