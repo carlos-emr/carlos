@@ -109,9 +109,9 @@
     </table>
     <table width="100%">
         <tr bgcolor="E6E6E6">
-            <td class="Text">Provider No</td>
-            <td class="Text">Start Date</td>
-            <td class="Text">End Date</td>
+            <td class="Text"><label for="provider_no">Provider No</label></td>
+            <td class="Text"><label for="start">Start Date</label></td>
+            <td class="Text"><label for="end">End Date</label></td>
             <td>&nbsp;</td>
         </tr>
         <tr>
@@ -141,8 +141,8 @@
                     }
                 %>
             </select></td>
-            <td class="Text"><input name="start" value="<carlos:encode value='<%= startParam %>' context="htmlAttribute"/>"/></td>
-            <td class="Text"><input name="end" value="<carlos:encode value='<%= endParam %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="start" name="start" value="<carlos:encode value='<%= startParam %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="end" name="end" value="<carlos:encode value='<%= endParam %>' context="htmlAttribute"/>"/></td>
             <td class="Text"><input type="submit" name="cmd_search"
                                     value="Search"/></td>
         </tr>
