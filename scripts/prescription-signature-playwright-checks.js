@@ -475,15 +475,15 @@ async function assertUploadedPreview(page, upload) {
     throw new Error('The prescription preview did not use the confirmed stored signature');
   }
   const frame = await previewFrame(page);
-  const matches = await frame.evaluate(expectedImage => {
+  const actualImage = await frame.evaluate(() => {
     const img = document.getElementById('signature');
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
     canvas.getContext('2d').drawImage(img, 0, 0);
-    return canvas.toDataURL('image/png') === expectedImage;
-  }, upload.image);
-  if (!matches) throw new Error('The prescription preview differs from the uploaded signature image');
+    return canvas.toDataURL('image/png');
+  });
+  if (actualImage !== upload.image) throw new Error('The prescription preview differs from the uploaded signature image');
   return state;
 }
 

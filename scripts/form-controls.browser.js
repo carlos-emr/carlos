@@ -110,19 +110,20 @@ test('Tickler Enter adds text locally and Save submits both complete lists', asy
 test('saving a Tickler suggestion lets shared scripts load before the popup closes', async t => {
   const openingTag = '<script type="text/javascript" language="javascript">';
   const script = fragment(jsp('common/closenreload'), openingTag, '</script>').slice(openingTag.length);
+  const popupHtml = `<script>
+    window.events = [];
+    window.opener = {
+      location: {reload() {events.push('reload');}},
+      reloadNav(id) {events.push(id);},
+      focus() {events.push('focus');}
+    };
+    window.close = () => events.push('close');
+  </script>
+  <script src="/close.js"></script>
+  <script>events.push('shared');</script>`;
   for (const parent of ['', 'tickler']) {
-    const response = script.replace(/<carlos:encode [^>]+\/>/, parent);
-    const page = await fixture(t, `<script>
-      window.events = [];
-      window.opener = {
-        location: {reload() {events.push('reload');}},
-        reloadNav(id) {events.push(id);},
-        focus() {events.push('focus');}
-      };
-      window.close = () => events.push('close');
-    </script>
-    <script src="/close.js"></script>
-    <script>events.push('shared');</script>`, response);
+    const closeScript = script.replace(/<carlos:encode [^>]+\/>/, parent);
+    const page = await fixture(t, popupHtml, closeScript);
     assert.deepEqual(await page.evaluate(() => window.events), ['shared', parent || 'reload', 'focus', 'close']);
   }
 });
