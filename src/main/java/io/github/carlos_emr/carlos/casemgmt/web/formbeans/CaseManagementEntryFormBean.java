@@ -51,9 +51,10 @@ import org.apache.commons.lang3.StringUtils;
 public class CaseManagementEntryFormBean implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    // The form monitor protects the note and its draft selection across chart and Rx requests.
     private CaseManagementNote caseNote;
     private boolean restoredDraftPending;
-    private volatile Integer selectedDraftId;
+    private Integer selectedDraftId;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -201,7 +202,7 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.sign = sign;
     }
 
-    public CaseManagementNote getCaseNote() {
+    public synchronized CaseManagementNote getCaseNote() {
         return caseNote;
     }
 
@@ -231,16 +232,16 @@ public class CaseManagementEntryFormBean implements Serializable {
         }
     }
 
-    public Integer selectedDraftId() {
+    public synchronized Integer selectedDraftId() {
         return selectedDraftId;
     }
 
     /** Whether this editor opened on recovered text that differs from the stored note. */
-    public boolean isRestoredDraftPending() {
+    public synchronized boolean isRestoredDraftPending() {
         return restoredDraftPending;
     }
 
-    public void setRestoredDraftPending(boolean restoredDraftPending) {
+    public synchronized void setRestoredDraftPending(boolean restoredDraftPending) {
         this.restoredDraftPending = restoredDraftPending;
     }
 
@@ -293,13 +294,12 @@ public class CaseManagementEntryFormBean implements Serializable {
         this.cpp = cpp;
     }
 
-    public String getCaseNote_note() {
+    public synchronized String getCaseNote_note() {
         this.caseNote_note = getCaseNote().getNote();
         return caseNote_note;
     }
 
-    public void setCaseNote_note(String caseNote_note) {
-
+    public synchronized void setCaseNote_note(String caseNote_note) {
         this.caseNote.setNote(caseNote_note);
         this.caseNote_note = caseNote_note;
     }
