@@ -388,20 +388,20 @@ class NotesServiceDraftAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 501, 502})
-    void shouldRestoreOnlyMatchingDraftText_whenTheReaderSelectsAnExplicitClinicNote(int reference) {
+    @org.junit.jupiter.params.provider.CsvSource({"0,false", "501,false", "502,false", "501,true"})
+    void shouldRestoreOnlyMatchingDraftText_whenTheReaderSelectsAnExplicitClinicNote(int reference, boolean force) {
         CaseManagementTmpSave draft = new CaseManagementTmpSave();
         draft.setNoteId(reference);
         draft.setNote("Unsaved text");
         when(manager.restoreTmpSave("999998", "101", "0")).thenReturn(draft);
         try (var displays = mockConstruction(NoteDisplayLocal.class)) {
-            service.getCurrentNote(101, JSON.createObjectNode().put("noteId", 501));
+            service.getCurrentNote(101, JSON.createObjectNode().put("noteId", 501).put("forceNote", force));
             assertThat(displays.constructed()).hasSize(1);
         }
         ArgumentCaptor<CaseManagementNote> displayed = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(manager).getEditors(displayed.capture());
         assertThat(displayed.getValue().getId()).isEqualTo(501L);
-        assertThat(displayed.getValue().getNote()).isEqualTo(reference == 501 ? "Unsaved text" : "Previously saved text");
+        assertThat(displayed.getValue().getNote()).isEqualTo(!force && reference == 501 ? "Unsaved text" : "Previously saved text");
         assertThat(original.getNote()).isEqualTo("Previously saved text");
         verify(manager, never()).getNote("502");
         verify(manager, never()).saveNoteSimple(any());

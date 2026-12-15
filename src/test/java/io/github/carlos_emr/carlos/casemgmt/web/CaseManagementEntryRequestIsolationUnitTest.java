@@ -756,7 +756,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if (explicit) {
             request.setParameter("noteId", "501");
             var sibling = new io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave();
-            sibling.setNoteId(502);
+            if (refresh) request.setParameter("forceNote", "true");
+            sibling.setNoteId(refresh ? 501 : 502);
             sibling.setNote("Other window");
             when(manager.getTmpSave("999998", "101", "11")).thenReturn(sibling);
         }
