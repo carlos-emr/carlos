@@ -47,7 +47,10 @@ import sys
 
 PROPERTIES = "/etc/carlos-emr/carlos.properties"
 # Its own lock, not the provisioning lock: carlos-ctl takes that one itself (non-blocking at boot).
-LOCK = "/run/lock/carlos-emr-properties-keeper.lock"
+# In /run, which only root can write, not the world-writable /run/lock: there any account could create
+# this file first and hold it, and the configure and the boot unit would wait for it with no limit.
+# Here only root can create or hold it, so every holder is another keeper run, and waiting is right.
+LOCK = "/run/carlos-emr-properties-keeper.lock"
 RECORD_VERSION = 1
 
 
@@ -118,14 +121,32 @@ class Keeper:
                 pass
         sync_directory(self.record)
 
-    def abandon(self):
+    def abandon(self, say=True):
         """Give up on putting the original back. Its inode, when one was kept, is moved where the
-        operator can find it and a later run will not remove it."""
+        operator can find it and a later run will not remove it. Returns that name, or None."""
+        kept = None
         if os.path.lexists(self.inode):
-            conflict = self.path + ".keeper-conflict"
-            os.replace(self.inode, conflict)
-            warn(f"The file as it was before (its own inode, owner, mode and attributes) is kept as {conflict}.")
+            kept = self.set_aside()
+            if say:
+                warn(f"The file as it was before (its own inode, owner, mode and attributes) is kept as {kept}.")
         self.clear()
+        return kept
+
+    def set_aside(self):
+        """Give the kept inode the first free name of .keeper-conflict, .keeper-conflict-2, ... An
+        earlier conflict the operator has not merged yet keeps its name and its file."""
+        base = self.path + ".keeper-conflict"
+        for number in range(1, 1000):
+            name = base if number == 1 else f"{base}-{number}"
+            try:
+                # link() never replaces a name that exists, unlike rename().
+                os.link(self.inode, name, follow_symlinks=False)
+            except FileExistsError:
+                continue
+            os.unlink(self.inode)
+            sync_directory(name)
+            return name
+        raise OSError(errno.EEXIST, "no free name to keep the earlier file under", base)
 
     # ---- before the command
 
@@ -259,15 +280,15 @@ class Keeper:
             written = read_bytes(self.path)
             if record["phase"] == "running":
                 if sha256(stream.read()) != record["before"]:
-                    # A kept inode is moved to .keeper-conflict by abandon(): name it where it will be.
-                    other = original if record["kind"] == "link" else self.path + ".keeper-conflict"
+                    # abandon() gives a kept inode a free .keeper-conflict name: name the one it got.
+                    kept = self.abandon(say=False)
+                    other = original if record["kind"] == "link" else (kept or original)
                     warn(f"the file that was {self.path} before this command changed while carlos-ctl rewrote it, so neither was overwritten.",
                          f"{self.path} is now a regular file with the settings carlos-ctl wrote; {other} has the other change.",
                          f"Merge the two into {other}, then put it back at {self.path}"
                          + (f": ln -sfn '{record['link']}' {self.path}" if record["kind"] == "link"
                             else f": mv {other} {self.path}")
                          + ". CARLOS reads the regular file until then.")
-                    self.abandon()
                     return False
                 record["phase"] = "copying"
                 self.save(record)
@@ -317,9 +338,9 @@ def main(argv):
     keeper = Keeper(properties)
     try:
         os.makedirs(os.path.dirname(os.path.abspath(lock)), exist_ok=True)
-        held = open(lock, "a")
+        held = os.fdopen(os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600), "a")
     except OSError as error:
-        # Never let the keeper stop the command (a host without /run/lock): run it as it is.
+        # Never let the keeper stop the command (a lock that cannot be made): run it as it is.
         warn(f"the keeper's lock {lock} could not be opened ({error}); the command runs without keeping {properties}.")
         return run(command)
     with held:

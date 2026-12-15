@@ -393,6 +393,27 @@ class KeeperTest(unittest.TestCase):
         self.keep("true")
         self.assertTrue(conflict.exists())
 
+    def test_a_second_conflict_keeps_the_first_one_the_operator_has_not_merged(self):
+        self.properties.write_text("db_name = carlos\n")
+        first_link = self.dir / "hard-link"
+        os.link(self.properties, first_link)
+        self.ctl("set:db_type=mysql", f"append:{first_link}=edited = first")
+        first = self.etc / "carlos.properties.keeper-conflict"
+        first_ino = os.stat(first).st_ino
+        # Not merged yet; the path is the regular file carlos-ctl wrote, and it is edited meanwhile too.
+        second_link = self.dir / "hard-link-2"
+        os.link(self.properties, second_link)
+        result = self.ctl("set:db_host=localhost", f"append:{second_link}=edited = second")
+        self.assertIn("neither was overwritten", result.stderr)
+        second = self.etc / "carlos.properties.keeper-conflict-2"
+        self.assertEqual(os.stat(first).st_ino, first_ino)
+        self.assertIn("edited = first", first.read_text())
+        self.assertEqual(os.stat(second).st_ino, os.stat(second_link).st_ino)
+        self.assertIn("edited = second", second.read_text())
+        self.assertIn(f"{second} has the other change", result.stderr)
+        self.assertIn("db_host = localhost", self.properties.read_text())
+        self.assertFalse((self.etc / "carlos.properties.keeper").exists())
+
     # ---- nothing to keep
 
     def test_runs_the_command_as_it_is_for_a_dangling_link_or_no_file(self):
@@ -461,6 +482,19 @@ class KeeperWiringTest(unittest.TestCase):
         stanza = re.search(r"\nPackage: carlos-emr-drugref\n(.*?)(?:\n\n|\Z)", CONTROL.read_text(), re.S)
         self.assertIsNotNone(stanza)
         self.assertIn("\n carlos-emr (>= ${source:Version}),\n", stanza.group(1))
+
+    def test_takes_its_lock_where_only_root_can_create_it(self):
+        # In the world-writable /run/lock, any account could create the lock first and hold it, and the
+        # configure and the boot unit would wait with no limit.
+        loader = importlib.machinery.SourceFileLoader("keeper_lock_under_test", str(KEEPER))
+        module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(module)
+        directory = os.path.dirname(module.LOCK)
+        self.assertEqual(directory, "/run")
+        if os.path.isdir(directory):
+            here = os.stat(directory)
+            self.assertEqual(here.st_uid, 0)
+            self.assertEqual(here.st_mode & 0o022, 0, f"{directory} is writable by other accounts")
 
     def test_rules_install_the_keeper_in_the_library_directory(self):
         self.assertIn("install -m 0755 debian/assets/bin/carlos-emr-properties-keeper $(STAGE)/$(LIBDIR)/",

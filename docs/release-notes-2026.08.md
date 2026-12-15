@@ -1397,7 +1397,10 @@ part-way, the next configure or boot finishes the job. If the managed file (or a
 link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
 regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
 that restores the link, and for a regular file the original is kept as
-`carlos.properties.keeper-conflict`. A `carlos-ctl init-config` or `carlos-ctl db-users` you
+`carlos.properties.keeper-conflict` (`carlos.properties.keeper-conflict-2`, and so on, while an
+earlier one is still there, so an unmerged one is never replaced). The one-time chart access
+defaults are appended in place to `carlos.properties`, or to the file its link names, so that file
+keeps its inode too. A `carlos-ctl init-config` or `carlos-ctl db-users` you
 run yourself, or another `carlos-ctl` command that runs them, still replaces the file: run it
 as `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the
 link.
