@@ -89,7 +89,8 @@ class PortalMyCarlosStopSendingH2IntegrationTest {
 
     @BeforeAll
     static void openDatabase() {
-        url = "jdbc:h2:mem:mycarlos_stop_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
+        // property.value is a column name in CARLOS and a keyword in H2 2.x, as the other H2 test databases allow for.
+        url = "jdbc:h2:mem:mycarlos_stop_" + UUID.randomUUID() + ";MODE=MySQL;NON_KEYWORDS=VALUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
         factory = new Configuration().setProperty("hibernate.connection.url", url)
                 .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
                 .setProperty("hibernate.connection.username", "sa").setProperty("hibernate.connection.password", "")
