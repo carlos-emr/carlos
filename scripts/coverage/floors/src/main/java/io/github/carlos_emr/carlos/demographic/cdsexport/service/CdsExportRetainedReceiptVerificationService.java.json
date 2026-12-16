@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedReceiptVerificationService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.90243902439025,
+    "branches": 84.7457627118644,
+    "sourceBlob": "22af9ad41fed74b96f291a7d94b20ba09baecf23"
+  },
+  "evidenceSha256": "ec84036d463d0e69a342d97cf7602d0ed1399ad947af79de98f768095fc93237"
+}

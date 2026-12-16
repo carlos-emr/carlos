@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "bf44b99f0e15f30a6eab6dce403dc38d0608bf65996bccdc38f6e91d263f34b3",
+ "migration_sha256": "d5be0f15e3c159c5c1d6976e6acbeaebd804b029ec4de53b03a887053a39c02a",
  "province": "bc",
  "schema": {
   "checks": [
@@ -23300,7 +23300,7 @@
    [
     "demographiccust",
     "cust3",
-    "varchar(255)",
+    "text",
     "YES",
     "NULL",
     "",
@@ -23372,7 +23372,7 @@
    [
     "demographiccustArchive",
     "cust3",
-    "varchar(255)",
+    "text",
     "YES",
     "NULL",
     "",
@@ -187816,7 +187816,7 @@
     1,
     "cust3",
     "A",
-    null,
+    255,
     "BTREE",
     "NO"
    ],

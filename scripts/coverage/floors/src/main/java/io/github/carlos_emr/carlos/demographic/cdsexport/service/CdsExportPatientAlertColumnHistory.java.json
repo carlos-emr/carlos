@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientAlertColumnHistory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "07824e7248d45dd67459cb893b26a51bd7faaf73"
+  },
+  "evidenceSha256": "5068c59dbf9bac28a0a47206dc4f76aa3bb40118dfe4fe47e170286dea7470ce"
+}
