@@ -126,6 +126,8 @@ migration/
            V1.0.82__hide_consent_live_demographic_projection.sql
            V1.0.85__mycarlos_accepted_device_approval.sql  # myCARLOS accepted device approval
            V1.0.86__mycarlos_sender_outbox.sql  # myCARLOS durable document delivery outbox
+           V1.0.87__mycarlos_device_approval_code.sql  # myCARLOS clinic code device approval
+           V1.0.88__appointment_reminder.sql  # appointment email reminders (#5887)
            V1.0.92__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.85
            V1.0.94__portal_payment_request.sql  # portal payment requests, was V1.0.84
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
@@ -156,7 +158,7 @@ migration/
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
 `V1.0.3` onward is a forward delta. The highest version in use is `V1.0.94` (`common/V1.0.94`,
-above `common/V1.0.92`, `common/V1.0.86` and `on/V1.0.84`), so the next free number for ANY location — shared or province — is
+above `common/V1.0.92`, `common/V1.0.88`, `common/V1.0.87`, `common/V1.0.86`, `common/V1.0.85` and `on/V1.0.84`), so the next free number for ANY location — shared or province — is
 `V1.0.95`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 The 2026.08.0-beta11 forward merge brought the release line's `common/V1.0.59.63`, `on/V1.0.59.64`,

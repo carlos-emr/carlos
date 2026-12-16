@@ -116,6 +116,14 @@ class PortalBookingSyncServiceUnitTest {
     }
 
     @Test
+    void shouldNotReportAResult_whenAClosedChoiceIsReplayed() {
+        outcome(PortalBookingChoiceService.Outcome.CLOSED, new PortalBookingOffer());
+        assertThat(sync.answer(portal, CHOICE, JOB, SETTINGS)).isFalse();
+        verify(portal, never()).recordBookingChoiceResult(anyLong(), anyLong(), anyBoolean(), any(), any());
+        verify(offers, never()).replacementsFor(any(), anyLong(), anyLong(), any());
+    }
+
+    @Test
     void shouldReportBooked_whenThePickWasBooked() {
         outcome(PortalBookingChoiceService.Outcome.BOOKED, new PortalBookingOffer());
         assertThat(sync.answer(portal, CHOICE, JOB, SETTINGS)).isTrue();
