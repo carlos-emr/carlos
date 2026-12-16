@@ -47,6 +47,11 @@ final class PortalMyCarlosSendContract {
     static final long VERSION = 1;
     static final String INBOX_KEY_TYPE = "mycarlos-send-inbox-key";
     static final String REQUEST_TYPE = "mycarlos-send-request";
+    /** A revoked inbox key statement's {@code status}. */
+    static final String REVOKED = "revoked";
+    private static final String CLINIC_ID = "clinic_id";
+    private static final String RECIPIENT_ID = "recipient_id";
+    private static final String KID = "kid";
 
     static final int INBOX_KEY_STATEMENT_MAX_BYTES = 2048;
     static final long INBOX_KEY_VALIDITY_MAX_SECONDS = 30L * 86_400;
@@ -65,10 +70,10 @@ final class PortalMyCarlosSendContract {
     static final byte[] REQUEST_SEAL_INFO = ascii("carlos-emr/mycarlos-send/v1 request");
     private static final byte[] REQUEST_AAD_DOMAIN = ascii("mycarlos-send/1 request");
 
-    private static final Set<String> INBOX_KEY_FIELDS = Set.of("clinic_id", "kid", "not_after", "not_before",
+    private static final Set<String> INBOX_KEY_FIELDS = Set.of(CLINIC_ID, KID, "not_after", "not_before",
             "public_key", "serial", "signer_kid", "status", "typ", "v");
-    private static final Set<String> REQUEST_FIELDS = Set.of("clinic_id", "created_at", "expires_at", "kid",
-            "max_bytes", "max_files", "need", "provider", "recipient_id", "request_ref", "typ", "v", "why");
+    private static final Set<String> REQUEST_FIELDS = Set.of(CLINIC_ID, "created_at", "expires_at", KID,
+            "max_bytes", "max_files", "need", "provider", RECIPIENT_ID, "request_ref", "typ", "v", "why");
     // matches() anchors both ends. The reference's "$" also lets a trailing line feed through; that
     // is its slip, not the contract, and no fixture case depends on it.
     private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
@@ -143,10 +148,10 @@ final class PortalMyCarlosSendContract {
             return "object_too_large";
         }
         Object status = object.get("status");
-        if (!INBOX_KEY_TYPE.equals(object.get("typ")) || !("active".equals(status) || "revoked".equals(status))) {
+        if (!INBOX_KEY_TYPE.equals(object.get("typ")) || !("active".equals(status) || REVOKED.equals(status))) {
             return "bad_type";
         }
-        for (String field : new String[] {"clinic_id", "kid", "signer_kid"}) {
+        for (String field : new String[] {CLINIC_ID, KID, "signer_kid"}) {
             if (!isIdText(object.get(field))) {
                 return "bad_id";
             }
@@ -156,10 +161,10 @@ final class PortalMyCarlosSendContract {
         if (publicKey == null || publicKey.length != 32) {
             return "bad_public_key";
         }
-        if (!inboxKeyKid(publicKey).equals(object.get("kid"))) {
+        if (!inboxKeyKid(publicKey).equals(object.get(KID))) {
             return "kid_mismatch";
         }
-        if (!object.get("clinic_id").equals(linkClinicId)) {
+        if (!object.get(CLINIC_ID).equals(linkClinicId)) {
             return "clinic_mismatch";
         }
         Long serial = integer(object.get("serial"));
@@ -170,10 +175,10 @@ final class PortalMyCarlosSendContract {
             if (serial < known.serial()) {
                 return "serial_rollback";
             }
-            if ("active".equals(status) && known.revokedKids().contains(object.get("kid"))) {
+            if ("active".equals(status) && known.revokedKids().contains(object.get(KID))) {
                 return "revoked_wins";
             }
-            if (serial == known.serial() && !object.get("kid").equals(known.kid())) {
+            if (serial == known.serial() && !object.get(KID).equals(known.kid())) {
                 return "serial_reused";
             }
         }
@@ -188,8 +193,8 @@ final class PortalMyCarlosSendContract {
         if (notAfter - notBefore > INBOX_KEY_VALIDITY_MAX_SECONDS) {
             return "validity_too_long";
         }
-        if ("revoked".equals(status)) {
-            return "revoked";
+        if (REVOKED.equals(status)) {
+            return REVOKED;
         }
         if (now < notBefore) {
             return "not_yet_valid";
@@ -230,15 +235,15 @@ final class PortalMyCarlosSendContract {
         if (!(object.get("request_ref") instanceof String ref) || !OPAQUE_REF.matcher(ref).matches()) {
             return "bad_ref";
         }
-        for (String field : new String[] {"clinic_id", "recipient_id", "kid"}) {
+        for (String field : new String[] {CLINIC_ID, RECIPIENT_ID, KID}) {
             if (!isIdText(object.get(field))) {
                 return "bad_id";
             }
         }
-        if (!object.get("clinic_id").equals(linkClinicId)) {
+        if (!object.get(CLINIC_ID).equals(linkClinicId)) {
             return "clinic_mismatch";
         }
-        if (!object.get("recipient_id").equals(linkRecipientId)) {
+        if (!object.get(RECIPIENT_ID).equals(linkRecipientId)) {
             return "recipient_mismatch";
         }
         if (!(object.get("provider") instanceof String provider) || provider.isEmpty()

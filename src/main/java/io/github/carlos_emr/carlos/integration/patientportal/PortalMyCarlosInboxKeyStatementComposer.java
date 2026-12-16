@@ -70,7 +70,7 @@ final class PortalMyCarlosInboxKeyStatementComposer {
         List<String> out = new ArrayList<>();
         out.add(statement(clinicId, keyring.active(), "active", now, signer));
         for (PortalMyCarlosInboxKeyring.Entry revoked : keyring.revoked()) {
-            out.add(statement(clinicId, revoked, "revoked", now, signer));
+            out.add(statement(clinicId, revoked, PortalMyCarlosSendContract.REVOKED, now, signer));
         }
         return List.copyOf(out);
     }
@@ -92,7 +92,8 @@ final class PortalMyCarlosInboxKeyStatementComposer {
         // The app's own check, for an app that has seen nothing yet. A revocation must be refused
         // for exactly one reason: that it is one.
         String answer = PortalMyCarlosSendContract.checkInboxKey(statement, now, clinicId, null);
-        String expected = "revoked".equals(status) ? "revoked" : null;
+        String revoked = PortalMyCarlosSendContract.REVOKED;
+        String expected = revoked.equals(status) ? revoked : null;
         if (!java.util.Objects.equals(answer, expected)) {
             throw new IllegalStateException("myCarlos inbox key statement is not valid: " + answer);
         }

@@ -83,6 +83,7 @@ public class PatientPortalService implements Closeable {
     static final String JOB_ASSERTION_HEADER = PortalJobAssertionSigner.HEADER;
 
     private static final String BEARER_PREFIX = "Bearer %s";
+    private static final String DEMOGRAPHIC_NO = "demographic_no";
     private static final String INVALID_PATH = "portal endpoint path is not a valid URI";
     private static final String EMPTY_BODY = "portal returned an empty or non-JSON body";
     private static final String UNEXPECTED_SUCCESS_STATUS =
@@ -329,7 +330,7 @@ public class PatientPortalService implements Closeable {
             JsonNode payload = parsed.payload();
             if (parsed.statusCode() != CREATED && parsed.statusCode() != OK
                     || !request.requestRef().equals(PortalJson.requiredText(payload, "request_ref"))
-                    || PortalJson.positiveInt(payload, "demographic_no") != demographicNo
+                    || PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != demographicNo
                     || !"open".equals(PortalJson.requiredText(payload, "state"))
                     || PortalJson.requiredLong(payload, "created_at") != request.createdAt()
                     || PortalJson.requiredLong(payload, "expires_at") != request.expiresAt()
@@ -426,7 +427,7 @@ public class PatientPortalService implements Closeable {
                 "delivery operation id",
                 false);
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("demographic_no", demographicNo);
+        body.put(DEMOGRAPHIC_NO, demographicNo);
         body.put("email", email);
         body.put("date_of_birth", dateOfBirth == null ? null : dateOfBirth.toString());
         body.put("health_card_number", healthCardNumber);
@@ -496,7 +497,7 @@ public class PatientPortalService implements Closeable {
     public boolean isBookingEligible(int demographicNo, PatientPortalStaffContext staff) {
         return fetch(GET, BOOKING_ELIGIBILITY_PATH, null, OK, staff, payload -> {
             if (!settings.clinicId().equals(PortalJson.requiredText(payload, "clinic_id"))
-                    || PortalJson.positiveInt(payload, "demographic_no") != demographicNo) {
+                    || PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != demographicNo) {
                 throw new PortalContractException("portal returned a different booking eligibility scope");
             }
             return PortalJson.requiredBool(payload, "eligible");
@@ -915,8 +916,8 @@ public class PatientPortalService implements Closeable {
                 && !settings.clinicId().equals(PortalJson.requiredText(payload, "clinic_id"))) {
             throw new PortalContractException("portal response has a different clinic scope");
         }
-        if (pathFormat.startsWith("/internal/carlos/patients/") && payload.has("demographic_no")
-                && PortalJson.positiveInt(payload, "demographic_no") != ((Number) args[0]).intValue()) {
+        if (pathFormat.startsWith("/internal/carlos/patients/") && payload.has(DEMOGRAPHIC_NO)
+                && PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != ((Number) args[0]).intValue()) {
             throw new PortalContractException("portal response has a different patient scope");
         }
     }
