@@ -8,7 +8,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <%-- The version query changes with the assets' bytes (MyCarlosSendAssets). --%>
-<c:set var="mycarlosSendVersion" value="<%= io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application) %>"/>
+<% pageContext.setAttribute("mycarlosSendVersion", io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application)); %>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
     <meta charset="UTF-8">

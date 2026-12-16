@@ -2328,7 +2328,7 @@
             src="${pageContext.servletContext.contextPath}/documentManager/showDocument.js"></script>
     <%-- Send to myCarlos dialogs of the documents shown here (mycarlosSendDialog.jspf). This page inserts them without running their scripts. --%>
     <%-- The version query changes with the assets' bytes (MyCarlosSendAssets). --%>
-    <c:set var="mycarlosSendVersion" value="<%= io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application) %>"/>
+    <% pageContext.setAttribute("mycarlosSendVersion", io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application)); %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/mycarlos-send.css?v=${carlos:forUriComponent(mycarlosSendVersion)}">
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/demographic/mycarlos-send.js?v=${carlos:forUriComponent(mycarlosSendVersion)}"></script>

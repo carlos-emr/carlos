@@ -31,7 +31,7 @@
 <c:set var="mycarlosSendDoc" value="${pageScope.mycarlosSendDocumentId}"/>
 <%-- A version query that changes with the assets' bytes, so a browser never keeps a previous copy after
      an upgrade (MyCarlosSendAssets). showDocument.jsp's script tags use it too. --%>
-<c:set var="mycarlosSendVersion" value="<%= io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application) %>"/>
+<% pageContext.setAttribute("mycarlosSendVersion", io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application)); %>
 <link rel="stylesheet" href="${carlos:forHtmlAttribute(mycarlosSendCtx)}/share/css/mycarlos-send.css?v=${carlos:forUriComponent(mycarlosSendVersion)}">
 <dialog class="mycarlos-send mycarlos-send-dialog" id="mycarlos-send-dialog-${carlos:forHtmlAttribute(mycarlosSendDoc)}"
         aria-labelledby="mycarlos-send-title-${carlos:forHtmlAttribute(mycarlosSendDoc)}"

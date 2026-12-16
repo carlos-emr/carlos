@@ -36,8 +36,10 @@ class MyCarlosSendDialogJspRegressionTest {
     private static final Path STANDALONE = Path.of("src/main/webapp/WEB-INF/jsp/demographic/mycarlosSend.jsp");
     /** The version query every reference to the dialog's scripts and stylesheet carries. */
     private static final String VERSION = "?v=${carlos:forUriComponent(mycarlosSendVersion)}";
-    private static final String VERSION_SET = "<c:set var=\"mycarlosSendVersion\" value=\"<%= "
-            + "io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application) %>\"/>";
+    // Set in a scriptlet, not as a <c:set value="<%= ... %>">: a JSP expression counts as raw output
+    // for JspOutputEncodingPolicyUnitTest, and nothing is printed here.
+    private static final String VERSION_SET = "<% pageContext.setAttribute(\"mycarlosSendVersion\", "
+            + "io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application)); %>";
     /** A src or href naming one of the three assets, up to its closing quote. */
     private static final Pattern ASSET_REFERENCE =
             Pattern.compile("(?:src|href)=\"[^\"]*/share/(?:javascript/demographic/mycarlos-send(?:-dialog)?\\.js|css/mycarlos-send\\.css)[^\"]*\"");
@@ -161,7 +163,7 @@ class MyCarlosSendDialogJspRegressionTest {
             String jsp = read(host);
             int set = jsp.indexOf(VERSION_SET);
             assertThat(set).as(host.toString()).isNotNegative();
-            // Without the core taglib, <c:set> is printed as text and the query comes out empty.
+            // The hosts still use core tags around the dialog: without the taglib they print as text.
             assertThat(jsp).as(host.toString()).contains("<%@ taglib uri=\"jakarta.tags.core\" prefix=\"c\" %>");
             assertThat(set).as(host.toString()).isLessThan(jsp.indexOf(VERSION));
         }
