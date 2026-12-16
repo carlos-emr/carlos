@@ -32,19 +32,22 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 /**
- * What {@link CarlosCsrfGuardFilter} answers when token validation itself fails.
+ * How {@link CarlosCsrfGuardFilter} handles failures in validation and token generation.
  *
  * <p>A body the container cannot decode is a malformed request and is answered with the
  * container's own status (issue #6991; see {@code MalformedRequestParametersTomcatIntegrationTest}).
  * Every other failure must stay a refusal: a request whose token could not be checked is never
  * let through, and is never reported as the client's malformed request.</p>
  *
+ * <p>If validation succeeds but the filter cannot issue tokens, it returns 503 before the
+ * application handles the request (#2505).</p>
+ *
  * @since 2026-12-08
  */
 @Tag("integration")
 @Tag("security")
 @Tag("filter")
-@DisplayName("CSRF validation that fails unexpectedly")
+@DisplayName("CSRF validation and token generation failures")
 class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
 
     @Test
@@ -91,7 +94,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     }
 
     @Test
-    void shouldLogFailureAndRenderTheValidatedRead_whenTokenGenerationFails() throws Exception {
+    void shouldLogAndRefuseTheValidatedRead_whenTokenGenerationFails() throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration();
              LogCapture logs = LogCapture.forLogger(CarlosCsrfGuardFilter.class)) {
             MockHttpServletRequest request = scheduleRequest("GET");
@@ -110,8 +113,8 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             }
 
             verify(tokens).generateTokensIfAbsent(sessionKey, request.getMethod(), request.getRequestURI());
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getContentAsString()).isEqualTo("FAKE validated read");
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            assertThat(response.getContentAsString()).isEmpty();
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage()).startsWith("Failed to generate CSRF tokens for validated GET request");
@@ -143,7 +146,7 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
     }
 
     @Test
-    void shouldContinueTheValidatedRequest_whenGeneratingNewTokensFails() throws Exception {
+    void shouldRefuseTheValidatedPost_whenTheSessionStoreIsUnavailable() throws Exception {
         try (CsrfGuardFixture fixture = CsrfGuardFixture.loadShippedConfiguration()) {
             CsrfGuard guard = spy(fixture.guard());
             doThrow(new IllegalStateException("session store unavailable")).when(guard).getLogicalSessionExtractor();
@@ -158,16 +161,16 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
                 new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
 
                 assertThat(validators.constructed()).hasSize(1);
-                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-                assertThat(reached).isTrue();
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                assertThat(reached).isFalse();
                 org.mockito.Mockito.verify(guard).getLogicalSessionExtractor();
             }
         }
     }
 
     @Test
-    @DisplayName("should continue a validated request if its session ends during token generation")
-    void shouldContinueValidatedRequest_whenTokenGenerationFails() throws Exception {
+    @DisplayName("should return 503 if the session ends during token generation")
+    void shouldRefuseTheValidatedPost_whenTheSessionEndsDuringTokenGeneration() throws Exception {
         try (var _ = CsrfGuardFixture.loadShippedConfiguration();
              MockedConstruction<CsrfValidator> validators = mockConstruction(CsrfValidator.class,
                      (validator, context) -> when(validator.isValid(any(), any())).thenReturn(true))) {
@@ -184,8 +187,8 @@ class CarlosCsrfGuardFilterValidationFailureIntegrationTest {
             new CarlosCsrfGuardFilter().doFilter(request, response, (req, res) -> reached.set(true));
 
             assertThat(validators.constructed()).hasSize(1);
-            assertThat(reached).isTrue();
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(reached).isFalse();
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
     }
 
