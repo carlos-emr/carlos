@@ -104,10 +104,18 @@ public final class PortalMyCarlosDeliveryApplicationService {
      */
     public static final class SendingStopped extends IllegalStateException {
         private static final long serialVersionUID = 1L;
+        /**
+         * The refusal, with a fixed message that names no patient: the send action maps this type to its own 409
+         * answer, so the message is for the server log only.
+         */
         public SendingStopped() { super("the patient asked the clinic to stop sending to myCarlos"); }
     }
     public record State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus,
             String serviceDate, Sending sending) {
+        /**
+         * A state with no stop or resume to show ({@code sending} null): the patient never stopped sending, or the
+         * caller does not report it. Kept for the callers that built a state before stop sending existed.
+         */
         public State(String title, List<Device> devices, List<Delivery> deliveries, String nextCursor, String syncStatus,
                 String serviceDate) {
             this(title, devices, deliveries, nextCursor, syncStatus, serviceDate, null);
