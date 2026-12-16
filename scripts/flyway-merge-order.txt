@@ -163,3 +163,4 @@ common/V1.0.88__appointment_reminder.sql
 common/V1.0.92__portal_booking_offer_visit_mode.sql
 common/V1.0.96__reviewed_chart_update_receipts.sql
 common/V1.0.97__reading_aid_approval.sql
+common/V1.0.98__saved_document_summary.sql

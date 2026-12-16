@@ -80,9 +80,10 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
     private final MockHttpSession session = new MockHttpSession();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final ChartUpdateChartRecords records = mock(ChartUpdateChartRecords.class);
+    private final SavedDocumentSummaryService optOut = mock(SavedDocumentSummaryService.class);
     private final DocumentDao documentRows = mock(DocumentDao.class);
     private final ChartUpdateContext context = new ChartUpdateContext(security, documents, notes, ticklers, programs,
-            programManager, ticklerAccess, records, documentRows);
+            programManager, ticklerAccess, records, documentRows, optOut);
     private MockedStatic<CarlosProperties> settings;
     private MockedStatic<EDocUtil> visibility;
     private MockedStatic<ClinicalSummaryTextExtractor> reader;
@@ -168,6 +169,7 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         beans.registerSingleton("records", records);
         beans.registerSingleton("documentDaoImpl", mock(DocumentDao.class));
         beans.registerSingleton("documentDao", documentRows);
+        beans.registerSingleton("savedSummaries", optOut);
         var definition = new RootBeanDefinition(ChartUpdateContext.class);
         definition.setAutowireMode(AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR);
         beans.registerBeanDefinition("chartUpdateContext", definition);
@@ -254,6 +256,16 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
         verifyNoInteractions(ticklers, notes);
+    }
+
+    @Test void shouldRefuseProposals_beforeReadingAnything_whenThePatientOptedOut() {
+        when(optOut.summariesRefused(3001)).thenReturn(true);
+        assertThatThrownBy(() -> context.load(user, 42, request))
+                .isInstanceOf(SavedDocumentSummaryService.SummariesRefusedException.class)
+                .hasMessage(SavedDocumentSummaryService.OPTED_OUT_MESSAGE);
+        reader.verifyNoInteractions();
+        verifyNoInteractions(ticklers, notes, records);
+        verify(documents, never()).getDocument(any(), anyInt());
     }
 
     @Test void shouldFormatObservationDate_forReminderDefaults() {

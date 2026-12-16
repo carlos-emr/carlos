@@ -27,6 +27,7 @@ public class DocumentSummaryReviewContext {
     private final DocumentManager documents;
     private final SecurityInfoManager security;
     private final DemographicManager demographics;
+    private final SavedDocumentSummaryService optOut;
 
     public record Snapshot(DocumentSummaryReviewBinding.Scope scope,
             DocumentSummaryReviewBinding.Metadata metadata, String noticeLanguage) {
@@ -38,10 +39,11 @@ public class DocumentSummaryReviewContext {
     }
 
     public DocumentSummaryReviewContext(DocumentManager documents, SecurityInfoManager security,
-            DemographicManager demographics) {
+            DemographicManager demographics, SavedDocumentSummaryService optOut) {
         this.documents = Objects.requireNonNull(documents);
         this.security = Objects.requireNonNull(security);
         this.demographics = Objects.requireNonNull(demographics);
+        this.optOut = Objects.requireNonNull(optOut);
     }
 
     public static boolean enabled() {
@@ -67,6 +69,9 @@ public class DocumentSummaryReviewContext {
         if (!security.hasPrivilege(actor, "_edoc", "r", patient)
                 || !security.hasPrivilege(actor, "_eChart", "w", patient)
                 || !security.isAllowedAccessToPatientRecord(actor, patient)) deny();
+        // Ben: a patient's opt-out stops every document summary. Checked for every operation of this route, before the
+        // patient record, the document or its file is read, whatever clinical_summary.saved.enabled says.
+        if (optOut.summariesRefused(patient)) throw new SavedDocumentSummaryService.SummariesRefusedException();
         var demographic = demographics.getDemographic(actor, Integer.valueOf(patient));
         if (demographic == null || SyntheticSummaryScope.fixtureId(demographic).isEmpty()) {
             throw new IllegalStateException("This review trial accepts only the verified synthetic patient fixtures.");

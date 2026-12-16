@@ -1238,6 +1238,11 @@ locks do not block a clinical export merely by existing. Their contents are not
 published or executed. The [source rulings](cds-export-source-rulings.md) identify
 the exact tables and owning evidence; clinical instances remain separately gated.
 
+A clinic leaving CARLOS must know that the export does not contain saved AI document
+summaries, including text a clinician has reviewed: the summarised documents export,
+the summaries do not. Anything in a reviewed summary that is needed afterwards has to
+be written into the chart before the final export.
+
 ## The legacy CDS 4 export
 
 The older demographic export (Demographic Export, template CMS4) remains available and is not

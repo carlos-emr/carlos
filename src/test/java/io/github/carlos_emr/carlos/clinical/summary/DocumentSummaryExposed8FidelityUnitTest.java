@@ -170,8 +170,18 @@ class DocumentSummaryExposed8FidelityUnitTest {
 
     /**
      * A fax with no full stops and many "his/her &lt;kin&gt;" phrases. The rule used to be cubic (17 s for 5.5 KB, hours for a full
-     * request) and runs while the one summary permit is held. Best of several runs, so a paused or busy machine does not fail it;
-     * the preemptive limit turns a regression into a failure instead of a hang.
+     * request) and runs while the one summary permit is held.
+     *
+     * <p>What is asserted is the growth from 500 to 5000 phrases, not a wall time: linear grows about 10 times, quadratic about 100,
+     * cubic about 1000, so a bound of 30 still fails any of those widely (a planted quadratic gave about 85), while a busy machine slows
+     * both sizes alike and barely moves the ratio (a fixed 100 ms limit failed at 141 ms on a loaded host with the code unchanged,
+     * 4 Dec 2026).
+     *
+     * <p>"Alike" only holds when both timed blocks are long next to a scheduler time slice: a single x500 call (1-2 ms) can run
+     * whole between two preemptions while one x5000 call cannot, and on a shared core that alone gave a ratio of 72. So x500 is
+     * timed as ten calls in one block, about as long as one x5000 call. The two blocks alternate in each round and the best of each
+     * is kept, after a warm-up of both, so a pause or the JIT counts against neither. The preemptive limit turns a hang into a
+     * failure, and a loose absolute bound still fails a catastrophic case fast.
      */
     @Test
     void shouldCheckPossessorsInLinearTime_forAHostileDocumentWithNoFullStops() {
@@ -180,8 +190,22 @@ class DocumentSummaryExposed8FidelityUnitTest {
             for (String prefix : List.of("", "The son called ")) {
                 String fiveHundred = prefix + "his sister ".repeat(500);
                 String fullRequest = prefix + "his sister ".repeat(5_000);   // about 55 KB, the request limit
-                assertThat(bestPossessorNanos(claim, fiveHundred, 5)).as(prefix + "x500, nanoseconds").isLessThan(100_000_000L);
-                assertThat(bestPossessorNanos(claim, fullRequest, 3)).as(prefix + "x5000, nanoseconds").isLessThan(1_000_000_000L);
+                int[] found = {0};
+                possessorNanos(claim, fiveHundred, 10, found);
+                possessorNanos(claim, fullRequest, 1, found);
+                long tenSmall = Long.MAX_VALUE;
+                long large = Long.MAX_VALUE;
+                for (int round = 0; round < 5; round++) {
+                    tenSmall = Math.min(tenSmall, possessorNanos(claim, fiveHundred, 10, found));
+                    large = Math.min(large, possessorNanos(claim, fullRequest, 1, found));
+                }
+                // Every timed answer is used, and right at both sizes: 66 calls, each finding the son or, with no prefix, nobody.
+                assertThat(found[0]).as(prefix + "timed calls that found a possessor").isEqualTo(prefix.isEmpty() ? 0 : 66);
+                double growth = large / (tenSmall / 10.0);
+                assertThat(large).as(prefix + "x5000, nanoseconds (catastrophe guard only)").isLessThan(5_000_000_000L);
+                assertThat(growth)
+                        .as(prefix + "x5000 / x500 time (linear about 10, quadratic about 100): " + large + " ns / " + tenSmall + " ns per 10")
+                        .isLessThan(30.0);
             }
         });
         // The same answers as before the rewrite: the son owns the sister; with no other person first, nobody does.
@@ -239,14 +263,16 @@ class DocumentSummaryExposed8FidelityUnitTest {
         }
     }
 
-    private static long bestPossessorNanos(String statement, String reference, int runs) {
-        long best = Long.MAX_VALUE;
-        for (int run = 0; run < runs; run++) {
-            long started = System.nanoTime();
-            DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, reference);
-            best = Math.min(best, System.nanoTime() - started);
+    /**
+     * The time of {@code calls} calls in one block, so a short call is measured over more than one scheduler time slice. Each call
+     * that finds a possessor is counted in {@code found[0]}, so no answer is unused and the caller checks them all.
+     */
+    private static long possessorNanos(String statement, String reference, int calls, int[] found) {
+        long started = System.nanoTime();
+        for (int call = 0; call < calls; call++) {
+            if (DocumentSummaryFidelityValidator.possessorOfAnotherPerson(statement, reference) != null) found[0]++;
         }
-        return best;
+        return System.nanoTime() - started;
     }
 
     @Test

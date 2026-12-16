@@ -118,7 +118,7 @@ class AiDocumentSummaryJspRegressionTest {
                 "documentSummary.review.removePoint", "documentSummary.review.save", "documentSummary.review.confirmSaved",
                 "documentSummary.review.affirm", "documentSummary.review.record", "documentSummary.review.recorded",
                 "documentSummary.review.deliveryUnavailable", "documentSummary.review.regenerate",
-                "documentSummary.review.discard");
+                "documentSummary.review.discard", "documentSummary.steeringMatch");
         // The action messages have no fmt:message tag; they resolve from the same bundle server-side.
         keys.addAll(java.util.List.of("documentSummary.review.unavailable", "documentSummary.review.correctionNotSaved",
                 "documentSummary.changedDuringGeneration", "documentSummary.contentUnavailable"));
@@ -213,26 +213,36 @@ class AiDocumentSummaryJspRegressionTest {
         while (withParam.find()) parameterised.add(withParam.group(1));
         // documentSummary.leftOut (#6445, "lose one bad point, not the whole summary"): the count of points left out, shown as
         // a warning; its {0} is a number the host sets, so it needs no encoding beside the two dates below.
+        // documentSummary.saved (saved summaries): when a reused summary was saved; its {0} is a date, encoded like the others.
         assertThat(parameterised).containsExactlyInAnyOrder("documentSummary.review.point", "documentSummary.review.removePoint",
-                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt", "documentSummary.leftOut");
+                "documentSummary.review.generatedAt", "documentSummary.review.revisedAt", "documentSummary.leftOut",
+                "documentSummary.saved");
         assertThat(source).contains(
                 "<fmt:param><carlos:encode value=\"${documentSummaryGeneratedAt}\"/></fmt:param>",
-                "<fmt:param><carlos:encode value=\"${documentSummaryRevisedAt}\"/></fmt:param>");
+                "<fmt:param><carlos:encode value=\"${documentSummaryRevisedAt}\"/></fmt:param>",
+                "<fmt:param><carlos:encode value=\"${documentSummarySavedAt}\"/></fmt:param>");
         for (String locale : new String[] {"en", "fr", "es", "pl", "pt_BR"}) {
             java.util.Properties bundle = bundle(locale);
             for (String key : java.util.List.of("documentSummary.review.noticeLabel", "documentSummary.pending")) {
                 assertThat(bundle.getProperty(key)).as("%s in oscarResources_%s.properties", key, locale)
                         .isNotBlank();
             }
+            // documentSummary.scheduled.* belongs to the appointment schedule's background-summary marker
+            // (ScheduledSummaryStatusResolver), not to this page; it is left out of this page's exact set but
+            // still gets the apostrophe check below.
             java.util.Set<String> placeholderKeys = new java.util.TreeSet<>();
+            java.util.Set<String> schedulePlaceholderKeys = new java.util.TreeSet<>();
             for (String name : bundle.stringPropertyNames()) {
-                if (name.startsWith("documentSummary.") && bundle.getProperty(name).contains("{0}")) placeholderKeys.add(name);
+                if (!name.startsWith("documentSummary.") || !bundle.getProperty(name).contains("{0}")) continue;
+                (name.startsWith("documentSummary.scheduled.") ? schedulePlaceholderKeys : placeholderKeys).add(name);
             }
             assertThat(placeholderKeys).as("documentSummary keys with {0} in %s", locale)
                     .containsExactlyInAnyOrderElementsOf(parameterised);
             // A parameterised value goes through MessageFormat, where a lone apostrophe swallows text
             // up to the next one; it must be doubled ('') or absent.
-            for (String key : parameterised) {
+            java.util.Set<String> formatted = new java.util.TreeSet<>(parameterised);
+            formatted.addAll(schedulePlaceholderKeys);
+            for (String key : formatted) {
                 assertThat(bundle.getProperty(key)).as("%s in %s must not hold a lone apostrophe", key, locale)
                         .doesNotMatch("(?s).*(?<!')'(?!').*");
             }
@@ -246,6 +256,22 @@ class AiDocumentSummaryJspRegressionTest {
             properties.load(in);
         }
         return properties;
+    }
+
+    @Test
+    @DisplayName("should mark a steered point by the host's index set inside the points loop, never from the point itself")
+    void shouldMarkASteeredPoint_byTheHostIndexSetInsideThePointsLoop() throws IOException {
+        String source = Files.readString(AI_DOCUMENT_SUMMARY_JSP, StandardCharsets.UTF_8);
+        int loop = source.indexOf("<c:forEach items=\"${documentSummaryPoints}\" var=\"point\" varStatus=\"shown\">");
+        int badge = source.indexOf("documentSummarySteeringMatches.contains(shown.index)");
+        int loopEnd = source.indexOf("</c:forEach>", loop);
+        assertThat(loop).isNotNegative();
+        assertThat(badge).isGreaterThan(loop).isLessThan(loopEnd);
+        assertThat(source.substring(badge, source.indexOf("</c:if>", badge)))
+                .contains("<fmt:message key=\"documentSummary.steeringMatch\"/>");
+        // The mark is the host's: the page never reads it from the point's own fields, which a model writes.
+        assertThat(source).doesNotContain("point.steering", "point['steering");
+        assertThat(source).contains("${documentSummarySteeringMatches != null && ");
     }
 
     private static final Path AI_DOCUMENT_SUMMARY_JSP =

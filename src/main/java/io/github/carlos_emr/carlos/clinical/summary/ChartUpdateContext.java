@@ -84,10 +84,13 @@ public class ChartUpdateContext {
     private final ProgramManager programManager;
     private final TicklerManager ticklerAccess;
     private final ChartUpdateChartRecords records;
+    private final SavedDocumentSummaryService optOut;
 
     public ChartUpdateContext(SecurityInfoManager security, DocumentManager documents, CaseManagementManager notes,
             TicklerDao ticklers, ProgramProviderDAO programs, ProgramManager programManager, TicklerManager ticklerAccess,
-            ChartUpdateChartRecords records, @Qualifier("documentDao") DocumentDao documentRows) {
+            ChartUpdateChartRecords records, @Qualifier("documentDao") DocumentDao documentRows,
+            SavedDocumentSummaryService optOut) {
+        this.optOut = Objects.requireNonNull(optOut);
         this.security = security;
         this.documents = documents;
         this.documentRows = documentRows;
@@ -157,6 +160,9 @@ public class ChartUpdateContext {
         entityManager.clear();
         int patient = documentPatient(user, documentId);
         requireChartRead(user, patient);
+        // Proposals made from a document are an AI summary of it: a patient's opt-out refuses them too (Ben: the opt-out
+        // covers every summary), before the chart or the document is read.
+        if (optOut.summariesRefused(patient)) throw new SavedDocumentSummaryService.SummariesRefusedException();
         Demographic demographic = entityManager.find(Demographic.class, patient);
         if (demographic == null) deny();
         String program = ChartProgramContext.resolveForPatient(request, patient);

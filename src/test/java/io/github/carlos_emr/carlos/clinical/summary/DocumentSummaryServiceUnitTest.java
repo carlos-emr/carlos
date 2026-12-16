@@ -97,6 +97,50 @@ class DocumentSummaryServiceUnitTest {
                 .hasMessageNotContaining("secret");
     }
 
+    private static ClinicalSummaryAgent throwing(IOException failure) {
+        return new ClinicalSummaryAgent() {
+            public String displayName() { return "test"; }
+            public JsonNode generate(JsonNode request) throws IOException { throw failure; }
+        };
+    }
+
+    @Test
+    void shouldReportAnUnreachableAgentAsLater_onlyInTheBackgroundLane() {
+        for (IOException unreachable : new IOException[] {new java.net.ConnectException("FAKE refused"),
+                new java.net.SocketException("FAKE reset"), new java.net.SocketTimeoutException("Connect timed out")}) {
+            try (var lane = SummaryLaneGate.enter(SummaryLaneGate.Lane.BACKGROUND)) {
+                assertThatThrownBy(() -> new DocumentSummaryService(throwing(unreachable)).summarize(SOURCE))
+                        .as(unreachable.getMessage()).isExactlyInstanceOf(BackgroundAgentUnavailableException.class);
+            }
+            // A clinician sees the same fixed message as before.
+            assertThatThrownBy(() -> new DocumentSummaryService(throwing(unreachable)).summarize(SOURCE))
+                    .as(unreachable.getMessage()).isExactlyInstanceOf(ClinicalSummaryGenerationException.class)
+                    .hasMessageEndingWith("The original document is unchanged.");
+        }
+    }
+
+    @Test
+    void shouldKeepAReadTimeoutAFailure_inTheBackgroundLane() {
+        // Review of #6506: the agent was reached and still generating; putting the document back would only spend
+        // the whole timeout again. Only a connect timeout is "unreachable".
+        try (var lane = SummaryLaneGate.enter(SummaryLaneGate.Lane.BACKGROUND)) {
+            assertThatThrownBy(() -> new DocumentSummaryService(throwing(new java.net.SocketTimeoutException("Read timed out")))
+                    .summarize(SOURCE)).isExactlyInstanceOf(ClinicalSummaryGenerationException.class)
+                    .hasMessage("Document summarization timed out. The original document is unchanged.");
+        }
+        assertThat(BackgroundAgentUnavailableException.isTransport(new java.net.SocketTimeoutException("connect timed out"))).isTrue();
+        assertThat(BackgroundAgentUnavailableException.isTransport(new java.net.SocketTimeoutException(null))).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnAnswerThatCameBackUnreadableAFailure_inTheBackgroundLane() {
+        try (var lane = SummaryLaneGate.enter(SummaryLaneGate.Lane.BACKGROUND)) {
+            assertThatThrownBy(() -> new DocumentSummaryService(throwing(new IOException("FAKE mismatched response")))
+                    .summarize(SOURCE)).isExactlyInstanceOf(ClinicalSummaryGenerationException.class)
+                    .hasMessage("The configured agent is unavailable or returned an unreadable response. The original document is unchanged.");
+        }
+    }
+
     private static ObjectNode validOutput() {
         ObjectNode output = ClinicalSummaryAgentProtocol.JSON.createObjectNode()
                 .put("overview", "The referral letter records haemoglobin and planned repeat blood work.");
