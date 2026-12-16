@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
@@ -336,6 +337,97 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         Send pending = tx(() -> dao.move(dao.insertClaimed(claimed(UUID.randomUUID().toString())), "quarantined"));
         assertThatThrownBy(() -> dao.finish(pending, "filed", null, "999998", 41, 1L, new byte[32], ack))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should keep the signed collected answer once, byte for byte, only for a message in quarantine")
+    void shouldKeepTheCollectedAnswer_onceAndByteForByte() {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
+        Send claimed = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
+        byte[] ack = "FAKE.collected-ack".getBytes(StandardCharsets.US_ASCII);
+        assertThatThrownBy(() -> dao.collected(claimed, 5L, new byte[32], ack)).as("not yet in quarantine")
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(tx(() -> dao.collectedAck(claimed.id()))).isEmpty();
+        Send quarantined = tx(() -> dao.move(claimed, "quarantined"));
+
+        Send collected = tx(() -> dao.collected(quarantined, 5L, new byte[32], ack));
+        ack[0] = 'X';
+        assertThat(collected.rowVersion()).isEqualTo(quarantined.rowVersion() + 1);
+        assertThat(tx(() -> dao.collectedAck(claimed.id()))).hasValueSatisfying(stored ->
+                assertThat(new String(stored, StandardCharsets.US_ASCII)).isEqualTo("FAKE.collected-ack"));
+        // Once only: a second answer, even from the current version, changes nothing.
+        byte[] other = "FAKE.another-ack".getBytes(StandardCharsets.US_ASCII);
+        assertThatThrownBy(() -> tx(() -> dao.collected(collected, 6L, new byte[32], other)))
+                .isInstanceOf(RuntimeException.class);
+        // A stale read changes nothing either.
+        assertThatThrownBy(() -> tx(() -> dao.collected(quarantined, 6L, new byte[32], other)))
+                .isInstanceOf(RuntimeException.class);
+        assertThat(new String(tx(() -> dao.collectedAck(claimed.id())).orElseThrow(), StandardCharsets.US_ASCII))
+                .isEqualTo("FAKE.collected-ack");
+        // The state's moves still work from the collected row.
+        assertThat(tx(() -> dao.move(collected, "pending_scan")).state()).isEqualTo("pending_scan");
+        Send other1 = tx(() -> dao.move(dao.insertClaimed(claimed(UUID.randomUUID().toString())), "quarantined"));
+        // Another writer changed the row without changing its state (a recall's fields, say): a read from
+        // before that is stale, so nothing is stored.
+        bumpVersion(other1.id());
+        assertThatThrownBy(() -> tx(() -> dao.collected(other1, 6L, new byte[32], ack))).isInstanceOf(RuntimeException.class);
+        assertThat(tx(() -> dao.collectedAck(other1.id()))).isEmpty();
+        assertThatThrownBy(() -> dao.collected(other1, 5L, new byte[31], ack)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.collected(other1, 5L, new byte[32], new byte[0]))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.collected(other1, 5L, new byte[32], new byte[4097]))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.collected(other1, -1L, new byte[32], ack)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** Another writer's change that leaves the state as it was. */
+    private static void bumpVersion(long sendId) {
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement(
+                        "UPDATE mycarlos_inbound_send SET row_version=row_version+1 WHERE id=?")) {
+            q.setLong(1, sendId);
+            assertThat(q.executeUpdate()).isEqualTo(1);
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static Send claimedAt(String messageId, int demographicNo, Long requestId, long claimedAt) {
+        return new Send(0, CLINIC, DEVICE, messageId, HEAD, requestId, demographicNo, 3,
+                PortalMyCarlosInboundSendDao.CLAIMED, null, 1, 1024, null, null, 1_792_450_000L, 1_793_054_800L,
+                claimedAt, null, null, null, 0);
+    }
+
+    @Test
+    @DisplayName("should read the any-time switches with the contract's defaults, and count only that patient's any-time messages")
+    void shouldReadTheAnyTimeSwitches_withTheContractsDefaults() throws SQLException {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
+        exec("ALTER TABLE mycarlos_send_patient_switch SET REFERENTIAL_INTEGRITY FALSE");
+        assertThat(tx(() -> dao.clinicSwitches(CLINIC))).isEqualTo(new PortalMyCarlosInboundSendDao.ClinicSwitches(true, false, 5));
+        assertThat(tx(() -> dao.anyTime(CLINIC, 7, 0, 0)))
+                .isEqualTo(new PortalMyCarlosSendRequestRule.AnyTime(false, true, 0, 5));
+
+        Send counted = tx(() -> dao.insertClaimed(claimedAt(UUID.randomUUID().toString(), 7, null, 1_000)));
+        tx(() -> dao.insertClaimed(claimedAt(UUID.randomUUID().toString(), 7, null, 2_000)));
+        tx(() -> dao.insertClaimed(claimedAt(UUID.randomUUID().toString(), 7, null, 999)));
+        tx(() -> dao.insertClaimed(claimedAt(UUID.randomUUID().toString(), 7, 41L, 1_500)));
+        tx(() -> dao.insertClaimed(claimedAt(UUID.randomUUID().toString(), 8, null, 1_500)));
+        exec("INSERT INTO mycarlos_send_clinic_switch (clinic_id,requested_on,any_time_on,any_time_daily_cap,"
+                + "changed_by_provider_no,changed_at) VALUES ('clinic-FAKE0001',0,1,2,'999998',1)");
+        exec("INSERT INTO mycarlos_send_patient_switch (demographic_no,any_time_on,changed_by_provider_no,changed_at) "
+                + "VALUES (7,0,'999998',1)");
+
+        assertThat(tx(() -> dao.clinicSwitches(CLINIC))).isEqualTo(new PortalMyCarlosInboundSendDao.ClinicSwitches(false, true, 2));
+        // Since 1000: the two any-time messages at 1000 and 2000, not the request's answer, not 999, not patient 8.
+        assertThat(tx(() -> dao.anyTime(CLINIC, 7, 1_000, 0)))
+                .isEqualTo(new PortalMyCarlosSendRequestRule.AnyTime(true, false, 2, 2));
+        assertThat(tx(() -> dao.anyTime(CLINIC, 7, 1_000, counted.id())).sentToday()).as("the one being decided").isEqualTo(1);
+        assertThat(tx(() -> dao.anyTime(CLINIC, 8, 0, 0))).isEqualTo(new PortalMyCarlosSendRequestRule.AnyTime(true, true, 1, 2));
+        assertThat(tx(() -> dao.anyTime("clinic-FAKE0002", 7, 0, 0)))
+                .as("another clinic: its own defaults and none of this clinic's messages")
+                .isEqualTo(new PortalMyCarlosSendRequestRule.AnyTime(false, false, 0, 5));
+        assertThatThrownBy(() -> dao.anyTime(CLINIC, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.clinicSwitches("")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

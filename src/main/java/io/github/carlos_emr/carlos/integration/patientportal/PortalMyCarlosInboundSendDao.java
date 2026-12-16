@@ -137,6 +137,21 @@ final class PortalMyCarlosInboundSendDao {
     private static final String FILE_FILED = """
             UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL,document_no=?
             WHERE id=? AND send_id=? AND scan_state='clean' AND document_no IS NULL""";
+    // The statements below use the 1e kit's columns and tables (collected answer, any-time switches).
+    private static final String COLLECTED = """
+            UPDATE mycarlos_inbound_send SET collected_at=?,collected_ack_sha256=?,collected_ack=?,
+            row_version=row_version+1
+            WHERE id=? AND row_version=? AND BINARY state=BINARY ? AND collected_at IS NULL""";
+    private static final String COLLECTED_ACK = """
+            SELECT collected_ack FROM mycarlos_inbound_send WHERE id=? AND collected_ack IS NOT NULL""";
+    private static final String CLINIC_SWITCH = """
+            SELECT requested_on,any_time_on,any_time_daily_cap FROM mycarlos_send_clinic_switch
+            WHERE BINARY clinic_id=BINARY ?""";
+    private static final String PATIENT_SWITCH = """
+            SELECT any_time_on FROM mycarlos_send_patient_switch WHERE demographic_no=?""";
+    private static final String ANY_TIME_SINCE = """
+            SELECT COUNT(*) AS n FROM mycarlos_inbound_send
+            WHERE demographic_no=? AND request_id IS NULL AND claimed_at>=? AND id<>? AND BINARY clinic_id=BINARY ?""";
     private static final String FILE_DISCARDED = """
             UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL
             WHERE id=? AND send_id=? AND document_no IS NULL""";
@@ -348,6 +363,104 @@ final class PortalMyCarlosInboundSendDao {
                 Jdbc.changed(q.executeUpdate());
                 return null;
             }
+        });
+    }
+
+    /** The states in which a message has been opened and checked into quarantine but not answered. */
+    static final Set<String> COLLECTABLE = Set.of(QUARANTINED, PENDING_SCAN, SCANNER_UNAVAILABLE, CLEAN, REJECTED);
+
+    /**
+     * Stores the signed "collected" answer, once, for a message that is in quarantine and not finished. The
+     * exact bytes are kept: ES256 signatures are randomised, so the answer is re-sent from here, never signed
+     * again (needs the 1e kit's columns).
+     *
+     * @return the row as it now is (its version moved on)
+     * @throws IllegalArgumentException outside {@link #COLLECTABLE} or for an answer of the wrong shape
+     * @throws RuntimeException when someone else changed the row first, or it was already collected
+     */
+    Send collected(Send read, long collectedAt, byte[] ackSha256, byte[] signedAck) {
+        Checks.require(COLLECTABLE.contains(read.state()));
+        Checks.require(signedAck != null && signedAck.length >= 1 && signedAck.length <= ACK_MAX_BYTES);
+        Checks.require(ackSha256 != null && ackSha256.length == 32);
+        Checks.nonnegative(collectedAt);
+        owned(c -> {
+            try (var q = c.prepareStatement(COLLECTED)) {
+                q.setLong(1, collectedAt);
+                q.setBytes(2, ackSha256);
+                q.setBytes(3, signedAck);
+                q.setLong(4, read.id());
+                q.setLong(5, read.rowVersion());
+                q.setString(6, read.state());
+                Jdbc.changed(q.executeUpdate());
+                return null;
+            }
+        });
+        return read.movedTo(read.state());
+    }
+
+    /** The stored "collected" answer, byte for byte, or empty when the message has none. */
+    Optional<byte[]> collectedAck(long sendId) {
+        return owned(c -> {
+            try (var q = c.prepareStatement(COLLECTED_ACK)) {
+                q.setLong(1, sendId);
+                try (var rows = q.executeQuery()) {
+                    return rows.next() ? Optional.of(rows.getBytes("collected_ack")) : Optional.<byte[]>empty();
+                }
+            }
+        });
+    }
+
+    /**
+     * The clinic's two send switches and its daily cap, as CARLOS recorded them; the contract's defaults when
+     * it has recorded none (answers to requests on, any-time off, a cap of 5).
+     */
+    record ClinicSwitches(boolean requestedOn, boolean anyTimeOn, int anyTimeDailyCap) {
+        static final ClinicSwitches DEFAULTS = new ClinicSwitches(true, false, 5);
+    }
+
+    ClinicSwitches clinicSwitches(String clinicId) {
+        Checks.require(clinicId != null && !clinicId.isEmpty());
+        return owned(c -> {
+            try (var q = c.prepareStatement(CLINIC_SWITCH)) {
+                q.setString(1, clinicId);
+                try (var rows = q.executeQuery()) {
+                    if (!rows.next()) return ClinicSwitches.DEFAULTS;
+                    return new ClinicSwitches(rows.getBoolean("requested_on"), rows.getBoolean("any_time_on"),
+                            rows.getInt("any_time_daily_cap"));
+                }
+            }
+        });
+    }
+
+    /**
+     * The any-time rule's inputs for one patient: the clinic's switch and cap, the patient's own switch (on
+     * when CARLOS has recorded none) and how many any-time messages of theirs were claimed since
+     * {@code since}, not counting {@code exceptSendId} (the one being decided, or 0).
+     */
+    PortalMyCarlosSendRequestRule.AnyTime anyTime(String clinicId, int demographicNo, long since, long exceptSendId) {
+        Checks.positive(demographicNo);
+        Checks.nonnegative(since);
+        ClinicSwitches clinic = clinicSwitches(clinicId);
+        return owned(c -> {
+            boolean patientOn = true;
+            try (var q = c.prepareStatement(PATIENT_SWITCH)) {
+                q.setInt(1, demographicNo);
+                try (var rows = q.executeQuery()) {
+                    if (rows.next()) patientOn = rows.getBoolean("any_time_on");
+                }
+            }
+            int sent;
+            try (var q = c.prepareStatement(ANY_TIME_SINCE)) {
+                q.setInt(1, demographicNo);
+                q.setLong(2, since);
+                q.setLong(3, exceptSendId);
+                q.setString(4, clinicId);
+                try (var rows = q.executeQuery()) {
+                    rows.next();
+                    sent = Math.toIntExact(rows.getLong("n"));
+                }
+            }
+            return new PortalMyCarlosSendRequestRule.AnyTime(clinic.anyTimeOn(), patientOn, sent, clinic.anyTimeDailyCap());
         });
     }
 
