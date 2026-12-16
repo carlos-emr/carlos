@@ -93,7 +93,7 @@ public class AddDemographicRelationship2Action extends ActionSupport {
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo login = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

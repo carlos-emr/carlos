@@ -1690,6 +1690,14 @@
         data-delete-error="${carlos:forHtmlAttribute(_sigDeleteError)}"
         data-no-sig-uploaded="${carlos:forHtmlAttribute(_sigNoSigUploaded)}"
         data-btn-delete="${carlos:forHtmlAttribute(_sigBtnDelete)}"></script>
+<%-- The personal email footer window, for "Personal email footer" above (_email write only). Last on
+     the page: the fragment sets the message bundle for what follows it. --%>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_email" rights="w" reverse="<%=false%>">
+<c:set var="footerEditorPersonalOnly" value="${true}"/>
+<c:set var="footerEditorScopeKey" value="email.footerEditor.scopeMine"/>
+<c:set var="footerEditorApplyKey" value="email.footerEditor.save"/>
+<%@ include file="/WEB-INF/jsp/email/footerEditorModal.jspf" %>
+</security:oscarSec>
 </body>
 
 </html>

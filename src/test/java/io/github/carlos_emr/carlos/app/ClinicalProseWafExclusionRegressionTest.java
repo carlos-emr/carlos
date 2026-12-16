@@ -596,10 +596,10 @@ class ClinicalProseWafExclusionRegressionTest {
     /** The DHDR reply rules (#3983): id, route, method and the reply's MIME type. */
     static Stream<Arguments> dhdrReplyRules() {
         return Stream.of(
-                Arguments.of("1076", "/carlos/dhdr/search", "POST", "application/json"),
-                Arguments.of("1077", "/carlos/dhdr/consentDecision", "POST", "application/json"),
-                Arguments.of("1078", "/carlos/dhdr/consentContext", "POST", "application/json"),
-                Arguments.of("1079", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1300", "/carlos/dhdr/search", "POST", "application/json"),
+                Arguments.of("1301", "/carlos/dhdr/consentDecision", "POST", "application/json"),
+                Arguments.of("1302", "/carlos/dhdr/consentContext", "POST", "application/json"),
+                Arguments.of("1303", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
                 Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
                 Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
                 Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"));

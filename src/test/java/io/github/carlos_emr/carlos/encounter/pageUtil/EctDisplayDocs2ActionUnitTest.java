@@ -127,6 +127,7 @@ class EctDisplayDocs2ActionUnitTest {
              MockedStatic<EDocUtil> docs = mockStatic(EDocUtil.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(preferences);
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class)).thenReturn(new io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver(preferences, null));
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);

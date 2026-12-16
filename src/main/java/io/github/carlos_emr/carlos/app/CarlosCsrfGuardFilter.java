@@ -204,9 +204,10 @@ public class CarlosCsrfGuardFilter implements Filter {
                             logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
                 }
             } catch (Exception e) {
-                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
-                        + "continuing without token generation (next POST from this page WILL fail validation)",
+                LOGGER.error("Failed to generate CSRF tokens for validated {} request",
                         httpRequest.getMethod(), e);
+                httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
             }
 
             // Validation passed — continue the filter chain

@@ -121,6 +121,8 @@ class DxResearchUpdate2ActionUnitTest {
         logAction = mockStatic(LogAction.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(SECURITY_INFO_MANAGER.hasPrivilege(loggedInInfo, "_dxresearch", "u", null)).thenReturn(true);
+        when(SECURITY_INFO_MANAGER.hasPrivilege(loggedInInfo, "_dxresearch", "u", "11")).thenReturn(true);
+        when(SECURITY_INFO_MANAGER.isAllowedAccessToPatientRecord(loggedInInfo, 11)).thenReturn(true);
     }
 
     @AfterEach
@@ -133,6 +135,7 @@ class DxResearchUpdate2ActionUnitTest {
     private static Dxresearch registryEntry(int id, char status) {
         Dxresearch entry = new Dxresearch();
         ReflectionTestUtils.setField(entry, "dxresearchNo", id);
+        entry.setDemographicNo(11);
         entry.setStatus(status);
         return entry;
     }
@@ -412,28 +415,28 @@ class DxResearchUpdate2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should merge nothing and still redirect when no entry has that did")
-    void shouldMergeNothingAndStillRedirect_whenNoEntryHasThatDid() throws Exception {
+    @DisplayName("should return 404 without merging when no entry has that did")
+    void shouldReturnNotFoundWithoutMerging_whenNoEntryHasThatDid() throws Exception {
         when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(null);
 
         String result = new dxResearchUpdate2Action().execute();
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verify(DXRESEARCH_DAO, never()).merge(any(Dxresearch.class));
-        assertThat(response.getRedirectedUrl()).isNotNull();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test
     @DisplayName("should redirect to the registry page for the demographic and provider, with integers and an empty quickList")
     void shouldRedirectToTheRegistryPage_withIntegersAndAnEmptyQuickList() throws Exception {
         when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(registryEntry(5, 'A'));
-        request.setParameter("demographicNo", "007");
+        request.setParameter("demographicNo", "11");
         request.setParameter("providerNo", "0120");
 
         new dxResearchUpdate2Action().execute();
 
         assertThat(response.getRedirectedUrl())
-                .isEqualTo("/carlos/oscarResearch/dxresearch/setupDxResearch?demographicNo=7&providerNo=120&quickList=");
+                .isEqualTo("/carlos/oscarResearch/dxresearch/setupDxResearch?demographicNo=11&providerNo=120&quickList=");
     }
 
     @Test
@@ -461,13 +464,17 @@ class DxResearchUpdate2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should log the posted did when no entry has it")
-    void shouldLogThePostedDid_whenNoEntryHasIt() throws Exception {
-        when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(null);
+    @DisplayName("should reject another patient's entry before recording an update")
+    void shouldRefuseUpdate_whenEntryBelongsToAnotherPatient() throws Exception {
+        Dxresearch entry = registryEntry(5, 'A');
+        entry.setDemographicNo(12);
+        when(DXRESEARCH_DAO.find((Object) 5)).thenReturn(entry);
 
         new dxResearchUpdate2Action().execute();
 
-        // Empty demographic number, as in the test above: pinned as it is.
-        logAction.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "5", "10.1.2.3", ""));
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        verify(DXRESEARCH_DAO, never()).merge(any(Dxresearch.class));
+        verifyNoInteractions(PARTIAL_DATE_DAO);
+        logAction.verifyNoInteractions();
     }
 }

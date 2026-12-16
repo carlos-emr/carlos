@@ -317,7 +317,7 @@ class RxFaxPrescription2ActionUnitTest extends PrescriptionPdfUnitTestBase {
             assertThat(response.getContentAsString()).contains("fax-success").doesNotContain("<p>null (");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxConfigDao).getActiveConfigByNumber("4165553434");
             ArgumentCaptor<FaxJob> faxJobCaptor = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxManager).persistAndLogFaxJob(any(), faxJobCaptor.capture(), eq(TransactionType.RX), eq(SCRIPT_ID));
@@ -629,7 +629,7 @@ class RxFaxPrescription2ActionUnitTest extends PrescriptionPdfUnitTestBase {
             assertThat(retryResponse.getContentAsString()).contains("fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
         } finally {
             restoreProperty("DOCUMENT_DIR", previousDocumentDir);
@@ -666,7 +666,7 @@ class RxFaxPrescription2ActionUnitTest extends PrescriptionPdfUnitTestBase {
                     .doesNotContain("fax-failure", "fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
 
             MockHttpServletResponse retryResponse = new MockHttpServletResponse();
             faxAs(action, request, retryResponse, loggedInInfo);
@@ -676,7 +676,7 @@ class RxFaxPrescription2ActionUnitTest extends PrescriptionPdfUnitTestBase {
                     .doesNotContain("fax-failure", "fax-success");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(
                     any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
         } finally {
@@ -719,7 +719,7 @@ class RxFaxPrescription2ActionUnitTest extends PrescriptionPdfUnitTestBase {
             assertThat(response.getContentAsString()).contains("fax-success").doesNotContain("fax-failure");
             assertThat(documentDir.resolve("prescription_rx-123.pdf")).exists();
             assertThat(faxDir.resolve("prescription_rx-123.pdf")).exists();
-            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("4165551212");
+            assertThat(faxDir.resolve("prescription_rx-123.txt")).hasContent("14165551212");
             verify(faxManager).persistAndLogFaxJob(
                     any(), any(FaxJob.class), eq(TransactionType.RX), eq(SCRIPT_ID));
             logActionMock.verify(() -> LogAction.addLog("999998", LogConst.SENT, LogConst.CON_FAX,

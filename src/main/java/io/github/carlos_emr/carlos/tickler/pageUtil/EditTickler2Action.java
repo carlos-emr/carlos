@@ -72,7 +72,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>The form carries the version of the tickler it was rendered from
  * ({@link TicklerEditVersion}). A form opened before another user changed the task is refused
- * with HTTP 409 and the {@code staleRefused} result, and nothing is written.</p>
+ * with HTTP 409 and the {@code conflict} result, and nothing is written.</p>
  */
 public class EditTickler2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -80,8 +80,6 @@ public class EditTickler2Action extends ActionSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final String CLOSE_RESULT = "close";
-    /** HTTP 409: the form was rendered from an older version of the tickler ({@link TicklerEditVersion}). */
-    static final String STALE_RESULT = "staleRefused";
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient TicklerAttachmentService ticklerAttachmentService;
@@ -117,7 +115,7 @@ public class EditTickler2Action extends ActionSupport {
      *
      * @return String result: {@link #NONE} for a rejected method; otherwise the selected handler's
      *         result ({@code close} on success, {@code attachmentsRefused} for a refused
-     *         selection, {@code staleRefused} for a form another user's change has overtaken, or
+     *         selection, {@code conflict} for a form another user's change has overtaken, or
      *         {@code failure}/{@code error} on other failures)
      */
     @Override
@@ -163,6 +161,8 @@ public class EditTickler2Action extends ActionSupport {
                 throw new IllegalStateException("Tickler edit did not confirm a commit");
             }
             return result;
+        } catch (SecurityException denied) {
+            throw denied;
         } catch (RuntimeException e) {
             logger.error("Failed to confirm tickler edit: {}", e.getClass().getSimpleName());
             return refuseEdit(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "tickler.ticklerEdit.msgUnconfirmed");
@@ -231,10 +231,8 @@ public class EditTickler2Action extends ActionSupport {
             // popup was opened. Its fields would overwrite that change (a completed task went back
             // to Active), so nothing is written: no attachment, comment, field or history row.
             logger.info("Refused a stale tickler edit: ticklerNo={}", LogSafe.sanitize(String.valueOf(ticklerNo)));
-            addActionError(getText("tickler.ticklerEdit.stale.error"));
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.setHeader("Cache-Control", "no-store");
-            return STALE_RESULT;
+            return refuseEdit(HttpServletResponse.SC_CONFLICT, "tickler.ticklerEdit.msgStale");
         }
 
         // A user may change only the attachments. Keep field, comment, history and attachment

@@ -184,10 +184,26 @@ jQuery(document).ready(function () {
         });
 });
 
+function setExplicitConsentBox(consentType, enabled) {
+    var box = document.getElementById('recordExplicit_' + consentType);
+    if (box) {
+        box.disabled = !enabled;
+        if (!enabled) box.checked = false;
+    }
+}
+
+document.addEventListener('change', function (event) {
+    var field = event.target;
+    if (field.matches('input[data-consent-choice]') && field.checked) {
+        setExplicitConsentBox(field.name, field.value === '0');
+    }
+});
+
 function consentClearBtn(radioBtnName) {
     if (confirm(i18n.msgConfirmClearConsent)) {
         //clear out opt-in/opt-out radio buttons
         var ele = document.getElementsByName(radioBtnName);
+        setExplicitConsentBox(radioBtnName, false);
         var preset = document.getElementById('consentPreset_' + radioBtnName).value;
 
         for (var i = 0; i < ele.length; i++) {

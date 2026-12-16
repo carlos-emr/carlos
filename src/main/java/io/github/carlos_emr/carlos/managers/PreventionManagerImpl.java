@@ -187,8 +187,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
         // Derived on every call rather than cached here: PreventionDisplayConfig owns the cache
         // and is rebuilt when a vaccine catalogue update adds new generic prevention types.
         ArrayList<String> preventionTypeList = new ArrayList<String>();
-        PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-        for (HashMap<String, String> prevTypeHash : pdc.getPreventions()) {
+        for (HashMap<String, String> prevTypeHash : configuredPreventionTypes()) {
             if (prevTypeHash != null && StringUtils.filled(prevTypeHash.get("name"))) {
                 preventionTypeList.add(prevTypeHash.get("name").trim());
             }

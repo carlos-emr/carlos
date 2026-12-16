@@ -163,8 +163,13 @@ public final class PatientNavModel {
         if (providerNo == null) {
             return null;
         }
-        UserProperty property = userProperties.getProp(providerNo, name);
-        return property == null ? null : property.getValue();
+        try {
+            UserProperty property = userProperties.getProp(providerNo, name);
+            return property == null ? null : property.getValue();
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            // A display preference is optional. Keep the default window available.
+            return null;
+        }
     }
 
     private static String enc(String value) {

@@ -39,6 +39,7 @@ import jakarta.persistence.Query;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter.SORTMODE;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -100,12 +101,22 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
                 FROM ConsultationRequest cr
                 LEFT JOIN FETCH cr.professionalSpecialist
                 LEFT JOIN FETCH cr.demographicContact
-                LEFT JOIN FETCH cr.lookupListItem
                 WHERE cr.id = :id
                 """, ConsultationRequest.class);
         query.setParameter("id", id);
         List<ConsultationRequest> results = query.getResultList();
-        return results.isEmpty() ? null : results.get(0);
+        if (results.isEmpty()) return null;
+        ConsultationRequest request = results.getFirst();
+        String instructions = request.getAppointmentInstructions();
+        if (instructions != null && !instructions.isBlank()) {
+            var items = entityManager.createQuery("""
+                    SELECT item FROM LookupList list JOIN list.items item
+                    WHERE list.name = 'consultApptInst' AND item.value = :instructions
+                    """, LookupListItem.class)
+                    .setParameter("instructions", instructions).setMaxResults(2).getResultList();
+            request.setLookupListItem(items.size() == 1 ? items.getFirst() : null);
+        }
+        return request;
     }
 
     private static class QueryWithParams {

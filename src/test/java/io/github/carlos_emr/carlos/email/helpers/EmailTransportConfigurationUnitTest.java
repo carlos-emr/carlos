@@ -66,8 +66,8 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
                 .containsEntry("mail.smtp.starttls.required", "true")
                 .containsEntry("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3")
                 .containsEntry("mail.smtp.connectiontimeout", "30000")
-                .containsEntry("mail.smtp.timeout", "30000")
-                .containsEntry("mail.smtp.writetimeout", "30000");
+                .containsEntry("mail.smtp.timeout", "60000")
+                .containsEntry("mail.smtp.writetimeout", "60000");
         assertThat(sender.getPassword()).isEqualTo("private-sentinel");
     }
 

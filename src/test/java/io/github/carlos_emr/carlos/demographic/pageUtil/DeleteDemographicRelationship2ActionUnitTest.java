@@ -85,7 +85,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         servletContextMock.when(ServletActionContext::getResponse).thenReturn(response);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+        loggedInInfoMock.when(() -> LoggedInInfo.requireLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
     }
 
@@ -126,7 +126,7 @@ class DeleteDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRejectTheRequest_whenTheSessionHasEnded() {
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
+        loggedInInfoMock.when(() -> LoggedInInfo.requireLoggedInInfoFromSession(request)).thenReturn(null);
 
         assertThatThrownBy(() -> action().execute()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(relationships);

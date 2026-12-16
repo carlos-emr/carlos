@@ -65,7 +65,8 @@ class AdministrationPopupLinkContextPathUnitTest {
         Matcher call = POPUP_CALL.matcher(jsp);
         List<String> bare = new ArrayList<>();
         while (call.find()) {
-            if (!call.group(1).startsWith(CONTEXT_PREFIX)) {
+            if (!call.group(1).startsWith(CONTEXT_PREFIX)
+                    && !call.group(1).startsWith("${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}")) {
                 bare.add(call.group(1));
             }
         }

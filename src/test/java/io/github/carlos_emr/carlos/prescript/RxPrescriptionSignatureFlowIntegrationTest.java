@@ -71,9 +71,8 @@ class RxPrescriptionSignatureFlowIntegrationTest {
                 .contains("setDigitalSignatureToRx(signId, scriptId)")
                 .contains("refreshImage();");
         assertThat(signatureCaptureBlock)
-                .containsPattern("isRxSignatureEnabled\\(\\)\\s*&&\\s*"
-                        + "loggedInInfo\\.getCurrentFacility\\(\\)\\s*!=\\s*null\\s*&&\\s*"
-                        + "loggedInInfo\\.getCurrentFacility\\(\\)\\.isEnableDigitalSignatures\\(\\)");
+                .contains("isRxSignatureEnabled()", "SystemPreferencesDao.class",
+                        "SystemPreferences.CLINIC_SETTINGS_KEYS.enable_digital_signatures");
     }
 
     @Test

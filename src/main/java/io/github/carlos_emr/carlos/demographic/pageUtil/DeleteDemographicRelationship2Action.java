@@ -79,7 +79,7 @@ public class DeleteDemographicRelationship2Action extends ActionSupport {
             return NONE;
         }
 
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo login = LoggedInInfo.requireLoggedInInfoFromSession(request);
         if (login == null || !securityInfoManager.hasPrivilege(login, "_demographic", "w", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }

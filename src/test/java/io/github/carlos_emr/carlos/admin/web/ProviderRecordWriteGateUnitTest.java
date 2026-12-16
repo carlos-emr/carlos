@@ -70,6 +70,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("w", "_admin");
         MockHttpServletRequest request = request("POST");
         request.setParameter("provider_no", "999001");
+        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
         try (var context = mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
             context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
@@ -88,6 +89,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         authorizeEndpoint("r", "_admin", "_admin.userAdmin");
         MockHttpServletRequest request = request("POST");
         request.setParameter("provider_no", "999001");
+        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class);
         try (var context = mockStatic(ServletActionContext.class)) {
             context.when(ServletActionContext::getRequest).thenReturn(request);
             context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());

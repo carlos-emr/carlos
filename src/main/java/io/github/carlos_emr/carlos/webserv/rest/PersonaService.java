@@ -30,13 +30,20 @@ package io.github.carlos_emr.carlos.webserv.rest;
 import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
 
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.persistence.PersistenceException;
+import org.springframework.dao.ConcurrencyFailureException;
+import io.github.carlos_emr.carlos.email.core.EmailFooterService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -456,7 +463,6 @@ public class PersonaService extends AbstractServiceImpl {
     @Path("/updatePreference")
     @Produces("application/json")
     @Consumes("application/json")
-    @Transactional
     public RestResponse<String> updatePreference(ObjectNode json) {
         Provider provider = getCurrentProvider();
 
@@ -464,19 +470,58 @@ public class PersonaService extends AbstractServiceImpl {
             throw new RuntimeException("Access Denied");
         }
 
+        String key = json.get("key") != null ? json.get("key").asText() : null;
+        boolean personalFooter = "email_footer".equals(key);
+        if (personalFooter && !securityInfoManager.hasPrivilege(getLoggedInInfo(), "_email",
+                SecurityInfoManager.WRITE, null)) {
+            throw new ForbiddenException("Access Denied");
+        }
         UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty up = userPropertyDao.getProp(provider.getProviderNo(), json.get("key") != null ? json.get("key").asText() : null);
+        UserProperty up = userPropertyDao.getProp(provider.getProviderNo(), key);
         if (up != null) {
+            // Classify the actual resolved row with DB collation, including request and stored-name
+            // aliases. A client key's spelling cannot decide which permission governs the write.
+            personalFooter = userPropertyDao.isPersonalEmailFooterRow(provider.getProviderNo(), up.getId());
+            if (personalFooter && !securityInfoManager.hasPrivilege(getLoggedInInfo(), "_email",
+                    SecurityInfoManager.WRITE, null)) {
+                throw new ForbiddenException("Access Denied");
+            }
+            // This legacy preference alias must use the same permission, limits and owner mutex
+            // as the personal editor. The request never supplies an authoritative provider.
+            if (personalFooter) {
+                var value = json.get("value");
+                if (value == null || !value.isTextual()) {
+                    return RestResponse.errorResponse("Personal footer value is required");
+                }
+                try {
+                    SpringUtils.getBean(EmailFooterService.class)
+                            .saveOwnFooter(provider.getProviderNo(), value.textValue(),
+                                    json.hasNonNull("personalFooterRevision")
+                                            ? json.get("personalFooterRevision").asText() : null);
+                } catch (EmailFooterService.StaleFooterException failure) {
+                    return RestResponse.errorResponse("Personal footer changed; open your personal footer and review it before saving");
+                } catch (EmailFooterService.FooterTooLongException failure) {
+                    return RestResponse.errorResponse("Personal footer is too long");
+                } catch (ConcurrencyFailureException | PersistenceException failure) {
+                    return RestResponse.errorResponse("Personal footer could not be saved; try again");
+                }
+                LogAction.addLog(provider.getProviderNo(),
+                        LogConst.UPDATE, "emailFooterOwn", "", getLoggedInInfo().getIp());
+                return RestResponse.successResponse(null);
+            }
             String value = json.hasNonNull("value") ? json.get("value").asText() : null;
             if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", up.getName())) {
                 var input = MachinePhoneInput.read("property", up.getName(), up.storedValue(), value);
                 if (input.changed()) {
-                    up.setValue(input.normalized());
-                    userPropertyDao.merge(up);
-                    var originals = new java.util.ArrayList<PhoneOriginalRow>();
-                    input.archive(originals, up.getId(), up.storedValue(), false);
-                    if (!originals.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class)
-                            .save(originals, up.getId().toString());
+                    var tx = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                    tx.executeWithoutResult(status -> {
+                        up.setValue(input.normalized());
+                        userPropertyDao.merge(up);
+                        var originals = new ArrayList<PhoneOriginalRow>();
+                        input.archive(originals, up.getId(), up.storedValue(), false);
+                        if (!originals.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class)
+                                .save(originals, up.getId().toString());
+                    });
                 }
             } else {
                 up.setValue(value);

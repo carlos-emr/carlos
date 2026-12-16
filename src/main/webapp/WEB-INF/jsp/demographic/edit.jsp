@@ -166,7 +166,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-1O5FDZrMfRNa+Y/WkLc8b25t/ZyfuxPkhHp7G/Cn2vYexeWJ9mMVomCYmAsguBbe"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-HcJdoBIyqEJS78Ztz0rp5RPqZJ5UyexPk3gFoEMdRonrpl3Xk8SrKXaQM4jEq10u"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-O1/apO0Ago5Q26mjCHdxql7B5W7wSLiGlTbNv7duCEtbpj0RSMTpqPd1bYbsnaGs"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>

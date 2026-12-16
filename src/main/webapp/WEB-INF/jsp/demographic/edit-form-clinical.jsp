@@ -973,6 +973,7 @@
                                                                                         <input type="radio"
                                                                                                name="${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                id="optin_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               data-consent-choice="true"
                                                                                                value="0"
                                                                                                 <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
                                                                                                     ${carlos:forHtml('checked')}
@@ -982,6 +983,7 @@
                                                                                         <input type="radio"
                                                                                                name="${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                id="optout_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               data-consent-choice="true"
                                                                                                value="1"
                                                                                                 <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
                                                                                                     ${carlos:forHtml('checked')}
@@ -993,6 +995,18 @@
                                                                                                name="clearRadio_${carlos:forHtmlAttribute(consentType.type)}_btn"
                                                                                                data-record-click="clear-consent" data-consent="${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                value="${carlos:forHtmlAttribute(consentClearLabel)}"/>
+
+                                                                                    <c:if test="${ not empty patientConsent and not patientConsent.explicit }">
+                                                                                        <div class="recordExplicitConsent">
+                                                                                            <input type="checkbox"
+                                                                                                   name="recordExplicit_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                                   id="recordExplicit_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                                   value="1"
+                                                                                                   autocomplete="off"
+                                                                                                    <c:if test="${ patientConsent.optout }">disabled</c:if>/>
+                                                                                            <label for="recordExplicit_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.confirmExplicitConsent"/></label>
+                                                                                        </div>
+                                                                                    </c:if>
 
                                                                                             <%-- Was this consent set by the user? Or by the database?  --%>
                                                                                         <input type="hidden"

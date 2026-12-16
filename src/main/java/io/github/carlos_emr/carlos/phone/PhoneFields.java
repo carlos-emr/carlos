@@ -241,6 +241,9 @@ public final class PhoneFields {
         list.add(new PhoneField("fax_config", "faxNumber", null, null, Category.PROTOCOL, FAX, Store.COLUMN,
                 null, null, null, "Sending fax number", false, List.of(MODEL + "FaxConfig"), List.of()));
 
+        list.add(new PhoneField("sms_config", "sender_number", null, null, Category.PROTOCOL, PHONE, Store.COLUMN,
+                null, null, null, "Sending SMS number", false, List.of("io.github.carlos_emr.carlos.sms.model.SmsConfig"), List.of()));
+
         // ---- Free text. The first five receive the text moved out of a number field. ----
         list.add(freeTextKey("demographicExt", "phoneComment"));
         list.add(freeText("Contact", "note"));
@@ -291,6 +294,8 @@ public final class PhoneFields {
 
         // Faxes: the queue holds the dialable digits (FaxDestination.forQueue) and the sending
         // account's line, never the readable form.
+        list.add(record("sms_transaction", "from_phone_number", PHONE, false));
+        list.add(record("sms_transaction", "to_phone_number", PHONE, false));
         list.add(record("faxes", "destination", FAX, false));
         list.add(record("faxes", "faxline", FAX, false));
 
@@ -395,6 +400,8 @@ public final class PhoneFields {
         notAPhone(list, "EFormReportTool", "dateLastPopulated");
         notAPhone(list, "Facility", "enableHealthNumberRegistry", "enablePhoneEncounter", "ocanServiceOrgNumber");
         // faxUser is the SRFax account number. faxReply is a dead store the spec leaves untouched.
+        notAPhone(list, "mycarlos_device_approval_challenge", "cancellation_reason", "cancelled_at");
+        notAPhone(list, "sms_transaction", "recipient_phone_type");
         notAPhone(list, "fax_config", "faxUser", "faxPasswd", "faxReply");
         notAPhone(list, "FaxClientLog", "faxId", "faxLogId");
         notAPhone(list, "formLabReq", "healthNumber");

@@ -64,7 +64,7 @@ class PhoneWriterInventoryUnitTest {
             writer("utility/DemographicContactCreatorSpecialistConversionUnitTest", java("utility/DemographicContactCreator", "form.addJoined("),
                     java("commn/web/Contact2Action", "DemographicContactCreator.specialistPhones("), java("commn/web/Contact2Action", "phones.check()"), columns),
             writer(specialist + "EctConConfigurationWrites2ActionUnitTest", java(specialist + "EctConAddSpecialist2Action", "phones.check()"), columns),
-            writer("prescript/pageUtil/RxManagePharmacy2ActionTest", java("prescript/pageUtil/RxManagePharmacy2Action", "phones.check()"), columns),
+            writer("prescript/pageUtil/RxManagePharmacy2ActionUnitTest", java("prescript/pageUtil/RxManagePharmacy2Action", "phones.check()"), columns),
             writer(directory + "ClinicManage2ActionPhoneUnitTest", java("commn/web/ClinicManage2Action", "phones.check()"), columns),
             writer(directory + "SitesManage2ActionPhoneUnitTest", java("commn/web/SitesManage2Action", "phones.check()"), columns),
             writer(directory + "EctConAddInstitution2ActionPhoneUnitTest", java(specialist + "EctConAddInstitution2Action", "phones.check()"), columns),

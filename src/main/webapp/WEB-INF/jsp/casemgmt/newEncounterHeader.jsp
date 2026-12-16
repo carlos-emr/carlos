@@ -237,6 +237,9 @@
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
       <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
            (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
+      <c:if test="${summaryPrototypeEnabled}">
+      <span class="echart-header-item echart-header-link"><a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(ctx)}/clinical/AiSummaryPrototype?demographicNo=${carlos:forHtmlAttribute(summaryDemographicNo)}<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="clinical.aiSummaryPrototype.labelPatientOverview"/></a></span>
+      </c:if>
       <% if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
       <span class="echart-header-item echart-header-link">
         <button type="button" id="chartOmdButton" style="background: none; border: 0; padding: 0; font: inherit; color: var(--echart-header-link, #0000ee); text-decoration: underline; cursor: pointer;" data-popup-url="${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}"><fmt:message key="encounter.Header.OntMD"/></button>

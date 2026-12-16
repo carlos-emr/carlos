@@ -68,6 +68,8 @@ src/main/resources/oscar/oscarDemographic/Chartlabel.xml | marked | Jasper expre
 src/main/resources/oscar/oscarDemographic/label.xml | marked | Jasper expression formats current demographic home phone through PhoneColumn
 
 src/main/java/io/github/carlos_emr/carlos/daos/security/SecProviderDaoImpl.java | digits | Bound provider number candidates and exact base and extension comparison
+src/main/java/io/github/carlos_emr/carlos/integration/patientportal/PortalMyCarlosDeliveryOutboxDao.java | stored | Only device removal properties keyed by device id.
+src/main/java/io/github/carlos_emr/carlos/login/EncryptedDataCountLoader.java | stored | Only the teleplan_password property.
 
 [by-hand]
 src/main/java/io/github/carlos_emr/carlos/daos/security/SecProviderDao.java | digits | SecProviderDaoImpl searches digits and verifies exact base and requested extension

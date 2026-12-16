@@ -1234,8 +1234,8 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     }
 
     @Test
-    void shouldPublishOneSnapshotAndReturnIndependentLists_whenTypesAreReadConcurrently() throws Exception {
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
+    void shouldReadCurrentCatalogueAndReturnIndependentLists_whenTypesAreReadConcurrently() throws Exception {
+        var current = new java.util.concurrent.atomic.AtomicReference<>("Flu");
         var manager = new PreventionManagerImpl(
                 mockPreventionDao,
                 mockPreventionExtDao,
@@ -1245,9 +1245,8 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
                 mockSecurityInfoManager) {
             @Override
             List<java.util.HashMap<String, String>> configuredPreventionTypes() {
-                calls.incrementAndGet();
                 return List.of(new java.util.HashMap<>(java.util.Map.of("name", " Td ")),
-                        new java.util.HashMap<>(java.util.Map.of("name", "Flu")));
+                        new java.util.HashMap<>(java.util.Map.of("name", current.get())));
             }
         };
         var ready = new java.util.concurrent.CountDownLatch(1);
@@ -1267,7 +1266,8 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
             }
         }
         assertThat(manager.getPreventionTypeList()).containsExactly("Td", "Flu");
-        assertThat(calls.get()).isEqualTo(1);
+        current.set("MMR");
+        assertThat(manager.getPreventionTypeList()).containsExactly("Td", "MMR");
     }
 
 }

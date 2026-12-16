@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.managers.ChartConsentRequest;
+import io.github.carlos_emr.carlos.managers.ChartConsentOutcome;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import java.util.Set;
@@ -412,7 +414,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
         verify(demographics, never()).save(any(Demographic.class));
-        verify(consents, never()).addEditConsentRecord(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
+        verify(consents, never()).saveChartConsent(any(), anyInt(), anyInt(), any());
         verify(consents, never()).deleteConsent(any(), anyInt(), anyInt());
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isOne();
@@ -425,7 +427,9 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         type.setId(1);
         type.setType("fixture");
         when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
-        when(consents.addEditConsentRecord(info, PATIENT, 1, true, true)).thenReturn(false);
+        when(consents.saveChartConsent(info, PATIENT, 1,
+                new ChartConsentRequest(ChartConsentRequest.Choice.OPT_OUT, false, false, null, null)))
+                .thenThrow(new IllegalStateException("Consent write failed"));
         request.setParameter("fixture", "1");
         var config = mock(CarlosProperties.class);
         when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
@@ -451,8 +455,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
             types.add(type);
         }
         when(consents.getActiveConsentTypes()).thenReturn(types);
-        when(consents.addEditConsentRecord(info, PATIENT, 1, true, false)).thenReturn(true);
-        when(consents.addEditConsentRecord(info, PATIENT, 2, true, true)).thenReturn(true);
+        when(consents.saveChartConsent(any(), anyInt(), anyInt(), any())).thenReturn(ChartConsentOutcome.APPLIED);
         when(merges.findHead(PATIENT)).thenReturn(null);
         request.setParameter("usSignedOrig", "0");
         request.setParameter("fixture1", "0");
@@ -466,11 +469,13 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
         }
-        verify(consents).addEditConsentRecord(info, PATIENT, 1, true, false);
-        verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
-        verify(consents).deleteConsent(info, PATIENT, 3);
-        verify(consents, never()).deleteConsent(info, PATIENT, 4);
-        verify(consents, never()).addEditConsentRecord(info, PATIENT, 5, true, false);
+        verify(consents).saveChartConsent(info, PATIENT, 1,
+                new ChartConsentRequest(ChartConsentRequest.Choice.OPT_IN, false, false, null, null));
+        verify(consents).saveChartConsent(info, PATIENT, 2,
+                new ChartConsentRequest(ChartConsentRequest.Choice.OPT_OUT, false, false, null, null));
+        verify(consents).saveChartConsent(info, PATIENT, 3,
+                new ChartConsentRequest(ChartConsentRequest.Choice.CLEAR, false, false, null, null));
+        verify(consents, org.mockito.Mockito.times(3)).saveChartConsent(any(), anyInt(), anyInt(), any());
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(transactions.commits).isEqualTo(1);
     }

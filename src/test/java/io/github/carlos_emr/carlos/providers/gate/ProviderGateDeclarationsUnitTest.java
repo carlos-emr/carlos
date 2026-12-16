@@ -104,6 +104,21 @@ class ProviderGateDeclarationsUnitTest {
             boolean postOnly) throws Exception {
         try (Scenario scenario = new Scenario(postOnly ? "POST" : "GET")) {
             scenario.grantOnly(object, right);
+            if (gate == SaveDemographicAccessory2Action.class) {
+                scenario.request.setParameter("demographic_no", "42");
+                when(scenario.securityInfoManager.hasPrivilege(scenario.loggedInInfo, object, right, "42")).thenReturn(true);
+                when(scenario.securityInfoManager.isAllowedAccessToPatientRecord(scenario.loggedInInfo, 42)).thenReturn(true);
+            } else if (BaseProviderEncounterGate2Action.class.isAssignableFrom(gate)) {
+                scenario.request.setParameter("encounter_no", "7");
+                var daoType = io.github.carlos_emr.carlos.commn.dao.EncounterDao.class;
+                var encounters = mock(daoType);
+                var encounter = mock(io.github.carlos_emr.carlos.commn.model.Encounter.class);
+                scenario.springUtils.when(() -> SpringUtils.getBean(daoType)).thenReturn(encounters);
+                when(encounters.find(7)).thenReturn(encounter);
+                when(encounter.getDemographicNo()).thenReturn(42);
+                when(scenario.securityInfoManager.hasPrivilege(scenario.loggedInInfo, "_eChart", "r", "42")).thenReturn(true);
+                when(scenario.securityInfoManager.isAllowedAccessToPatientRecord(scenario.loggedInInfo, 42)).thenReturn(true);
+            }
 
             String result = scenario.newGate(gate).execute();
 

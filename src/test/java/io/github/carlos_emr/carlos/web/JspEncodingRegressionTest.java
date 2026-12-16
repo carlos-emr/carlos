@@ -114,7 +114,7 @@ class JspEncodingRegressionTest {
     }
 
     @Test
-    void shouldEncodeProfessionalContactValues_inJavaScriptAndHtmlAttributeContexts() throws Exception {
+    void shouldEncodeProfessionalContactValues_inDataAndFormAttributes() throws Exception {
         String professionalContactJsp = readJsp("demographic/addEditProfessionalContact.jsp");
 
         assertThat(professionalContactJsp)
@@ -126,27 +126,27 @@ class JspEncodingRegressionTest {
                 .doesNotContain("var contactRole = '${ requestScope.contactRole }';")
                 .doesNotContain("var contactName = '${ requestScope.contactName }';")
                 .doesNotContain("var contactType = '${ requestScope.contactType }';")
-                .contains("var keyword = '${carlos:forJavaScript(param.keyword)}';")
-                .contains("var firstName = '${carlos:forJavaScript(pcontact.firstName)}';")
-                .contains("var lastName = '${carlos:forJavaScript(pcontact.lastName)}';")
-                .contains("var contactId = '${carlos:forJavaScript(requestScope.contactId)}';")
-                .contains("var demographicContactId = '${carlos:forJavaScript(requestScope.demographicContactId)}';")
-                .contains("var contactRole = '${carlos:forJavaScript(requestScope.contactRole)}';")
-                .contains("var contactName = '${carlos:forJavaScript(requestScope.contactName)}';")
-                .contains("var contactType = '${carlos:forJavaScript(requestScope.contactType)}';")
-                .contains("value=\"${carlos:forHtmlAttribute(not empty requestScope.contactType ? requestScope.contactType : param.contactType)}\"")
+                .contains("data-keyword=\"${carlos:forHtmlAttribute(param.keyword)}\"")
+                .contains("data-first-name=\"${carlos:forHtmlAttribute(pcontact.firstName)}\"")
+                .contains("data-last-name=\"${carlos:forHtmlAttribute(pcontact.lastName)}\"")
+                .contains("data-contact-id=\"${carlos:forHtmlAttribute(requestScope.contactId)}\"")
+                .contains("data-demographic-contact-id=\"${carlos:forHtmlAttribute(requestScope.demographicContactId)}\"")
+                .contains("data-contact-role=\"${carlos:forHtmlAttribute(requestScope.contactRole)}\"")
+                .contains("data-contact-name=\"${carlos:forHtmlAttribute(requestScope.contactName)}\"")
+                .contains("data-contact-type=\"${carlos:forHtmlAttribute(requestScope.contactType)}\"")
+                .contains("value=\"${carlos:forHtmlAttribute(phoneContactType)}\"")
                 .contains("value=\"${carlos:forHtmlAttribute(pcontact.lastName)}\"")
                 .doesNotContain("value=\"${ param.contactType }\"")
                 .doesNotContain("value=\"${ pcontact.lastName }\"");
     }
 
     @Test
-    void shouldEncodeCurrentProgram_inDemographicPaperArchiveJavaScriptString() throws Exception {
+    void shouldEncodeCurrentProgram_inDemographicPaperArchiveDataAttribute() throws Exception {
         String editJsp = readJsp("demographic/edit.jsp");
 
         assertThat(editJsp)
                 .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                .contains("jQuery(\"#paper_chart_archived_program\").val('<%=SafeEncode.forJavaScript(currentProgram)%>');")
+                .contains("data-current-program=\"<%= SafeEncode.forHtmlAttribute(currentProgram) %>\"")
                 .doesNotContain("jQuery(\"#paper_chart_archived_program\").val('<%=currentProgram%>');");
     }
 
@@ -158,7 +158,7 @@ class JspEncodingRegressionTest {
 
         assertThat(chartNotesJsp)
                 .doesNotContain("SafeEncode.forHtml(((NoteDisplayNonNote) note).getLinkInfo())")
-                .contains("SafeEncode.forJavaScriptAttribute(((NoteDisplayNonNote) note).getLinkInfo())");
+                .contains("data-url=\"<carlos:encode value='<%= url %>' context=\"htmlAttribute\"/>\"");
         assertThat(multiPageJsp)
                 .doesNotContain("firstPage('<%=docId%>')")
                 .doesNotContain("prevPage('<%=docId%>')")
@@ -198,8 +198,8 @@ class JspEncodingRegressionTest {
         String chartNotesJsp = readJsp("casemgmt/ChartNotesAjax.jsp");
         int declarationStart = chartNotesJsp.indexOf("String noteLockIpAddress");
         int assignmentIndex = chartNotesJsp.indexOf("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
-        int confirmStart = chartNotesJsp.indexOf("var viewEditedNote = confirm(");
-        int confirmEnd = chartNotesJsp.indexOf(");", confirmStart);
+        int confirmStart = chartNotesJsp.indexOf("data-lock-address=");
+        int confirmEnd = chartNotesJsp.indexOf("data-single-line=", confirmStart);
         assertThat(declarationStart).isGreaterThanOrEqualTo(0);
         assertThat(assignmentIndex).isGreaterThan(declarationStart).isLessThan(confirmStart);
         assertThat(confirmStart).isGreaterThanOrEqualTo(0);
@@ -212,7 +212,7 @@ class JspEncodingRegressionTest {
                 .containsPattern("if\\s*\\(noteLockedBySameUser\\)\\s*\\{")
                 .contains("noteLockIpAddress = casemgmtNoteLock.getIpAddress();");
         assertThat(confirmSnippet)
-                .contains("<%= noteLockIpAddress %>")
+                .contains("<carlos:encode value='<%= noteLockIpAddress %>' context=\"htmlAttribute\"/>")
                 .doesNotContain("casemgmtNoteLock.getIpAddress()");
     }
 
@@ -493,7 +493,9 @@ class JspEncodingRegressionTest {
             assertThat(readJsp(jspPath))
                     .as(jspPath)
                     .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                    .containsPattern(SAFE_TEXTAREA_RENDER_PATTERN)
+                    .containsPattern(jspPath.contains("/annualreview/")
+                            ? "<%= SafeEncode\\.forHtmlContent\\(editorXml\\) %></textarea>"
+                            : SAFE_TEXTAREA_RENDER_PATTERN)
                     .doesNotContainPattern(RAW_TEXTAREA_RENDER_PATTERN);
         }
     }
@@ -797,8 +799,8 @@ class JspEncodingRegressionTest {
         assertThat(printDrugProfileJsp)
                 .containsPattern(carlosEncodePattern("surname", "html"))
                 .containsPattern(carlosEncodePattern("firstName", "html"))
-                .contains("${carlos:forHtml(patient.hin)}")
-                .contains("${carlos:forHtml(patient.sex)}")
+                .contains("${carlos:forHtmlContent(pageScope.profilePatient.hin)}")
+                .contains("${carlos:forHtmlContent(pageScope.profilePatient.sex)}")
                 .doesNotContain("<%=surname%>, <%=firstName%>")
                 .doesNotContain("${patient.hin}")
                 // drug.getRxDate() is a java.util.Date.

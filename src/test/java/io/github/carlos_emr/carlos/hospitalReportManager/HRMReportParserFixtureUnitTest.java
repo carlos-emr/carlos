@@ -86,7 +86,7 @@ class HRMReportParserFixtureUnitTest {
             List<Throwable> errors = new ArrayList<>();
             assertThat(HRMReportParser.parseReport(null, "malformed.xml", errors)).isNull();
             assertThat(errors).isNotEmpty();
-            assertThat(logs.messages()).anyMatch(message -> message.contains("HRM JAXB parse error"))
+            assertThat(logs.messages()).anyMatch(message -> message.contains("could not be unmarshalled"))
                     .noneMatch(message -> message.contains("synthetic-report-marker"));
         }
     }
