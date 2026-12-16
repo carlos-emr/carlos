@@ -708,6 +708,20 @@ provenance against the tagged build, and publishes the verified assets. An
 existing frozen draft can also use the full release qualification matrix. The
 [publication procedure](testing/release-publication.md) describes both paths.
 
+## eForm signatures
+
+A saved eForm signature is shown only when its stored address is this server's own:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
+context path (read from the server, so a context such as `/clinic+east` works) or written without
+one. The form then holds that address. Any other saved value, such as one written under a different
+context path, now shows a note that the saved signature cannot be shown, instead of an empty space
+that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
+same way.
+
+A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
+is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
+`199.5`, are ignored.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
