@@ -149,6 +149,23 @@ class PortalUploadRequestServiceUnitTest {
                 PortalUploadRequestDao.OPEN, null, "999001", NOW - 10, 0);
     }
 
+    @Test
+    @DisplayName("should treat two rows with the same columns as equal, the digest by its bytes")
+    void shouldCompareRows_byColumnsAndDigestBytes() {
+        var row = openRow("999002");
+        byte[] otherDigest = new byte[32];
+        otherDigest[0] = 1;
+        var changedDigest = new PortalUploadRequestDao.Row(1, CLINIC, "FAKEotherFAKEotherFAK0", PATIENT, RECIPIENT,
+                "999002", "FAKE need", "FAKE why", 3, 1, NOW - 10, NOW + 100, "FAKE-kid", "a.b", otherDigest,
+                PortalUploadRequestDao.OPEN, null, "999001", NOW - 10, 0);
+
+        // Each openRow has its own array: equal only if the bytes are compared.
+        assertThat(row).isEqualTo(openRow("999002")).hasSameHashCodeAs(openRow("999002"));
+        assertThat(row).isNotEqualTo(changedDigest);
+        assertThat(row).isNotEqualTo(openRow("999003"));
+        assertThat(row).isNotEqualTo(row.withId(9));
+    }
+
     private static String reason(Throwable thrown) {
         return ((PortalUploadRequestService.Refusal) thrown).reason();
     }

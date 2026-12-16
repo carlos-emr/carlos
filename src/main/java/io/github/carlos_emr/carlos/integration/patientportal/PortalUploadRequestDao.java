@@ -31,6 +31,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,6 +68,27 @@ final class PortalUploadRequestDao {
             return new Row(newId, clinicId, requestRef, demographicNo, recipientId, providerNo, need, why, maxFiles,
                     maxBytes, createdAt, expiresAt, signerKid, signedRequest, requestSha256, state, reAsksRequestId,
                     createdByProviderNo, stateChangedAt, rowVersion);
+        }
+
+        /** Two rows are equal when every column is, the digest by its bytes (a record compares arrays by identity). */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Row that && id == that.id && demographicNo == that.demographicNo
+                    && maxFiles == that.maxFiles && maxBytes == that.maxBytes && createdAt == that.createdAt
+                    && expiresAt == that.expiresAt && stateChangedAt == that.stateChangedAt
+                    && rowVersion == that.rowVersion && texts().equals(that.texts())
+                    && Objects.equals(reAsksRequestId, that.reAsksRequestId)
+                    && Arrays.equals(requestSha256, that.requestSha256);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(id, clinicId, requestRef, rowVersion) + Arrays.hashCode(requestSha256);
+        }
+
+        private List<String> texts() {
+            return Arrays.asList(clinicId, requestRef, recipientId, providerNo, need, why, signerKid, signedRequest,
+                    state, createdByProviderNo);
         }
 
         @Override

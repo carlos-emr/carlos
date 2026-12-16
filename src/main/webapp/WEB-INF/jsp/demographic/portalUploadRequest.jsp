@@ -10,8 +10,9 @@
     Included by: demographic/edit-view.jsp (master record, after the portal booking box), via
                  jsp:include.
 
-    Parameters : portalUploadPatient - demographic number of the patient. A missing, non-numeric
-                                       or non-positive value renders nothing.
+    Request attribute : portalUploadPatient - demographic number of the patient, set by the
+                 including page (not read from the URL). A missing, non-numeric or non-positive
+                 value renders nothing.
 
     Security   : Renders nothing unless the user has _demographic read, circle-of-care access to
                  the patient and _portal.upload_request read. The ask controls also need
@@ -35,7 +36,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%
     int uploadPatient;
-    try { uploadPatient = Integer.parseInt(request.getParameter("portalUploadPatient")); }
+    try { uploadPatient = Integer.parseInt(String.valueOf(request.getAttribute("portalUploadPatient")).trim()); }
     catch (NumberFormatException invalid) { return; }
     LoggedInInfo uploadSession = LoggedInInfo.getLoggedInInfoFromSession(request);
     SecurityInfoManager uploadSecurity = SpringUtils.getBean(SecurityInfoManager.class);
@@ -59,7 +60,7 @@
 <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/portalUploadRequest.css">
 <section class="portal-booking portal-upload demographicSection" data-portal-upload
          data-endpoint="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/demographic/portalUploadRequest"
-         data-patient="<%= uploadPatient %>">
+         data-patient="<carlos:encode value='<%= uploadPatientScope %>' context="htmlAttribute"/>">
     <h3>&nbsp;<fmt:message key="portal.upload.boxTitle"/>
         <button type="button" class="h3-pill" data-role="open" aria-haspopup="dialog" hidden><fmt:message key="portal.upload.ask"/></button></h3>
     <div class="portal-booking-summary">
