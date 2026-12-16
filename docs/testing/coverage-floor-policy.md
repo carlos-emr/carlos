@@ -1330,3 +1330,19 @@ branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
 release-lane union. This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)
 
+The PR #7327 SIG parser review fixes (the thirteen `prescript.sig` sources,
+`RxUtil` and `RxInstructionPolicy`) were measured at `97b9f14814`, with
+`release/2026.08` merged in, on OpenJDK 25.0.5.1 in an Ubuntu 26.04 container:
+a focused run of every prescript `*UnitTest` class and six other classes that
+reach `RxUtil`, 108 Surefire reports recording 5,802 test cases (5,807 in
+Maven's console summary) with zero failures, errors or skips. The importer
+writes the first floors for the thirteen new `prescript.sig` sources and for
+`RxInstructionPolicy` at their measured values (lines from 96.00% for `SigToken`
+to 100% for `ExactAmount`, `ParsedSig` and `SigClause`; branches from 50.00%
+for the `ParsedSig` record to 100% for `ExactAmount`), and binds `RxUtil` to
+its new blob. `RxUtil` measures 96.91% lines, 96.41% instructions and 88.97%
+branches in this run and retains its higher existing floor of 100% on all
+three metrics, which the release-lane union must still meet. No floor is
+lowered, no waiver is added, and the 54 unreviewed zero floors are unchanged.
+This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/8f08f5af7df15afc1cd6a6e33b7e2d4d69d73115fed66bcb774352ca13a29b7f.json)

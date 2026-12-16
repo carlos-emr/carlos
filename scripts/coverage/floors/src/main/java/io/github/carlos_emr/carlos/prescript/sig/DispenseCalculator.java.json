@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DispenseCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.07407407407408,
+    "instructions": 99.6,
+    "branches": 88.29787234042553,
+    "missedLines": [
+      116
+    ],
+    "missedBranchLines": [
+      115,
+      188,
+      189,
+      225,
+      261,
+      286
+    ],
+    "executableLines": 108,
+    "sourceBlob": "b1f91c350e83cded6f2aa379c746548e604966f9"
+  },
+  "evidenceSha256": "8f08f5af7df15afc1cd6a6e33b7e2d4d69d73115fed66bcb774352ca13a29b7f"
+}
