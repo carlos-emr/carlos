@@ -128,6 +128,7 @@ migration/
            V1.0.86__mycarlos_sender_outbox.sql  # myCARLOS durable document delivery outbox
            V1.0.87__mycarlos_device_approval_code.sql  # myCARLOS clinic code device approval
            V1.0.88__appointment_reminder.sql  # appointment email reminders (#5887)
+           V1.0.92__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.85
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -155,9 +156,9 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.88` (`common/V1.0.88`,
-above `common/V1.0.87`, `common/V1.0.86`, `common/V1.0.85` and `on/V1.0.84`), so the next free number for ANY location — shared or province — is
-`V1.0.89`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.92` (`common/V1.0.92`,
+above `common/V1.0.88`, `common/V1.0.87`, `common/V1.0.86`, `common/V1.0.85` and `on/V1.0.84`), so the next free number for ANY location — shared or province — is
+`V1.0.93`. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 The 2026.08.0-beta11 forward merge brought the release line's `common/V1.0.59.63`, `on/V1.0.59.64`,
 `common/V1.0.59.65`, `common/V1.0.59.67`, `common/V1.0.59.69` and `bc/V1.0.59.70` here at their release
@@ -198,7 +199,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.88` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.92` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
