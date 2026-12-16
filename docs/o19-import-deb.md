@@ -126,7 +126,10 @@ to `${oscar_image_path}` after copying the eForms. Static asset checks ignore
 HTML comments and script bodies, but still check real references. A target
 placeholder cannot satisfy a document row or clinic eForm asset that has no
 file in the source tar. P7 repeats source membership and service-account
-readability checks after a resumed run.
+readability checks after a resumed run. From `carlos-ctl` 1.5.3 the clinic
+can sign off a clinic eForm asset the backup lacks
+(`--accept missing-eform-assets`, below); the importer still creates no file
+for it, and a file placed on the target by hand is still refused.
 
 ## 1. Assess the clinic first (before any backup is shipped)
 
@@ -194,7 +197,11 @@ clinic never signed off on.
 
 Exit 0 means go. Exit 1 requires the clinic's approval of the listed
 `--accept` sign-offs before proceeding. Exit 2 means no-go until the
-blocking conditions are resolved. Clinics using **LDAP authentication**
+blocking conditions are resolved. A flag clears only the finding that names
+it (`cleared by:`). From `carlos-ctl` 1.5.3 a no-go report lists, under the
+verdict, each blocker that no flag clears, then the flags still needed once
+those are corrected. Earlier versions print the flags after `would proceed
+with:` even when such a blocker remains. Clinics using **LDAP authentication**
 must provision local credentials first. The assessment also refuses a
 host whose province lacks a profile rehearsed end to end. The package
 supports Ontario and British Columbia and selects the host's configured
@@ -471,6 +478,7 @@ Findings that can proceed with the clinic's sign-off name an explicit
 | `olis-gone` | OLIS was in use; CARLOS has no OLIS module |
 | `no-documents` | import without the documents tree (with `--skip-documents`) |
 | `missing-source-documents` | attach source-unavailable PDF notices where chart files are absent from the source backup |
+| `missing-eform-assets` | carry an eForm whose image, script or stylesheet is absent from the source backup and the packaged assets; no stand-in file is created (`carlos-ctl` 1.5.3 or later) |
 | `no-pre-backup` | no pre-import snapshot, or the backup unit failed |
 | `unverified-bundle` | open a bundle whose SHA-256 was never conveyed |
 | `carry-credentials` | live OAuth secrets and signing keys are copied verbatim |
@@ -698,8 +706,9 @@ sudo carlos-ctl o19-preflight \
 (or `--dump` plus `--properties` instead of a bundle). The host assessment
 covers the nine standalone classes listed above. It also checks
 `unverified-bundle` at bundle intake and can evaluate
-`missing-source-documents` and `latest-billing-generation` against the
-documents archive. Repeat any approved sign-offs on the real import.
+`missing-source-documents`, `missing-eform-assets` (`carlos-ctl` 1.5.3 or
+later) and `latest-billing-generation` against the documents archive. Repeat
+any approved sign-offs on the real import.
 
 `--fixups-dir` overrides where the packaged Rich Text Letter fixup
 scripts are read from; it exists so the checked-out tree can be exercised
@@ -1174,6 +1183,18 @@ the additive billing audit migration does not permit a partial-copy bypass.
   missing HRM report or clinic eForm asset, recover the genuine source file,
   restore the pre-import snapshot, rebuild the tar and start a new import.
   The phase records the tar it restored and refuses a different one on resume.
+  For a clinic eForm asset, check that the clinic's `eform_image` setting
+  points inside the archived directory and look for the form's original
+  package: a form imported as HTML alone never had its files on the server.
+  When the clinic confirms the file cannot be recovered, `carlos-ctl` 1.5.3
+  or later continues with `--resume --accept missing-eform-assets`. The form
+  is carried unchanged and no stand-in file is created, so it opens without
+  that image, script or stylesheet. `documents-details.txt` lists the forms
+  and files, and the reports carry the count. Review those forms with the
+  clinic before go-live; the clinic completes a form by uploading the genuine
+  file to the eForm Image Library. This sign-off and
+  `missing-source-documents` are separate: neither implies the other.
+  Earlier `carlos-ctl` versions have no sign-off for a missing eForm asset.
   An eForm image reference that escapes `eform/images` is blocking too.
   Correct that eForm in the source, re-export the complete source set,
   restore the pre-import snapshot, and start a fresh import. Editing the
