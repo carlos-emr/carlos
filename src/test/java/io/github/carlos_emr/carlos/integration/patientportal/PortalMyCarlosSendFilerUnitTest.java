@@ -65,8 +65,8 @@ class PortalMyCarlosSendFilerUnitTest {
 
     private PortalMyCarlosSendFiler.Filed file(StoredFile stored, String name, PortalMyCarlosSendFiler.Documents to)
             throws IOException {
-        return PortalMyCarlosSendFiler.file(quarantine, stored, Map.of("name", name), 7, PROVIDER, "2026-12-16",
-                documents, to);
+        PortalMyCarlosSendFiler.Copied copied = PortalMyCarlosSendFiler.copy(quarantine, stored, documents);
+        return PortalMyCarlosSendFiler.add(copied, Map.of("name", name), 7, PROVIDER, "2026-12-16", documents, to);
     }
 
     private static byte[] pdf(int pages) {
@@ -117,6 +117,31 @@ class PortalMyCarlosSendFilerUnitTest {
 
         assertThat(added.get(0).getNumberOfPages()).isEqualTo(3);
         assertThat(filed.fileName()).endsWith(".pdf");
+    }
+
+    @Test
+    @DisplayName("should leave nothing when a PDF cannot be read for its pages")
+    void shouldLeaveNothing_whenAPdfCannotBeRead() throws IOException {
+        StoredFile stored = stored("application/pdf", "%PDF-1.4 FAKE and nothing more".getBytes(StandardCharsets.US_ASCII));
+
+        assertThatThrownBy(() -> PortalMyCarlosSendFiler.copy(quarantine, stored, documents)).isInstanceOf(Exception.class);
+
+        assertThat(documents.list()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should copy before the transaction and add nothing, and remove a copy whose rows were never added")
+    void shouldCopyAlone_andDiscardACopyNeverAdded() throws IOException {
+        StoredFile stored = stored("image/png", PNG);
+
+        PortalMyCarlosSendFiler.Copied copied = PortalMyCarlosSendFiler.copy(quarantine, stored, documents);
+
+        assertThat(copied.file()).exists();
+        assertThat(copied.fileName()).isEqualTo("mycarlos-" + stored.attachmentId() + ".png");
+        assertThat(copied.pages()).isEqualTo(1);
+        assertThat(added).isEmpty();
+        PortalMyCarlosSendFiler.discard(copied, documents);
+        assertThat(documents.list()).isEmpty();
     }
 
     @Test

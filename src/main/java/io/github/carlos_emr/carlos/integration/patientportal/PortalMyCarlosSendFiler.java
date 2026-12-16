@@ -21,13 +21,21 @@ import org.openpdf.text.pdf.PdfReader;
  * Files one clean file a patient sent through myCarlos (issue #282; the contract's "CARLOS: where it
  * lands") as a document in the patient's chart, waiting in the requesting provider's inbox.
  *
- * <p>Only a file the scanner passed reaches here. It is copied out of the quarantine into the document
- * directory under a generated name ({@code mycarlos-<attachment id>.<ext>}), never the patient's
- * file name, and created new, so an existing file is never written over. The patient's own name for
- * it is the document's description, cut to the column. The source is {@value #SOURCE}, so a
- * document a patient sent is told apart from one the clinic filed. The caller's transaction owns
- * the rows: when it rolls back the copy is removed with them, and a failure before the rows are
- * added removes it at once. The quarantine copy is the caller's to discard after the commit.
+ * <p>Only a file the scanner passed reaches here. Filing has two steps, so that the slow one stays out of
+ * the short transaction that commits the rows:
+ * <ol>
+ *   <li>{@link #copy} runs before the transaction. It copies the file out of the quarantine into the
+ *       document directory under a generated name ({@code mycarlos-<attachment id>.<ext>}), never the
+ *       patient's file name. The copy is created new, so an existing file is never written over, and a
+ *       PDF's pages are counted.</li>
+ *   <li>{@link #add} runs inside the caller's transaction and adds the rows. The patient's own name for the
+ *       file is the document's description, cut to the column, and the source is {@value #SOURCE}, so a
+ *       document a patient sent is told apart from one the clinic filed.</li>
+ * </ol>
+ *
+ * <p>The copy is removed when the transaction rolls back, when the rows cannot be added, or by
+ * {@link #discard} when the transaction never reached {@code add}. The quarantine copy is the caller's to
+ * discard after the commit.
  *
  * @since 2026-12-16
  */
@@ -39,6 +47,9 @@ final class PortalMyCarlosSendFiler {
     interface Documents {
         int add(EDoc document, String providerNo) throws IOException;
     }
+
+    /** A file copied into the document directory, not yet a document. */
+    record Copied(File file, String fileName, String mediaType, int pages) {}
 
     /** The filed document and the name of its file in the document directory. */
     record Filed(int documentNo, String fileName) {}
@@ -60,20 +71,17 @@ final class PortalMyCarlosSendFiler {
     }
 
     /**
-     * @param stored the opened file in the quarantine, which the scanner passed
-     * @param described the signed envelope's entry for it (its {@code name})
-     * @param observationDate the clinic's {@code yyyy-MM-dd} date the document is filed under
+     * Copies a file the scanner passed out of the quarantine, before the transaction. On any failure it
+     * leaves nothing of its own behind.
      */
-    static Filed file(PortalMyCarlosSendQuarantine quarantine, PortalMyCarlosSendOpener.StoredFile stored,
-            Map<?, ?> described, int demographicNo, String providerNo, String observationDate,
-            File documentDirectory, Documents documents) throws IOException {
-        Objects.requireNonNull(providerNo, "providerNo");
+    static Copied copy(PortalMyCarlosSendQuarantine quarantine, PortalMyCarlosSendOpener.StoredFile stored,
+            File documentDirectory) throws IOException {
         String fileName = PathValidationUtils.validatePathComponent(
                 "mycarlos-" + stored.attachmentId() + "." + extension(stored.mediaType()), "fileName");
         File target = new File(documentDirectory, fileName);
         // Set once this call has created the file: a file of that name already there is never ours to remove.
         boolean ours = false;
-        boolean added = false;
+        boolean done = false;
         try {
             try (InputStream in = quarantine.open(stored.token())) {
                 // No REPLACE_EXISTING: a file of that name already there is an error, never overwritten.
@@ -88,21 +96,47 @@ final class PortalMyCarlosSendFiler {
                 ours = true;
             }
             int pages = "application/pdf".equals(stored.mediaType()) ? pages(target) : 1;
-            EDoc document = new EDoc(DocumentDescription.fitFileName((String) described.get("name")), "",
-                    fileName, "", providerNo, providerNo, SOURCE, 'A', observationDate, "", "", "demographic",
-                    String.valueOf(demographicNo), false);
-            document.setDocPublic("0");
-            document.setContentType(stored.mediaType());
-            document.setNumberOfPages(pages);
-            FileUploadCheck.discardOnRollback(target, documentDirectory);
-            int documentNo = documents.add(document, providerNo);
-            added = true;
-            return new Filed(documentNo, fileName);
+            done = true;
+            return new Copied(target, fileName, stored.mediaType(), pages);
         } finally {
-            if (ours && !added) {
+            if (ours && !done) {
                 FileUploadCheck.discardUnreferenced(target, documentDirectory);
             }
         }
+    }
+
+    /**
+     * Adds the rows for a copied file, inside the caller's transaction. A rollback of that transaction
+     * removes the copy; so does a failure here.
+     *
+     * @param described the signed envelope's entry for the file (its {@code name})
+     * @param observationDate the clinic's {@code yyyy-MM-dd} date the document is filed under
+     */
+    static Filed add(Copied copied, Map<?, ?> described, int demographicNo, String providerNo,
+            String observationDate, File documentDirectory, Documents documents) throws IOException {
+        boolean added = false;
+        try {
+            Objects.requireNonNull(providerNo, "providerNo");
+            EDoc document = new EDoc(DocumentDescription.fitFileName((String) described.get("name")), "",
+                    copied.fileName(), "", providerNo, providerNo, SOURCE, 'A', observationDate, "", "",
+                    "demographic", String.valueOf(demographicNo), false);
+            document.setDocPublic("0");
+            document.setContentType(copied.mediaType());
+            document.setNumberOfPages(copied.pages());
+            FileUploadCheck.discardOnRollback(copied.file(), documentDirectory);
+            int documentNo = documents.add(document, providerNo);
+            added = true;
+            return new Filed(documentNo, copied.fileName());
+        } finally {
+            if (!added) {
+                discard(copied, documentDirectory);
+            }
+        }
+    }
+
+    /** Removes a copy whose rows were never added (the transaction did not reach {@link #add}). */
+    static void discard(Copied copied, File documentDirectory) {
+        FileUploadCheck.discardUnreferenced(copied.file(), documentDirectory);
     }
 
     private static int pages(File pdf) throws IOException {
