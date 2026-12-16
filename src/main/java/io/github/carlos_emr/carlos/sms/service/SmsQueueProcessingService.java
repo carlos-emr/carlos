@@ -382,16 +382,18 @@ public class SmsQueueProcessingService {
                     SmsProviderSendResultDto.failed(QUEUE_EXPIRED_CODE, QUEUE_EXPIRED_MESSAGE));
             return true;
         } catch (RuntimeException e) {
+            // The failure to log: the release's, carrying the first as suppressed, when the release fails too.
+            RuntimeException logged = e;
             try {
                 transactionRecorder.releaseClaim(claimed, Date.from(Instant.now().plus(INACTIVE_PROVIDER_RETRY_DELAY)));
             } catch (RuntimeException releaseFailure) {
                 if (releaseFailure != e) {
                     releaseFailure.addSuppressed(e);
                 }
-                e = releaseFailure;
+                logged = releaseFailure;
             }
             LOGGER.warn("SMS transaction {} past its time limit could not be failed; nothing was sent;{}",
-                    claimed.getId(), LogSafe.exceptionTrace(e));
+                    claimed.getId(), LogSafe.exceptionTrace(logged));
             return false;
         }
     }

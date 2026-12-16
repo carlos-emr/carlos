@@ -326,7 +326,14 @@ public class SmsReminderChannel implements AppointmentReminderChannel {
      * {@value #CLINIC_NAME_MAX} characters, so the text stays one segment.
      */
     static String clinicName(String setting, String clinicName) {
-        String name = setting != null && !setting.isBlank() ? setting : clinicName == null ? "" : clinicName;
+        String name;
+        if (setting != null && !setting.isBlank()) {
+            name = setting;
+        } else if (clinicName != null) {
+            name = clinicName;
+        } else {
+            name = "";
+        }
         StringBuilder folded = new StringBuilder();
         for (char c : name.trim().toCharArray()) {
             String one = String.valueOf(c);

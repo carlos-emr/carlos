@@ -170,8 +170,10 @@ public class SmsTransaction extends AbstractModel<Long> {
 
     /**
      * The moment after which this text must not be sent at all (#884): an appointment reminder never arrives after
-     * its appointment. A text still waiting then is failed by the queue instead. {@code null}: no limit.
+     * its appointment. A text still waiting then is failed by the queue instead. {@code null}: no limit. Stored as
+     * server wall-clock time in a {@code DATETIME}, like {@code next_attempt_at}.
      */
+    @Temporal(TemporalType.TIMESTAMP)
     @Column(name = "expires_at")
     private Date expiresAt;
 
