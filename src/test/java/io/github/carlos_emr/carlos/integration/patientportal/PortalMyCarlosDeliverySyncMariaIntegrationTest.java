@@ -271,6 +271,15 @@ class PortalMyCarlosDeliverySyncMariaIntegrationTest {
             try (var r = q.executeQuery()) { assertTrue(r.next());
                 ownedFenceProperties.add(r.getLong(1)); }
         }
+        var recorded = tx.withApprovalState(() -> devices.findByKidForUpdate(otherKid).orElseThrow());
+        assertEquals("portal", recorded.removalReason());
+        assertEquals(PortalMyCarlosAcceptedDevice.portalRemovalId("clinic-a", before + 1), recorded.removalId());
+        try (var c = source.getConnection(); var q = c.prepareStatement(
+                "SELECT COUNT(*) FROM log WHERE content='mycarlosDeviceRemoved' AND contentId='2' AND data='source=portal'");
+                var r = q.executeQuery()) {
+            assertTrue(r.next());
+            assertEquals(1, r.getLong(1));
+        }
         var fixture = PortalMyCarlosDeliveryProducerUnitTest.fixture();
         ((com.fasterxml.jackson.databind.node.ObjectNode) fixture.at("/sender/manifest_claims")).put("delivery_id", UUID.randomUUID().toString());
         ((com.fasterxml.jackson.databind.node.ObjectNode) fixture.get("keys")).set("device", fixture.at("/keys/other_device").deepCopy());

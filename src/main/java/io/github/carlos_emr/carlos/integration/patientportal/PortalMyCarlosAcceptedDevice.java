@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Checks.*;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -49,18 +50,28 @@ record PortalMyCarlosAcceptedDevice(long id, long bindingId, String kid, Bytes x
         }
         require((removedAt == null) == (removalId == null) && (removedAt == null) == (removalReason == null));
         if (removedAt == null) require(removedBy == null);
-        else { require(!removedAt.isBefore(acceptedAt));
+        else {
+            require(!removedAt.isBefore(acceptedAt));
             time(removedAt);
-            uuid(removalId);
             // Staff removed it in CARLOS (who is recorded), or the portal reported that it was removed there: by the
             // patient, or by clinic staff working in the portal. The portal does not say which, so no one is named.
-            if (STAFF_REMOVAL.equals(removalReason)) text(removedBy, 6);
-            else require(PORTAL_REMOVAL.equals(removalReason) && removedBy == null);
+            if (STAFF_REMOVAL.equals(removalReason)) {
+                uuid(removalId);
+                text(removedBy, 6);
+            } else {
+                require(PORTAL_REMOVAL.equals(removalReason) && removedBy == null);
+                require(removalId.version() == 3 && removalId.variant() == 2);
+            }
             require(version > 0);
         }
     }
     static final String STAFF_REMOVAL = "staff";
     static final String PORTAL_REMOVAL = "portal";
+    /** A replay of the same portal event must retain its name-based UUID. Staff commands use random UUIDs. */
+    static UUID portalRemovalId(String clinic, long sequence) {
+        return UUID.nameUUIDFromBytes(("mycarlos-portal-removal\0" + clinic + "\0" + sequence)
+                .getBytes(StandardCharsets.UTF_8));
+    }
     boolean current() { return removedAt == null;
     }
     /** Removed by {@code actor} (a provider number), or, when {@code actor} is null, removed in the portal. */

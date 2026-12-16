@@ -1029,12 +1029,16 @@ final class PortalMyCarlosDeviceApprovalService {
             return value.getBytes(StandardCharsets.US_ASCII);
         }
         static UUID uuid(byte[] value) {
+            UUID uuid = decodeUuid(value);
+            if (uuid != null) Checks.uuid(uuid);
+            return uuid;
+        }
+        /** For fields whose UUID version depends on the record, the record validates the decoded value. */
+        static UUID decodeUuid(byte[] value) {
             if (value == null) return null;
             Checks.require(value.length == 16);
             var bytes = ByteBuffer.wrap(value);
-            UUID uuid = new UUID(bytes.getLong(), bytes.getLong());
-            Checks.uuid(uuid);
-            return uuid;
+            return new UUID(bytes.getLong(), bytes.getLong());
         }
         static byte[] uuid(UUID value) {
             return value == null ? null : ByteBuffer.allocate(16).putLong(value.getMostSignificantBits()).putLong(value.getLeastSignificantBits()).array();

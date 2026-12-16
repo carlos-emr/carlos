@@ -770,7 +770,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     private PortalMyCarlosAcceptedDevice removeInPortal(String kid, Instant at) {
         return inApprovalTransaction(() -> {
             var device = devices.findByKidForUpdate(kid).orElseThrow();
-            var removed = device.removed(UUID.randomUUID(), null, at);
+            var removed = device.removed(PortalMyCarlosAcceptedDevice.portalRemovalId(scope.clinicId(), 1L), null, at);
             devices.markRemoved(device, removed);
             return removed;
         });
@@ -789,6 +789,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         // Staff removing it afterwards change nothing and send nothing: the portal already removed it.
         var again = service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
         assertThat(again.removalReason()).isEqualTo("portal");
+        assertThat(again.removalId()).isEqualTo(PortalMyCarlosAcceptedDevice.portalRemovalId(scope.clinicId(), 1L));
         assertThat(outboxMessages("removal")).isZero();
         assertThat(audits).isEmpty();
         nextChallenge = freshChallengeId();

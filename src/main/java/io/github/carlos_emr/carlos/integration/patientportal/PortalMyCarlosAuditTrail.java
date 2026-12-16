@@ -14,7 +14,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>Entries carry identifiers only: the acting provider, the patient, the delivery UUID or the numeric device row id
  * and a fixed outcome word. They never carry a device key, a fingerprint, a document title or any clinical text.
- * Writing is best effort and never throws: the delivery's own durable outbox, not this log, is what makes a retry safe.
+ * Device decisions require a successful audit write. Delivery logging is best effort because the durable outbox
+ * records the delivery for retry.
  */
 final class PortalMyCarlosAuditTrail {
     static final String DEVICE_APPROVED = "mycarlosDeviceApproved";

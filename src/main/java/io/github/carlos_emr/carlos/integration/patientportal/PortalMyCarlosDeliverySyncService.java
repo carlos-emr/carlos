@@ -304,8 +304,7 @@ final class PortalMyCarlosDeliverySyncService {
         if (!device.current()) return java.util.Optional.empty();
         // occurred_at is the portal's clock: never before the acceptance CARLOS recorded, never after now.
         long at = Math.max(device.acceptedAt().getEpochSecond(), Math.min(event.occurredAt(), now()));
-        UUID removal = UUID.nameUUIDFromBytes(("mycarlos-portal-removal\0" + clinic + "\0" + event.sequence())
-                .getBytes(StandardCharsets.UTF_8));
+        UUID removal = PortalMyCarlosAcceptedDevice.portalRemovalId(clinic, event.sequence());
         devices.markRemoved(device, device.removed(removal, null, java.time.Instant.ofEpochSecond(at)));
         return java.util.Optional.of(new PortalMyCarlosDeviceApprovalService.Audit(clinic, binding.id(), device.id(),
                 binding.demographicNo(), "removed", null, "source=portal"));
