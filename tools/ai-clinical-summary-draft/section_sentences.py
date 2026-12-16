@@ -63,7 +63,8 @@ def add(draft, context, protected=(), headings=None, critical=CRITICAL):
     # The host refuses a summary with two equal points: an equal text (by its own key) is added once, the first.
     seen = {negatives.point_key(p['text']) for p in points}
     for ref, passage in context['passages'].items():
-        if ref in protected:
+        # A signature block is the sender's sign-off, never mined (``pertinent_negatives.signature_block``).
+        if ref in protected or negatives.signature_block(passage):
             continue
         whole = headings is not None and headings.search(passage.split('\n', 1)[0])
         # A sentence naming a relative or another person ("his mother should stop aspirin") is not the patient's plan.

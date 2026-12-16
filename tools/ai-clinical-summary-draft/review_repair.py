@@ -221,8 +221,10 @@ def repair(draft, issues, context):
             # "this issue is only about style / the note's own typo" was found to accept a wrong point in some phrasing
             # (opposites a letter or two apart, a staff name, a drug beside a typo, a unit). A style issue refuses like any other
             # unsettled issue. Measured on the recorded accepted answers this costs at most one refusal per 40-document run.
-            # The one case that stays settled lives in ``copied_issues``: an issue about a passage the HOST copied word for word
-            # (verified byte for byte there) is never sent to the model, and ``kind`` is how it recognises such an issue.
+            # The one case that stays settled lives in ``copied_issues`` (document_distill calls it after every review): an issue
+            # only about the note's own spelling in a passage the HOST copied word for word (verified byte for byte there) is
+            # never sent to the model, and ``kind`` is how it recognises such an issue. Agent 1 wrote it on 1 Dec, but it was
+            # left out of this chain until 4 Dec (agent 3): until then this comment described code the chain did not have.
             counts['review-style-refused'] = counts.get('review-style-refused', 0) + 1
             return None, counts
         if issue_kind != 'omission':

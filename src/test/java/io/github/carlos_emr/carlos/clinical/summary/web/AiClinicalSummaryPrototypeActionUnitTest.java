@@ -258,6 +258,24 @@ class AiClinicalSummaryPrototypeActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(generator);
     }
 
+    /**
+     * Design v2 D1: the chart overview's Java gate (SyntheticSummaryScope.isEligible, before and after generation) does
+     * not depend on the agent, so the clinic AI machine, whose gateway accepts real text, still gets fixture charts only.
+     */
+    @Test
+    void shouldRefuseARealChartWithoutModelCalls_whenTheClinicMachineIsConfigured() throws Exception {
+        enableGeneration();
+        when(properties.getProperty("clinical.ai_summary_generation.agent", "ollama")).thenReturn("clinic");
+        when(properties.getProperty("clinical.ai_document_summary.real_documents", "")).thenReturn("local-only");
+        ClinicalSummaryArtifactProvider charts = mock(ClinicalSummaryArtifactProvider.class);
+        ClinicalSummaryGenerationService generator = mock(ClinicalSummaryGenerationService.class);
+        when(charts.load(user, ClinicalSummaryRequest.chart(42))).thenReturn(
+                new SyntheticClinicalSummaryProvider().load(user, ClinicalSummaryRequest.synthetic()));
+        assertThat(new AiClinicalSummaryPrototype2Action(security, charts, generator).generate()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(403);
+        verifyNoInteractions(generator);
+    }
+
     @Test
     void generationRechecksChartBeforeRendering() throws Exception {
         enableGeneration();

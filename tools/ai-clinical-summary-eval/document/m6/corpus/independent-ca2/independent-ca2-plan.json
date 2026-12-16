@@ -1,0 +1,142 @@
+[
+ {
+  "name": "cover-and-referral-cardiac-rehab",
+  "kind": "fax cover sheet + referral",
+  "pages": 2,
+  "fax_header": false,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "d6caf990b7ec0105b548bb1b465ed05775a8f7c97257ff0941515e2f46641838"
+ },
+ {
+  "name": "psychiatry-referral-two-pages",
+  "kind": "two-page referral, repeated header",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "title"
+  ],
+  "pdf_sha256": "4bab87287b6c0e2db0c08f035e0315866736d2c3670bd8a6a1f7a4c46d7fb165"
+ },
+ {
+  "name": "discharge-heart-failure",
+  "kind": "discharge summary",
+  "pages": 2,
+  "fax_header": false,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "b316e01ede847f306d37e67e8637cea39b1f31854d53085363e682678f23f042"
+ },
+ {
+  "name": "discharge-hip-fracture-fullwidth",
+  "kind": "discharge summary",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "6cd0b8bbae4e4d0fdaaf14cc8e2eb8e972ae8563a03076d0196068bf184f0b4b"
+ },
+ {
+  "name": "mental-health-intake-youth",
+  "kind": "mental health intake (sentence-case headings)",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "bold_underlined"
+  ],
+  "pdf_sha256": "a8d38e7c38cd8a573176cd4c69a0e6b9e8e21cb9afcb57264792da71f613f45c"
+ },
+ {
+  "name": "mental-health-followup-adult",
+  "kind": "mental health follow-up (sentence-case headings)",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "title"
+  ],
+  "pdf_sha256": "a563b594cf1c3762e68065c34c854fedbdeb6fd0b927dee535add976e5205658"
+ },
+ {
+  "name": "oncology-consult-titlecase",
+  "kind": "oncology consult",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "title"
+  ],
+  "pdf_sha256": "647b35b47d9bf98b9c4431a3ce50836171014683b1cd7b58f4f648b69dc896f1"
+ },
+ {
+  "name": "pharmacist-medication-review",
+  "kind": "pharmacist medication review (numbered)",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "numbered"
+  ],
+  "pdf_sha256": "921e4051e156765d71fd655842c16eb997e2e95da9513e90dbc55dc2bc8e70db"
+ },
+ {
+  "name": "ed-triage-runin-labels",
+  "kind": "emergency note (run-in labels)",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "run-in"
+  ],
+  "pdf_sha256": "0f50d3b7f377ab0e18e277435fc453160944fb660cb5892e193ae1ba8714f8ae"
+ },
+ {
+  "name": "ct-abdomen-report-two-pages",
+  "kind": "imaging report, impression on page 2",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "f6f5262951eb2e34c865cd333f7f352fd831dd7635250df2f6262667daa1cd49"
+ },
+ {
+  "name": "lab-critical-cover-and-results",
+  "kind": "fax cover sheet + lab results",
+  "pages": 2,
+  "fax_header": false,
+  "heading_styles": [
+   "upper"
+  ],
+  "pdf_sha256": "d95cee5eefbdd9fa9d75da2554066f8eacffeaa50d9d14e068757937f7aee1cf"
+ },
+ {
+  "name": "holter-report-two-pages",
+  "kind": "cardiology report, plan on page 2",
+  "pages": 2,
+  "fax_header": true,
+  "heading_styles": [
+   "title_colon"
+  ],
+  "pdf_sha256": "ac36c642e8374067b406d9a0438ed3c57ee0cc6b7329b5e5d49afc78ac10f877"
+ },
+ {
+  "name": "palliative-care-note",
+  "kind": "palliative care note (bold own-line headings)",
+  "pages": 1,
+  "fax_header": false,
+  "heading_styles": [
+   "bold_underlined"
+  ],
+  "pdf_sha256": "3c3b0ed26f6d3328e932a2945f731244f253b0295296e3d466a0c09b40740c3e"
+ },
+ {
+  "name": "postpartum-visit-runin",
+  "kind": "postpartum visit (sentence-case run-in labels)",
+  "pages": 1,
+  "fax_header": true,
+  "heading_styles": [
+   "run-in"
+  ],
+  "pdf_sha256": "0f515e4f5271b8e234df672673f8a7402006ab3aaf43f8a4c80e30ed17d06976"
+ }
+]

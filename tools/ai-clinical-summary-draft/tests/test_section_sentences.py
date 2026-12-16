@@ -159,5 +159,25 @@ class ReviewOfSixFourFiveOne(unittest.TestCase):
         self.assertTrue(any('cardiology' in t for t in texts))
 
 
+class SignatureBlocks(unittest.TestCase):
+    """An email signature block is the sender's sign-off: its sentences are never added back (4 Dec)."""
+    LINE = 'For the record: no abnormalities, discharge home.'
+
+    def added(self, passage):
+        context = {'passages': dict(CONTEXT['passages'], **{'6': passage})}
+        after, _ = sections.add(draft(('A woman before surgery.', ['5'])), context)
+        return [p['text'] for p in after['points'] if p['evidence_ids'] == ['6']]
+
+    def test_a_critical_sentence_in_a_signature_block_is_never_added(self):
+        self.assertEqual(self.added('--\nDr. FAKE Doctor | FAKE Clinic | Tel 000-555-0100\n' + self.LINE), [])
+        self.assertEqual(self.added('-- \r\nFAKE Clinic\n' + self.LINE), [])
+
+    def test_the_same_sentence_outside_a_signature_block_still_comes_back(self):
+        self.assertEqual(self.added('Outcome\n' + self.LINE), [self.LINE])
+        # A delimiter that does not open the passage on a line of its own is no signature.
+        self.assertEqual(self.added('Outcome\n--\n' + self.LINE), [self.LINE])
+        self.assertEqual(self.added('---\n' + self.LINE), [self.LINE])
+
+
 if __name__ == '__main__':
     unittest.main()

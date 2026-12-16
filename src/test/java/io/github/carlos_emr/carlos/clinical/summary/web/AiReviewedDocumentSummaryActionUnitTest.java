@@ -30,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /** Exercises real review state and exact synthetic bytes behind mocked request/authorization readers. */
@@ -262,6 +264,63 @@ class AiReviewedDocumentSummaryActionUnitTest {
         assertThat(action.original()).isEqualTo(ActionSupport.NONE); assertThat(output.toByteArray()).isEqualTo(bytes());
         assertThat(review.view(actor, SCOPE, source()).approved()).isFalse();
     }
+    @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
+    void shouldWriteOneAuditRowNamingTheDocumentAndPatient_whenTheOriginalIsFetched(String method) throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn(method);
+        when(response.getOutputStream()).thenReturn(new ServletOutputStream() {
+            public void write(int value) { }
+            public boolean isReady() { return true; }
+            public void setWriteListener(WriteListener listener) { }
+        });
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        audit.verify(() -> LogAction.addLogSynchronousOrThrow(actor, "DocumentSummary.reviewOriginal", AUDIT, "11", 7, "documentId=11"));
+        // Never through addLogSynchronous: it swallows a failed write (LogAction's addLogSynchronous(OscarLog)), so
+        // the original would go out without its row. That OrThrow propagates a failed DAO persist is pinned by
+        // LogActionUnitTest.shouldPropagateAuditFailure_whenCallerRequiresAudit.
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
+    }
+    @Test void shouldSendNothingAndKeepTheReview_whenTheOriginalDownloadsAuditRowCannotBeWritten() throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn("GET");
+        audit.when(() -> LogAction.addLogSynchronousOrThrow(any(), eq("DocumentSummary.reviewOriginal"), anyString(), anyString(), nullable(Integer.class), anyString()))
+                .thenThrow(new RuntimeException("FAKE audit table unavailable"));
+        clearInvocations(response);
+        assertThatThrownBy(() -> action.original()).hasMessage("FAKE audit table unavailable");
+        verify(response, never()).setContentType(anyString());
+        verify(response, never()).setHeader(eq("Content-Disposition"), anyString());
+        verify(response, never()).getOutputStream();
+        assertThat(current()).isSameAs(review);
+    }
+    @Test void shouldKeepTheReviewAndItsApproval_whenTheOriginalDownloadIsCancelled() throws Exception {
+        var review = generate(); approve(review); token(review); when(request.getMethod()).thenReturn("GET");
+        when(response.getOutputStream()).thenReturn(new ServletOutputStream() {
+            public void write(int value) throws java.io.IOException { throw new java.io.IOException("FAKE client went away"); }
+            public void write(byte[] value) throws java.io.IOException { throw new java.io.IOException("FAKE client went away"); }
+            public boolean isReady() { return true; }
+            public void setWriteListener(WriteListener listener) { }
+        });
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(409);
+        assertThat(current()).isSameAs(review);
+        assertThat(review.view(actor, SCOPE, source()).approved()).isTrue();
+    }
+    @Test void shouldKeepTheReview_whenTheSourceCannotBeReadForTheOriginalDownload() throws Exception {
+        var review = generate(); token(review); when(request.getMethod()).thenReturn("GET");
+        when(context.currentSource(any())).thenThrow(new IllegalStateException("FAKE source unreadable"));
+        assertThat(action.original()).isEqualTo(ActionSupport.NONE);
+        verify(response).sendError(409);
+        assertThat(current()).isSameAs(review);
+    }
+    @Test void shouldShowTheDocumentPageAndDropTheReview_whenItsReviewWasSweptByAnotherUser() throws Exception {
+        var review = generate();
+        review.close(); // what another user's generation does to an expired review in this session
+        clearInvocations(response);
+        when(request.getMethod()).thenReturn("GET");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(response, never()).sendError(anyInt());
+        assertThat(current()).isNull();
+        // and a fresh summary can be generated without logging out
+        assertThat(generate()).isNotNull().isNotSameAs(review);
+    }
     private void correction(DocumentSummaryReviewSession review, String overview, String... texts) {
         token(review);
         when(request.getMethod()).thenReturn("POST");
@@ -365,6 +424,18 @@ class AiReviewedDocumentSummaryActionUnitTest {
         verify(generator, times(1)).summarize(TEXT);
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewDiscarded", AUDIT, "11", 7, "documentId=11"));
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewRevised"), anyString(), anyString(), nullable(Integer.class), anyString()), never());
+    }
+    @Test void shouldNameTheClinicMachineOnTheSummarizeRowOnly_whenTheClinicAgentIsUsed() throws Exception {
+        String sentTo = "upstream=clinic-ai,model=FAKE-model@0123456789ab,server_key=abcdef012345";
+        action = new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", () -> sentTo);
+        var review = generate();
+        // The row written when the document goes to the model names where it went; the admitted request does not.
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewSummarize", AUDIT, "11", 7, "documentId=11," + sentTo));
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewGenerate"), anyString(), anyString(),
+                nullable(Integer.class), contains("clinic-ai")), never());
+        approve(review);
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewApproved", AUDIT, "11", 7, "documentId=11"));
     }
     @Test void everyAuditRowNamesTheDocumentAndThePatientWithoutSummaryText() throws Exception {
         var review = generate();
@@ -679,6 +750,19 @@ class AiReviewedDocumentSummaryActionUnitTest {
         audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
         audit.verify(() -> LogAction.addLogSynchronous(any(), eq("DocumentSummary.reviewSummarize"), anyString(), anyString(),
                 nullable(Integer.class), anyString()), never());
+    }
+
+    @Test void shouldNameNoClinicMachine_whenAPreparedDraftIsUsed() throws Exception {
+        // The background preparation sent the document earlier; this request sends nothing, so no row may say it did.
+        String sentTo = "upstream=clinic-ai,model=FAKE-model@0123456789ab,server_key=abcdef012345";
+        when(generator.savedSummaryKey(eq(11), anyString(), eq("en"))).thenReturn(java.util.Optional.of(PREPARED_KEY));
+        action = new AiReviewedDocumentSummary2Action(context, generator, "FAKE-model@r1", () -> sentTo, saved, preparation, () -> true);
+        when(saved.findCurrent(actor, PREPARED_KEY, java.util.EnumSet.of(Origin.SCHEDULED))).thenReturn(java.util.Optional.of(preparedRow()));
+        generate();
+        verify(generator, never()).summarize(anyString());
+        audit.verify(() -> LogAction.addLogSynchronous(actor, "DocumentSummary.reviewGenerate", AUDIT, "11", 7, "documentId=11"));
+        audit.verify(() -> LogAction.addLogSynchronous(any(), anyString(), anyString(), anyString(), nullable(Integer.class),
+                contains("clinic-ai")), never());
     }
 
     @Test void shouldNameTheScheduledDraftOnTheApprovalRow_whenTheReviewStartedFromAPreparedSummary() throws Exception {

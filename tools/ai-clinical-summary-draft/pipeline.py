@@ -1,6 +1,7 @@
 # Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
 """Bounded full-record passes, shared by the standalone runner and its quality checks."""
 from concurrent.futures import ThreadPoolExecutor
+import contextvars
 import copy
 import json
 
@@ -120,6 +121,10 @@ def complete_coverage(output, sources):
     for entry in result["coverage"]:
         if isinstance(entry, dict) and entry.get("source_id") in counts:
             entry["status"] = "cited"  # Citations are a host-known fact; the model's reason is kept.
+            # But not the "not used" label an earlier pass put in front of it: a statement added since (the overview
+            # add-back) cites this note now, and a "Cited" badge must not sit beside "not used in this summary". Anywhere in
+            # the reason: a note split over passes carries it inside merge's "all N passes processed. reviewed_not_cited: ..."
+            entry["reason"] = str(entry.get("reason", "")).replace(f"{NOT_USED}; ", "")
     for source in sources:
         count = counts.get(source["id"])
         if count and source["id"] not in reviewed:
@@ -221,5 +226,9 @@ def generate(sources, prompt, schema, infer, validate_part, request_bytes=REQUES
         outputs = [item for part in parts for item in run(part)]
     else:
         with ThreadPoolExecutor(max_workers=min(workers, len(parts))) as pool:
-            outputs = [item for items in pool.map(run, parts) for item in items]
+            # Each task runs in a copy of this thread's context, so a local-model call made in it is still stopped
+            # when CARLOS gives the request up (ollama_upstream.cancel_scope). One copy per task: a context cannot be
+            # entered by two threads at once.
+            futures = [pool.submit(contextvars.copy_context().run, run, part) for part in parts]
+            outputs = [item for future in futures for item in future.result()]
     return finish(merge(outputs, sources), sources)

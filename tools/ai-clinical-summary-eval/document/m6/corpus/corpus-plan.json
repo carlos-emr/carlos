@@ -1,0 +1,402 @@
+[
+ {
+  "name": "NHSSYN001-triage",
+  "label": "triage",
+  "fixture": "NHSSYN001",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "3f295d5d7e55744e6f2fa651555fc2491536de08ffde9501c924fb078d5b6da4",
+  "pdf_sha256": "6ef46a289e47fb40a512f4b325f26dde3497a44f5f3741774b911c633c3e9bdf",
+  "pdf_bytes": 2678
+ },
+ {
+  "name": "NHSSYN001-investigations",
+  "label": "investigations",
+  "fixture": "NHSSYN001",
+  "note_index": 3,
+  "layout": "columns",
+  "source_sha256": "00c6fb6cd1a780d14c8ee0416674cda52ba4e18d81a99e405819c4e3e2562447",
+  "pdf_sha256": "6949f52b384e9759ff7ed875fa6bd96ecb1a9541a62177ff88757afa9769b790",
+  "pdf_bytes": 3088
+ },
+ {
+  "name": "NHSSYN001-multiline-assessment",
+  "label": "multiline-assessment",
+  "fixture": "NHSSYN001",
+  "note_index": 4,
+  "layout": "columns-control",
+  "source_sha256": "5e00db06679c4be4b26febb9df7b12098a14001b2372132c0a413886c9013ac6",
+  "pdf_sha256": "b6f92eb3997e34ca576c6e0233fd385f8d0c2e8e75ffd95fa2957b841255096a",
+  "pdf_bytes": 6580
+ },
+ {
+  "name": "NHSSYN002-medication-plan",
+  "label": "medication-plan",
+  "fixture": "NHSSYN002",
+  "note_index": 13,
+  "layout": "letter",
+  "source_sha256": "aa5c74cfe784568900b39e6894f2c72bc6f5951a49c495d430bb968a114051f2",
+  "pdf_sha256": "81608a352c6a9bab095d179d71180e88dbdcb38930d07d45c2adebbb8cacc603",
+  "pdf_bytes": 1808
+ },
+ {
+  "name": "NHSSYN002-postoperative-plan",
+  "label": "postoperative-plan",
+  "fixture": "NHSSYN002",
+  "note_index": 16,
+  "layout": "letter",
+  "source_sha256": "b074b2a00e06d9dcf3694c2ea57610cf47195e4476c6480d972a3ef0e2f118c4",
+  "pdf_sha256": "bb76fcb6ca3c1a741dd22b5758dbdb487f2800caa11d2d9986d98b049dc5c3b4",
+  "pdf_bytes": 3499
+ },
+ {
+  "name": "NHSSYN003-discharge-plan",
+  "label": "discharge-plan",
+  "fixture": "NHSSYN003",
+  "note_index": 14,
+  "layout": "columns",
+  "source_sha256": "48bb604a1eff0edebcd031f0b7f81bdd73c1a98d8ff1ad8e523c9f7e36e9f846",
+  "pdf_sha256": "868874aab4804132c0a4707ea2b873c25eb1becc15e974275447af4259ac044a",
+  "pdf_bytes": 3123
+ },
+ {
+  "name": "NHSSYN004",
+  "label": "NHSSYN004",
+  "fixture": "NHSSYN004",
+  "note_index": 4,
+  "layout": "columns-control",
+  "source_sha256": "4053b1b27744bd5290e15835d206f64435fc4606620803f835551b3a731324ac",
+  "pdf_sha256": "56b620d9566e5c3a04a11447839999f7f263b7db61d7c9930a047b51da8749b5",
+  "pdf_bytes": 5920
+ },
+ {
+  "name": "NHSSYN005",
+  "label": "NHSSYN005",
+  "fixture": "NHSSYN005",
+  "note_index": 5,
+  "layout": "letter",
+  "source_sha256": "47f35c2bca1e2d6553b2bcc0d2c87b1081f96cba441aa5aa9adf441c80f1e8db",
+  "pdf_sha256": "b7b7e7dafa6479877a4242c13c81e0e1437218b9655086a37104dd3e5f0d4032",
+  "pdf_bytes": 7885
+ },
+ {
+  "name": "NHSSYN006",
+  "label": "NHSSYN006",
+  "fixture": "NHSSYN006",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "be9cc2190a3cca52275d9843083dbdfc38735302362a033d5f754bac4b5e1f80",
+  "pdf_sha256": "b0192376d8f64a8285bb03efdfe5009646fe6950da076bb1675e93b37dcaf899",
+  "pdf_bytes": 4459
+ },
+ {
+  "name": "NHSSYN007",
+  "label": "NHSSYN007",
+  "fixture": "NHSSYN007",
+  "note_index": 5,
+  "layout": "columns",
+  "source_sha256": "aedd42099db8e9d20541b5c291563e3956c02410047797777e0f86ee21be4641",
+  "pdf_sha256": "762bb2b3788c62791955b315b7c7b5edc510e609c46eea62779d4fbe884ce0ad",
+  "pdf_bytes": 6393
+ },
+ {
+  "name": "NHSSYN008",
+  "label": "NHSSYN008",
+  "fixture": "NHSSYN008",
+  "note_index": 5,
+  "layout": "columns-control",
+  "source_sha256": "52adf060b8b0caf84fa0a3d1f6b8b9bb2391ce2eda8b28abe740b5ef55494beb",
+  "pdf_sha256": "df8aba1439c6b59bc89061708c31d8c19d588c4736b8b1e5e56871ba024a0d9a",
+  "pdf_bytes": 6370
+ },
+ {
+  "name": "NHSSYN009",
+  "label": "NHSSYN009",
+  "fixture": "NHSSYN009",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "9cae8e39a672d0cb119ca8d4ed6b7517ab3cd6b649fd1dfb0f406ba0d88d884b",
+  "pdf_sha256": "0c9c2ccc65bafd0009920720a33676b620618e970b20c87bae795834bc9f546e",
+  "pdf_bytes": 5819
+ },
+ {
+  "name": "NHSSYN010",
+  "label": "NHSSYN010",
+  "fixture": "NHSSYN010",
+  "note_index": 2,
+  "layout": "letter",
+  "source_sha256": "e3f0f93933aced32eb95c74d2270d281f5806659475937bdb4c2ec4722d1460e",
+  "pdf_sha256": "6e9af918ef264db9a11fc330a32afa05d1e9e7d279499c77651d64deddb7c37e",
+  "pdf_bytes": 5696
+ },
+ {
+  "name": "NHSSYN011",
+  "label": "NHSSYN011",
+  "fixture": "NHSSYN011",
+  "note_index": 5,
+  "layout": "columns",
+  "source_sha256": "bf2b14abd63d70a362f9d91a387a98ddfc12e08ca9c8852273c5e35ccf0cdb35",
+  "pdf_sha256": "22ff3bf8b7c298a0b2d2ec47e19fd59cc4c09bf4f025cbea44a764eefb51b08a",
+  "pdf_bytes": 7899
+ },
+ {
+  "name": "NHSSYN012",
+  "label": "NHSSYN012",
+  "fixture": "NHSSYN012",
+  "note_index": 0,
+  "layout": "columns-control",
+  "source_sha256": "9c3aa96ae9bb1c0068e480ce52c92dc7c3985cea34a4c2ef7870228b5138046a",
+  "pdf_sha256": "d6dbc73130c1e247a39cb4c08e696465b15eead1b15fb02f196390e009bb7b9c",
+  "pdf_bytes": 5747
+ },
+ {
+  "name": "NHSSYN013",
+  "label": "NHSSYN013",
+  "fixture": "NHSSYN013",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "4052e347b59a44911c4ed9bc7063330385eb08fe5541934712f0a615e96f86a6",
+  "pdf_sha256": "4a99d1811bc06ee462ec0b8d12ce44972395de0365ed6f1be1b4cbdace4c7909",
+  "pdf_bytes": 5725
+ },
+ {
+  "name": "NHSSYN014",
+  "label": "NHSSYN014",
+  "fixture": "NHSSYN014",
+  "note_index": 8,
+  "layout": "letter",
+  "source_sha256": "7894aa2d653ba677158421e59256287f901bd0c0adbd4d298eda8c09285045d7",
+  "pdf_sha256": "ed052e6e9da27bf9075058c8f9511a170f88d4577e15636e37c1fa0470ddad06",
+  "pdf_bytes": 4296
+ },
+ {
+  "name": "NHSSYN015",
+  "label": "NHSSYN015",
+  "fixture": "NHSSYN015",
+  "note_index": 10,
+  "layout": "columns",
+  "source_sha256": "b84be5072f8acf0469b56fa0375f7ef04723dc6ca53361c2fb21d941b852e0b8",
+  "pdf_sha256": "f4113287b5df8bd7563678777d7b082bf8e0973650ebfc8a848f0eab9b7f9476",
+  "pdf_bytes": 5626
+ },
+ {
+  "name": "NHSSYN016",
+  "label": "NHSSYN016",
+  "fixture": "NHSSYN016",
+  "note_index": 0,
+  "layout": "columns-control",
+  "source_sha256": "b33a38da13521ec5e5ba041d696713230ff443d94e812c2476b44487ccaecbe9",
+  "pdf_sha256": "2876ee733569ba8bdf6074f1dbc90561ee32333e3a91b7bbfc9161bb48ab24f6",
+  "pdf_bytes": 5927
+ },
+ {
+  "name": "NHSSYN017",
+  "label": "NHSSYN017",
+  "fixture": "NHSSYN017",
+  "note_index": 12,
+  "layout": "letter",
+  "source_sha256": "8632968650dfdb139d9c704c04f3065478c133fb2516234e268c5e04d9819fa6",
+  "pdf_sha256": "8013b52a5299b1e0e4891cacfac79b3e40e32c8947db6d379ff28dfcec3c3738",
+  "pdf_bytes": 6263
+ },
+ {
+  "name": "NHSSYN019",
+  "label": "NHSSYN019",
+  "fixture": "NHSSYN019",
+  "note_index": 10,
+  "layout": "columns",
+  "source_sha256": "32ef89155673e6831f31cee62d6c628112ab764f50be013439652e27f61b262c",
+  "pdf_sha256": "be60f701ae21062935dcd49ff6f131ca18f39a0a45606d69d4285e45ef710a70",
+  "pdf_bytes": 5911
+ },
+ {
+  "name": "NHSSYN020",
+  "label": "NHSSYN020",
+  "fixture": "NHSSYN020",
+  "note_index": 2,
+  "layout": "columns-control",
+  "source_sha256": "e4bc6d86f26b2ea46c4cfec0b3b856499c365d6b83e368dd6aed84eea9c6fa68",
+  "pdf_sha256": "f9bae22ff6bb6c9ecb13c06edd8a9a44a316e415682c6985f1358af2547b2149",
+  "pdf_bytes": 5065
+ },
+ {
+  "name": "NHSSYN021",
+  "label": "NHSSYN021",
+  "fixture": "NHSSYN021",
+  "note_index": 10,
+  "layout": "letter",
+  "source_sha256": "b06be63c0ccc87b5f21d89c07ea57f8d2ad431dd646dec11da04ac1977debbcc",
+  "pdf_sha256": "e3a6f779719c06105796763cc0ceaa1e825e66a07879677a343dc03a3bee8626",
+  "pdf_bytes": 6580
+ },
+ {
+  "name": "NHSSYN022",
+  "label": "NHSSYN022",
+  "fixture": "NHSSYN022",
+  "note_index": 10,
+  "layout": "letter",
+  "source_sha256": "3e4e16a4a6f097c5d6be8232a91451cc84c124d8b853525dc90301f88c8273d6",
+  "pdf_sha256": "d5014091731db3f30c2b18acf3d4cb2eaead479a4d0bc636bdda024a8654d942",
+  "pdf_bytes": 5841
+ },
+ {
+  "name": "NHSSYN023",
+  "label": "NHSSYN023",
+  "fixture": "NHSSYN023",
+  "note_index": 8,
+  "layout": "columns",
+  "source_sha256": "17c4a67f0a8c4f519139d493546cd6d6b737b761f05940ed7c27cd48f843d95a",
+  "pdf_sha256": "1e61d42107b783de196141d3e685aacf671685d9a643d78da08f445e7166f10a",
+  "pdf_bytes": 6343
+ },
+ {
+  "name": "NHSSYN024",
+  "label": "NHSSYN024",
+  "fixture": "NHSSYN024",
+  "note_index": 0,
+  "layout": "columns-control",
+  "source_sha256": "8cdebf2b643f18a2f8cb8691aa15bbef37fc9cad5cab2de920325d8dd4870cc4",
+  "pdf_sha256": "2e41959bc76843d043d438aec6a0d499b6bdc1782326be98b972ce1298ede512",
+  "pdf_bytes": 7051
+ },
+ {
+  "name": "NHSSYN025",
+  "label": "NHSSYN025",
+  "fixture": "NHSSYN025",
+  "note_index": 8,
+  "layout": "letter",
+  "source_sha256": "7b9ac4afeaf75939e3bb0090095a1223cc5d8db0ffac56e2cc978bdd0b3471f1",
+  "pdf_sha256": "5dcebea75469253fa36fc7c2d0d0b27400e42497a71f3062b841498e9a47375e",
+  "pdf_bytes": 6767
+ },
+ {
+  "name": "NHSSYN026",
+  "label": "NHSSYN026",
+  "fixture": "NHSSYN026",
+  "note_index": 6,
+  "layout": "letter",
+  "source_sha256": "d0d83afacf470c3c0098164090ad3d91cea5873ec4d7fc23ee452a19857162e6",
+  "pdf_sha256": "0ca42a15a466922e71eab8c87cf584b6dbbde82fde66f6474b123ddcb998259f",
+  "pdf_bytes": 4259
+ },
+ {
+  "name": "NHSSYN027",
+  "label": "NHSSYN027",
+  "fixture": "NHSSYN027",
+  "note_index": 10,
+  "layout": "columns",
+  "source_sha256": "99cc0626b35b796b94bc80ad9538276ed04546590f92d3ab4905ecec8d9a9176",
+  "pdf_sha256": "bb7dff86aee2e856965d72cd00bf21eb6d1a0b2a2a2b92fb60c925e3690cd3ca",
+  "pdf_bytes": 8039
+ },
+ {
+  "name": "NHSSYN028",
+  "label": "NHSSYN028",
+  "fixture": "NHSSYN028",
+  "note_index": 0,
+  "layout": "columns-control",
+  "source_sha256": "13657096da930ec3843c573beee4bb9b95fec37ff528657ade3e5ddb77c3a5ca",
+  "pdf_sha256": "406889a33265e0d3c9b7659bd9384e2919cd16be00f316e97ce76f42f383e6c8",
+  "pdf_bytes": 5727
+ },
+ {
+  "name": "NHSSYN029",
+  "label": "NHSSYN029",
+  "fixture": "NHSSYN029",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "edbc123d8c915712417b13843a67020d784348515760541069a1bd3143636637",
+  "pdf_sha256": "4c16fa97e01f35f9e53469f985eb3e2fd7fde718bc1e44125017ece33021d5c4",
+  "pdf_bytes": 4244
+ },
+ {
+  "name": "NHSSYN030",
+  "label": "NHSSYN030",
+  "fixture": "NHSSYN030",
+  "note_index": 8,
+  "layout": "letter",
+  "source_sha256": "7766091469042a2a268daf00326920f8a3e5be8ac4a420d5a7bcb1ddc1ae4323",
+  "pdf_sha256": "11994daf6112ca4d9a7876aae1d4976549fe8f4d688748629d9e3c674bc40afe",
+  "pdf_bytes": 6106
+ },
+ {
+  "name": "NHSSYN031",
+  "label": "NHSSYN031",
+  "fixture": "NHSSYN031",
+  "note_index": 4,
+  "layout": "columns",
+  "source_sha256": "60c8dbcbcae7172dd2a1fceffebad624ac9e2b456f8bb6fac1094bf0ebc3d2e2",
+  "pdf_sha256": "fb74de56baf37e52bc9c904d90d092270de7b707beba9404d37239a386765f3f",
+  "pdf_bytes": 6305
+ },
+ {
+  "name": "NHSSYN032",
+  "label": "NHSSYN032",
+  "fixture": "NHSSYN032",
+  "note_index": 4,
+  "layout": "columns-control",
+  "source_sha256": "11843264a1597fb03dfce4c3b29907cf6e5e486f08aa8990aa3625f4e02d22e9",
+  "pdf_sha256": "d85b6001438e465520740f51faf835ba9f20b48cf2161bd3d266b68e0abfe131",
+  "pdf_bytes": 6000
+ },
+ {
+  "name": "NHSSYN033",
+  "label": "NHSSYN033",
+  "fixture": "NHSSYN033",
+  "note_index": 0,
+  "layout": "letter",
+  "source_sha256": "e5332fc462b0572f5d519cca246086d7c9b2abc93ebf6334843213831a044d07",
+  "pdf_sha256": "eee7b4ea321681511548580dbe3191e38c0d0877a6063d972de5409651f426bd",
+  "pdf_bytes": 5956
+ },
+ {
+  "name": "NHSSYN036",
+  "label": "NHSSYN036",
+  "fixture": "NHSSYN036",
+  "note_index": 5,
+  "layout": "letter",
+  "source_sha256": "54ecfd9e2a7dc0fbd17e109572789f2fc7574a3017a2f46e920ac7230c0f01ad",
+  "pdf_sha256": "2316e89350cf4518369af8cfd6fe9d24b614d02d1595879070b5ed08672994da",
+  "pdf_bytes": 6875
+ },
+ {
+  "name": "NHSSYN038",
+  "label": "NHSSYN038",
+  "fixture": "NHSSYN038",
+  "note_index": 4,
+  "layout": "columns",
+  "source_sha256": "1108d678e669ea2ed75376fc9bc8f79b62caddf3e1aad59eec0c932f59055244",
+  "pdf_sha256": "248c090812b3d5d139b33f09502e8b657817bab47afef2bade6bc914cf8f6bdc",
+  "pdf_bytes": 4499
+ },
+ {
+  "name": "NHSSYN040",
+  "label": "NHSSYN040",
+  "fixture": "NHSSYN040",
+  "note_index": 4,
+  "layout": "columns-control",
+  "source_sha256": "902796f3f0c10f8d0bafdb935550566986c56d72526e4558cd68e756a0554dac",
+  "pdf_sha256": "bf482ad73060fc554b4c1a9d3adce8617d0a0c183892374383e9712218793793",
+  "pdf_bytes": 6386
+ },
+ {
+  "name": "NHSSYN043",
+  "label": "NHSSYN043",
+  "fixture": "NHSSYN043",
+  "note_index": 4,
+  "layout": "letter",
+  "source_sha256": "a055aec5a0d1a54823684de8c77cceaefd5f0333765f00b26055967f753d9301",
+  "pdf_sha256": "6404c3f51ad9b1adbf1678d33b4d4938dc4f90ef51e6ea1b99aaceef22800ab7",
+  "pdf_bytes": 6145
+ },
+ {
+  "name": "NHSSYN047",
+  "label": "NHSSYN047",
+  "fixture": "NHSSYN047",
+  "note_index": 3,
+  "layout": "letter",
+  "source_sha256": "bde3eaefef0cb55822dced57317bc6a6a13e3d16b6339d06a54e8541d650d404",
+  "pdf_sha256": "e9f78f482d8c70d778aa0fc4196e3719d386b44a7a688aebe6df46d8dd84cfb1",
+  "pdf_bytes": 6629
+ }
+]
