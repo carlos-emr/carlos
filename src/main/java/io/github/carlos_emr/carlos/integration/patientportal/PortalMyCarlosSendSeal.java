@@ -151,7 +151,7 @@ final class PortalMyCarlosSendSeal {
             throw new NotOpened();
         }
         try {
-            Cipher cipher = Cipher.getInstance("ChaCha20-Poly1305");
+            Cipher cipher = Cipher.getInstance("ChaCha20-Poly1305"); // NOSONAR java:S5542 — ChaCha20-Poly1305 is AEAD, a stream cipher with no padding; doFinal rejects a bad Poly1305 tag
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(contentKey, "ChaCha20"), new IvParameterSpec(nonce));
             cipher.updateAAD(aad);
             return cipher.doFinal(sealed);

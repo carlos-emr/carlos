@@ -123,11 +123,10 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
             return null;
         }
         try (DirectoryStream<Path> found = Files.newDirectoryStream(dir, "V*__mycarlos_send_upload_requests.sql")) {
-            for (Path path : found) {
-                return path;
-            }
+            // The first match, if any: the migration has one file.
+            java.util.Iterator<Path> paths = found.iterator();
+            return paths.hasNext() ? paths.next() : null;
         }
-        return null;
     }
 
     private static List<Path> additions() {
