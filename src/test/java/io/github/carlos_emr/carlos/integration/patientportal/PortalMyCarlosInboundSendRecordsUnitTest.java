@@ -44,20 +44,31 @@ class PortalMyCarlosInboundSendRecordsUnitTest {
         assertThat(send(digest(1), ack)).isEqualTo(send(digest(1), ack.clone()))
                 .hasSameHashCodeAs(send(digest(1), ack.clone()));
         assertThat(send(digest(1), ack)).isNotEqualTo(send(digest(2), ack));
+        assertThat(send(digest(1), ack))
+                .isNotEqualTo(send(digest(1), "FAKE other acknowledgement".getBytes(StandardCharsets.US_ASCII)));
         assertThat(file(digest(1))).isEqualTo(file(digest(1))).hasSameHashCodeAs(file(digest(1)));
         assertThat(file(digest(1))).isNotEqualTo(file(digest(2)));
     }
 
     @Test
-    @DisplayName("should keep its own copy of a digest and print no bytes")
+    @DisplayName("should keep its own copies of its arrays and print no bytes")
     void shouldKeepItsOwnCopyAndPrintNoBytes_whenTheCallersArrayChanges() {
         byte[] given = digest(1);
         SendFile kept = file(given);
+        byte[] ackDigest = digest(3);
+        byte[] ack = "FAKE signed acknowledgement".getBytes(StandardCharsets.US_ASCII);
+        Send sent = send(ackDigest, ack);
 
         given[0] = 9;
         kept.plainSha256()[1] = 9;
+        ackDigest[0] = 9;
+        ack[0] = 'X';
+        sent.ackSha256()[1] = 9;
+        sent.signedAck()[1] = 'X';
 
         assertThat(kept.plainSha256()).isEqualTo(digest(1));
+        assertThat(sent.ackSha256()).isEqualTo(digest(3));
+        assertThat(sent.signedAck()).isEqualTo("FAKE signed acknowledgement".getBytes(StandardCharsets.US_ASCII));
         assertThat(kept).hasToString("InboundSendFile[REDACTED]");
         assertThat(send(digest(1), null)).hasToString("InboundSend[REDACTED]");
     }
