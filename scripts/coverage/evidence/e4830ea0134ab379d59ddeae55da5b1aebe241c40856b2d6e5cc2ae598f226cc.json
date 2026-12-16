@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8ebb26c33aa102cd381213504387e71020f9ca7e",
+  "comparisonSha256": "5ce3bb8fc35fda3fae04d6a012a7d911c9cfa53733c05a343bd4a8d858dda628",
+  "baselineCommit": "ae7c2cc34e92f5b314a7e4178ba4162da923c064",
+  "baselineSourceTree": "8ebb26c33aa102cd381213504387e71020f9ca7e",
+  "baselineReportSha256": "a6ea7cbb04bac2a9634acdd54a2bf6732c65c7fef98d95e0098c73eb604b1b3d",
+  "baselineLane": "Focused consultation request, consultation signature, fax cover page and eForm PDF signature checks (unit, JSP and H2 integration). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 654,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "ae7c2cc34e92f5b314a7e4178ba4162da923c064",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "6950948e6871a868c7c15840b240b215b76091a33bb5dfe6135206ed57b6ee67",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 90.87,
+      "instructions": 91.82,
+      "branches": 83.05,
+      "missedLines": [
+        433,
+        453,
+        454,
+        472,
+        479,
+        498,
+        499,
+        501,
+        502,
+        503,
+        504,
+        505,
+        506,
+        525,
+        860,
+        869,
+        870,
+        1180,
+        1355,
+        1356
+      ],
+      "missedBranchLines": [
+        197,
+        432,
+        445,
+        456,
+        478,
+        497,
+        524,
+        573,
+        582,
+        584,
+        591,
+        841,
+        859,
+        1179,
+        1354
+      ],
+      "executableLines": 219,
+      "sourceBlob": "097fbea6d8d2ad79d1f03dc60e7b3cf3ceaf3c66"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

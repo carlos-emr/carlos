@@ -435,6 +435,13 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 // Manual capture failed - fall back to the existing stored signature already on the
                 // consultation record; do not trust the submitted field value.
                 signatureId = preservedStoredSignatureId;
+                if (manualCaptured) {
+                    // A replacement was collected and not saved. The record keeps the older
+                    // signature, so without this warning the provider would take the letter as
+                    // newly signed.
+                    logger.error("Captured manual signature could not be persisted for provider {} on consultation update (requestId={}); the stored signature was kept", LogSafe.sanitize(signatureProviderNo), consultationRequestId);
+                    request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                }
             } else if (manualCaptured) {
                 // A signature was collected but could not be persisted and there is nothing to fall
                 // back to; the update still saves. Log at error and warn the provider.
