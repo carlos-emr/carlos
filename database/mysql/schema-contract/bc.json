@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "ffa7eaeb22080a409e28b43b5a14999f922a85a232bc47c3b0879df0fb092f4b",
+ "migration_sha256": "98c1450847ebf4ca5039493292934cf5799b65029d5ad636a2617ceca924bbb7",
  "province": "bc",
  "schema": {
   "checks": [
@@ -172957,7 +172957,7 @@
     null,
     null,
     null,
-    12
+    13
    ],
    [
     "portal_booking_offer",
@@ -172969,7 +172969,7 @@
     null,
     null,
     null,
-    11
+    12
    ],
    [
     "portal_booking_offer",
@@ -172981,7 +172981,7 @@
     null,
     null,
     null,
-    14
+    15
    ],
    [
     "portal_booking_offer",
@@ -173017,7 +173017,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    9
+    10
    ],
    [
     "portal_booking_offer",
@@ -173089,7 +173089,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    10
+    11
    ],
    [
     "portal_booking_offer",
@@ -173113,7 +173113,7 @@
     null,
     null,
     null,
-    13
+    14
    ],
    [
     "portal_booking_offer",
@@ -173125,7 +173125,19 @@
     null,
     null,
     null,
-    15
+    16
+   ],
+   [
+    "portal_booking_offer",
+    "visit_mode",
+    "varchar(16)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
    ],
    [
     "prescribe",
