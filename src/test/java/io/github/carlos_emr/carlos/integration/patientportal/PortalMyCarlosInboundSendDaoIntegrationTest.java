@@ -708,6 +708,10 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         // The comparison is exact: the same letters in another case are another reference.
         assertThat(tx(() -> requests.findByRefForUpdate(CLINIC, ref.toLowerCase(java.util.Locale.ROOT)))).isEmpty();
         assertThat(tx(() -> requests.findByRefForUpdate(CLINIC.toUpperCase(java.util.Locale.ROOT), ref))).isEmpty();
+        // Spaces at the end are another reference and another clinic too, whatever the database's
+        // comparison makes of them (MariaDB ignores them for these columns).
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC, ref + " "))).isEmpty();
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC + " ", ref))).isEmpty();
     }
 
     /**
