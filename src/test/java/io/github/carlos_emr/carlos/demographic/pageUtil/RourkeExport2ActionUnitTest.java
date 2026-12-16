@@ -512,4 +512,16 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("V6B")
                 .doesNotContain("STALE_RESTRICTED_PATIENT");
     }
+
+    @Test
+    void shouldPreserveOneMonthEyeResult_whenTwoMonthVisitHasConcerns() {
+        var form = new io.github.carlos_emr.carlos.form.model.FormRourke2009();
+        form.setP1_eyes1mOk((byte) 1);
+        form.setP2_eyes2mOkConcerns((byte) 1);
+        var patient = io.github.carlos_emr.carlos.utility.LegacyXmlBeans.newInstance(
+                cdsrourke.PatientDocument.class, cdsrourke.PatientDocument.type).addNewPatient();
+        new RourkeExport2Action().buildPhysicalExam(patient, form);
+        assertThat(patient.getEYE1M()).isEqualTo(java.math.BigInteger.ZERO);
+        assertThat(patient.getEYE2M()).isEqualTo(java.math.BigInteger.ONE);
+    }
 }

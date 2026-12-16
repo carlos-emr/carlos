@@ -149,4 +149,23 @@ class EctSelectMeasurementGroup2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(styleDao, groupDao);
     }
+
+    @Test
+    void shouldRejectUnauthorisedGroupSelection_beforeUpdatingSession() {
+        when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
+        action.setForward("type");
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        assertThat(request.getSession().getAttribute("groupName")).isNull();
+        verifyNoInteractions(groupDao, styleDao);
+    }
+
+    @Test
+    void shouldRejectMalformedGroupNames_beforeUpdatingSession() {
+        action.setForward("type");
+        for (String value : List.of("    ", "Lab\nvalue", "<group>", "A".repeat(101))) {
+            action.setSelectedGroupName(value);
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        }
+        assertThat(request.getSession().getAttribute("groupName")).isNull();
+    }
 }

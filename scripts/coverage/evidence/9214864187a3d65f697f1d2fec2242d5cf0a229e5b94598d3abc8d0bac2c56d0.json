@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "12d2a7480995ad3f79ca4a3be62068f445f188db",
+  "comparisonSha256": "effc086c51f7e24e847919a83c19bcc0e9ce79905606019601bdb975933d843b",
+  "baselineCommit": "df2bea5a0d6ced5a9109760396125a55556c36a1",
+  "baselineSourceTree": "12d2a7480995ad3f79ca4a3be62068f445f188db",
+  "baselineReportSha256": "0e3a6afb379374f512b0fa9c440b56d9e3d2ec10bc7dc16d5e432f3af8c2a82b",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 clinical. 571 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AntenatalReportDao.java": {
+      "lines": 6.666666666666667,
+      "instructions": 12.352941176470589,
+      "branches": 0.0,
+      "missedLines": [
+        45,
+        46,
+        48,
+        50,
+        51,
+        52,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        89
+      ],
+      "missedBranchLines": [
+        51,
+        61,
+        63,
+        64,
+        68,
+        69,
+        86,
+        89
+      ],
+      "executableLines": 30,
+      "sourceBlob": "f2ca92cec6135d612f92fd1c0ed429684c475ab8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewConfig.java": {
+      "lines": 88.76404494382022,
+      "instructions": 93.11111111111111,
+      "branches": 78.78787878787878,
+      "missedLines": [
+        52,
+        53,
+        116,
+        120,
+        128,
+        137,
+        160,
+        172,
+        174,
+        175
+      ],
+      "missedBranchLines": [
+        90,
+        99,
+        104,
+        115,
+        119,
+        127,
+        131,
+        154,
+        158,
+        159,
+        162,
+        168,
+        170,
+        171,
+        174
+      ],
+      "executableLines": 89,
+      "sourceBlob": "ed00dfc9cf39294140f8b6d533ce4a84ff80d29c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlanner.java": {
+      "lines": 96.7741935483871,
+      "instructions": 99.35483870967742,
+      "branches": 87.5,
+      "missedLines": [
+        48
+      ],
+      "missedBranchLines": [
+        34,
+        39,
+        47,
+        51
+      ],
+      "executableLines": 31,
+      "sourceBlob": "3cb2f0d542a94e94024aa55549453f8e5fbf7825"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalRiskConfigService.java": {
+      "lines": 85.71428571428571,
+      "instructions": 81.48148148148148,
+      "branches": 100.0,
+      "missedLines": [
+        429
+      ],
+      "missedBranchLines": [],
+      "executableLines": 7,
+      "sourceBlob": "e37c72426693f9d97d04123a4da893b9819edafd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerChecklistHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "8749ecbb7d8c6c0239cf9589b7ec2b7873251ae0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerRiskHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 6,
+      "sourceBlob": "585901f32fab7bf9fff29df53b2ad7e6fa5dd33c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/DesAntenatalPlannerChecklistHandler_99_12.java": {
+      "lines": 80.0,
+      "instructions": 91.89189189189189,
+      "branches": 100.0,
+      "missedLines": [
+        404
+      ],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "ccbab99cc587a298eec72725ff09ffdfa6749708"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/PlannerMarkup.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "missedLines": [],
+      "missedBranchLines": [
+        25
+      ],
+      "executableLines": 11,
+      "sourceBlob": "5a1d6759cdbdfc712d7e313ccc901c34bf693cee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/gate/AnnualReviewEditor2Action.java": {
+      "lines": 73.52941176470588,
+      "instructions": 76.42857142857143,
+      "branches": 61.111111111111114,
+      "missedLines": [
+        47,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80
+      ],
+      "missedBranchLines": [
+        45,
+        46,
+        67,
+        70,
+        75
+      ],
+      "executableLines": 34,
+      "sourceBlob": "9822a4fbd01da5c6904e2772c1f311584eba0237"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/gate/SaveAnnualReviewChecklist2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "b2e39cceedb2c19f9f5c700e75c6e8c5155fda25"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/gate/SaveAnnualReviewRisk2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "3fec32dc31f2c7b12fdcec19b99e8ea42ebde2ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/gate/ViewDecision2Action.java": {
+      "lines": 80.0,
+      "instructions": 68.18181818181819,
+      "branches": 75.0,
+      "missedLines": [
+        104
+      ],
+      "missedBranchLines": [
+        103
+      ],
+      "executableLines": 5,
+      "sourceBlob": "52e7b70d61ffb6c42dc655cc5651bdcf4af613b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java": {
+      "lines": 72.5,
+      "instructions": 80.0,
+      "branches": 75.0,
+      "missedLines": [
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        239,
+        245,
+        274,
+        328,
+        430
+      ],
+      "missedBranchLines": [
+        140,
+        151
+      ],
+      "executableLines": 40,
+      "sourceBlob": "bc3bf1ae982b5aa08d31ad34503773adcdd28bcd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogConst.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "901022296d45aafa3857ca08d40ef2ada80599a0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "71467cc90acc0c8d908d500bc020793f4398b500"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 98.63013698630137,
+      "instructions": 99.71830985915493,
+      "branches": 89.28571428571429,
+      "missedLines": [
+        423
+      ],
+      "missedBranchLines": [
+        422,
+        445,
+        455,
+        456
+      ],
+      "executableLines": 73,
+      "sourceBlob": "59ddbf7a22c917cebd7076b971663b463a2dffcc"
+    }
+  }
+}

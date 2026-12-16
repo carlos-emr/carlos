@@ -51,12 +51,46 @@ class CaseManagementIssueProgramIdUnitTest extends CarlosUnitTestBase {
     private CaseManagementManagerImpl manager;
     private List<CaseManagementIssue> issues;
 
+    private org.mockito.MockedStatic<io.github.carlos_emr.CarlosProperties> configuration;
+
+    @org.junit.jupiter.api.AfterEach
+    void closeConfiguration() {
+        configuration.close();
+    }
+
     @BeforeEach
     void setUp() {
+        var properties = org.mockito.Mockito.spy(io.github.carlos_emr.CarlosProperties.getInstance());
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        configuration = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
         programs = mock(ProgramProviderDAO.class);
         manager = new CaseManagementManagerImpl();
         manager.setProgramProviderDao(programs);
         issues = List.of(mock(CaseManagementIssue.class));
+    }
+
+    @org.junit.jupiter.api.Test
+    void shouldUseTheActiveClinicRoleToSearchIssues_whenProgramsAreOff() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        var roles = mock(io.github.carlos_emr.carlos.services.security.RolesManager.class);
+        var assignments = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
+        var assignment = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+        assignment.setRoleName("doctor");
+        var role = new io.github.carlos_emr.carlos.model.security.Secrole();
+        role.setName("doctor");
+        var dao = mock(io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO.class);
+        manager.setIssueDAO(dao);
+        org.springframework.test.util.ReflectionTestUtils.setField(manager, "secUserRoleDao", assignments);
+        org.springframework.test.util.ReflectionTestUtils.setField(manager, "roleManager", roles);
+        when(assignments.getUserRoles("999998")).thenReturn(List.of(assignment));
+        when(roles.getRoles()).thenReturn(List.of(role));
+        when(dao.searchCount("headache", List.of(role))).thenReturn(2);
+
+        assertThat(manager.searchIssuesCount("999998", "0", "headache")).isEqualTo(2);
+        manager.searchIssues("999998", "0", "headache", 0, 10);
+        verify(dao).search("headache", List.of(role), 0, 10);
+        verifyNoInteractions(programs);
     }
 
     @ParameterizedTest

@@ -67,7 +67,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -302,6 +301,7 @@
 </head>
 
 <body>
+    <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
 <% if (showScheduleNav) { %>
     <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 <% } %>

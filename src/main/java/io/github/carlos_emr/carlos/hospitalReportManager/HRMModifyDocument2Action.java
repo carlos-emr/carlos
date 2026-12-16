@@ -549,9 +549,9 @@ public class HRMModifyDocument2Action extends ActionSupport {
 
         try {
             providers = mutateReport(Integer.parseInt(hrmDocumentId), () -> {
+                LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 // Bulk: the report lock loaded these links into HRMDocument.matchedDemographics, and
                 // removing them one by one through the EntityManager failed the commit flush.
-                LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 hrmDocumentToDemographicDao.deleteByHrmDocumentId(Integer.parseInt(hrmDocumentId));
                 mrpRoutingService.routeMatchedHrmToMrp(Integer.parseInt(hrmDocumentId), null,
                         actor == null ? null : actor.getLoggedInProviderNo());
@@ -599,7 +599,12 @@ public class HRMModifyDocument2Action extends ActionSupport {
         try {
             match = mutateReport(Integer.parseInt(hrmDocumentId), () -> {
                 int patientId = Integer.parseInt(demographicNo);
-                if (patientId <= 0 || demographicDao.getDemographicById(patientId) == null) {
+                LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+                if (patientId <= 0) throw new IllegalArgumentException("Invalid patient");
+                if (!HRMReportAccess.mayReadPatient(securityInfoManager, actor, patientId)) {
+                    throw new SecurityException("Cannot assign report to this patient");
+                }
+                if (demographicDao.getDemographicById(patientId) == null) {
                     throw new IllegalArgumentException("Patient does not exist");
                 }
                 // No inner catch. Clearing the existing links is not a best-effort preliminary: if it
@@ -612,7 +617,6 @@ public class HRMModifyDocument2Action extends ActionSupport {
                 // Bulk, not EntityManager.remove(): the report lock loaded these links into
                 // HRMDocument.matchedDemographics, and removing them one by one made the flush
                 // throw, so re-linking a report always failed.
-                LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
                 hrmDocumentToDemographicDao.deleteByHrmDocumentId(Integer.parseInt(hrmDocumentId));
 
                 HRMDocumentToDemographic demographicMapping = new HRMDocumentToDemographic();
@@ -630,6 +634,8 @@ public class HRMModifyDocument2Action extends ActionSupport {
                 return new PatientMatchResult(mrpRouted, providerAssignments(Integer.parseInt(hrmDocumentId)));
             });
             success = true;
+        } catch (SecurityException denied) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Tried to assign HRM document to demographic but failed.", e);
             response.setStatus(e instanceof IllegalArgumentException

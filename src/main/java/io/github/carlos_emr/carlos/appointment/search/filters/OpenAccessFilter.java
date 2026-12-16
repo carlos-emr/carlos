@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.appointment.search.filters;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
@@ -59,24 +58,19 @@ public class OpenAccessFilter implements AvailableTimeSlotFilter {
 
     private boolean isAllowedTime(DayWorkSchedule dayWorkScheduleTransfer, Calendar timeSlot, Map<String, String> params) {
 
-        long currentTimeMillis = getCurrentTimeMillis(params);
-        char[] openAccessCodes = {'o'};
-        if (params != null && params.get("codes") != null) {
-            openAccessCodes = params.get("codes").toCharArray();
-            Arrays.sort(openAccessCodes);
-        }
-
         for (CalendarScheduleCodePairTransfer entry : CalendarScheduleCodePairTransfer.toTransfer(dayWorkScheduleTransfer.getTimeSlots())) {
-            // find the time slot type for this entry
             if (entry.getDate().equals(timeSlot)) {
-                char c = entry.getScheduleCode();
-                if (Arrays.binarySearch(openAccessCodes, c) >= 0) {
-                    return (entry.getDate().getTimeInMillis() < (currentTimeMillis + java.time.Duration.ofDays(1).toMillis()));
-                }
+                return isAllowedTime(entry.getScheduleCode(), timeSlot, params);
             }
         }
+        return true;
+    }
 
-        return (true);
+    /** Reuse the same rolling 24-hour window at search and confirmation. */
+    public boolean isAllowedTime(char code, Calendar timeSlot, Map<String, String> params) {
+        String codes = params == null || params.get("codes") == null ? "o" : params.get("codes");
+        return codes.indexOf(code) < 0
+                || timeSlot.getTimeInMillis() < getCurrentTimeMillis(params) + java.time.Duration.ofDays(1).toMillis();
     }
 
     //Used for testing to be able to adjust when "now" is

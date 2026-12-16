@@ -893,7 +893,7 @@
                                 <div class="col-sm-4"><label for="name" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.name"/></label></div>
                                 <div class="col-sm-8"><input
                                     type="text" class="form-control form-control-sm" id="name" name="name"
-                                    value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : str((extraData.get("name")),"") %>' context="htmlAttribute"/>"/></div>
+                                    value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : java.util.Objects.toString(extraData.get("name"), "") %>' context="htmlAttribute"/>"/></div>
                             </div></span>
                             <%
 
@@ -902,7 +902,7 @@
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="name" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.name"/></label></div>
                                 <div class="col-sm-8"><input type="text" class="form-control form-control-sm" id="name" name="name"
-                                                                      value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : str((extraData.get("name")),"") %>' context="htmlAttribute"/>"/></div>
+                                                                      value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : java.util.Objects.toString(extraData.get("name"), "") %>' context="htmlAttribute"/>"/></div>
                             </div>
                             <%
                             }
@@ -912,7 +912,7 @@
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="name" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.name"/></label></div>
                                 <div class="col-sm-8"><input type="text" class="form-control form-control-sm" id="name" name="name"
-                                                                  value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : str((extraData.get("name")),"") %>' context="htmlAttribute"/>"/></div>
+                                                                  value="<carlos:encode value='<%= !pBrand.isEmpty() ? pBrand : java.util.Objects.toString(extraData.get("name"), "") %>' context="htmlAttribute"/>"/></div>
                             </div>
 
                             <% } %>
@@ -1043,7 +1043,7 @@
                             </div>
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="din" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.din"/></label></div>
-                                <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="din" id="din" value="<carlos:encode value='<%= str((extraData.get("din")), pDIN) %>' context="htmlAttribute"/>"/></div>
+                                <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="din" id="din" value="<carlos:encode value='<%= java.util.Objects.toString(extraData.get("din"), pDIN) %>' context="htmlAttribute"/>"/></div>
                             </div>
                             <%
                                 String dose = Objects.toString(extraData.get("dose"), "");
@@ -1138,7 +1138,7 @@
                                 <div class="col-sm-4"><label for="manufacture" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.manufacture"/></label></div>
                                 <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="manufacture"
                                                                                  id="manufacture"
-                                                                                 value="<carlos:encode value='<%= str((extraData.get("manufacture")), pMaker) %>' context="htmlAttribute"/>"/></div>
+                                                                                 value="<carlos:encode value='<%= java.util.Objects.toString(extraData.get("manufacture"), pMaker) %>' context="htmlAttribute"/>"/></div>
                             </div>
                         </fieldset>
                     </div><!-- end col-md-7 -->

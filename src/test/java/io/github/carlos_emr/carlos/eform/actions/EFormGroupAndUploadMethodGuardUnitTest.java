@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action;
@@ -140,13 +139,26 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(new RemoveFromGroup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
 
-        EFormData existing = new EFormData();
-        existing.setCurrent(true);
-        when(eFormDataDao.find(99)).thenReturn(existing);
+        when(eFormDataDao.retireCurrent(99)).thenReturn(true);
         request.setParameter("fdid", "99");
         assertThat(new RemEForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(existing.isCurrent()).isFalse();
-        verify(eFormDataDao).merge(existing);
+        verify(eFormDataDao).retireCurrent(99);
+    }
+
+    @Test
+    void shouldRefuseInvalidOrStaleDeletes_whenPostingFromTheFormList() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
+        var action = new RemEForm2Action();
+        request.setParameter("fdid", "invalid");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(eFormDataDao);
+
+        request.setParameter("fdid", "99");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(eFormDataDao).retireCurrent(99);
+        org.mockito.Mockito.verifyNoMoreInteractions(eFormDataDao);
     }
 
     @Test

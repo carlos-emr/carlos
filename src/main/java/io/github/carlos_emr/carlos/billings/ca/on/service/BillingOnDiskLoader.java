@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.List;
 import java.util.ArrayList;
@@ -69,8 +72,21 @@ public class BillingOnDiskLoader {
         this.outputFilenames = outputFilenames;
     }
 
-    private final SimpleDateFormat dateformatter = new SimpleDateFormat("yyyy-MM-dd");
-    private final SimpleDateFormat tsFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    // DateTimeFormatter is immutable and thread-safe; SimpleDateFormat is not, and this loader is a singleton.
+    private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * Formats a legacy {@link Date} in the JVM default time zone, as the former SimpleDateFormat did.
+     * {@code java.sql.Date#toInstant} throws, so the epoch millis are converted instead.
+     *
+     * @param value the date to format; a null value fails with a NullPointerException
+     * @param formatter one of the constants above
+     * @return the formatted text
+     */
+    private static String format(Date value, DateTimeFormatter formatter) {
+        return Instant.ofEpochMilli(value.getTime()).atZone(ZoneId.systemDefault()).format(formatter);
+    }
 
     /**
 
@@ -146,7 +162,7 @@ public class BillingOnDiskLoader {
 
         BillingONDiskName x = diskNameDao.getPrevDiskCreateDate(curDate, groupNo);
         if (x == null) return null;
-        return dateformatter.format(x.getCreateDateTime());
+        return format(x.getCreateDateTime(), DATE_FORMATTER);
     }
 
     /**
@@ -164,7 +180,7 @@ public class BillingOnDiskLoader {
     public String getDiskCreateDate(String diskId) {
         BillingONDiskName b = diskNameDao.find(Integer.parseInt(diskId));
         if (b == null) return null;
-        return dateformatter.format(b.getCreateDateTime());
+        return format(b.getCreateDateTime(), DATE_FORMATTER);
     }
 
     /**
@@ -207,8 +223,8 @@ public class BillingOnDiskLoader {
                 obj.setOhipfilename(b.getOhipFilename());
                 obj.setGroupno(b.getGroupNo());
                 obj.setClaimrecord(b.getClaimRecord());
-                obj.setCreatedatetime(tsFormatter.format(b.getCreateDateTime()));
-                obj.setUpdatedatetime(tsFormatter.format(b.getTimestamp()));
+                obj.setCreatedatetime(format(b.getCreateDateTime(), TIMESTAMP_FORMATTER));
+                obj.setUpdatedatetime(format(b.getTimestamp(), TIMESTAMP_FORMATTER));
                 obj.setStatus(b.getStatus());
                 obj.setTotal(b.getTotal());
 
@@ -312,10 +328,10 @@ public class BillingOnDiskLoader {
             obj.setGroupno(b.getGroupNo());
             obj.setClaimrecord(b.getCreator());
             obj.setClaimrecord(b.getClaimRecord());
-            obj.setCreatedatetime(tsFormatter.format(b.getCreateDateTime()));
+            obj.setCreatedatetime(format(b.getCreateDateTime(), TIMESTAMP_FORMATTER));
             obj.setStatus(b.getStatus());
             obj.setTotal(b.getTotal());
-            obj.setUpdatedatetime(tsFormatter.format(b.getTimestamp()));
+            obj.setUpdatedatetime(format(b.getTimestamp(), TIMESTAMP_FORMATTER));
 
             List<BillingONFilename> ff = filenameDao.findCurrentByDiskId(b.getId());
             List<DiskFilenameRow> rows = new ArrayList<>();
@@ -371,10 +387,10 @@ public class BillingOnDiskLoader {
             obj.setHCount(b.gethCount());
             obj.setRCount(b.getrCount());
             obj.setTCount(b.gettCount());
-            obj.setBatchDate(dateformatter.format(b.getBatchDate()));
+            obj.setBatchDate(format(b.getBatchDate(), DATE_FORMATTER));
 
-            obj.setCreatedatetime(tsFormatter.format(b.getCreateDateTime()));
-            obj.setUpdatedatetime(tsFormatter.format(b.getUpdateDateTime()));
+            obj.setCreatedatetime(format(b.getCreateDateTime(), TIMESTAMP_FORMATTER));
+            obj.setUpdatedatetime(format(b.getUpdateDateTime(), TIMESTAMP_FORMATTER));
             obj.setCreator(b.getCreator());
             obj.setAction(b.getAction());
             obj.setComment(b.getComment());

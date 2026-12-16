@@ -155,11 +155,22 @@ public class SecProviderDaoImpl extends AbstractJpaDao implements SecProviderDao
      * Finds Provider instances by a specified property and value.
      */
     public List findByProperty(String propertyName, Object value) {
-        logger.debug("finding Provider instance with property: " + propertyName
-                + ", value: " + value);
+        logger.debug("finding Provider instance with property: {}", propertyName);
         try {
             if (!ALLOWED_PROPERTIES.contains(propertyName)) {
                 throw new IllegalArgumentException("Invalid property name: " + propertyName);
+            }
+            if (PHONE.equals(propertyName) || WORK_PHONE.equals(propertyName)) {
+                var term = io.github.carlos_emr.carlos.phone.PhoneNumberParser.searchTerm((String) value);
+                if (term.digits().isEmpty()) return List.of();
+                boolean home = PHONE.equals(propertyName);
+                String query = home
+                        ? "from SecProvider p where cast(function('regexp_replace', p.phone, '[^0-9]', '') as String) like :digits"
+                        : "from SecProvider p where cast(function('regexp_replace', p.workPhone, '[^0-9]', '') as String) like :digits";
+                return entityManager().createQuery(query, SecProvider.class)
+                        .setParameter("digits", "%" + term.digits() + "%").getResultList().stream()
+                        .filter(p -> term.matches((home ? p.phoneAsNumber()
+                                : p.workPhoneAsNumber()).stored(), () -> "")).toList();
             }
             return JpqlQueryHelper.find(entityManager(),
                     "FROM SecProvider WHERE " + propertyName + " = ?1", value);

@@ -777,7 +777,8 @@ public final class Misc {
     }
 
     /**
-     * Encrypts a PIN using a simple character-based algorithm.
+     * Reproduces the legacy installation's PIN representation for verification only.
+     * New credentials use PinCredentials and the configured BCrypt encoder.
      * 
      * <p><strong>WARNING:</strong> This is a weak encryption method and should not be used
      * for securing sensitive data. Use proper encryption methods like BCrypt or Argon2

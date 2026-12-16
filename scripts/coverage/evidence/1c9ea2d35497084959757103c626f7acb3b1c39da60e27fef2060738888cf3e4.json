@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "992f0754be83552c4fa4b598d910dcfb1f2923f6",
+  "comparisonSha256": "3280894e454587ad4e907e15ca509076e79dcba208866bf5fdee0493ca32efd7",
+  "baselineCommit": "e569bd910457a3dfb7e9ac561ee5fb7b84a7ea1b",
+  "baselineSourceTree": "992f0754be83552c4fa4b598d910dcfb1f2923f6",
+  "baselineReportSha256": "a83af3892b478a7c1c903aeaa39fca03bf5349d479f048f44968307af29d3e11",
+  "baselineLane": "Focused BC billing unit tests, H2 billing and refusal DAOs and 10,000-claim synthetic export, and MariaDB BC Flyway billing, remittance and export tests. Maven Surefire with JaCoCo 0.8.16. Counts from Surefire XML. Only the five changed production sources are measured.",
+  "baselineTestCounts": {
+    "tests": 1996,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestEvidence": {
+    "merged-unit": {
+      "testReportsSha256": "fb99de8aa267f1de90156d97de5b4cdf98441ee9a016568efa214523a9f57bf7",
+      "execSha256": "80b52803530e248513e6dbdf7c9a32562d9122601a4e899f73491bdac1b7c3de",
+      "counts": {
+        "tests": 1870,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "merged-h2": {
+      "testReportsSha256": "1e113ee788f1ad184597b1033abcfa991ecd0160b1746fccdadff8945e084257",
+      "execSha256": "6b92f1f06a57339337d5224524229d89bee2612180f9035e5ef78d41b70a8b61",
+      "counts": {
+        "tests": 34,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "merged-flyway": {
+      "testReportsSha256": "389f397cd6432fabca314f9d391a8fb8fe19e929eec3633bac786327cccf18de",
+      "execSha256": "6d84ed68e0c9572629177c4ab8a8b7e199695905db73f739e07580e75a13041e",
+      "counts": {
+        "tests": 92,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "69291fb6f339201b5050a50e19a11897446e0b2d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanClaimFields.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "28a642337855751fb219fb4ef073d10afa5829e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanFileWriter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2d04159868455e0096882a0b1df7d38d63677ff3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/Teleplan/WCBTeleplanSubmission.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1f4ae5e9c76d98f3c7874d3fa9e17591f0ae3ca2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrors.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e0517290bd66fcca431d3d09902665aef2c1366"
+    }
+  }
+}

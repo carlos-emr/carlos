@@ -65,14 +65,14 @@
 					name="service<carlos:encode value='${row.code1}' context='htmlAttribute'/>"
 					value="<carlos:encode value='${row.code1}' context='htmlAttribute'/>"><carlos:encode value='${row.code1}' context='html'/>
 					<carlos:encode value='${row.desc1}' context='html'/></td>
-				<td class="topRightBorder"><input type="checkbox"
+				<td class="topRightBorder"><c:if test="${not empty row.code2}"><input type="checkbox"
 					name="service<carlos:encode value='${row.code2}' context='htmlAttribute'/>"
 					value="<carlos:encode value='${row.code2}' context='htmlAttribute'/>"><carlos:encode value='${row.code2}' context='html'/>
-					<carlos:encode value='${row.desc2}' context='html'/></td>
-				<td class="topBorder"><input type="checkbox"
+					<carlos:encode value='${row.desc2}' context='html'/></c:if></td>
+				<td class="topBorder"><c:if test="${not empty row.code3}"><input type="checkbox"
 					name="service<carlos:encode value='${row.code3}' context='htmlAttribute'/>"
 					value="<carlos:encode value='${row.code3}' context='htmlAttribute'/>"><carlos:encode value='${row.code3}' context='html'/>
-					<carlos:encode value='${row.desc3}' context='html'/></td>
+					<carlos:encode value='${row.desc3}' context='html'/></c:if></td>
 			</tr>
 			</c:forEach>
 			<tr>

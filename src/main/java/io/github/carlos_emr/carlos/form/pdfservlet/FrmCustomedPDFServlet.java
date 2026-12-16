@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 
 import java.io.*;
@@ -41,7 +43,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServlet;
@@ -353,17 +354,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 // this fax method shouldn't be here and will be removed in future edits.
                 res.setContentType("text/html");
                 PrintWriter writer = res.getWriter();
-                String faxNo = req.getParameter("pharmaFax");
-                String rawFaxNo = faxNo;
-                if (faxNo != null) {
-                    faxNo = faxNo.trim().replaceAll("\\D", "");
-                }
+                String rawFaxNo = req.getParameter("pharmaFax");
+                String faxNo;
                 String pharmaName = req.getParameter("pharmaName");
-                String faxNumber = req.getParameter("clinicFax");
-                if (faxNumber != null) {
-                    faxNumber = faxNumber.trim().replaceAll("\\D", "");
-                }
-                if (faxNo == null || faxNo.length() < 7) {
+                String faxNumber = FaxDestination.accountNumber(req.getParameter("clinicFax"));
+                if (rawFaxNo == null || rawFaxNo.isBlank()) {
                     res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                 } else {
@@ -393,9 +388,30 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     }
 
                     try {
-                        faxNo = io.github.carlos_emr.carlos.fax.provider.FaxDestination.forQueue(
-                                rawFaxNo, selectedFaxConfig.getProviderType());
-                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException _) {
+                        String pharmacyId = req.getParameter("faxPharmacyId");
+                        PhoneNumber destination;
+                        if (pharmacyId == null) {
+                            // Older open previews have no verified pharmacy id.
+                            destination = FaxDestination.readTyped(rawFaxNo);
+                        } else {
+                            PharmacyInfo selected;
+                            try {
+                                selected = new RxPharmacyData().getPharmacy(pharmacyId);
+                            } catch (RuntimeException failure) {
+                                reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
+                                return;
+                            }
+                            if (selected == null || !java.util.Objects.equals(selected.getFax(), rawFaxNo)) {
+                                res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                                writer.println("<div id='fax-failure'><h3>Error: Pharmacy fax changed. Reload the preview.</h3></div>");
+                                writer.flush();
+                                return;
+                            }
+                            destination = selected.faxAsNumber();
+                            pharmaName = selected.getName();
+                        }
+                        faxNo = FaxDestination.forQueue(destination, selectedFaxConfig.getProviderType());
+                    } catch (io.github.carlos_emr.carlos.fax.provider.FaxProviderException | io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException _) {
                         res.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                         writer.println("<div id='fax-failure'><h3>Error: Valid fax number not found!</h3></div>");
                         writer.flush();
@@ -421,7 +437,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
                         FaxJob faxJob = new FaxJob();
                         faxJob.setDestination(faxNo);
-                        faxJob.setFax_line(faxNumber);
+                        faxJob.setFax_line(selectedFaxConfig.getFaxNumber());
                         faxJob.setFile_name(pdfFile);
                         faxJob.setUser(selectedFaxConfig.getFaxUser());
                         faxJob.setRecipient(pharmaName);
@@ -467,7 +483,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 sbFilename.append(".pdf");
 
                 // set the Cache-Control header
-                res.setHeader("Cache-Control", "max-age=0");
+                res.setHeader("Cache-Control", "no-store");
                 res.setDateHeader("Expires", 0);
 
                 res.setContentType("application/pdf");
@@ -1633,7 +1649,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * <p>With that established, the image is, in priority order:</p>
      * <ol>
      *   <li>the signature-pad capture named by {@code imgFile} — only THIS provider's capture
-     *       ({@code signature_<loggedInProviderNo><digits>.jpg}) inside {@code java.io.tmpdir}, and
+     *       (a session-owned prescription capture), and
      *       only if it decodes as an image;</li>
      *   <li>the {@link DigitalSignature} stored on the prescription: a hand-drawn signature saved
      *       earlier, or the stamp applied on write. This is also what a reprint renders. It is used
@@ -1643,8 +1659,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
      * @return decoded image bytes, or {@code null} when no signature applies or the caller is not
      *         authorized for the prescription's patient
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: the pad file name is reduced to its base name and confined to java.io.tmpdir by PathValidationUtils.validatePath
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the pad file name is reduced to its base name and confined to java.io.tmpdir by PathValidationUtils.validatePath")
     byte[] resolveSignatureImage(HttpServletRequest req, LoggedInInfo loggedInInfo) {
         return resolveSignatureImage(req, loggedInInfo, loggedInInfo == null ? null : requestedPrescription(req));
     }
@@ -1704,31 +1718,20 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String prescribingProviderNo = prescription.getProviderNo();
         if (imgFile != null && !imgFile.isBlank() && signingProviderNo != null && !signingProviderNo.isBlank()
                 && signingProviderNo.equals(prescribingProviderNo)) {
-            try {
-                File tempDir = PathValidationUtils.validateConfiguredDirectory(System.getProperty("java.io.tmpdir"), "java.io.tmpdir");
-                File padFile = PathValidationUtils.validatePath(imgFile, tempDir);
-                // Only THIS provider's signature-pad capture is honoured. The pad writes
-                // signature_<requestId>.jpg into the shared java.io.tmpdir, and the request id is
-                // <providerNo><millis> (DigitalSignatureUtils.generateSignatureRequestId), where
-                // millis is System.currentTimeMillis() — exactly 13 digits from 2001 to 2286.
-                // Requiring EXACTLY 13 trailing digits gives an unambiguous boundary between the
-                // provider number and the timestamp, so a shorter provider number cannot prefix-match
-                // a longer provider's capture (e.g. "99999" claiming "999998"'s file) and fax a
-                // prescription under someone else's freshly drawn signature.
-                String padPattern = "signature_" + Pattern.quote(signingProviderNo) + "\\d{13}\\.jpg";
-                if (padFile.getName().matches(padPattern) && padFile.isFile()) {
-                    byte[] image = Files.readAllBytes(padFile.toPath());
-                    if (image.length > 0 && isRenderableImage(image)) {
+            var capture = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(
+                    req.getSession(false), signingProviderNo, imgFile);
+            if (capture != null && capture.module() == ModuleType.PRESCRIPTION
+                    && capture.patient() == demographicId && capture.writable(loggedInInfo, securityInfoManager)) {
+                try {
+                    byte[] image = capture.take();
+                    if (image != null && isRenderableImage(image)) {
                         return image;
                     }
-                    logger.debug("Signature pad file is empty or not a readable image; falling back to the stored prescription signature");
-                } else {
-                    logger.debug("Signature pad file not present or not a pad capture; falling back to the stored prescription signature");
+                } catch (IOException failure) {
+                    logger.warn("Unable to read prescription capture");
+                } finally {
+                    capture.discard();
                 }
-            } catch (SecurityException e) {
-                logger.warn("Blocked signature pad file path; falling back to the stored prescription signature ({})", e.getClass().getSimpleName());
-            } catch (IOException e) {
-                logger.warn("Unable to read signature pad file; falling back to the stored prescription signature ({})", e.getClass().getSimpleName());
             }
         }
 

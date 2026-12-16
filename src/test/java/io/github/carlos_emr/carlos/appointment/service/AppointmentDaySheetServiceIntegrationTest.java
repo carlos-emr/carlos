@@ -104,6 +104,15 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
                 provider, true, "start_time");
 
         assertThat(rows).extracting(AppointmentDaySheetRow::appointmentNo).containsExactlyInAnyOrderElementsOf(ids);
+        assertThat(appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00", null, true, "name"))
+                .extracting(AppointmentDaySheetRow::appointmentNo).containsAll(ids);
+        assertThatThrownBy(() -> appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00",
+                provider, true, "unknown_column")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(appointments.findDaySheet(DAY, DAY, "09:00:00", "09:30:00", null, false, "name"))
+                .filteredOn(row -> provider.equals(row.providerNo()))
+                .extracting(AppointmentDaySheetRow::appointmentNo).containsExactlyInAnyOrderElementsOf(ids);
+        assertThatThrownBy(() -> appointments.findDaySheet(DAY, DAY, "09:00:00", "09:30:00", provider, false, "unknown"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid day-sheet sort");
         for (AppointmentDaySheetRow row : rows) {
             String expectedVersion = tx.execute(status -> appointments.find(row.appointmentNo()).getEditVersion());
             assertThat(row.editVersion()).isEqualTo(expectedVersion);

@@ -164,7 +164,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>11-28-2016</version>
+		<version>12-10-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="serviceCode" name="billing_service_codes" value="G538A,G539A,G688A,G689A,G840A,G841A,G844A,G845A,G846A,G848A" />
@@ -329,7 +329,10 @@
 					AND boi.service_date &lt;= ${upperLimit.date}
 					GROUP BY boc.demographic_no
 				) boc2
-				ON( boc2.id = boi.id) 
+				ON (boc2.id = boi.ch1_id)
+				WHERE boi.service_code IN ${serviceCode}
+				AND boi.service_date &lt;= ${upperLimit.date}
+				GROUP BY boc2.demographic_no
 			) BILL
 			ON (d.demographic_no = BILL.demographic_no)
 		

@@ -172,6 +172,7 @@ class Case:
     response_budget_seconds: float | None = None
     headers: tuple[tuple[str, str], ...] = ()
     forbidden_rules: tuple[str, ...] = ()
+    request_content_type: str = "application/x-www-form-urlencoded"
 
 
 def request_case(name, issue, route, field, value, method="POST", extra=(), **kw):
@@ -263,6 +264,8 @@ def body_smuggling_targets(repo):
         "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
         "demographic/Contact": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
+        "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
+        "setProviderStaleDate": ("labMacroJSON.value", (("method", "saveLabMacroPrefs"),)),
     }
     generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
     first_argument = {}
@@ -474,7 +477,12 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"{name}-xss-still-inspected", 4575, route, field, XSS, "GET",
                                   expect="inbound", signatures=("941100", "941110")))
 
-    for name, route, method in (("vitals", VITALS, "POST"), ("tickler", TICKLERS, "GET")):
+    for name, route, method in (
+            ("vitals", VITALS, "POST"),
+            ("tickler", TICKLERS, "GET"),
+            ("scratch", "/carlos/Scratch", "POST"),
+            ("measurements-rest", "/carlos/ws/rs/measurements/1", "POST"),
+    ):
         for mime_index, mime in enumerate(("application/json", "application/json; charset=UTF-8")):
             for variant, value in variants:
                 cases.append(Case(f"{name}-json-{mime_index}-{variant}", 4574, method, route,
@@ -521,12 +529,12 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910, target + "Evil", field,
                                   SMUGGLING_SHAPES[1][1], extra=extra, **smuggling))
         # PUT keeps the body, so 921110 must still refuse it there: 1099 is POST only. GET has
-        # no body; it is refused on the argument, except for the four per-row names, which the
+        # no body; it is refused on the argument, except for the per-row/indexed names, which the
         # AFTER-CRS file exempts on every route and method (its documented trade-off).
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
         if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
-                         "waitinglist/SetupDisplayWaitingList"):
+                         "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
                                       SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
@@ -552,9 +560,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/form/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
         ("/carlos/rx/WriteToEncounter", ("body",), ()),
         ("/carlos/Scratch", ("scratchpad",), ()),
-        ("/carlos/documentManager/addEditDocument", ("docDesc", "source"), ()),
-        ("/carlos/documentManager/addEditHtml", ("docDesc", "source"), ()),
-        ("/carlos/documentManager/addLink", ("docDesc",), ()),
+        ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/addEditHtml", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
+        ("/carlos/documentManager/addLink", ("docDesc", "docSubClass", "html"), ()),
         ("/carlos/demographic/DemographicSearch", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
         ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
@@ -570,7 +578,7 @@ def build_cases(phrases, corpus, repo=ROOT):
          ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
         ("/carlos/Episode", ("episode.description",), ()),
-        ("/carlos/eform/addEForm", ("subject",), ()),
+        ("/carlos/eform/addEForm", ("subject", "carlos-eform-prose"), ()),
         ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
         ("/carlos/EnterSignature", ("signature",), ()),
         ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
@@ -615,6 +623,99 @@ def build_cases(phrases, corpus, repo=ROOT):
                                   extra=extra, **inbound))
         cases.append(request_case(f"second-pass-{slug}-wrong-GET", 6910, route, fields[0], RFI, "GET",
                                   extra=extra, **inbound))
+    # Issue #6910 (W3B-D04-01): PDF document annotation save (SaveAnnotatedDocument).
+    # Compact ink points serialize 5,000 points as one JSON scalar, staying inside
+    # SecArgumentsLimit 2000 while keeping text notes parsed and XSS-inspected.
+    ann_route = "/carlos/documentManager/SaveAnnotatedDocument?docId=1"
+    compact_ink_5000 = ",".join(
+        f"{round(0.05 + (i % 900) * 0.001, 4)},{round(0.05 + (i // 900) * 0.1, 4)}" for i in range(5000)
+    )
+    ann_ink_and_prose = json.dumps({
+        "sourceDigest": "a" * 64,
+        "annotations": [
+            {"type": "ink", "page": 1, "color": "black", "strokeWidth": 2, "points": compact_ink_5000},
+            {"type": "text", "page": 1, "color": "black", "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.1,
+             "text": corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]},
+        ],
+    })
+    ann_ink_then_xss = json.dumps({
+        "sourceDigest": "a" * 64,
+        "annotations": [
+            {"type": "ink", "page": 1, "color": "black", "strokeWidth": 2, "points": compact_ink_5000},
+            {"type": "text", "page": 1, "color": "black", "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.1, "text": XSS},
+        ],
+    })
+    ann_other_field_rfi = json.dumps({
+        "sourceDigest": RFI,
+        "annotations": [
+            {"type": "text", "page": 1, "color": "black", "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.1, "text": "ok"},
+        ],
+    })
+    cases.append(Case("annotation-save-5000-ink-and-prose", 6910, "POST", ann_route,
+                      ann_ink_and_prose, request_content_type="application/json"))
+    cases.append(Case("annotation-save-5000-ink-then-xss", 6910, "POST", ann_route,
+                      ann_ink_then_xss, request_content_type="application/json",
+                      expect="inbound", signatures=("941100", "941110")))
+    cases.append(Case("annotation-save-non-text-field-inspected", 6910, "POST", ann_route,
+                      ann_other_field_rfi, request_content_type="application/json", **inbound))
+
+    # Issue #6910 (W3B-D04-03): Add/Edit HTML Document and Link Document redirect HTML saves (1086).
+    redirect_html = (
+        '<!DOCTYPE html>\n<html><head>\n<meta charset="UTF-8">\n'
+        '<meta name="referrer" content="no-referrer">\n'
+        '<meta http-equiv="refresh" content="0; url=https://example.org/doc">\n'
+        '</head><body>\n<p><a href="https://example.org/doc">https://example.org/doc</a></p>\n</body></html>'
+    )
+    add_html_route = "/carlos/documentManager/addEditHtml"
+    cases.append(request_case("addedithtml-link-redirect-html", 6910, add_html_route, "html", redirect_html,
+                              extra=(("docDesc", "External Link (link)"), ("docType", "others"))))
+    cases.append(request_case("addedithtml-authored-html", 6910, add_html_route, "html",
+                              "<h1>Clinic Notice</h1><p>Patient &lt;?&gt;; find attached</p><p>day 3 post op\nSutures out</p>",
+                              extra=(("docDesc", "Notice"), ("docType", "others"))))
+    cases.append(request_case("addedithtml-html-route-Evil", 6910, add_html_route + "Evil", "html", redirect_html,
+                              expect="inbound", signatures=("941100", "941160")))
+    cases.append(request_case("addedithtml-html-wrong-GET", 6910, add_html_route, "html", redirect_html, "GET",
+                              expect="inbound", signatures=("941100", "941160")))
+    cases.append(request_case("addlink-internal-ip-url", 6910, "/carlos/documentManager/addLink", "html",
+                              "https://10.0.0.5/pacs/study?a=1&cmd=2",
+                              extra=(("docDesc", "PACS"), ("docType", "others"))))
+
+    # Issue #6910 (W3B-D04-05): Lab Macro Preferences JSON (1087, chained on unique method=saveLabMacroPrefs).
+    lab_macro_route = "/carlos/setProviderStaleDate"
+    lab_macro_payload = json.dumps([{
+        "name": "Normal; review",
+        "acknowledge": {"comment": corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]},
+    }])
+    cases.append(request_case("lab-macro-json-prose", 6910, lab_macro_route, "labMacroJSON.value", lab_macro_payload,
+                              extra=(("method", "saveLabMacroPrefs"),)))
+    cases.append(request_case("lab-macro-json-xss-still-inspected", 6910, lab_macro_route, "labMacroJSON.value", XSS,
+                              extra=(("method", "saveLabMacroPrefs"),), expect="inbound", signatures=("941100", "941110")))
+    for label, extras in (
+        ("other-method", (("method", "saveLabRecallPrefs"),)),
+        ("no-method", ()),
+        ("dup-method", (("method", "saveLabMacroPrefs"), ("method", "saveLabRecallPrefs"))),
+        ("cross-case-dup", (("method", "saveLabRecallPrefs"), ("METHOD", "saveLabMacroPrefs"))),
+    ):
+        cases.append(request_case(f"lab-macro-json-{label}", 6910, lab_macro_route, "labMacroJSON.value", RFI,
+                                  extra=extras, **inbound))
+
+    # Issue #7058: eForm author-named field prose carried in carlos-eform-prose (1168).
+    # Clinical prose passes in the carrier while XSS/data-HTML/javascript stay blocked on it,
+    # and prose left directly in an arbitrary author-named field remains inspected.
+    prose_nonce = "fedcba9876543210fedcba9876543210"
+    cases.append(Case("eform-prose-carried-save", 7058, "POST", LETTER, urlencode([
+        ("efmfid", "1"),
+        ("ClinicalNotes", f"carlos-eform-prose:{prose_nonce}:0"),
+        ("carlos-eform-prose", corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]),
+        ("carlos-eform-prose-nonce", prose_nonce),
+    ])))
+    for name, value, signatures in (
+        ("xss", XSS, ("941100", "941110")),
+        ("data-html", "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", ("941130", "941170")),
+        ("javascript", "javascript:alert(document.domain)", ("941170",)),
+    ):
+        cases.append(request_case(f"eform-prose-carrier-{name}-still-inspected", 7058, LETTER,
+                                  "carlos-eform-prose", value, expect="inbound", signatures=signatures))
     # Suggested text as Save posts it: every line of each list as its own value, "text:" + the line.
     suggested = tuple("text:" + line for line in corpus.split("\n") if line)
     for field in ("activeText", "inactiveText"):
@@ -1037,6 +1138,158 @@ def build_cases(phrases, corpus, repo=ROOT):
             cases.append(Case(f"lab-upload-{field}-{family}-still-inspected", 6976, "POST", lab_upload, body,
                               expect="inbound", signatures=signatures, headers=lab_headers))
 
+    # Exclusions 1070 and 1076: eForm JSON template saves (/ws/(rs|services)/eform[/<fid>]/json)
+    # and instance revisions (PUT /ws/(rs|services)/eform/instance/<fdid>) where callers echo GET's
+    # read-only `formHtml` field back. Only `ARGS:json.formHtml` is exempt on those routes/methods;
+    # every other JSON field (formName, subject, values.*), POST /instance, wrong routes, and RFI
+    # stay inspected.
+    html_doc = (
+        '<html><head><title>Fixture</title></head><body>'
+        '<form method="post" action="../eform/addEForm?efmfid=1">'
+        '<input type="text" name="bp" value="120/80"></form></body></html>'
+    )
+    json_ct = "application/json"
+    html_sigs = ("921130", "941140", "941160")
+    for mount in ("rs", "services"):
+        for name, method, route in (
+            (f"eform-json-{mount}-create", "POST", f"/carlos/ws/{mount}/eform/json"),
+            (f"eform-json-{mount}-update", "PUT", f"/carlos/ws/{mount}/eform/12/json"),
+        ):
+            cases.append(Case(name, 6334, method, route,
+                              json.dumps({"formName": "Template", "formHtml": html_doc}),
+                              request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{mount}-formname-xss-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/json",
+                          json.dumps({"formName": XSS, "formHtml": html_doc}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{mount}-rfi-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/json",
+                          json.dumps({"formName": "Template", "formHtml": RFI}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-echoed-html", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"fdid": 12, "subject": "Follow-up", "formHtml": html_doc,
+                                      "values": {"bp": "120/80"}}),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-json-suffix-echoed-html", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.json",
+                          json.dumps({"fdid": 12, "subject": "Follow-up", "formHtml": html_doc,
+                                      "values": {"bp": "120/80"}}),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-json-suffix-subject-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.json",
+                          json.dumps({"subject": XSS, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-subject-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"subject": XSS, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-values-xss-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": XSS}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-post-html-inspected", 6334, "POST",
+                          f"/carlos/ws/{mount}/eform/instance",
+                          json.dumps({"fid": 1, "demographicNo": 1, "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-wrong-route", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12Evil",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-instance-{mount}-put-xml-suffix-inspected", 6334, "PUT",
+                          f"/carlos/ws/{mount}/eform/instance/12.xml",
+                          json.dumps({"subject": "Follow-up", "formHtml": html_doc, "values": {"bp": "120/80"}}),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+
+        # Rule 1079: eForm PDF-page template saves (/ws/(rs|services)/eform[/<fid>]/pdf-pages).
+        # formHtml carries the six document families; pdfPages.pngs carries the three Base64
+        # families (941120/932140/942100). formName, pdfPages.names.*, RFI/LFI/PHP on pngs,
+        # and lookalike routes stay fully inspected.
+        page_names = [f"pdf-20261213-{'1' * 32}.png", f"pdf-20261213-{'2' * 32}.png", f"pdf-{'3' * 32}.png"]
+        noisy_pngs = ",".join((lab_upload_blob(5756), lab_upload_blob(1106), LAB_UPLOAD_SQLI))
+        pdf_payload = {
+            "formName": "Imported Template",
+            "formHtml": html_doc,
+            "baseFormName": "Imported Template",
+            "baseFingerprint": "01234567",
+            "pdfPages": {"names": page_names, "pngs": noisy_pngs},
+        }
+        for name, method, route in (
+            (f"eform-pdf-pages-{mount}-create", "POST", f"/carlos/ws/{mount}/eform/pdf-pages"),
+            (f"eform-pdf-pages-{mount}-update", "PUT", f"/carlos/ws/{mount}/eform/12/pdf-pages"),
+        ):
+            cases.append(Case(name, 7220, method, route, json.dumps(pdf_payload),
+                              request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-formname-xss-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "formName": XSS}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-rfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "formHtml": RFI}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-names-xss-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [XSS], "pngs": quiet}}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-pngs-lfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [page_names[0]], "pngs": "../../etc/passwd"}}),
+                          expect="inbound", signatures=("930110",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-pngs-rfi-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pages",
+                          json.dumps({**pdf_payload, "pdfPages": {"names": [page_names[0]], "pngs": RFI}}),
+                          expect="inbound", signatures=("931100",),
+                          request_content_type=json_ct))
+        cases.append(Case(f"eform-pdf-pages-{mount}-wrong-route-inspected", 7220, "POST",
+                          f"/carlos/ws/{mount}/eform/pdf-pagesEvil",
+                          json.dumps(pdf_payload),
+                          expect="inbound", signatures=html_sigs,
+                          request_content_type=json_ct))
+
+    # Exclusions 1069/1070: swapped method/path pairs, sibling formSubject XSS, other methods,
+    # non-numeric IDs, route suffixes, and wrong buses stay scored.
+    eform_html = "<html><body><script>alert(1)</script><img src='../images/logo.png'><form><input name='f'></form></body></html>"
+    eform_json_doc = json.dumps({"formName": "Template", "formSubject": "Routine", "formHtml": eform_html})
+    for bus in ("rs", "services"):
+        for label, method, route in (("swapped-post-id", "POST", f"/carlos/ws/{bus}/eform/42/json"),
+                                     ("swapped-put-noid", "PUT", f"/carlos/ws/{bus}/eform/json")):
+            cases.append(Case(f"eform-json-{bus}-{label}-blocked", 6177, method, route,
+                              body=eform_json_doc, expect="inbound",
+                              signatures=("941100", "941110"), request_content_type=json_ct))
+        cases.append(Case(f"eform-json-{bus}-formSubject-xss-blocked", 6177, "POST",
+                          f"/carlos/ws/{bus}/eform/json",
+                          body=json.dumps({"formSubject": XSS, "formHtml": "<p>ok</p>"}),
+                          expect="inbound", signatures=("941100", "941110"),
+                          request_content_type=json_ct))
+    cases.append(request_case("eform-json-get-query-blocked", 6177,
+                              "/carlos/ws/services/eform/json", "json.formHtml", XSS, "GET",
+                              expect="inbound", signatures=("941100", "941110")))
+    for label, method, route in (
+        ("delete-method", "DELETE", "/carlos/ws/services/eform/42/json"),
+        ("patch-method", "PATCH", "/carlos/ws/services/eform/42/json"),
+        ("non-numeric-id", "PUT", "/carlos/ws/services/eform/abc/json"),
+        ("route-suffix", "POST", "/carlos/ws/services/eform/jsonEvil"),
+        ("child-subpath", "POST", "/carlos/ws/services/eform/json/extra"),
+        ("sibling-nonjson", "PUT", "/carlos/ws/services/eform/42"),
+        ("wrong-bus", "POST", "/carlos/ws/other/eform/json"),
+    ):
+        cases.append(Case(f"eform-json-{label}-blocked", 6177, method, route,
+                          body=eform_json_doc, expect="inbound",
+                          signatures=("941100", "941110"), request_content_type=json_ct))
+
     if len({case.name for case in cases}) != len(cases):
         raise ValueError("duplicate case names")
     return cases
@@ -1374,8 +1627,9 @@ def perform_request(port, case, token, timeout):
     has_custom_ct = any(name.lower() == "content-type" for name, _ in case.headers)
     if case.method != "GET":
         if not has_custom_ct:
-            header_list.append(("Content-Type", "application/x-www-form-urlencoded"))
-        payload = case.body.encode("ascii")
+            header_list.append(("Content-Type", case.request_content_type))
+        encoding = "utf-8" if case.request_content_type.startswith("application/json") else "ascii"
+        payload = case.body.encode(encoding)
         header_list.append(("Content-Length", str(len(payload))))
     header_list.extend(case.headers)
     try:

@@ -76,7 +76,6 @@
 <!-- Classes needed for signature injection -->
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.utility.DigitalSignatureUtils" %>
 <%@page import="io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet" %>
 <!-- end -->
 <%
@@ -440,6 +439,7 @@
                                        value="<%= SafeEncode.forHtmlAttribute(patient.getFirstName())+ " " +SafeEncode.forHtmlAttribute(patient.getSurname()) %>"/>
                                 <input type="hidden" name="patientDOB"
                                        value="<carlos:encode value='<%= patientDOBStr %>' context="htmlAttribute"/>"/>
+                                <input type="hidden" name="faxPharmacyId" value="<carlos:encode value='<%= pharmacyId %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="pharmaFax" value="<carlos:encode value='<%= pharmaFax %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="pharmaName" value="<carlos:encode value='<%= pharmaName %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="pracNo" value="<carlos:encode value='<%= pracNo %>' context="htmlAttribute"/>"/>
@@ -572,15 +572,7 @@
                             <td height=25px width=25%><fmt:message key="RxPreview.msgSignature"/>:</td>
                             <td height=25px width=75% style="border-bottom: 2px solid;">
                                 <%
-                                    String signatureRequestId = null;
-                                    String imageUrl = null;
-                                    String startimageUrl = null;
-                                    String statusUrl = null;
-
-                                    signatureRequestId = loggedInInfo.getLoggedInProviderNo();
-                                    imageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
-                                    startimageUrl = request.getContextPath() + "/images/1x1.gif";
-                                    statusUrl = request.getContextPath() + "/PMmodule/ClientManager/check_signature_status.jsp?" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+                                    String startimageUrl = request.getContextPath() + "/images/1x1.gif";
 
                                     // Check for provider signature stamp (may differ from session user on reprints)
                                     boolean hasRxStampSignature = false;
@@ -603,42 +595,16 @@
                                     }
                                 %>
 
-                                <input type="hidden" name="<%= DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY %>"
-                                       value="<%=signatureRequestId%>"/>
-                                <img id="signature" style="width:300px; height:60px" src="<%=startimageUrl%>"
+                                <img id="signature" style="width:300px; height:60px" src="<%=SafeEncode.forHtmlAttribute(startimageUrl)%>"
                                      alt="digital_signature"/>
                                 <input type="hidden" name="imgFile" id="imgFile" value=""/>
 
                                 <script type="text/javascript">
-                                    var POLL_TIME = 2500;
-                                    var counter = 0;
-
                                     function refreshImage() {
-                                        counter++;
-                                        var img = document.getElementById("signature");
-                                        img.src = '<%=imageUrl%>&rand=' + counter;
-
-                                        // Modern fetch API
-                                        var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
-                                        var csrfToken = csrfEl ? csrfEl.value : '';
-                                        fetch('<%=statusUrl%>', {
-                                            method: 'POST',
-                                            credentials: 'same-origin',
-                                            headers: {
-                                                'Accept': 'text/html',
-                                                'X-Requested-With': 'XMLHttpRequest',
-                                                'CSRF-TOKEN': csrfToken
-                                            }
-                                        })
-                                        .then(function(response) {
-                                            return response.text();
-                                        })
-                                        .then(function(data) {
-                                            var x = data.trim();
-                                        })
-                                        .catch(function(error) {
-                                            console.error('Error checking signature status:', error);
-                                        });
+                                        // The parent supplies a confirmed stored ID after the association POST.
+                                        if (window.parent !== window && typeof window.parent.refreshImage === "function") {
+                                            window.parent.refreshImage();
+                                        }
                                     }
                                 </script>
                                 &nbsp;

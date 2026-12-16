@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {completeEncounterForm} = require('../src/main/webapp/form/form-completion');
+const {parseFragment} = require('parse5');
+const {completeEncounterForm, encounterTarget} = require('../src/main/webapp/form/form-completion');
 
 function fixture({globalId = '123', query = '?demographicNo=123', hidden = ['123'], legacy = false} = {}) {
   const actions = [];
@@ -169,6 +170,40 @@ test('the completion JSP encodes each request attribute once in JavaScript conte
   for (const name of ['demographicNo', 'diagnosisVT']) {
     assert.equal(jsp.split(`\u0024{carlos:forJavaScript(requestScope.${name})}`).length - 1, 1);
   }
+  function inlineScripts(node) {
+    if (node.tagName === 'script') {
+      return node.attrs.some(attr => attr.name === 'src') ? [] : [node.childNodes.map(child => child.value).join('')];
+    }
+    return (node.childNodes || []).flatMap(inlineScripts);
+  }
+  const scripts = inlineScripts(parseFragment(jsp));
+  assert.equal(scripts.length, 1, 'expected one inline completion script');
+  const script = scripts[0]
+    .replace('${carlos:forJavaScript(requestScope.demographicNo)}', '123')
+    .replace('${carlos:forJavaScript(requestScope.diagnosisVT)}', 'Saved');
+  for (const change of ['none', 'navigation', 'editor', 'note']) {
+    const f = fixture();
+    const events = new EventTarget();
+    const note = {value: '77'};
+    const query = f.opener.document.querySelectorAll;
+    f.opener.document.querySelectorAll = selector => selector.includes('noteId') ? [note] : query(selector);
+    require('node:vm').runInNewContext(script, {window: f.popup, document: events, completeEncounterForm, encounterTarget});
+    assert.deepEqual(f.actions, [], 'completion must await DOMContentLoaded');
+    if (change === 'navigation') f.opener.document = {...f.opener.document};
+    if (change === 'editor') f.opener.document.querySelector = () => f.otherEditor;
+    if (change === 'note') note.value = '78';
+    events.dispatchEvent(new Event('DOMContentLoaded'));
+    assert.equal(f.otherEditor.value, 'Other editor');
+    if (change === 'none') {
+      assert.equal(f.editor.value, 'Existing draft\nSaved');
+      assert.deepEqual(f.actions.at(-1), ['close']);
+    } else {
+      assert.equal(f.editor.value, 'Existing draft');
+      assert.equal(f.recovery.hidden, false);
+      assert.equal(f.reference.value, 'Saved');
+      assert.deepEqual(f.actions, []);
+    }
+  }
   assert.match(jsp, /\/form\/form-completion\.js/);
   assert.doesNotMatch(jsp, /write2Parent|self\.open\.window|onunload|request\.getAttribute\("diagnosisVT"\)/);
 });
@@ -210,7 +245,22 @@ test('the legacy chart refresh uses encounterConfig and rejects conflicting conf
 
 test('the generic Save and Exit page supplies either legacy or BC-AR patient parameter to the shared completion helper', () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/encounter/close.jsp'), 'utf8');
-  assert.match(page, /completeEncounterForm\(window,/);
+  assert.match(page, /defer src="[^"]+\/js\/completeEncounterPopup\.js"/);
+  assert.match(page, /data-demographic-no="\$\{carlos:forHtmlAttribute\(/);
+  const f = fixture();
+  const listeners = {};
+  const addEventListener = (event, fn) => { listeners[event] = fn; };
+  const button = {dataset: {demographicNo: '123'}, addEventListener};
+  Object.assign(f.popup, {completeEncounterForm, addEventListener});
+  const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/completeEncounterPopup.js'), 'utf8');
+  require('node:vm').runInNewContext(script, {
+    document: {getElementById: id => id === 'closeEncounterPopup' ? button : null}, window: f.popup,
+  });
+  assert.deepEqual(f.actions, [], 'wait for linked scripts before closing');
+  listeners.load();
+  assert.deepEqual(f.actions.map(action => action[0]), ['refresh', 'refresh', 'close']);
+  listeners.click();
+  assert.deepEqual(f.actions.at(-1), ['close']);
   assert.match(page, /not empty param\.demographic_no \? param\.demographic_no : param\.demographicNo/);
   assert.doesNotMatch(page, /window\.opener\.location\.reload\(/);
 });
@@ -223,7 +273,7 @@ test('the generic Save and Exit page supplies either legacy or BC-AR patient par
 function withChartPaste(f) {
   const vm = require('node:vm');
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js.jsp'), 'utf8');
-  const start = source.indexOf('    // Text a template or a measurement window adds');
+  const start = source.indexOf('    var noteSignPreflightPending');
   const end = source.indexOf('    function writeToEncounterNote(', start);
   assert.ok(start > 0 && end > start, 'the production hold and paste are present');
   f.editor.id = 'caseNote_note7';

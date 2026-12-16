@@ -235,3 +235,96 @@ test('shouldEncodeTheTestName_whenALabPageLinksToItsHistory', () => {
   }
   assert.match(page, /<%@ page import="io\.github\.carlos_emr\.carlos\.utility\.SafeEncode" %>/);
 });
+
+test('shouldEncodeParametersAndRecoverOnFailure_whenBcBillingCodeIsSavedInline', () => {
+  const page = read('billing', 'CA', 'BC', 'billingEditCode.jsp');
+  const fnStart = page.indexOf('function saveCode(');
+  const fnEnd = page.indexOf('</script>', fnStart);
+  assert.ok(fnStart >= 0 && fnEnd > fnStart, 'saveCode is present in billingEditCode.jsp');
+  const saveCodeScript = page.slice(fnStart, fnEnd);
+
+  const elements = {
+    save7: { style: { display: '' } },
+    working7: { style: { display: 'none' } },
+    id7: { value: '100' },
+    ival7: { value: '5% & +10' },
+    ibillservice7: { value: '2026-01-01' },
+    itermdate7: { value: '2026-12-31' },
+  };
+  const requests = [];
+  const alerts = [];
+  const context = {
+    document: { getElementById: (id) => elements[id] },
+    Math,
+    JSON,
+    alert: (msg) => alerts.push(msg),
+    shownDate: (v) => String(v || ''),
+    CarlosAjax: { request: (url, opts) => requests.push({ url, opts }) },
+  };
+  vm.createContext(context);
+  vm.runInContext(saveCodeScript, context);
+  vm.runInContext("saveCode(7, '00100', '10.00', '2026-01-01', '')", context);
+
+  assert.equal(requests.length, 1);
+  assert.equal(typeof requests[0].opts.parameters, 'object', 'parameters must be an object encoded by CarlosAjax');
+  const encoded = new URLSearchParams(requests[0].opts.parameters).toString();
+  assertDecodable(encoded, 'BC billingEditCode saveCode');
+  assert.equal(new URLSearchParams(encoded).get('val'), '5% & +10');
+  assert.equal(typeof requests[0].opts.onFailure, 'function', 'onFailure handler must restore Save button');
+
+  // Verify onFailure restores save7 and hides working7
+  requests[0].opts.onFailure();
+  assert.equal(elements.working7.style.display, 'none');
+  assert.equal(elements.save7.style.display, '');
+  assert.equal(alerts.length, 1);
+
+  // Verify non-JSON response in onSuccess also restores Save button instead of throwing
+  elements.save7.style.display = 'none';
+  elements.working7.style.display = '';
+  requests[0].opts.onSuccess({ responseText: '<html>400 Bad Request</html>' });
+  assert.equal(elements.working7.style.display, 'none');
+  assert.equal(elements.save7.style.display, '');
+  assert.equal(alerts.length, 2);
+});
+
+test('shouldEncodeEveryParameter_whenQueuedDocumentPreviewLoads', () => {
+  const page = read('oscarMDS', 'documentsInQueues.jsp');
+  const loader = slice(page, 'function showDocLab(', 'function createNewElement(', 'documentsInQueues showDocLab')
+    .replaceAll('<%= request.getContextPath() %>', '/carlos');
+  const body = loader.slice(0, loader.lastIndexOf('function createNewElement('));
+
+  const calls = [];
+  const context = {
+    $: () => ({}),
+    checkType: () => 'DOC',
+    document: { getElementById: () => null },
+    focusFirstDocLab: () => {},
+    CarlosAjax: { updater: (target, url, opts) => calls.push({ target, url, opts }) },
+  };
+  vm.createContext(context);
+  vm.runInContext(body, context);
+  vm.runInContext("showDocLab('docViews', '42', '999998', '-1', 'N', 'FAKE-O%Brien & Sons #2 +1', '10')", context);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/carlos/documentManager/ViewShowDocument');
+  assertDecodable(calls[0].opts.parameters, 'documentsInQueues showDocLab');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(calls[0].opts.parameters)), {
+    segmentID: '42',
+    providerNo: '999998',
+    searchProviderNo: '-1',
+    status: 'N',
+    demoName: 'FAKE-O%Brien & Sons #2 +1',
+    inQueue: '10',
+  });
+});
+
+test('shouldIncludeContextPathEncodeParamsAndUseWindowOpen_inBcPathNetSearchReports', () => {
+  const page = read('lab', 'CA', 'BC', 'searchreports.jsp');
+  assert.match(page, /String url = request\.getContextPath\(\) \+ "\/lab\/CA\/BC\/ViewSearchReports\?cmd_search=search&provider_no="\s*\+\s*SafeEncode\.forUriComponent\(provider_no\)/);
+  assert.match(page, /url \+= "&start=" \+ SafeEncode\.forUriComponent\(startParam\)/);
+  assert.match(page, /url \+= "&end=" \+ SafeEncode\.forUriComponent\(endParam\)/);
+  assert.doesNotMatch(page, /window\.opener\.open/);
+  assert.match(page, /labReport = window\.open\('<%= request\.getContextPath\(\) %>\/lab\/CA\/BC\/ViewReport\?pid=' \+ encodeURIComponent\(pid\)/);
+  assert.match(page, /if \(labReport\) \{\s*labReport\.focus\(\);\s*\}/);
+});
+

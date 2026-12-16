@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.IOException;
@@ -147,17 +148,16 @@ public class SRFaxProviderClient implements FaxProviderClient {
     /**
      * Sends an outbound fax through SRFax.
      *
-     * <p>The document is sent as base64 content and destination is taken from
-     * {@link FaxJob#getDestination()}.</p>
+     * <p>The document is sent as base64 content with the resolved queue destination.</p>
      */
     @Override
-    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException {
+    public FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, PhoneNumber destination) throws FaxProviderException {
         requireMatchingProviderType(faxConfig);
         validateCredentials(faxConfig);
 
         try {
             // Validate required fields before expensive file I/O
-            if (faxJob.getDestination() == null || faxJob.getDestination().trim().isEmpty()) {
+            if (destination.isEmpty()) {
                 throw new FaxProviderException("Fax destination number is required but was not provided");
             }
             if (faxConfig.getFaxNumber() == null || faxConfig.getFaxNumber().trim().isEmpty()) {
@@ -166,9 +166,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
             // Log at DEBUG level with masked destination to avoid PHI exposure
             if (logger.isDebugEnabled()) {
-                String maskedDestination = faxJob.getDestination().length() > 4
-                        ? "***" + faxJob.getDestination().substring(faxJob.getDestination().length() - 4)
-                        : "****";
+                String digits = destination.digits();
+                String maskedDestination = digits.length() > 4
+                        ? "***" + digits.substring(digits.length() - 4) : "****";
                 logger.debug("SRFax send requested destination={}", maskedDestination);
             }
 
@@ -179,10 +179,10 @@ public class SRFaxProviderClient implements FaxProviderClient {
             params.add(new BasicNameValuePair("sCallerID", toCallerId10(faxConfig.getFaxNumber())));
             params.add(new BasicNameValuePair("sSenderEmail", faxConfig.getSenderEmail()));
             params.add(new BasicNameValuePair("sFaxType", "SINGLE"));
-            params.add(new BasicNameValuePair("sToFaxNumber", toDialableNumber(faxJob.getDestination())));
+            params.add(new BasicNameValuePair("sToFaxNumber", dialDestination(destination)));
             params.add(new BasicNameValuePair("sFileName_1", faxJob.getFile_name()));
             JsonNode root = postDocument(getSrfaxApiUrl(), params, filePath, faxJob.getDocument());
-            ensureSuccess(root, "Failed to queue fax with SRFax");
+            ensureSuccess(root, "Failed to queue fax with SRFax", true);
 
             // SRFax returns the FaxDetailsID directly as a flat string in the Result field.
             // Example success response: {"Status":"Success","Result":"12345678"}
@@ -190,20 +190,12 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
             FaxJob result = new FaxJob();
             if (jobId == null || jobId.trim().isEmpty()) {
-                throw new FaxProviderException(
-                        "SRFax accepted the fax but returned no job id - job cannot be tracked; marking as error for manual resend");
+                throw FaxProviderException.unconfirmedSend("SRFax accepted the fax but returned no job id", null);
             }
             try {
                 result.setJobId(Long.parseLong(jobId.trim()));
             } catch (NumberFormatException e) {
-                // Without a numeric FaxDetailsID the job can neither be status-polled
-                // (getInprogressFaxesByJobId requires jobId) nor auto-resent (getReadyToSendFaxes
-                // requires jobId IS NULL with WAITING). Fail non-transient so the sender marks the
-                // job ERROR and it surfaces in Manage Faxes for a deliberate manual resend; an
-                // automatic retry could transmit the same PHI twice if SRFax did queue the fax.
-                throw new FaxProviderException(
-                        "SRFax accepted the fax but returned a non-numeric job id: " + jobId
-                                + " - marking as error for manual resend");
+                throw FaxProviderException.unconfirmedSend("SRFax accepted the fax but returned a non-numeric job id", e);
             }
 
             result.setStatus(FaxJob.STATUS.SENT);
@@ -399,21 +391,6 @@ public class SRFaxProviderClient implements FaxProviderClient {
     }
 
     /**
-     * Acknowledges inbound fax handling.
-     *
-     * <p>For SRFax we do not delete server-side faxes. Duplicate prevention is handled by
-     * pulling unread-only and marking as read via {@link #markFaxAsRead(FaxConfig, FaxJob)}
-     * after successful local import.</p>
-     */
-    @Override
-    public void deleteFax(FaxConfig faxConfig, FaxJob fax) throws FaxProviderException {
-        requireMatchingProviderType(faxConfig);
-
-        // Intentionally no-op for SRFax.
-        logger.debug("SRFax delete skipped (using unread/read semantics)");
-    }
-
-    /**
      * Fetches delivery status for outbound fax jobs.
      */
     @Override
@@ -501,13 +478,9 @@ public class SRFaxProviderClient implements FaxProviderClient {
      * @throws FaxProviderException when the value cannot be normalized to exactly 10 digits
      */
     String toCallerId10(String rawNumber) throws FaxProviderException {
-        String digits = rawNumber == null ? "" : rawNumber.replaceAll("\\D", "");
-        if (digits.length() == 11 && digits.startsWith("1")) {
-            digits = digits.substring(1);
-        }
-        if (digits.length() != 10) {
-            throw new FaxProviderException(
-                    "Sender fax number must normalize to 10 digits for SRFax caller ID (got " + digits.length() + " digits)");
+        String digits = FaxDestination.accountNumber(rawNumber);
+        if (digits == null) {
+            throw new FaxProviderException("Sender fax number must normalize to 10 digits for SRFax caller ID");
         }
         return digits;
     }
@@ -541,7 +514,17 @@ public class SRFaxProviderClient implements FaxProviderClient {
      * @throws FaxProviderException if the destination cannot be dialed by SRFax
      */
     public static String normalizeDestinationNumber(String rawNumber) throws FaxProviderException {
-        String trimmed = rawNumber == null ? "" : rawNumber.trim();
+        return dialDestination(FaxDestination.storedContact(rawNumber));
+    }
+
+    static String dialDestination(PhoneNumber number) throws FaxProviderException {
+        if (number.isNumber()) {
+            if (!number.areaCode().isEmpty()) return "1" + number.dialDigits();
+            if (number.dialDigits().startsWith("011") && number.e164().length() >= 9) return number.dialDigits();
+            throw new FaxProviderException("Destination fax number must contain 10-15 digits for SRFax "
+                    + "or 8-15 digits after '+' for an international line");
+        }
+        String trimmed = number.stored() == null ? "" : number.stored().trim();
         boolean explicitInternational = trimmed.startsWith("+");
         String digits = trimmed.replaceAll("\\D", "");
         if (explicitInternational) {
@@ -641,8 +624,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
             throws FaxProviderException {
         String prefix = org.apache.hc.core5.net.WWWFormCodec.format(params, java.nio.charset.StandardCharsets.UTF_8)
                 + "&sFileContent_1=";
-        HttpEntity request = new FaxDocumentEntity(prefix, "",
-                org.apache.hc.core5.http.ContentType.APPLICATION_FORM_URLENCODED, file, legacyDocument, true);
+        HttpEntity request = new FaxDocumentEntity(prefix, file, legacyDocument);
         return execute(endpoint, request, this::readMetadata);
     }
 
@@ -693,20 +675,39 @@ public class SRFaxProviderClient implements FaxProviderClient {
                 FaxResponseStream.abortOnClose(response);
                 int statusCode = response.getCode();
                 if (statusCode != HttpStatus.SC_OK) {
-                    throw new FaxProviderException("SRFax API returned HTTP " + statusCode +
-                            ": " + response.getReasonPhrase(), statusCode);
+                    String message = "SRFax API returned HTTP " + statusCode + ": " + response.getReasonPhrase();
+                    // A gateway can time out after the service has queued the document. Even
+                    // HTTP 202 without a trackable job must go through delivery verification.
+                    if (request instanceof FaxDocumentEntity document && document.hasStartedWriting()
+                            && !isDefiniteRejection(statusCode)) {
+                        throw FaxProviderException.unconfirmedSend(message, statusCode);
+                    }
+                    throw new FaxProviderException(message, statusCode);
                 }
 
                 HttpEntity entity = response.getEntity();
                 if (entity == null) {
+                    if (request instanceof FaxDocumentEntity) {
+                        throw FaxProviderException.unconfirmedSend("SRFax queue response was empty", null);
+                    }
                     throw new FaxProviderException("SRFax API returned null response entity");
                 }
 
                 return parser.read(entity);
             }
         } catch (IOException e) {
+            // execute() can fail before returning any response headers, even after
+            // the server received the whole fax. Only retry pre-upload failures.
+            if (request instanceof FaxDocumentEntity document && document.hasStartedWriting()) {
+                throw FaxProviderException.unconfirmedSend("SRFax queue response could not be read", e);
+            }
             throw new FaxProviderException("SRFax API communication failure", e, FaxProviderException.isTransientNetworkCause(e));
         }
+    }
+
+    private static boolean isDefiniteRejection(int status) {
+        return status >= HttpStatus.SC_BAD_REQUEST && status < HttpStatus.SC_INTERNAL_SERVER_ERROR
+                && status != HttpStatus.SC_REQUEST_TIMEOUT;
     }
 
     /**
@@ -736,13 +737,18 @@ public class SRFaxProviderClient implements FaxProviderClient {
     /**
      * Ensures provider response indicates success.
      */
+    private void ensureSuccess(JsonNode root, String errorMessage) throws FaxProviderException {
+        ensureSuccess(root, errorMessage, false);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void ensureSuccess(JsonNode root, String errorMessage) throws FaxProviderException {
+    private void ensureSuccess(JsonNode root, String errorMessage, boolean sending) throws FaxProviderException {
         // Per SRFax spec, Status is always at the top level of the JSON response.
         String status = textAt(root, "Status");
 
         if (status == null) {
+            if (sending) throw FaxProviderException.unconfirmedSend("SRFax queue response missing Status", null);
             // Check if Result contains data despite missing Status
             JsonNode result = nodeAt(root, "Result");
             if (result == null || result.isMissingNode() || result.isNull()) {
@@ -759,7 +765,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
                     "This may indicate an SRFax API version change.");
         }
 
-        String normalized = status.trim().toLowerCase();
+        String normalized = status.trim().toLowerCase(java.util.Locale.ROOT);
         if (normalized.contains("fail") || normalized.contains("error") || "0".equals(normalized)) {
             // Per SRFax spec, on failure the Result field is a flat string with the error reason.
             String message = textAt(root, "Result");
@@ -770,6 +776,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
         // unknown status as success previously let an API shape change silently corrupt the
         // pipeline (e.g. importing garbage or recording a send that never happened).
         if (!"success".equals(normalized) && !"1".equals(normalized)) {
+            if (sending) throw FaxProviderException.unconfirmedSend("Unrecognized SRFax queue status", null);
             throw new FaxProviderException(errorMessage
                     + ": SRFax returned unrecognized status '" + status
                     + "' - refusing to treat as success (possible API change)");

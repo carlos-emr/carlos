@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/UpdateBillingOnCorrection2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 14,
+    "sourceBlob": "df4a4df1b05fb4a4d579edcd846bf510f724b4d3"
+  },
+  "evidenceSha256": "1ff01332e66146c3ffd6999c5b9f3908dd2996cc0d00a871d0273a5842061a70"
+}

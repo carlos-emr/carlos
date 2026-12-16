@@ -55,7 +55,7 @@ public final class AddEditServiceCodeViewModel {
      *  description, value, percentage, billingservice_date, sliFlag,
      *  termination_date, displaystyle, min, max). */
     private final Properties prop;
-    /** Date → billingservice_no map for the multi-date dropdown. Linked-hash
+    /** billingservice_no → date map for the multi-date dropdown. Linked-hash
      *  preserved insertion order so the dropdown matches DB row order. */
     private final Map<String, String> codes;
     private final List<CssStyleEntry> cssStyles;

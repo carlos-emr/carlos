@@ -37,6 +37,27 @@ class JasperReportTemplatesIntegrationTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"label.xml", "label-appt.xml",
+            "oscar/oscarDemographic/label.xml", "oscar/oscarDemographic/Chartlabel.xml"})
+    void shouldPrintReadableHomeNumbers_whenTheQueryReturnsStoredText(String template) throws Exception {
+        try (var input = Files.newInputStream(Path.of("src/main/resources", template))) {
+            var report = JasperCompileManager.compileReport(input);
+            var line = new java.util.HashMap<String, Object>();
+            for (var field : report.getFields()) line.put(field.getName(), "");
+            line.put("year_of_birth", "1990");
+            line.put("phone", "+14165550100;ext=02");
+            var data = new net.sf.jasperreports.engine.data.JRMapCollectionDataSource(List.of(line));
+            var print = net.sf.jasperreports.engine.JasperFillManager.fillReport(report,
+                    new java.util.HashMap<>(), data);
+            assertThat(print.getPages().stream().flatMap(page -> page.getElements().stream())
+                    .filter(net.sf.jasperreports.engine.JRPrintText.class::isInstance)
+                    .map(net.sf.jasperreports.engine.JRPrintText.class::cast)
+                    .map(net.sf.jasperreports.engine.JRPrintText::getFullText))
+                    .anyMatch(text -> text.contains("416-555-0100 ext. 02"));
+        }
+    }
+
     private static boolean isJasperTemplate(Path path) {
         String name = path.toString();
         if (name.endsWith(".jrxml")) {

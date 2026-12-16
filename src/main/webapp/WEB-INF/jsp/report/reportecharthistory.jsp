@@ -154,12 +154,12 @@
         int intLimit2 = historyPageSize;
         if (historyOffset > 0) {
     %> <a
-        href="<%= request.getContextPath() %>/report/ViewReportecharthistory?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=intLimit2%>"><fmt:message key="report.reportecharthistory.lastPage"/></a> | <%
+        href="<%= request.getContextPath() %>/report/ViewReportecharthistory?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&limit1=<%=nLastPage%>&limit2=<%=intLimit2%>&splitectsize=<carlos:encode value='<%= splitectsize %>' context="uriComponent"/>"><fmt:message key="encounter.echartHistory.lastPage"/></a> | <%
     }
     if (Boolean.TRUE.equals(request.getAttribute("historyHasNext"))) {
 %> <a
         href="<%= request.getContextPath() %>/report/ViewReportecharthistory?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&limit1=<%=nNextPage%>&limit2=<%=intLimit2%>&splitectsize=<carlos:encode value='<%= splitectsize %>' context="uriComponent"/>">
-    <fmt:message key="report.reportecharthistory.nextPage"/></a> <%
+    <fmt:message key="encounter.echartHistory.nextPage"/></a> <%
     }
 %>
 </CENTER>

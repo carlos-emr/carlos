@@ -97,6 +97,7 @@ public final class QueryByExampleSqlValidator {
      */
     static final Set<String> SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
+            "appointmentsearch",
             "appuser",
             "casemgmt_note_lock",
             "cds_export_attempt",
@@ -120,6 +121,7 @@ public final class QueryByExampleSqlValidator {
             "cds_import_unit",
             "cds_import_upload",
             "cds_laboratory_result",
+            "clinical_program_referral",
             "emailconfig",
             "emaillog",
             "fax_config",
@@ -130,6 +132,7 @@ public final class QueryByExampleSqlValidator {
             "oscarjob",
             "oscarkeys",
             "pagemonitor",
+            "phone_number_original",
             "professionalspecialists",
             "property",
             "publickeys",

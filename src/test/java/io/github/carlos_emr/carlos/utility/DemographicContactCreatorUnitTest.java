@@ -29,12 +29,10 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -50,11 +48,6 @@ import org.junit.jupiter.api.Test;
  * {@code "Weiß"} from sorting as {@code "WEISS"} to sorting after every Latin letter.
  * This ordering is user-visible via the contact search screen.
  *
- * <p>Extends {@link CarlosUnitTestBase} because {@code DemographicContactCreator} resolves two
- * collaborators through {@code SpringUtils.getBean} in its static initializer; without the
- * mocked registry, merely touching {@code byLastName} throws {@code ExceptionInInitializerError}.
- * The comparator itself never uses those collaborators, so plain mocks suffice.
- *
  * @since 2026-09-16
  */
 @DisplayName("DemographicContactCreator.byLastName collation")
@@ -63,25 +56,11 @@ class DemographicContactCreatorUnitTest extends CarlosUnitTestBase {
 
     private ProfessionalSpecialistDao specialistDao;
     private SecurityInfoManager security;
-    private Object originalDao;
-    private Object originalSecurity;
 
     @BeforeEach
-    void registerStaticCollaborators() {
+    void registerCollaborators() {
         specialistDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
-        // The creator captures both collaborators once, in its static initializer, so a class
-        // loaded earlier by another test would hold that test's mocks. Point it at this test's.
-        originalDao = ReflectionTestUtils.getField(DemographicContactCreator.class, "professionalSpecialistDao");
-        originalSecurity = ReflectionTestUtils.getField(DemographicContactCreator.class, "securityInfoManager");
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", specialistDao);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", security);
-    }
-
-    @AfterEach
-    void restoreStaticCollaborators() {
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", originalDao);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", originalSecurity);
     }
 
     @Test

@@ -38,8 +38,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -74,6 +76,7 @@ import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -353,7 +356,7 @@ class TeleplanApiSendFailureUnitTest {
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(posts.get()).isEqualTo(1);
             ArgumentCaptor<TeleplanResponseLog> logged = ArgumentCaptor.forClass(TeleplanResponseLog.class);
-            verify(responseLog).persist(logged.capture());
+            verify(responseLog).persistInOwnTransaction(logged.capture());
             assertThat(logged.getValue().getResult()).isEqualTo("SUCCESS");
         } finally {
             if (previousDocumentDir == null) {
@@ -392,7 +395,7 @@ class TeleplanApiSendFailureUnitTest {
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             assertThat(upload ? api.putMSPFileForSend(claimFile(dir)) : api.logoff()).isNull();
-            verify(responseLog).persist(any(TeleplanResponseLog.class));
+            verify(responseLog).persistInOwnTransaction(any(TeleplanResponseLog.class));
         } finally {
             server.stop(0);
             restoreDocumentDir(previousDocumentDir);
@@ -406,7 +409,7 @@ class TeleplanApiSendFailureUnitTest {
     void shouldAnswerWithTheReply_whenItCannotBeLogged(boolean upload, @TempDir Path dir) throws Exception {
         HttpServer server = answering("#TID=001;Result=SUCCESS;Filename=;Msgs=;\n");
         TeleplanResponseLogDao responseLog = mock(TeleplanResponseLogDao.class);
-        doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persist(any());
+        doThrow(new IllegalStateException("synthetic log failure")).when(responseLog).persistInOwnTransaction(any());
         String previousDocumentDir = useDocumentDir(dir);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(TeleplanResponseLogDao.class)).thenReturn(responseLog);
@@ -492,12 +495,19 @@ class TeleplanApiSendFailureUnitTest {
         });
         server.start();
         String previousDocumentDir = useDocumentDir(dir);
-        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class)) {
+        // Trigger the real cancellation task only after the loopback reply. A slow runner can
+        // legitimately take longer than 300 ms. The unfinished-reply tests use real timeouts.
+        var scheduled = new ArrayDeque<Runnable>();
+        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class);
+             var futures = mockStatic(CompletableFuture.class, CALLS_REAL_METHODS)) {
+            futures.<Executor>when(() -> CompletableFuture.delayedExecutor(300L, TimeUnit.MILLISECONDS))
+                    .thenReturn(scheduled::add);
             TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(300));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
-            Thread.sleep(900);
+            assertThat(scheduled).hasSize(1);
+            scheduled.remove().run();
 
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(logs.messages()).noneMatch(message -> message.contains("was cancelled"));

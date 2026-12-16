@@ -1,0 +1,451 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d135cd6313bd54548b8f78cd9b6079e141db7bcf",
+  "comparisonSha256": "d439e117b257cdb9bb0e4fc65443d1207a71b7a54acaa4da5191b8e13472c925",
+  "baselineCommit": "b58e73b147b6bb0ca7f1c3487bd501a4759b26b0",
+  "baselineSourceTree": "d135cd6313bd54548b8f78cd9b6079e141db7bcf",
+  "baselineReportSha256": "7d3c30e5ff04c606c6db9d186e4c5b6db7fe9e2956f9442507f5a6495d577a74",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 transport. 968 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MoveMohFiles2Action.java": {
+      "lines": 69.04761904761905,
+      "instructions": 74.01129943502825,
+      "branches": 60.0,
+      "missedLines": [
+        214,
+        222,
+        271,
+        272,
+        279,
+        280,
+        292,
+        293,
+        398,
+        467,
+        495,
+        513,
+        543
+      ],
+      "missedBranchLines": [
+        179,
+        265,
+        266,
+        270,
+        278
+      ],
+      "executableLines": 42,
+      "sourceBlob": "18fab1205f9f6037f988822984b8bcb701aafa73"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 0,
+      "sourceBlob": "9a37818e4006ad9fd30ffe4e056d70a130efd7cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "07c5f4a719a4aa9aeb2d75551ac6a79c55397964"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/AddEditDocument2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.26605504587155,
+      "branches": 91.02564102564102,
+      "missedLines": [],
+      "missedBranchLines": [
+        171,
+        173,
+        679,
+        707,
+        835,
+        861
+      ],
+      "executableLines": 120,
+      "sourceBlob": "97e53116d03cf4cc0e17da9e3d3349b6207908c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java": {
+      "lines": 89.74358974358974,
+      "instructions": 88.63636363636364,
+      "branches": 60.0,
+      "missedLines": [
+        107,
+        108,
+        109,
+        478
+      ],
+      "missedBranchLines": [
+        106,
+        107,
+        476,
+        477,
+        512
+      ],
+      "executableLines": 39,
+      "sourceBlob": "4d853d50106484d3b13f71f4a74ff6e75115e378"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/drools/RuleBaseFactory.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "d9942288a693177efbd96a10322376d38a09c505"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java": {
+      "lines": 93.93939393939394,
+      "instructions": 90.51724137931035,
+      "branches": 91.66666666666667,
+      "missedLines": [
+        136,
+        147
+      ],
+      "missedBranchLines": [
+        146
+      ],
+      "executableLines": 33,
+      "sourceBlob": "80af453584b149fbbfb0aa5447d078fa2de8924c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSender.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "a9f29ddaa2bb0f9b2c5fc314604d86594b6e8495"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "lines": 87.23404255319149,
+      "instructions": 93.24894514767932,
+      "branches": 93.33333333333333,
+      "missedLines": [
+        244,
+        245,
+        246,
+        393,
+        394,
+        395
+      ],
+      "missedBranchLines": [
+        393
+      ],
+      "executableLines": 47,
+      "sourceBlob": "1474fc7f16b74f13c1e211c558a95ed3f4c86cab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 21,
+      "sourceBlob": "3551c0eb26cca8a038e9f654fad01dbe10d3634f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
+      "lines": 94.11764705882354,
+      "instructions": 95.97989949748744,
+      "branches": 84.375,
+      "missedLines": [
+        401,
+        402,
+        403
+      ],
+      "missedBranchLines": [
+        190,
+        276,
+        362,
+        405
+      ],
+      "executableLines": 51,
+      "sourceBlob": "940e3605eb1d48afa8de08aed04e18de9d90a601"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "lines": 30.434782608695652,
+      "instructions": 29.62962962962963,
+      "branches": 100.0,
+      "missedLines": [
+        196,
+        223,
+        230,
+        232,
+        453,
+        570,
+        929,
+        937,
+        944,
+        973,
+        1004,
+        1020,
+        1024,
+        1027,
+        1052,
+        1057
+      ],
+      "missedBranchLines": [],
+      "executableLines": 23,
+      "sourceBlob": "9711c2de0b5fa1c21c473ba9af7f7086d4293909"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/DhirSubmissionService.java": {
+      "lines": 91.66666666666667,
+      "instructions": 89.35361216730038,
+      "branches": 68.75,
+      "missedLines": [
+        73,
+        74,
+        75,
+        76
+      ],
+      "missedBranchLines": [
+        32,
+        33,
+        39,
+        41,
+        54,
+        81,
+        83,
+        84,
+        86
+      ],
+      "executableLines": 48,
+      "sourceBlob": "d03801f9d1d86dcf94156bb27522e486e2a3bf85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhir/SubmitImmunization2Action.java": {
+      "lines": 100.0,
+      "instructions": 94.77611940298507,
+      "branches": 62.06896551724138,
+      "missedLines": [],
+      "missedBranchLines": [
+        113,
+        114,
+        119,
+        125,
+        127,
+        129,
+        134,
+        135,
+        141,
+        143,
+        144,
+        165,
+        167,
+        178
+      ],
+      "executableLines": 83,
+      "sourceBlob": "740b6c36789c392fa9051d9c47d437fd5b55d1b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/BasePhsStarHandler.java": {
+      "lines": 100.0,
+      "instructions": 95.23809523809524,
+      "branches": 50.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        72
+      ],
+      "executableLines": 6,
+      "sourceBlob": "03b2f6bf7fd180c9878daa9187d283b53d49068e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "lines": 49.42528735632184,
+      "instructions": 43.31337325349301,
+      "branches": 44.44444444444444,
+      "missedLines": [
+        165,
+        180,
+        181,
+        184,
+        185,
+        186,
+        191,
+        202,
+        203,
+        204,
+        205,
+        243,
+        244,
+        264,
+        265,
+        266,
+        268,
+        271,
+        273,
+        274,
+        287,
+        288,
+        289,
+        290,
+        324,
+        325,
+        358,
+        359,
+        464,
+        465,
+        476,
+        770,
+        783,
+        791,
+        799,
+        814,
+        829,
+        901,
+        910,
+        1243,
+        1258,
+        1272,
+        1293,
+        1299
+      ],
+      "missedBranchLines": [
+        185,
+        204,
+        205,
+        289,
+        290,
+        690,
+        691,
+        695,
+        696,
+        699,
+        701,
+        704,
+        1129,
+        1131
+      ],
+      "executableLines": 87,
+      "sourceBlob": "9d8d952e4e2df5859502390ebbee98ec4fe2c2f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/upload/PhsStarHandler.java": {
+      "lines": 23.076923076923077,
+      "instructions": 18.96551724137931,
+      "branches": 0.0,
+      "missedLines": [
+        63,
+        65,
+        66,
+        76,
+        84,
+        85,
+        86,
+        92,
+        101,
+        102
+      ],
+      "missedBranchLines": [
+        66
+      ],
+      "executableLines": 13,
+      "sourceBlob": "3b4290384f1cd39c28990bdbd8d99287cbceab67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/PrintLabs2Action.java": {
+      "lines": 40.0,
+      "instructions": 33.333333333333336,
+      "branches": 100.0,
+      "missedLines": [
+        120,
+        125,
+        129
+      ],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "766e13c902027acd8caa039484f723067e90fc1d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/DHIRSubmissionManager.java": {
+      "lines": 96.7741935483871,
+      "instructions": 97.17514124293785,
+      "branches": 73.52941176470588,
+      "missedLines": [
+        83
+      ],
+      "missedBranchLines": [
+        64,
+        71,
+        72,
+        75,
+        78,
+        80
+      ],
+      "executableLines": 31,
+      "sourceBlob": "d9ed7cf2f76bd830547f7a75feb9d9f919935e75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java": {
+      "lines": 83.33333333333333,
+      "instructions": 79.33333333333333,
+      "branches": 85.71428571428571,
+      "missedLines": [
+        410,
+        411,
+        412,
+        413,
+        415,
+        417
+      ],
+      "missedBranchLines": [
+        412
+      ],
+      "executableLines": 36,
+      "sourceBlob": "4ff9911923cfa172c876019d1878f73175a0ea11"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleWeekLink.java": {
+      "lines": 100.0,
+      "instructions": 97.10144927536231,
+      "branches": 91.66666666666667,
+      "missedLines": [],
+      "missedBranchLines": [
+        186
+      ],
+      "executableLines": 10,
+      "sourceBlob": "4851cc4714eef5484fd07155d325cb0a37660d4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/BackupDownload.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        82
+      ],
+      "executableLines": 9,
+      "sourceBlob": "6946c48d79cf782fea8e0bd64fa1506e233a7588"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/zip.java": {
+      "lines": 87.5,
+      "instructions": 88.0952380952381,
+      "branches": 70.0,
+      "missedLines": [
+        138,
+        192,
+        195,
+        204,
+        205
+      ],
+      "missedBranchLines": [
+        124,
+        150,
+        159,
+        167
+      ],
+      "executableLines": 40,
+      "sourceBlob": "090ee40e71714780464718bca2746a4e3c6d6a58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/QueueCache.java": {
+      "lines": 100.0,
+      "instructions": 99.53703703703704,
+      "branches": 92.85714285714286,
+      "missedLines": [],
+      "missedBranchLines": [
+        132,
+        170
+      ],
+      "executableLines": 26,
+      "sourceBlob": "e4aedb5a213335bd4688489a40e473fea0dc462d"
+    }
+  }
+}

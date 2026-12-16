@@ -43,6 +43,7 @@ public class CaseManagementNoteLink implements Serializable {
     public static final Integer ALLERGIES = 3;
     public static final Integer LABTEST = 4; //represents the hl7TextMessage table
     public static final Integer DOCUMENT = 5;
+    public static final String DOCUMENT_ASSIGNMENT = "document-assignment";
     public static final Integer EFORMDATA = 6;
     public static final Integer DEMOGRAPHIC = 7;
     public static final Integer PREVENTIONS = 8;

@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.eform.gate;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import java.io.IOException;
 
 import jakarta.servlet.ServletException;
@@ -33,6 +35,8 @@ public class ViewEFormAddData2Action extends BaseEFormView2Action {
             HttpServletRequest request,
             HttpServletResponse response) throws ServletException, IOException {
         requirePrivilege(request, EFormViewRoutes.Privilege.EFORM_WRITE);
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo(request),
+                request.getParameter("demographic_no"), "_eform", "w");
         return forwardToInternalView(request, response, INTERNAL_VIEW);
     }
 }

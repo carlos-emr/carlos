@@ -1,12 +1,9 @@
 package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 
 import java.util.Calendar;
-import java.util.Collections;
-import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -33,21 +30,6 @@ public class OceanEReferralAttachmentUtil {
     public static void attachOceanEReferralConsult(String documentId, Integer demographicNo, String type) {
         Calendar calendar = Calendar.getInstance();
         calendar.add(Calendar.HOUR_OF_DAY, -1);
-        EReferAttachment eReferAttachment = eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
-        if (eReferAttachment == null) {
-            eReferAttachment = new EReferAttachment(demographicNo);
-        }
-        EReferAttachmentData attachmentData = new EReferAttachmentData(eReferAttachment, Integer.parseInt(documentId), type);
-
-        if (eReferAttachment.getId() != null) {
-            // If an eReferAttachment record exists, save the new attachment data only
-            eReferAttachmentDataDao.persist(attachmentData);
-        } else {
-            // If an eReferAttachment doesn't exist, save the attachment data with the new 
-            // eReferAttachment
-            List<EReferAttachmentData> attachments = Collections.singletonList(attachmentData);
-            eReferAttachment.setAttachments(attachments);
-            eReferAttachmentDao.persist(eReferAttachment);
-        }
+        eReferAttachmentDao.appendRecent(demographicNo, calendar.getTime(), Integer.parseInt(documentId), type);
     }
 }

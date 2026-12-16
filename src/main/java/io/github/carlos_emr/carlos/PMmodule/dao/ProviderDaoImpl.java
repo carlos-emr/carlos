@@ -32,6 +32,7 @@
 
 package io.github.carlos_emr.carlos.PMmodule.dao;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,16 +53,12 @@ import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacility;
-import io.github.carlos_emr.carlos.commn.model.ProviderFacilityPK;
 import io.github.carlos_emr.carlos.config.CacheConfig;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
 import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -102,29 +99,43 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     public List<Object[]> searchFaxRecipients(String term, int limit) {
         String literalTerm = term.toLowerCase(java.util.Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        // property has no unique key on (provider_no, name), so a provider can carry several
-        // faxnumber rows, and the write paths disagree about which one is current: saveProp()
-        // updates whichever row an unordered getProp() returns first, ProviderManager2 the last
-        // row it iterates, ProviderFaxUpdater every row; none inserts a second row. Neither
-        // "newest id" nor "first row" is therefore reliably the number the provider last saved.
-        // Faxes carry patient information, so fail closed: offer a provider only when every one
-        // of their faxnumber rows holds the same nonblank number (a cleared or conflicting row
-        // excludes them, and the clinician can still type a number). The rows are grouped once
-        // per provider in a derived table rather than by correlated subqueries: property has no
-        // index on provider_no, so a per-candidate subquery could rescan the table for each
-        // provider. One row per provider also makes the limit count providers, not rows.
-        return entityManager().createQuery(
-                "SELECT p, f.fax FROM Provider p JOIN ("
-                + "SELECT u.providerNo AS providerNo, MAX(TRIM(u.value)) AS fax FROM UserProperty u "
-                + "WHERE u.name = 'faxnumber' GROUP BY u.providerNo "
-                + "HAVING MIN(CASE WHEN u.value IS NULL OR TRIM(u.value) = '' THEN 0 ELSE 1 END) = 1 "
-                + "AND MIN(TRIM(u.value)) = MAX(TRIM(u.value))) f ON f.providerNo = p.providerNo "
-                + "WHERE p.status = '1' "
+        // Read every fax property of a provider before applying the result limit. A
+        // conflicting or cleared row anywhere in a group must exclude that provider.
+        if (limit <= 0) return List.of();
+        var query = entityManager().createQuery(
+                "SELECT p, u.value FROM Provider p JOIN UserProperty u ON u.providerNo = p.providerNo "
+                + "WHERE p.status = '1' AND u.name = 'faxnumber' "
                 + "AND (LOWER(p.lastName) LIKE :term ESCAPE '!' OR LOWER(p.firstName) LIKE :term ESCAPE '!') "
-                + "ORDER BY p.lastName, p.firstName, p.providerNo", Object[].class)
+                + "ORDER BY p.lastName, p.firstName, p.providerNo, u.id", Object[].class)
                 .setParameter("term", "%" + literalTerm + "%")
-                .setMaxResults(limit)
-                .getResultList();
+                .setHint(org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, 100);
+        List<Object[]> matches = new ArrayList<>();
+        try (var stream = query.getResultStream()) {
+            var rows = stream.iterator();
+            Provider provider = null;
+            String base = "";
+            String display = "";
+            boolean consistent = false;
+            while (rows.hasNext()) {
+                Object[] row = rows.next();
+                Provider next = (Provider) row[0];
+                var number = FaxDestination.storedContact((String) row[1]);
+                if (provider == null || !provider.getProviderNo().equals(next.getProviderNo())) {
+                    if (consistent) matches.add(new Object[]{provider, display});
+                    if (matches.size() == limit) return matches;
+                    provider = next;
+                    // Compare canonical bases only. A ten-digit domestic spelling must
+                    // never connect a foreign +CC number to an unrelated +1 number.
+                    base = number.e164();
+                    display = number.toString();
+                    consistent = !base.isEmpty();
+                } else {
+                    consistent &= base.equals(number.e164());
+                }
+            }
+            if (consistent) matches.add(new Object[]{provider, display});
+        }
+        return matches;
     }
 
     public boolean providerExists(String providerNo) {
@@ -471,54 +482,6 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         return results;
     }
 
-
-    @Override
-    public void addProviderToFacility(String provider_no, int facilityId) {
-        try {
-            ProviderFacility pf = new ProviderFacility();
-            pf.setId(new ProviderFacilityPK());
-            pf.getId().setProviderNo(provider_no);
-            pf.getId().setFacilityId(facilityId);
-            ProviderFacilityDao pfDao = SpringUtils.getBean(ProviderFacilityDao.class);
-            pfDao.persist(pf);
-        } catch (RuntimeException e) {
-            // chances are it's a duplicate unique entry exception so it's safe
-            // to ignore.
-            // this is still unexpected because duplicate calls shouldn't be
-            // made
-            log.warn("Unexpected exception occurred.", e);
-        }
-    }
-
-    @Override
-    public void removeProviderFromFacility(String provider_no,
-                                           int facilityId) {
-        ProviderFacilityDao dao = SpringUtils.getBean(ProviderFacilityDao.class);
-        for (ProviderFacility p : dao.findByProviderNoAndFacilityId(provider_no, facilityId)) {
-            dao.remove(p.getId());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Integer> getFacilityIds(String provider_no) {
-        Query query = entityManager().createNativeQuery(
-                "SELECT facility_id FROM provider_facility, Facility WHERE Facility.id = provider_facility.facility_id AND Facility.disabled = 0 AND provider_no = :providerNo");
-        query.setParameter("providerNo", provider_no);
-        return (List<Integer>) query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    /**
-     * Retrieves a list of provider IDs associated with the specified facility ID.
-     */
-    public List<String> getProviderIds(int facilityId) {
-        Query query = entityManager().createNativeQuery(
-                "SELECT provider_no FROM provider_facility WHERE facility_id = :facilityId");
-        query.setParameter("facilityId", facilityId);
-        return (List<String>) query.getResultList();
-    }
 
     @Caching(evict = {
         @CacheEvict(value = CacheConfig.PROVIDER_NAMES,             allEntries = true),

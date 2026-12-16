@@ -79,12 +79,11 @@ public class BillingOnLookupService {
     private static final String KEY_NOT_SAVE_SEARCH_FIRST = "billing.billingOnFavourite.msgNotSaveSearchFirst";
     private static final String KEY_NOT_SAVE_NAME_CHANGED = "billing.billingOnFavourite.msgNotSaveNameChanged";
     private static final String KEY_UPDATED = "billing.billingOnFavourite.msgUpdated";
-    private static final String KEY_NOT_UPDATED = "billing.billingOnFavourite.msgNotUpdated";
     private static final String KEY_ADDED = "billing.billingOnFavourite.msgAdded";
     private static final String KEY_NOT_ADDED = "billing.billingOnFavourite.msgNotAdded";
     private static final String KEY_NOTHING_TO_DELETE = "billing.billingOnFavourite.msgNothingToDelete";
     private static final String KEY_DELETED = "billing.billingOnFavourite.msgDeleted";
-    private static final String KEY_NOT_DELETED = "billing.billingOnFavourite.msgNotDeleted";
+    private static final String KEY_NOT_FOUND = "billing.billingOnFavourite.msgNotFound";
     private static final String LEVEL_INFO = "info";
     private static final String LEVEL_SUCCESS = "success";
     private static final String LEVEL_WARNING = "warning";
@@ -560,6 +559,15 @@ public class BillingOnLookupService {
         return retval;
     }
 
+    // The claim header reserves one character. Never infer male from missing data.
+    static String billingSex(String sex) {
+        return switch (sex == null ? null : sex.trim()) {
+            case "M", "m" -> "1";
+            case "F", "f" -> "2";
+            case null, default -> " ";
+        };
+    }
+
     /**
 
      * Returns patient cur billing demographic.
@@ -585,7 +593,7 @@ public class BillingOnLookupService {
             retval.add(d.getHin() == null ? "" : d.getHin());
             retval.add(d.getVer() == null ? "" : d.getVer());
             retval.add(d.getHcType() == null ? "" : d.getHcType());
-            retval.add(d.getSex().startsWith("F") ? "2" : "1");
+            retval.add(billingSex(d.getSex()));
             retval.add(d.getFamilyDoctor() == null ? "" : d.getFamilyDoctor());
             retval.add(d.getProviderNo() == null ? "" : d.getProviderNo());
             retval.add(d.getRosterStatus() == null ? "" : d.getRosterStatus());
@@ -640,7 +648,7 @@ public class BillingOnLookupService {
             retval.add(d.getHin());
             retval.add(d.getVer());
             retval.add(d.getHcType());
-            retval.add(d.getSex().startsWith("F") ? "2" : "1");
+            retval.add(billingSex(d.getSex()));
             retval.add(d.getFamilyDoctor() == null ? "" : d.getFamilyDoctor());
             retval.add(d.getProviderNo() == null ? "" : d.getProviderNo());
         }
@@ -732,12 +740,20 @@ public class BillingOnLookupService {
         // Method-level @Transactional overrides the class-level readOnly=true
         // — without it the merge below silently no-ops (Hibernate flush
         // mode MANUAL on read-only transactions drops the soft-delete).
-        List<BillingONFavourite> bs = billingONFavouriteDao.findByNameAndProviderNo(name, providerNo);
-        for (BillingONFavourite b : bs) {
+        // Favourites are one shared clinic list keyed by name, so any billing editor may delete
+        // one. Rows with a NULL provider_no (OSCAR 19 migration) must match too, so look up by
+        // name only and record the deleting provider on each row.
+        boolean deleted = false;
+        for (BillingONFavourite b : billingONFavouriteDao.findByName(name)) {
+            if (b.getDeleted() == 1) {
+                continue;
+            }
             b.setDeleted(1);
+            b.setProviderNo(providerNo);
             billingONFavouriteDao.merge(b);
+            deleted = true;
         }
-        return true;
+        return deleted;
     }
     // @ OSCARSERVICE
 
@@ -761,12 +777,17 @@ public class BillingOnLookupService {
     public boolean updateBillingFavouriteList(String name, String list, String providerNo) {
         // Method-level @Transactional overrides the class-level readOnly=true.
         List<BillingONFavourite> bs = billingONFavouriteDao.findByName(name);
+        boolean updated = false;
         for (BillingONFavourite b : bs) {
+            if (b.getDeleted() == 1) {
+                continue;
+            }
             b.setServiceDx(list);
             b.setProviderNo(providerNo);
             billingONFavouriteDao.merge(b);
+            updated = true;
         }
-        return true;
+        return updated;
     }
 
     /**
@@ -809,8 +830,7 @@ public class BillingOnLookupService {
         if (ok) {
             return new FavouriteMutationResult(KEY_UPDATED, name, LEVEL_SUCCESS, "search", formFields);
         }
-        captureFavouritePersistFields(request, formFields);
-        return new FavouriteMutationResult(KEY_NOT_UPDATED, name, LEVEL_DANGER, "edit" + name, formFields);
+        return new FavouriteMutationResult(KEY_NOT_FOUND, name, LEVEL_WARNING, "search", formFields);
     }
 
     private FavouriteMutationResult processFavouriteAdd(FavouriteMutationRequest request, String actionParam) {
@@ -845,7 +865,7 @@ public class BillingOnLookupService {
         if (ok) {
             return new FavouriteMutationResult(KEY_DELETED, name, LEVEL_SUCCESS, "search", formFields);
         }
-        return new FavouriteMutationResult(KEY_NOT_DELETED, name, LEVEL_DANGER, "edit" + name, formFields);
+        return new FavouriteMutationResult(KEY_NOT_FOUND, name, LEVEL_WARNING, "search", formFields);
     }
 
     private String buildFavouriteServiceList(FavouriteMutationRequest request, boolean padAtPrefix) {

@@ -52,6 +52,79 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class ChartProgramContextUnitTest extends CarlosUnitTestBase {
+    private org.mockito.MockedStatic<io.github.carlos_emr.CarlosProperties> configuration;
+
+    @org.junit.jupiter.api.BeforeEach
+    void exerciseDormantProgramSelection() {
+        var properties = org.mockito.Mockito.spy(io.github.carlos_emr.CarlosProperties.getInstance());
+        when(properties.isProgramsEnabled()).thenReturn(true);
+        configuration = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class);
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseProgramFixture() {
+        configuration.close();
+    }
+
+    @Test
+    void programsOffDoesNotConsultTheProgramLookup() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        EctProgram programs = mock(EctProgram.class);
+        MockHttpServletRequest request = chart(new MockHttpSession(), "101");
+        request.setParameter("programId", "17");
+        ChartProgramContext.initialize(request, programs, "100");
+        assertThat(ChartProgramContext.resolve(request)).isEqualTo("0");
+        verifyNoInteractions(programs);
+    }
+
+    @Test
+    void shouldIsolateClinicEditorsForTheSamePatientAndRetainTheWindowOnReload() {
+        configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenCallRealMethod();
+        MockHttpSession session = new MockHttpSession();
+        EctProgram programs = mock(EctProgram.class);
+        var first = chart(session, "101");
+        var second = chart(session, "101");
+        second.setParameter("case_program_id", "99");
+        ChartProgramContext.initialize(first, programs, "100");
+        ChartProgramContext.initialize(second, programs, "100");
+        String firstKey = ChartProgramContext.formKey(first, "101");
+        String secondKey = ChartProgramContext.formKey(second, "101");
+        assertThat(firstKey).isNotEqualTo(secondKey);
+        assertThat(ChartProgramContext.resolve(second)).isEqualTo("0");
+        var reopened = reload(session, "101", ChartProgramContext.token(first));
+        ChartProgramContext.initialize(reopened, programs, "100");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+        assertThat(ChartProgramContext.formKey(reopened, "101")).isEqualTo(firstKey);
+        verifyNoInteractions(programs);
+    }
+
+    @Test
+    void shouldReadTheTwoFieldContextOfAnAlreadyOpenClinicChart() throws Exception {
+        var reopened = chartFixture("101:0");
+        assertThat(ChartProgramContext.resolve(reopened)).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"101", "101:0:", "101:0:short", "101:0:nonce:extra", "invalid:0", "101:invalid"})
+    void shouldRefuseMalformedWindowDataEvenFromAnOlderIssuer(String payload) throws Exception {
+        var reopened = chartFixture(payload);
+        assertThatThrownBy(() -> ChartProgramContext.resolve(reopened)).isInstanceOf(SecurityException.class);
+    }
+
+    // Use an independent test-only issuer so changing the current writer cannot
+    // silently change the fixture for a chart opened by the previous release.
+    private MockHttpServletRequest chartFixture(String payload) throws Exception {
+        var session = new MockHttpSession();
+        var key = javax.crypto.KeyGenerator.getInstance("HmacSHA256").generateKey();
+        session.setAttribute(ChartProgramContext.class.getName() + ".signingKey", key.getEncoded());
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(key);
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        byte[] data = payload.getBytes(StandardCharsets.US_ASCII);
+        return reload(session, "101", encoder.encodeToString(data) + "." + encoder.encodeToString(mac.doFinal(data)));
+    }
+
     @Test
     void shouldKeepEveryIssuedWindowContext_whenTheFirstChartsOpenConcurrently() throws Exception {
         MockHttpSession session = new MockHttpSession();

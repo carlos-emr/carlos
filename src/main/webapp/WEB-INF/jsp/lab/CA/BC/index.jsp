@@ -30,6 +30,7 @@
 --%>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -53,12 +54,16 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link" %>
+<%@ page import="io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
 
     Hl7LinkDao linkDao = SpringUtils.getBean(Hl7LinkDao.class);
+    LabAssignmentReviewService assignmentReview = SpringUtils.getBean(LabAssignmentReviewService.class);
+    LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
 
 %>
 
@@ -84,6 +89,9 @@
                 var form = document.getElementById('patientLinkForm');
                 form.elements.pid.value = pid;
                 form.elements.demo_id.value = demographic;
+                for (const checkbox of form.querySelectorAll('input[name="chk"]')) {
+                    if (checkbox.value === String(pid)) checkbox.checked = false;
+                }
                 form.requestSubmit();
             }
 
@@ -141,10 +149,17 @@
                     Hl7Link link = (Hl7Link) o[1];
                     Hl7Obr obr = (Hl7Obr) o[2];
                     Demographic demo = (Demographic) o[3];
+                    String revision = assignmentReview.pathnetRevision(pid.getMessageId(), pid.getId(),
+                            link == null ? 0 : link.getDemographicNo(), actor);
+                    if (revision == null) continue;
+                    pageContext.setAttribute("pathnetPid", pid.getId());
+                    pageContext.setAttribute("pathnetRevision", revision);
             %>
             <tr class="<%=(other? "WhiteBG" : "LightBG")%>">
-                <td class="Text"><input type="checkbox" name="chk"
-                                        value="<%=pid.getId()%>" <%=demo == null ? "disabled" : ""%>/></td>
+                <td class="Text"><input type="hidden" name="revision_${carlos:forHtmlAttribute(pathnetPid)}" value="${carlos:forHtmlAttribute(pathnetRevision)}"/>
+                    <input type="checkbox" name="chk" value="${carlos:forHtmlAttribute(pathnetPid)}"
+                           aria-label="Confirm patient link for report ${carlos:forHtmlAttribute(pathnetPid)}. <%=SafeEncode.forHtmlAttribute(pid.getPatientName())%>"
+                           <%=demo == null ? "disabled" : ""%>/></td>
                 <td class="Text"><a href="#"
                                     onclick="return PopupLab('<%=pid.getId()%>');"><%=SafeEncode.forHtml(Misc.check(pid.getPatientName(), ""))%>
                 </a></td>

@@ -126,7 +126,8 @@ for (const scenario of ['no-preview', 'missing-frame', 'loading-frame', 'missing
     if (scenario === 'no-preview') assert.equal(s.disabled(), true, 'no preview still cannot be faxed');
     if (scenario === 'ready') {
       assert.match(signature.src, /rand=1$/);
-      assert.match(imageField.value, /signature_/);
+      assert.match(signature.src, /source=signature_stored&digitalSignatureId=12&rand=1$/);
+      assert.equal(imageField.value, '');
     }
   });
 }
@@ -231,4 +232,34 @@ test('direct fax submission returns before touching the preview while signature 
     vm.runInContext(jsp.slice(start, end).replace(/<%[\s\S]*?%>/g, 'fixture'), s.context);
     assert.equal(s.context.sendFax(false), false);
   }
+});
+
+test('tablet retains the drawing on failure, rotates the token and blocks concurrent saves', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/TabletSignature.js'), 'utf8');
+  const fields = { save: {}, clear: {}, signatureImage: {}, token: {value: 'initial'} };
+  const requests = [];
+  const events = [];
+  const jQuery = () => ({serialize: () => fields.token.value});
+  jQuery.ajax = options => requests.push(options);
+  const context = {
+    document: {getElementById: id => fields[id], querySelector: () => fields.token},
+    jQuery, canvas: {style: {}, toDataURL: () => 'image'}, contextPath: '/carlos',
+    _in_window: true, requestIdKey: 'initial', alert() {},
+    OnSignEvent(saved, dirty, id) { events.push([saved, dirty, id]); }
+  };
+  vm.runInNewContext(source.slice(source.indexOf('var savingSignature'), source.indexOf('//function that runs once')), context);
+  context.saveCanvas();
+  context.saveCanvas();
+  assert.equal(requests.length, 1);
+  requests[0].error({status: 500, getResponseHeader: () => 'a'.repeat(32)});
+  requests[0].complete();
+  assert.equal(fields.save.disabled, false);
+  assert.equal(events[0][1], true);
+  context.saveCanvas();
+  assert.equal(requests[1].data, 'a'.repeat(32));
+  requests[1].success('<input type="hidden" name="signatureId" value="711"/>', 'ok',
+    {getResponseHeader: () => 'b'.repeat(32)});
+  requests[1].complete();
+  assert.deepEqual(events[1], [true, false, '711']);
+  assert.equal(fields.token.value, 'b'.repeat(32));
 });

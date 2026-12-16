@@ -24,6 +24,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -36,6 +37,8 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
 
 
@@ -46,6 +49,15 @@ import org.springframework.stereotype.Repository;
 public class BillingONPaymentDaoImpl extends AbstractDaoImpl<BillingONPayment> implements BillingONPaymentDao {
     public BillingONPaymentDaoImpl() {
         super(BillingONPayment.class);
+    }
+
+    @Override
+    public void requireReadCommittedForDeletion() {
+        int isolation = entityManager.unwrap(Session.class).doReturningWork(Connection::getTransactionIsolation);
+        if (isolation != Connection.TRANSACTION_READ_COMMITTED) {
+            throw new BillingValidationException(
+                    "Payment deletion could not obtain a current view of the invoice. It was not deleted.");
+        }
     }
 
     public List<BillingONPayment> listPaymentsByBillingNo(Integer billingNo) {

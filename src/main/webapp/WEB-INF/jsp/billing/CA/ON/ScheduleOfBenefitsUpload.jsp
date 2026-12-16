@@ -151,6 +151,7 @@
                                                                                                   size="7" maxlength="8"
                                                                                                   style="margin-left:8px;"
                                                                                                   tabindex="8"/></span>
+                                <br/><small><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.ownFeeCodesNote"/></small>
                             </div>
                         </form>
                     </c:when>
@@ -170,7 +171,20 @@
                     <div class="alert alert-success"><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.successMessage"/></div>
                 </c:when>
                 <c:when test="${outcome == 'exception'}">
-                    <div class="alert alert-danger"><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.errorMessage"/></div>
+                    <div class="alert alert-danger">
+                        <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.errorMessage"/>
+                        <%-- Lines of the file that could not be read (#7154 D3). Nothing from the
+                             file is previewed or applied, Force update included, so each line is
+                             named here by its file line number (text, never grouped). --%>
+                        <c:if test="${not empty previewLineErrors}">
+                            <ul class="mb-0">
+                                <c:forEach var="lineError" items="${previewLineErrors}">
+                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.fileLineError"><fmt:param value="${lineError.line}"/><fmt:param><carlos:encode value='${lineError.reason}' context='html'/></fmt:param></fmt:message></li>
+                                </c:forEach>
+                            </ul>
+                            <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.fileLinesNotImported"/>
+                        </c:if>
+                    </div>
                 </c:when>
                 <c:when test="${outcome == 'uploadedPreviously'}">
                     <div class="alert "><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.alreadyProcessed"/></div>
@@ -223,10 +237,37 @@
             </c:if>
 
 
+            <%-- Selected changes the apply step refused (#7154 D3): named by fee code, or by
+                 position among the selected changes when the posted text has none. Every value
+                 is text, so fmt:param never groups a number. --%>
+            <c:if test="${not empty skippedChanges}">
+                <div class="alert alert-warning" role="alert"><ul class="mb-0">
+                    <c:forEach var="skipped" items="${skippedChanges}">
+                        <li><c:out value="${skipped.rawLine()}"/> — <c:out value="${skipped.message()}"/></li>
+                    </c:forEach>
+                </ul></div>
+            </c:if>
+            <c:if test="${not empty invalidChanges}">
+                <div class="alert alert-danger" role="alert">
+                    <ul class="mb-0">
+                        <c:forEach var="refused" items="${invalidChanges}">
+                            <c:choose>
+                                <c:when test="${not empty refused.code}">
+                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedChange"><fmt:param><carlos:encode value='${refused.code}' context='html'/></fmt:param></fmt:message></li>
+                                </c:when>
+                                <c:otherwise>
+                                    <li><fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.invalidSelectedRow"><fmt:param value="${refused.position}"/></fmt:message></li>
+                                </c:otherwise>
+                            </c:choose>
+                        </c:forEach>
+                    </ul>
+                </div>
+            </c:if>
+
             <c:if test="${not empty changes}">
                 <ul>
                     <c:forEach var="h" items="${changes}">
-                        <li><carlos:encode value='${h.code}' context='html'/> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.valueUpdatedTo"/> <carlos:encode value='${h.value}' context='html'/></li>
+                        <li><carlos:encode value='${h.code}' context='html'/> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.valueUpdatedTo"/> <carlos:encode value='${h.value}' context='html'/><c:if test="${not empty h.terminationDate}"> <fmt:message key="oscar.billing.CA.ON.billingON.sobUpload.terminatesOn"/> <carlos:encode value='${h.terminationDate}' context='html'/></c:if></li>
                     </c:forEach>
                 </ul>
             </c:if>

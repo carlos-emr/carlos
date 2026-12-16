@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
-import io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -48,25 +47,49 @@ import java.io.File;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 public class DelegateFactory {
 
     private static Logger logger = MiscUtils.getLogger();
-    private static UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
-    private static Map<String, EDTDelegate> edtDelegates = new HashMap<>();
+    private static final AtomicReference<UserPropertyDAO> USER_PROPERTIES =
+            new AtomicReference<>(SpringUtils.getBean(UserPropertyDAO.class));
+    private static final AtomicReference<ConcurrentMap<String, EDTDelegate>> DELEGATES =
+            new AtomicReference<>(new ConcurrentHashMap<>());
 
     public static EDTDelegate getEDTDelegateInstance(String serviceId) {
-        if (edtDelegates.get(serviceId) == null) {
-            edtDelegates.put(serviceId, newDelegate(serviceId));
+        String effective = serviceId == null || serviceId.isBlank()
+                ? CarlosProperties.getInstance().getProperty("mcedt.service.id") : serviceId;
+        if (effective == null || effective.isBlank()) throw new IllegalStateException("MCEDT service ID is missing");
+        while (true) {
+            var generation = DELEGATES.get();
+            EDTDelegate delegate = generation.computeIfAbsent(effective, DelegateFactory::newDelegate);
+            // If the account changed during construction, retry against the new cache.
+            if (DELEGATES.get() == generation) return delegate;
         }
-        return edtDelegates.get(serviceId);
     }
 
     public static EDTDelegate getEDTDelegateInstance() {
-        CarlosProperties props = CarlosProperties.getInstance();
-        return getEDTDelegateInstance(props.getProperty("mcedt.service.id"));
+        return getEDTDelegateInstance(null);
+    }
+
+    static String accountPassword(UserProperty property, CarlosProperties properties) {
+        String stored = property == null ? null : property.getValue();
+        if (stored == null || stored.isBlank()) return properties.getProperty("mcedt.service.pass");
+        // The historic column accepted arbitrary text, including a literal {ENC} prefix.
+        if (!stored.startsWith(UserProperty.MCEDT_PASSWORD_PREFIX)) return stored;
+        String ciphertext = stored.substring(UserProperty.MCEDT_PASSWORD_PREFIX.length());
+        if (ciphertext.isBlank() || !EncryptionUtils.isEncrypted(ciphertext)) {
+            throw new IllegalStateException("Invalid MCEDT account encoding");
+        }
+        try {
+            return EncryptionUtils.decrypt(ciphertext);
+        } catch (Exception failure) {
+            throw new IllegalStateException("MCEDT account password could not be decrypted", failure);
+        }
     }
 
     private static EDTDelegate newDelegate(String serviceId) {
@@ -76,19 +99,16 @@ public class DelegateFactory {
         config.setKeystoreUser(props.getProperty("mcedt.keystore.user"));
         config.setKeystorePassword(props.getProperty("mcedt.keystore.pass"));
         config.setUserNameTokenUser(props.getProperty("mcedt.service.user"));
-        //config.setUserNameTokenPassword(props.getProperty("mcedt.service.pass"));
-        UserProperty prop = userPropertyDAO.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-        config.setUserNameTokenPassword((prop == null || prop.getValue() == null || prop.getValue().trim().equals("")) ? props.getProperty("mcedt.service.pass") : prop.getValue());
+        config.setUserNameTokenPassword(accountPassword(
+                getUserPropertyDAO().getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD), props));
         config.setServiceUrl(props.getProperty("mcedt.service.url"));
         config.setConformanceKey(props.getProperty("mcedt.service.conformanceKey"));
-        config.setServiceId((serviceId == null || serviceId.trim().equals("")) ? props.getProperty("mcedt.service.id") : serviceId);
+        config.setServiceId(serviceId);
         config.setMtomEnabled(true);
         EdtClientBuilder builder = new EdtClientBuilder(config);
         setExternalClientKeystoreFilename(builder, props.getProperty("mcedt.service.clientKeystore.properties"));
         EDTDelegate edtDelegate = builder.build(EDTDelegate.class);
-        if (logger.isInfoEnabled()) {
-            logger.info("Created new EDT delegate " + edtDelegate);
-        }
+        logger.info("Created new EDT delegate");
         return edtDelegate;
     }
 
@@ -96,20 +116,18 @@ public class DelegateFactory {
      * Refreshes created delegates in the event that information has been updated
      */
     public static void refreshDelegates() {
-        // For each service id, create a new updated delegate
-        for (String serviceId : ActionUtils.getServiceIds()) {
-            edtDelegates.put(serviceId, newDelegate(serviceId));
-        }
-        // Suggests for the Garbage Collector to run in an effort to clean up any lingering connections
-        System.gc();
+        // An in-flight creation can only populate its original map. Rebuild lazily
+        // on first use, including service IDs absent from the configured defaults.
+        DELEGATES.set(new ConcurrentHashMap<>());
     }
 
     public static UserPropertyDAO getUserPropertyDAO() {
-        return userPropertyDAO;
+        return USER_PROPERTIES.get();
     }
 
     public static void setUserPropertyDAO(UserPropertyDAO userPropertyDAO) {
-        DelegateFactory.userPropertyDAO = userPropertyDAO;
+        USER_PROPERTIES.set(userPropertyDAO);
+        refreshDelegates();
     }
 
     /**

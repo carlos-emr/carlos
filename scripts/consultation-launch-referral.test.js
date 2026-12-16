@@ -179,3 +179,27 @@ test('the specialist detail request applies its answer through the selection che
   assert.match(body, /getProfessionalSpecialist', \{ id: specData\.specId \}, function\(xml\) \{\s*applySpecialistDetails\(specData\.specId, xml\);\s*\}\);/);
   assert.doesNotMatch(body, /getElementById\('annotation'\)/);
 });
+
+test('a conflict restores the draft consultant and clears stale recipient details when unavailable', () => {
+  const values = {'#service': '53'};
+  const fields = {};
+  const form = {
+    allSpecialistsData: [{specId: 9012, name: 'Draft consultant', phone: 'phone B', fax: 'fax B', address: 'address B'}],
+    jQuery: key => ({val(value) { if (value !== undefined) values[key] = value; return values[key]; }}),
+    onServiceSelected() {
+      for (const name of ['phone', 'fax', 'address']) fields[name] = '';
+      values['#specialist'] = ''; values['#specialistInput'] = '';
+    },
+    onSpecialistSelected: choice => Object.assign(fields, {phone: choice.phone, fax: choice.fax, address: choice.address})
+  };
+  const restore = vm.runInNewContext(sliceFunction('restoreDraftConsultant', 'function initializeConsultation') + '; restoreDraftConsultant', form);
+  Object.assign(fields, {phone: 'phone A', fax: 'fax A', address: 'address A'});
+  restore('9012', 'Draft consultant unavailable');
+  assert.equal(values['#specialist'], '9012');
+  assert.equal(values['#specialistInput'], 'Draft consultant');
+  assert.deepEqual(fields, {phone: 'phone B', fax: 'fax B', address: 'address B'});
+  restore('9013', 'Draft consultant unavailable');
+  assert.equal(values['#specialist'], '9013');
+  assert.equal(values['#specialistInput'], 'Draft consultant unavailable (9013)');
+  assert.deepEqual(fields, {phone: '', fax: '', address: ''});
+});

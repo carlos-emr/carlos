@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 68.75,
+    "instructions": 68.75,
+    "branches": 100.0,
+    "sourceBlob": "1abbaa366a3f44c1bc20dff4ad20c37e7fc5937c"
+  },
+  "evidenceSha256": "1b87e21d0e128b39ec3793edcc8a5a7ce24d316cbbdd9a882be266c6ff9065aa"
+}

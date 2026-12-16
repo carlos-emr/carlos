@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 
@@ -76,7 +77,7 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
      * @param bean     Current session information
      * @param request  Current request
      * @param Dao      View DAO responsible for rendering encounter
-     * @return Always returns a true boolean
+     * @return false for a denied patient or missing read access
      */
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
@@ -90,6 +91,11 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
             LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
             //set left hand module heading and link 
+            if (loggedInInfo == null || demographicNo == null || !demographicNo.matches("[1-9][0-9]{0,9}")
+                    || !securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", demographicNo)
+                    || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.parseInt(demographicNo))) {
+                return false;
+            }
             Dao.setLeftHeading(cmd);
             StringBuilder eConsultDisplayUrl = new StringBuilder(String.format("..%1$s%2$s", File.separator, "econsult"));
             eConsultDisplayUrl.append(String.format("?%1$s=%2$s", "demographicNo", demographicNo));
@@ -105,7 +111,7 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
 
             // build a list of completed eConsult PDF's to be displayed under the heading.
             List<Document> econsults = consultationManager.getEconsultDocuments(loggedInInfo, Integer.parseInt(demographicNo));
-            String documentDateString = "";
+            String documentDateString;
             String title = "";
             String url;
             int hash = 0;
@@ -118,9 +124,7 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
                 hash = Math.abs(cmd.hashCode());
                 documentId = econsult.getId();
                 documentDate = econsult.getContentdatetime();
-                if (documentDate != null) {
-                    documentDateString = dateFormatter.format(documentDate);
-                }
+                documentDateString = documentDate == null ? "" : dateFormatter.format(documentDate);
 
                 NavBarDisplayDAO.Item item = new NavBarDisplayDAO.Item();
 
@@ -132,13 +136,13 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
                 eConsultDocumentUrl.append(String.format("%1$s%2$s%3$s%4$s", File.separator, "documentManager", File.separator, "ManageDocument"));
                 eConsultDocumentUrl.append(String.format("%1$s%2$s=%3$s", "?", "method", "display"));
                 eConsultDocumentUrl.append(String.format("%1$s%2$s=%3$s", "&", "doc_no", documentId));
-                eConsultDocumentUrl.append(String.format("%1$s%2$s=%3$s", "&", "providerNo", user));
+                eConsultDocumentUrl.append("&providerNo=").append(SafeEncode.forUriComponent(user));
                 url = String.format("popupPage(700,800,'%1$s','%2$s');return false;", hash, eConsultDocumentUrl);
                 item.setURL(url);
 
                 // set visible title for a link to the actual document
-                title = econsult.getDocdesc();
-                item.setTitle(title);
+                title = java.util.Objects.toString(econsult.getDocdesc(), "");
+                item.setTitle(SafeEncode.forHtmlContent(title));
 
                 // Set the link title attribute. This is displayed when the mouse hovers over the link 
                 title += " " + documentDateString;

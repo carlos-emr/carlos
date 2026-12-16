@@ -23,6 +23,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
@@ -45,6 +46,7 @@ import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * Read-only loader for OHIP claim queries: bill lists by status / provider /
@@ -216,12 +218,36 @@ public class BillingOnClaimLoader {
 
     }
 
-    // invoice report
+    // Legacy header-only callers retain their public nonnegative claim amount contract.
     public List getBill(String billType, String statusType, String providerNo,
                         String startDate, String endDate, String demoNo,
                         String serviceCodes, String dx, String visitType) {
+        return legacyHeaders(getItemReport(billType, statusType, providerNo, startDate,
+                endDate, demoNo, serviceCodes, dx, visitType));
+    }
 
-        List<BillingClaimHeaderDto> retval = new ArrayList<BillingClaimHeaderDto>();
+    /** Display one report row with the stored net payment of its patient-pay item. */
+    public record ItemReportRow(BillingClaimHeaderDto header, BigDecimal itemNetPaid) {
+        public static ItemReportRow headerOnly(BillingClaimHeaderDto header) {
+            return new ItemReportRow(header, null);
+        }
+
+        public String paidForReport() {
+            return itemNetPaid == null ? header.paid() : BillingMoney.format(itemNetPaid);
+        }
+    }
+
+    static List<BillingClaimHeaderDto> legacyHeaders(List<ItemReportRow> rows) {
+        List<BillingClaimHeaderDto> result = new ArrayList<>(rows.size());
+        for (ItemReportRow row : rows) {
+            result.add(row.itemNetPaid() == null ? row.header() : row.header().withPaid(row.paidForReport()));
+        }
+        return result;
+    }
+
+    public List<ItemReportRow> getItemReport(String billType, String statusType, String providerNo,
+            String startDate, String endDate, String demoNo, String serviceCodes, String dx, String visitType) {
+        List<ItemReportRow> retval = new ArrayList<>();
         BillingClaimHeaderDto ch1Obj = null;
 
         BillingClaimReportFilter filter = new BillingClaimReportFilter(
@@ -255,9 +281,10 @@ public class BillingOnClaimLoader {
                     ch1Obj = ch1Obj.withSettleDate(payDate.getValue());
                 }
 
+                BigDecimal itemNetPaid = null;
                 if ("PAT".equals(ch1Obj.payProgram())) {
-                    BigDecimal amountPaid = billOnItemPaymentDao.getAmountPaidByItemId(Integer.parseInt(b.billingOnItemId()));
-                    ch1Obj = ch1Obj.withPaid(amountPaid.toString());
+                    itemNetPaid = Objects.requireNonNull(
+                            billOnItemPaymentDao.getNetAmountPaidByItemId(Integer.parseInt(b.billingOnItemId())));
                 } else {
                     // Dedup ch1.paid across the bi×ch1 join: a 3-item claim
                     // returns 3 rows that all carry the same ch1.paid value.
@@ -270,7 +297,7 @@ public class BillingOnClaimLoader {
                         ch1Obj = ch1Obj.withPaid("0.00");
                     }
                 }
-                retval.add(ch1Obj);
+                retval.add(new ItemReportRow(ch1Obj, itemNetPaid));
 
                 prevId = ch1Obj.getId();
             }
@@ -323,7 +350,7 @@ public class BillingOnClaimLoader {
                     "visitLocation", visitLocation);
         }
 
-        applySort(retval, sortName, sortOrder);
+        applySort(retval, sortName, sortOrder, Function.identity());
         return retval;
     }
 
@@ -340,19 +367,19 @@ public class BillingOnClaimLoader {
         return extDao.getClaimExtItem(billingNo, null, BillingONExtDao.KEY_PAY_DATE);
     }
 
-    private void applySort(List<BillingClaimHeaderDto> retval, String sortName, String sortOrder) {
+    private <R> void applySort(List<R> retval, String sortName, String sortOrder, Function<R, BillingClaimHeaderDto> header) {
         if (sortOrder == null) {
             sortOrder = "asc";
         }
 
         if (sortName != null && "ServiceDate".equals(sortName)) {
-            Collections.sort(retval, SERVICE_DATE_COMPARATOR);
+            retval.sort(Comparator.comparing(header, SERVICE_DATE_COMPARATOR));
         }
         if (sortName != null && "DemographicNo".equals(sortName)) {
-            Collections.sort(retval, DEMOGRAPHIC_NO_COMPARATOR);
+            retval.sort(Comparator.comparing(header, DEMOGRAPHIC_NO_COMPARATOR));
         }
         if (sortName != null && "VisitLocation".equals(sortName)) {
-            Collections.sort(retval, VISIT_LOCATION_COMPARATOR);
+            retval.sort(Comparator.comparing(header, VISIT_LOCATION_COMPARATOR));
         }
         if (sortOrder.equals("desc")) {
             Collections.reverse(retval);
@@ -432,7 +459,14 @@ public class BillingOnClaimLoader {
 
     //invoice report
     public List<BillingClaimHeaderDto> getBillWithSorting(String[] billType, String statusType, String providerNo, String startDate, String endDate, String demoNo, List<String> serviceCodes, String dx, String visitType, String visitLocation, String sortName, String sortOrder, String paymentStartDate, String paymentEndDate, String claimNo) {
-        List<BillingClaimHeaderDto> retval = new ArrayList<BillingClaimHeaderDto>();
+        return legacyHeaders(getItemReportWithSorting(billType, statusType, providerNo, startDate, endDate,
+                demoNo, serviceCodes, dx, visitType, visitLocation, sortName, sortOrder, paymentStartDate, paymentEndDate, claimNo));
+    }
+
+    public List<ItemReportRow> getItemReportWithSorting(String[] billType, String statusType, String providerNo,
+            String startDate, String endDate, String demoNo, List<String> serviceCodes, String dx, String visitType,
+            String visitLocation, String sortName, String sortOrder, String paymentStartDate, String paymentEndDate, String claimNo) {
+        List<ItemReportRow> retval = new ArrayList<>();
 
         try {
             String prevId = null;
@@ -459,9 +493,9 @@ public class BillingOnClaimLoader {
                 ch1Obj = ch1Obj.withClinic(ch1.getClinic());
                 ch1Obj = ch1Obj.withPayProgram(ch1.getPayProgram());
 
+                BigDecimal itemNetPaid = null;
                 if ("PAT".equals(ch1.getPayProgram())) {
-                    BigDecimal amountPaid = billOnItemPaymentDao.getAmountPaidByItemId(bi.getId());
-                    ch1Obj = ch1Obj.withPaid(amountPaid.toString());
+                    itemNetPaid = Objects.requireNonNull(billOnItemPaymentDao.getNetAmountPaidByItemId(bi.getId()));
                     ch1Obj = ch1Obj.withBillingOnItemId(bi.getId().toString());
                 } else {
                     if (prevId == null && prevPaid == null) {
@@ -513,7 +547,7 @@ public class BillingOnClaimLoader {
                     ch1Obj = ch1Obj.withProviderName(provider.getFormattedName());
                 }
 
-                retval.add(ch1Obj);
+                retval.add(new ItemReportRow(ch1Obj, itemNetPaid));
             }
         } catch (Exception e) {
             throw billingLoadFailure("Failed to load billing list with service filters", e,
@@ -528,7 +562,7 @@ public class BillingOnClaimLoader {
                     "visitLocation", visitLocation);
         }
 
-        applySort(retval, sortName, sortOrder);
+        applySort(retval, sortName, sortOrder, ItemReportRow::header);
 
         return retval;
     }

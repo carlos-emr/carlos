@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -157,7 +156,6 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         registerMock(ClientImageManager.class, images);
         registerMock(SecurityInfoManager.class, security);
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
-        when(user.getCurrentFacility()).thenReturn(new Facility());
         var previous = ActionContext.getContext();
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
@@ -252,7 +250,6 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(action.view()).isEqualTo("domain-error");
 
         verify(manager).isClientInProgramDomain("4249", canonical);
-        verify(manager).isClientReferredInProgramDomain("4249", canonical);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 

@@ -34,7 +34,6 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 
 import io.github.carlos_emr.carlos.model.LookupCodeValue;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
@@ -62,8 +61,6 @@ public interface LookupDao {
     public void SaveAsOrgCode(Program program) throws SQLException;
 
     public boolean inOrg(String org1, String org2);
-
-    public void SaveAsOrgCode(Facility facility) throws SQLException;
 
 
     public void SaveAsOrgCode(LookupCodeValue orgVal, String tableId) throws SQLException;

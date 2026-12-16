@@ -44,7 +44,7 @@ const STEP = {
 
 const DOCTOR = {
   first_name: 'Fake', specialty: 'FAKE specialty', address1: '1 FAKE Street', address2: 'Unit FAKE',
-  city: 'Faketown', province: 'BC', postal: 'V0V0V0', phone: '555-0100', fax: '555-0101',
+  city: 'Faketown', province: 'BC', postal: 'V0V0V0', phone: '613-555-0100', fax: '613-555-0101',
 };
 
 async function workflow(s) {
@@ -169,7 +169,7 @@ async function workflow(s) {
     h.assert(rows.length === 1, `Add Doctor stored ${rows.length} doctor(s) for the run`);
     const [, number, ...fields] = rows[0];
     h.assert(number === numberA, `Add Doctor stored billing number ${number}`);
-    h.assert(JSON.stringify(fields) === JSON.stringify(Object.values(DOCTOR)),
+    h.assert(JSON.stringify(fields) === JSON.stringify(Object.values({...DOCTOR, phone: '+16135550100', fax: '+16135550101'})),
       `Add Doctor stored ${JSON.stringify(fields)}, not what was typed`);
   });
 

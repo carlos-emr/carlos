@@ -100,7 +100,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("casemgmtNoteLock101", lock);
         when(locks.find(10L)).thenReturn(lock);
         when(manager.replaceTmpSaveWithOwnedLock(any(CasemgmtNoteLock.class), anyString(), any(), anyString()))
-                .thenReturn(true);
+                .thenReturn(81);
         note = new CaseManagementNote();
         note.setId(501L);
         note.setDemographic_no("101");
@@ -127,6 +127,26 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "11");
         verifyNoMoreInteractions(manager);
         assertThat(note.getNote()).isEqualTo("Current unsaved text");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'41',41", "'',0", "invalid,0"})
+    void shouldPassTheOpenedDraftAndReturnItsReplacement_whenAutosaving(String selection, int expected) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.setParameter("encounterDraftId", selection);
+        when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected))
+                .thenReturn(42);
+
+        action.autosave();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("42");
+        assertThat(form.selectedDraftId()).isEqualTo(42);
+        form.setCaseNote(new CaseManagementNote());
+        assertThat(form.selectedDraftId()).isNull();
+        verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected);
     }
 
     @Test
@@ -178,7 +198,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReportConfirmedLoss_whenTakeoverCommitsBeforeLockedDraftSave() {
         when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
-                .thenReturn(false);
+                .thenReturn(null);
 
         action.autosave();
 
@@ -202,7 +222,7 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
             when(manager.replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text"))
                     .thenAnswer(invocation -> {
                         form.setCaseNote(replacement);
-                        return false;
+                        return null;
                     });
         } else {
             when(locks.find(10L)).thenAnswer(invocation -> {

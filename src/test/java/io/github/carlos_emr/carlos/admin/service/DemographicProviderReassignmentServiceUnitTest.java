@@ -33,6 +33,22 @@ class DemographicProviderReassignmentServiceUnitTest {
         when(security.hasPrivilege(user,"_demographic","u",String.valueOf(id))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user,id)).thenReturn(true);
     }
+    @Test
+    void shouldKeepNativePhoneColumns_whenAWholePatientIsCopiedForReassignment() {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        patient.setProviderNo("999998");
+        org.springframework.test.util.ReflectionTestUtils.setField(patient, "phone", "(604) 555-0100");
+        org.springframework.test.util.ReflectionTestUtils.setField(patient, "phone2", null);
+        allowPatient(101);
+        when(demographics.getDemographicsNameRangeByProvider(user, old, "^[A-Z]")).thenReturn(List.of(patient));
+        service.reassign(user, "UpdateMrp", "999998", "999997", "A", "Z");
+        var changed = org.mockito.ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).updateDemographic(eq(user), changed.capture());
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(changed.getValue(), "phone")).isEqualTo("(604) 555-0100");
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(changed.getValue(), "phone2")).isNull();
+    }
+
     @Test void shouldRefuseReadOnlyAdmin_beforeSelectingPatients() {
         when(security.hasPrivilege(user,"_admin.misc","w",null)).thenReturn(false);
         assertThatThrownBy(()->service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isInstanceOf(SecurityException.class);

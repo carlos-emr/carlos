@@ -84,6 +84,15 @@ public final class ViewEditAppointmentWrite2Action extends ViewAppointmentWrite2
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "appointment not found");
             return NONE;
         }
+        try {
+            io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.require(
+                    io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    appointment.getDemographicNo(), "w");
+        } catch (jakarta.ws.rs.ForbiddenException denied) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
         return SUCCESS;
     }
 }

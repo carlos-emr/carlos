@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/dto/WaitlistRowDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 70.83333333333333,
+    "instructions": 69.56521739130434,
+    "branches": 100.0,
+    "sourceBlob": "256fac6d96ae5aa22d6ba35f30e03db3b7b52f0b"
+  },
+  "evidenceSha256": "aaecffc939cfb411477009bfc6e4cb891b447edf58d3dd5859dabafa69dbca56"
+}

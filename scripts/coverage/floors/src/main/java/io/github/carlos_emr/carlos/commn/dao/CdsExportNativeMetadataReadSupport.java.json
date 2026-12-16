@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportNativeMetadataReadSupport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.57142857142857,
+    "instructions": 97.44897959183673,
+    "branches": 75.0,
+    "missedLines": [
+      115
+    ],
+    "missedBranchLines": [
+      86,
+      113,
+      114
+    ],
+    "executableLines": 67,
+    "sourceBlob": "9a25fddc230d6f4e7793ea3ec9d2e0b62fdb2acb"
+  },
+  "evidenceSha256": "73590db5940e19897509a50ccc02ed454c5cd96bf16d1e46473f2ca4930b0c37"
+}

@@ -87,8 +87,7 @@
                     <c:if test="${printReceipt}">
                     popupPage(350, 750, '${pageContext.request.contextPath}/appointment/printappointment?appointment_no=${carlos:forJavaScript(carlos:forUriComponent(apptId))}');
                     </c:if>
-                    try { self.opener.refresh(); } catch (e) { /* opener may be closed or cross-origin */ }
-                    self.close();
+                    <%@ include file="refreshScheduleAndClose.jspf" %>
                 </script>
             </c:when>
             <c:otherwise>

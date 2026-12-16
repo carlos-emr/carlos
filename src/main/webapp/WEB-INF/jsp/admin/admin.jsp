@@ -29,14 +29,13 @@
 
 --%>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
 %>
 <security:oscarSec roleName="<%=roleName$%>"
-                   objectName="_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.invoices,_admin.resource,_admin.reporting,_admin.backup,_admin.messenger,_admin.eform,_admin.encounter,_admin.misc,_admin.torontoRfq,_admin.flowsheet"
+                   objectName="_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.invoices,_admin.resource,_admin.reporting,_admin.backup,_admin.messenger,_admin.eform,_admin.encounter,_admin.misc,_admin.flowsheet,_admin.systemMessage,_admin.issueEditor,_admin.programs"
                    rights="r" reverse="<%=true%>">
     <%authed = false; %>
     <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.*");%>
@@ -50,7 +49,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%
     String curProvider_no = (String) session.getAttribute("user");
@@ -293,26 +291,15 @@
                            onclick='popupPage(600,500,"${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction");return false;'><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingManageReferralDoc");return false;'><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingSim");return false;'><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTeleplanGroupReport");return false;'><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-                        <li><a href="#"
-                               onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-                        <li><a href="#"
-                               onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-                    </oscar:oscarPropertiesCheck>
-                    <oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-                                                defaultVal="true">
-                        <li><a href="#"
-                               onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-                    </oscar:oscarPropertiesCheck>
+
+                    <li><a href="#"
+                           onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/GenerateTeleplanFile");return false;'><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,720,"${pageContext.request.contextPath}/billing/CA/BC/SimulateTeleplanFile");return false;'><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan");return false;'><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingTA");return false;'><fmt:message key="admin.admin.uploadRemittance"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,800,"${pageContext.request.contextPath}/billing/CA/BC/ViewReconcileReports");return false;'><fmt:message key="admin.admin.reconciliationReports"/></a></li>
                     <li><a href="#"
@@ -393,7 +380,8 @@
                 </security:oscarSec>
 
                 <% if (oscarVariables.getProperty("billregion", "").equals("ON")) { %>
-                <li><a href="#" onclick="popupPage(800,1000,'/billing/CA/ON/BillingONPayment');return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
+                <li><a href="${pageContext.request.contextPath}/billing/CA/ON/BillingONPayment"
+                       onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="admin.admin.paymentReceived"/></a></li>
                 <% } %>
             </ul>
         </div>
@@ -469,7 +457,7 @@
     <!--  #FORMS/EFORMS END-->
 
     <!-- #REPORTS-->
-    <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+    
         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r"
                            reverse="<%=false%>">
             <div class="adminBox">
@@ -507,11 +495,7 @@
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/ViewPatientlist")'><fmt:message key="admin.admin.exportPatientbyAppt"/></a></li>
 
                     <li><a href="${pageContext.request.contextPath}/oscarReport/ViewProviderServiceReportForm"><fmt:message key="admin.admin.providerServiceRpt"/></a></li>
-                    <caisi:isModuleLoad moduleName="caisi">
-                        <li><a href="${pageContext.request.contextPath}/PopulationReport"><fmt:message key="admin.admin.popRpt"/></a></li>
-                    </caisi:isModuleLoad>
-                    <li><a href="${pageContext.request.contextPath}/oscarReport/ViewCds4ReportForm"><fmt:message key="admin.admin.cdsRpt"/></a></li>
-                    <li><a href="${pageContext.request.contextPath}/oscarReport/ViewMisReportForm"><fmt:message key="admin.admin.misRpt"/></a></li>
+                    <li><a href="#" onclick='popupPage(700,1000,"${pageContext.request.contextPath}/programs/ProgramReport");return false;'>Program Activity &amp; Waitlist Report</a></li>
                     <li><a href="${pageContext.request.contextPath}/admin/ViewUsageReport"><fmt:message key="admin.admin.usageRpt"/></a></li>
                     <oscar:oscarPropertiesCheck property="SERVERLOGGING" value="yes">
                         <li><a href="#"
@@ -534,12 +518,12 @@
                 </ul>
             </div>
         </security:oscarSec>
-    </caisi:isModuleLoad>
+    
     <!-- #REPORTS END -->
 
     <!-- #ECHART -->
-    <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.encounter" rights="r"
+    
+        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.encounter,_admin.issueEditor" rights="r"
                            reverse="<%=false%>">
 
             <div class="adminBox">
@@ -553,70 +537,21 @@
                             <fmt:message key="admin.admin.btnInsertTemplate"/></a>
                         </li>
                     </security:oscarSec>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.issueEditor" rights="r"
+                                       reverse="<%=false%>">
+                        <li><a href="#"
+                               onclick='popupPage(600,900, "${pageContext.request.contextPath}/issueAdmin");return false;'>
+                            <fmt:message key="admin.admin.issueEditor"/></a>
+                        </li>
+                    </security:oscarSec>
                 </ul>
             </div>
         </security:oscarSec>
-    </caisi:isModuleLoad>
+    
     <!-- #ECHART END-->
 
 
-    <caisi:isModuleLoad moduleName="caisi">
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.caisi" rights="r" reverse="<%=false%>">
-
-            <div class="adminBox">
-                <h3>&nbsp;<fmt:message key="admin.admin.caisi"/></h3>
-                <ul>
-                    <li><a href="${pageContext.request.contextPath}/SystemMessage">
-                        <fmt:message key="admin.admin.systemMessage"/>
-                    </a></li>
-                    <li><a href="${pageContext.request.contextPath}/FacilityMessage?"><fmt:message key="admin.admin.FacilitiesMsgs"/></a></li>
-                    <li><a href="${pageContext.request.contextPath}/issueAdmin?method=list">
-                        <fmt:message key="admin.admin.issueEditor"/>
-                    </a></li>
-                    <li><a href="${pageContext.request.contextPath}/DefaultEncounterIssue">
-                        <fmt:message key="admin.admin.defaultEncounterIssue"/>
-                    </a></li>
-                </ul>
-            </div>
-        </security:oscarSec>
-
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.caisi" rights="r" reverse="<%=true%>">
-
-            <div class="adminBox">
-                <h3>&nbsp;<fmt:message key="admin.admin.caisi"/></h3>
-                <ul>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_admin.systemMessage" rights="r" reverse="<%=false%>">
-                        <li><a href="${pageContext.request.contextPath}/SystemMessage">
-                            <fmt:message key="admin.admin.systemMessage"/>
-                        </a></li>
-                    </security:oscarSec>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_admin.facilityMessage" rights="r" reverse="<%=false%>">
-                        <li><a href="${pageContext.request.contextPath}/FacilityMessage?"><fmt:message key="admin.admin.FacilitiesMsgs"/></a></li>
-                    </security:oscarSec>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_admin.lookupFieldEditor" rights="r">
-                        <li><a href="${pageContext.request.contextPath}/lookupListManagerAction"> <fmt:message key="admin.admin.LookupFieldEditor"/></a></li>
-                    </security:oscarSec>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_admin.issueEditor" rights="r">
-                        <li><a href="${pageContext.request.contextPath}/issueAdmin?method=list">
-                            <fmt:message key="admin.admin.issueEditor"/>
-                        </a></li>
-                    </security:oscarSec>
-                    <security:oscarSec roleName="<%=roleName$%>"
-                                       objectName="_admin.userCreatedForms" rights="r">
-                    </security:oscarSec>
-                </ul>
-            </div>
-        </security:oscarSec>
-
-    </caisi:isModuleLoad>
-        <%-- -add by caisi end--%>
-
-
-    <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+    
 
         <!-- #Schedule Management -->
         <security:oscarSec roleName="<%=roleName$%>"
@@ -632,8 +567,8 @@
                                        rights="r" reverse="<%=true%>">
                         <%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
                         <% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
-                            <li><a href="#"
-                                   onclick="popupPage(500,600,'${pageContext.request.contextPath}/appointment/apptStatusSetting');return false;"
+                            <li><a href="${pageContext.request.contextPath}/appointment/apptStatusSetting"
+                                   onclick="popupPage(500, 600, this.href); return false;"
                                    title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
                         <% } %>
 
@@ -649,8 +584,8 @@
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate"
                                            rights="w" reverse="<%=false%>">
-                            <li><a href="#"
-                                   onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/AdminNewGroup");return false;'><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
+                            <li><a href="${pageContext.request.contextPath}/admin/AdminNewGroup"
+                                   onclick="popupPage(360, 600, this.href); return false;"><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
                         </security:oscarSec>
                         <li><a href="#"
                                onclick='popupPage(360,600, "${pageContext.request.contextPath}/admin/ViewAdminDisplayMyGroup");return false;'><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></a></li>
@@ -691,11 +626,11 @@
 
 
         <!-- #SYSTEM Management-->
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.systemMessage,_admin.programs" rights="r" reverse="<%=false%>">
             <div class="adminBox">
                 <h3>&nbsp;<fmt:message key="admin.admin.SystemManagement"/></h3>
                 <ul>
-
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
                     <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerAction?method=manageSingle&listName=consultApptInst");return false;'>
                         <fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/></a>
                     </li>
@@ -704,8 +639,8 @@
 
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
-                        <li><a href="#"
-                               onclick='popupPage(300,600, "${pageContext.request.contextPath}/admin/ProviderAddRole");return false;'>
+                        <li><a href="${pageContext.request.contextPath}/admin/ProviderAddRole"
+                               onclick="popupPage(300, 600, this.href); return false;">
                             <fmt:message key="admin.admin.addRole"/></a></li>
                     </security:oscarSec>
 
@@ -717,7 +652,17 @@
                            onclick='popupPage(550,800, "${pageContext.request.contextPath}/admin/DisplayDocumentDescriptionTemplate?setDefault=true");return false;'><fmt:message key="admin.admin.DocumentDescriptionTemplate"/></a></li>
 
                     <li><a href="#"
-                           onclick='popupPage(550,800, "${pageContext.request.contextPath}/admin/ManageClinic");return false;'><fmt:message key="admin.admin.clinicAdmin"/></a></li>
+                           onclick='popupPage(720,900, "${pageContext.request.contextPath}/admin/ManageClinic");return false;'><fmt:message key="admin.admin.clinicAdmin"/></a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.systemMessage" rights="r" reverse="<%=false%>">
+                        <li><a href="#"
+                               onclick='popupPage(600,900, "${pageContext.request.contextPath}/ClinicMessage");return false;'>Clinic Messages</a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.programs" rights="r" reverse="<%=false%>">
+                        <li><a href="#"
+                               onclick='popupPage(700,1000, "${pageContext.request.contextPath}/programs/ProgramAdmin");return false;'>Clinical Programs</a></li>
+                    </security:oscarSec>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
                     <%
                         if (IsPropertiesOn.isMultisitesEnable()) {
                     %>
@@ -747,7 +692,6 @@
                     </security:oscarSec>
 
                     <li><a href="#" onclick='popupPage(800,1000, "${pageContext.request.contextPath}/admin/ViewKeygenKeyManager");return false;'><fmt:message key="admin.admin.keyPairGen"/></a></li>
-                    <li><a href="#" onclick='popupPage(600,600, "${pageContext.request.contextPath}/FacilityManager");return false;'><fmt:message key="admin.admin.manageFacilities"/></a></li>
                     <li><a href="#" onclick='popupPage(800, 1000, "${pageContext.request.contextPath}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet");return false;'>Create
                         New Flowsheet</a></li>
                     <li><a href="#" onclick='popupPage(800, 1000, "${pageContext.request.contextPath}/admin/ManageFlowsheets");return false;'><fmt:message key="admin.admin.flowsheetManager"/></a></li>
@@ -759,6 +703,7 @@
                                onclick='popupPage(800,1000,"${pageContext.request.contextPath}/admin/uploadEntryText");return false;'><fmt:message key="admin.admin.uploadEntryTxt"/></a>
                         </li>
                     </oscar:oscarPropertiesCheck>
+                    </security:oscarSec>
 
                         <%--		 	<%--%>
                         <%--				if (oscar.oscarSecurity.CRHelper.isCRFrameworkEnabled())--%>
@@ -868,7 +813,7 @@
         <!-- #Data Management END-->
 
 
-    </caisi:isModuleLoad>
+    
 
 
     <hr style="color: black;"/>

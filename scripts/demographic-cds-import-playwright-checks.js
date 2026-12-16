@@ -42,6 +42,7 @@ function fixtureValues(marker) {
     city: 'Fixture City',
     postal: 'K1A0B1',
     phone: '613-555-0142',
+    storedPhone: '+16135550142',
     drug: `${marker} Fixture Med`,
     allergen: `${marker} Fixture Allergen`,
     note: `${marker} imported fixture encounter note`,
@@ -456,9 +457,11 @@ async function workflow(s) {
     const ids = importedIds(); h.assert(ids.length === 1, `Expected one patient, found ${ids.length}`); [id] = ids;
   });
   await s.step('Native demographic and clinical fields preserve values without inventing source authors or signatures', async () => {
-    h.assert(s.sql.value(`SELECT CONCAT_WS('|',year_of_birth,month_of_birth,date_of_birth,sex,patient_status,address,city,province,postal,phone)
-      FROM demographic WHERE demographic_no=${id}`) === ['1971','03','04','F','AC',v.address,v.city,'ON',v.postal,v.phone].join('|'),
+    h.assert(s.sql.value(`SELECT CONCAT_WS('|',year_of_birth,month_of_birth,date_of_birth,sex,patient_status,address,city,province,postal)
+      FROM demographic WHERE demographic_no=${id}`) === ['1971','03','04','F','AC',v.address,v.city,'ON',v.postal].join('|'),
     'Native demographic values differ from the source');
+    h.assert(s.sql.value(`SELECT phone FROM demographic WHERE demographic_no=${id}`) === v.storedPhone,
+      'Imported home phone was not stored in E.164 form');
     h.assert(s.sql.value(`SELECT CONCAT_WS('|',customName,rx_date,duration,durunit,quantity,\`repeat\`,route,freqcode,archived,cds_currentness,DATE(create_date))
       FROM drugs WHERE demographic_no=${id} AND customName=${h.sqlString(v.drug)}`)
       === [v.drug,'2026-01-15','2','W','60','2','PO','BID','0','CURRENT','2010-03-04'].join('|'),

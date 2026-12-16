@@ -373,18 +373,19 @@ class FrmXmlUpload2ActionSecurityUnitTest extends CarlosUnitTestBase {
                 : createEFormArchive();
         if (outcome.equals("staging")) when(servletContext.getAttribute("jakarta.servlet.context.tempdir")).thenReturn(null);
         AtomicReference<Path> staged = new AtomicReference<>();
-        try (var temporaryFiles = org.mockito.Mockito.mockStatic(java.io.File.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        try (var temporaryFiles = org.mockito.Mockito.mockStatic(PathValidationUtils.class, call -> {
+                 Object result = call.callRealMethod();
+                 if ("createSecureTempFile".equals(call.getMethod().getName())) {
+                     staged.set(((java.io.File) result).toPath());
+                 }
+                 return result;
+             });
              var imports = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.eform.EFormExportZip.class,
                      (importer, context) -> when(importer.importForm(any(java.io.InputStream.class))).thenAnswer(call -> {
                          assertThat(staged.get()).exists();
                          if (outcome.equals("security")) throw new SecurityException("FAKE import security refusal");
                          return outcome.equals("failure") ? List.of("FAKE import refusal") : List.of();
                      }))) {
-            temporaryFiles.when(() -> java.io.File.createTempFile("tmp", ".zip")).thenAnswer(call -> {
-                Path path = Files.createTempFile(tempDir, "owned-staging-", ".zip");
-                staged.set(path);
-                return path.toFile();
-            });
             var action = new FrmXmlUpload2Action();
             action.setFile1(upload.toFile());
             if (outcome.equals("staging")) {
@@ -398,6 +399,7 @@ class FrmXmlUpload2ActionSecurityUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(action.execute()).isEqualTo(outcome.equals("success") ? ActionSupport.SUCCESS : ActionSupport.ERROR);
             }
+            temporaryFiles.verify(() -> PathValidationUtils.createSecureTempFile("tmp", ".zip"));
             assertThat(staged.get()).isNotNull().doesNotExist();
             assertThat(upload).exists();
         } finally {

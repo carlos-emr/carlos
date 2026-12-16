@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -161,6 +162,72 @@ public interface MeasurementManager {
      */
     public Measurement addMeasurement(LoggedInInfo loggedInInfo, Measurement measurement);
 
+    /**
+     * Adds the measurement unless the patient already has an identical active reading from the same
+     * provider: the exact same (case-sensitive) provider, type, measuring instruction, value,
+     * comments and {@code dateObserved}. When an identical active reading already exists, records a
+     * patient-scoped audit entry and returns that stored reading without inserting a duplicate. When
+     * an identical reading exists only in the archive, throws {@link ArchivedReadingConflict}.
+     *
+     * <p>The lookup and insert run in a {@code READ_COMMITTED} read-write transaction under the
+     * patient's scalar primary-key lock (callers require a read-write transaction with effective JDBC
+     * isolation {@code READ_COMMITTED}; read-only {@code READ_COMMITTED}, read-write
+     * {@code READ_UNCOMMITTED}, {@code REPEATABLE_READ}, and {@code SERIALIZABLE} transactions are
+     * rejected with {@link org.springframework.transaction.IllegalTransactionStateException}), so
+     * overlapping identical requests store one reading without locking joined provider or merge rows.</p>
+     *
+     * @param loggedInInfo LoggedInInfo security context for patient audit logging
+     * @param measurement Measurement transient reading to add ({@code id} must be {@code null});
+     *                    non-null {@code dateObserved} and {@code createDate} values are normalized
+     *                    to whole-second database {@code DATETIME} wall-clock precision
+     * @return Measurement the newly persisted measurement, or the identical active measurement already stored
+     * @throws NullPointerException if {@code loggedInInfo} or {@code measurement} is {@code null}
+     * @throws IllegalArgumentException if {@code measurement} is non-transient, its patient does not
+     *                                  exist, required fields are missing or invalid, {@code providerNo}
+     *                                  exceeds 6 printable characters, or timestamps fall outside the
+     *                                  supported database {@code DATETIME} range
+     * @throws ArchivedReadingConflict when the identical reading exists only in the archive
+     * @throws org.springframework.transaction.IllegalTransactionStateException if no active read-write
+     *         {@code READ_COMMITTED} transaction is present
+     * @since 2026-11-28
+     */
+    public Measurement addMeasurementUnlessStored(LoggedInInfo loggedInInfo, Measurement measurement);
+
+    /**
+     * Resolves the effective wall-clock {@link java.util.TimeZone} used by the persistence layer
+     * when binding and reading {@code DATETIME} columns.
+     *
+     * @return java.util.TimeZone the persistence layer's {@code DATETIME} timezone
+     * @since 2026-11-28
+     */
+    default java.util.TimeZone getDatabaseTimeZone() {
+        return java.util.TimeZone.getDefault();
+    }
+
+    /** A dated retry must not recreate a retired reading. */
+    final class ArchivedReadingConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** The requested reading was already archived or has associated data requiring source-specific correction. */
+    final class CorrectionConflict extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Prepare a validated replacement under the patient and reading locks, then archive, replace and audit atomically.
+     * @param caller authorized clinician making the correction
+     * @param patient authorized patient
+     * @param id original reading id
+     * @param prepare constructs a new reading from the original without mutating it
+     * @return the replacement or null if the original does not belong to this patient
+     * @throws CorrectionConflict if the reading is already retired or linked to external data
+     */
+    default Measurement correctMeasurement(LoggedInInfo caller, int patient, int id,
+                                           UnaryOperator<Measurement> prepare) {
+        throw new UnsupportedOperationException("This manager cannot correct measurements atomically");
+    }
+
     public List<Measurement> getMeasurementsByProgramProviderDemographicDate(LoggedInInfo loggedInInfo,
                                                                              Integer programId, String providerNo, Integer demographicId, Calendar updatedAfterThisDateExclusive,
                                                                              int itemsToReturn);
@@ -278,8 +345,41 @@ public interface MeasurementManager {
     public static String getPropertyValue(String prop) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         Property p = propertyDao.checkByName(prop);
-        String value = p.getValue();
+        // checkByName returns null for an unknown key; honour the documented null result instead of an NPE.
+        return p == null ? null : p.getValue();
+    }
 
-        return value;
+    /**
+     * Returns {@code true} when {@code text} contains unpaired UTF-16 surrogates or ASCII control
+     * characters prohibited in clinical measurement fields.
+     *
+     * @param text String candidate field value (must not be {@code null})
+     * @param allowLineWhitespace boolean {@code true} to permit {@code \t}, {@code \n}, and {@code \r}
+     * @return boolean {@code true} if any disallowed character or unpaired surrogate is present
+     * @since 2026-11-28
+     */
+    public static boolean containsDisallowedTextCharacters(String text, boolean allowLineWhitespace) {
+        int index = 0;
+        while (index < text.length()) {
+            char ch = text.charAt(index);
+            if (Character.isHighSurrogate(ch)) {
+                if (index + 1 >= text.length() || !Character.isLowSurrogate(text.charAt(index + 1))) {
+                    return true;
+                }
+                index += 2;
+            } else if (Character.isLowSurrogate(ch) || isDisallowedControl(ch, allowLineWhitespace)) {
+                return true;
+            } else {
+                index++;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDisallowedControl(char ch, boolean allowLineWhitespace) {
+        if (ch >= 0x20 && ch != 0x7F) {
+            return false;
+        }
+        return !(allowLineWhitespace && (ch == '\t' || ch == '\n' || ch == '\r'));
     }
 }

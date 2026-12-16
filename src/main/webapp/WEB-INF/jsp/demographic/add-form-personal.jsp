@@ -56,8 +56,6 @@
     String curDay = (String) request.getAttribute("curDay");
     String billingCentre = (String) request.getAttribute("billingCentre");
     String defaultCity = (String) request.getAttribute("defaultCity");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     UserPropertyDAO userPropertyDAO = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     String HCType = (String) request.getAttribute("HCType");
     String defaultProvince = (String) request.getAttribute("defaultProvince");
@@ -91,7 +89,6 @@
     String prefillCity          = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_city"));
     String prefillProvince      = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_province"));
     String prefillPostal        = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_postal"));
-    String prefillPhone         = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_phone"));
     String prefillSex           = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_sex")).toUpperCase();
     String prefillYearOfBirth   = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_year_of_birth"));
     String prefillMonthOfBirth  = io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("prefill_month_of_birth"));
@@ -146,12 +143,11 @@
                                 <input type="button" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnSwipeCard"/>"
-                                       onclick="window.open('zadddemographicswipe.htm','', 'scrollbars=yes,resizable=yes,width=600,height=300')"
-                                       ;>
+                                       data-record-click="swipe" data-url="${pageContext.request.contextPath}/demographic/ViewZdemographicSwipe">
                                 <input type="button" name="Button"
                                        class="btn btn-secondary"
                                        value="<fmt:message key="demographic.demographicaddrecordhtm.btnCancel"/>"
-                                       onclick=self.close();>
+                                       data-record-click="close">
                             </div>
                         </div>
                         <%
@@ -187,12 +183,13 @@
                             String selectedHcType = prefillHcType.isEmpty() ? HCType : prefillHcType;
                         %>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h2>
                         <div class="row mb-2 align-items-center" id="rowWithLastName">
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formLastName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="lastName">
-                                <input type="text" name="last_name" id="last_name" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="last_name" id="last_name" data-record-blur="up-case-ctrl"
                                        class="form-control" required
                                        value="<carlos:encode value='<%= lastNameVal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
@@ -203,7 +200,7 @@
                                 <label class="fw-bold col-form-label py-0"><span style="color:red;">*</span><fmt:message key="demographic.demographicaddrecordhtm.formFirstName"/>:</label>
                             </div>
                             <div class="col-sm-4" id="firstName">
-                                <input type="text" name="first_name" id="first_name" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="first_name" id="first_name" data-record-blur="up-case-ctrl"
                                        class="form-control" required
                                        value="<carlos:encode value='<%= firstNameVal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
@@ -217,14 +214,14 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formMiddleNames"/>:</label>
                             </div>
                             <div class="col-sm-4" id="middleName">
-                                <input type="text" name="middleNames" id="middleNames" onBlur="upCaseCtrl(this)"
+                                <input type="text" name="middleNames" id="middleNames" data-record-blur="up-case-ctrl"
                                        class="form-control" value="">
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label for="nameUsed" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formNameUsed"/>:</label>
                             </div>
                             <div class="col-sm-4">
-                                <input type="text" name="nameUsed" id="nameUsed" class="form-control" value="" onBlur="upCaseCtrl(this)"/>
+                                <input type="text" name="nameUsed" id="nameUsed" class="form-control" value="" data-record-blur="up-case-ctrl"/>
                             </div>
                         </div>
 
@@ -244,7 +241,7 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.msgDemoTitle"/>:</label>
                             </div>
                             <div class="col-sm-4" id="titleCell">
-                                <select id="title" name="title" onchange="checkTitleSex(value);" class="form-select">
+                                <select id="title" name="title" data-record-change="check-title-sex" class="form-select">
                                     <option value=""><fmt:message key="demographic.demographicaddrecordhtm.msgNotSet"/></option>
                                     <option value="DR"><fmt:message key="demographic.demographicaddrecordhtm.msgDr"/></option>
                                     <option value="MS"><fmt:message key="demographic.demographicaddrecordhtm.msgMs"/></option>
@@ -282,13 +279,14 @@
                             </div>
                             <div class="col-sm-4" id="spokenCell">
                                 <select name="spoken_lang" class="form-select">
-                                    <%for (String sp_lang : Util.spokenLangProperties.getLangSorted()) { %>
-                                    <option value="<%=sp_lang %>"><%=sp_lang %></option>
-                                    <%} %>
+                                    <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                    <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
+                                    <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}">${carlos:forHtml(language)}</option></c:forEach>
                                 </select>
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="addrLbl">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formAddress"/>:</label>
@@ -564,7 +562,7 @@
                                     <% if ("false".equals(CarlosProperties.getInstance().getProperty("skip_postal_code_validation", "false"))) { %>
                                     required
                                     <% } %>
-                                    onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
+                                    data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
                                 <div class="invalid-feedback">
                                    <fmt:message key="global.msgInvalidPrefix"/>&nbsp;<fmt:message key="demographic.demographicaddrecordhtm.formPostal"/>
                                 </div>
@@ -688,41 +686,44 @@
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formResidentialPostal"/>:</label>
                             </div>
                             <div class="col-sm-4">
-                                <input type="text" id="residentialPostal" name="residentialPostal" class="form-control" onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
+                                <input type="text" id="residentialPostal" name="residentialPostal" class="form-control" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillPostal %>' context="htmlAttribute"/>">
                             </div>
                         </div>
 
                         <div class="row mb-2 align-items-center">
+                            <input type="hidden" name="phonePreferenceControls" value="true"/>
                             <div class="col-sm-2 text-end" id="phoneLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
+                                <label for="phone" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneHome"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" id="phone" name="phone" class="form-control"
-                                           onBlur="formatPhoneNum(this)"
-                                           value="<carlos:encode value='<%= prefillPhone.isEmpty() ? props.getProperty("phoneprefix", "905-") : prefillPhone %>' context="htmlAttribute"/>">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
-                                    <input type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <input data-carlos-phone="patient" data-carlos-phone-ext="hPhoneExt" data-carlos-phone-preferred="homePreferred" data-carlos-phone-notes="patientNotes" type="text" id="phone" name="phone" class="form-control"
+                                           value="<carlos:encode value='<%= (String) request.getAttribute("shownHomePhone") %>' context="htmlAttribute"/>">
+                                    <label for="hPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
+                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" id="hPhoneExt" name="hPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="homePreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="phoneWorkLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
+                                <label for="phone2" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneWorkCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="phone2" class="form-control" onBlur="formatPhoneNum(this)" value="">
-                                    <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</span>
-                                    <input type="text" name="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <input data-carlos-phone="patient" data-carlos-phone-ext="wPhoneExt" data-carlos-phone-preferred="workPreferred" data-carlos-phone-notes="patientNotes" type="text" name="phone2" id="phone2" class="form-control" value="">
+                                    <label for="wPhoneExt" class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.Ext"/>:</label>
+                                    <input data-carlos-phone="ext" data-carlos-phone-notes="patientNotes" type="text" name="wPhoneExt" id="wPhoneExt" value="" class="form-control" style="width:4em"/>
+                                    <label class="text-nowrap"><input type="checkbox" name="workPreferred"/> <fmt:message key="phone.preferred"/></label>
                                 </div>
                             </div>
                         </div>
 
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="phoneCellLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
+                                <label for="demo_cell" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell"/>:</label>
                             </div>
                             <div class="col-sm-4" id="phoneCellCell">
-                                <input type="text" name="demo_cell" class="form-control" onBlur="formatPhoneNum(this)">
+                                <input data-carlos-phone="patient" data-carlos-phone-preferred="cellPreferred" data-carlos-phone-notes="patientNotes" type="text" name="demo_cell" id="demo_cell" class="form-control">
+                                    <label class="text-nowrap"><input type="checkbox" name="cellPreferred"/> <fmt:message key="phone.preferred"/></label>
                             </div>
                             <div class="col-sm-2 text-end">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</label>
@@ -765,6 +766,7 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-user" aria-hidden="true"></i> <fmt:message key="demographic.enrollementhistory.patientinformation"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="dobLbl">
                                 <label class="fw-bold col-form-label py-0"><span style="color:red">*</span><fmt:message key="demographic.demographicaddrecordhtm.formDOB"/>:</label>
@@ -775,7 +777,7 @@
                                            name="inputDOB" id="inputDOB"
                                            class="form-control"
                                            size="12" required
-                                           onchange="syncInputDobParts();" value="<carlos:encode value='<%= prefillDOB %>' context="htmlAttribute"/>">
+                                           data-record-change="sync-input-dob-parts" value="<carlos:encode value='<%= prefillDOB %>' context="htmlAttribute"/>">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="inputDOB_cal">
                                     <div class="invalid-feedback">
                                            <fmt:message key="demographic.add.msgInvalidDOB"/>
@@ -830,15 +832,16 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h2>
                         <div class="row mb-2 align-items-center">
                             <div class="col-sm-2 text-end" id="hinLbl">
                                 <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formHIN"/>:</label>
                             </div>
                             <div class="col-sm-4" id="hinVer">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="hin" id="hin" class="form-control" onfocus="autoFillHin()" onBlur="parseHINforVC()" value="<carlos:encode value='<%= prefillHin %>' context="htmlAttribute"/>">
+                                    <input type="text" name="hin" id="hin" class="form-control" data-record-focus="auto-fill-hin" data-record-blur="parse-h-i-nfor-v-c" value="<carlos:encode value='<%= prefillHin %>' context="htmlAttribute"/>">
                                     <span class="text-nowrap"><fmt:message key="demographic.demographicaddrecordhtm.formVer"/>:</span>
-                                    <input type="text" id="ver" name="ver" class="form-control" style="width:4em" onBlur="upCaseCtrl(this)" value="<carlos:encode value='<%= prefillVer %>' context="htmlAttribute"/>">
+                                    <input type="text" id="ver" name="ver" class="form-control" style="width:4em" data-record-blur="up-case-ctrl" value="<carlos:encode value='<%= prefillVer %>' context="htmlAttribute"/>">
                                 </div>
                             </div>
                             <div class="col-sm-2 text-end" id="effDateLbl">
@@ -850,7 +853,7 @@
                                            name="eff_date" id="eff_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('eff_date');">
+                                           data-record-change="date" data-field="eff_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="eff_date_cal">
                                     <input type="hidden" name="eff_date_year">
                                     <input type="hidden" name="eff_date_month">
@@ -954,7 +957,7 @@
                                            name="hc_renew_date" id="hc_renew_date"
                                            class="form-control"
                                            value="" size="12"
-                                           onchange="parseDateField('hc_renew_date');">
+                                           data-record-change="date" data-field="hc_renew_date">
                                     <img src="<%= request.getContextPath() %>/images/cal.gif" id="hc_renew_date_cal">
                                     <input type="hidden" name="hc_renew_date_year">
                                     <input type="hidden" name="hc_renew_date_month">
@@ -970,9 +973,8 @@
                             <div class="col-sm-4" id="countryCell">
                                 <select id="countryOfOrigin" name="countryOfOrigin" class="form-select">
                                     <option value="-1"><fmt:message key="demographic.demographicaddrecordhtm.msgNotSet"/></option>
-                                    <%for (CountryCode cc : countryList) { %>
-                                    <option value="<%=cc.getCountryId()%>"><%=cc.getCountryName() %></option>
-                                    <%}%>
+                                    <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
+                                    <c:forEach items="${requestScope.countryList}" var="origin"><option value="${carlos:forHtmlAttribute(origin.countryId)}">${carlos:forHtml(origin.countryName)}</option></c:forEach>
                                 </select>
                             </div>
                             <oscar:oscarPropertiesCheck property="privateConsentEnabled" value="true">
@@ -1029,5 +1031,6 @@
                             </div>
                         </div>
 
+                        <h2 class="record-heading"><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h2>
                         <%-- Cross-file row: label cells are in add-form-clinical.jsp --%>
                         <div class="row mb-2 align-items-center">

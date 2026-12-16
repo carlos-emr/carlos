@@ -26,12 +26,15 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONHeaderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
 
@@ -40,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -152,6 +156,61 @@ class BillingOnDiskLoaderUnitTest {
         org.mockito.Mockito.verify(diskNameDao).findByCreateDateRangeAndStatus(any(), end.capture(), org.mockito.ArgumentMatchers.eq("U"));
         assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(end.getValue()))
                 .isEqualTo("2026-12-31 23:59:59");
+    }
+
+    @Test
+    void shouldHoldNoSharedDateFormat_forTypeContract() {
+        // SimpleDateFormat is mutable and the loader is a singleton serving concurrent requests.
+        assertThat(BillingOnDiskLoader.class.getDeclaredFields())
+                .noneMatch(field -> java.text.Format.class.isAssignableFrom(field.getType()));
+    }
+
+    @Test
+    void shouldFormatDiskDatesAsBefore_whenDiskHasSqlTimestamp() {
+        BillingONDiskName d = new BillingONDiskName();
+        d.setCreateDateTime(java.sql.Timestamp.valueOf("2026-04-01 13:05:09"));
+        d.setTimestamp(java.sql.Timestamp.valueOf("2026-04-01 13:05:09"));
+        // getDiskCreateDate reads find(int); getDisknameObj reads find(Object). Stub both.
+        when(diskNameDao.find(12)).thenReturn(d);
+        when(diskNameDao.find((Object) 12)).thenReturn(d);
+
+        assertThat(loader.getDiskCreateDate("12")).isEqualTo("2026-04-01");
+        assertThat(loader.getDisknameObj("12").getCreatedatetime()).isEqualTo("2026-04-01 13:05:09");
+    }
+
+    @Test
+    void shouldFormatThePriorGroupDiskDate_whenTheDaoFindsAPreviousDisk() {
+        var currentDate = Timestamp.valueOf("2026-04-04 09:02:07");
+        var current = new BillingONDiskName();
+        current.setGroupNo("8123");
+        current.setCreateDateTime(currentDate);
+        var previous = new BillingONDiskName();
+        previous.setCreateDateTime(Timestamp.valueOf("2026-04-02 23:55:00"));
+        when(diskNameDao.find((Object) 12)).thenReturn(current);
+        when(diskNameDao.getPrevDiskCreateDate(currentDate, "8123")).thenReturn(previous);
+
+        assertThat(loader.getPrevDiskCreateDate("12")).isEqualTo("2026-04-02");
+        verify(diskNameDao).getPrevDiskCreateDate(currentDate, "8123");
+    }
+
+    @Test
+    void shouldProjectTheBatchAndBothTimestamps_forTheChosenDiskAndProvider() {
+        var provider = new BillingProviderDto();
+        provider.setOhipNo("960123");
+        var batch = new BillingONHeader();
+        batch.setProviderRegNum("960123");
+        batch.setBatchDate(Timestamp.valueOf("2026-04-02 23:55:00"));
+        batch.setCreateDateTime(Timestamp.valueOf("2026-04-02 23:57:21"));
+        batch.setUpdateDateTime(Timestamp.valueOf("2026-04-03 13:04:18"));
+        when(headerDao.findByDiskIdAndProviderRegNum(12, "960123")).thenReturn(List.of(batch));
+
+        var result = loader.getBatchHeaderObj(provider, "12");
+
+        assertThat(result.getDiskId()).isEqualTo("12");
+        assertThat(result.getProviderRegNum()).isEqualTo("960123");
+        assertThat(result.getBatchDate()).isEqualTo("2026-04-02");
+        assertThat(result.getCreatedatetime()).isEqualTo("2026-04-02 23:57:21");
+        assertThat(result.getUpdatedatetime()).isEqualTo("2026-04-03 13:04:18");
     }
 
     @Test

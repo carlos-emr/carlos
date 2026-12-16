@@ -139,25 +139,14 @@ Properties oscarVariables = CarlosProperties.getInstance();
 						</a>
 					</li>
 
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no" defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingSim"><fmt:message key="admin.admin.SimulateSubFile"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTeleplanGroupReport"><fmt:message key="admin.admin.genTeleplanFile"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="yes">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
-					</oscar:oscarPropertiesCheck>
-					<oscar:oscarPropertiesCheck property="NEW_BC_TELEPLAN" value="no"
-						defaultVal="true">
-						<li><a href='javascript:void(0);'
-							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
-					</oscar:oscarPropertiesCheck>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/BC/ViewReconcileReports"><fmt:message key="admin.admin.reconciliationReports"/></a></li>
 					<li><a href='javascript:void(0);'
@@ -387,13 +376,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a
 						href="${ctx}/oscarReport/ViewProviderServiceReportForm"
 						class="contentLink"><fmt:message key="admin.admin.providerServiceRpt"/></a></li>
-								
-					<caisi:isModuleLoad moduleName="caisi">
-						<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/PopulationReport"><fmt:message key="admin.admin.popRpt"/></a></li>
-						<li><a href="${ctx}/oscarReport/ViewCds4ReportForm"	class="contentLink"><fmt:message key="admin.admin.cdsRpt"/></a></li>
-						<li><a href="${ctx}/oscarReport/ViewMisReportForm" class="contentLink"><fmt:message key="admin.admin.misRpt"/></a></li>
-					</caisi:isModuleLoad>
-					
+					<li><a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/programs/ProgramReport">Program Activity &amp; Waitlist Report</a></li>
 					<li><a href="${ctx}/admin/ViewUsageReport" class="contentLink"><fmt:message key="admin.admin.usageRpt"/></a></li>
 					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/report/DxresearchReport"><fmt:message key="admin.admin.DiseaseRegistry"/></a></li>
 
@@ -430,7 +413,11 @@ Properties oscarVariables = CarlosProperties.getInstance();
 <!-- #REPORTS END -->	
 
 <!-- #ECHART -->
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.encounter" rights="r" reverse="<%=false%>">
+	<c:set var="canSeeEchartAdmin" value="${false}" />
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.encounter" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.issueEditor" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<c:if test="${canSeeEchartAdmin}">
 			<div class="accordion-item">
 			<h2 class="accordion-header">
 			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSix" aria-expanded="false" aria-controls="collapseSix">
@@ -440,17 +427,26 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div id="collapseSix" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin,_admin.encounter" rights="r" reverse="false">
 				<li><a href='javascript:void(0);'
 					class="xlink" rel="${ctx}/admin/ProviderTemplate"><fmt:message key="admin.admin.btnInsertTemplate"/></a></li>
+				</security:oscarSec>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
                 <li><a href='javascript:void(0);'
                     class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/EchartDisplaySettings"><fmt:message key="admin.admin.echartDisplaySettings"/></a></li>
                 </security:oscarSec>
+                <c:set var="canOpenIssueEditor" value="${false}" />
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenIssueEditor" value="${true}" /></security:oscarSec>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.issueEditor" rights="r"><c:set var="canOpenIssueEditor" value="${true}" /></security:oscarSec>
+                <c:if test="${canOpenIssueEditor}">
+                <li><a href='javascript:void(0);'
+                    class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/issueAdmin"><fmt:message key="admin.admin.issueEditor"/></a></li>
+                </c:if>
 			</ul>
 			</div>
 			</div>
 			</div>
-	</security:oscarSec>
+	</c:if>
 <!-- #ECHART END-->	
 
 <!-- #Schedule Management -->
@@ -512,77 +508,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 <!-- #Schedule Management END-->
 
 <!-- #CAISI - TODO: Should this move under system management?-->
-<caisi:isModuleLoad moduleName="caisi">
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.caisi" 	rights="r" reverse="<%=false%>">
-			<div class="accordion-item">
-			<h2 class="accordion-header">
-			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCAISI" aria-expanded="false" aria-controls="collapseCAISI">
-			<fmt:message key="admin.admin.caisi"/>
-			</button>
-			</h2>
-			<div id="collapseCAISI" class="accordion-collapse collapse" data-bs-parent="#adminNav">
-			<div class="accordion-body">
-			<ul>
-					<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/SystemMessage">
-						<fmt:message key="admin.admin.systemMessage"/>
-					</a></li>
-					<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/FacilityMessage?"><fmt:message key="admin.admin.FacilitiesMsgs"/></a></li>
-					<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/issueAdmin?method=list">
-						<fmt:message key="admin.admin.issueEditor"/>
-					</a></li>
-					<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/DefaultEncounterIssue">
-						<fmt:message key="admin.admin.defaultEncounterIssue"/>
-					</a></li>
-				</ul>
-				</div>
-				</div>
-				</div>
-	</security:oscarSec>
 
-	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.caisi" rights="r" reverse="<%=true%>">
-			<div class="accordion-item">
-			<h2 class="accordion-header">
-			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCAISI2" aria-expanded="false" aria-controls="collapseCAISI2">
-			<fmt:message key="admin.admin.caisi"/>
-			</button>
-			</h2>
-			<div id="collapseCAISI2" class="accordion-collapse collapse" data-bs-parent="#adminNav">
-			<div class="accordion-body">
-			<ul>
-					<security:oscarSec roleName="<%=roleName$%>"
-						objectName="_admin.systemMessage" rights="r" reverse="<%=false%>">
-						<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/SystemMessage">
-							<fmt:message key="admin.admin.systemMessage"/>
-						</a></li>
-					</security:oscarSec>
-					<security:oscarSec roleName="<%=roleName$%>"
-						objectName="_admin.facilityMessage" rights="r" reverse="<%=false%>">
-						<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/FacilityMessage?"><fmt:message key="admin.admin.FacilitiesMsgs"/></a></li>
-					</security:oscarSec>
-					<security:oscarSec roleName="<%=roleName$%>"
-						objectName="_admin.lookupFieldEditor" rights="r">
-						<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/lookupListManagerAction"> <fmt:message key="admin.admin.LookupFieldEditor"/></a></li>
-					</security:oscarSec>
-					<security:oscarSec roleName="<%=roleName$%>"
-						objectName="_admin.issueEditor" rights="r">
-						<li><a href="javascript:void(0);"
-						class="xlink" rel="${ctx}/issueAdmin?method=list">
-							<fmt:message key="admin.admin.issueEditor"/>
-						</a></li>
-					</security:oscarSec>
-				</ul>
-				</div>
-				</div>
-				</div>
-	</security:oscarSec>
-</caisi:isModuleLoad>
 <!-- #CAISI END-->
 
 <!-- #SYSTEM Management-->
@@ -609,6 +535,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
 				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
 						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+		pageContext.setAttribute("phoneWaiting", io.github.carlos_emr.carlos.phone.PhoneStorageState.waitingCount());
 	%>
 	<c:if test="${canCreateFlowsheet}">
 		<c:set var="canSeeSystemManagement" value="${true}" />
@@ -617,6 +544,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
 	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.systemMessage" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.programs" rights="r">
 		<c:set var="canSeeSystemManagement" value="${true}" />
 	</security:oscarSec>
 	<c:if test="${canSeeSystemManagement}">
@@ -629,6 +562,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div id="collapseEight" class="accordion-collapse collapse" data-bs-parent="#adminNav">
 			<div class="accordion-body">
 			<ul>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r">
+                    <li><a href="javascript:void(0);" class="xlink" rel="${ctx}/admin/phoneReview?method=view">
+                        <fmt:message key="phone.review.title"/>
+                        <c:if test="${phoneWaiting gt 0}">(<c:out value="${phoneWaiting}"/>)</c:if>
+                    </a></li>
+                </security:oscarSec>
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/admin/ProviderAddRole">
@@ -684,6 +623,22 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization"><fmt:message key="encounter.Index.btnCustomize"/> <fmt:message key="oscar.admin.diseaseRegistryQuickList"/></a></li>
 					</security:oscarSec>
+
+					<c:set var="canOpenClinicMessages" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenClinicMessages" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.systemMessage" rights="r"><c:set var="canOpenClinicMessages" value="${true}" /></security:oscarSec>
+					<c:if test="${canOpenClinicMessages}">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ClinicMessage">Clinic Messages</a></li>
+					</c:if>
+
+					<c:set var="canOpenClinicalPrograms" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenClinicalPrograms" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.programs" rights="r"><c:set var="canOpenClinicalPrograms" value="${true}" /></security:oscarSec>
+					<c:if test="${canOpenClinicalPrograms}">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/programs/ProgramAdmin">Clinical Programs</a></li>
+					</c:if>
 					
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.measurements" rights="r" reverse="<%=false%>">	
 					<li><a href='javascript:void(0);'
@@ -715,7 +670,6 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					
 					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewKeygenKeyManager"><fmt:message key="admin.admin.keyPairGen"/></a></li>
-<%--					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/FacilityManager"><fmt:message key="admin.admin.manageFacilities"/></a></li>--%>
 					</security:oscarSec>
 					<c:if test="${canCreateFlowsheet}">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>

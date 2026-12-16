@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.www;
 
 import java.util.Date;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
@@ -41,6 +40,7 @@ import io.github.carlos_emr.carlos.services.IssueAdminManager;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dto.IssueAdminFormDto;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -61,6 +61,14 @@ public class IssueAdmin2Action extends ActionSupport {
 
     private SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    private void requireIssuePrivilege(LoggedInInfo loggedInInfo, String right) {
+        if (loggedInInfo == null
+                || (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.issueEditor", right, null))) {
+            throw new SecurityException("missing required sec object (_admin or _admin.issueEditor)");
+        }
+    }
 
     public String execute() {
         String mtd = request.getParameter("method");
@@ -85,16 +93,38 @@ public class IssueAdmin2Action extends ActionSupport {
             log.debug("entering 'delete' method...");
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-        if (!"POST".equals(request.getMethod())) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requireIssuePrivilege(loggedInInfo, "w");
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
 
-        mgr.removeIssueAdmin(request.getParameter("issueAdmin.id"));
+        String rawId = StringUtils.trimToNull(request.getParameter("issueAdmin.id"));
+        if (rawId == null) {
+            rawId = StringUtils.trimToNull(request.getParameter("id"));
+        }
+        if (rawId == null) {
+            addActionError(getText("issueAdmin.missing"));
+            return list();
+        }
+        Long targetId = parsePositiveLong(rawId);
+        if (targetId == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        Issue existing = mgr.getIssueAdmin(String.valueOf(targetId));
+        if (existing == null) {
+            addActionError(getText("issueAdmin.missing"));
+            return list();
+        }
+        if (!isEditableCustomIssue(existing)) {
+            addActionError("System coding issues cannot be deleted.");
+            return list();
+        }
+        mgr.removeIssueAdmin(String.valueOf(targetId));
+        LogAction.addLogSynchronous(loggedInInfo, "IssueAdmin.delete", "issueId=" + targetId);
         addActionMessage(getText("issueAdmin.deleted"));
 
         return list();
@@ -105,17 +135,25 @@ public class IssueAdmin2Action extends ActionSupport {
             log.debug("entering 'edit' method...");
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requireIssuePrivilege(loggedInInfo, "w");
 
-        String issueAdminId = request.getParameter("id");
+        String issueAdminId = StringUtils.trimToNull(request.getParameter("id"));
         // null issueAdminId indicates an add
         if (issueAdminId != null) {
-            Issue issueEntity = mgr.getIssueAdmin(issueAdminId);
+            Long parsedId = parsePositiveLong(issueAdminId);
+            if (parsedId == null) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            Issue issueEntity = mgr.getIssueAdmin(String.valueOf(parsedId));
             if (issueEntity == null) {
                 addActionError(getText("issueAdmin.missing"));
-                return "list";
+                return list();
+            }
+            if (!isEditableCustomIssue(issueEntity)) {
+                addActionError("System coding issues cannot be modified.");
+                return list();
             }
             request.setAttribute("issueRole", issueEntity.getRole());
             this.setIssueAdmin(IssueAdminFormDto.from(issueEntity));
@@ -130,9 +168,8 @@ public class IssueAdmin2Action extends ActionSupport {
             log.debug("entering 'list' method...");
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requireIssuePrivilege(loggedInInfo, "r");
 
         request.setAttribute("issueAdmins", mgr.getIssueAdmins());
         return "list";
@@ -143,10 +180,9 @@ public class IssueAdmin2Action extends ActionSupport {
             log.debug("entering 'save' method...");
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-        if (!"POST".equals(request.getMethod())) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        requireIssuePrivilege(loggedInInfo, "w");
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -161,50 +197,128 @@ public class IssueAdmin2Action extends ActionSupport {
         if (targetId == null) {
             String rawId = StringUtils.trimToNull(request.getParameter("id"));
             if (rawId != null) {
-                try {
-                    targetId = Long.valueOf(rawId);
-                } catch (NumberFormatException e) {
+                targetId = parsePositiveLong(rawId);
+                if (targetId == null) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
             }
+        } else if (targetId <= 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
 
         Issue entity;
-        if (targetId != null && targetId > 0) {
+        boolean isUpdate = targetId != null && targetId > 0;
+        if (isUpdate) {
             entity = mgr.getIssueAdmin(String.valueOf(targetId));
             if (entity == null) {
                 addActionError(getText("issueAdmin.missing"));
                 return list();
             }
+            if (!isEditableCustomIssue(entity)) {
+                addActionError("System coding issues cannot be modified.");
+                return list();
+            }
+            if (StringUtils.isBlank(entity.getType())) {
+                entity.setType(Issue.CUSTOM_ISSUE);
+            }
         } else {
             entity = new Issue();
+            entity.setType(Issue.CUSTOM_ISSUE);
         }
 
-        // issue code cannot be duplicated
-        String newCode = dto.getCode();
+        String newCode = StringUtils.trimToNull(dto.getCode());
+        String newDescription = StringUtils.trimToNull(dto.getDescription());
+        if (newCode == null || newDescription == null) {
+            addActionError("Code and description are required.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
+        if (newCode.length() > 20) {
+            addActionError("Issue code must be 20 characters or fewer.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
+        if (newDescription.length() > 255) {
+            addActionError("Issue description must be 255 characters or fewer.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
+
+        String normalizedRole = StringUtils.trimToEmpty(dto.getRole());
+        if (normalizedRole.isEmpty()) {
+            addActionError("Issue role is required.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
+        if (normalizedRole.length() > 100) {
+            addActionError("Issue role must be 100 characters or fewer.");
+            request.setAttribute("caisiRoles", secRoleDao.findAll());
+            return "edit";
+        }
+        List<io.github.carlos_emr.carlos.commn.model.SecRole> allRoles = secRoleDao.findAll();
+        if (allRoles != null && !allRoles.isEmpty()) {
+            boolean roleValid = false;
+            for (io.github.carlos_emr.carlos.commn.model.SecRole secRole : allRoles) {
+                if (secRole != null && normalizedRole.equals(secRole.getName())) {
+                    roleValid = true;
+                    break;
+                }
+            }
+            if (!roleValid) {
+                addActionError("Selected role is not valid.");
+                request.setAttribute("caisiRoles", allRoles);
+                return "edit";
+            }
+        }
+
+        // issue code cannot be duplicated (case-insensitive to match MySQL utf8mb4_general_ci)
         Long currentId = entity.getId();
-        List<Issue> issueAdmins = mgr.getIssueAdmins();
-        if (issueAdmins != null && newCode != null) {
-            for (Iterator<Issue> it = issueAdmins.iterator(); it.hasNext(); ) {
-                Issue existing = it.next();
-                if (newCode.equals(existing.getCode()) && !Objects.equals(existing.getId(), currentId)) {
+        List<Issue> candidates = mgr.findCandidatesByCode(newCode);
+        if (candidates != null) {
+            for (Issue existing : candidates) {
+                if (existing != null
+                        && newCode.equalsIgnoreCase(existing.getCode())
+                        && !Objects.equals(existing.getId(), currentId)) {
                     addActionError(getText("issueAdmin.code.exist"));
-                    request.setAttribute("caisiRoles", secRoleDao.findAll());
+                    request.setAttribute("caisiRoles", allRoles);
                     return "edit";
                 }
             }
         }
 
-        entity.setCode(dto.getCode());
-        entity.setDescription(dto.getDescription());
-        entity.setRole(dto.getRole());
+        entity.setCode(newCode);
+        entity.setDescription(newDescription);
+        entity.setRole(normalizedRole);
         entity.setUpdate_date(new Date());
 
         mgr.saveIssueAdmin(entity);
+        LogAction.addLogSynchronous(loggedInInfo, isUpdate ? "IssueAdmin.update" : "IssueAdmin.create",
+                "issueId=" + entity.getId());
         addActionMessage(getText("issueAdmin.saved"));
 
         return list();
+    }
+
+    private static boolean isEditableCustomIssue(Issue issue) {
+        if (issue == null) {
+            return false;
+        }
+        String type = issue.getType();
+        return Issue.CUSTOM_ISSUE.equals(type) || StringUtils.isBlank(type);
+    }
+
+    private static Long parsePositiveLong(String raw) {
+        if (StringUtils.isBlank(raw)) {
+            return null;
+        }
+        try {
+            long val = Long.parseLong(raw.trim());
+            return val > 0 ? val : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private IssueAdminFormDto issueAdmin = new IssueAdminFormDto();

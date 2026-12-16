@@ -88,6 +88,12 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
      * @return populated view model (never null)
      */
     public OnThirdPartyAddressEditViewModel assembleViewModel(HttpServletRequest request) {
+        return assembleViewModel(request, ServletActionContext.getResponse(), thirdPartyService);
+    }
+
+    /** Both provincial pages submit the same company-search and address-edit form. */
+    public static OnThirdPartyAddressEditViewModel assembleViewModel(HttpServletRequest request,
+            HttpServletResponse response, BillingThirdPartyService thirdPartyService) {
         String submit = request.getParameter("submit");
         String message = "Type in a name and search first to see if it is available.";
         String action = "search";
@@ -99,7 +105,7 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
             if (actionParam != null && actionParam.startsWith("edit")) {
                 if (companyName != null && companyName.equals(actionParam.substring("edit".length()))) {
                     Properties val = collectFormValues(request);
-                    boolean updated = thirdPartyService.update3rdAddr(request.getParameter("id"), val);
+                    boolean updated = thirdPartyService.saveAddressForm(request, response, Integer.valueOf(request.getParameter("id")), val) != null;
                     if (updated) {
                         message = displayCompanyName + " is updated. "
                                 + "Type in a name and search first to see if it is available.";
@@ -120,8 +126,8 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
             } else if (actionParam != null && actionParam.startsWith("add")) {
                 if (companyName != null && companyName.equals(actionParam.substring("add".length()))) {
                     Properties val = collectFormValues(request);
-                    int added = thirdPartyService.addOne3rdAddrRecord(val);
-                    if (added > 0) {
+                    Integer added = thirdPartyService.saveAddressForm(request, response, null, val);
+                    if (added != null) {
                         message = displayCompanyName + " is added. "
                                 + "Type in a name and search first to see if it is available.";
                         action = "search";
@@ -163,14 +169,14 @@ public class OnThirdPartyAddressEdit2Action extends ActionSupport {
         List<Properties> companyOptions = thirdPartyService.get3rdAddrNameList();
 
         return OnThirdPartyAddressEditViewModel.builder()
-                .message(message)
+                .message(request.getAttribute("phoneMessagesByInput") == null ? message : "")
                 .action(action)
                 .prop(prop)
                 .companyOptions(companyOptions)
                 .build();
     }
 
-    private Properties collectFormValues(HttpServletRequest request) {
+    private static Properties collectFormValues(HttpServletRequest request) {
         Properties val = new Properties();
         val.setProperty("attention", nullToEmpty(request.getParameter("attention")));
         val.setProperty("company_name", nullToEmpty(request.getParameter("company_name")));

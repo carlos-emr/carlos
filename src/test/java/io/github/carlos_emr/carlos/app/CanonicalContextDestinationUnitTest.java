@@ -56,7 +56,6 @@ import io.github.carlos_emr.carlos.login.Logout2Action;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
 import io.github.carlos_emr.carlos.login.gate.BaseLoginPageView2Action;
-import io.github.carlos_emr.carlos.login.gate.SelectFacility2Action;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -69,7 +68,7 @@ import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
  * Verifies canonical context-path handling and safe local destination resolution across
  * {@link ContainerRequestPath} and the 9 context-derived destination components:
  * {@link UnauthenticatedRejectionResolver}, {@link LoginFilter}, {@link UserActivityFilter},
- * {@link Login2Action}, {@link BaseLoginPageView2Action}, {@link SelectFacility2Action},
+ * {@link Login2Action}, {@link BaseLoginPageView2Action},
  * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link Logout2Action}.
  *
  * @since 2026-12-06
@@ -165,7 +164,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     void shouldUseConfiguredContext_inLoginFilter() throws Exception {
         io.github.carlos_emr.carlos.security.AccountLivenessResolver liveness =
                 mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
-        when(liveness.isLoginLive(42)).thenReturn(true);
+        when(liveness.isLoginLive(42)).thenReturn(false);
         registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
 
         MockServletContext sc = new MockServletContext();
@@ -179,14 +178,13 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("user", "999998");
         session.setAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE, 42);
-        session.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
         session.setAttribute("last_request_time", new Date());
         request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, mock(FilterChain.class));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/select_facility");
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
     }
 
     @Test
@@ -253,16 +251,6 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse postResp = new MockHttpServletResponse();
             struts.when(ServletActionContext::getRequest).thenReturn(postReq);
             struts.when(ServletActionContext::getResponse).thenReturn(postResp);
-
-            registerMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class,
-                    mock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class));
-            registerMock(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class,
-                    mock(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class));
-            registerMock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class,
-                    mock(io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao.class));
-            SelectFacility2Action selectAction = new SelectFacility2Action();
-            assertThat(selectAction.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(postResp.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
         }
     }
 
@@ -319,7 +307,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
 
         String html = response.getContentAsString();
         assertThat(html)
-                .contains("var cp='" + io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptBlock("/carlos") + "';")
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"",
+                        "integrity=\"sha384-")
                 .doesNotContain("evil.example");
 
         // Cover segment-mismatch URI and root context stripping in LogoutBroadcastFilter
@@ -332,7 +321,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             httpResp.setContentType("text/html;charset=UTF-8");
             httpResp.getWriter().write("<html><body>ok</body></html>");
         });
-        assertThat(mismatchResp.getContentAsString()).contains("var cp=");
+        assertThat(mismatchResp.getContentAsString())
+                .contains("src=\"/carlos/share/javascript/logoutBroadcast.js\"", "data-context-path=\"/carlos\"");
     }
 
     @Test

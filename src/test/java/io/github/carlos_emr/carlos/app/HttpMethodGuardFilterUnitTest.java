@@ -380,6 +380,22 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain, never()).doFilter(request, response);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"/carlos/BillingInvoicePrint", "/carlos/BillingInvoiceListPrint", "/carlos/BillingInvoice"})
+        @DisplayName("should block GET to the invoice print routes, which stamp a Printed comment (#7154 F8)")
+        void shouldBlockGet_whenInvoicePrintRouteRequested(String uri) throws Exception {
+            when(request.getMethod()).thenReturn("GET");
+            when(request.getRequestURI()).thenReturn(uri);
+            when(request.getParameter("method")).thenReturn(null);
+
+            filter.doFilter(request, response, chain);
+
+            verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "GET requests are not allowed on this endpoint. Use POST.");
+            verify(response).setHeader("Allow", "POST");
+            verify(chain, never()).doFilter(request, response);
+        }
+
         @Test
         @DisplayName("should block GET to a mutator action whose name is percent-encoded")
         void shouldBlockGet_whenMutatorActionNameIsPercentEncoded() throws Exception {
@@ -1344,27 +1360,6 @@ class HttpMethodGuardFilterUnitTest {
             assertThat(doFilter("GET", route).getStatus()).isEqualTo(405);
             assertThat(doFilter("HEAD", route).getStatus()).isEqualTo(405);
             verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @CsvSource({
-                "/PMmodule/StaffManager, add_to_facility",
-                "/PMmodule/ProgramManager, disable_restriction",
-                "/PMmodule/ProgramManager, enable_restriction",
-                "/PMmodule/ProgramManager, activeTmplStatus",
-                "/PMmodule/ProgramManager, inactiveTmplStatus"
-        })
-        void shouldBlockGetAndHead_forPmmWriteDispatch(String route, String dispatch) throws Exception {
-            assertThat(doFilter("GET", route, "method", dispatch).getStatus()).isEqualTo(405);
-            assertThat(doFilter("HEAD", route, "method", dispatch).getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"add", "edit", "edit_access", "list", "search"})
-        void shouldPassGet_forPmmViewDispatch(String dispatch) throws Exception {
-            assertThat(doFilter("GET", "/PMmodule/ProgramManager", "method", dispatch).getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
         }
 
         @ParameterizedTest

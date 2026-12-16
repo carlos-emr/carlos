@@ -38,7 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -58,12 +57,9 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
     @Mock
     private ProgramManager2 mockProgramManager;
 
-    @Mock
-    private AdmissionManager mockAdmissionManager;
-
     @Override
     protected Object getServiceBean() {
-        return new ProgramService(mockProgramManager, mockAdmissionManager,
+        return new ProgramService(mockProgramManager,
                 authorizeEndpoint("r", "_pmm_management"));
     }
 
@@ -138,6 +134,13 @@ class ProgramServiceEndpointTest extends CarlosRestTestBase {
             assertThat(wireJson.at("/total").intValue()).isEqualTo(0);
             assertThat(wireJson.at("/content").isArray()).isTrue();
             assertThat(wireJson.at("/content")).hasSize(0);
+        }
+    }
+
+    @Test
+    void shouldReturnGoneForTheRetiredAdmissionsRoster() {
+        try (Response response = request().path("/program/patientList").query("programNo", 7).get()) {
+            assertThat(response.getStatus()).isEqualTo(Response.Status.GONE.getStatusCode());
         }
     }
 }

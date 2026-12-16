@@ -30,22 +30,23 @@
 
 package io.github.carlos_emr.carlos.utility;
 
-import java.io.InputStream;
 import java.util.Hashtable;
-import java.util.Iterator;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.apache.hc.client5.http.classic.methods.HttpPost;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
-import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.core5.http.io.entity.EntityUtils;
-import org.apache.hc.core5.http.io.entity.StringEntity;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
 import org.jdom2.Document;
+import org.jdom2.Namespace;
+import org.jdom2.JDOMException;
+import org.jdom2.output.XMLOutputter;
 import org.jdom2.Element;
 import org.jdom2.filter.ElementFilter;
-import org.jdom2.input.SAXBuilder;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -63,63 +64,60 @@ public class OntarioMD {
         return CarlosProperties.getInstance().getProperty("ONTARIO_MD_INCOMINGREQUESTOR");
     }
 
-    //HACKED SOAP CALL.  THIS SHOULD BE REPLACED BUT IT'S SO SIMPLE
-    public Hashtable loginToOntarioMD(String username, String password, String incomingRequestor) throws Exception {
-        //public ArrayList soapHttpCall(int siteCode, String userId, String passwd,		String xml) throws Exception
-        Hashtable h = null;
-        HttpPost post = new HttpPost("https://www.ontariomd.ca/services/OMDAutomatedAuthentication");
-        post.setHeader("SOAPAction", "");
-        post.setHeader("Content-Type", "text/xml; charset=utf-8");
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+    private static final URI LOGIN = URI.create("https://www.ontariomd.ca/services/OMDAutomatedAuthentication");
 
-        String soapMsg = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\"><soap:Body><ns1:getSession xmlns:ns1=\"urn:OMDAutomatedAuthentication\"><username>" + username + "</username><password>" + password + "</password><incomingRequestor>" + incomingRequestor + "</incomingRequestor></ns1:getSession></soap:Body></soap:Envelope> ";
-
-        StringEntity entity = new StringEntity(soapMsg, java.nio.charset.StandardCharsets.UTF_8);
-        post.setEntity(entity);
-
-        try (CloseableHttpClient httpclient = HttpClients.createDefault();
-            CloseableHttpResponse response = httpclient.execute(post)) {
-
-            InputStream responseStream = response.getEntity().getContent();
-            h = parseReturn(responseStream);
-
-            EntityUtils.consume(response.getEntity());
-
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+    public Hashtable<String, String> loginToOntarioMD(String username, String password, String incomingRequestor) {
+        if (username == null || username.isBlank() || password == null || password.isEmpty()
+                || incomingRequestor == null || incomingRequestor.isBlank()) {
+            return null;
         }
-        return h;
+        try (HttpClient client = HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NEVER).build()) {
+            return authenticate(client, username, password, incomingRequestor);
+        }
     }
 
-    private Hashtable parseReturn(InputStream is) {
-        Hashtable h = null;
+    static String envelope(String username, String password, String requestor) {
+        Namespace soap = Namespace.getNamespace("soap", "http://schemas.xmlsoap.org/soap/envelope/");
+        Element session = new Element("getSession", "ns1", "urn:OMDAutomatedAuthentication")
+                .addContent(new Element("username").setText(username))
+                .addContent(new Element("password").setText(password))
+                .addContent(new Element("incomingRequestor").setText(requestor));
+        Element root = new Element("Envelope", soap).addContent(new Element("Body", soap).addContent(session));
+        return new XMLOutputter().outputString(new Document(root));
+    }
+
+    static Hashtable<String, String> authenticate(HttpClient client, String username, String password, String requestor) {
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder(); // NOSONAR java:S2755 — XXE protection applied via XmlUtils.createSecureSAXBuilder()
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
-
-            h = new Hashtable();
-
-            String jsessionID = g(root.getDescendants(new ElementFilter("jsessionID")));
-            String ptLoginToken = g(root.getDescendants(new ElementFilter("ptLoginToken")));
-            String returnCode = g(root.getDescendants(new ElementFilter("returnCode")));
-
-            h.put("returnCode", returnCode);
-            h.put("ptLoginToken", ptLoginToken);
-            h.put("jsessionID", jsessionID);
-
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
+            HttpRequest request = HttpRequest.newBuilder(LOGIN)
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Content-Type", "text/xml; charset=utf-8")
+                    .header("SOAPAction", "\"\"")
+                    .POST(HttpRequest.BodyPublishers.ofString(envelope(username, password, requestor)))
+                    .build();
+            HttpResponse<byte[]> response = client.send(request,
+                    HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), 65536));
+            if (response.statusCode() != 200 || response.body() == null || response.body().length == 0) return null;
+            Element root = XmlUtils.createSecureSAXBuilder().build(new ByteArrayInputStream(response.body())).getRootElement();
+            Hashtable<String, String> result = new Hashtable<>();
+            for (String key : List.of("returnCode", "ptLoginToken", "jsessionID")) {
+                var values = root.getDescendants(new ElementFilter(key));
+                if (values.hasNext()) {
+                    String value = values.next().getValue();
+                    if (!value.isBlank()) result.put(key, value);
+                }
+            }
+            String code = result.get("returnCode");
+            if ("-1".equals(code) || "-2".equals(code)) return result;
+            return code != null && result.size() == 3 ? result : null;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | JDOMException | IllegalArgumentException failure) {
+            MiscUtils.getLogger().warn("OntarioMD authentication unavailable ({})", failure.getClass().getSimpleName());
         }
-        return h;
-    }
-
-    private String g(Iterator iter) {
-        String ret = null;
-        if (iter.hasNext()) {
-            Element ele = (Element) iter.next();
-            ret = ele.getValue();
-        }
-        return ret;
+        return null;
     }
 
     /**

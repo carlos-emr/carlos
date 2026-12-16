@@ -9,12 +9,12 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,9 +30,6 @@ import static org.mockito.Mockito.when;
  * editor's conversion of a professional contact into the directory specialist it edits. It is
  * guarded by {@code _demographic} read rights, merges into the existing specialist for a positive
  * id, and never stores the text "null" for a missing phone or CPSO number.
- *
- * <p>The class keeps its DAO and security collaborators in static fields captured when it first
- * loads, so each test installs its own mocks there and restores the previous values afterwards.
  */
 @Tag("unit")
 class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTestBase {
@@ -40,24 +37,130 @@ class DemographicContactCreatorSpecialistConversionUnitTest extends CarlosUnitTe
     private final ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = new LoggedInInfo();
-    private Object previousSpecialists;
-    private Object previousSecurity;
 
     @BeforeEach
     void installCollaborators() {
-        createAndRegisterMock(ProfessionalSpecialistDao.class);
-        createAndRegisterMock(SecurityInfoManager.class);
-        previousSpecialists = ReflectionTestUtils.getField(DemographicContactCreator.class, "professionalSpecialistDao");
-        previousSecurity = ReflectionTestUtils.getField(DemographicContactCreator.class, "securityInfoManager");
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", specialists);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", security);
+        registerMock(ProfessionalSpecialistDao.class, specialists);
+        registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), (String) isNull())).thenReturn(true);
     }
 
-    @AfterEach
-    void restoreCollaborators() {
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "professionalSpecialistDao", previousSpecialists);
-        ReflectionTestUtils.setField(DemographicContactCreator.class, "securityInfoManager", previousSecurity);
+    @Test
+    void shouldUseCurrentCollaborators_whenTheSpringContextChanges() {
+        var original = new ProfessionalSpecialist(7);
+        when(specialists.find((Object) 7)).thenReturn(original);
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isSameAs(original);
+
+        var currentDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
+        var currentSecurity = createAndRegisterMock(SecurityInfoManager.class);
+        assertThatThrownBy(() -> DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isInstanceOf(SecurityException.class);
+        var unchanged = new ProfessionalSpecialist(7);
+        unchanged.setLastName("Original");
+        assertThatThrownBy(() -> DemographicContactCreator.copySpecialistDetails(user, contact(7), unchanged))
+                .isInstanceOf(SecurityException.class);
+        assertThat(unchanged.getLastName()).isEqualTo("Original");
+        verifyNoInteractions(currentDao);
+
+        when(currentSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), (String) isNull()))
+                .thenReturn(true);
+        var current = new ProfessionalSpecialist(7);
+        when(currentDao.find((Object) 7)).thenReturn(current);
+        assertThat(DemographicContactCreator.convertProfessionalContactAsProfessionalSpecialist(user, contact(7)))
+                .isSameAs(current);
+    }
+
+    @Test
+    void shouldDisplayTheSpecialistsOwnPrivateAndCellNumbers_inTheHealthCareTeamEditor() {
+        var specialist = new ProfessionalSpecialist();
+        specialist.setPhoneNumber("604-555-0100");
+        specialist.setPrivatePhoneNumber("604-555-0101");
+        specialist.setCellPhoneNumber("604-555-0102");
+        var shown = DemographicContactCreator.buildContact(specialist);
+        assertThat(shown.getResidencePhone()).isEqualTo("604-555-0101");
+        assertThat(shown.getCellPhone()).isEqualTo("604-555-0102");
+    }
+
+    @Test
+    void shouldCompareTheActualSplitWorkNumberAndExtension_whenThePhysicalColumnIsJoined() {
+        var row = new ProfessionalSpecialist(37);
+        row.setPhoneNumber("604-555-0100 x22");
+        var shown = DemographicContactCreator.buildContact(row);
+        assertThat(shown.getWorkPhone()).isEqualTo("604-555-0100");
+        assertThat(shown.getWorkPhoneExtension()).isEqualTo("22");
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", shown.getWorkPhone());
+        request.setParameter("pcontact.workPhoneExtension", "22");
+        assertThat(DemographicContactCreator.specialistPhones(request, row).check().toStore()).isEmpty();
+        request.setParameter("pcontact.workPhone", "604-555-0101 x33");
+        assertThat(DemographicContactCreator.specialistPhones(request, row).check().errors())
+                .containsEntry("pcontact.workPhone", "phone.error.extensionConflict");
+        request.removeParameter("pcontact.workPhone");
+        request.setParameter("pcontact.workPhoneExtension", "33");
+        var form = DemographicContactCreator.specialistPhones(request, row);
+        var checked = form.check();
+        assertThat(checked.toStore()).containsEntry("pcontact.workPhone", "+16045550100;ext=33");
+        form.save(checked, () -> {}, row::getId);
+        assertThat(row.phoneNumberAsNumber().stored()).isEqualTo("+16045550100;ext=33");
+    }
+
+    @Test
+    void shouldArchiveAJoinedSpecialistFixUnderItsPhysicalColumn() {
+        var row = new ProfessionalSpecialist(37);
+        var req = new org.springframework.mock.web.MockHttpServletRequest();
+        req.setParameter("pcontact.workPhone", "604=555-0100");
+        req.setParameter("pcontact.workPhoneExtension", "22");
+        var form = DemographicContactCreator.specialistPhones(req, row);
+        var checked = form.check();
+        assertThat(checked.serverFixes()).singleElement().satisfies(fix -> {
+            assertThat(fix.table()).isEqualTo("professionalSpecialists");
+            assertThat(fix.field()).isEqualTo("phone");
+            assertThat(fix.before()).isEqualTo("604=555-0100 ext 22");
+            assertThat(fix.after()).isEqualTo("+16045550100;ext=22");
+        });
+        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        form.save(checked, () -> {}, row::getId);
+        var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
+        var writes = org.mockito.Mockito.inOrder(tx, archive);
+        writes.verify(tx).getTransaction(any());
+        writes.verify(archive).save(records.capture(), eq("37"));
+        writes.verify(tx).commit(any());
+        assertThat(records.getValue()).singleElement().satisfies(stored -> {
+            assertThat(stored.rowKey()).isEqualTo("37");
+            assertThat(stored.after()).isEqualTo(row.phoneNumberAsNumber().stored());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldArchiveTheFinalPhoneAndFaxValues_whenTheSpecialistIsWritten(boolean clearedByWriter) {
+        var row = new ProfessionalSpecialist(37);
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setParameter("pcontact.workPhone", "604=555-0100");
+        request.setParameter("pcontact.fax", "604=555-0101");
+        request.setParameter("pcontact.residencePhone", "604=555-0102");
+        request.setParameter("pcontact.cellPhone", "604=555-0103");
+        var form = DemographicContactCreator.specialistPhones(request, row);
+        var checked = form.requireValid();
+        createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var archive = createAndRegisterMock(io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao.class);
+        form.save(checked, () -> {
+            if (clearedByWriter) {
+                row.setPhoneNumber(null);
+                row.setFaxNumber(null);
+            }
+        }, row::getId);
+
+        var records = org.mockito.ArgumentCaptor.<java.util.List<io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow>>captor();
+        org.mockito.Mockito.verify(archive).save(records.capture(), eq("37"));
+        assertThat(records.getValue()).extracting(item -> item.field(), item -> item.after())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.api.Assertions.tuple("phone", clearedByWriter ? null : "+16045550100"),
+                        org.assertj.core.api.Assertions.tuple("fax", clearedByWriter ? null : "+16045550101"),
+                        org.assertj.core.api.Assertions.tuple("privatePhoneNumber", "+16045550102"),
+                        org.assertj.core.api.Assertions.tuple("cellPhoneNumber", "+16045550103"));
     }
 
     private static ProfessionalContact contact(Integer id) {

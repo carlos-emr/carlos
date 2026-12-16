@@ -331,6 +331,17 @@ async function clickAndAwaitReload(watchPage, locator, options = {}) {
   return reloaded;
 }
 
+/** Click a control that closes its own popup and verify the close actually happened. */
+async function clickAndAwaitClose(page, control) {
+  await Promise.all([
+    page.waitForEvent('close', { timeout: DEFAULT_TIMEOUT }),
+    control.click({ noWaitAfter: true }).catch(error => {
+      // Chromium can observe window.close() before it acknowledges the click.
+      if (!page.isClosed() || !/Target page, context or browser has been closed/.test(error.message)) throw error;
+    }),
+  ]);
+}
+
 /**
  * Click a control that replaces an AJAX-injected panel, and wait for the panel.
  *
@@ -786,6 +797,7 @@ async function openFormsMenu(chart) {
 module.exports = {
   NAVIGATION,
   REQUIRED_SECTIONS,
+  clickAndAwaitClose,
   clickAndAwaitReload,
   clickDownloadsOrOpens,
   clickInjectsPanel,

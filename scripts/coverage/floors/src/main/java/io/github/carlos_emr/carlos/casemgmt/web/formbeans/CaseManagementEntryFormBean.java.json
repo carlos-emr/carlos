@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 15,
+    "sourceBlob": "8877c981ec69f5a049a6c9edaf1cc20331f277ab"
+  },
+  "evidenceSha256": "504b7327cd5dc833a84be5c3462abb4a41b3df7d43e10f131ffd8eb8d312d8d0"
+}

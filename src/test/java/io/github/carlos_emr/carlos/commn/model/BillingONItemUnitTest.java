@@ -42,6 +42,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("billing")
 class BillingONItemUnitTest {
 
+    @Test
+    void shouldIdentifyADetachedItem_whenNoClaimFieldsArePopulated() {
+        BillingONItem reference = new BillingONItem(42);
+
+        assertThat(reference.getId()).isEqualTo(42);
+        assertThat(reference.getCh1Id()).isNull();
+        assertThat(reference.getServiceCode()).isNull();
+        assertThat(reference).isEqualTo(new BillingONItem(42)).isNotEqualTo(new BillingONItem(43));
+    }
+
     @Nested
     @DisplayName("setStatus whitelist")
     class SetStatusWhitelist {

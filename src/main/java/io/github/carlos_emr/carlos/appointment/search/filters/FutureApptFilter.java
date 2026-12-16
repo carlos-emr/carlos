@@ -49,10 +49,7 @@ public class FutureApptFilter implements AvailableTimeSlotFilter {
     @Override
     public List<TimeSlot> filterAvailableTimeSlots(SearchConfig clinic, String mrp, String providerId, Long appointmentTypeId, DayWorkSchedule dayWorkScheduleTransfer, List<TimeSlot> currentlyAllowedTimeSlots, Calendar date, Map<String, String> params) {
         ArrayList<TimeSlot> allowedTimesFilteredByFutureTimes = new ArrayList<TimeSlot>();
-        Calendar now = new GregorianCalendar();
-
-        setNowDate(params, now);
-        setBuffer(params, now);
+        Calendar now = cutoff(params);
 
         for (TimeSlot startTime : currentlyAllowedTimeSlots) {
             if (startTime.getAvailableApptTime().after(now)) {
@@ -67,6 +64,14 @@ public class FutureApptFilter implements AvailableTimeSlotFilter {
         return allowedTimesFilteredByFutureTimes;
 
 
+    }
+
+    /** The earliest permitted start is strictly after this instant. */
+    public Calendar cutoff(Map<String, String> params) {
+        Calendar now = new GregorianCalendar();
+        setNowDate(params, now);
+        setBuffer(params, now);
+        return now;
     }
 
     public void setBuffer(Map<String, String> params, Calendar now) {

@@ -89,7 +89,7 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eformreporttool", "r", null)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eformreporttool", "w", null)).thenReturn(true);
 
         manager = new EFormReportToolManagerImpl();
         injectDependency(manager, "eformReportToolDao", mockEFormReportToolDao);
@@ -198,4 +198,20 @@ public class EFormReportToolManagerUnitTest extends CarlosUnitTestBase {
         }
         return value;
     }
+
+    @Test
+    void shouldRequireWritePermission_beforeClearingTheReport() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_admin.eformreporttool", "w", null)).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.populateReportTable(mockLoggedInInfo, 7))
+                .isInstanceOf(RuntimeException.class).hasMessageContaining("_admin.eformreporttool");
+        org.mockito.Mockito.verifyNoInteractions(mockEFormReportToolDao);
+    }
+
+    @Test
+    void shouldSkipDrop_whenTheReportIsAlreadyGone() {
+        manager.remove(mockLoggedInInfo, 7);
+        verify(mockEFormReportToolDao).find(Integer.valueOf(7));
+        org.mockito.Mockito.verifyNoMoreInteractions(mockEFormReportToolDao);
+    }
+
 }

@@ -851,13 +851,14 @@ NOT_RENAMES = {
     ("ProviderPreference", "encryptedMyOscarPassword"): (
         "removed MyOscar integration", _PROVIDER_PREFERENCE_ADDITIONS),
 
-    # CARLOS's oneId*/mfa* columns are the modern auth additions; O19's
-    # storageVersion belonged to a storage scheme CARLOS does not use.
+    # O19's storage scheme marker carries no sign-in history. Imported
+    # accounts start with the defaults for the consumed step and backoff.
     ("security", "storageVersion"): (
-        "O19 storage-scheme marker; CARLOS's oneId*/usingMfa/mfaSecret "
-        "are additions",
+        "O19 storage-scheme marker; CARLOS added ONE ID, MFA settings, "
+        "the consumed TOTP step and MFA failure tracking",
         ("oneIdKey", "oneIdEmail", "delegateOneIdEmail", "usingMfa",
-         "mfaSecret")),
+         "mfaSecret", "last_used_totp_step", "mfa_failure_count",
+         "mfa_last_failure_ms")),
     # The archive mirrors `security`, so the same pair recurs one table
     # over. CARLOS's archived usingMfa (V1.0.59, #5120) is the MFA on/off
     # setting O19 never had; an imported O19 archive row keeps NULL there
@@ -966,6 +967,9 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
+    # Every imported patient belongs to CARLOS (program index zero).
+    # Historical program references in notes and admissions are separate.
+    "demographic": {"program_id": "0"},
     "billing_on_diskname": {
         "ohipfilename": "(SELECT f.`imported_filename` FROM {archive}.`billing_on_diskname__filenames` f WHERE f.`row_id` = s.`id`)",
     },

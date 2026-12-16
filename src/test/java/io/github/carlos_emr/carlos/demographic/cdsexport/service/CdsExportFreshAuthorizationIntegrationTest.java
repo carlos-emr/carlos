@@ -26,7 +26,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -250,7 +249,6 @@ class CdsExportFreshAuthorizationIntegrationTest {
                                                     (Integer) call.getArgument(0)));
                     return accounts;
                 });
-        context.registerBean(ProviderFacilityDao.class, () -> mock(ProviderFacilityDao.class));
         context.registerBean(
                 io.github.carlos_emr.carlos.casemgmt.dao.CdsExportNoteAccessDao.class,
                 () ->

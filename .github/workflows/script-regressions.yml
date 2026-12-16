@@ -148,8 +148,12 @@ jobs:
         run: node scripts/rtl-measurement-browser-check.js
       - name: Check eForm toolbar and fax compatibility in Chromium
         run: node scripts/eform-toolbar-browser-check.js
+      - name: Check signature upload refusals and retries in Chromium
+        run: node scripts/tablet-signature-browser-check.js
       - name: Check eForm select prefill and submitted values in Chromium
         run: node scripts/eform-select-prefill-fixture-check.js
+      - name: Check eForm PDF import, tagging and submitted dates in Chromium
+        run: node scripts/eform-pdf-import-browser-check.js
       - name: Check dashboard tickler typed dates and times in Chromium
         run: node scripts/dashboard-tickler-picker-browser-check.js
       - name: Check calendar initialization in eForms
@@ -174,3 +178,5 @@ jobs:
         run: node scripts/job-types-datatable-browser-check.js
       - name: Check job and schedule save acknowledgements in Chromium
         run: node --test scripts/admin-jobs-save-browser-checks.js
+      - name: Check shared phone entry and submission in Chromium
+        run: node scripts/phone-input-browser-check.js

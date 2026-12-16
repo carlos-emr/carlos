@@ -99,6 +99,8 @@ class NotesServiceUnitTest extends CarlosUnitTestBase {
 
         inject("caseManagementMgr", mockCaseManagementMgr);
         inject("securityInfoManager", mockSecurityInfoManager);
+        inject("programManager2", mock(io.github.carlos_emr.carlos.managers.ProgramManager2.class));
+        inject("programMgr", mock(io.github.carlos_emr.carlos.PMmodule.service.ProgramManager.class));
     }
 
     private void inject(String fieldName, Object value) throws Exception {
@@ -112,9 +114,12 @@ class NotesServiceUnitTest extends CarlosUnitTestBase {
     @Tag("read")
     void shouldReturnGroupNoteExt_whenCallerHasReadPrivilege() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq(ECHART), eq("r"), any())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), eq("42"))).thenReturn(true);
         var stored = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
         stored.setDemographic_no("42");
         when(mockCaseManagementMgr.getNote("94")).thenReturn(stored);
+        when(mockCaseManagementMgr.filterNotes(any(), any(), eq(java.util.List.of(stored)), eq("0")))
+                .thenReturn(java.util.List.of(stored));
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(),eq(42))).thenReturn(true);
         CaseManagementNoteExt ext = new CaseManagementNoteExt();
         ext.setKeyVal(CaseManagementNoteExt.TREATMENT);

@@ -32,7 +32,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <hr width="100%" color="orange">
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
@@ -41,12 +40,7 @@
                                        border="0" width="25" height="20" align="absmiddle"> <fmt:message key="demographic.footer.btnBack"/></a></td>
 
         <td align="right">
-            <caisi:isModuleLoad moduleName="caisi">
-            <a href='${pageContext.request.contextPath}/PMmodule/ProviderInfo'>
-                </caisi:isModuleLoad>
-                <caisi:isModuleLoad moduleName="caisi" reverse="true">
-                <a href="#" onClick="self.close();">
-                    </caisi:isModuleLoad>
+            <a href="#" data-record-click="close">
                     <fmt:message key="demographic.footer.btnClose"/><img
                         src="<%= request.getContextPath() %>/images/rightarrow.gif" border="0" width="25" height="20"
                         align="absmiddle"></a>

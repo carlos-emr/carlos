@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.fax.provider;
 
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -31,8 +32,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxJob;
  * Abstraction for fax service-provider transports.
  *
  * <p>The core fax pipeline should not directly know protocol details for any specific provider.
- * Implementations of this interface encapsulate provider API behavior (middleware relay, SRFax,
- * and future providers) behind a stable contract.</p>
+ * Implementations of this interface encapsulate provider API behavior behind a stable contract.</p>
  *
  * <p><strong>Implementation contract:</strong> All implementations MUST call
  * {@link #requireMatchingProviderType(FaxConfig)} as the first line of every public method
@@ -61,7 +61,13 @@ public interface FaxProviderClient {
      * @throws FaxProviderException when send operation fails
      * @since 2026-02-11
      */
-    FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException;
+    default FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath) throws FaxProviderException {
+        requireMatchingProviderType(faxConfig);
+        return sendFax(faxConfig, faxJob, filePath, FaxDestination.fromQueue(faxJob.getDestination()));
+    }
+
+    /** Send the resolved queue number. Only the provider converts it to wire digits. */
+    FaxJob sendFax(FaxConfig faxConfig, FaxJob faxJob, Path filePath, PhoneNumber destination) throws FaxProviderException;
 
     /**
      * Lists inbound fax headers available for download from the provider.
@@ -126,20 +132,6 @@ public interface FaxProviderClient {
     }
 
     /**
-     * Acknowledges or deletes a remote inbound fax after successful local persistence.
-     *
-     * <p>Behavior is provider-specific: middleware deletes the fax from the relay server,
-     * while SRFax is a no-op (SRFax duplicate prevention uses read/unread semantics via
-     * {@link #markFaxAsRead(FaxConfig, FaxJob)}).</p>
-     *
-     * @param faxConfig FaxConfig provider configuration containing credentials and endpoint
-     * @param fax FaxJob fax metadata identifying which document to acknowledge or delete
-     * @throws FaxProviderException when the operation fails
-     * @since 2026-02-11
-     */
-    void deleteFax(FaxConfig faxConfig, FaxJob fax) throws FaxProviderException;
-
-    /**
      * Gets current delivery status for an outbound fax.
      *
      * @param faxConfig FaxConfig provider configuration containing credentials and endpoint
@@ -153,8 +145,7 @@ public interface FaxProviderClient {
     /**
      * Cancels a queued or in-progress outbound fax at the provider.
      *
-     * <p>Behavior is provider-specific: SRFax uses the {@code Stop_Fax} action; middleware
-     * issues an HTTP PUT to the relay. Depending on how far transmission has progressed the
+     * <p>SRFax uses the {@code Stop_Fax} action. Depending on transmission progress the
      * provider may report the fax as already sent — implementations must reflect that in the
      * returned status rather than claiming a cancel that did not happen.</p>
      *

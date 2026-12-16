@@ -504,7 +504,7 @@ public class CdsImportService {
                 provider,
                 provider,
                 security,
-                viewer.getCurrentFacility() == null ? null : viewer.getCurrentFacility().getId(),
+                io.github.carlos_emr.carlos.utility.ClinicFacilityFallback.getDefaultFacilityId(),
                 null);
     }
 

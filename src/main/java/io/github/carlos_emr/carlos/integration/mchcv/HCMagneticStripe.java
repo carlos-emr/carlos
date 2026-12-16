@@ -83,7 +83,7 @@ public class HCMagneticStripe {
             sex = "M";
         }
 
-        cardVersion = stripe.substring(62, 64);
+        cardVersion = stripe.substring(62, 64).trim();
 
         issueDate = stripe.substring(69, 75);
         issueDate = "20" + issueDate;

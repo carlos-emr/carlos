@@ -61,6 +61,18 @@ class BillingThirdPartyServiceUnitTest {
             new BillingThirdPartyService(clinicDao, addressDao, extDao, typeDao);
 
     @Test
+    void shouldKeepAnUnchangedNativePhone_whenUpdatingAnAddressFromMachineProperties() {
+        Billing3rdPartyAddress row = new Billing3rdPartyAddress();
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "telephone", "(604) 555-0100");
+        when(addressDao.find(37)).thenReturn(row);
+        Properties values = new Properties();
+        values.setProperty("telephone", "(604) 555-0100");
+        assertThat(service.update3rdAddr("37", values)).isTrue();
+        verify(addressDao).merge(row);
+        assertThat(row.telephoneAsNumber().stored()).isEqualTo("(604) 555-0100");
+    }
+
+    @Test
     void shouldReturnFalseAndNotMerge_whenThirdPartyAddressRowIsMissing() {
         when(addressDao.find(77)).thenReturn(null);
 

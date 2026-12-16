@@ -90,6 +90,7 @@
             <allowed-methods>get</allowed-methods>
         </action>
         <action name="demographic/Contact" class="io.github.carlos_emr.carlos.commn.web.Contact2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="pForm">/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp</result>
             <result name="cForm">/WEB-INF/jsp/demographic/addEditContact.jsp</result>
             <result name="view">/WEB-INF/jsp/demographic/viewContact.jsp</result>
@@ -97,13 +98,15 @@
             <result name="windowClose">/WEB-INF/jsp/demographic/close.jsp</result>
             <result name="ajax">/WEB-INF/jsp/demographic/demographiceditdemographic.jsp</result>
         </action>
-        <action name="PopulationReport" class="io.github.carlos_emr.carlos.commn.web.PopulationReport2Action" method="execute">
-            <result name="report">/WEB-INF/jsp/report/PopulationReport.jsp</result>
-        </action>
         <action name="admin/ManageClinic" class="io.github.carlos_emr.carlos.commn.web.ClinicManage2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/clinicAdmin.jsp</result>
+            <result name="input" type="httpheader">
+                <param name="status">400</param>
+            </result>
         </action>
         <action name="admin/ManageSites" class="io.github.carlos_emr.carlos.commn.web.SitesManage2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="list">/WEB-INF/jsp/admin/sitesAdmin.jsp</result>
             <result name="details">/WEB-INF/jsp/admin/sitesAdminDetail.jsp</result>
         </action>

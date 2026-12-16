@@ -82,8 +82,9 @@ public final class BillingOnThirdPartyPaymentsViewModel {
     /** Validation errors that the bottom of the page renders. */
     private final List<String> errors;
     /**
-     * True when some payments (imported from OSCAR 19) are listed with no amount because their
-     * amounts could not be confirmed; the balances still count what they add up to.
+     * True when some payments are listed with no amount because their amounts could not be
+     * confirmed: OSCAR 19 zero-total payments, and the creation payment of a CARLOS invoice that
+     * was paid before the payment ledger existed. The balances still count what they add up to.
      */
     private final boolean amountsUnconfirmed;
 

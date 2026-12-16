@@ -72,11 +72,23 @@
         <action name="decision/annualreview/annualreviewplannerprint" class="io.github.carlos_emr.carlos.decision.gate.ViewDecision2Action">
             <result name="success">/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp</result>
         </action>
-        <action name="decision/annualreview/checklistedit" class="io.github.carlos_emr.carlos.decision.gate.ViewDecision2Action">
+        <action name="decision/annualreview/checklistedit" class="io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action">
             <result name="success">/WEB-INF/jsp/decision/annualreview/checklistedit.jsp</result>
         </action>
-        <action name="decision/annualreview/riskedit" class="io.github.carlos_emr.carlos.decision.gate.ViewDecision2Action">
+        <action name="decision/annualreview/SaveAnnualReviewChecklist" class="io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action">
+            <result name="success" type="redirectAction">
+                <param name="actionName">decision/annualreview/checklistedit</param>
+            </result>
+            <result name="input">/WEB-INF/jsp/decision/annualreview/checklistedit.jsp</result>
+        </action>
+        <action name="decision/annualreview/riskedit" class="io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action">
             <result name="success">/WEB-INF/jsp/decision/annualreview/riskedit.jsp</result>
+        </action>
+        <action name="decision/annualreview/SaveAnnualReviewRisk" class="io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action">
+            <result name="success" type="redirectAction">
+                <param name="actionName">decision/annualreview/riskedit</param>
+            </result>
+            <result name="input">/WEB-INF/jsp/decision/annualreview/riskedit.jsp</result>
         </action>
         <action name="decision/antenatal/antenatalplanner" class="io.github.carlos_emr.carlos.decision.gate.ViewDecision2Action">
             <result name="success">/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp</result>
@@ -518,9 +530,6 @@
         </action>
         <action name="casemgmt/ViewAllergies" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/allergies.jsp</result>
-        </action>
-        <action name="casemgmt/ViewAttachClient" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
-            <result name="success">/WEB-INF/jsp/casemgmt/attachClient.jsp</result>
         </action>
         <action name="casemgmt/ViewClientNeverInTheProgramError" class="io.github.carlos_emr.carlos.clinical.gate.ViewClinical2Action">
             <result name="success">/WEB-INF/jsp/casemgmt/clientNeverInTheProgramError.jsp</result>

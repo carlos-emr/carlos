@@ -980,7 +980,7 @@
                                 <carlos:encode value='<%= date %>' context="html"/>
                             </td>
                             <td class="consult-status-<carlos:encode value='<%= status %>' context="htmlAttribute"/>">
-                                <% if (patBook != null && patBook.trim().equals("1")) {%>
+                                <% if (patBook != null && (Boolean.parseBoolean(patBook.trim()) || "1".equals(patBook.trim()))) {%>
                                 <span class="fst-italic"><fmt:message key="encounter.oscarConsultationRequest.ViewConsultationRequests.msgPatientWillBook"/></span>
                                 <%} else {%>
                                 <carlos:encode value='<%= appt %>' context="html"/>
