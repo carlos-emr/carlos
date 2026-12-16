@@ -351,7 +351,10 @@ public final class PortalMyCarlosStaffApprovalService {
         try {
             auditStaffReenrolment(info, challenge);
         } catch (RuntimeException failure) {
-            // Fixed text and the class only: nothing about the patient, the request or the failure's message.
+            // Losing this row is survivable: the acceptance's own log-report entry (mycarlosDeviceReenrolled,
+            // with the approving provider) is written when the acceptance commits, on a path that does not go
+            // through here. Fixed text and the class only: nothing about the patient, the request or the
+            // failure's message.
             LOGGER.warn("myCarlos staff re-enrolment audit row was not written; exceptionClass={}",
                     failure.getClass().getName());
         }
