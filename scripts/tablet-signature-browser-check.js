@@ -11,10 +11,19 @@ const { chromium } = require('playwright');
 const web = path.resolve(__dirname, '../src/main/webapp');
 const key = '0123456789abcdef0123456789abcdef';
 // Render only the JavaScript body of the JSP-backed library, as an enabled installation
-// serves it. Its only scriptlet output is the context path; the real JSP is also compiled.
+// serves it: an empty context path and the two translated notes as fixed FAKE text. The
+// real JSP is also compiled.
 const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signatureControl.jsp'), 'utf8')
   .replace(/<%= request.getContextPath\(\) %>/g, '')
-  .replace(/<%[\s\S]*?%>/g, '');
+  .replace(/<%[\s\S]*?%>/g, '')
+  // Only the tags that print nothing: a message without var= would write text into the script.
+  .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
+  .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
+  .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', 'FAKE note: the saved signature cannot be shown here.')
+  .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', 'FAKE note: the new signature could not be added to this form.');
+// Anything else the server would evaluate leaves the library unparseable in the browser, and
+// the checks below would then only time out waiting for the pad's frame. Say so here instead.
+assert.doesNotMatch(control, /<%|<fmt:|\$\{/, 'signatureControl.jsp carries a server expression this check does not render');
 
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'],
