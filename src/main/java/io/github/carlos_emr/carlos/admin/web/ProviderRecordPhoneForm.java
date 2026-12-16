@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.BeanUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -117,8 +116,29 @@ public final class ProviderRecordPhoneForm {
     /** All existing non-contact properties and the complete readable before-image of each contact. */
     private static ProviderArchive snapshot(Provider provider) {
         ProviderArchive row = new ProviderArchive();
-        BeanUtils.copyProperties(provider, row);
-        row.setId(null);
+        // Archive only the provider fields shared with the history schema. Its id is generated.
+        row.setProviderNo(provider.getProviderNo());
+        row.setLastName(provider.getLastName());
+        row.setFirstName(provider.getFirstName());
+        row.setProviderType(provider.getProviderType());
+        row.setSpecialty(provider.getSpecialty());
+        row.setTeam(provider.getTeam());
+        row.setSex(provider.getSex());
+        row.setDob(provider.getDob());
+        row.setAddress(provider.getAddress());
+        row.setOhipNo(provider.getOhipNo());
+        row.setRmaNo(provider.getRmaNo());
+        row.setBillingNo(provider.getBillingNo());
+        row.setHsoNo(provider.getHsoNo());
+        row.setStatus(provider.getStatus());
+        row.setProviderActivity(provider.getProviderActivity());
+        row.setPractitionerNo(provider.getPractitionerNo());
+        row.setPractitionerNoType(provider.getPractitionerNoType());
+        row.setEmail(provider.getEmail());
+        row.setTitle(provider.getTitle());
+        row.setLastUpdateUser(provider.getLastUpdateUser());
+        row.setLastUpdateDate(provider.getLastUpdateDate());
+        row.setSignedConfidentiality(provider.getSignedConfidentiality());
         provider.copyPhoneHistory(row);
         String comments = provider.getComments();
         for (String tag : XML_FIELDS) {

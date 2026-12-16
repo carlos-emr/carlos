@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
@@ -94,7 +95,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         Set<Integer> providerSites = getProviderSiteIds(loggedInInfo.getLoggedInProviderNo());
 
         String trimmedSite = StringUtils.trimToNull(selectedSiteName);
-        if (trimmedSite != null && !"none".equalsIgnoreCase(trimmedSite) && !"all".equalsIgnoreCase(trimmedSite)) {
+        if (trimmedSite != null && !Ascii.equalsIgnoreCase("none", trimmedSite) && !Ascii.equalsIgnoreCase("all", trimmedSite)) {
             Site site = siteDao.findByName(trimmedSite);
             if (site != null && site.getSiteId() != null && site.getStatus() == 1) {
                 if (restricted && !providerSites.contains(site.getSiteId())) {

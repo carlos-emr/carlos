@@ -84,6 +84,8 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
 
     @Test
     void shouldKeepCompleteReadableHistory_whenEditingTheProvider() throws Exception {
+        existing.setLastName("Previous");
+        existing.setEmail("previous@example.invalid");
         existing.setPhone("6045550123 x1234567890");
         existing.setWorkPhone("+44 1632 960123");
         existing.setComments("<xml_p_cell>+16045550124;ext=1234567890</xml_p_cell><custom>keep</custom>");
@@ -91,6 +93,10 @@ class ProviderUpdate2ActionUnitTest extends ProviderRecordPhoneFormTestSupport {
         assertThat(submit()).isEqualTo(ActionSupport.SUCCESS);
         var snapshot = ArgumentCaptor.forClass(ProviderArchive.class);
         verify(history).persist(snapshot.capture());
+        assertThat(snapshot.getValue().getId()).isNull();
+        assertThat(snapshot.getValue().getProviderNo()).isEqualTo(existing.getProviderNo());
+        assertThat(snapshot.getValue().getLastName()).isEqualTo("Previous");
+        assertThat(snapshot.getValue().getEmail()).isEqualTo("previous@example.invalid");
         assertThat(snapshot.getValue().getPhone()).isEqualTo("604-555-0123 ext. 1234567890");
         assertThat(snapshot.getValue().getWorkPhone()).isEqualTo("+44 1632 960123");
         assertThat(snapshot.getValue().getComments())

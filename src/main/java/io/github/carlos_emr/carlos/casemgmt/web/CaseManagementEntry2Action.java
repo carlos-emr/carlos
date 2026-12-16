@@ -4079,19 +4079,46 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     // The manager still checks the provider, patient and selected note before removing any draft.
     private static final String EDITOR_DRAFTS = CaseManagementEntry2Action.class.getName() + ".editorDrafts";
 
+    /** One editor serializes its saves and publishes only committed draft ids. */
+    private static final class EditorDraft implements java.io.Serializable {
+        private static final long serialVersionUID = 1L;
+        private int id;
+
+        synchronized int currentOr(int fallback) {
+            return id > 0 ? id : fallback;
+        }
+
+        synchronized Integer replace(int selection, boolean deferCommit, java.util.function.IntFunction<Integer> save) {
+            Integer saved = save.apply(currentOr(selection));
+            if (saved != null && !deferCommit) id = saved;
+            return saved;
+        }
+
+        synchronized void committed(int saved) {
+            id = saved;
+        }
+    }
+
     @SuppressWarnings("unchecked")
-    private java.util.concurrent.atomic.AtomicInteger editorDraft() {
+    private EditorDraft editorDraft() {
         String key = request.getParameter("encounterDraftEditor");
         if (key == null || !key.matches("[0-9a-f-]{36}(?:[.][0-9]{1,10})?")) return null;
         HttpSession session = request.getSession();
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
-            var editors = (java.util.LinkedHashMap<String, java.util.concurrent.atomic.AtomicInteger>)
+            var editors = (java.util.LinkedHashMap<String, java.io.Serializable>)
                     session.getAttribute(EDITOR_DRAFTS);
             if (editors == null) {
                 editors = new java.util.LinkedHashMap<>(16, 0.75f, true);
                 session.setAttribute(EDITOR_DRAFTS, editors);
             }
-            var draft = editors.computeIfAbsent(key, ignored -> new java.util.concurrent.atomic.AtomicInteger());
+            var existing = editors.get(key);
+            if (existing instanceof EditorDraft draft) return draft;
+            var draft = new EditorDraft();
+            // Sessions restored across a release upgrade may still hold the previous committed id.
+            if (existing instanceof java.util.concurrent.atomic.AtomicInteger previous) {
+                draft.committed(previous.get());
+            }
+            editors.put(key, draft);
             if (editors.size() > 256) editors.pollFirstEntry();
             return draft;
         }
@@ -4101,12 +4128,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String value = request.getParameter("encounterDraftId");
         if (value == null) return null; // Older clients omit the field.
         var editor = editorDraft();
-        if (editor != null) {
-            synchronized (editor) {
-                if (editor.get() > 0) return editor.get();
-            }
-        }
-        return NumberUtils.toInt(value, 0);
+        int selected = NumberUtils.toInt(value, 0);
+        return editor == null ? selected : editor.currentOr(selected);
     }
 
     private java.util.function.Predicate<String> authorizedDraftWriter() {
@@ -4167,13 +4190,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                         ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
                         : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, selection);
             } else {
-                synchronized (editor) {
-                    int previous = editor.get() > 0 ? editor.get() : selection;
-                    savedDraft = caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, previous);
-                    if (savedDraft != null && !syncActive) {
-                        editor.set(savedDraft);
-                    }
-                }
+                savedDraft = editor.replace(selection, syncActive, previous ->
+                        caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, previous));
             }
             if (savedDraft != null) {
                 int committedDraft = savedDraft;
@@ -4183,9 +4201,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                                 @Override
                                 public void afterCommit() {
                                     if (editor != null && selection != null) {
-                                        synchronized (editor) {
-                                            editor.set(committedDraft);
-                                        }
+                                        editor.committed(committedDraft);
                                     }
                                     if (draftForm != null) draftForm.trackDraft(committedDraft);
                                     response.setHeader(DRAFT_ID_HEADER, Integer.toString(committedDraft));

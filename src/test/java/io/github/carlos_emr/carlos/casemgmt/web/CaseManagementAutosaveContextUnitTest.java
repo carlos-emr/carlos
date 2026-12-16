@@ -661,6 +661,19 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetainCommittedDraft_whenSessionUsesPreviousEditorFormat() {
+        String editor = java.util.UUID.randomUUID().toString();
+        request.setParameter("encounterDraftId", "41");
+        request.setParameter("encounterDraftEditor", editor);
+        var ids = new java.util.LinkedHashMap<String, java.util.concurrent.atomic.AtomicInteger>();
+        ids.put(editor, new java.util.concurrent.atomic.AtomicInteger(42));
+        request.getSession().setAttribute(CaseManagementEntry2Action.class.getName() + ".editorDrafts", ids);
+
+        assertThat((Integer) org.springframework.test.util.ReflectionTestUtils.invokeMethod(action, "openedDraftId"))
+                .isEqualTo(42);
+    }
+
+    @Test
     void shouldLeaveEditorDraftUnchanged_whenEnclosingTransactionRollsBack() {
         String editor = java.util.UUID.randomUUID().toString();
         request.setParameter("encounterDraftId", "41");

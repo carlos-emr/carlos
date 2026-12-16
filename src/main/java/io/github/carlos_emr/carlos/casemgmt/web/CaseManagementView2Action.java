@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -1044,7 +1045,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Issue issue = issueDao.getIssue(issueId);
 
         issueDisplay.code = issue.getCode();
-        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase(Locale.ROOT);
+        issueDisplay.codeType = Ascii.toUpperCase(CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE"));
         issueDisplay.description = issue.getDescription();
         issueDisplay.location = "local";
         issueDisplay.major = cmi.isMajor() ? "major" : "not major";

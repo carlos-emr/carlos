@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,7 +69,7 @@ public class ClinicManage2Action extends ActionSupport {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
                 throw new SecurityException("missing required sec object (_admin)");
             }
-            if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            if (!Ascii.equalsIgnoreCase("POST", request.getMethod())) {
                 response.setHeader("Allow", "POST");
                 response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
@@ -106,7 +107,7 @@ public class ClinicManage2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+        if (!Ascii.equalsIgnoreCase("POST", request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;

@@ -415,7 +415,7 @@ public class CarlosProperties extends Properties {
                 if (trimmed.isEmpty()) {
                     continue;
                 }
-                if ("caisi".equalsIgnoreCase(trimmed)) {
+                if (com.google.common.base.Ascii.equalsIgnoreCase("caisi", trimmed)) {
                     hadCaisi = true;
                 } else {
                     kept.add(trimmed);

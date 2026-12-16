@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
@@ -131,7 +132,7 @@ public class Fax2Action extends ActionSupport {
     }
 
     private FaxPreviewClaim currentPreviewClaim(String providerNo, boolean cancelled) {
-        TransactionType type = TransactionType.valueOf(transactionType.toUpperCase(java.util.Locale.ROOT));
+        TransactionType type = TransactionType.valueOf(Ascii.toUpperCase(transactionType));
         return new FaxPreviewClaim(type, transactionId, demographicNo, providerNo, cancelled);
     }
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -240,7 +241,7 @@ public class Fax2Action extends ActionSupport {
             }
         }
 
-        if (TransactionType.DOCUMENT.name().equalsIgnoreCase(transactionType)) {
+        if (matchesTransactionType(TransactionType.DOCUMENT, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath()
                         + "/documentManager/ManageDocument?method=display&doc_no=" + transactionId);
@@ -249,14 +250,14 @@ public class Fax2Action extends ActionSupport {
             }
             return NONE;
         }
-        if (TransactionType.CONSULTATION.name().equalsIgnoreCase(transactionType)) {
+        if (matchesTransactionType(TransactionType.CONSULTATION, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath() + "/encounter/ViewRequest?de=" + demographicNo + "&requestId=" + transactionId);
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
             return NONE;
-        } else if (TransactionType.EFORM.name().equalsIgnoreCase(transactionType)) {
+        } else if (matchesTransactionType(TransactionType.EFORM, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath() + "/eform/efmshowform_data?fdid=" + transactionId + "&parentAjaxId=eforms");
             } catch (IOException e) {
@@ -415,8 +416,8 @@ public class Fax2Action extends ActionSupport {
         List<FaxRecipient> entries = new ArrayList<>();
         try {
             validated = validateFaxInputs(loggedInInfo, entries);
-            if (!TransactionType.EFORM.name().equalsIgnoreCase(getTransactionType())
-                    && !TransactionType.DOCUMENT.name().equalsIgnoreCase(getTransactionType())) {
+            if (!matchesTransactionType(TransactionType.EFORM, getTransactionType())
+                    && !matchesTransactionType(TransactionType.DOCUMENT, getTransactionType())) {
                 addActionError("This fax endpoint does not accept that transaction type");
                 throw new SecurityException("This fax endpoint does not accept that transaction type");
             }
@@ -435,7 +436,7 @@ public class Fax2Action extends ActionSupport {
             throw e;
         }
 
-        TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase(java.util.Locale.ROOT));
+        TransactionType transactionType = TransactionType.valueOf(Ascii.toUpperCase(getTransactionType()));
 
         // prepareFax already revalidates the eForm's demographic binding immediately before it
         // hands the staged PDF off for preview, but queue() is a separate, later request that is
@@ -503,10 +504,14 @@ public class Fax2Action extends ActionSupport {
         return "preview";
     }
 
+    private static boolean matchesTransactionType(TransactionType expected, String value) {
+        return value != null && Ascii.equalsIgnoreCase(expected.name(), value);
+    }
+
     private String correctFaxCover(LoggedInInfo info, List<FaxRecipient> entries, String message) {
         String ownedPath = authorizedPreviewPath(info, faxFilePath);
-        if (ownedPath == null || !(TransactionType.EFORM.name().equalsIgnoreCase(transactionType)
-                || TransactionType.DOCUMENT.name().equalsIgnoreCase(transactionType))) {
+        if (ownedPath == null || !(matchesTransactionType(TransactionType.EFORM, transactionType)
+                || matchesTransactionType(TransactionType.DOCUMENT, transactionType))) {
             throw new SecurityException(ACCESS_DENIED);
         }
         var claims = claimedFaxFilePathsInSession(request.getSession(false));
@@ -514,7 +519,7 @@ public class Fax2Action extends ActionSupport {
             throw new SecurityException(ACCESS_DENIED);
         }
         request.setAttribute(FAX_FILE_PATH_PARAM, ownedPath);
-        request.setAttribute("transactionType", transactionType.toUpperCase(java.util.Locale.ROOT));
+        request.setAttribute("transactionType", Ascii.toUpperCase(transactionType));
         request.setAttribute("transactionId", transactionId);
         request.setAttribute("demographicNo", demographicNo);
         request.setAttribute("accounts", faxManager.getFaxGatewayAccounts(info));
@@ -793,7 +798,7 @@ public class Fax2Action extends ActionSupport {
         /*
          * Fax recipient info carried forward.
          */
-        TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase());
+        TransactionType transactionType = TransactionType.valueOf(Ascii.toUpperCase(getTransactionType()));
         String actionForward = ERROR;
         Path pdfPath = null;
         List<FaxConfig> accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);

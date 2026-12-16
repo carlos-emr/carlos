@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import com.google.common.base.Ascii;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -135,7 +136,7 @@ public final class OscarSpringContextLoader extends ContextLoaderListener {
                 if (name.isEmpty()) {
                     continue;
                 }
-                if ("caisi".equalsIgnoreCase(name)) {
+                if (Ascii.equalsIgnoreCase("caisi", name)) {
                     log.warn("ModuleNames includes retired 'Caisi' module; ignoring it (CAISI has been retired).");
                     continue;
                 }

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
 
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
@@ -394,7 +395,7 @@ public class CdsDemographicPersister {
             if (marks == 1 && projected.marked()) {
                 extras.removeIf(row -> "phone_preference".equals(row.key()));
                 extras.add(new CdsDemographicNativeDto.Property("phone_preference",
-                        label.toLowerCase(java.util.Locale.ROOT), false));
+                        Ascii.toLowerCase(label), false));
             }
             if (slot == cell && projected.number() == null && projected.moved() != null) {
                 extras.removeIf(row -> "demo_cell".equals(row.key()));

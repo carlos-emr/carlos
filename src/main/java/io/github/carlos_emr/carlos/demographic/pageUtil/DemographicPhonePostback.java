@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import com.google.common.base.Ascii;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -87,7 +88,7 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 || values.length != 1 || !"1".equals(values[0])) return false;
         String type = name.substring("deleteConsent_".length());
         return !type.isBlank() && form.elements().stream().anyMatch(input ->
-                type.equals(input.attr("name")) && "radio".equalsIgnoreCase(input.attr("type"))
+                type.equals(input.attr("name")) && Ascii.equalsIgnoreCase("radio", input.attr("type"))
                         && input.closest("[disabled]") == null);
     }
 
@@ -145,12 +146,13 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
                 edits.add(new Edit(control.sourceRange().endPos(), control.endSourceRange().endPos(),
                         SafeEncode.forHtmlContent(values[0]) + "</textarea>"));
             } else if (control.normalName().equals("input")) {
-                switch (control.attr("type").toLowerCase(java.util.Locale.ROOT)) {
+                String inputType = Ascii.toLowerCase(control.attr("type"));
+                switch (inputType) {
                     case "radio", "checkbox" -> control.attr("checked", values != null
                             && Arrays.asList(values).contains(control.hasAttr("value") ? control.val() : "on"));
                     case "submit", "button", "reset", "image", "file", "password" -> { continue; }
                     default -> {
-                        if (values == null || (control.attr("type").equalsIgnoreCase("hidden")
+                        if (values == null || ("hidden".equals(inputType)
                                 && !EDITABLE_DATE_PART.matcher(name).matches()
                                 && !isConsentClear(form, control, name, values))) continue;
                         control.val(values[0]);

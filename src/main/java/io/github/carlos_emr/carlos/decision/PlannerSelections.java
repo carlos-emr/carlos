@@ -50,9 +50,9 @@ public final class PlannerSelections {
         Properties selected = annualReview(configured, plan);
         if (age >= 65 && age <= 85) {
             selected.setProperty("999", "checked");
-            if ("F".equalsIgnoreCase(sex)) {
+            if ("F".equals(sex) || "f".equals(sex)) {
                 selected.setProperty("998", "checked");
-            } else if ("M".equalsIgnoreCase(sex)) {
+            } else if ("M".equals(sex) || "m".equals(sex)) {
                 selected.setProperty("997", "checked");
                 if (age <= 69) {
                     selected.setProperty("996", "checked");

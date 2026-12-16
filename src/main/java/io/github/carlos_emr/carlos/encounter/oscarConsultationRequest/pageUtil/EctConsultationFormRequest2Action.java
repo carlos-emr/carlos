@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.consultation.ConsultationDemographicResolver;
 import io.github.carlos_emr.carlos.consultation.ConsultationDemographicResolver.Resolution;
 import jakarta.servlet.ServletOutputStream;
@@ -927,7 +928,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     documentAttachmentManager.getUnavailableConsultAttachmentWarnings(consultationRequestId));
             request.setAttribute("transType", "1");
 
-        } else if (submission.equalsIgnoreCase("And Print Preview")) {
+        } else if (Ascii.equalsIgnoreCase(submission, "And Print Preview")) {
             requestId = submittedRequestId;
             String previewDemographicNo = resolveConsultationPreviewDemographicNoOrSetError(loggedInInfo, consultationRequestDao, requestId, demographicNo, newSignature);
             if (previewDemographicNo != null) {
@@ -1336,7 +1337,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         String fileName = generateFileName(loggedInInfo, Integer.parseInt(demographicNo));
         String base64PDF = "";
         Path pdfPath = null;
-        boolean preview = "And Print Preview".equalsIgnoreCase(getSubmission());
+        String submission = getSubmission();
+        boolean preview = submission != null && Ascii.equalsIgnoreCase("And Print Preview", submission);
         Object previousAllow = request.getAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE);
         try {
             request.setAttribute(DocumentAttachmentManager.ALLOW_SKIPPED_ATTACHMENTS_ATTRIBUTE, Boolean.TRUE);
