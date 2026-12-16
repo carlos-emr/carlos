@@ -284,6 +284,25 @@ class SigParserUnitTest {
     }
 
     @Test
+    @DisplayName("should read a microgram strength before a parenthesis the same way in either letter case")
+    void shouldKeepFrequencyAndDose_whenRestatedMicrogramStrengthIsUpperCase() {
+        ProductContext fiftyMcg = new ProductContext("TABLET", "50.0mcg", "", "", "", "", false);
+        // Upper-casing the micro sign gives the Greek capital mu (U+039C), which matches the
+        // lower-case letter only when the case-insensitive match is Unicode-aware.
+        for (String unit : List.of("mcg", "µg", "μg", "ΜG")) {
+            ParsedSig restated = parser.parse("Take 50 " + unit + " (1 tablet PO BID) x 7 days", fiftyMcg);
+
+            assertThat(restated.frequencyCode()).as(unit).isEqualTo("BID");
+            assertThat(restated.minDose()).as(unit).isEqualTo(ExactAmount.ONE);
+            assertThat(restated.suggestedQuantity()).as(unit).isEqualTo(14);
+        }
+        ParsedSig contradictsProduct = parser.parse("Take 100 ΜG (1 tablet PO BID) x 7 days", fiftyMcg);
+        assertThat(contradictsProduct.frequencyCode()).isEmpty();
+        assertThat(contradictsProduct.minDose().isZero()).isTrue();
+        assertThat(contradictsProduct.suggestedQuantity()).isNull();
+    }
+
+    @Test
     @DisplayName("should still withhold the frequency when the amount before a parenthesis is a supply or contradicts the product")
     void shouldWithholdFrequency_whenOuterAmountIsNotARestatedStrength() {
         ProductContext tenMg = new ProductContext("TABLET", "10.0mg", "", "", "", "", false);

@@ -103,14 +103,14 @@ public final class ScheduleParser {
      */
     private static final Pattern AMOUNT_BEFORE_PARENTHESIS = Pattern.compile(
             "(?<![\\w.,/\u2013-])([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\h*+" + UNIT_WORD + "\\h*+\\z",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /**
      * The first amount inside a parenthesis (a count, a fraction, or a whole number and a
      * fraction) and the unit written after it, when there is one.
      */
     private static final Pattern AMOUNT_IN_PARENTHESIS = Pattern.compile(
             "(?<![\\w.,/])(" + COUNT + "\\b(?:/[0-9]++)?)(?:\\h++([0-9]++/[0-9]++))?\\h*+" + UNIT_WORD + "?",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern NON_SCHEDULE_DAY = Pattern.compile(
             "\\b(?:(?:start(?:s|ing)?|begin(?:s|ning)?)(?:\\h++on)?\\h++" + WEEKDAY
