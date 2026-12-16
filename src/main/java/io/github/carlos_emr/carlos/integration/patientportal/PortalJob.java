@@ -55,7 +55,14 @@ public enum PortalJob {
 
     /** Uploads immutable sealed copies and collects terminal delivery evidence. */
     DELIVERY_SYNC("delivery-sync", Set.of(PortalJob.PERMISSION_DELIVERY_UPLOAD,
-            PortalJob.PERMISSION_DELIVERY_EVENTS_READ, PortalJob.PERMISSION_DELIVERY_EVENTS_ACK));
+            PortalJob.PERMISSION_DELIVERY_EVENTS_READ, PortalJob.PERMISSION_DELIVERY_EVENTS_ACK)),
+
+    /**
+     * Collects the files and messages patients send through myCarlos and reports each one's signed
+     * result (mycarlos-send/1, #282). Its key is its own: a leaked delivery or approval key cannot
+     * collect what patients sent.
+     */
+    UPLOAD_SYNC("upload-sync", Set.of(PortalJob.PERMISSION_UPLOAD_REQUEST_COLLECT));
 
     /**
      * List patients' picks of offered times and report whether they were booked. Only a job holds
@@ -76,6 +83,8 @@ public enum PortalJob {
     public static final String PERMISSION_DELIVERY_UPLOAD = "portal.mycarlos.delivery.upload";
     public static final String PERMISSION_DELIVERY_EVENTS_READ = "portal.mycarlos.delivery.events.read";
     public static final String PERMISSION_DELIVERY_EVENTS_ACK = "portal.mycarlos.delivery.events.ack";
+    /** Claim, fetch and report the sends patients make (the portal's upload-sync routes). */
+    public static final String PERMISSION_UPLOAD_REQUEST_COLLECT = "portal.upload_request.collect";
 
     private static final String PROPERTY_PREFIX = "patient_portal.job.";
 

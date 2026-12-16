@@ -46,4 +46,36 @@ interface PatientPortalHttpExchange {
      *     arrived but its body could not be read; those two carry the response's status
      */
     PatientPortalHttpResponse send(ClassicHttpRequest request) throws IOException;
+
+    /**
+     * A response read as raw bytes, for the few routes that answer with sealed binary parts (#282). The
+     * content type is the response's header as sent, or {@code null} when there is none.
+     */
+    record BinaryResponse(int statusCode, String contentType, byte[] body) {
+        public BinaryResponse {
+            body = body == null ? new byte[0] : body.clone();
+        }
+
+        @Override
+        public byte[] body() {
+            return body.clone();
+        }
+
+        @Override
+        public String toString() {
+            return "BinaryResponse[" + statusCode + ", REDACTED]";
+        }
+    }
+
+    /**
+     * Sends one request and returns its body as bytes, refusing a body over {@code maxBytes}.
+     * An exchange that only reads text refuses before sending, so a binary route can never fall back to
+     * the text reader.
+     *
+     * @throws IOException if the call never produced a response, or, as {@link
+     *     PortalResponseTooLargeException}, if the body was over {@code maxBytes}
+     */
+    default BinaryResponse sendBytes(ClassicHttpRequest request, int maxBytes) throws IOException {
+        throw new PortalRequestNotSentException("this portal exchange does not read binary bodies");
+    }
 }
