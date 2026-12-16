@@ -307,7 +307,12 @@ final class PortalMyCarlosDeliveryOutboxService {
                 PortalMyCarlosDeviceApprovalCrypto.sha256(exact));
     }
 
-    enum SendResult { WAITING, EXPIRED, REMOVED, RETRY_PENDING, FENCED, ERROR, NOT_CLAIMED, STALE }
+    /**
+     * What one send did. {@code STOPPED} is a copy fenced because the portal refused its upload with
+     * {@code sending_stopped}: the patient stopped sending after CARLOS last read the feed. It is kept apart from
+     * {@code FENCED} so the staff send can say why (see {@code PortalMyCarlosDeliveryApplicationService#sendAudited}).
+     */
+    enum SendResult { WAITING, EXPIRED, REMOVED, RETRY_PENDING, FENCED, STOPPED, ERROR, NOT_CLAIMED, STALE }
     record Lease(long rowId, String token, long version, long until, PortalMyCarlosDeliverySnapshot snapshot) {
         @Override public String toString() { return "DeliveryLease[REDACTED]"; }
     }
@@ -349,7 +354,7 @@ final class PortalMyCarlosDeliveryOutboxService {
                 // patient stopped in CARLOS after the portal has resumed; a later send just asks again.
                 state = "fenced";
                 failure = "sending_stopped";
-                result = SendResult.FENCED;
+                result = SendResult.STOPPED;
             } else if (remote.kind() == PatientPortalException.Kind.CONFLICT || remote.statusCode() == 400
                     || remote.statusCode() == 401 || remote.statusCode() == 403 || remote.statusCode() == 404 || remote.statusCode() == 413) {
                 state = "error";

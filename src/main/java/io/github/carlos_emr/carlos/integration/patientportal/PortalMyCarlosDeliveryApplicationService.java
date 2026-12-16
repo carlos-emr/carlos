@@ -352,11 +352,18 @@ public final class PortalMyCarlosDeliveryApplicationService {
      * A send is a disclosure of the patient's document outside CARLOS, so its audit entry is written BEFORE the
      * saved copy can leave: no upload attempt without a log entry. "how" is "new" for a copy staged by this request
      * and "retry" for a lost reply's saved copy.
+     *
+     * <p>A copy the portal refused because the patient stopped sending ({@code STOPPED}: the stop came after the
+     * feed read before this send) is {@link SendingStopped}, the same answer as a stop CARLOS already knew of, so
+     * staff are told only the patient can lift it and the page stops offering Send. The copy is fenced; the stop
+     * itself is still recorded only by the feed's event.
      */
     static PortalMyCarlosDeliveryOutboxService.SendResult sendAudited(LoggedInInfo info, int patient, String deliveryId,
             String how, java.util.function.LongFunction<PortalMyCarlosDeliveryOutboxService.SendResult> sender, long rowId) {
         PortalMyCarlosAuditTrail.delivery(info, PortalMyCarlosAuditTrail.DELIVERY_SEND, patient, deliveryId, how);
-        return sender.apply(rowId);
+        var result = sender.apply(rowId);
+        if (result == PortalMyCarlosDeliveryOutboxService.SendResult.STOPPED) throw new SendingStopped();
+        return result;
     }
 
     /**

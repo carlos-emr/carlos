@@ -4,6 +4,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
@@ -107,6 +108,23 @@ class PortalMyCarlosAuditTrailUnitTest {
                 // the entry was written before the attempt
             }
             logging.verify(() -> LogAction.addLogSynchronous(info, LogConst.EXPORT, "mycarlosDeliverySend", DELIVERY, "6001", "retry"));
+        }
+    }
+
+    @Test
+    void shouldRefuseAsSendingStopped_whenThePortalRefusesTheUploadForThePatientsStop() {
+        // The stop crossed this send: CARLOS had not read it yet, the portal refused, and the copy is fenced.
+        var info = staff();
+        try (var logging = mockStatic(LogAction.class)) {
+            assertThatThrownBy(() -> PortalMyCarlosDeliveryApplicationService.sendAudited(info, 6001, DELIVERY, "new",
+                    row -> SendResult.STOPPED, 5L)).isInstanceOf(PortalMyCarlosDeliveryApplicationService.SendingStopped.class);
+            // The attempt is still logged: the copy was sent to the portal, which refused it.
+            logging.verify(() -> LogAction.addLogSynchronous(info, LogConst.EXPORT, "mycarlosDeliverySend", DELIVERY, "6001", "new"));
+        }
+        // Control: a copy fenced for any other reason is returned as before, with no refusal.
+        try (var logging = mockStatic(LogAction.class)) {
+            assertThat(PortalMyCarlosDeliveryApplicationService.sendAudited(info, 6001, DELIVERY, "new", row -> SendResult.FENCED, 5L))
+                    .isEqualTo(SendResult.FENCED);
         }
     }
 

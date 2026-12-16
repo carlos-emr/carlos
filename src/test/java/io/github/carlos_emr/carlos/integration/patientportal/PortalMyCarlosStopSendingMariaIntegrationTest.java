@@ -35,7 +35,7 @@ class PortalMyCarlosStopSendingMariaIntegrationTest {
         exchange.errorCode = "sending_stopped";
         var service = service(exchange);
         long id = service.stage(staff(), pair.copy(), pair.snapshot());
-        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.FENCED, service.send(id));
+        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.STOPPED, service.send(id));
         assertEquals("sending_stopped", failureCode(pair.snapshot().deliveryId()));
         // The refusal does not record the stop: only the feed's event does, so it cannot outlive a resume.
         assertFalse(tx.withApprovalState(() -> dao.sendingStopped("clinic-a", pair.snapshot().recipientId())));
