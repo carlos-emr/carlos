@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -140,6 +141,10 @@ final class PortalMyCarlosSendSeal {
         return open(contentKey, chunkNonce(position, index), chunkAad, sealedChunk);
     }
 
+    // FindSecBugs CIPHER_INTEGRITY: ChaCha20-Poly1305 is an AEAD cipher; the Poly1305 tag authenticates
+    // the ciphertext and the AAD, and doFinal throws on a bad tag before any plaintext is returned.
+    // The detector recognizes only AES/GCM as authenticated.
+    @SuppressFBWarnings(value = "CIPHER_INTEGRITY", justification = "ChaCha20-Poly1305 is authenticated encryption (AEAD); doFinal rejects a bad Poly1305 tag; the detector knows only AES/GCM")
     private static byte[] open(byte[] contentKey, byte[] nonce, byte[] aad, byte[] sealed) throws NotOpened {
         Objects.requireNonNull(aad, "aad");
         if (contentKey == null || contentKey.length != 32 || sealed == null || sealed.length < TAG_BYTES) {

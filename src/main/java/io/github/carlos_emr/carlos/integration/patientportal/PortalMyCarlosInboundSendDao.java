@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Checks;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Jdbc;
@@ -620,6 +621,10 @@ final class PortalMyCarlosInboundSendDao {
         });
     }
 
+    // FindSecBugs SQL_INJECTION_JDBC: every caller passes one of this class's private static final
+    // SQL constants; no request value reaches the SQL text, and every value is bound by the caller.
+    @SuppressWarnings("java:S2077")
+    @SuppressFBWarnings(value = "SQL_INJECTION_JDBC", justification = "private helper; every caller passes a private static final SQL constant and binds all values as JDBC parameters")
     private List<Send> sends(String fixedStatement, Jdbc.Parameters parameters) {
         return owned(c -> {
             try (PreparedStatement q = c.prepareStatement(fixedStatement)) {
