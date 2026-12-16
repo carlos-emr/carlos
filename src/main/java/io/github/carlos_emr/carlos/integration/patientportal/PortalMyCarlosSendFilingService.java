@@ -38,7 +38,9 @@ import org.apache.logging.log4j.Logger;
  *       document and drops that name, the message is finished as {@code filed} with its signed answer, and
  *       the request, if still open, is closed as {@code answered};</li>
  *   <li>after the commit the quarantine copies are deleted. On a rollback the copies whose rows were added
- *       are removed by the filer's rollback hook, and the others here.</li>
+ *       are removed by the filer's rollback hook, and the others here. A quarantine copy whose delete fails
+ *       after the commit is only logged (its row no longer names it); a sweep of the quarantine directory is
+ *       a planned follow-up.</li>
  * </ol>
  * The portal receives the stored answer when it next offers the message (the collect step re-sends a
  * finished message's answer).
@@ -64,8 +66,12 @@ final class PortalMyCarlosSendFilingService {
         WAITING_FOR_QUEUE,
         /** A message of words alone: waits for the Messenger note (not designed yet). */
         WAITING_FOR_NOTE,
-        /** Changed meanwhile, unreadable, or its answer could not be signed; left for the next run. */
-        SKIPPED
+        /** Changed meanwhile, unreadable, or its rows do not match; left for the next run. */
+        SKIPPED,
+        /** The request names no provider to route the documents to; left unfiled until an operator looks. */
+        NO_PROVIDER,
+        /** The answer cannot be signed: the sending device has no recipient; rolled back, tried each run. */
+        NO_RECIPIENT
     }
 
     private final String clinicId;
@@ -81,16 +87,24 @@ final class PortalMyCarlosSendFilingService {
     private final LongSupplier nowSeconds;
     private final Supplier<String> clinicDate;
     private final SecureRandom random;
+    private final Audit audit;
+
+    /** Told after the commit of each filed message: the patient and the documents its files became. */
+    interface Audit {
+        void filed(int demographicNo, List<Integer> documentNos);
+    }
 
     /**
      * @param clinicDate the clinic's date today as {@code yyyy-MM-dd}, the documents' observation date
+     * @param audit told only after a commit, never for work that rolled back
      */
     PortalMyCarlosSendFilingService(String clinicId, PortalMyCarlosInboundSendDao sends,
             PortalUploadRequestDao requests, PortalMyCarlosSendCollectionService.Transactions transactions,
             PortalMyCarlosSendQuarantine quarantine, File documentDirectory,
-            PortalMyCarlosSendFiler.Documents documents,
+            PortalMyCarlosSendFiler.Documents documents, Audit audit,
             PortalMyCarlosSendScanService.Recipients recipients, PortalMyCarlosSendCompactComposer signer,
             BooleanSupplier enabled, LongSupplier nowSeconds, Supplier<String> clinicDate, SecureRandom random) {
+        this.audit = Objects.requireNonNull(audit);
         this.clinicId = Objects.requireNonNull(clinicId);
         this.sends = Objects.requireNonNull(sends);
         this.requests = Objects.requireNonNull(requests);
@@ -116,6 +130,9 @@ final class PortalMyCarlosSendFilingService {
             Outcome outcome;
             try {
                 outcome = decide(clean);
+            } catch (PortalMyCarlosSendScanService.NoRecipient unsignable) {
+                LOGGER.warn("myCarlos filing answer could not be signed: the sending device has no recipient");
+                outcome = Outcome.NO_RECIPIENT;
             } catch (RuntimeException failure) {
                 LOGGER.warn("myCarlos message was not filed; exceptionClass={}", failure.getClass().getSimpleName());
                 outcome = Outcome.SKIPPED;
@@ -147,6 +164,11 @@ final class PortalMyCarlosSendFilingService {
             return Outcome.SKIPPED;
         }
         String providerNo = prepared.request().providerNo();
+        if (providerNo == null || providerNo.isEmpty()) {
+            // Checked before any copy: the documents would have no one's inbox to wait in.
+            LOGGER.warn("myCarlos clean message's request names no provider; left unfiled");
+            return Outcome.NO_PROVIDER;
+        }
 
         List<PortalMyCarlosSendFiler.Copied> copies = new ArrayList<>();
         try {
@@ -165,9 +187,18 @@ final class PortalMyCarlosSendFilingService {
         long now = nowSeconds.getAsLong();
         String date = clinicDate.get();
         int[] reached = {0};
+        List<Integer> documentNos = new ArrayList<>();
         Boolean filed;
         try {
             filed = transactions.inTransaction(() -> {
+                documentNos.clear();
+                // The transaction owner re-runs this work after a rollback conflict (a deadlock or lock wait),
+                // and a rollback removes the copies whose rows were added. A re-run must not add documents
+                // for copies that are gone: it stops here, unretried (an IllegalArgumentException), and the
+                // next run copies again.
+                if (!copies.stream().allMatch(copy -> copy.file().isFile())) {
+                    throw new IllegalArgumentException("a copy made for filing is gone");
+                }
                 Send locked = sends.findForUpdate(clinicId, read.deviceKeyId(), read.messageId(), read.chainHead())
                         .filter(current -> current.rowVersion() == read.rowVersion()
                                 && current.state().equals(read.state()))
@@ -176,7 +207,7 @@ final class PortalMyCarlosSendFilingService {
                     return false;
                 }
                 String recipient = recipients.of(locked.deviceKeyId())
-                        .orElseThrow(() -> new IllegalStateException("no recipient for the device"));
+                        .orElseThrow(PortalMyCarlosSendScanService.NoRecipient::new);
                 for (int i = 0; i < copies.size(); i++) {
                     SendFile file = prepared.files().get(i);
                     reached[0] = i + 1;
@@ -188,6 +219,7 @@ final class PortalMyCarlosSendFilingService {
                         throw new UncheckedIOException(failure);
                     }
                     sends.fileFiled(file, document.documentNo());
+                    documentNos.add(document.documentNo());
                 }
                 String ack = PortalMyCarlosSendAck.compose(signer, new PortalMyCarlosSendAck.Facts(
                         UUID.fromString(locked.messageId()), clinicId, recipient, locked.deviceKeyId(),
@@ -209,6 +241,12 @@ final class PortalMyCarlosSendFilingService {
         if (!filed) {
             discard(copies, 0);
             return Outcome.SKIPPED;
+        }
+        try {
+            audit.filed(read.demographicNo(), List.copyOf(documentNos));
+        } catch (RuntimeException failure) {
+            // The documents are filed and the answer stored; a failed audit write must not undo that.
+            LOGGER.warn("myCarlos filing audit was not written; exceptionClass={}", failure.getClass().getSimpleName());
         }
         for (SendFile file : prepared.files()) {
             try {

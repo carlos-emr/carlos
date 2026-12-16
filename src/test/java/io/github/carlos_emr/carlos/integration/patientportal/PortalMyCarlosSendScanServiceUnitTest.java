@@ -112,7 +112,8 @@ class PortalMyCarlosSendScanServiceUnitTest {
         files = new ArrayList<>(List.of(file(0, CLEAN), file(1, CLEAN)));
         recipient = Optional.of(RECIPIENT);
         enabled = true;
-        when(sends.waitingForScanForUpdate(CLINIC, PortalMyCarlosSendScanService.BATCH)).thenAnswer(call -> List.of(current));
+        when(sends.waitingForScanForUpdate(CLINIC, PortalMyCarlosSendScanService.BATCH))
+                .thenAnswer(call -> List.of(current));
         when(sends.findForUpdate(CLINIC, DEVICE_KID, messageId, HEAD)).thenAnswer(call -> {
             assertThat(inside).isTrue();
             return Optional.of(current);
@@ -146,7 +147,8 @@ class PortalMyCarlosSendScanServiceUnitTest {
     private void openRequest(String state, int demographicNo) {
         when(requests.findByIdForUpdate(CLINIC, 19)).thenReturn(Optional.of(new PortalUploadRequestDao.Row(19, CLINIC,
                 "FAKErequestrefFAKEref0", demographicNo, RECIPIENT, "999998", "FAKE need", "FAKE why", 5, 10_000_000,
-                NOW - 3600, NOW + 86_400, "kid-FAKE", "FAKE.signed", new byte[32], state, null, "999998", NOW - 3600, 4)));
+                NOW - 3600, NOW + 86_400, "kid-FAKE", "FAKE.signed", new byte[32], state, null, "999998",
+                NOW - 3600, 4)));
     }
 
     private static PortalMyCarlosSendCompactComposer signer() {
@@ -286,7 +288,8 @@ class PortalMyCarlosSendScanServiceUnitTest {
     void shouldSkipTheMessage_whenItChangedMeanwhile() throws Exception {
         Send listed = current;
         when(sends.waitingForScanForUpdate(CLINIC, PortalMyCarlosSendScanService.BATCH)).thenReturn(List.of(listed));
-        current = send(PortalMyCarlosInboundSendDao.PENDING_SCAN, NOW + 3600).movedTo(PortalMyCarlosInboundSendDao.PENDING_SCAN);
+        current = send(PortalMyCarlosInboundSendDao.PENDING_SCAN, NOW + 3600)
+                .movedTo(PortalMyCarlosInboundSendDao.PENDING_SCAN);
 
         assertThat(service().runOnce()).containsExactly(Map.entry(Outcome.SKIPPED, 1));
 
@@ -308,8 +311,15 @@ class PortalMyCarlosSendScanServiceUnitTest {
         files.set(0, file(0, FOUND));
         recipient = Optional.empty();
 
-        assertThat(service().runOnce()).containsExactly(Map.entry(Outcome.SKIPPED, 1));
+        assertThat(service().runOnce()).as("counted apart, for an operator to see")
+                .containsExactly(Map.entry(Outcome.NO_RECIPIENT, 1));
 
+        verify(sends, never()).finish(any(), anyString(), any(), any(), any(), anyLong(), any(), any());
+        assertThat(quarantined()).isEqualTo(2);
+
+        // The same past its time: it cannot be refused either, and is counted the same way.
+        current = send(PortalMyCarlosInboundSendDao.PENDING_SCAN, NOW);
+        assertThat(service().runOnce()).containsExactly(Map.entry(Outcome.NO_RECIPIENT, 1));
         verify(sends, never()).finish(any(), anyString(), any(), any(), any(), anyLong(), any(), any());
         assertThat(quarantined()).isEqualTo(2);
     }

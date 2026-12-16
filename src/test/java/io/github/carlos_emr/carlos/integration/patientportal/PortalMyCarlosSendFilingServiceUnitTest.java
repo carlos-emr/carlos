@@ -68,6 +68,11 @@ class PortalMyCarlosSendFilingServiceUnitTest {
     private final PortalUploadRequestDao requests = mock(PortalUploadRequestDao.class);
     private final List<EDoc> added = new ArrayList<>();
     private final List<String> routedTo = new ArrayList<>();
+    private final List<String> audited = new ArrayList<>();
+    private final PortalMyCarlosSendFilingService.Audit audit = (demographicNo, documentNos) -> {
+        assertThat(this.inside).as("audited after the commit").isFalse();
+        audited.add(demographicNo + " " + documentNos);
+    };
     private File documents;
     private PortalMyCarlosSendQuarantine quarantine;
     private Send current;
@@ -134,11 +139,15 @@ class PortalMyCarlosSendFilingServiceUnitTest {
     }
 
     private void request(String state, int demographicNo) {
+        request(state, demographicNo, PROVIDER);
+    }
+
+    private void request(String state, int demographicNo, String providerNo) {
         // doAnswer: re-stubbing through when(...) would call the earlier answer, outside a transaction.
         org.mockito.Mockito.doAnswer(call -> {
             assertThat(inside).isTrue();
             return Optional.of(new PortalUploadRequestDao.Row(19, CLINIC, "FAKErequestrefFAKEref0", demographicNo,
-                    RECIPIENT, PROVIDER, "FAKE need", "FAKE why", 5, 10_000_000, NOW - 3600, NOW + 86_400, "kid-FAKE",
+                    RECIPIENT, providerNo, "FAKE need", "FAKE why", 5, 10_000_000, NOW - 3600, NOW + 86_400, "kid-FAKE",
                     "FAKE.signed", new byte[32], state, null, PROVIDER, NOW - 3600, 4));
         }).when(requests).findByIdForUpdate(CLINIC, 19);
     }
@@ -158,7 +167,7 @@ class PortalMyCarlosSendFilingServiceUnitTest {
 
     private Map<Outcome, Integer> run() {
         return new PortalMyCarlosSendFilingService(CLINIC, sends, requests, transactions, quarantine, documents, store,
-                kid -> {
+                audit, kid -> {
                     assertThat(kid).isEqualTo(DEVICE_KID);
                     return recipient;
                 }, signer(), () -> enabled, () -> NOW, () -> "2026-12-16", new SecureRandom()).runOnce();
@@ -183,6 +192,7 @@ class PortalMyCarlosSendFilingServiceUnitTest {
     private void assertNothingFinished() {
         verify(sends, never()).finish(any(), anyString(), any(), any(), any(), anyLong(), any(), any());
         verify(requests, never()).closeOpen(any(), anyString(), anyLong());
+        assertThat(audited).as("nothing filed, nothing audited").isEmpty();
     }
 
     @Test
@@ -217,6 +227,21 @@ class PortalMyCarlosSendFilingServiceUnitTest {
         assertThat(closed.getValue().id()).isEqualTo(19);
         assertThat(documentFiles()).containsExactlyInAnyOrder(copyName(0), copyName(1));
         assertThat(count(dir.resolve("quarantine"))).as("the quarantine copies are gone").isZero();
+        assertThat(audited).as("one entry for the patient and both documents").containsExactly("7 [4101, 4102]");
+    }
+
+    @Test
+    @DisplayName("should keep a filing whose audit write fails")
+    void shouldKeepTheFiling_whenTheAuditFails() {
+        Map<Outcome, Integer> outcome = new PortalMyCarlosSendFilingService(CLINIC, sends, requests, transactions,
+                quarantine, documents, store, (demographicNo, documentNos) -> {
+                    throw new IllegalStateException("FAKE audit fault");
+                }, kid -> recipient, signer(), () -> enabled, () -> NOW, () -> "2026-12-16",
+                new SecureRandom()).runOnce();
+
+        assertThat(outcome).containsExactly(Map.entry(Outcome.FILED, 1));
+        verify(sends).finish(any(), eq(PortalMyCarlosInboundSendDao.FILED), any(), any(), any(), anyLong(), any(),
+                any());
     }
 
     @Test
@@ -301,11 +326,27 @@ class PortalMyCarlosSendFilingServiceUnitTest {
     void shouldFileNothing_whenTheDeviceHasNoRecipient() throws Exception {
         recipient = Optional.empty();
 
-        assertThat(run()).containsExactly(Map.entry(Outcome.SKIPPED, 1));
+        assertThat(run()).as("counted apart, for an operator to see")
+                .containsExactly(Map.entry(Outcome.NO_RECIPIENT, 1));
 
         assertThat(added).isEmpty();
         assertNothingFinished();
         assertThat(documentFiles()).isEmpty();
+        assertThat(count(dir.resolve("quarantine"))).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should file nothing, and copy nothing, when the request names no provider")
+    void shouldFileNothing_whenTheRequestNamesNoProvider() throws Exception {
+        for (String none : java.util.Arrays.asList(null, "")) {
+            request(PortalUploadRequestDao.OPEN, 7, none);
+
+            assertThat(run()).as(String.valueOf(none)).containsExactly(Map.entry(Outcome.NO_PROVIDER, 1));
+        }
+
+        assertThat(added).isEmpty();
+        assertNothingFinished();
+        assertThat(documentFiles()).as("checked before any copy").isEmpty();
         assertThat(count(dir.resolve("quarantine"))).isEqualTo(2);
     }
 
@@ -322,6 +363,47 @@ class PortalMyCarlosSendFilingServiceUnitTest {
         // by the filer as its rows failed, the third by this step, which never reached it.
         assertThat(documentFiles()).containsExactly(copyName(0));
         verify(sends, never()).finish(any(), anyString(), any(), any(), any(), anyLong(), any(), any());
+        assertThat(count(dir.resolve("quarantine"))).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("should add no document on a re-run after a rollback removed the copies already added")
+    void shouldAddNothing_whenARetriedTransactionFindsItsCopiesGone() throws Exception {
+        files.add(file(2, "FAKE scan 2.png"));
+        current = send(19L, 3);
+        failOnDocument = 2;
+        // The owner's retry, as after a deadlock: the first attempt fails at the second document, the rollback
+        // hook removes the first copy (its rows were added), then the same work runs again.
+        PortalMyCarlosSendCollectionService.Transactions retrying =
+                new PortalMyCarlosSendCollectionService.Transactions() {
+            private int calls;
+
+            @Override
+            public <T> T inTransaction(Supplier<T> work) {
+                calls++;
+                if (calls != 3) { // the third call is the filing transaction (after the list and the reads)
+                    return transactions.inTransaction(work);
+                }
+                try {
+                    return transactions.inTransaction(work);
+                } catch (RuntimeException deadlock) {
+                    File first = new File(documents, copyName(0));
+                    assertThat(first.delete()).as("the rollback hook's work").isTrue();
+                    failOnDocument = 0;
+                    return transactions.inTransaction(work);
+                }
+            }
+        };
+
+        Map<Outcome, Integer> outcome = new PortalMyCarlosSendFilingService(CLINIC, sends, requests, retrying,
+                quarantine, documents, store, audit, kid -> recipient, signer(), () -> enabled, () -> NOW,
+                () -> "2026-12-16", new SecureRandom()).runOnce();
+
+        assertThat(outcome).containsExactly(Map.entry(Outcome.SKIPPED, 1));
+        assertThat(audited).as("nothing audited for work that rolled back").isEmpty();
+        assertThat(added).as("only the first attempt's document, never one for a missing copy").hasSize(1);
+        verify(sends, never()).finish(any(), anyString(), any(), any(), any(), anyLong(), any(), any());
+        assertThat(documentFiles()).as("every copy gone, for the next run to make again").isEmpty();
         assertThat(count(dir.resolve("quarantine"))).isEqualTo(3);
     }
 

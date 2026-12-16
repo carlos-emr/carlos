@@ -41,7 +41,9 @@ import org.apache.logging.log4j.Logger;
  * <p>A refusal here is stored with its signed answer and closes the request it answered when the
  * contract's rule says so; the portal receives the stored bytes when it next offers the message (the collect
  * step re-sends a finished message's answer). The quarantine copies of a refused message are deleted after
- * the transaction commits. A clean message waits for the filing step.
+ * the transaction commits. The file rows no longer name them by then, so a copy whose delete fails is only
+ * logged; a sweep of the quarantine directory for copies no row names is a planned follow-up. A clean
+ * message waits for the filing step.
  *
  * @since 2026-12-16
  */
@@ -61,13 +63,27 @@ final class PortalMyCarlosSendScanService {
         UNAVAILABLE,
         /** Past its time before a clean scan; refused as {@code scan_unavailable}. */
         EXPIRED,
-        /** Someone else changed the message first, or its answer could not be signed; left for next run. */
-        SKIPPED
+        /** Someone else changed the message first, or something failed; left for next run. */
+        SKIPPED,
+        /**
+         * A refusal could not be signed: the sending device has no recipient (its binding is gone). Rolled
+         * back and tried again every run, so a non-zero count needs an operator's look.
+         */
+        NO_RECIPIENT
     }
 
     /** The recipient id a device key belongs to (through the device's patient binding). */
     interface Recipients {
         Optional<String> of(String deviceKeyId);
+    }
+
+    /** No recipient for the sending device, so no answer can be signed; the transaction rolls back. */
+    static final class NoRecipient extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        NoRecipient() {
+            super("no recipient for the device");
+        }
     }
 
     private final String clinicId;
@@ -117,6 +133,8 @@ final class PortalMyCarlosSendScanService {
             Outcome outcome;
             try {
                 outcome = decide(waiting);
+            } catch (NoRecipient unsignable) {
+                outcome = Outcome.NO_RECIPIENT;
             } catch (RuntimeException failure) {
                 LOGGER.warn("myCarlos message was not scanned; exceptionClass={}", failure.getClass().getSimpleName());
                 outcome = Outcome.SKIPPED;
@@ -201,14 +219,14 @@ final class PortalMyCarlosSendScanService {
      * files and closes the request it answered when the contract's rule says so.
      *
      * @return the quarantine tokens to delete once the transaction commits
-     * @throws IllegalStateException when the answer cannot be signed (no recipient for the device): the
-     *     transaction rolls back and the message is left for the next run
+     * @throws NoRecipient when the answer cannot be signed (no recipient for the device): the transaction
+     *     rolls back and the message is left for the next run, counted as {@link Outcome#NO_RECIPIENT}
      */
     private List<String> refuse(Send locked, String reason, long now) {
         Optional<String> recipient = recipients.of(locked.deviceKeyId());
         if (recipient.isEmpty()) {
             LOGGER.warn("myCarlos refusal could not be signed: the sending device has no recipient");
-            throw new IllegalStateException("no recipient for the device");
+            throw new NoRecipient();
         }
         String ack = PortalMyCarlosSendAck.compose(signer, new PortalMyCarlosSendAck.Facts(
                 UUID.fromString(locked.messageId()), clinicId, recipient.get(), locked.deviceKeyId(),

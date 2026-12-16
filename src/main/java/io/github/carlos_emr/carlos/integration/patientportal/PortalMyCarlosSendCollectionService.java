@@ -85,7 +85,11 @@ final class PortalMyCarlosSendCollectionService {
         NOT_DELIVERED
     }
 
-    /** Runs work in one database transaction (the myCarlos approval transaction in production). */
+    /**
+     * Runs work in one database transaction (the myCarlos approval transaction in production). The owner may
+     * run the same work again after a rollback conflict (a deadlock or a lock wait), so work must not depend
+     * on anything outside the database that a rollback changes; the filing step checks its copies for that.
+     */
     interface Transactions {
         <T> T inTransaction(Supplier<T> work);
     }
