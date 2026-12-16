@@ -417,7 +417,10 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         form.trackDraft(42);
         form.setRestoredDraftPending(true);
         if (!"no-editor".equals(state)) session.setAttribute(ChartProgramContext.formKey(request, "101"), form);
-        if (!"no-id".equals(state)) request.setParameter("encounterDraftId", "42");
+        if (!"no-id".equals(state)) {
+            request.setParameter("encounterDraftId", "42");
+            when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        }
         if ("failed".equals(state)) {
             doThrow(new IllegalStateException("discard failed")).when(manager).discardTmpSave("999998", "101", "0", 42);
         }
@@ -435,6 +438,31 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if ("discarded".equals(state)) assertThat(form.selectedDraftId()).isNull();
         else assertThat(form.selectedDraftId()).isEqualTo("replaced".equals(state) ? 43 : 42);
         assertThat(form.isRestoredDraftPending()).isEqualTo(!"discarded".equals(state));
+    }
+
+    @Test
+    void shouldKeepTheDraft_whenCancellingOutsideThePatientProgramDomain() {
+        var request = request("101");
+        ChartProgramContext.remember(request, "0");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter("encounterDraftId", "42");
+        var entry = action(request);
+        entry.setDemographicNo("101");
+        var form = new CaseManagementEntryFormBean();
+        form.trackDraft(42);
+        form.setRestoredDraftPending(true);
+        String key = ChartProgramContext.formKey(request, "101");
+        session.setAttribute(key, form);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(false);
+
+        assertThat(entry.cancel()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+
+        assertThat(entry.response.getStatus()).isEqualTo(403);
+        verify(manager).isClientInProgramDomain("999998", "101");
+        verifyNoMoreInteractions(manager);
+        assertThat(session.getAttribute(key)).isSameAs(form);
+        assertThat(form.selectedDraftId()).isEqualTo(42);
+        assertThat(form.isRestoredDraftPending()).isTrue();
     }
 
     private record EditedNote(CaseManagementNote note, MockHttpServletRequest request) { }
