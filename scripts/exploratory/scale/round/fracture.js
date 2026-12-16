@@ -46,7 +46,7 @@ async function calculate(p, sex, age, label) {
 async function visit({ p, base }, t) {
   if (p.url() === 'about:blank') {
     const r = await p.goto(base + '/encounter/calculators/ViewOsteoporoticFracture');
-    if (env.ROUND_DEBUG) console.error(r.status(), await p.title());
+    if (env.ROUND_DEBUG) console.error('HTTP %d %s', r.status(), await p.title());
   }
   const { i, j, age, sex, label } = t;
   // First use a different sex, band and score on the same open calculator.

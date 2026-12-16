@@ -177,7 +177,7 @@ async function visit({ p, sql, base }, t) {
   await end.click();
   await end.evaluate((input, until) => input._flatpickr.jumpToDate(new Date(until + 'T12:00:00')), until);
   const dates = p.locator('.flatpickr-calendar.open .flatpickr-day:not(.prevMonthDay):not(.nextMonthDay)');
-  await dates.filter({ hasText: new RegExp('^' + Number(until.slice(-2)) + '$') }).click({ timeout: 5000 });
+  await dates.and(p.getByText(String(Number(until.slice(-2))), { exact: true })).click({ timeout: 5000 });
   assert.equal(await end.inputValue(), until.split('-').reverse().join('/'));
   await p.locator('#dateUnit' + t.unit).check();
   await p.locator('select[name=everyNum]').selectOption(t.unit === 'Day' ? '2' : '1');

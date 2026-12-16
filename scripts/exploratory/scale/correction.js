@@ -61,7 +61,7 @@ async function visit({ base, p }, j) {
   }))
     if (snapshot[k] !== v) failures.push(k);
   if (cents(snapshot.total) !== cents(j.total)) failures.push('total');
-  if (j.state === 'P' && cents(snapshot.balance?.replace('$', '')) !== cents(j.total)) failures.push('balance');
+  if (j.state === 'P' && cents(snapshot.balance?.replaceAll('$', '')) !== cents(j.total)) failures.push('balance');
   const got = snapshot.errors
     .map(([code]) => code)
     .sort()

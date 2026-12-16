@@ -66,7 +66,7 @@ async function visit({ base, p }, j) {
     test('total', row[7], invoice.total);
     test('unbill', row[8], invoice.state === 'P' ? 'Unbill' : '');
   }
-  const link = links.filter({ hasText: new RegExp('^\\s*' + j.id + '\\s*$') });
+  const link = links.and(p.getByText(String(j.id), { exact: true }));
   const [win] = await Promise.all([p.waitForEvent('popup'), link.click()]);
   try {
     await win.locator('[name=xml_vdate]').waitFor({ state: 'attached' });

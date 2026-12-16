@@ -115,7 +115,7 @@ async function visit({ p, sql, base }, t) {
   const equation = (await panel.locator('table.equation').innerText()).replace(/\s+/g, ' ');
   const selected = await panel.locator('table.sofT tr.selected td:first-child').allInnerTexts();
   const displayed = equation.match(/Clcr\s+([^ ]+)\s*=/)?.[1] || 'missing';
-  if (env.ROUND_DEBUG) console.error(res.status(), equation, selected);
+  if (env.ROUND_DEBUG) console.error('HTTP %d %s', res.status(), equation, selected);
   const v = t.calculated;
   const want = [
     200,
