@@ -38,6 +38,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -71,6 +72,7 @@ public class PortalMyCarlosInboxKeyPublicationService {
     private final Clock clock;
     private ScheduledExecutorService executor;
 
+    @Autowired
     public PortalMyCarlosInboxKeyPublicationService() {
         this(PortalMyCarlosSendSettings::isEnabled, PatientPortalSettings::isConfigured,
                 () -> SpringUtils.getBean(PatientPortalService.class), PortalJobKey::fromCarlosProperties,

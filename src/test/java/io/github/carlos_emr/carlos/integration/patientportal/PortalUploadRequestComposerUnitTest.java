@@ -186,8 +186,9 @@ class PortalUploadRequestComposerUnitTest {
                         good.maxBytes(), NOW, NOW + 86_400),
                 "why_empty", new PortalUploadRequestComposer.Ask(good.provider(), good.need(), " \n ", 3,
                         good.maxBytes(), NOW, NOW + 86_400),
+                // A right-to-left override, built from its number so the source holds no such character.
                 "why_forbidden_character", new PortalUploadRequestComposer.Ask(good.provider(), good.need(),
-                        "FAKE ‮ reason", 3, good.maxBytes(), NOW, NOW + 86_400),
+                        "FAKE " + (char) 0x202E + " reason", 3, good.maxBytes(), NOW, NOW + 86_400),
                 "provider_forbidden_character", new PortalUploadRequestComposer.Ask("Dr.\nFAKE", good.need(),
                         good.why(), 3, good.maxBytes(), NOW, NOW + 86_400),
                 "lifetime_too_long", new PortalUploadRequestComposer.Ask(good.provider(), good.need(), good.why(), 3,
