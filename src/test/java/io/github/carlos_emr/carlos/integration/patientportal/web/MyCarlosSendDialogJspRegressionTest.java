@@ -162,9 +162,8 @@ class MyCarlosSendDialogJspRegressionTest {
         for (Path host : new Path[] {DIALOG, INBOX_LIST, INBOX_INDEX, STANDALONE}) {
             String jsp = read(host);
             int set = jsp.indexOf(VERSION_SET);
+            // A scriptlet needs no taglib, so none is asserted: the directive audit refuses an unused one.
             assertThat(set).as(host.toString()).isNotNegative();
-            // The hosts still use core tags around the dialog: without the taglib they print as text.
-            assertThat(jsp).as(host.toString()).contains("<%@ taglib uri=\"jakarta.tags.core\" prefix=\"c\" %>");
             assertThat(set).as(host.toString()).isLessThan(jsp.indexOf(VERSION));
         }
         String page = read(SHOW_DOCUMENT);
