@@ -401,4 +401,72 @@ class PatientPortalHttpClientExchangeUnitTest {
             assertThat(transport.send(get("/exact")).body()).isEqualTo(body);
         }
     }
+
+    /** Serves {@code body} as a sealed part, declaring its length or (with {@code chunked}) none. */
+    private void respondBytes(String path, byte[] body, boolean chunked) {
+        server.createContext(path, httpExchange -> {
+            httpExchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+            httpExchange.sendResponseHeaders(200, chunked ? 0 : body.length);
+            try (OutputStream out = httpExchange.getResponseBody()) {
+                out.write(body);
+            } catch (IOException ignored) {
+                // The client stops reading past its limit; a broken pipe here is expected.
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("should read a binary answer byte for byte, with its content type, up to exactly the limit")
+    void shouldReadBinaryBodies_byteForByteUpToTheLimit() throws Exception {
+        byte[] sealed = new byte[4099];
+        for (int i = 0; i < sealed.length; i++) sealed[i] = (byte) (i * 31);
+        sealed[0] = (byte) 0xff;
+        sealed[1] = (byte) 0xc0;
+        respondBytes("/sealed", sealed, false);
+        respondBytes("/sealed-chunked", sealed, true);
+        try (PatientPortalHttpClientExchange transport = exchange()) {
+            for (String path : java.util.List.of("/sealed", "/sealed-chunked")) {
+                var answer = transport.sendBytes(get(path), sealed.length);
+                assertThat(answer.statusCode()).isEqualTo(200);
+                assertThat(answer.contentType()).isEqualTo("application/octet-stream");
+                assertThat(answer.body()).as(path).isEqualTo(sealed);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a binary answer one byte over the limit, with or without a declared length")
+    void shouldRefuseBinaryBodies_overTheLimit() throws Exception {
+        byte[] sealed = new byte[4100];
+        respondBytes("/over", sealed, false);
+        respondBytes("/over-chunked", sealed, true);
+        try (PatientPortalHttpClientExchange transport = exchange()) {
+            for (String path : java.util.List.of("/over", "/over-chunked")) {
+                assertThatThrownBy(() -> transport.sendBytes(get(path), sealed.length - 1)).as(path)
+                        .isInstanceOf(PortalResponseTooLargeException.class);
+            }
+            // The same client still answers afterwards: the refused reads gave their slots back.
+            assertThat(transport.sendBytes(get("/over"), sealed.length).body()).hasSize(sealed.length);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a binary limit outside one sealed chunk before sending")
+    void shouldRefuseABinaryLimit_outsideOneSealedChunk() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger hits = new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/never", httpExchange -> {
+            hits.incrementAndGet();
+            httpExchange.sendResponseHeaders(204, -1);
+            httpExchange.close();
+        });
+        try (PatientPortalHttpClientExchange transport = exchange()) {
+            for (int limit : new int[] {0, -1, PatientPortalHttpClientExchange.MAX_BINARY_RESPONSE_BYTES + 1}) {
+                assertThatThrownBy(() -> transport.sendBytes(get("/never"), limit)).as("limit " + limit)
+                        .isInstanceOf(PortalRequestNotSentException.class);
+            }
+            assertThat(hits).hasValue(0);
+            assertThat(PatientPortalHttpClientExchange.MAX_BINARY_RESPONSE_BYTES)
+                    .isEqualTo(4 * 1024 * 1024 + PortalMyCarlosSendEnvelope.AEAD_TAG);
+        }
+    }
 }

@@ -63,6 +63,7 @@ import org.apache.hc.client5.http.ssl.HttpsSupport;
 import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.HttpEntity;
+import org.apache.hc.core5.http.io.HttpClientResponseHandler;
 import org.apache.hc.core5.http.ssl.TLS;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.io.ModalCloseable;
@@ -94,6 +95,8 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
      * than an exact byte ceiling.
      */
     static final int MAX_RESPONSE_CHARS = 1024 * 1024;
+    /** The largest binary body read: one sealed myCarlos send chunk (#282), never more. */
+    static final int MAX_BINARY_RESPONSE_BYTES = Math.toIntExact(PortalMyCarlosSendJobClient.CHUNK_SEALED_MAX);
 
     private static final int READ_BUFFER_CHARS = 8192;
     static final int MAX_CONCURRENT_REQUESTS = 4;
@@ -206,7 +209,7 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
             @Override
             protected void afterExecute(Runnable task, Throwable failure) {
                 super.afterExecute(task, failure);
-                if (task instanceof SlotTask slotTask) {
+                if (task instanceof SlotTask<?> slotTask) {
                     slotTask.releaseSlot();
                 }
             }
@@ -215,6 +218,22 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
 
     @Override
     public PatientPortalHttpResponse send(ClassicHttpRequest request) throws IOException {
+        return execute(request, PatientPortalHttpClientExchange::toResponse);
+    }
+
+    /**
+     * The same slot, deadline and cancellation as {@link #send}, reading the body as at most
+     * {@code maxBytes} raw bytes (#282's sealed parts), and never more than one sealed chunk.
+     */
+    @Override
+    public BinaryResponse sendBytes(ClassicHttpRequest request, int maxBytes) throws IOException {
+        if (maxBytes < 1 || maxBytes > MAX_BINARY_RESPONSE_BYTES) {
+            throw new PortalRequestNotSentException("portal binary response limit is invalid");
+        }
+        return execute(request, response -> toBinaryResponse(response, maxBytes));
+    }
+
+    private <T> T execute(ClassicHttpRequest request, HttpClientResponseHandler<T> handler) throws IOException {
         HttpUriRequestBase cancellable;
         try {
             cancellable = new HttpUriRequestBase(request.getMethod(), request.getUri());
@@ -223,7 +242,7 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
         }
         cancellable.setHeaders(request.getHeaders());
         cancellable.setEntity(request.getEntity());
-        Future<PatientPortalHttpResponse> pending;
+        Future<T> pending;
         long started = System.nanoTime();
         if (!slots.tryAcquire()) {
             // Nothing reached the wire, so the caller can say so rather than "may have been applied".
@@ -235,10 +254,10 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
                 slots.release();
             }
         };
-        SlotTask task = new SlotTask(() -> {
+        SlotTask<T> task = new SlotTask<>(() -> {
             activeRequests.add(cancellable);
             try {
-                return client.execute(cancellable, PatientPortalHttpClientExchange::toResponse);
+                return client.execute(cancellable, handler);
             } finally {
                 activeRequests.remove(cancellable);
                 releaseSlot.run();
@@ -317,6 +336,32 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
         return new PatientPortalHttpResponse(response.getCode(), body);
     }
 
+    private static BinaryResponse toBinaryResponse(ClassicHttpResponse response, int maxBytes) throws IOException {
+        HttpEntity entity = response.getEntity();
+        if (entity == null) return new BinaryResponse(response.getCode(), null, new byte[0]);
+        // A declared length over the limit is refused before reading anything.
+        if (entity.getContentLength() > maxBytes) {
+            if (response instanceof ModalCloseable closeable) closeable.close(CloseMode.IMMEDIATE);
+            throw new PortalResponseTooLargeException(response.getCode());
+        }
+        byte[] body;
+        try (InputStream content = entity.getContent()) {
+            try {
+                // One byte past the limit is enough to know it is over; nothing more is buffered.
+                body = content == null ? new byte[0] : content.readNBytes(maxBytes + 1);
+            } catch (IOException | RuntimeException exception) {
+                if (response instanceof ModalCloseable closeable) closeable.close(CloseMode.IMMEDIATE);
+                throw exception;
+            }
+            if (body.length > maxBytes) {
+                // Abort before the stream's close drains an endless tail, as readCapped does.
+                if (response instanceof ModalCloseable closeable) closeable.close(CloseMode.IMMEDIATE);
+                throw new PortalResponseTooLargeException(response.getCode());
+            }
+        }
+        return new BinaryResponse(response.getCode(), entity.getContentType(), body);
+    }
+
     /** Rejects oversize replies and discards their connection before stream close can drain it. */
     private static String readCapped(ClassicHttpResponse response) throws IOException {
         StringBuilder collected = new StringBuilder();
@@ -350,10 +395,10 @@ class PatientPortalHttpClientExchange implements PatientPortalHttpExchange, Clos
     }
 
     /** A request's work, which returns its transport slot exactly once. */
-    private static final class SlotTask extends FutureTask<PatientPortalHttpResponse> {
+    private static final class SlotTask<T> extends FutureTask<T> {
         private final Runnable releaseSlot;
 
-        SlotTask(Callable<PatientPortalHttpResponse> work, Runnable releaseSlot) {
+        SlotTask(Callable<T> work, Runnable releaseSlot) {
             super(work);
             this.releaseSlot = releaseSlot;
         }

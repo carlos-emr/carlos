@@ -1277,6 +1277,66 @@ public class PatientPortalService implements Closeable {
         return response;
     }
 
+    /**
+     * The upload-sync job's transport (#282 slice 1e), for {@link PortalMyCarlosSendJobClient}.
+     *
+     * <p>Every call is signed as the upload-sync job claiming its one permission, to one of its four fixed
+     * routes; anything else is refused before sending. The lease header goes only on the two GET routes,
+     * which answer with sealed binary parts, so every answer is read as capped bytes, never as text:
+     * the envelope's and a chunk's own bounds, and 1 MiB for the JSON answers. Every status comes back
+     * to the client, which alone knows which ones the route file allows. The caller gates on
+     * {@link PortalMyCarlosSendSettings#isEnabled()} before it claims anything.
+     */
+    PortalMyCarlosSendJobClient.Exchange uploadSyncExchange(PortalJobAssertionSigner job) {
+        if (job == null || job.job() != PortalJob.UPLOAD_SYNC) {
+            throw new PortalRequestPreparationException("patient sends must be collected by the upload-sync job");
+        }
+        return (method, path, leaseToken, body) -> exchangeUploadSync(job, method, path, leaseToken, body);
+    }
+
+    private PortalMyCarlosSendJobClient.Answer exchangeUploadSync(PortalJobAssertionSigner job, String method,
+            String path, String leaseToken, byte[] body) {
+        int answerLimit = uploadSyncAnswerLimit(method, path, leaseToken, body);
+        boolean sealedPart = GET.equals(method);
+        byte[] snapshot = sealedPart ? null : body.clone();
+        Caller caller = (request, verb, uri, bytes) -> {
+            request.setHeader(JOB_ASSERTION_HEADER,
+                    job.sign(PortalJob.PERMISSION_UPLOAD_REQUEST_COLLECT, settings.clinicId(), verb, uri, bytes));
+            if (sealedPart) request.setHeader(PortalMyCarlosSendJobClient.LEASE_HEADER, leaseToken);
+        };
+        // No send id, token or body enters a transport error message.
+        String template = "/internal/carlos/mycarlos/sends/{operation}";
+        try {
+            var response = exchange.sendBytes(buildRequest(method, path, snapshot, ContentType.APPLICATION_JSON, caller),
+                    answerLimit);
+            return new PortalMyCarlosSendJobClient.Answer(response.statusCode(), response.contentType(), response.body());
+        } catch (PortalResponseTooLargeException failure) {
+            throw unreadableBody(failure.statusCode(), template,
+                    new PortalContractException("portal response exceeds size limit"));
+        } catch (IOException failure) {
+            throw PatientPortalException.ofTransportFailure(template, failure);
+        }
+    }
+
+    /** The answer bound for one of the four upload-sync routes; any other call is refused here. */
+    private static int uploadSyncAnswerLimit(String method, String path, String leaseToken, byte[] body) {
+        String root = PortalMyCarlosSendJobClient.ROOT + "/";
+        String id = "[1-9][0-9]{0,9}";
+        String token = "[A-Za-z0-9_-]{43}";
+        if (body == null || path == null) throw new PortalRequestPreparationException("upload-sync route is invalid");
+        if (GET.equals(method) && leaseToken != null && leaseToken.matches(token) && body.length == 0) {
+            if (path.matches(root + id + "/envelope")) return PortalMyCarlosSendOuter.ENVELOPE_SEALED_MAX;
+            if (path.matches(root + id + "/attachments/[0-9]/chunks/(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])")) {
+                return PatientPortalHttpClientExchange.MAX_BINARY_RESPONSE_BYTES;
+            }
+        }
+        if (POST.equals(method) && leaseToken == null && body.length > 0 && body.length <= 65536
+                && (path.equals(root + "claim") || path.matches(root + id + "/result"))) {
+            return PatientPortalHttpClientExchange.MAX_RESPONSE_CHARS;
+        }
+        throw new PortalRequestPreparationException("upload-sync route is invalid");
+    }
+
     private static String myCarlosMachineCode(String body) {
         try {
             var object = PortalMyCarlosDeliveryCodec.object(body.getBytes(StandardCharsets.UTF_8), 4096);

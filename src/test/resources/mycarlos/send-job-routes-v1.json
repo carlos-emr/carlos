@@ -1,0 +1,170 @@
+{
+  "description": "mycarlos-send/1: the portal routes CARLOS's upload-sync job calls, with every request field and every answer body. Pinned by SHA-256 in the portal and CARLOS; the portal's tests drive each answer against the live routes. FAKE values only.",
+  "format_version": 1,
+  "contract": "mycarlos-send/1",
+  "caller": {
+    "job": "upload-sync",
+    "permission": "portal.upload_request.collect",
+    "signed_as": "a job assertion bound to the exact method, path, query and body, like every other job route",
+    "refusals": [
+      {
+        "case": "a staff assertion, whatever it holds",
+        "status": 403,
+        "body": {"detail": "permission denied"}
+      },
+      {
+        "case": "another job, a key that is not upload-sync's, or a route that is not open (the same answer as no route at all)",
+        "status": 404,
+        "body": {"detail": "not found"}
+      }
+    ],
+    "malformed_body": "FastAPI's 422 with a list of validation errors in detail; extra fields are refused"
+  },
+  "lease_token": {
+    "header": "X-MyCarlos-Lease-Token",
+    "pattern": "^[A-Za-z0-9_-]{43}$",
+    "random_bytes": 32,
+    "encoding": "unpadded base64url",
+    "returned": "once, in the claim",
+    "stored": "only the SHA-256 of the token text (its 43 ASCII characters)"
+  },
+  "routes": [
+    {
+      "name": "claim",
+      "method": "POST",
+      "path": "/internal/carlos/mycarlos/sends/claim",
+      "request": {
+        "limit": {"type": "integer", "required": true, "min": 1, "max": 20},
+        "lease_seconds": {"type": "integer", "required": false, "default": 300, "min": 30, "max": 3600}
+      },
+      "selects": "the job's own clinic's sends in state received or collected, unexpired (expires_at > now), with no live lease; oldest received first; FOR UPDATE SKIP LOCKED, so two claims never take the same send",
+      "claimed_send": {
+        "id": "integer",
+        "state": "received or collected",
+        "outer": "the outer record's exact canonical bytes as the device signed them, unpadded base64url",
+        "lease_token": "the lease token (see lease_token)",
+        "lease_expires_at": "unix seconds"
+      },
+      "answers": [
+        {
+          "case": "nothing to claim",
+          "status": 200,
+          "body": {"sends": []}
+        },
+        {
+          "case": "sends claimed",
+          "status": 200,
+          "body_fields": {"sends": ["id", "state", "outer", "lease_token", "lease_expires_at"]}
+        }
+      ]
+    },
+    {
+      "name": "envelope",
+      "method": "GET",
+      "path": "/internal/carlos/mycarlos/sends/{id}/envelope",
+      "path_limits": {"id": [1, 2147483647]},
+      "request": {"header": "X-MyCarlos-Lease-Token"},
+      "answers": [
+        {
+          "case": "under a live lease",
+          "status": 200,
+          "content_type": "application/octet-stream",
+          "cache_control": "no-store",
+          "body": "the sealed envelope's stored bytes"
+        },
+        {
+          "case": "an unknown id, another clinic's send, a wrong or missing token, a lapsed lease, or a part not held (one answer for all)",
+          "status": 404,
+          "body": {"detail": "not_found"}
+        }
+      ]
+    },
+    {
+      "name": "chunk",
+      "method": "GET",
+      "path": "/internal/carlos/mycarlos/sends/{id}/attachments/{a}/chunks/{n}",
+      "path_limits": {"id": [1, 2147483647], "a": [0, 9], "n": [0, 127]},
+      "request": {"header": "X-MyCarlos-Lease-Token"},
+      "answers": [
+        {
+          "case": "under a live lease",
+          "status": 200,
+          "content_type": "application/octet-stream",
+          "cache_control": "no-store",
+          "body": "the sealed chunk's stored bytes"
+        },
+        {
+          "case": "an unknown id, another clinic's send, a wrong or missing token, a lapsed lease, or a part not held (one answer for all)",
+          "status": 404,
+          "body": {"detail": "not_found"}
+        }
+      ]
+    },
+    {
+      "name": "result",
+      "method": "POST",
+      "path": "/internal/carlos/mycarlos/sends/{id}/result",
+      "path_limits": {"id": [1, 2147483647]},
+      "request": {
+        "lease_token": {"type": "string", "required": true, "pattern": "^[A-Za-z0-9_-]{43}$"},
+        "outcome": {"type": "string", "required": true, "one_of": ["collected", "filed", "refused"]},
+        "ack": {"type": "string", "required": true, "min_length": 3, "max_length": 6144, "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"}
+      },
+      "allowed_outcomes": {
+        "received": ["collected", "filed", "refused"],
+        "collected": ["filed", "refused"],
+        "filed": [],
+        "refused": []
+      },
+      "ack_checked_by_the_portal": [
+        "compact form b64url(payload).b64url(signature), the payload at most 4096 bytes and canonical JSON",
+        "typ is mycarlos-send-ack",
+        "message_id, clinic_id, recipient_id, device_key_id and chain_head are this send's",
+        "state is the outcome"
+      ],
+      "ack_not_checked_by_the_portal": "the ES256 signature: the app verifies it against the clinic keys its link pinned",
+      "after": {
+        "collected": "the parts and the lease stay; once the lease lapses the send can be claimed again",
+        "filed": "the parts are deleted; the send is never claimed again",
+        "refused": "the parts are deleted; the send is never claimed again"
+      },
+      "relayed": "the stored ack, byte for byte, as ack in the device's GET /api/mycarlos/sends/{message_id}",
+      "answers": [
+        {
+          "case": "a result recorded",
+          "status": 200,
+          "body": {"state": "filed", "recorded": true}
+        },
+        {
+          "case": "the same outcome and the same ack bytes again (a repeat after a lost answer)",
+          "status": 200,
+          "body": {"state": "filed", "recorded": false}
+        },
+        {
+          "case": "an unknown id, another clinic's send, or a wrong token",
+          "status": 404,
+          "body": {"detail": "not_found"}
+        },
+        {
+          "case": "an outcome the send's state does not allow, or any other result after filed or refused",
+          "status": 409,
+          "body": {"detail": "conflict"}
+        },
+        {
+          "case": "the lease ran out first (the lease is freed, so the send can be claimed again)",
+          "status": 409,
+          "body": {"detail": "lease_expired"}
+        },
+        {
+          "case": "an ack the portal cannot match to this send and outcome",
+          "status": 422,
+          "body": {"detail": "bad_ack"}
+        }
+      ]
+    }
+  ],
+  "not_in_this_version": [
+    {"method": "POST", "path": "/internal/carlos/mycarlos/sends/recalls", "comes_with": "recall"},
+    {"method": "POST", "path": "/internal/carlos/mycarlos/upload-requests/closed", "comes_with": "decline and expiry"}
+  ]
+}
