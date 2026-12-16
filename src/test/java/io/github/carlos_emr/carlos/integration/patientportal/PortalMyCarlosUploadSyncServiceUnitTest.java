@@ -143,6 +143,30 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should keep the schedule after a run that ends in an Error")
+    void shouldKeepTheSchedule_whenARunEndsInAnError() {
+        boolean[] broken = {true};
+        PortalMyCarlosUploadSyncService service = service(job -> new Steps(() -> {
+            calls.add("collect");
+            if (broken[0]) {
+                throw new NoClassDefFoundError("FAKE missing library class");
+            }
+            return Map.of(Fake.DONE, 1);
+        }, step("scan"), step("file")));
+        try {
+            service.start();
+            service.tick();
+            assertThat(service.scheduled()).as("a scheduled task that throws is never run again").isTrue();
+
+            broken[0] = false;
+            service.tick();
+            assertThat(calls).containsExactly("collect", "collect", "scan", "file");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     @DisplayName("should stop the schedule when the steps cannot be assembled")
     void shouldStopTheSchedule_whenTheStepsCannotBeAssembled() {
         jobKey = Optional.empty();

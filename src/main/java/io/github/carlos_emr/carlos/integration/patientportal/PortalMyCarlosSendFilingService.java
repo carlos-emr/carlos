@@ -50,6 +50,11 @@ import org.apache.logging.log4j.Logger;
  * Messenger message "from the patient", not designed yet; the DAO refuses to file a message with nothing
  * that lands).
  *
+ * <p>The filing transaction runs under the owner's timeout (15 seconds), and adds every document of a message
+ * in it. A message with many files on a slow database can time out. That rolls back like any failure (it is
+ * not a retried conflict), so the message comes back SKIPPED at each run with only the generic warning until
+ * the timeout or the message size limits are revisited.
+ *
  * @since 2026-12-16
  */
 final class PortalMyCarlosSendFilingService {

@@ -107,7 +107,8 @@ public class PortalMyCarlosUploadSyncService {
     /**
      * Schedules the job when the feature is on and the portal configured; otherwise leaves it off. The steps are
      * assembled at the first run, not here: they look up the portal service, which may not be ready while the
-     * context is still starting.
+     * context is still starting. The decision is made once: switching the feature on later needs a restart
+     * (switching it off takes effect at the next run).
      */
     @PostConstruct
     public synchronized void start() {
@@ -121,17 +122,24 @@ public class PortalMyCarlosUploadSyncService {
 
     /** One scheduled run: assembles the steps the first time, and stops the schedule if they cannot be. */
     synchronized void tick() {
-        if (!assembled) {
-            assembled = true;
-            steps = configured();
-        }
-        if (steps == null) {
-            if (executor != null) {
-                executor.shutdown();
+        try {
+            if (!assembled) {
+                assembled = true;
+                steps = configured();
             }
-            return;
+            if (steps == null) {
+                if (executor != null) {
+                    executor.shutdown();
+                }
+                return;
+            }
+            runOnce(steps);
+        } catch (Throwable failure) {
+            // A scheduled task that throws is never run again, silently; an Error (a missing library class,
+            // say) ends this run only, and is logged by class name.
+            LOGGER.error("myCarlos upload sync run did not finish; exceptionClass={}",
+                    failure.getClass().getSimpleName());
         }
-        runOnce(steps);
     }
 
     /** Whether a schedule is set and not stopped. */
