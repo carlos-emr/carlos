@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -96,8 +95,15 @@ public final class EyeSiteResolver {
                     + ALLOCATION_SEPARATOR + "(?:" + ALLOCATION_WORDS + ALLOCATION_SEPARATOR + ")?"
                     + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++" + PER_EYE_SITE,
             Pattern.CASE_INSENSITIVE);
+    // Groups: 1 a leading "total of", 2 the count, 3 a trailing "total", 4 a per-eye site.
     private static final Pattern LATER_DROP_COUNT = Pattern.compile(
-            "(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b", Pattern.CASE_INSENSITIVE);
+            "(?<![\\w./-])(" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
+                    + "(\\s++(?:in\\s++)?total\\b)?(?:(?:\\s++(?:in|into|to|for))?\\s++(" + PER_EYE_SITE + "))?",
+            Pattern.CASE_INSENSITIVE);
+    // The "total" that closes one drop count ("2 drops total, 3 drops") does not label the next one.
+    private static final Pattern TRAILING_DROP_TOTAL = Pattern.compile(
+            "(?:drops?|gtts?)\\s++(?:in\\s++)?total" + ALLOCATION_SEPARATOR + "$", Pattern.CASE_INSENSITIVE);
+    private static final int TRAILING_DROP_TOTAL_WINDOW = 48;
     private static final Pattern PER_EYE_WITH_TOTAL = Pattern.compile(
             "(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
                     + PER_EYE_SITE + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
@@ -372,12 +378,14 @@ public final class EyeSiteResolver {
         Matcher allocation = ALLOCATED_DROPS.matcher(dosing).region(0, perEye.end());
         if (allocation.find() && !DoseParser.isLabelledNotADose(dosing, allocation.start())) {
             return consistentDropCounts(allocation.group(1), allocation.group(2))
-                    && !hasOtherDropCountAfter(dosing, allocation) ? 1 : 0;
+                    && !hasOtherDropCountAfter(dosing, allocation.end(), allocation.group(1), allocation.group(2))
+                    ? 1 : 0;
         }
         Matcher breakdown = PER_EYE_WITH_TOTAL.matcher(dosing);
         if (breakdown.find() && !DoseParser.isLabelledNotADose(dosing, breakdown.start())) {
             String total = Objects.requireNonNullElse(breakdown.group(2), breakdown.group(3));
-            return consistentDropCounts(total, breakdown.group(1)) ? 2 : 0;
+            return consistentDropCounts(total, breakdown.group(1))
+                    && !hasOtherDropCountAfter(dosing, breakdown.end(), total, breakdown.group(1)) ? 2 : 0;
         }
         Matcher amounts = EYE_AMOUNT.matcher(dosing);
         if (amounts.find() && amounts.find() && !SUPPLY_LABEL.matcher(dosing).region(0, amounts.start()).find()) {
@@ -493,23 +501,41 @@ public final class EyeSiteResolver {
     }
 
     /**
-     * Returns {@code true} when the step states another drop count after {@code allocation} that is
-     * neither its total nor its per-eye amount ({@code 2 drops total, 1 drop each eye, 3 drops
-     * total}). Restating either amount is not a conflict, and a labelled supply or ceiling
-     * ({@code max 6 drops}) is not a dose.
+     * Returns {@code true} when the step states another drop count after an allocation that
+     * contradicts it ({@code 2 drops total, 1 drop each eye, 3 drops total}). A later count written
+     * as a total must equal the allocated total, and one written for each eye must equal the per-eye
+     * amount, so {@code 2 drops total, 1 drop each eye, 1 drop total} is a conflict although
+     * {@code 1} is the per-eye amount. A count that says neither may restate either amount, and a
+     * labelled supply or ceiling ({@code max 6 drops}) is not a dose.
+     *
+     * @param dosing      String dosing clause
+     * @param from        int offset where the allocation ends
+     * @param totalText   String allocated total for both eyes
+     * @param perEyeText  String amount for each eye
+     * @return boolean {@code true} when a later drop count contradicts the allocation
      */
-    private static boolean hasOtherDropCountAfter(String dosing, MatchResult allocation) {
-        ExactAmount total = ExactAmount.parse(convertWordToNumerical(allocation.group(1)));
-        ExactAmount perEye = ExactAmount.parse(convertWordToNumerical(allocation.group(2)));
-        Matcher later = LATER_DROP_COUNT.matcher(dosing).region(allocation.end(), dosing.length());
+    private static boolean hasOtherDropCountAfter(String dosing, int from, String totalText, String perEyeText) {
+        ExactAmount total = ExactAmount.parse(convertWordToNumerical(totalText));
+        ExactAmount perEye = ExactAmount.parse(convertWordToNumerical(perEyeText));
+        Matcher later = LATER_DROP_COUNT.matcher(dosing).region(from, dosing.length());
         while (later.find()) {
-            ExactAmount amount = ExactAmount.parse(convertWordToNumerical(later.group(1)));
-            if (amount.compareValueTo(total) != 0 && amount.compareValueTo(perEye) != 0
-                    && !DoseParser.isLabelledNotADose(dosing, later.start())) {
+            ExactAmount amount = ExactAmount.parse(convertWordToNumerical(later.group(2)));
+            boolean writtenAsTotal = later.group(1) != null || later.group(3) != null;
+            // "2 drops total in both eyes" is still a total.
+            boolean writtenPerEye = !writtenAsTotal && later.group(4) != null;
+            boolean restatesTotal = !writtenPerEye && amount.compareValueTo(total) == 0;
+            boolean restatesPerEye = !writtenAsTotal && amount.compareValueTo(perEye) == 0;
+            if (!restatesTotal && !restatesPerEye && !isLabelledSupply(dosing, later.start())) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isLabelledSupply(String dosing, int amountStart) {
+        return DoseParser.isLabelledNotADose(dosing, amountStart)
+                && !TRAILING_DROP_TOTAL.matcher(dosing)
+                        .region(Math.max(0, amountStart - TRAILING_DROP_TOTAL_WINDOW), amountStart).find();
     }
 
     private static boolean consistentDropCounts(String total, String each) {

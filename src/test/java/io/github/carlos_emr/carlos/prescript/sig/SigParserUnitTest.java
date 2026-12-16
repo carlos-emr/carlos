@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.QuantityEligibility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Duration;
 import java.util.List;
@@ -320,6 +322,50 @@ class SigParserUnitTest {
         assertThat(consistent.eligibility()).isEqualTo(QuantityEligibility.CALCULABLE);
         assertThat(consistent.dispensingSites()).isEqualTo(1);
         assertThat(consistent.suggestedQuantity()).isEqualTo(28);
+    }
+
+    @Test
+    @DisplayName("should ask for clarification when a later drop count contradicts the amount it is written as")
+    void shouldRequireClarification_whenLaterDropCountContradictsItsOwnLabel() {
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        for (String sig : List.of(
+                // A later total that equals the per-eye amount is still a different total.
+                "Instill 2 drops total, 1 drop each eye, 1 drop total BID x 7 days",
+                "Instill 2 drops total, 1 drop each eye, total of 1 drop BID x 7 days",
+                "Instill 2 drops total, 1 drop each eye, 1 drop in total BID x 7 days",
+                // A later per-eye count that equals the total is still a different per-eye amount.
+                "Instill 4 drops total, 2 drops each eye, 4 drops OU BID x 7 days",
+                // The total that closes one count does not label the next count as a supply.
+                "Instill 2 drops total, 1 drop each eye, 2 drops total, 3 drops total BID x 7 days",
+                // The same conflicts when the per-eye amount is written first.
+                "Instill 1 drop each eye, 2 drops total, 3 drops total BID x 7 days",
+                "Instill 1 drop each eye, 2 drops total, 1 drop total BID x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, eyeDrops);
+
+            assertThat(parsed.eligibility()).as(sig).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+            assertThat(parsed.dispensingSites()).as(sig).isZero();
+            assertThat(parsed.suggestedQuantity()).as(sig).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Instill 2 drops total, 1 drop each eye, 1 drop BID x 7 days | 1 | 28",
+            "Instill 2 drops total, 1 drop each eye, 2 drops BID x 7 days | 1 | 28",
+            "Instill 4 drops total, 2 drops each eye, 2 drops OU BID x 7 days | 1 | 56",
+            "Instill 2 drops total, 1 drop each eye, 2 drops total, 2 drops total BID x 7 days | 1 | 28",
+            "Instill 2 drops total, 1 drop each eye BID x 7 days, max 6 drops daily | 1 | 28",
+            "Instill 1 drop each eye, 2 drops total BID x 7 days | 2 | 28",
+            "Instill 1 drop each eye, 2 drops total, 2 drops BID x 7 days | 2 | 28",
+            "Instill 1 drop each eye, 2 drops total BID x 7 days, max 6 drops daily | 2 | 28"
+    })
+    @DisplayName("should keep the allocation when a later drop count restates it or is a labelled ceiling")
+    void shouldKeepAllocation_whenLaterDropCountAgreesWithIt(String sig, int sites, int quantity) {
+        ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CALCULABLE);
+        assertThat(parsed.dispensingSites()).isEqualTo(sites);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(quantity);
     }
 
     @Test

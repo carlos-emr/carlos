@@ -359,6 +359,10 @@ eye_course_total_with_recorded_unit|Instill 1 drop OU BID x 10 days (40 drops)|O
 eye_course_total_mismatch_with_recorded_unit|Instill 1 drop OU BID x 10 days (30 drops)|OPHTHALMIC SOLUTION|||bottle|0|0|||0||0|CLARIFY_REQUIRED
 eye_allocated_total_conflicting_restatement|Instill 2 drops total, 1 drop each eye, 3 drops total BID x 7 days|OPHTHALMIC SOLUTION||||2|2||OU|7|D|0|CLARIFY_REQUIRED
 eye_allocated_total_restated|Instill 2 drops total, 1 drop each eye, 2 drops total BID x 7 days|OPHTHALMIC SOLUTION||||2|2|BID|OU|7|D|28|CALCULABLE
+eye_allocated_total_conflicting_explicit_total|Instill 2 drops total, 1 drop each eye, 1 drop total BID x 7 days|OPHTHALMIC SOLUTION||||2|2||OU|7|D|0|CLARIFY_REQUIRED
+eye_allocated_total_conflicting_per_eye_count|Instill 4 drops total, 2 drops each eye, 4 drops OU BID x 7 days|OPHTHALMIC SOLUTION||||4|4||OU|7|D|0|CLARIFY_REQUIRED
+eye_allocated_total_restated_per_eye|Instill 4 drops total, 2 drops each eye, 2 drops OU BID x 7 days|OPHTHALMIC SOLUTION||||4|4|BID|OU|7|D|56|CALCULABLE
+eye_per_eye_total_conflicting_restatement|Instill 1 drop each eye, 2 drops total, 3 drops total BID x 7 days|OPHTHALMIC SOLUTION||||1|1||OU|7|D|0|CLARIFY_REQUIRED
 threshold_equals_not_dose|Take 1 tab if INR = 3 BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
 threshold_equals_alone|INR = 3 BID|TABLET||||0|0|BID||0|D|0|MANUAL_ONLY
 threshold_named_with_digit|Take 1 tab if A1C = 7 BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
