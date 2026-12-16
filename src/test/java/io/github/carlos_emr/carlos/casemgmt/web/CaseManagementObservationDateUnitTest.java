@@ -297,6 +297,32 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(savedFullFormNote().getObservation_date()).isEqualTo(STORED_DATE);
     }
 
+    @Test
+    void shouldKeepTheEditedTextOnTheSessionForm_whenOpeningIssueSearch() {
+        doReturn("").when(action).getDemoName(anyString());
+        doReturn("").when(action).getDemoAge(anyString());
+        doReturn("").when(action).getDemoDOB(anyString());
+
+        assertThat(action.addNewIssue()).isEqualTo("IssueSearch");
+
+        assertThat(form.getCaseNote_note()).isEqualTo("Edited FAKE note");
+        assertThat(form.getCaseNote().getObservation_date()).isEqualTo(STORED_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePostedEncounterTypeOnTheSelectedNoteOnly_whenRefreshingIssues(boolean hasNote) throws Exception {
+        var posted = new CaseManagementNote();
+        posted.setEncounter_type("office");
+        action.setCaseNote(posted);
+        if (!hasNote) form.setCaseNote(null);
+
+        assertThat(addIssue()).isEqualTo("view");
+
+        if (hasNote) assertThat(form.getCaseNote().getEncounter_type()).isEqualTo("office");
+        else assertThat(form.getCaseNote()).isNull();
+    }
+
     private String addIssue() throws Exception {
         doReturn("").when(action).getDemoName(anyString());
         doReturn("").when(action).getDemoAge(anyString());
