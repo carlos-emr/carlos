@@ -279,16 +279,26 @@ public class PortalMyCarlosUploadSyncService {
                 quarantine, recipients, signer, on, now, new SecureRandom());
         PortalMyCarlosSendFilingService file = new PortalMyCarlosSendFilingService(clinicId, sends, requests,
                 transactions, quarantine, documentDirectory,
-                (document, providerNo) -> {
-                    int documentNo = Integer.parseInt(EDocUtil.addDocumentSQL(document));
-                    routing.addToProviderInboxStrict(providerNo, documentNo, LabResultData.DOCUMENT);
-                    return documentNo;
-                },
+                chartDocuments(routing),
                 (demographicNo, documentNos) -> documentNos.forEach(
                         documentNo -> PortalMyCarlosAuditTrail.sendFiled(demographicNo, documentNo)),
                 recipients, signer, on, now, () -> LocalDate.now(ZoneId.systemDefault()).toString(),
                 new SecureRandom());
         return new Steps(collect::runOnce, scan::runOnce, file::runOnce);
+    }
+
+    /**
+     * Adds a filed file as a chart document and puts it in the requesting provider's inbox (following their
+     * forwarding rules). Both writes join the caller's transaction, the filing step's, so a rollback leaves
+     * neither the document nor its inbox rows.
+     */
+    static PortalMyCarlosSendFiler.Documents chartDocuments(ProviderInboxRoutingDao routing) {
+        Objects.requireNonNull(routing);
+        return (document, providerNo) -> {
+            int documentNo = Integer.parseInt(EDocUtil.addDocumentSQL(document));
+            routing.addToProviderInboxStrict(providerNo, documentNo, LabResultData.DOCUMENT);
+            return documentNo;
+        };
     }
 
     private static PortalMyCarlosSendCompactComposer clinicSigner() {
