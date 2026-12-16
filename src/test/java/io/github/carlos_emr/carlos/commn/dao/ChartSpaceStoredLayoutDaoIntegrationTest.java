@@ -59,9 +59,14 @@ class ChartSpaceStoredLayoutDaoIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        url = "jdbc:h2:mem:chartspace-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
+        url = "jdbc:h2:mem:chartspace-" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
         try (var connection = DriverManager.getConnection(url); var reader = Files.newBufferedReader(MIGRATION)) {
             RunScript.execute(connection, reader);
+            // The provider row lockProvider takes first; only its key matters here.
+            try (var statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE provider (provider_no VARCHAR(6) NOT NULL PRIMARY KEY)");
+                statement.execute("INSERT INTO provider (provider_no) VALUES ('1002'), ('1003')");
+            }
         }
         factory = new Configuration().addAnnotatedClass(ChartSpaceStoredLayout.class)
                 .setProperty("hibernate.connection.url", url)
@@ -197,5 +202,78 @@ class ChartSpaceStoredLayoutDaoIntegrationTest {
         }
 
         assertThat(read(dao -> dao.findProvider("1002")).getLayoutJson()).isEqualTo("{\"kept\":true}");
+    }
+
+    @Test
+    @DisplayName("should return the stored document under lock, and let a read after a write in the same transaction see the write")
+    void shouldLockAndRead_theCurrentDocument() {
+        assertThat(lockedRead(dao -> dao.lockProvider("1002"))).as("nothing stored").isNull();
+        inTransaction(dao -> {
+            dao.saveClinic("{\"clinic\":1}", "1001");
+            dao.saveProvider("1002", "{\"provider\":1}");
+        });
+
+        String[] seen = new String[3];
+        inTransaction(dao -> {
+            seen[0] = dao.lockClinic();
+            seen[1] = dao.lockProvider("1002");
+            dao.saveProvider("1002", "{\"provider\":2}");
+            seen[2] = dao.findProvider("1002").getLayoutJson();
+        });
+
+        assertThat(seen).containsExactly("{\"clinic\":1}", "{\"provider\":1}", "{\"provider\":2}");
+    }
+
+    @Test
+    @DisplayName("should refuse to create a layout where one is already stored, rather than overwrite it")
+    void shouldRefuseCreate_whenALayoutIsAlreadyStored() {
+        inTransaction(dao -> {
+            dao.createProvider("1002", "{\"first\":true}");
+            dao.createClinic("{\"first\":true}", "1001");
+        });
+
+        assertThatThrownBy(() -> inTransaction(dao -> dao.createProvider("1002", "{\"second\":true}")))
+                .isInstanceOf(jakarta.persistence.PersistenceException.class);
+        assertThatThrownBy(() -> inTransaction(dao -> dao.createClinic("{\"second\":true}", "1001")))
+                .isInstanceOf(jakarta.persistence.PersistenceException.class);
+        assertThat(read(dao -> dao.findProvider("1002")).getLayoutJson()).isEqualTo("{\"first\":true}");
+        assertThat(read(ChartSpaceStoredLayoutDaoImpl::findClinic).getLayoutJson()).isEqualTo("{\"first\":true}");
+    }
+
+    @Test
+    @DisplayName("should make a second writer wait for the first one's lock, then read what it stored")
+    void shouldSerialiseWriters_onTheProviderLock() throws Exception {
+        inTransaction(dao -> dao.saveProvider("1002", "{\"n\":0}"));
+        var lockedByFirst = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            assertThat(dao(em).lockProvider("1002")).isEqualTo("{\"n\":0}");
+            lockedByFirst.countDown();
+            var second = executor.submit(() -> {
+                lockedByFirst.await();
+                return lockedRead(dao -> dao.lockProvider("1002"));
+            });
+            // Give the second writer time to reach the lock; it must not get past it before the commit.
+            Thread.sleep(300);
+            assertThat(second.isDone()).as("blocked on the first writer's lock").isFalse();
+            dao(em).saveProvider("1002", "{\"n\":1}");
+            em.getTransaction().commit();
+
+            assertThat(second.get(20, java.util.concurrent.TimeUnit.SECONDS))
+                    .as("the second check sees the first write, so it cannot pass with the old version")
+                    .isEqualTo("{\"n\":1}");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private String lockedRead(java.util.function.Function<ChartSpaceStoredLayoutDaoImpl, String> lock) {
+        try (var em = factory.createEntityManager()) {
+            em.getTransaction().begin();
+            String json = lock.apply(dao(em));
+            em.getTransaction().commit();
+            return json;
+        }
     }
 }

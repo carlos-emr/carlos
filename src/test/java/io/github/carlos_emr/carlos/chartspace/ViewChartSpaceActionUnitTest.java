@@ -96,9 +96,10 @@ class ViewChartSpaceActionUnitTest {
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
+        // The versions come with the layout they were read with (one snapshot), never looked up apart.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
-        when(layoutService.versions("999998")).thenReturn(new ChartSpaceLayoutService.Versions("p-version", "c-version"));
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true, false,
+                new ChartSpaceLayoutService.Versions("p-version", "c-version")));
         headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
@@ -106,8 +107,7 @@ class ViewChartSpaceActionUnitTest {
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
         action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator(),
-                        layoutService),
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
                 (req, login) -> CHART_CONTEXT);
     }
 
@@ -401,8 +401,7 @@ class ViewChartSpaceActionUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         action = new ViewChartSpaceAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator(),
-                        layoutService),
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
                 (req, login) -> {
                     throw new SecurityException("Unavailable chart program selection");
                 });

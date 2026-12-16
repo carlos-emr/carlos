@@ -66,6 +66,10 @@ class ChartSpaceLayoutActionUnitTest {
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String LAYOUT = "{\"version\":2,\"left\":[\"labs\"]}";
+    /** What the provider sees, read with its versions in one snapshot. */
+    private static final ChartSpaceLayoutService.Resolved NOW = new ChartSpaceLayoutService.Resolved(
+            ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true, false,
+            new ChartSpaceLayoutService.Versions("p-now", "c-now"));
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -87,11 +91,7 @@ class ChartSpaceLayoutActionUnitTest {
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         securityInfoManager = mock(SecurityInfoManager.class);
         layoutService = mock(ChartSpaceLayoutService.class);
-        when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
-        when(layoutService.versions("999998")).thenReturn(new ChartSpaceLayoutService.Versions("p-now", "c-now"));
-        when(layoutService.providerVersion("999998")).thenReturn("p-now");
-        when(layoutService.clinicVersion()).thenReturn("c-now");
+        when(layoutService.resolve("999998")).thenReturn(NOW);
         action = new ChartSpaceLayoutAction(securityInfoManager, layoutService);
     }
 
@@ -175,19 +175,25 @@ class ChartSpaceLayoutActionUnitTest {
         verifyNoInteractions(layoutService);
     }
 
+    private static ChartSpaceLayoutService.Written written(ChartSpaceLayoutService.WriteStatus status) {
+        return new ChartSpaceLayoutService.Written(status, NOW);
+    }
+
     @Test
     @DisplayName("should save the signed-in provider's layout, never one named in the request, and answer what they see")
     void shouldSaveOwnLayout_andAnswerResolvedLayout() throws Exception {
         grant("_pref");
         ask("save", "provider");
         request.setParameter("providerNo", "100");
-        when(layoutService.saveProviderLayout("999998", LAYOUT))
-                .thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+        request.setParameter("basedOn", "p-now");
+        request.setParameter("clinicBasedOn", "c-now");
+        when(layoutService.saveProviderLayout("999998", LAYOUT, "p-now", "c-now"))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(layoutService).saveProviderLayout("999998", LAYOUT);
-        verify(layoutService, never()).saveProviderLayout(eq("100"), anyString());
+        verify(layoutService).saveProviderLayout("999998", LAYOUT, "p-now", "c-now");
+        verify(layoutService, never()).saveProviderLayout(eq("100"), anyString(), any(), any());
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -198,33 +204,34 @@ class ChartSpaceLayoutActionUnitTest {
     }
 
     @Test
-    @DisplayName("should answer a save with the versions of the stored layouts, for the next save to send")
-    void shouldAnswerSave_withTheStoredVersions() throws Exception {
+    @DisplayName("should answer a save with the versions read with the stored layout, never looked up apart")
+    void shouldAnswerSave_withTheVersionsOfItsSnapshot() throws Exception {
         grant("_pref");
         ask("save", "provider");
         request.setParameter("basedOn", "p-now");
-        when(layoutService.saveProviderLayout("999998", LAYOUT))
-                .thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+        when(layoutService.saveProviderLayout("999998", LAYOUT, "p-now", null))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         action.execute();
 
-        verify(layoutService).saveProviderLayout("999998", LAYOUT);
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("version").asText()).isEqualTo("p-now");
         assertThat(body.get("clinicVersion").asText()).isEqualTo("c-now");
         assertThat(body.get("conflict").asBoolean()).isFalse();
+        verify(layoutService, never()).resolve(anyString());
     }
 
     @Test
-    @DisplayName("should refuse a save based on a layout another window has replaced, with what is stored now")
+    @DisplayName("should answer 409 with what is stored now when the service finds the save stale")
     void shouldRefuseSave_whenAnotherWindowSavedSince() throws Exception {
         grant("_pref");
         ask("save", "provider");
         request.setParameter("basedOn", "p-older");
+        when(layoutService.saveProviderLayout("999998", LAYOUT, "p-older", null))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
-        verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).startsWith("application/json");
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -234,16 +241,53 @@ class ChartSpaceLayoutActionUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse a clinic save based on a clinic layout replaced since, checking the clinic's version")
-    void shouldRefuseClinicSave_whenTheClinicLayoutChangedSince() throws Exception {
-        grant("_admin");
-        ask("save", "clinic");
-        request.setParameter("basedOn", "p-now");
+    @DisplayName("should pass a save without basedOn to the guard as a null version, which it refuses")
+    void shouldPassVersionlessSave_toTheGuard() throws Exception {
+        grant("_pref");
+        ask("save", "provider");
+        when(layoutService.saveProviderLayout("999998", LAYOUT, null, null))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
 
         action.execute();
 
-        assertThat(response.getStatus()).as("the provider's version is not the clinic's").isEqualTo(409);
-        verify(layoutService, never()).saveClinicLayout(anyString(), anyString());
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(layoutService).saveProviderLayout("999998", LAYOUT, null, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"provider", "clinic"})
+    @DisplayName("should answer 409 when the second of two concurrent first saves loses on the unique owner key")
+    void shouldAnswer409_whenAConcurrentFirstSaveWon(String scope) throws Exception {
+        grant("_pref");
+        grant("_admin");
+        ask("save", scope);
+        request.setParameter("basedOn", "");
+        var duplicate = new org.springframework.dao.DuplicateKeyException("uq_chartspace_layout_owner");
+        when(layoutService.saveProviderLayout(anyString(), anyString(), any(), any())).thenThrow(duplicate);
+        when(layoutService.saveClinicLayout(anyString(), anyString(), any())).thenThrow(
+                new jakarta.persistence.PersistenceException("duplicate"));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        JsonNode body = JSON.readTree(response.getContentAsString());
+        assertThat(body.get("conflict").asBoolean()).isTrue();
+        assertThat(body.get("version").asText()).as("what is stored now, read in one snapshot").isEqualTo("p-now");
+    }
+
+    @Test
+    @DisplayName("should check a clinic save against the clinic's version, as the administrator")
+    void shouldGuardClinicSave_withTheClinicVersion() throws Exception {
+        grant("_admin");
+        ask("save", "clinic");
+        request.setParameter("basedOn", "c-old");
+        when(layoutService.saveClinicLayout(LAYOUT, "999998", "c-old"))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(layoutService).saveClinicLayout(LAYOUT, "999998", "c-old");
     }
 
     @Test
@@ -251,11 +295,13 @@ class ChartSpaceLayoutActionUnitTest {
     void shouldSaveClinicLayout_asAdministrator() throws Exception {
         grant("_admin");
         ask("save", "clinic");
-        when(layoutService.saveClinicLayout(LAYOUT, "999998")).thenReturn(Optional.of(ChartSpacePreset.EYE_CARE.layout()));
+        request.setParameter("basedOn", "c-now");
+        when(layoutService.saveClinicLayout(LAYOUT, "999998", "c-now"))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         action.execute();
 
-        verify(layoutService).saveClinicLayout(LAYOUT, "999998");
+        verify(layoutService).saveClinicLayout(LAYOUT, "999998", "c-now");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -265,38 +311,63 @@ class ChartSpaceLayoutActionUnitTest {
         grant("_pref");
         ask("save", "provider");
         request.setParameter("layout", "<script>alert(1)</script>");
-        when(layoutService.saveProviderLayout(eq("999998"), anyString())).thenReturn(Optional.empty());
+        request.setParameter("basedOn", "p-now");
+        when(layoutService.saveProviderLayout(eq("999998"), anyString(), any(), any()))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.REFUSED));
 
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).doesNotContain("<script>");
-        verify(layoutService, never()).resolve(anyString());
     }
 
     @Test
-    @DisplayName("should reset only the provider's own layout")
+    @DisplayName("should reset only the provider's own layout, through the version guard")
     void shouldResetLayout_forProviderScope() throws Exception {
         grant("_pref");
         ask("reset", "provider");
+        request.setParameter("basedOn", "p-now");
+        when(layoutService.resetProviderLayout("999998", "p-now")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         action.execute();
 
-        verify(layoutService).resetProviderLayout("999998");
-        verify(layoutService, never()).resetClinicLayout();
+        verify(layoutService).resetProviderLayout("999998", "p-now");
+        verify(layoutService, never()).resetClinicLayout(anyString(), any());
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
     @Test
-    @DisplayName("should reset the clinic default")
+    @DisplayName("should reset the clinic default through the clinic's version guard")
     void shouldResetLayout_forClinicScope() throws Exception {
         grant("_admin");
         ask("reset", "clinic");
+        request.setParameter("basedOn", "c-now");
+        when(layoutService.resetClinicLayout("999998", "c-now")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         action.execute();
 
-        verify(layoutService).resetClinicLayout();
-        verify(layoutService, never()).resetProviderLayout(anyString());
+        verify(layoutService).resetClinicLayout("999998", "c-now");
+        verify(layoutService, never()).resetProviderLayout(anyString(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"reset,provider", "reset,clinic", "preset,provider"})
+    @DisplayName("should answer 409 to a stale reset or preset, as to a stale save")
+    void shouldRefuseStaleResetOrPreset_with409(String method, String scope) throws Exception {
+        grant("_pref");
+        grant("_admin");
+        ask(method, scope);
+        request.setParameter("preset", "cardiology");
+        request.setParameter("basedOn", "old");
+        when(layoutService.resetProviderLayout("999998", "old")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
+        when(layoutService.resetClinicLayout("999998", "old")).thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
+        when(layoutService.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "old"))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.CONFLICT));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(JSON.readTree(response.getContentAsString()).get("conflict").asBoolean()).isTrue();
     }
 
     @Test
@@ -305,10 +376,13 @@ class ChartSpaceLayoutActionUnitTest {
         grant("_pref");
         ask("preset", "provider");
         request.setParameter("preset", "cardiology");
+        request.setParameter("basedOn", "p-now");
+        when(layoutService.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "p-now"))
+                .thenReturn(written(ChartSpaceLayoutService.WriteStatus.STORED));
 
         action.execute();
 
-        verify(layoutService).applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY);
+        verify(layoutService).applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, "p-now");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -320,7 +394,7 @@ class ChartSpaceLayoutActionUnitTest {
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
-        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+        verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
     }
 
     @ParameterizedTest
@@ -335,7 +409,7 @@ class ChartSpaceLayoutActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).isEmpty();
-        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+        verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
     }
 
     @Test
@@ -348,7 +422,7 @@ class ChartSpaceLayoutActionUnitTest {
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+        verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
     }
 
     @Test
@@ -364,7 +438,7 @@ class ChartSpaceLayoutActionUnitTest {
         assertThat(answer.get("checked").asBoolean()).isTrue();
         assertThat(answer.get("layout").get("preset").asText()).isEqualTo("cardiology");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        verify(layoutService, never()).saveProviderLayout(anyString(), anyString());
+        verify(layoutService, never()).saveProviderLayout(anyString(), anyString(), any(), any());
         verify(layoutService, never()).resolve(anyString());
     }
 
@@ -401,7 +475,7 @@ class ChartSpaceLayoutActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(JSON.readTree(response.getContentAsString()).get("layout").get("preset").asText()).isEqualTo("eyeCare");
-        verify(layoutService, never()).applyProviderPreset(anyString(), any());
+        verify(layoutService, never()).applyProviderPreset(anyString(), any(), any());
     }
 
     @Test

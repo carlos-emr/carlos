@@ -57,6 +57,44 @@ public interface ChartSpaceStoredLayoutDao extends AbstractDao<ChartSpaceStoredL
      */
     void saveProvider(String providerNo, String layoutJson);
 
+    /**
+     * Locks the clinic default's row ({@code SELECT ... FOR UPDATE}) until the transaction ends and
+     * returns its document as stored now. When there is no row nothing is locked: a save then
+     * {@linkplain #createClinic creates} it, which the unique owner key refuses if another transaction
+     * created one first. Must run inside a transaction.
+     *
+     * @return the stored document, or {@code null} when the clinic has not customised one
+     */
+    String lockClinic();
+
+    /**
+     * Locks everything that decides a provider's own layout until the transaction ends: first their
+     * {@code provider} row (always there for a signed-in provider, so two writes of a provider who
+     * has no stored layout yet are serialised too), then their layout row. Must run inside a
+     * transaction.
+     *
+     * @param providerNo the provider
+     * @return their stored document, or {@code null} when they have none
+     */
+    String lockProvider(String providerNo);
+
+    /**
+     * Creates the clinic default where none is stored: a plain insert, never an upsert, so a
+     * concurrent first save fails on the unique owner key instead of being overwritten.
+     *
+     * @param layoutJson a validated layout document
+     * @param updatedBy  the administrator saving it
+     */
+    void createClinic(String layoutJson, String updatedBy);
+
+    /**
+     * Creates a provider's own layout where none is stored, as {@link #createClinic}.
+     *
+     * @param providerNo the provider
+     * @param layoutJson a validated layout document
+     */
+    void createProvider(String providerNo, String layoutJson);
+
     /** @return {@code true} when a clinic default was removed */
     boolean deleteClinic();
 

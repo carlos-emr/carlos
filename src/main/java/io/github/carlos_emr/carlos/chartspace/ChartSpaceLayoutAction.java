@@ -24,11 +24,13 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
@@ -54,12 +56,15 @@ import java.util.Optional;
  * known method and scope (400), privilege for the scope, then the work. A layout the validator
  * refuses is a 400 and nothing is stored. The answer is the layout the provider now sees, as JSON:
  * {@code {"layout": ..., "source": "PROVIDER", "customised": true, "version": ..., "clinicVersion": ...}},
- * the versions being those of the provider's and the clinic's stored layouts
- * ({@link ChartSpaceLayoutService#versions}). A save may send {@code basedOn}, the version of the
- * layout its page showed (the provider's, or the clinic's for the clinic scope); when another window
- * has saved since, the save is refused with 409 and the same answer, with {@code "conflict": true},
- * holding what is now stored, so neither window silently undoes the other. A save without
- * {@code basedOn} (an older page) is stored as before. For {@code check}, the checked
+ * the versions being those of the provider's and the clinic's stored layouts, read with that layout
+ * ({@link ChartSpaceLayoutService.Resolved#versions}). Every write ({@code save}, {@code reset},
+ * {@code preset}) sends {@code basedOn}, the version of the layout its page showed (the provider's,
+ * or the clinic's for the clinic scope); a provider save also sends {@code clinicBasedOn}, which
+ * counts while the page showed the inherited clinic layout. When another window has written since,
+ * or {@code basedOn} is missing (a page from before versions, which would otherwise overwrite newer
+ * layouts unseen), the write is refused with 409 and the same answer, with {@code "conflict": true},
+ * holding what is now stored, so neither window silently undoes the other. The check and the write
+ * are one atomic step in {@link ChartSpaceLayoutService}. For {@code check}, the checked
  * layout, with {@code "checked": true}, its widgets' keys ({@code "widgetKeys"}: widget id to
  * {@link ChartSpaceWidgetKey}, issued to this session by {@link ChartSpaceIssuedWidgets} so that the
  * chart reads those widgets as checked) and the provider's stored layout unchanged. It never
@@ -141,58 +146,58 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        return switch (operation) {
-            case CHECK -> writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
-            case SAVE_PROVIDER, SAVE_CLINIC -> {
-                // The page sends the version of the layout it showed; another window may have saved
-                // since. Last save wins would drop that window's change without a word, so the save
-                // is refused (409) with what is now stored, which the page shows instead.
-                String basedOn = request.getParameter("basedOn");
-                String current = operation.clinic() ? layoutService.clinicVersion()
-                        : layoutService.providerVersion(providerNo);
-                if (basedOn != null && !basedOn.equals(current)) {
-                    response.setStatus(HttpServletResponse.SC_CONFLICT);
-                    yield writeResolved(response, providerNo, true);
-                }
-                String submitted = request.getParameter("layout");
-                var saved = operation.clinic() ? layoutService.saveClinicLayout(submitted, providerNo)
-                        : layoutService.saveProviderLayout(providerNo, submitted);
-                if (saved.isEmpty()) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    yield NONE;
-                }
-                yield writeResolved(response, providerNo);
+        if (operation == Operation.CHECK) {
+            return writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
+        }
+        Optional<ChartSpacePreset> preset = Optional.empty();
+        if (operation == Operation.PRESET) {
+            preset = ChartSpacePreset.fromId(request.getParameter("preset"));
+            if (preset.isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
             }
-            case PRESET -> {
-                var preset = ChartSpacePreset.fromId(request.getParameter("preset"));
-                if (preset.isEmpty()) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    yield NONE;
-                }
-                layoutService.applyProviderPreset(providerNo, preset.get());
-                yield writeResolved(response, providerNo);
+        }
+        // The page sends the version of the layout it showed; another window may have written since.
+        // Last write wins would drop that window's change without a word, so the service refuses the
+        // write (409) with what is now stored, which the page shows instead.
+        String basedOn = request.getParameter("basedOn");
+        String submitted = request.getParameter("layout");
+        ChartSpaceLayoutService.Written written;
+        try {
+            written = switch (operation) {
+                case SAVE_PROVIDER -> layoutService.saveProviderLayout(providerNo, submitted, basedOn,
+                        request.getParameter("clinicBasedOn"));
+                case SAVE_CLINIC -> layoutService.saveClinicLayout(submitted, providerNo, basedOn);
+                case PRESET -> layoutService.applyProviderPreset(providerNo, preset.get(), basedOn);
+                case RESET_PROVIDER -> layoutService.resetProviderLayout(providerNo, basedOn);
+                case RESET_CLINIC -> layoutService.resetClinicLayout(providerNo, basedOn);
+                case CHECK -> throw new IllegalStateException("answered above");
+            };
+        } catch (DataIntegrityViolationException | PersistenceException e) {
+            // Two first saves of one layout at once: the unique owner key refused the second insert,
+            // so this write lost the race to another window's and nothing of it was stored.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return writeResolved(response, layoutService.resolve(providerNo), true);
+        }
+        return switch (written.status()) {
+            case REFUSED -> {
+                // The submitted document is not echoed: it is caller-controlled text.
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                yield NONE;
             }
-            case RESET_CLINIC -> {
-                layoutService.resetClinicLayout();
-                yield writeResolved(response, providerNo);
+            case CONFLICT -> {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                yield writeResolved(response, written.now(), true);
             }
-            case RESET_PROVIDER -> {
-                layoutService.resetProviderLayout(providerNo);
-                yield writeResolved(response, providerNo);
-            }
+            case STORED -> writeResolved(response, written.now(), false);
         };
     }
 
-    private String writeResolved(HttpServletResponse response, String providerNo) throws IOException {
-        return writeResolved(response, providerNo, false);
-    }
-
-    private String writeResolved(HttpServletResponse response, String providerNo, boolean conflict) throws IOException {
-        // A provider override can still take precedence after a clinic save.
-        var now = layoutService.resolve(providerNo);
-        var versions = layoutService.versions(providerNo);
+    /** The layout and its versions come from one read, so an older layout never gets a newer version. */
+    private String writeResolved(HttpServletResponse response, ChartSpaceLayoutService.Resolved now, boolean conflict)
+            throws IOException {
         return write(response, new SavedLayout(now.layout(), now.source(), now.customised(),
-                versions.provider(), versions.clinic(), conflict));
+                now.versions().provider(), now.versions().clinic(), conflict));
     }
 
     /**

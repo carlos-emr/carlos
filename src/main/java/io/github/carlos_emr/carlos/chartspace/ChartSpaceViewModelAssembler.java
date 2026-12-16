@@ -60,16 +60,13 @@ public class ChartSpaceViewModelAssembler {
     private final SecurityInfoManager security;
     private final ChartSpaceHeaderViewModelAssembler headers;
     private final ChartSpaceLayoutValidator validator;
-    private final ChartSpaceLayoutService layouts;
 
     public ChartSpaceViewModelAssembler(EchartDisplayPreferenceResolver preferences, SecurityInfoManager security,
-                                       ChartSpaceHeaderViewModelAssembler headers, ChartSpaceLayoutValidator validator,
-                                       ChartSpaceLayoutService layouts) {
+                                       ChartSpaceHeaderViewModelAssembler headers, ChartSpaceLayoutValidator validator) {
         this.preferences = preferences;
         this.security = security;
         this.headers = headers;
         this.validator = validator;
-        this.layouts = layouts;
     }
 
     /** Only the additional patient details selected by an authorized layout editor. */
@@ -127,12 +124,15 @@ public class ChartSpaceViewModelAssembler {
 
     private ChartSpaceViewModel.Layout layout(LoggedInInfo viewer, EchartDisplayPreferences display,
                                               ChartSpaceLayoutService.Resolved resolved, Locale locale) throws JsonProcessingException {
-        var versions = layouts.versions(viewer.getLoggedInProviderNo());
+        // Read with the layout itself (one snapshot), never looked up again here: a version read later
+        // could belong to a layout another window saved since, and the page's next save would then
+        // pass the stale-save check and overwrite that newer layout.
+        var versions = resolved.versions();
         return new ChartSpaceViewModel.Layout(ChartSpaceLayoutValidator.toJson(resolved.layout()), catalogue(locale),
                 resolved.preset().labelKey(), resolved.preset().id(), resolved.source().name(), resolved.customised(),
                 security.hasPrivilege(viewer, "_pref", "w", null), security.hasPrivilege(viewer, "_admin", "w", null),
                 display.chartSpaceExpandOnHover(), resolved.unavailable(),
-                // The versions a save sends back (basedOn), so it never replaces a layout another window saved.
+                // The versions a write sends back (basedOn), so it never replaces a layout another window saved.
                 versions.provider(), versions.clinic());
     }
 
