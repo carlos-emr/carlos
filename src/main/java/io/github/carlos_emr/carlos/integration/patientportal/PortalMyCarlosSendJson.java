@@ -207,6 +207,9 @@ final class PortalMyCarlosSendJson {
      *
      * @return the bytes, or {@code null} when the text is not that
      */
+    // Sonar java:S1168: null is this method's "not canonical base64url" answer, which every caller refuses. An empty
+    // array is the valid decoding of the empty text, so returning one for bad input would let it through as empty.
+    @SuppressWarnings("java:S1168")
     static byte[] base64UrlDecode(String text) {
         if (text == null || text.length() % 4 == 1) {
             return null;
@@ -378,7 +381,9 @@ final class PortalMyCarlosSendJson {
                         Character.PARAGRAPH_SEPARATOR, Character.SURROGATE, Character.PRIVATE_USE -> {
                     return "forbidden_character";
                 }
-                default -> { }
+                default -> {
+                    // Every other character type is allowed; the checks after the loop still apply.
+                }
             }
         }
         if (name && !value.isEmpty()

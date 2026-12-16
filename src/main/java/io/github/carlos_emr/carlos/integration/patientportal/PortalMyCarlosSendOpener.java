@@ -101,6 +101,18 @@ final class PortalMyCarlosSendOpener {
             return ed25519.clone();
         }
 
+        /** Compares the public key by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Device that && id == that.id && demographicNo == that.demographicNo
+                    && Objects.equals(recipientId, that.recipientId) && Arrays.equals(ed25519, that.ed25519);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(id, demographicNo, recipientId) + Arrays.hashCode(ed25519);
+        }
+
         @Override
         public String toString() {
             return "Device[REDACTED]";
@@ -114,6 +126,28 @@ final class PortalMyCarlosSendOpener {
 
     /** One file opened into the quarantine. */
     record StoredFile(UUID attachmentId, String mediaType, long plainBytes, byte[] sha256, String token) {
+        StoredFile {
+            sha256 = sha256 == null ? null : sha256.clone();
+        }
+
+        @Override
+        public byte[] sha256() {
+            return sha256 == null ? null : sha256.clone();
+        }
+
+        /** Compares the digest by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof StoredFile that && plainBytes == that.plainBytes
+                    && Objects.equals(attachmentId, that.attachmentId) && Objects.equals(mediaType, that.mediaType)
+                    && Objects.equals(token, that.token) && Arrays.equals(sha256, that.sha256);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(attachmentId, mediaType, plainBytes, token) + Arrays.hashCode(sha256);
+        }
+
         @Override
         public String toString() {
             return "StoredFile[REDACTED]";
@@ -247,7 +281,24 @@ final class PortalMyCarlosSendOpener {
     }
 
     /** One attachment as it was read: what was stored, and what was recomputed from the sealed chunks. */
-    private record Read(StoredFile file, long sealedBytes, byte[] head) {}
+    private record Read(StoredFile file, long sealedBytes, byte[] head) {
+        /** Compares the head by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Read that && sealedBytes == that.sealedBytes && Objects.equals(file, that.file)
+                    && Arrays.equals(head, that.head);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(file, sealedBytes) + Arrays.hashCode(head);
+        }
+
+        @Override
+        public String toString() {
+            return "Read[REDACTED]";
+        }
+    }
 
     private static Result openFiles(Map<?, ?> outer, Map<?, ?> envelope, Device device, UUID messageId,
             byte[] envelopeSha256, byte[] contentKey, PortalMyCarlosSendEnvelope.Phase working, Parts parts,

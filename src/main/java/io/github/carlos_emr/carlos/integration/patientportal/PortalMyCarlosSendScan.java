@@ -113,7 +113,9 @@ final class PortalMyCarlosSendScan {
                         unavailable = verdict.detail();
                     }
                 }
-                case CLEAN -> { }
+                case CLEAN -> {
+                    // This file is clean; the send is clean only if every other file scans clean too.
+                }
                 default -> unavailable = VirusScanVerdict.REASON_UNEXPECTED_REPLY;
             }
         }

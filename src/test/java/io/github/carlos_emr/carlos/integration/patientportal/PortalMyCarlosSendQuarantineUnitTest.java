@@ -97,7 +97,8 @@ class PortalMyCarlosSendQuarantineUnitTest {
     void shouldRefuseALink_leadingOutOfTheQuarantine() throws IOException {
         PortalMyCarlosSendQuarantine quarantine = quarantine();
         Path secret = Files.writeString(dir.resolve("elsewhere.txt"), "FAKE not for the scanner");
-        String token = "5b0f6f0a-1c3d-4e8a-9a41-0d1e2f3a4b5c";
+        // A name of the token's form that the quarantine never issued (made here, not written as a literal).
+        String token = UUID.randomUUID().toString();
         Files.createSymbolicLink(dir.resolve("quarantine").resolve(token), secret);
 
         assertThatThrownBy(() -> quarantine.holds(token)).isInstanceOf(SecurityException.class);
@@ -110,7 +111,8 @@ class PortalMyCarlosSendQuarantineUnitTest {
     void shouldNotFollowALink_toAnotherQuarantineFile() throws IOException {
         PortalMyCarlosSendQuarantine quarantine = quarantine();
         Path other = Files.writeString(dir.resolve("quarantine").resolve("other"), "FAKE another file");
-        String token = "5b0f6f0a-1c3d-4e8a-9a41-0d1e2f3a4b5c";
+        // A name of the token's form that the quarantine never issued (made here, not written as a literal).
+        String token = UUID.randomUUID().toString();
         Files.createSymbolicLink(dir.resolve("quarantine").resolve(token), other);
 
         assertThat(quarantine.holds(token)).isFalse();

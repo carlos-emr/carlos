@@ -62,6 +62,14 @@ final class PortalMyCarlosSendContract {
     static final int REQUEST_PROVIDER_MAX_CHARS = 120;
     static final int REQUEST_MAX_FILES_DEFAULT = 3;
     static final int ATTACHMENTS_MAX = 10;
+    /** The contract's {@code ref_chars}: an opaque reference (a request reference) is exactly this long. */
+    static final int REF_CHARS = 22;
+    /** The contract's {@code id_chars_max}: a clinic, recipient or key id is 1 to this many characters. */
+    static final int ID_CHARS_MAX = 128;
+    /** An id's text: the contract's id characters, 1 to {@link #ID_CHARS_MAX} of them. */
+    static final String ID_TEXT_REGEX = "[A-Za-z0-9_.:-]{1," + ID_CHARS_MAX + "}";
+    /** An opaque reference's text: exactly {@link #REF_CHARS} base64url characters. */
+    static final String OPAQUE_REF_REGEX = "[A-Za-z0-9_-]{" + REF_CHARS + "}";
     static final long CREATED_SKEW_SECONDS = 300;
     /** Phase 1's message limit: the most plaintext bytes one request may allow. */
     static final long PHASE1_MESSAGE_MAX_BYTES = 64L * 1024 * 1024;
@@ -76,8 +84,8 @@ final class PortalMyCarlosSendContract {
             "max_bytes", "max_files", "need", "provider", RECIPIENT_ID, "request_ref", "typ", "v", "why");
     // matches() anchors both ends. The reference's "$" also lets a trailing line feed through; that
     // is its slip, not the contract, and no fixture case depends on it.
-    private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
-    private static final Pattern OPAQUE_REF = Pattern.compile("[A-Za-z0-9_-]{22}");
+    private static final Pattern ID_TEXT = Pattern.compile(ID_TEXT_REGEX);
+    private static final Pattern OPAQUE_REF = Pattern.compile(OPAQUE_REF_REGEX);
 
     private PortalMyCarlosSendContract() {}
 

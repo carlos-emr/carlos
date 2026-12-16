@@ -26,9 +26,14 @@ import java.util.Set;
  * @since 2026-12-16
  */
 final class PortalMyCarlosSendRefusal {
+    /** The refusal for damage in transit: the portal's record or the sealing is at fault. */
+    private static final String HASH_MISMATCH = "hash_mismatch";
+    /** The refusal for something signed that this contract version does not accept. */
+    private static final String UNSUPPORTED_VERSION = "unsupported_version";
+
     /** The contract's {@code refusals_that_close_the_request}, in its order. */
     static final List<String> CLOSE_THE_REQUEST = List.of("expired", "too_large", "type_not_allowed",
-            "active_content", "scan_rejected", "scan_unavailable", "chain_mismatch", "hash_mismatch",
+            "active_content", "scan_rejected", "scan_unavailable", "chain_mismatch", HASH_MISMATCH,
             "request_limit_exceeded");
 
     private PortalMyCarlosSendRefusal() {}
@@ -52,16 +57,16 @@ final class PortalMyCarlosSendRefusal {
      */
     private static final Map<PortalMyCarlosSendOpener.Stage, Set<String>> KEPT = Map.of(
             PortalMyCarlosSendOpener.Stage.OUTER,
-            Set.of("unsupported_version", "expired", "too_large", "request_required", "clinic_mismatch"),
+            Set.of(UNSUPPORTED_VERSION, "expired", "too_large", "request_required", "clinic_mismatch"),
             PortalMyCarlosSendOpener.Stage.OPENING, Set.of("key_revoked"),
             PortalMyCarlosSendOpener.Stage.SIGNATURE, Set.of("device_not_accepted", "bad_signature"),
             PortalMyCarlosSendOpener.Stage.ENVELOPE,
-            Set.of("unsupported_version", "type_not_allowed", "too_large", "request_required"),
+            Set.of(UNSUPPORTED_VERSION, "type_not_allowed", "too_large", "request_required"),
             PortalMyCarlosSendOpener.Stage.PAIR, Set.of(),
             PortalMyCarlosSendOpener.Stage.REQUEST, Set.of("no_such_request", "request_closed", "request_required",
                     "request_limit_exceeded", "duplicate_message"),
             PortalMyCarlosSendOpener.Stage.CONTENT,
-            Set.of("chain_mismatch", "hash_mismatch", "type_not_allowed", "active_content"));
+            Set.of("chain_mismatch", HASH_MISMATCH, "type_not_allowed", "active_content"));
 
     /**
      * What any other check reason at each stage is signed as:
@@ -73,12 +78,12 @@ final class PortalMyCarlosSendRefusal {
      * The request stage has no "otherwise": its reasons are the request rule's own.
      */
     private static final Map<PortalMyCarlosSendOpener.Stage, String> OTHERWISE = Map.of(
-            PortalMyCarlosSendOpener.Stage.OUTER, "hash_mismatch",
-            PortalMyCarlosSendOpener.Stage.OPENING, "hash_mismatch",
+            PortalMyCarlosSendOpener.Stage.OUTER, HASH_MISMATCH,
+            PortalMyCarlosSendOpener.Stage.OPENING, HASH_MISMATCH,
             PortalMyCarlosSendOpener.Stage.SIGNATURE, "bad_signature",
-            PortalMyCarlosSendOpener.Stage.ENVELOPE, "unsupported_version",
+            PortalMyCarlosSendOpener.Stage.ENVELOPE, UNSUPPORTED_VERSION,
             PortalMyCarlosSendOpener.Stage.PAIR, "chain_mismatch",
-            PortalMyCarlosSendOpener.Stage.CONTENT, "hash_mismatch");
+            PortalMyCarlosSendOpener.Stage.CONTENT, HASH_MISMATCH);
 
     /**
      * The one place a check's detailed reason becomes the fixed reason CARLOS signs. The table is the 1e

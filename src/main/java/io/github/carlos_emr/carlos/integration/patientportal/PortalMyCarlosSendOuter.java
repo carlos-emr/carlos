@@ -33,13 +33,18 @@ final class PortalMyCarlosSendOuter {
     static final long ENVELOPE_SEALED_MIN = 661;
     static final int CHUNKS_PER_ATTACHMENT_MAX = 128;
 
-    private static final Set<String> FIELDS = Set.of("attachment_count", "attachments", "chain_head", "chunk_total",
+    /** The outer record's declared number of attachments; also the refusal when the list disagrees with it. */
+    private static final String ATTACHMENT_COUNT = "attachment_count";
+    /** The outer record's declared sealed size of the whole message. */
+    private static final String TOTAL_SIZE = "total_size";
+
+    private static final Set<String> FIELDS = Set.of(ATTACHMENT_COUNT, "attachments", "chain_head", "chunk_total",
             "clinic_id", "created_at", "device_key_id", "envelope_sha256", "envelope_size", "expires_at", "kind",
-            "message_id", "recipient_id", "request_ref", "sealed_key", "sealed_key_kid", "total_size", "typ", "v");
+            "message_id", "recipient_id", "request_ref", "sealed_key", "sealed_key_kid", TOTAL_SIZE, "typ", "v");
     private static final Set<String> ATTACHMENT_FIELDS = Set.of("attachment_id", "chain_head", "chunk_count", "index",
             "size");
-    private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
-    private static final Pattern OPAQUE_REF = Pattern.compile("[A-Za-z0-9_-]{22}");
+    private static final Pattern ID_TEXT = Pattern.compile(PortalMyCarlosSendContract.ID_TEXT_REGEX);
+    private static final Pattern OPAQUE_REF = Pattern.compile(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
     private static final Pattern HEX64 = Pattern.compile("[0-9a-f]{64}");
 
     private PortalMyCarlosSendOuter() {}
@@ -122,7 +127,7 @@ final class PortalMyCarlosSendOuter {
         if (sealedKey == null || sealedKey.length != SEALED_KEY_BYTES) {
             return "bad_sealed_key";
         }
-        for (String field : new String[] {"created_at", "expires_at", "envelope_size", "total_size", "chunk_total"}) {
+        for (String field : new String[] {"created_at", "expires_at", "envelope_size", TOTAL_SIZE, "chunk_total"}) {
             if (integer(object.get(field)) == null) {
                 return "bad_number";
             }
@@ -146,12 +151,12 @@ final class PortalMyCarlosSendOuter {
         if (envelopeSize < ENVELOPE_SEALED_MIN || envelopeSize > ENVELOPE_SEALED_MAX) {
             return "envelope_size";
         }
-        Long declaredCount = integer(object.get("attachment_count"));
+        Long declaredCount = integer(object.get(ATTACHMENT_COUNT));
         if (declaredCount == null) {
             return "bad_number";
         }
         if (!(object.get("attachments") instanceof List<?> items) || items.size() != declaredCount) {
-            return "attachment_count";
+            return ATTACHMENT_COUNT;
         }
         if (items.size() > PortalMyCarlosSendContract.ATTACHMENTS_MAX) {
             return "too_many_attachments";
@@ -203,10 +208,10 @@ final class PortalMyCarlosSendOuter {
             chunks += count;
             size += sealed;
         }
-        if (chunks != integer(object.get("chunk_total")) || size != integer(object.get("total_size"))) {
+        if (chunks != integer(object.get("chunk_total")) || size != integer(object.get(TOTAL_SIZE))) {
             return "totals_mismatch";
         }
-        if (integer(object.get("total_size")) > working.messageMaxBytes() + ENVELOPE_SEALED_MAX) {
+        if (integer(object.get(TOTAL_SIZE)) > working.messageMaxBytes() + ENVELOPE_SEALED_MAX) {
             return "too_large";
         }
         return null;

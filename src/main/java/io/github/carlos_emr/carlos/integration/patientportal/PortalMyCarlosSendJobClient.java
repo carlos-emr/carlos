@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -57,9 +58,13 @@ final class PortalMyCarlosSendJobClient {
     private static final Pattern LEASE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern COMPACT = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
     private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]+");
-    private static final Pattern REQUEST_REF = Pattern.compile("[A-Za-z0-9_-]{22}");
-    private static final Set<String> CLAIMED_FIELDS = Set.of("id", "state", "outer", "lease_token", "lease_expires_at");
-    private static final Set<String> CLOSED_FIELDS = Set.of("request_ref", "state", "closed_at", "seq");
+    private static final Pattern REQUEST_REF = Pattern.compile(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
+    /** The route field carrying a claimed send's lease. */
+    private static final String LEASE_TOKEN_FIELD = "lease_token";
+    /** The route field carrying a send's or a closed request's state. */
+    private static final String STATE = "state";
+    private static final Set<String> CLAIMED_FIELDS = Set.of("id", STATE, "outer", LEASE_TOKEN_FIELD, "lease_expires_at");
+    private static final Set<String> CLOSED_FIELDS = Set.of("request_ref", STATE, "closed_at", "seq");
     private static final Set<String> CLOSED_STATES = Set.of("declined", "expired");
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
@@ -87,6 +92,18 @@ final class PortalMyCarlosSendJobClient {
             return body.clone();
         }
 
+        /** Two answers are equal when status, content type and the body's bytes are. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Answer that && status == that.status
+                    && Objects.equals(contentType, that.contentType) && Arrays.equals(body, that.body);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(status, contentType) + Arrays.hashCode(body);
+        }
+
         @Override
         public String toString() {
             return "SendJobAnswer[" + status + ", REDACTED]";
@@ -102,6 +119,19 @@ final class PortalMyCarlosSendJobClient {
         @Override
         public byte[] outer() {
             return outer.clone();
+        }
+
+        /** Compares the outer record by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Claimed that && id == that.id && leaseExpiresAt == that.leaseExpiresAt
+                    && Objects.equals(state, that.state) && Objects.equals(leaseToken, that.leaseToken)
+                    && Arrays.equals(outer, that.outer);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(id, state, leaseToken, leaseExpiresAt) + Arrays.hashCode(outer);
         }
 
         @Override
@@ -205,14 +235,14 @@ final class PortalMyCarlosSendJobClient {
         if (ack == null || ack.length() < 3 || ack.length() > ACK_TEXT_MAX || !COMPACT.matcher(ack).matches()) {
             throw new IllegalArgumentException("ack");
         }
-        ObjectNode body = JSON.createObjectNode().put("lease_token", leaseToken).put("outcome", outcome).put("ack", ack);
+        ObjectNode body = JSON.createObjectNode().put(LEASE_TOKEN_FIELD, leaseToken).put("outcome", outcome).put("ack", ack);
         Answer answer = exchange.call("POST", ROOT + "/" + id(id) + "/result", null, bytes(body));
         refusedCaller(answer);
         switch (answer.status()) {
             case 200 -> {
                 JsonNode root = object(answer.body());
-                fields(root, Set.of("state", "recorded"));
-                JsonNode state = root.get("state");
+                fields(root, Set.of(STATE, "recorded"));
+                JsonNode state = root.get(STATE);
                 JsonNode recorded = root.get("recorded");
                 if (!state.isTextual() || !outcome.equals(state.textValue()) || !recorded.isBoolean()) {
                     throw new ContractBroken("result body");
@@ -269,7 +299,7 @@ final class PortalMyCarlosSendJobClient {
             if (!ref.isTextual() || !REQUEST_REF.matcher(ref.textValue()).matches() || !refs.add(ref.textValue())) {
                 throw new ContractBroken("closed request ref");
             }
-            JsonNode state = request.get("state");
+            JsonNode state = request.get(STATE);
             if (!state.isTextual() || !CLOSED_STATES.contains(state.textValue())) throw new ContractBroken("closed state");
             JsonNode closedAt = request.get("closed_at");
             if (!closedAt.isIntegralNumber() || !closedAt.canConvertToLong() || closedAt.longValue() < 1) {
@@ -320,11 +350,11 @@ final class PortalMyCarlosSendJobClient {
                     || !ids.add(id.longValue())) {
                 throw new ContractBroken("claimed id");
             }
-            JsonNode state = send.get("state");
+            JsonNode state = send.get(STATE);
             if (!state.isTextual() || !Set.of("received", "collected").contains(state.textValue())) {
                 throw new ContractBroken("claimed state");
             }
-            JsonNode token = send.get("lease_token");
+            JsonNode token = send.get(LEASE_TOKEN_FIELD);
             if (!token.isTextual() || !LEASE_TOKEN.matcher(token.textValue()).matches()) {
                 throw new ContractBroken("claimed lease token");
             }

@@ -48,10 +48,15 @@ final class PortalMyCarlosSendAck {
     /** The reasons a {@code recall_refused} may give. */
     static final Set<String> RECALL_REFUSAL_REASONS = Set.of("recall_too_late", "recall_unknown_message");
 
+    /** The ack's field for the attachment chain's head. */
+    private static final String CHAIN_HEAD = "chain_head";
+    /** The ack's field for a refusal's reason. */
+    private static final String REASON = "reason";
+
     private static final Set<String> FIELDS = Set.of("v", "typ", "message_id", "clinic_id", "recipient_id",
-            "device_key_id", "chain_head", "state", "reason", "scan", "ref", "at", "kid");
-    private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
-    private static final Pattern REF = Pattern.compile("[A-Za-z0-9_-]{22}");
+            "device_key_id", CHAIN_HEAD, "state", REASON, "scan", "ref", "at", "kid");
+    private static final Pattern ID_TEXT = Pattern.compile(PortalMyCarlosSendContract.ID_TEXT_REGEX);
+    private static final Pattern REF = Pattern.compile(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
     private static final Pattern HEAD = Pattern.compile("[0-9a-f]{64}");
     /** A random (version 4) UUID in lowercase, as every message and attachment id is. */
     static final Pattern UUID4 = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
@@ -102,9 +107,9 @@ final class PortalMyCarlosSendAck {
         claims.put("clinic_id", facts.clinicId());
         claims.put("recipient_id", facts.recipientId());
         claims.put("device_key_id", facts.deviceKeyId());
-        claims.put("chain_head", facts.chainHead());
+        claims.put(CHAIN_HEAD, facts.chainHead());
         claims.put("state", facts.state());
-        claims.put("reason", facts.reason());
+        claims.put(REASON, facts.reason());
         claims.put("scan", scanFor(facts.state(), facts.reason()));
         claims.put("ref", facts.ref());
         claims.put("at", facts.at());
@@ -152,7 +157,7 @@ final class PortalMyCarlosSendAck {
         if (!TYPE.equals(object.get("typ")) || !(state instanceof String) || !STATES.contains(state)) {
             return "bad_type";
         }
-        Object reason = object.get("reason");
+        Object reason = object.get(REASON);
         boolean needsReason = REFUSED.equals(state) || RECALL_REFUSED.equals(state);
         if (needsReason != (reason != null)) {
             return "reason_mismatch";
@@ -175,7 +180,7 @@ final class PortalMyCarlosSendAck {
         if (!(object.get("ref") instanceof String ref) || !REF.matcher(ref).matches()) {
             return "bad_ref";
         }
-        if (!(object.get("chain_head") instanceof String head) || !HEAD.matcher(head).matches()) {
+        if (!(object.get(CHAIN_HEAD) instanceof String head) || !HEAD.matcher(head).matches()) {
             return "bad_hash";
         }
         if (integer(object.get("at")) == null) {

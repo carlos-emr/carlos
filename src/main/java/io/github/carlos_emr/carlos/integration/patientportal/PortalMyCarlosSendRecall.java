@@ -33,7 +33,7 @@ final class PortalMyCarlosSendRecall {
             "recipient_id", "typ", "v");
     private static final String[] BOUND_FIELDS = {"message_id", "chain_head", "clinic_id", "recipient_id",
         "device_key_id"};
-    private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
+    private static final Pattern ID_TEXT = Pattern.compile(PortalMyCarlosSendContract.ID_TEXT_REGEX);
     private static final Pattern HEX64 = Pattern.compile("[0-9a-f]{64}");
 
     /** The outcome of verifying a signed recall: the parsed recall, or the contract's reason. */

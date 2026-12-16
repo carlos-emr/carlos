@@ -273,6 +273,17 @@ class PortalMyCarlosSendContractCasesUnitTest {
                 .isEqualTo(limits.get("request_max_files_default").longValue());
         assertThat((long) PortalMyCarlosSendContract.ATTACHMENTS_MAX)
                 .isEqualTo(limits.get("attachments_max").longValue());
+        assertThat((long) PortalMyCarlosSendAck.MAX_BYTES).isEqualTo(limits.get("ack_max_bytes").longValue());
+        assertThat((long) PortalMyCarlosSendContract.REF_CHARS).isEqualTo(limits.get("ref_chars").longValue());
+        assertThat((long) PortalMyCarlosSendContract.ID_CHARS_MAX).isEqualTo(limits.get("id_chars_max").longValue());
+        // The patterns every send class checks ids and references with are built from those two numbers.
+        int ref = PortalMyCarlosSendContract.REF_CHARS;
+        int id = PortalMyCarlosSendContract.ID_CHARS_MAX;
+        assertThat("a".repeat(ref)).matches(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
+        assertThat("a".repeat(ref - 1)).doesNotMatch(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
+        assertThat("a".repeat(ref + 1)).doesNotMatch(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
+        assertThat("a".repeat(id)).matches(PortalMyCarlosSendContract.ID_TEXT_REGEX);
+        assertThat("a".repeat(id + 1)).doesNotMatch(PortalMyCarlosSendContract.ID_TEXT_REGEX);
         assertThat(PortalMyCarlosSendContract.CREATED_SKEW_SECONDS)
                 .isEqualTo(limits.get("created_skew_seconds").longValue());
         assertThat((long) PortalMyCarlosSendJson.MAX_DEPTH).isEqualTo(limits.get("json_depth_max").longValue());

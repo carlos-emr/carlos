@@ -39,10 +39,14 @@ final class PortalMyCarlosSendEnvelope {
     private static final Set<String> FIELDS = Set.of("attachments", "body", "clinic_id", "conversation_id",
             "created_at", "device_key_id", "expires_at", "in_reply_to", "message_id", "recipient_id", "request_ref",
             "typ", "v");
-    private static final Set<String> ATTACHMENT_FIELDS = Set.of("attachment_id", "chain_head", "chunk_count",
+    /** An attachment's field for its number of sealed chunks. */
+    private static final String CHUNK_COUNT = "chunk_count";
+    /** The PDF media type: allowed in every phase, and the only type a clinic-signed copy may have. */
+    private static final String PDF = "application/pdf";
+    private static final Set<String> ATTACHMENT_FIELDS = Set.of("attachment_id", "chain_head", CHUNK_COUNT,
             "chunk_size", "media_type", "name", "provenance", "sha256", "size");
-    private static final Pattern ID_TEXT = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
-    private static final Pattern OPAQUE_REF = Pattern.compile("[A-Za-z0-9_-]{22}");
+    private static final Pattern ID_TEXT = Pattern.compile(PortalMyCarlosSendContract.ID_TEXT_REGEX);
+    private static final Pattern OPAQUE_REF = Pattern.compile(PortalMyCarlosSendContract.OPAQUE_REF_REGEX);
     private static final Pattern HEX64 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern MANIFEST = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
 
@@ -54,9 +58,9 @@ final class PortalMyCarlosSendEnvelope {
     }
 
     static final Phase PHASE1 = new Phase(20L * 1024 * 1024, 64L * 1024 * 1024,
-            Set.of("application/pdf", "image/jpeg", "image/png", "image/heic"));
+            Set.of(PDF, "image/jpeg", "image/png", "image/heic"));
     static final Phase PHASE2_VIDEO = new Phase(512L * 1024 * 1024, 1024L * 1024 * 1024,
-            Set.of("application/pdf", "image/jpeg", "image/png", "image/heic", "video/mp4", "video/quicktime",
+            Set.of(PDF, "image/jpeg", "image/png", "image/heic", "video/mp4", "video/quicktime",
                     "video/webm"));
 
     /** The outcome of verifying a signed envelope: the parsed envelope, or the contract's reason. */
@@ -216,7 +220,7 @@ final class PortalMyCarlosSendEnvelope {
             if (!Long.valueOf(CHUNK_PLAIN_MAX).equals(integer(item.get("chunk_size")))) {
                 return "bad_chunk_size";
             }
-            Long count = integer(item.get("chunk_count"));
+            Long count = integer(item.get(CHUNK_COUNT));
             if (count == null || count != (size + CHUNK_PLAIN_MAX - 1) / CHUNK_PLAIN_MAX) {
                 return "bad_chunk_count";
             }
@@ -254,7 +258,7 @@ final class PortalMyCarlosSendEnvelope {
             return "bad_manifest";
         }
         // A clinic-signed copy goes back as the clinic's own signed PDF; nothing else carries a manifest.
-        return "application/pdf".equals(mediaType) ? null : "type_not_allowed";
+        return PDF.equals(mediaType) ? null : "type_not_allowed";
     }
 
     /**
@@ -286,7 +290,7 @@ final class PortalMyCarlosSendEnvelope {
             Long plain = integer(said.get("size"));
             if (!Objects.equals(seen.get("attachment_id"), said.get("attachment_id"))
                     || !Objects.equals(seen.get("chain_head"), said.get("chain_head"))
-                    || !Objects.equals(integer(seen.get("chunk_count")), integer(said.get("chunk_count")))
+                    || !Objects.equals(integer(seen.get(CHUNK_COUNT)), integer(said.get(CHUNK_COUNT)))
                     || plain == null || !Objects.equals(integer(seen.get("size")), sealedSize(plain))) {
                 return "pair_attachment";
             }
