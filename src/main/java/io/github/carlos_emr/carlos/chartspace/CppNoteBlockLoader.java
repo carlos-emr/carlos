@@ -26,9 +26,14 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+
+import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -45,12 +50,15 @@ import java.util.List;
  * {@code _newCasemgmt.*} read. ({@code _eChart} and {@code _demographic} reads are already checked
  * by the shared endpoint.) A box the user may not read answers {@link BlockStatus#NO_ACCESS}.</p>
  *
- * <p>Notes are read-only here. A row shows the note's first line; the whole note is its tooltip.
+ * <p>Notes are read-only here. A row shows the note's first line, then any details the provider's
+ * CPP preferences add; the whole note and those details are its tooltip.
  * Rows have no link, since the legacy box opens an inline editor rather than a page.</p>
  *
  * @since 2026-12-03
  */
 public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     /** Longest tooltip, in characters: a whole note can be very long. */
     static final int MAX_HINT_LENGTH = 2000;
@@ -124,21 +132,64 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         }
         // As the legacy box: a provider whose CPP preferences are on sees the dates and details they
         // chose after each item (CaseManagementViewAction.getCppAdditionalData, read from the note's
-        // extensions, which are only read then).
-        CppPreferencesUIBean prefs = preferences.enabledFor(providerNo);
+        // extensions, which are only read then). Those details are optional: if they cannot be read,
+        // the box still lists the notes, without details, rather than failing as a whole.
+        List<CaseManagementNote> listed = notes == null ? List.of() : notes;
+        List<String> details = details(listed, providerNo);
         List<RowBlockDto.Row> rows = new ArrayList<>();
-        for (CaseManagementNote note : notes == null ? List.<CaseManagementNote>of() : notes) {
-            String extra = prefs == null || note.getId() == null ? ""
-                    : CaseManagementViewAction.getCppAdditionalData(note.getId(), "0;" + issueCode,
-                            caseManagementManager.getExtByNote(note.getId()), prefs);
-            String text = ((note.getNote() == null ? "" : note.getNote()) + extra).strip();
+        for (int i = 0; i < listed.size(); i++) {
+            CaseManagementNote note = listed.get(i);
+            // An empty note is skipped even when it has details: a row of details alone says nothing.
+            String text = note.getNote() == null ? "" : note.getNote().strip();
             if (text.isEmpty()) {
                 continue;
             }
-            String hint = text.length() > MAX_HINT_LENGTH ? text.substring(0, MAX_HINT_LENGTH) + "…" : text;
-            rows.add(new RowBlockDto.Row(firstLine(text), "", "", hint, "", List.of()));
+            String extra = details.get(i);
+            // The details follow the first line, so a long or multi-line note still shows them.
+            String hint = cap(text + extra);
+            rows.add(new RowBlockDto.Row(firstLine(text) + extra, "", "", hint, "", List.of()));
         }
         return RowBlockDto.of(rows);
+    }
+
+    /**
+     * The details the provider's CPP preferences add after each note, such as
+     * {@code " (Start Date:2015-06-01 Resolution Date:2020-01-01)"}, in the notes' order; empty
+     * strings when the preferences are off or cannot be read.
+     */
+    private List<String> details(List<CaseManagementNote> notes, String providerNo) {
+        List<String> none = Collections.nCopies(notes.size(), "");
+        if (notes.isEmpty()) {
+            return none;
+        }
+        try {
+            CppPreferencesUIBean prefs = preferences.enabledFor(providerNo);
+            if (prefs == null) {
+                return none;
+            }
+            List<String> details = new ArrayList<>(notes.size());
+            for (CaseManagementNote note : notes) {
+                details.add(note.getId() == null ? ""
+                        : CaseManagementViewAction.getCppAdditionalData(note.getId(), "0;" + issueCode,
+                                caseManagementManager.getExtByNote(note.getId()), prefs));
+            }
+            return details;
+        } catch (RuntimeException failure) {
+            // All or none: a box where only some notes show their dates would mislead. Logged by box
+            // id and exception type only; the message could carry note text or identifiers.
+            LOGGER.warn("ChartSpace box {}: CPP preference details could not be read; listing notes without them: {}",
+                    LogSafe.sanitize(blockId), failure.getClass().getSimpleName());
+            return none;
+        }
+    }
+
+    /** {@code text}, at most {@link #MAX_HINT_LENGTH} characters, with "…" when more follows. */
+    private static String cap(String text) {
+        if (text.length() <= MAX_HINT_LENGTH) {
+            return text;
+        }
+        int cut = Character.isHighSurrogate(text.charAt(MAX_HINT_LENGTH - 1)) ? MAX_HINT_LENGTH - 1 : MAX_HINT_LENGTH;
+        return text.substring(0, cut) + "…";
     }
 
     /** Longest row text, in characters: the box shows one line, and the whole note is the row's hint. */

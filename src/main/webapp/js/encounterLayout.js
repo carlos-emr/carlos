@@ -42,12 +42,40 @@ jQuery(document).ready( function () {
 // Define even an empty value: a new chart must not inherit another tab's shared message.
 var pendingEncounterMessage = encounter.message;
 
+/*
+ * The parameters the Full/Quick chart reload sends: this chart's own request parameters (the
+ * chart-param meta tags), as the chart was opened.
+ *
+ * A chart opened on one note (the Rx paste flow sends noteId with forceNote=true) keeps that
+ * note in its parameters. Once the clinician selects another note, only the editor's form
+ * follows; sending the opening note again would reopen it in place of the one they are on. So
+ * when the editor holds a different note, the reload asks for that note instead, or, for a new
+ * note (id 0), for no particular note at all.
+ */
 function assembleMainChartParams(displayFullChart) {
     var params = "method=edit&ajaxview=ajaxView&fullChart=" + displayFullChart;
+    var selected = selectedNoteInsteadOfOpening();
     document.querySelectorAll('meta[name="chart-param"]').forEach(function (param) {
-        params += "&" + encodeURIComponent(param.dataset.key) + "=" + encodeURIComponent(param.content);
+        var key = param.dataset.key;
+        if (selected !== null && (key === 'noteId' || key === 'forceNote')) return;
+        params += "&" + encodeURIComponent(key) + "=" + encodeURIComponent(param.content);
     });
+    if (selected) params += "&noteId=" + encodeURIComponent(selected) + "&forceNote=true";
     return params;
+}
+
+/*
+ * The note the editor holds when it is not the note the chart was opened on: its id, or '' for
+ * a new note. null when the chart was not opened on a note, no editor form is on the page, or
+ * the editor still holds the opening note.
+ */
+function selectedNoteInsteadOfOpening() {
+    var opening = document.querySelector('meta[name="chart-param"][data-key="noteId"]');
+    var form = document.forms && document.forms["caseManagementEntryForm"];
+    if (!opening || !form || !form.noteId) return null;
+    var current = String(form.noteId.value || '');
+    if (current === opening.content) return null;
+    return /^[1-9][0-9]{0,9}$/.test(current) ? current : '';
 }
 
 function reorderNavBarElements(idToMove, afterThisId) {

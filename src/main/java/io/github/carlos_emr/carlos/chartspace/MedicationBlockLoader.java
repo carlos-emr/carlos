@@ -23,11 +23,13 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.IntFunction;
 
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -38,6 +40,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Data logic of the ChartSpace Medications block (#4349).
@@ -48,7 +51,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * and still say them in text.</p>
  *
  * <p>The legacy box reads through {@link RxPrescriptionData} without an audit entry, and so does
- * this block; nothing is logged here (and no patient identifier or drug text would be).</p>
+ * this block. The only log line is a warning, by exception type, when the optional preference
+ * dates cannot be read; no patient identifier or drug text is logged.</p>
  *
  * @since 2026-11-30
  */
@@ -57,6 +61,8 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
 
     /** The block's id in the layout, the page and {@code encounter/chartspace/block?id=}. */
     public static final String BLOCK_ID = "medications";
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     /** The legacy box's "expiring soon" window: 30 days. */
     static final long EXPIRING_SOON_MILLIS = 1000L * 60L * 60L * 24L * 30L;
@@ -104,22 +110,53 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
         EctDisplayRx2Action.stablePartitionActiveFirst(drugs);
 
         long now = System.currentTimeMillis();
-        // As the legacy box: a provider whose CPP preferences are on sees the dates they chose
-        // after each medication's name (EctDisplayRx2Action.preferenceDates).
-        CppPreferencesUIBean prefs = preferences.enabledFor(info.getLoggedInProviderNo());
-        Locale locale = info.getLocale() != null ? info.getLocale() : Locale.getDefault();
-        List<MedicationBlockDto.Item> items = new ArrayList<>();
+        List<Prescription> listed = new ArrayList<>();
         for (Prescription drug : drugs) {
-            if (drug.isArchived() || drug.isHideCpp()) {
-                continue;
+            if (!drug.isArchived() && !drug.isHideCpp()) {
+                listed.add(drug);
             }
-            String dates = prefs == null ? ""
-                    : EctDisplayRx2Action.preferenceDates(medicationDates, drug, locale, prefs).strip();
-            items.add(toItem(drug, now, dates));
+        }
+        List<String> dates = dates(info, listed);
+        List<MedicationBlockDto.Item> items = new ArrayList<>();
+        for (int i = 0; i < listed.size(); i++) {
+            items.add(toItem(listed.get(i), now, dates.get(i)));
         }
         return items.isEmpty()
                 ? new MedicationBlockDto(BlockStatus.EMPTY, List.of())
                 : new MedicationBlockDto(BlockStatus.OK, items);
+    }
+
+    /**
+     * As the legacy box: a provider whose CPP preferences are on sees the dates they chose after
+     * each medication's name ({@link EctDisplayRx2Action#preferenceDates}). Those dates are optional:
+     * if the preferences or an imported medication's dates cannot be read, the list is still shown,
+     * without dates, rather than the whole box failing.
+     *
+     * @return one entry per medication, in order; empty strings when no dates are shown
+     */
+    private List<String> dates(LoggedInInfo info, List<Prescription> drugs) {
+        List<String> none = Collections.nCopies(drugs.size(), "");
+        if (drugs.isEmpty()) {
+            return none;
+        }
+        try {
+            CppPreferencesUIBean prefs = preferences.enabledFor(info.getLoggedInProviderNo());
+            if (prefs == null) {
+                return none;
+            }
+            Locale locale = info.getLocale() != null ? info.getLocale() : Locale.getDefault();
+            List<String> dates = new ArrayList<>(drugs.size());
+            for (Prescription drug : drugs) {
+                dates.add(EctDisplayRx2Action.preferenceDates(medicationDates, drug, locale, prefs).strip());
+            }
+            return dates;
+        } catch (RuntimeException failure) {
+            // All or none: a list where only some medications show dates would mislead. Logged by
+            // exception type only; the message could carry drug text or identifiers.
+            LOGGER.warn("ChartSpace box {}: medication preference dates could not be read; listing medications without them: {}",
+                    BLOCK_ID, failure.getClass().getSimpleName());
+            return none;
+        }
     }
 
     /** The legacy box's colour rules ({@code EctDisplayRx2Action.getClassColour}) as flags. */

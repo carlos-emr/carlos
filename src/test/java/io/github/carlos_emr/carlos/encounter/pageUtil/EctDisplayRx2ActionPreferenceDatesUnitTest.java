@@ -85,7 +85,8 @@ class EctDisplayRx2ActionPreferenceDatesUnitTest {
         String text = EctDisplayRx2Action.preferenceDates(dates, medication(false, null, day(2026, 5, 6)),
                 Locale.CANADA, prefs("on", "on"));
 
-        assertThat(text).startsWith(" Start Date:").contains(" End Date:");
+        // DATE_FORMAT is yyyy-MM-dd: the stored March 4 start, then the May 6 end.
+        assertThat(text).isEqualTo(" Start Date:2026-03-04 End Date:2026-05-06");
         verifyNoInteractions(dates);
     }
 
@@ -117,6 +118,6 @@ class EctDisplayRx2ActionPreferenceDatesUnitTest {
 
         String text = EctDisplayRx2Action.preferenceDates(dates, medication, Locale.CANADA, prefs("off", "on"));
 
-        assertThat(text).startsWith(" End Date:").doesNotContain("Unknown");
+        assertThat(text).isEqualTo(" End Date:2026-05-06");
     }
 }

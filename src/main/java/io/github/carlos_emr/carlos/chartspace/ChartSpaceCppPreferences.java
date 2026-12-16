@@ -42,6 +42,8 @@ public interface ChartSpaceCppPreferences {
     /**
      * @param providerNo the signed-in provider
      * @return their preferences, or {@code null} when they have switched them off
+     * @throws RuntimeException when the stored preferences cannot be read; the loaders treat the
+     *         details as optional and show their rows without them
      */
     CppPreferencesUIBean enabledFor(String providerNo);
 }

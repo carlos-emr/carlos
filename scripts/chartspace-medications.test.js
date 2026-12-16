@@ -106,6 +106,17 @@ test('render shows the dates the provider\'s CPP preferences add after the line,
   });
 });
 
+test('CSS lets a medication\'s dates give way before its text in a narrow row', () => {
+  // Both preference dates (about 237px) used to be flex: none and squeezed the medication text to
+  // 0px in a 234px sidebar row. Measured in headless Chromium with this rule: text 116px, dates 96px.
+  const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
+  const dates = /\.cs-block-body > ul > li > \.cs-med-dates \{([^}]*)\}/.exec(css);
+  assert.ok(dates, 'a .cs-med-dates rule that outranks the row children\'s min-width: 0');
+  assert.match(dates[1], /flex: 0 1000 auto;/, 'the dates shrink first');
+  assert.match(dates[1], /min-width: min\(50%, 8em\);/, 'down to half the row at most');
+  assert.doesNotMatch(css, /\.cs-med-dates[^{]*\{[^}]*flex: none/, 'the dates never refuse to shrink');
+});
+
 test('render shows markup-looking drug text as text and never creates elements from it', () => {
   withDom((block, doc) => {
     const body = doc.createElement('div');

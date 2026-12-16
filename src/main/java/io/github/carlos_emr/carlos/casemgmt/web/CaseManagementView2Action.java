@@ -1696,6 +1696,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getRiskFactorsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1704,6 +1707,9 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getOtherMedsResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
         }
@@ -1712,12 +1718,21 @@ public class CaseManagementView2Action extends ActionSupport {
                 sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryResDate().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
             }
             if (prefsBean.getFamilyHistoryTreatment().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
             }
             if (prefsBean.getFamilyHistoryRelationship().equals("on")) {
+                if (sb.length() > 0) {
+                    sb.append(" ");
+                }
                 sb.append("Relationship:" + getNoteExt(noteId, "Relationship", noteExts));
             }
         }

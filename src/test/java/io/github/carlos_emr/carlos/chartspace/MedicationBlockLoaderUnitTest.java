@@ -75,6 +75,10 @@ class MedicationBlockLoaderUnitTest {
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq("2"))).thenReturn(true);
     }
 
+    private static Date day(int year, int month, int dayOfMonth) {
+        return new java.util.GregorianCalendar(year, month - 1, dayOfMonth).getTime();
+    }
+
     private static Prescription drug(String special, long endOffsetDays) {
         Prescription p = new Prescription(1, "999998", 2);
         p.setSpecial(special);
@@ -107,6 +111,8 @@ class MedicationBlockLoaderUnitTest {
 
         assertThat(item.name()).as("empty custom name: the brand name").isEqualTo("FAKE BRAND");
         assertThat(item.dates()).isEqualTo("Start Date:2026");
+        assertThat(item.instructions()).as("an imported medication keeps its quantity")
+                .isEqualTo("FAKE IMPORTED 10 MG Qty:30");
         assertThat(item.external()).isFalse();
         assertThat(item.longTerm()).isTrue();
         assertThat(item.expiringSoon()).as("long-term never expires soon").isFalse();
@@ -142,16 +148,95 @@ class MedicationBlockLoaderUnitTest {
                 mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
         when(prefs.getMedicationStartDate()).thenReturn("on");
         when(prefs.getMedicationEndDate()).thenReturn("on");
+        when(info.getLocale()).thenReturn(java.util.Locale.CANADA);
         Prescription drug = drug("FAKE AMOXICILLIN 500 MG 1 TID", 60);
-        drug.setRxDate(new Date());
+        drug.setRxDate(day(2026, 3, 4));
+        drug.setEndDate(day(2026, 5, 6));
         stored.add(drug);
         MedicationBlockLoader withPrefs = new MedicationBlockLoader(security, demographicNo -> stored, null,
                 providerNo -> prefs);
 
         String dates = withPrefs.load(info, 2).items().get(0).dates();
 
-        assertThat(dates).startsWith("Start Date:").contains(" End Date:");
+        assertThat(dates).isEqualTo("Start Date:2026-03-04 End Date:2026-05-06");
         assertThat(loader.load(info, 2).items().get(0).dates()).as("preferences off: none").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should format a stored medication's start and end dates in the provider's locale")
+    void shouldFormatEndDateInProviderLocale_forStoredMedication() {
+        allowRxRead();
+        // Thai digits and the Buddhist year: output no other locale would give.
+        when(info.getLocale()).thenReturn(java.util.Locale.forLanguageTag("th-TH-u-nu-thai"));
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getMedicationStartDate()).thenReturn("on");
+        when(prefs.getMedicationEndDate()).thenReturn("on");
+        Prescription drug = drug("FAKE AMOXICILLIN 500 MG 1 TID", 60);
+        drug.setRxDate(day(2026, 3, 4));
+        drug.setEndDate(day(2026, 5, 6));
+        stored.add(drug);
+
+        MedicationBlockDto.Item item = new MedicationBlockLoader(security, demographicNo -> stored, null,
+                providerNo -> prefs).load(info, 2).items().get(0);
+
+        assertThat(item.longTerm()).isFalse();
+        assertThat(item.dates()).isEqualTo("Start Date:\u0E52\u0E55\u0E56\u0E59-\u0E50\u0E53-\u0E50\u0E54"
+                + " End Date:\u0E52\u0E55\u0E56\u0E59-\u0E50\u0E55-\u0E50\u0E56");
+    }
+
+    @Test
+    @DisplayName("should list the medications without dates, logging no drug text, when the preferences cannot be read")
+    void shouldListMedicationsWithoutDates_whenPreferencesFail() {
+        allowRxRead();
+        stored.add(drug("FAKE AMOXICILLIN 500 MG 1 TID", 60));
+        MedicationBlockLoader failing = new MedicationBlockLoader(security, demographicNo -> stored, null,
+                providerNo -> {
+                    throw new IllegalStateException("FAKE AMOXICILLIN preference row");
+                });
+
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MedicationBlockLoader.class)) {
+            MedicationBlockDto dto = failing.load(info, 2);
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.items()).extracting(MedicationBlockDto.Item::instructions)
+                    .containsExactly("FAKE AMOXICILLIN 500 MG 1 TID");
+            assertThat(dto.items().get(0).dates()).isEmpty();
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("medications").contains("IllegalStateException").doesNotContain("FAKE");
+        }
+    }
+
+    @Test
+    @DisplayName("should list every medication without dates when an imported medication's dates cannot be read")
+    void shouldListMedicationsWithoutDates_whenImportedDatesFail() {
+        allowRxRead();
+        when(info.getLocale()).thenReturn(java.util.Locale.CANADA);
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getMedicationStartDate()).thenReturn("on");
+        io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService cds =
+                mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class);
+        when(cds.medicationStart(any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenThrow(new IllegalStateException("FAKE database failure"));
+        Prescription local = drug("FAKE LOCAL", 60);
+        local.setRxDate(day(2026, 3, 4));
+        Prescription imported = drug("FAKE IMPORTED", 60);
+        imported.setCdsCurrentness("Current");
+        stored.addAll(List.of(local, imported));
+
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MedicationBlockLoader.class)) {
+            MedicationBlockDto dto = new MedicationBlockLoader(security, demographicNo -> stored, cds,
+                    providerNo -> prefs).load(info, 2);
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.items()).extracting(MedicationBlockDto.Item::instructions)
+                    .containsExactly("FAKE LOCAL", "FAKE IMPORTED");
+            assertThat(dto.items()).extracting(MedicationBlockDto.Item::dates).containsExactly("", "");
+            assertThat(log.messages()).singleElement().asString().doesNotContain("FAKE");
+        }
     }
 
     @Test

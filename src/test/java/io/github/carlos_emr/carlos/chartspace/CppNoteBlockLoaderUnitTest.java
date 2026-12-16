@@ -132,6 +132,119 @@ class CppNoteBlockLoaderUnitTest {
         assertThat(dto.items().get(0).title()).isEqualTo("Smoker (Start Date:2015-06-01)");
     }
 
+    private static io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean riskFactorDates() {
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getEnable()).thenReturn("on");
+        when(prefs.getRiskFactorsStartDate()).thenReturn("on");
+        when(prefs.getRiskFactorsResDate()).thenReturn("on");
+        return prefs;
+    }
+
+    private static io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt dateExt(long noteId, String key,
+                                                                                         String date) {
+        io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt ext =
+                new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt();
+        ext.setNoteId(noteId);
+        ext.setKeyVal(key);
+        ext.setDateValue(java.sql.Date.valueOf(date));
+        return ext;
+    }
+
+    @Test
+    @DisplayName("should show the preference details after the first line of a multi-line note, separated, and in the tooltip")
+    void shouldAppendDetailsAfterFirstLine_forMultiLineNote() {
+        CaseManagementNote smoker = note("Smoker, 20 pack-years\nQuit 2015");
+        smoker.setId(41L);
+        when(notes.getExtByNote(41L)).thenReturn(List.of(dateExt(41L, "Start Date", "2015-06-01"),
+                dateExt(41L, "Resolution Date", "2020-01-01")));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(smoker));
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs = riskFactorDates();
+
+        RowBlockDto.Row row = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs)
+                .load(new ChartSpaceBlockContext(info, 2, null)).items().get(0);
+
+        assertThat(row.title())
+                .isEqualTo("Smoker, 20 pack-years … (Start Date:2015-06-01 Resolution Date:2020-01-01)");
+        assertThat(row.hint())
+                .isEqualTo("Smoker, 20 pack-years\nQuit 2015 (Start Date:2015-06-01 Resolution Date:2020-01-01)");
+    }
+
+    @Test
+    @DisplayName("should keep the preference details after a first line cut for length")
+    void shouldKeepDetails_whenFirstLineIsCut() {
+        CaseManagementNote longNote = note("x".repeat(5000));
+        longNote.setId(41L);
+        when(notes.getExtByNote(41L)).thenReturn(List.of(dateExt(41L, "Start Date", "2015-06-01")));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(longNote));
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs = riskFactorDates();
+
+        RowBlockDto.Row row = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs)
+                .load(new ChartSpaceBlockContext(info, 2, null)).items().get(0);
+
+        assertThat(row.title()).isEqualTo("x".repeat(CppNoteBlockLoader.MAX_ROW_LENGTH)
+                + " … (Start Date:2015-06-01 Resolution Date:)");
+        assertThat(row.hint()).hasSize(CppNoteBlockLoader.MAX_HINT_LENGTH + 1).endsWith("…");
+    }
+
+    @Test
+    @DisplayName("should skip a blank note even when the preferences give it details")
+    void shouldSkipBlankNote_whenOnlyDetailsWouldShow() {
+        CaseManagementNote blank = note("  \n ");
+        blank.setId(42L);
+        when(notes.getExtByNote(42L)).thenReturn(List.of(dateExt(42L, "Start Date", "2015-06-01")));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(blank));
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs = riskFactorDates();
+
+        RowBlockDto dto = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs)
+                .load(new ChartSpaceBlockContext(info, 2, null));
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should list the notes without details, logging no note text, when the preferences cannot be read")
+    void shouldListNotesWithoutDetails_whenPreferencesFail() {
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("FAKE Smoker")));
+        CppNoteBlockLoader failing = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> {
+            throw new IllegalStateException("FAKE Smoker preference row");
+        });
+
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(CppNoteBlockLoader.class)) {
+            RowBlockDto dto = failing.load(new ChartSpaceBlockContext(info, 2, null));
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE Smoker");
+            assertThat(log.messages()).singleElement().asString()
+                    .contains("riskFactors").contains("IllegalStateException").doesNotContain("FAKE");
+        }
+    }
+
+    @Test
+    @DisplayName("should list every note without details when one note's extensions cannot be read")
+    void shouldListNotesWithoutDetails_whenExtensionsFail() {
+        CaseManagementNote first = note("FAKE First");
+        first.setId(41L);
+        CaseManagementNote second = note("FAKE Second");
+        second.setId(42L);
+        when(notes.getExtByNote(41L)).thenReturn(List.of(dateExt(41L, "Start Date", "2015-06-01")));
+        when(notes.getExtByNote(42L)).thenThrow(new IllegalStateException("FAKE database failure"));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(first, second));
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs = riskFactorDates();
+
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(CppNoteBlockLoader.class)) {
+            RowBlockDto dto = new CppNoteBlockLoader("riskFactors", "RiskFactors", notes, roles, providerNo -> prefs)
+                    .load(new ChartSpaceBlockContext(info, 2, null));
+
+            assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE First", "FAKE Second");
+            assertThat(dto.items()).extracting(RowBlockDto.Row::hint).containsExactly("FAKE First", "FAKE Second");
+            assertThat(log.messages()).singleElement().asString().doesNotContain("FAKE");
+        }
+    }
+
     @Test
     @DisplayName("should read no note extensions when the provider's CPP preferences are off")
     void shouldReadNoExtensions_whenPreferencesOff() {
