@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.Objects;
 import org.apache.hc.core5.http.ClassicHttpRequest;
 
 /**
@@ -59,6 +61,18 @@ interface PatientPortalHttpExchange {
         @Override
         public byte[] body() {
             return body.clone();
+        }
+
+        /** Compares the body by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof BinaryResponse that && statusCode == that.statusCode
+                    && Objects.equals(contentType, that.contentType) && Arrays.equals(body, that.body);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(statusCode, contentType) + Arrays.hashCode(body);
         }
 
         @Override
