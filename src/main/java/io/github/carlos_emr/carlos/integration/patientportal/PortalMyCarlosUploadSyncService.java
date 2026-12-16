@@ -43,10 +43,11 @@ import org.springframework.stereotype.Service;
 
 /**
  * Runs the myCarlos upload-sync job (issue #282, slice 1e) every {@value #INTERVAL_SECONDS} seconds: collect
- * what patients sent from the portal, scan what waits for the scanner, then file what scanned clean. Each step
- * owns its transactions ({@link PortalMyCarlosSendCollectionService}, {@link PortalMyCarlosSendScanService},
- * {@link PortalMyCarlosSendFilingService}); this class only assembles them from CARLOS's settings and runs
- * them in that order.
+ * what patients sent from the portal, scan what waits for the scanner, file what scanned clean, then record the
+ * upload requests that closed without a send (slice 2a). Each step owns its transactions
+ * ({@link PortalMyCarlosSendCollectionService}, {@link PortalMyCarlosSendScanService},
+ * {@link PortalMyCarlosSendFilingService}, {@link PortalUploadRequestClosingService}); this class only assembles
+ * them from CARLOS's settings and runs them in that order.
  *
  * <p>Off unless the send feature is on, the portal is configured and the upload-sync job key is set. A
  * setting the steps need (the quarantine directory, the scanner) that is missing or invalid keeps the job
@@ -54,7 +55,8 @@ import org.springframework.stereotype.Service;
  * run's counts are logged by outcome name only: no message id, patient, file name or path.
  *
  * <p>Requires the V1.0.100 migration (the any-time switches, the new states, the stored answers and the file
- * description column); with the feature off nothing here touches the database.
+ * description column) and the slice 2a kit's closed-request cursor table; with the feature off nothing here
+ * touches the database.
  *
  * @since 2026-12-16
  */
@@ -72,12 +74,13 @@ public class PortalMyCarlosUploadSyncService {
         Map<? extends Enum<?>, Integer> runOnce() throws IOException;
     }
 
-    /** The three steps, in the order a run takes them. */
-    record Steps(Step collect, Step scan, Step file) {
+    /** The four steps, in the order a run takes them. */
+    record Steps(Step collect, Step scan, Step file, Step close) {
         Steps {
             Objects.requireNonNull(collect);
             Objects.requireNonNull(scan);
             Objects.requireNonNull(file);
+            Objects.requireNonNull(close);
         }
     }
 
@@ -169,7 +172,8 @@ public class PortalMyCarlosUploadSyncService {
     }
 
     /**
-     * One run: collect, scan, then file. A step that throws is logged and the next one still runs.
+     * One run: collect, scan, file, then record the requests that closed without a send. A step that throws is
+     * logged and the next one still runs.
      *
      * @return each step's counts by outcome, in run order; empty when the feature is off (a step that threw has
      *     no entry)
@@ -182,6 +186,7 @@ public class PortalMyCarlosUploadSyncService {
         run(counts, "collect", steps.collect());
         run(counts, "scan", steps.scan());
         run(counts, "file", steps.file());
+        run(counts, "close", steps.close());
         if (counts.values().stream().anyMatch(step -> !step.isEmpty())) {
             LOGGER.info("myCarlos upload sync: {}", counts);
         }
@@ -284,7 +289,9 @@ public class PortalMyCarlosUploadSyncService {
                         documentNo -> PortalMyCarlosAuditTrail.sendFiled(demographicNo, documentNo)),
                 recipients, signer, on, now, () -> LocalDate.now(ZoneId.systemDefault()).toString(),
                 new SecureRandom());
-        return new Steps(collect::runOnce, scan::runOnce, file::runOnce);
+        PortalUploadRequestClosingService close = new PortalUploadRequestClosingService(clinicId, client, requests,
+                transactions, on);
+        return new Steps(collect::runOnce, scan::runOnce, file::runOnce, close::runOnce);
     }
 
     /**

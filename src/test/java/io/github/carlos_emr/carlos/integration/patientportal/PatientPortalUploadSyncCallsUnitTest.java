@@ -35,6 +35,7 @@ class PatientPortalUploadSyncCallsUnitTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String TOKEN = "A".repeat(42) + "w";
     private static final String ROOT = "/internal/carlos/mycarlos/sends/";
+    private static final String CLOSED = "/internal/carlos/mycarlos/upload-requests/closed";
 
     /** A FAKE exchange that reads answers as bytes, recording each request and the limit it was given. */
     private static final class Exchange implements PatientPortalHttpExchange {
@@ -112,6 +113,26 @@ class PatientPortalUploadSyncCallsUnitTest {
     }
 
     @Test
+    @DisplayName("should sign the closed-requests call as the upload-sync job, with its exact body and the JSON bound")
+    void shouldSignTheClosedRequestsCall_asTheUploadSyncJob() throws Exception {
+        var exchange = new Exchange(200, "application/json", "{\"requests\":[],\"after\":9}".getBytes(StandardCharsets.UTF_8));
+        var client = new PortalMyCarlosSendJobClient(service(exchange).uploadSyncExchange(signer(PortalJob.UPLOAD_SYNC)));
+        assertThat(client.closed(9, 100).after()).isEqualTo(9);
+        ClassicHttpRequest sent = exchange.requests.getFirst();
+        byte[] entity = sent.getEntity().getContent().readAllBytes();
+        assertThat(new String(entity, StandardCharsets.UTF_8)).isEqualTo("{\"after\":9,\"limit\":100}");
+        assertThat(sent.getMethod()).isEqualTo("POST");
+        assertThat(sent.getRequestUri()).isEqualTo("/internal/carlos/mycarlos/upload-requests/closed");
+        assertThat(sent.getFirstHeader(PortalMyCarlosSendJobClient.LEASE_HEADER)).isNull();
+        JsonNode claims = claims(sent);
+        assertThat(claims.get("job").textValue()).isEqualTo("upload-sync");
+        assertThat(claims.get("permission").textValue()).isEqualTo("portal.upload_request.collect");
+        assertThat(claims.get("request_hash").textValue())
+                .isEqualTo(PortalStaffAssertionSigner.requestHash("POST", sent.getUri(), entity));
+        assertThat(exchange.limits).containsExactly(PatientPortalHttpClientExchange.MAX_RESPONSE_CHARS);
+    }
+
+    @Test
     @DisplayName("should fetch sealed parts with the lease header, no body and each part's own bound")
     void shouldFetchSealedParts_withTheLeaseHeader() throws Exception {
         var exchange = new Exchange(200, "application/octet-stream", new byte[] {0, (byte) 0xff, 13});
@@ -160,7 +181,15 @@ class PatientPortalUploadSyncCallsUnitTest {
                 new Object[] {"GET", ROOT + "7/envelope/../../claim", TOKEN, new byte[0]},
                 new Object[] {"PUT", ROOT + "claim", null, json},
                 new Object[] {"POST", null, null, json},
-                new Object[] {"POST", ROOT + "claim", null, null});
+                new Object[] {"POST", ROOT + "claim", null, null},
+                new Object[] {"POST", CLOSED, TOKEN, json},
+                new Object[] {"POST", CLOSED, null, new byte[0]},
+                new Object[] {"POST", CLOSED, null, new byte[65537]},
+                new Object[] {"POST", CLOSED + "?after=0", null, json},
+                new Object[] {"POST", CLOSED + "/", null, json},
+                new Object[] {"POST", "/internal/carlos/mycarlos/upload-requests/open", null, json},
+                new Object[] {"GET", CLOSED, TOKEN, new byte[0]},
+                new Object[] {"GET", CLOSED, null, new byte[0]});
         for (Object[] call : refused) {
             assertThatThrownBy(() -> send.call((String) call[0], (String) call[1], (String) call[2], (byte[]) call[3]))
                     .as(call[0] + " " + call[1]).isInstanceOf(PortalRequestPreparationException.class);

@@ -21,11 +21,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The upload-sync job's four portal routes (issue #282 slice 1e): claim the patients' sealed sends, fetch
- * each one's envelope and chunks under the claim's lease, and report a signed result.
+ * The upload-sync job's five portal routes (issue #282 slices 1e and 2a): claim the patients' sealed sends,
+ * fetch each one's envelope and chunks under the claim's lease, report a signed result, and read the upload
+ * requests that closed without a send (declined by the patient, or expired).
  *
  * <p>Every request field, limit and answer is the portal's pinned route file
- * ({@code send-job-routes-v1.json}, copied byte for byte into the test resources), and the unit test
+ * ({@code send-job-routes-v2.json}, copied byte for byte into the test resources), and the unit test
  * drives this class through every answer in it. This class is the parsing and checking only: the
  * {@link Exchange} signs and sends, so nothing here holds a key, a URL or a database transaction.
  *
@@ -43,8 +44,10 @@ import java.util.regex.Pattern;
 final class PortalMyCarlosSendJobClient {
 
     static final String ROOT = "/internal/carlos/mycarlos/sends";
+    static final String CLOSED_PATH = "/internal/carlos/mycarlos/upload-requests/closed";
     static final String LEASE_HEADER = "X-MyCarlos-Lease-Token";
     static final int CLAIM_LIMIT_MAX = 20;
+    static final int CLOSED_LIMIT_MAX = 100;
     static final int LEASE_SECONDS_MIN = 30;
     static final int LEASE_SECONDS_MAX = 3600;
     static final int ACK_TEXT_MAX = 6144;
@@ -54,7 +57,10 @@ final class PortalMyCarlosSendJobClient {
     private static final Pattern LEASE_TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Pattern COMPACT = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
     private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]+");
+    private static final Pattern REQUEST_REF = Pattern.compile("[A-Za-z0-9_-]{22}");
     private static final Set<String> CLAIMED_FIELDS = Set.of("id", "state", "outer", "lease_token", "lease_expires_at");
+    private static final Set<String> CLOSED_FIELDS = Set.of("request_ref", "state", "closed_at", "seq");
+    private static final Set<String> CLOSED_STATES = Set.of("declined", "expired");
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -101,6 +107,24 @@ final class PortalMyCarlosSendJobClient {
         @Override
         public String toString() {
             return "ClaimedSend[REDACTED]";
+        }
+    }
+
+    /**
+     * One upload request that closed at the portal without a send. {@code closedAt} is the decline's time, or
+     * the request's own expiry; {@code seq} is the portal's number for it, unique in the clinic.
+     */
+    record Closed(String requestRef, String state, long closedAt, long seq) {
+        @Override
+        public String toString() {
+            return "ClosedRequest[" + state + ", REDACTED]";
+        }
+    }
+
+    /** One page of closed requests, in {@code seq} order, and the cursor for the next call. */
+    record ClosedPage(List<Closed> requests, long after) {
+        ClosedPage {
+            requests = List.copyOf(requests);
         }
     }
 
@@ -209,6 +233,59 @@ final class PortalMyCarlosSendJobClient {
             }
             default -> throw new ContractBroken("result status");
         }
+    }
+
+    /**
+     * Up to {@code limit} requests that closed without a send after the cursor {@code after} (0 to start). The
+     * same call is the portal's expiry sweep, so a request whose time ran out is listed by it too.
+     */
+    ClosedPage closed(long after, int limit) throws IOException {
+        if (after < 0 || limit < 1 || limit > CLOSED_LIMIT_MAX) throw new IllegalArgumentException("closed page");
+        ObjectNode body = JSON.createObjectNode().put("after", after).put("limit", limit);
+        Answer answer = exchange.call("POST", CLOSED_PATH, null, bytes(body));
+        refusedCaller(answer);
+        if (answer.status() != 200) throw new ContractBroken("closed status");
+        return closedPage(answer.body(), after, limit);
+    }
+
+    /**
+     * The page as the route file pins it: each request's {@code seq} above the cursor and above the one before,
+     * no reference twice, and the answer's {@code after} the last {@code seq} (the cursor unchanged when the
+     * page is empty), so a cursor stored from it never skips or repeats a request.
+     */
+    static ClosedPage closedPage(byte[] answer, long after, int limit) {
+        JsonNode root = object(answer);
+        fields(root, Set.of("requests", "after"));
+        JsonNode requests = root.get("requests");
+        JsonNode next = root.get("after");
+        if (!requests.isArray() || requests.size() > limit) throw new ContractBroken("closed list");
+        List<Closed> result = new ArrayList<>();
+        Set<String> refs = new HashSet<>();
+        long last = after;
+        for (JsonNode request : requests) {
+            if (!request.isObject()) throw new ContractBroken("closed request");
+            fields(request, CLOSED_FIELDS);
+            JsonNode ref = request.get("request_ref");
+            if (!ref.isTextual() || !REQUEST_REF.matcher(ref.textValue()).matches() || !refs.add(ref.textValue())) {
+                throw new ContractBroken("closed request ref");
+            }
+            JsonNode state = request.get("state");
+            if (!state.isTextual() || !CLOSED_STATES.contains(state.textValue())) throw new ContractBroken("closed state");
+            JsonNode closedAt = request.get("closed_at");
+            if (!closedAt.isIntegralNumber() || !closedAt.canConvertToLong() || closedAt.longValue() < 1) {
+                throw new ContractBroken("closed time");
+            }
+            JsonNode seq = request.get("seq");
+            if (!seq.isIntegralNumber() || !seq.canConvertToLong() || seq.longValue() <= last) {
+                throw new ContractBroken("closed seq");
+            }
+            last = seq.longValue();
+            result.add(new Closed(ref.textValue(), state.textValue(), closedAt.longValue(), last));
+        }
+        if (!next.isIntegralNumber() || !next.canConvertToLong() || next.longValue() != last) {
+            throw new ContractBroken("closed cursor");
+        }
+        return new ClosedPage(result, last);
     }
 
     private Optional<byte[]> sealed(String path, String leaseToken, long max) throws IOException {

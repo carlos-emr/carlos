@@ -53,6 +53,10 @@ final class PortalUploadRequestDao {
     static final String WITHDRAWN = "withdrawn";
     static final String ANSWERED = "answered";
     static final String ANSWER_REFUSED = "answer_refused";
+    /** The patient declined it at the portal. */
+    static final String DECLINED = "declined";
+    /** Its time ran out at the portal with nothing sent. */
+    static final String EXPIRED = "expired";
 
     /** One request. {@code need} and {@code why} are the staff member's words to the patient. */
     record Row(long id, String clinicId, String requestRef, int demographicNo, String recipientId,
@@ -138,6 +142,15 @@ final class PortalUploadRequestDao {
     private static final String CLOSE_OPEN = """
             UPDATE mycarlos_upload_request SET state=?,state_changed_at=?,row_version=row_version+1
             WHERE id=? AND row_version=? AND state='open'""";
+    private static final String CLOSED_THROUGH = """
+            SELECT closed_through FROM mycarlos_upload_request_closed_cursor WHERE BINARY clinic_id=BINARY ?""";
+    // Creating the row if absent takes its lock, so two runs applying the same page queue here.
+    private static final String CLOSED_CURSOR_ROW = """
+            INSERT INTO mycarlos_upload_request_closed_cursor (clinic_id,closed_through) VALUES (?,0)
+            ON DUPLICATE KEY UPDATE clinic_id=VALUES(clinic_id)""";
+    private static final String ADVANCE_CLOSED = """
+            UPDATE mycarlos_upload_request_closed_cursor SET closed_through=?
+            WHERE BINARY clinic_id=BINARY ? AND closed_through=?""";
 
     private final EntityManagerFactory factory;
 
@@ -291,6 +304,45 @@ final class PortalUploadRequestDao {
                 q.setLong(2, at);
                 q.setLong(3, read.id());
                 q.setLong(4, read.rowVersion());
+                return q.executeUpdate() == 1;
+            }
+        });
+    }
+
+    /**
+     * The portal's last closed-request number this clinic has recorded ({@code mycarlos_upload_request_closed_cursor}),
+     * 0 before the first.
+     */
+    long closedThrough(String clinicId) {
+        return owned(c -> {
+            try (var q = c.prepareStatement(CLOSED_THROUGH)) {
+                q.setString(1, clinicId);
+                try (var rows = q.executeQuery()) {
+                    long through = rows.next() ? rows.getLong(1) : 0;
+                    Checks.require(through >= 0 && !rows.next());
+                    return through;
+                }
+            }
+        });
+    }
+
+    /**
+     * Moves the cursor from {@code from} to {@code to}, locking the clinic's cursor row for the rest of the
+     * caller's transaction.
+     *
+     * @return false when another run moved it first, so the caller must not apply its page
+     */
+    boolean advanceClosedThrough(String clinicId, long from, long to) {
+        Checks.require(from >= 0 && to > from);
+        return owned(c -> {
+            try (var row = c.prepareStatement(CLOSED_CURSOR_ROW)) {
+                row.setString(1, clinicId);
+                row.executeUpdate();
+            }
+            try (var q = c.prepareStatement(ADVANCE_CLOSED)) {
+                q.setLong(1, to);
+                q.setString(2, clinicId);
+                q.setLong(3, from);
                 return q.executeUpdate() == 1;
             }
         });

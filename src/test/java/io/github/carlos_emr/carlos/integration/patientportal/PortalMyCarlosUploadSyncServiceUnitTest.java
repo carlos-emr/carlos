@@ -42,7 +42,7 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
     }
 
     private Steps steps() {
-        return new Steps(step("collect"), step("scan"), step("file"));
+        return new Steps(step("collect"), step("scan"), step("file"), step("close"));
     }
 
     private PortalMyCarlosUploadSyncService.Step step(String name) {
@@ -135,7 +135,7 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
             service.tick();
 
             assertThat(assembled[0]).isEqualTo(1);
-            assertThat(calls).containsExactly("collect", "scan", "file", "collect", "scan", "file");
+            assertThat(calls).containsExactly("collect", "scan", "file", "close", "collect", "scan", "file", "close");
         } finally {
             service.close();
         }
@@ -152,7 +152,7 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
                 throw new NoClassDefFoundError("FAKE missing library class");
             }
             return Map.of(Fake.DONE, 1);
-        }, step("scan"), step("file")));
+        }, step("scan"), step("file"), step("close")));
         try {
             service.start();
             service.tick();
@@ -160,7 +160,7 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
 
             broken[0] = false;
             service.tick();
-            assertThat(calls).containsExactly("collect", "collect", "scan", "file");
+            assertThat(calls).containsExactly("collect", "collect", "scan", "file", "close");
         } finally {
             service.close();
         }
@@ -183,29 +183,37 @@ class PortalMyCarlosUploadSyncServiceUnitTest {
     }
 
     @Test
-    @DisplayName("should run collect, scan and file in that order, going on when one step fails")
+    @DisplayName("should run collect, scan, file and close in that order, going on when one step fails")
     void shouldRunTheStepsInOrder_andGoOnAfterAFailure() {
         PortalMyCarlosUploadSyncService service = service(job -> steps());
 
-        assertThat(service.runOnce(steps())).containsOnlyKeys("collect", "scan", "file");
-        assertThat(calls).containsExactly("collect", "scan", "file");
+        assertThat(service.runOnce(steps())).containsOnlyKeys("collect", "scan", "file", "close");
+        assertThat(calls).containsExactly("collect", "scan", "file", "close");
 
         calls.clear();
         Steps failingScan = new Steps(step("collect"), () -> {
             calls.add("scan");
             throw new IllegalStateException("FAKE scanner fault");
-        }, step("file"));
-        assertThat(service.runOnce(failingScan)).containsOnlyKeys("collect", "file");
-        assertThat(calls).containsExactly("collect", "scan", "file");
+        }, step("file"), step("close"));
+        assertThat(service.runOnce(failingScan)).containsOnlyKeys("collect", "file", "close");
+        assertThat(calls).containsExactly("collect", "scan", "file", "close");
 
         calls.clear();
         Steps failingClaim = new Steps(() -> {
             calls.add("collect");
             throw new IOException("FAKE claim failed");
-        }, step("scan"), step("file"));
-        assertThat(service.runOnce(failingClaim)).containsOnlyKeys("scan", "file");
-        assertThat(calls).as("what already waits is still scanned and filed")
-                .containsExactly("collect", "scan", "file");
+        }, step("scan"), step("file"), step("close"));
+        assertThat(service.runOnce(failingClaim)).containsOnlyKeys("scan", "file", "close");
+        assertThat(calls).as("what already waits is still scanned, filed and closed")
+                .containsExactly("collect", "scan", "file", "close");
+
+        calls.clear();
+        Steps failingClose = new Steps(step("collect"), step("scan"), step("file"), () -> {
+            calls.add("close");
+            throw new IOException("FAKE closed-requests call failed");
+        });
+        assertThat(service.runOnce(failingClose)).containsOnlyKeys("collect", "scan", "file");
+        assertThat(calls).containsExactly("collect", "scan", "file", "close");
     }
 
     @Test

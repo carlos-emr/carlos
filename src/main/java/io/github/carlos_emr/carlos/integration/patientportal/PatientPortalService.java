@@ -1280,7 +1280,7 @@ public class PatientPortalService implements Closeable {
     /**
      * The upload-sync job's transport (#282 slice 1e), for {@link PortalMyCarlosSendJobClient}.
      *
-     * <p>Every call is signed as the upload-sync job claiming its one permission, to one of its four fixed
+     * <p>Every call is signed as the upload-sync job claiming its one permission, to one of its five fixed
      * routes; anything else is refused before sending. The lease header goes only on the two GET routes,
      * which answer with sealed binary parts, so every answer is read as capped bytes, never as text:
      * the envelope's and a chunk's own bounds, and 1 MiB for the JSON answers. Every status comes back
@@ -1305,7 +1305,8 @@ public class PatientPortalService implements Closeable {
             if (sealedPart) request.setHeader(PortalMyCarlosSendJobClient.LEASE_HEADER, leaseToken);
         };
         // No send id, token or body enters a transport error message.
-        String template = "/internal/carlos/mycarlos/sends/{operation}";
+        String template = PortalMyCarlosSendJobClient.CLOSED_PATH.equals(path) ? PortalMyCarlosSendJobClient.CLOSED_PATH
+                : "/internal/carlos/mycarlos/sends/{operation}";
         try {
             var response = exchange.sendBytes(buildRequest(method, path, snapshot, ContentType.APPLICATION_JSON, caller),
                     answerLimit);
@@ -1318,7 +1319,7 @@ public class PatientPortalService implements Closeable {
         }
     }
 
-    /** The answer bound for one of the four upload-sync routes; any other call is refused here. */
+    /** The answer bound for one of the five upload-sync routes; any other call is refused here. */
     private static int uploadSyncAnswerLimit(String method, String path, String leaseToken, byte[] body) {
         String root = PortalMyCarlosSendJobClient.ROOT + "/";
         String id = "[1-9][0-9]{0,9}";
@@ -1331,7 +1332,8 @@ public class PatientPortalService implements Closeable {
             }
         }
         if (POST.equals(method) && leaseToken == null && body.length > 0 && body.length <= 65536
-                && (path.equals(root + "claim") || path.matches(root + id + "/result"))) {
+                && (path.equals(root + "claim") || path.matches(root + id + "/result")
+                        || path.equals(PortalMyCarlosSendJobClient.CLOSED_PATH))) {
             return PatientPortalHttpClientExchange.MAX_RESPONSE_CHARS;
         }
         throw new PortalRequestPreparationException("upload-sync route is invalid");

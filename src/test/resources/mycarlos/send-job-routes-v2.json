@@ -1,6 +1,7 @@
 {
   "description": "mycarlos-send/1: the portal routes CARLOS's upload-sync job calls, with every request field and every answer body. Pinned by SHA-256 in the portal and CARLOS; the portal's tests drive each answer against the live routes. FAKE values only.",
-  "format_version": 1,
+  "format_version": 2,
+  "changes_from_version_1": "adds the closed-requests route (declines and expiries); every v1 route, field and answer is unchanged",
   "contract": "mycarlos-send/1",
   "caller": {
     "job": "upload-sync",
@@ -161,10 +162,38 @@
           "body": {"detail": "bad_ack"}
         }
       ]
+    },
+    {
+      "name": "closed",
+      "method": "POST",
+      "path": "/internal/carlos/mycarlos/upload-requests/closed",
+      "request": {
+        "after": {"type": "integer", "required": false, "default": 0, "min": 0, "max": 9223372036854775807},
+        "limit": {"type": "integer", "required": false, "default": 50, "min": 1, "max": 100}
+      },
+      "selects": "the job's own clinic's requests that closed without a send (declined by the patient, or expired), by seq after `after`; withdrawals are not listed (CARLOS made them)",
+      "sweep": "the same call writes expired on the requests whose time ran out (never a reservation still holding) and numbers them with the newly declined, one call at a time per clinic; a request whose row another transaction holds is numbered by a later call, so `after` never skips a request that closed late",
+      "closed_request": {
+        "request_ref": "the 22-character reference CARLOS issued",
+        "state": "declined or expired",
+        "closed_at": "unix seconds: the decline's time, or the request's own expires_at",
+        "seq": "integer from 1, unique per clinic, in the order listed"
+      },
+      "answers": [
+        {
+          "case": "nothing closed after the cursor",
+          "status": 200,
+          "body": {"requests": [], "after": 0}
+        },
+        {
+          "case": "requests closed after the cursor",
+          "status": 200,
+          "body_fields": {"requests": ["request_ref", "state", "closed_at", "seq"], "after": "the last seq in the page"}
+        }
+      ]
     }
   ],
   "not_in_this_version": [
-    {"method": "POST", "path": "/internal/carlos/mycarlos/sends/recalls", "comes_with": "recall"},
-    {"method": "POST", "path": "/internal/carlos/mycarlos/upload-requests/closed", "comes_with": "decline and expiry"}
+    {"method": "POST", "path": "/internal/carlos/mycarlos/sends/recalls", "comes_with": "recall"}
   ]
 }

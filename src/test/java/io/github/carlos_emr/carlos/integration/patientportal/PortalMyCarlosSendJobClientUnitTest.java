@@ -31,8 +31,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Drives {@link PortalMyCarlosSendJobClient} through every answer in the portal's pinned route file
- * ({@code /mycarlos/send-job-routes-v1.json}, copied byte for byte from the portal) with a FAKE exchange.
- * The file's own sha256 is pinned here, so a changed copy fails before anything else does.
+ * ({@code /mycarlos/send-job-routes-v2.json}, copied byte for byte from the portal) with a FAKE exchange.
+ * The file's own sha256 is pinned here, so a changed copy fails before anything else does. Version 2 adds
+ * only the closed-requests route; every version 1 route, field and answer is unchanged.
  *
  * @since 2026-12-16
  */
@@ -40,8 +41,9 @@ import org.junit.jupiter.api.Test;
 @Tag("patient-portal")
 class PortalMyCarlosSendJobClientUnitTest {
 
-    private static final String ROUTES_SHA256 = "2cda3b4a8384aa3c71383f4d767fa2ee321f115b90c57cf8f88ecfb6aade65c7";
-    private static final byte[] ROUTE_BYTES = resource("/mycarlos/send-job-routes-v1.json");
+    private static final String ROUTES_SHA256 = "a5235e02398b3f0d629d2aebf07b7338a6957cf2158e65db00f5442305443350";
+    private static final byte[] ROUTE_BYTES = resource("/mycarlos/send-job-routes-v2.json");
+    private static final String REF = "FAKEref_0123456789-abc";
     private static final JsonNode ROUTES = json(ROUTE_BYTES);
     private static final String TOKEN = "A".repeat(42) + "w";
     private static final String ACK = "eyJ0eXAiOiJGQUtFIn0.c2lnbmF0dXJl";
@@ -114,7 +116,7 @@ class PortalMyCarlosSendJobClientUnitTest {
         assertThat(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(ROUTE_BYTES)))
                 .isEqualTo(ROUTES_SHA256);
         assertThat(ROUTES.get("contract").asText()).isEqualTo("mycarlos-send/1");
-        assertThat(ROUTES.get("format_version").asInt()).isEqualTo(1);
+        assertThat(ROUTES.get("format_version").asInt()).isEqualTo(2);
     }
 
     @Test
@@ -326,6 +328,118 @@ class PortalMyCarlosSendJobClientUnitTest {
                 .result(7, TOKEN, "filed", ACK)).isInstanceOf(ContractBroken.class);
     }
 
+    private static Map<String, Object> closedRequest(String ref, String state, long closedAt, long seq) {
+        return Map.of("request_ref", ref, "state", state, "closed_at", closedAt, "seq", seq);
+    }
+
+    @Test
+    @DisplayName("should use the closed route's path, limits and default page as the route file sets them")
+    void shouldUseTheClosedRoutes_limits() {
+        JsonNode closed = route("closed");
+        assertThat(closed.get("method").asText()).isEqualTo("POST");
+        assertThat(closed.get("path").asText()).isEqualTo(PortalMyCarlosSendJobClient.CLOSED_PATH);
+        assertThat(closed.get("request").get("limit").get("max").asInt()).isEqualTo(PortalMyCarlosSendJobClient.CLOSED_LIMIT_MAX);
+        assertThat(closed.get("request").get("limit").get("min").asInt()).isEqualTo(1);
+        assertThat(closed.get("request").get("after").get("min").asLong()).isZero();
+        assertThat(closed.get("request").get("after").get("max").asLong()).isEqualTo(Long.MAX_VALUE);
+        assertThat(PortalUploadRequestClosingService.PAGE).isEqualTo(closed.get("request").get("limit").get("max").asInt());
+        List<String> fields = new ArrayList<>();
+        closed.get("closed_request").fieldNames().forEachRemaining(fields::add);
+        assertThat(closedRequest(REF, "declined", 1, 1).keySet()).containsExactlyInAnyOrderElementsOf(fields);
+        assertThat(closed.get("closed_request").get("state").asText()).isEqualTo("declined or expired");
+    }
+
+    @Test
+    @DisplayName("should send the cursor and page size, and read an empty page as the cursor unchanged")
+    void shouldAskForClosedRequests_afterTheCursor() throws IOException {
+        JsonNode empty = route("closed").get("answers").get(0);
+        Fake fake = new Fake().answer(empty.get("status").asInt(), "application/json",
+                empty.get("body").toString().getBytes(StandardCharsets.UTF_8));
+        PortalMyCarlosSendJobClient.ClosedPage page = client(fake).closed(0, 100);
+        assertThat(page.requests()).isEmpty();
+        assertThat(page.after()).isZero();
+        assertThat(fake.calls).containsExactly("POST " + PortalMyCarlosSendJobClient.CLOSED_PATH);
+        assertThat(fake.tokens).containsOnlyNulls();
+        assertThat(new String(fake.bodies.get(0), StandardCharsets.UTF_8)).isEqualTo("{\"after\":0,\"limit\":100}");
+
+        Fake later = new Fake().json(200, Map.of("requests", List.of(), "after", 41));
+        assertThat(client(later).closed(41, 1).after()).as("the portal echoes the cursor").isEqualTo(41);
+        assertThat(new String(later.bodies.get(0), StandardCharsets.UTF_8)).isEqualTo("{\"after\":41,\"limit\":1}");
+
+        var client = client(new Fake());
+        assertThatThrownBy(() -> client.closed(-1, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.closed(0, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.closed(0, 101)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should read closed requests in seq order with the last seq as the next cursor")
+    void shouldReadClosedRequests_withTheLastSeqAsCursor() throws IOException {
+        List<String> fields = new ArrayList<>();
+        route("closed").get("answers").get(1).get("body_fields").get("requests").forEach(f -> fields.add(f.asText()));
+        assertThat(closedRequest(REF, "declined", 1, 1).keySet()).containsExactlyInAnyOrderElementsOf(fields);
+        String other = "FAKEref_9876543210-xyz";
+        Fake fake = new Fake().json(200, Map.of("requests",
+                List.of(closedRequest(REF, "declined", 1_800_000_100L, 8), closedRequest(other, "expired", 1_800_000_000L, 12)),
+                "after", 12));
+        PortalMyCarlosSendJobClient.ClosedPage page = client(fake).closed(7, 2);
+        assertThat(page.after()).isEqualTo(12);
+        assertThat(page.requests()).extracting(PortalMyCarlosSendJobClient.Closed::requestRef).containsExactly(REF, other);
+        assertThat(page.requests()).extracting(PortalMyCarlosSendJobClient.Closed::state).containsExactly("declined", "expired");
+        assertThat(page.requests()).extracting(PortalMyCarlosSendJobClient.Closed::closedAt)
+                .containsExactly(1_800_000_100L, 1_800_000_000L);
+        assertThat(page.requests()).extracting(PortalMyCarlosSendJobClient.Closed::seq).containsExactly(8L, 12L);
+        assertThat(page.requests().get(0).toString()).doesNotContain(REF).doesNotContain("1800000100");
+    }
+
+    @Test
+    @DisplayName("should refuse a closed page the route file does not describe")
+    void shouldRefuseAClosedPage_outsideTheFile() throws IOException {
+        var good = closedRequest(REF, "declined", 1_800_000_000L, 5);
+        List<Object> broken = new ArrayList<>();
+        broken.add(Map.of("requests", List.of(good)));
+        broken.add(Map.of("requests", List.of(good), "after", 5, "extra", 1));
+        broken.add(Map.of("requests", List.of(good), "after", 4));
+        broken.add(Map.of("requests", List.of(good), "after", 6));
+        broken.add(Map.of("requests", List.of(), "after", 0));
+        broken.add(Map.of("requests", List.of(good), "after", "5"));
+        broken.add(Map.of("requests", List.of(closedRequest(REF, "declined", 1_800_000_000L, 3)), "after", 3));
+        broken.add(Map.of("requests", List.of(closedRequest(REF, "declined", 1_800_000_000L, 4)), "after", 4));
+        broken.add(Map.of("requests", List.of(closedRequest(REF, "withdrawn", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest(REF, "open", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest("short", "declined", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest(REF + "x", "declined", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest("FAKEref_0123456789+abc", "declined", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest(REF, "declined", 0, 5)), "after", 5));
+        var stringTime = new java.util.HashMap<>(good);
+        stringTime.put("closed_at", "1800000000");
+        broken.add(Map.of("requests", List.of(stringTime), "after", 5));
+        var extra = new java.util.HashMap<>(good);
+        extra.put("demographic_no", 7);
+        broken.add(Map.of("requests", List.of(extra), "after", 5));
+        var missing = new java.util.HashMap<>(good);
+        missing.remove("seq");
+        broken.add(Map.of("requests", List.of(missing), "after", 5));
+        String other = "FAKEref_9876543210-xyz";
+        broken.add(Map.of("requests", List.of(good, closedRequest(other, "expired", 1_800_000_000L, 5)), "after", 5));
+        broken.add(Map.of("requests", List.of(closedRequest(other, "expired", 1_800_000_000L, 6), good), "after", 5));
+        broken.add(Map.of("requests", List.of(good, closedRequest(REF, "expired", 1_800_000_000L, 6)), "after", 6));
+        for (Object body : broken) {
+            assertThatThrownBy(() -> client(new Fake().json(200, body)).closed(4, 2)).as(body.toString())
+                    .isInstanceOf(ContractBroken.class);
+        }
+        var twoGood = Map.of("requests", List.of(good, closedRequest(other, "expired", 1_800_000_000L, 6)), "after", 6);
+        assertThat(client(new Fake().json(200, twoGood)).closed(4, 2).after()).as("control: the same page fits 2").isEqualTo(6);
+        assertThatThrownBy(() -> client(new Fake().json(200, twoGood)).closed(4, 1))
+                .as("more than the limit").isInstanceOf(ContractBroken.class);
+        assertThatThrownBy(() -> client(new Fake().json(201, Map.of("requests", List.of(), "after", 4))).closed(4, 1))
+                .as("another status").isInstanceOf(ContractBroken.class);
+        assertThatThrownBy(() -> client(new Fake().json(422, Map.of("detail", List.of(Map.of("msg", "FAKE"))))).closed(4, 1))
+                .as("FastAPI's validation list").isInstanceOf(ContractBroken.class);
+        assertThatThrownBy(() -> client(new Fake().json(200, Map.of("requests", List.of(good), "after", 5))).closed(5, 1))
+                .as("a seq at the cursor").isInstanceOf(ContractBroken.class);
+    }
+
     @Test
     @DisplayName("should stop the whole job, on every route, when the portal refuses the caller")
     void shouldStopTheJob_whenThePortalRefusesTheCaller() {
@@ -341,6 +455,8 @@ class PortalMyCarlosSendJobClientUnitTest {
             assertThatThrownBy(() -> client(new Fake().answer(status, "application/json", body)).chunk(7, 0, 0, TOKEN))
                     .isInstanceOf(JobRefused.class);
             assertThatThrownBy(() -> client(new Fake().answer(status, "application/json", body)).result(7, TOKEN, "filed", ACK))
+                    .isInstanceOf(JobRefused.class);
+            assertThatThrownBy(() -> client(new Fake().answer(status, "application/json", body)).closed(0, 50))
                     .isInstanceOf(JobRefused.class);
         }
         assertThatThrownBy(() -> client(new Fake().json(403, Map.of("detail", "other"))).claim(1, 300))
