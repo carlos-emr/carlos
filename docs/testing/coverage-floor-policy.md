@@ -1355,3 +1355,12 @@ its floor to 99.16% lines, 99.17% instructions and 92.42% branches. No floor is
 lowered and no waiver is added. This focused measurement does not qualify
 release coverage.
 [Measured evidence](../../scripts/coverage/evidence/d2e42b490ccb6a28ea3da44fe2dd280fd6a7740dffe778b07302429af9e48330.json)
+
+The SonarCloud `java:S5866` follow-up on PR #7327 changed two pattern flags in
+`ScheduleParser`. It was re-measured at `d264fee439` in the same focused lane
+and container: 108 Surefire reports recording 5,816 test cases (5,821 in
+Maven's console summary) with zero failures, errors or skips. The importer
+binds the new blob; its floor is unchanged at 99.36% lines, 99.28% instructions
+and 94.18% branches. No floor is lowered and no waiver is added. This focused
+measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/fd9114d33d1138608d77b44c877a3bb780b8cb7743bacfab3cf0fbbd01664dbe.json)
