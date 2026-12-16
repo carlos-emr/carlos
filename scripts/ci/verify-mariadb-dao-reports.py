@@ -16,6 +16,7 @@ TIMELINE_CLASS = "io.github.carlos_emr.carlos.casemgmt.dao.TimelineNoteDaoIntegr
 SCHEDULE_TEMPLATE_FAMILY = "ScheduleTemplateLoaderIntegrationTest"
 STORED_UPLOAD_FAMILY = "StoredLabUploadIntegrationTest"
 BOUND_FAMILIES = {
+    "PortalBookingCancellationMariaDbIntegrationTest": "io.github.carlos_emr.carlos.integration.patientportal.booking.PortalBookingCancellationMariaDbIntegrationTest",
     "MeasurementServiceWriteReadIntegrationTest":
         "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest",
     "EFormInstanceServiceIntegrationTest":
@@ -70,6 +71,11 @@ CRITICAL = {
 # Surefire's default JUnit 5 names distinguish both boolean invocations. Counts
 # alone cannot prove archive-failure or demographic-audit regressions executed.
 REQUIRED_CASES = {
+    "PortalBookingCancellationMariaDbIntegrationTest": {
+        "shouldCommitOneCancellation_whenConcurrentRequestsRetry",
+        "shouldRefuse_whenStaffChangesTimeConcurrently",
+        "shouldRollBackAppointment_whenAuditInsertionFails",
+    },
     "MeasurementServiceWriteReadIntegrationTest": {
         "shouldStoreOneReading_whenDatedRequestsOverlap",
         "shouldArchiveAndAuditOriginal_whenCorrected",
@@ -484,6 +490,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                           SCHEDULE_TEMPLATE_FAMILY: 1,
                           "RptFormQueryIntegrationTest": 2},
             "flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "PortalBookingCancellationMariaDbIntegrationTest": len(REQUIRED_CASES["PortalBookingCancellationMariaDbIntegrationTest"]),
                          **CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6,
                        "BilledProviderReportDaoIntegrationTest": 2,
                        "LegacyLabNativeMariaDbIntegrationTest": 8, "ConsultationArchiveDaoIntegrationTest": 1,
@@ -527,6 +534,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                        "Growth0To36FormPersistenceIntegrationTest": 20, "EncounterFormDaoGroupedHistoryIntegrationTest": 2,
                        "RehabStudyFormDaoIntegrationTest": 69},
             "bc-flyway": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
+                         "PortalBookingCancellationMariaDbIntegrationTest": len(REQUIRED_CASES["PortalBookingCancellationMariaDbIntegrationTest"]),
                          "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementTransactionIntegrationTest": 2, "LabRoutingLookupDaoIntegrationTest": 6,
                            "LegacyLabNativeMariaDbIntegrationTest": 8,
                            "ConsultationArchiveDaoIntegrationTest": 1,
