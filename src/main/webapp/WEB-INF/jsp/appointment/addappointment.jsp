@@ -1590,8 +1590,8 @@ Ontario, Canada
                             <div class="col-sm-8">
                                 <div class="form-check mt-1">
                                     <input type="checkbox" class="form-check-input" name="smsPt" id="smsPt" value="text reminder"
-                                           <%= io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request,
-                                                   io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel.SMS) ? "checked" : "" %>>
+                                           <% if (io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request,
+                                                   io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel.SMS)) { %>checked<% } %>>
                                     <input type="hidden" name="smsPtShown" value="1">
                                 </div>
                             </div>

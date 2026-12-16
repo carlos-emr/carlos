@@ -116,7 +116,7 @@ class AppointmentReminderBoxJspRegressionTest {
                 "<fmt:message key=\"Appointment.formTextReminder\"/>",
                 "name=\"smsPt\" id=\"smsPt\" value=\"text reminder\"",
                 "AppointmentReminderChoice.isTicked(request,",
-                "ReminderChannel.SMS) ? \"checked\" : \"\" %>>",
+                "ReminderChannel.SMS)) { %>checked<% } %>>",
                 "<input type=\"hidden\" name=\"smsPtShown\" value=\"1\">",
                 "<% } %>");
     }
@@ -133,7 +133,7 @@ class AppointmentReminderBoxJspRegressionTest {
                 "AppointmentReminderChoice.isRequested(apptFromRequest.getId(),",
                 "ReminderChannel.SMS); %>",
                 "<fmt:message key=\"Appointment.formTextReminder\"/>",
-                "name=\"smsPt\" id=\"smsPt\" value=\"text reminder\" <%= smsReminderTicked ? \"checked\" : \"\" %>>",
+                "name=\"smsPt\" id=\"smsPt\" value=\"text reminder\" <% if (smsReminderTicked) { %>checked<% } %>>",
                 "<input type=\"hidden\" name=\"smsPtShown\" value=\"1\">",
                 "AppointmentReminderChoice.statusLine(loggedInInfo,",
                 "apptFromRequest, io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel.SMS,",

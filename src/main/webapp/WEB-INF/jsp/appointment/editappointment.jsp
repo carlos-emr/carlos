@@ -1580,7 +1580,7 @@
                         <label for="smsPt"><fmt:message key="Appointment.formTextReminder"/>:</label>
                     </td>
                     <td>
-                <input type="checkbox" class="form-check-input" name="smsPt" id="smsPt" value="text reminder" <%= smsReminderTicked ? "checked" : "" %>>
+                <input type="checkbox" class="form-check-input" name="smsPt" id="smsPt" value="text reminder" <% if (smsReminderTicked) { %>checked<% } %>>
                 <input type="hidden" name="smsPtShown" value="1">
                 <% io.github.carlos_emr.carlos.appointment.reminder.ReminderStatusLine smsReminderStatus = apptFromRequest == null ? null
                         : io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.statusLine(loggedInInfo,
