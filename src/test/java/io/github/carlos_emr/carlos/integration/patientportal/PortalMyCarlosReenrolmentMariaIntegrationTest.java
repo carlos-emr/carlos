@@ -85,14 +85,19 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
                 .thenAnswer(call -> audited.add(call.getArgument(0)));
     }
 
-    @AfterEach void closeSetting() {
-        if (codeOnly != null) codeOnly.close();
-        codeOnly = null;
+    /** The one {@code @AfterEach}, as the analyzer asks: the audit mock is closed even if closing the setting fails. */
+    @AfterEach void closeMocks() {
+        try {
+            closeSetting();
+        } finally {
+            if (log != null) log.close();
+            log = null;
+        }
     }
 
-    @AfterEach void closeAudit() {
-        if (log != null) log.close();
-        log = null;
+    private void closeSetting() {
+        if (codeOnly != null) codeOnly.close();
+        codeOnly = null;
     }
 
     /** The audit rows of one event of the device approval job, in the order they were written. */
