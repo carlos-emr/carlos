@@ -75,7 +75,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
  * Spring {@link JpaTransactionManager}, real commits and real rollbacks, in one of two modes:
  *
  * <ul>
- * <li><b>H2 (the default; runs in every build).</b> The committed V1.0.85 DDL with the MariaDB-only clauses
+ * <li><b>H2 (the default; runs in every build).</b> The V1.0.85, V1.0.87 and V1.0.93 DDL with MariaDB-only clauses
  * rewritten for H2 (see {@link #h2Ddl}). Every database is unique and destroyed after the class.</li>
  * <li><b>MariaDB (opt in).</b> Set {@code -Dmycarlos.approval.test.credentials=<file>}, a JSON file with {@code url},
  * {@code username}, {@code password} and {@code schema}. The schema must be a scratch schema whose name contains
@@ -114,7 +114,9 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     private static final String FOREIGN_KEY_REFUSED = "(?is).*(Referential integrity|foreign key constraint fails).*";
     private static final Path MIGRATION = Path.of(System.getProperty("basedir", "."),
             "database/mysql/migration/common/V1.0.85__mycarlos_accepted_device_approval.sql");
-    /** Lets a device removed in the portal be recorded (removal_reason 'portal', no provider); applied after V1.0.85. */
+    private static final Path CODE_MIGRATION = Path.of(System.getProperty("basedir", "."),
+            "database/mysql/migration/common/V1.0.87__mycarlos_device_approval_code.sql");
+    /** Lets a device removed in the portal be recorded (removal_reason 'portal', no provider). */
     private static final Path PORTAL_REMOVAL_MIGRATION = Path.of(System.getProperty("basedir", "."),
             "database/mysql/migration/common/V1.0.93__mycarlos_portal_device_removal.sql");
     private static final int PATIENT = 1;
@@ -196,7 +198,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             dbPassword = settings.path("password").asText();
             schema = settings.path("schema").asText();
             // The test deletes every approval row in the schema: only a schema that says it is a scratch one is accepted.
-            if (!schema.matches("[a-z0-9_]*(scratch|runtime)[a-z0-9_]*")) {
+            if (!(schema.matches("[a-z0-9_]+") && (schema.contains("scratch") || schema.contains("runtime")))) {
                 throw new IllegalStateException("the MariaDB schema for this test must be a scratch schema (its name contains scratch or runtime)");
             }
             try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT DATABASE()")) {
@@ -230,6 +232,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
 
     /** The statements that empty a MariaDB scratch schema's approval tables (constants, never request data). */
     private static final List<String> EMPTY_STATEMENTS = List.of(
+            "DELETE FROM mycarlos_device_approval_code",
             "DELETE FROM mycarlos_device_approval_outbox",
             "DELETE FROM mycarlos_accepted_device",
             "DELETE FROM mycarlos_device_approval_challenge",
@@ -333,12 +336,14 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             emptyMariaDbTables();
         } else {
             // A new schema per test: the tables are dropped (circular foreign keys need CASCADE) and rebuilt from the real migration.
+            exec("DROP TABLE IF EXISTS mycarlos_device_approval_code CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_outbox CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_accepted_device CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_patient_binding CASCADE");
             exec("DROP TABLE IF EXISTS providerLabRoutingLock");
             for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
+            for (String statement : h2Ddl(Files.readString(CODE_MIGRATION, StandardCharsets.UTF_8))) exec(statement);
             for (String statement : h2Ddl(Files.readString(PORTAL_REMOVAL_MIGRATION, StandardCharsets.UTF_8))) exec(statement);
             exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
             exec("DELETE FROM demographic");
@@ -703,6 +708,27 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
                 .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
 
         assertThat(count("mycarlos_device_approval_challenge")).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRequireStaffForTheNextDevice_whenTheCodeJobPollsAfterRemoval() throws Exception {
+        var firstCode = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"), true);
+        var original = service.acceptFromCode(PATIENT, firstCode.challengeId(), row -> true).device();
+        service.removeFromStaff(session, PATIENT, original.kid(), "in_person");
+        nextChallenge = freshChallengeId();
+        String intent = mintIntent("rogue", UUID.randomUUID(), null);
+
+        var fresh = service.createOrReadExactChallenge(PATIENT, intent, true);
+
+        assertThat(fresh.kind()).isEqualTo("staff_first");
+        assertThatThrownBy(() -> service.acceptFromCode(PATIENT, fresh.challengeId(), row -> true))
+                .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+        assertThat(service.createOrReadExactChallenge(PATIENT, intent)).isEqualTo(fresh);
+        assertThat(acceptFirst(fresh).device().bindingId()).isEqualTo(original.bindingId());
+        assertThat(acceptFirst(fresh).historical()).isTrue();
+        var previous = service.acceptFromCode(PATIENT, firstCode.challengeId(), row -> true);
+        assertThat(previous.historical()).isTrue();
+        assertThat(previous.device().current()).isFalse();
     }
 
     @Test

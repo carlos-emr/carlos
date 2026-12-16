@@ -137,12 +137,9 @@ final class PortalMyCarlosDeviceApprovalService {
         }
     }
     /**
-     * One committed decision, handed to the audit consumer after commit: {@code operation} is "accepted" or
-     * "removed", {@code provider} the staff member (null when the approval was imported from the portal).
-     */
-    /**
-     * One committed decision, for the audit log. {@code detail} is a fixed word or null: for a staff removal, how staff
-     * checked that the request came from the patient ({@code identity=<check>}); never a key or free text.
+     * An acceptance or removal recorded in the decision's transaction. {@code provider} identifies the staff
+     * member when one is involved. For staff removals {@code detail} records the identity check as
+     * {@code identity=<check>}. It never contains a key or free text.
      */
     record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider, String detail) {
         Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {
@@ -292,6 +289,16 @@ final class PortalMyCarlosDeviceApprovalService {
     }
 
     PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent) {
+        return createOrReadExactChallenge(patient, exactIntent, false);
+    }
+
+    /**
+     * @param byCode whether the first device on a new binding is to be approved with an emailed clinic
+     *        code (kind {@code code}, mycarlos#141). After all devices are removed, staff approve the
+     *        next device. A re-link with a predecessor is {@code accepted_device} either way, and
+     *        an existing challenge is returned unchanged
+     */
+    PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent, boolean byCode) {
         standalone();
         Checks.positive(patient);
         current();
@@ -322,19 +329,23 @@ final class PortalMyCarlosDeviceApprovalService {
             var pending = challenges.findOpenForPatientForUpdate(cfg.clinic, patient);
             String predecessorKid = intent.claims().text("predecessor_device_key_id");
             PortalMyCarlosAcceptedDevice predecessor = null;
+            String kind;
             if (bound.isEmpty()) {
                 if (predecessorKid != null) throw refuse("predecessor_not_accepted");
                 if (bindings.findByClinicRecipientForUpdate(cfg.clinic, recipient).isPresent()) throw refuse("binding_changed");
+                kind = byCode ? "code" : "staff_first";
             } else {
                 binding(cfg, bound.get(), patient, recipient);
                 if (predecessorKid == null) {
                     // No device of the patient vouches for this one. While one is current, only it can (a replacement);
                     // once every one is removed, staff approve the new device as a first device on the same binding.
                     if (anyCurrent(bound.get())) throw refuse("staff_required");
+                    kind = "staff_first";
                 } else {
                     predecessor = devices.findByKidForUpdate(predecessorKid).orElseThrow(() -> refuse("predecessor_not_accepted"));
                     if (predecessor.bindingId() != bound.get().id()) throw refuse("predecessor_not_accepted");
                     if (!predecessor.current()) throw refuse("predecessor_removed");
+                    kind = "accepted_device";
                 }
             }
             if (devices.findByKidForUpdate(intent.candidate().kid()).isPresent()) throw refuse("approval_conflict");
@@ -347,7 +358,7 @@ final class PortalMyCarlosDeviceApprovalService {
             var keys = catalogue(inventory, cfg);
             SigningIdentity identity = activeSigner(keys);
             Long predecessorVersion = predecessor == null ? null : predecessor.version();
-            var context = List.of("challenge", cfg.hash(), exactIntent, patient, predecessor == null ? "" : predecessor,
+            var context = List.of("challenge", cfg.hash(), exactIntent, patient, predecessor == null ? "" : predecessor, kind,
                     identity, inventory.orElseThrow().generation(), inventory.orElseThrow().toStoredJson());
             Bytes nextId = memo.challenge(context, challengeIds);
             if (challenges.findByChallengeForUpdate(nextId).isPresent()
@@ -367,7 +378,6 @@ final class PortalMyCarlosDeviceApprovalService {
                 }
             }
             if (live >= 3) throw refuse("approval_unavailable");
-            String kind = predecessor == null ? "staff_first" : "accepted_device";
             Material material = memo.material(context, () -> {
                 Bytes id = nextId;
                 long expiry = Math.min(now.getEpochSecond() > Long.MAX_VALUE - 600 ? Long.MAX_VALUE : now.getEpochSecond() + 600, intent.claims().epoch("exp"));
@@ -398,6 +408,15 @@ final class PortalMyCarlosDeviceApprovalService {
     }
 
     Decision acceptFirstFromStaff(LoggedInInfo session, int patient, Bytes challengeId, Bytes expectedChallengeHash, String exactFingerprint) {
+        return acceptFirstFromStaff(session, patient, challengeId, expectedChallengeHash, exactFingerprint, row -> false);
+    }
+
+    /**
+     * @param codeMatched read under the challenge's lock: whether a {@code code} challenge's emailed
+     *        code already matched and the clinic's policy also asks for staff ({@code code_and_staff})
+     */
+    Decision acceptFirstFromStaff(LoggedInInfo session, int patient, Bytes challengeId, Bytes expectedChallengeHash,
+            String exactFingerprint, java.util.function.Predicate<PortalMyCarlosDeviceApprovalChallenge> codeMatched) {
         standalone();
         current();
         staff(session, patient, SecurityInfoManager.WRITE);
@@ -413,7 +432,8 @@ final class PortalMyCarlosDeviceApprovalService {
             Actor actor = staff(session, patient, SecurityInfoManager.WRITE);
             requireEqual(cfg.hash(), current().hash());
             requireEqual(row.challengeHash(), expectedChallengeHash);
-            if (!"staff_first".equals(row.kind())) throw refuse("staff_required");
+            // A code challenge reaches staff only once its code matched under code_and_staff (mycarlos#141).
+            if ("code".equals(row.kind()) ? !codeMatched.test(row) : !"staff_first".equals(row.kind())) throw refuse("staff_required");
             String fingerprint = HexFormat.of().formatHex(PortalMyCarlosDeviceApprovalCodec.exact32(row.candidateKid()));
             if (!fingerprint.equals(exactFingerprint)) throw new SecurityException("full device fingerprint confirmation required");
             if (row.consumedAt() != null) return historical(cfg, patient, row, bound, candidate, null, priorDecision);
@@ -425,7 +445,8 @@ final class PortalMyCarlosDeviceApprovalService {
                 // open (made after an earlier removal, before that approval): it is older than the removal staff or
                 // the patient just made. Times are whole seconds, so a challenge from the removal's own second passes.
                 binding(cfg, bound.get(), patient, row.recipientId());
-                if (row.bindingId() == null || row.bindingId() != bound.get().id() || anyCurrent(bound.get())) throw refuse("staff_required");
+                if (!"staff_first".equals(row.kind()) || row.bindingId() == null
+                        || row.bindingId() != bound.get().id() || anyCurrent(bound.get())) throw refuse("staff_required");
                 Instant lastRemoval = latestRemoval(bound.get());
                 if (lastRemoval != null && row.issuedAt().isBefore(lastRemoval)) throw refuse("staff_required");
             }
@@ -441,6 +462,119 @@ final class PortalMyCarlosDeviceApprovalService {
             var target = bound.isPresent() ? bound.get() : bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient,
                     row.recipientId(), cfg.publicBase, cfg.internalOrigin, cfg.hash(), row.candidateKid(), now, 0));
             return commitAcceptance(row, target, null, actor, acceptance, cfg, now);
+        });
+    }
+
+    /**
+     * Accepts a first device whose emailed clinic code matched (policy {@code code}, mycarlos#141).
+     * No staff member is involved: the code went only to the patient's chart email. The caller's
+     * source authorization (the device-code job) stands in for staff on the patient's page.
+     *
+     * @param codeMatched read under the challenge's lock: whether its code matched and the policy
+     *        needs no staff step
+     */
+    Decision acceptFromCode(int patient, Bytes challengeId,
+            java.util.function.Predicate<PortalMyCarlosDeviceApprovalChallenge> codeMatched) {
+        standalone();
+        Checks.positive(patient);
+        current();
+        source.requireTrustedSource(patient);
+        Memo memo = new Memo();
+        return transactions.withSigningInventory(inventory -> {
+            Current cfg = current();
+            var row = challenges.findByChallengeForUpdate(challengeId).orElseThrow(() -> refuse("approval_not_found"));
+            var bound = bindings.findByClinicPatientForUpdate(cfg.clinic, patient);
+            challenge(cfg, row, patient);
+            var candidate = devices.findByKidForUpdate(row.candidateKid());
+            var recipientBinding = bindings.findByClinicRecipientForUpdate(cfg.clinic, row.recipientId());
+            var priorDecision = outbox.findMessageForUpdate(row.challengeId(), "decision");
+            source.requireTrustedSource(patient);
+            requireEqual(cfg.hash(), current().hash());
+            if (!"code".equals(row.kind()) || !codeMatched.test(row)) throw refuse("staff_required");
+            if (row.consumedAt() != null) return historical(cfg, patient, row, bound, candidate, null, priorDecision);
+            if (bound.isPresent()) throw refuse("staff_required");
+            if (priorDecision.isPresent()) throw refuse("approval_conflict");
+            if (row.cancelledAt() != null) throw refuse("challenge_cancelled");
+            if (candidate.isPresent() || recipientBinding.isPresent()) throw refuse("binding_changed");
+            var keys = catalogue(inventory, cfg);
+            SigningIdentity identity = activeSigner(keys);
+            Instant now = now();
+            verifyNew(row, keys, null, cfg, now);
+            Material acceptance = acceptance(row, null, null, cfg, inventory.orElseThrow(), identity, keys, now, memo);
+            var newBinding = bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient, row.recipientId(),
+                    cfg.publicBase, cfg.internalOrigin, cfg.hash(), row.candidateKid(), now, 0));
+            return commitAcceptance(row, newBinding, null, null, acceptance, cfg, now);
+        });
+    }
+
+    /**
+     * Ends an open clinic code request for good (mycarlos#141): the challenge is cancelled and its
+     * decision queued. {@code code_attempts} after the fifth wrong code ({@code refused});
+     * {@code challenge_expired} when its code can no longer be checked here, as after a restart
+     * ({@code expired}, and the device offers a new request). Repeating it once done changes nothing.
+     *
+     * @return whether this call ended the request (false when it already had ended so)
+     */
+    boolean endCodeChallenge(int patient, Bytes challengeId, String reason) {
+        standalone();
+        Checks.positive(patient);
+        Checks.require("code_attempts".equals(reason) || "challenge_expired".equals(reason));
+        current();
+        source.requireTrustedSource(patient);
+        return transactions.withApprovalState(() -> {
+            Current cfg = current();
+            var row = challenges.findByChallengeForUpdate(challengeId).orElseThrow(() -> refuse("approval_not_found"));
+            challenge(cfg, row, patient);
+            var priorDecision = outbox.findMessageForUpdate(row.challengeId(), "decision");
+            source.requireTrustedSource(patient);
+            requireEqual(cfg.hash(), current().hash());
+            if (!"code".equals(row.kind())) throw refuse("approval_conflict");
+            if (!row.pending()) {
+                if (reason.equals(row.cancellationReason())) return false;
+                throw refuse("approval_conflict");
+            }
+            if (priorDecision.isPresent()) throw refuse("approval_conflict");
+            cancel(row, now(), reason, cfg);
+            return true;
+        });
+    }
+
+    /** Why a clinic code request was cancelled when its code could not be emailed (mycarlos#141). */
+    static final String CODE_NOT_SENT = "code_not_sent";
+
+    /**
+     * Cancels a clinic code request whose code could not be emailed (mycarlos#141), reason
+     * {@value #CODE_NOT_SENT}. The portal never got its challenge and refuses a decision for a
+     * request without one, so none is queued: the portal request runs out by itself, and the
+     * patient's next first-device request goes to staff. Repeating it once done changes nothing.
+     *
+     * @return whether this call ended the request (false when it already had ended so)
+     */
+    boolean endUnsentCodeChallenge(int patient, Bytes challengeId) {
+        standalone();
+        Checks.positive(patient);
+        current();
+        source.requireTrustedSource(patient);
+        return transactions.withApprovalState(() -> {
+            Current cfg = current();
+            var row = challenges.findByChallengeForUpdate(challengeId).orElseThrow(() -> refuse("approval_not_found"));
+            challenge(cfg, row, patient);
+            var challengeMessage = outbox.findMessageForUpdate(row.challengeId(), "challenge");
+            var priorDecision = outbox.findMessageForUpdate(row.challengeId(), "decision");
+            source.requireTrustedSource(patient);
+            requireEqual(cfg.hash(), current().hash());
+            if (!"code".equals(row.kind())) throw refuse("approval_conflict");
+            if (!row.pending()) {
+                if (CODE_NOT_SENT.equals(row.cancellationReason())) return false;
+                throw refuse("approval_conflict");
+            }
+            // A challenge the portal may already have must end with a decision instead.
+            if (priorDecision.isPresent() || challengeMessage.isPresent()
+                    && (challengeMessage.get().publishedAt() != null || challengeMessage.get().leaseToken() != null)) {
+                throw refuse("approval_conflict");
+            }
+            challenges.terminal(row, row.cancelled(now(), CODE_NOT_SENT));
+            return true;
         });
     }
 
@@ -553,6 +687,7 @@ final class PortalMyCarlosDeviceApprovalService {
         requireEqual(accepted.kid(), challenge.candidateKid());
         requireEqual(accepted.x25519(), challenge.candidateX());
         requireEqual(accepted.ed25519(), challenge.candidateEd());
+        if (challenge.kind().equals("code")) requireEqual(binding.rootKid(), accepted.kid());
         if (challenge.kind().equals("staff_first") && !binding.rootKid().equals(accepted.kid())) {
             // A fresh first device on an existing binding: the binding's root device was removed before it was accepted.
             var root = devices.findByKidForUpdate(binding.rootKid()).orElseThrow(() -> refuse("invalid_proof"));
@@ -673,7 +808,8 @@ final class PortalMyCarlosDeviceApprovalService {
     private void cancel(PortalMyCarlosDeviceApprovalChallenge row, Instant now, String reason, Current cfg) {
         challenges.terminal(row, row.cancelled(now, reason));
         enqueue(row, "decision", json("challenge_id", PortalMyCarlosDeviceApprovalCodec.base64(row.challengeId().copy()),
-                "status", reason.equals("challenge_expired") ? "expired" : "cancelled", "acceptance", null, "reason", reason), cfg, now);
+                "status", reason.equals("challenge_expired") ? "expired" : reason.equals("code_attempts") ? "refused" : "cancelled",
+                "acceptance", null, "reason", reason), cfg, now);
     }
     private static Bytes removalBody(UUID command, int patient, String recipient, String kid, Instant at) {
         return json("removal_id", command.toString(), "demographic_no", patient, "recipient_id", recipient,
@@ -835,7 +971,7 @@ final class PortalMyCarlosDeviceApprovalService {
         }
         static void keys(String kid, Bytes x, Bytes ed) { new DeviceKeys(kid, x, ed);
         }
-        static void approvalKind(String kind) { require("staff_first".equals(kind) || "accepted_device".equals(kind));
+        static void approvalKind(String kind) { require("staff_first".equals(kind) || "accepted_device".equals(kind) || "code".equals(kind));
         }
         static void uuid(UUID value) { require(value != null && value.version() == 4 && value.variant() == 2);
         }

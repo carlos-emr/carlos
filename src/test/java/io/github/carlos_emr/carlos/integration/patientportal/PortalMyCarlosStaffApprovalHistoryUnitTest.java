@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,7 +58,8 @@ class PortalMyCarlosStaffApprovalHistoryUnitTest {
     private static final int PATIENT = 42;
 
     @Test
-    void shouldListEveryDevice_whenTheHistoryIsLongerThanOnePage() {
+    void shouldListEveryDevice_whenTheHistoryIsLongerThanOnePage() throws Exception {
+        var f = new PortalMyCarlosDeviceApprovalStateTestSupport.Fixture();
         var info = mock(LoggedInInfo.class);
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(info), anyString(), anyString(), eq(Integer.toString(PATIENT)))).thenReturn(true);
@@ -73,11 +75,9 @@ class PortalMyCarlosStaffApprovalHistoryUnitTest {
         when(core.readCurrentAndRetainedHistory(info, PATIENT, 50L, 50))
                 .thenReturn(new PortalMyCarlosDeviceApprovalService.History(lastPage, false));
         var staff = new PortalMyCarlosStaffApprovalService(transactions, mock(EntityManagerFactory.class), security,
-                mock(PropertyDao.class), () -> {
-                    throw new AssertionError("reading the history needs no configuration here");
-                }, (source, current) -> core, portal -> null);
+                mock(PropertyDao.class), () -> f.current, (source, current) -> core, portal -> null, f.clock, () -> 100);
 
-        var state = staff.read(info, PATIENT);
+        var state = readWhileCodesPaused(staff, info, PATIENT);
 
         var expected = new ArrayList<String>();
         firstPage.forEach(device -> expected.add(device.kid()));
@@ -107,17 +107,26 @@ class PortalMyCarlosStaffApprovalHistoryUnitTest {
         when(security.hasPrivilege(eq(f.session), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(f.session), anyInt())).thenReturn(true);
         var staff = new PortalMyCarlosStaffApprovalService(transactions, mock(EntityManagerFactory.class), security,
-                mock(PropertyDao.class), () -> {
-                    throw new AssertionError("reading the history needs no configuration here");
-                }, (source, current) -> f.service, portal -> null);
+                mock(PropertyDao.class), () -> f.current, (source, current) -> f.service, portal -> null, f.clock, () -> 100);
         clearInvocations(f.devices);
 
-        var state = staff.read(f.session, 1);
+        var state = readWhileCodesPaused(staff, f.session, 1);
 
         assertThat(state.devices()).as("every row, once").hasSize(count);
         verify(f.devices).historyForUpdate(accepted.bindingId(), 0L, 51);
         if (count == 51) verify(f.devices).historyForUpdate(accepted.bindingId(), 50L, 51);
         verify(f.devices, times(count == 50 ? 1 : 2)).historyForUpdate(anyLong(), anyLong(), anyInt());
+    }
+
+    private static PortalMyCarlosStaffApprovalService.State readWhileCodesPaused(
+            PortalMyCarlosStaffApprovalService staff, LoggedInInfo info, int patient) {
+        try (var limit = mockConstruction(PortalMyCarlosCodeGuessLimit.class, (mock, context) ->
+                when(mock.wrongCodesInClinicSince(anyString(), any())).thenReturn(100L))) {
+            var state = staff.read(info, patient);
+            assertThat(state.clinicCodesPaused()).isTrue();
+            assertThat(limit.constructed()).hasSize(1);
+            return state;
+        }
     }
 
     private static PortalMyCarlosAcceptedDevice withId(PortalMyCarlosAcceptedDevice d, long id) {
