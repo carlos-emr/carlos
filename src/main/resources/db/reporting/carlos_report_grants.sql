@@ -161,6 +161,8 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('clinic_location', 'reportable', NULL, NULL),
 ('clinic_nbr', 'reportable', NULL, NULL),
 ('clinical_program', 'reportable', NULL, NULL),
+('cms_context_log', 'restricted', NULL, 'Private clinical context audit records'),
+('cms_context_session', 'restricted', NULL, 'Private clinical context session state'),
 ('clinical_program_referral', 'restricted', NULL, 'Clinical program referrals may include confidential behavioral health programs; use authorized program workflows'),
 ('clinical_program_staff', 'reportable', NULL, NULL),
 ('config_Immunization', 'reportable', NULL, NULL),
