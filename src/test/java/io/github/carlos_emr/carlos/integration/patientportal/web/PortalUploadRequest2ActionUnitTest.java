@@ -204,6 +204,18 @@ class PortalUploadRequest2ActionUnitTest {
     }
 
     @Test
+    @DisplayName("should name the staff member's recorded name when it is empty or too long to show")
+    void shouldNameTheRecordedName_whenItCannotBeShown() throws Exception {
+        when(requests.ask(any(), any(), any())).thenThrow(refusal("bad_provider"));
+
+        JsonNode payload = execute();
+
+        assertThat(payload.toString()).contains("bad_provider")
+                .contains("Your name as recorded in CARLOS cannot be shown to the patient.");
+        audit.verifyNoInteractions();
+    }
+
+    @Test
     @DisplayName("should audit an attempt whose outcome is unknown")
     void shouldAuditAttempt_whenTheOutcomeIsUnknown() throws Exception {
         when(requests.ask(any(), any(), any())).thenThrow(refusal("outcome_unknown"));

@@ -113,7 +113,9 @@ final class PortalUploadRequestDao {
             created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
             created_by_provider_no,state_changed_at,row_version
             FROM mycarlos_upload_request
-            WHERE BINARY clinic_id=BINARY ? AND BINARY request_ref=BINARY ? FOR UPDATE""";
+            WHERE clinic_id=? AND request_ref=? FOR UPDATE""";
+    // No BINARY here: both columns are _bin in the table, and a function on them would keep this
+    // locking read off the (clinic_id, request_ref) unique key, so it would lock every row it scanned.
     private static final String OPEN_FOR_UPDATE = """
             SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
             created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,

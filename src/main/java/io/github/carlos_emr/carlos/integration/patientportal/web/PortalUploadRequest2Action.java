@@ -173,7 +173,8 @@ public class PortalUploadRequest2Action extends PortalJsonAction {
         if (known != null) {
             return known;
         }
-        if (reason.startsWith("provider_")) {
+        // bad_provider: a recorded name that is empty or too long to show (the contract's own check).
+        if (reason.startsWith("provider_") || reason.equals("bad_provider")) {
             return NAME_REFUSED;
         }
         if (reason.startsWith("need_") || reason.startsWith("why_")) {

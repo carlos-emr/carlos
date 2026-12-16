@@ -109,7 +109,7 @@ public class PatientPortalService implements Closeable {
             "request_conflict", "recipient_mismatch", "device_not_accepted", "bad_copies", "duplicate_device",
             "bad_sealed_copy", "bad_window", "bad_time", "expired", "serial_rollback", "serial_reused",
             "bad_statement", "object_too_large", "bad_type", "bad_id", "clinic_mismatch", "bad_serial",
-            "bad_number",
+            "bad_number", "bad_request_ref", "bad_max_files", "bad_max_bytes",
             PatientPortalException.MODULE_DISABLED_DETAIL,
             PatientPortalException.MODULE_SWITCHES_UNAVAILABLE_DETAIL);
 

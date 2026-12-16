@@ -128,7 +128,7 @@
         function refusal(body) {
             const reason = /^[a-z0-9_]{1,64}$/.test(body.reason) ? body.reason : '';
             const keys = ['refusal.' + reason];
-            if (reason.startsWith('provider_') && reason !== 'provider_limit') {
+            if ((reason.startsWith('provider_') && reason !== 'provider_limit') || reason === 'bad_provider') {
                 keys.push('refusal.name');
             } else if (reason.startsWith('need_') || reason.startsWith('why_')) {
                 keys.push('refusal.text');
