@@ -142,6 +142,7 @@ public final class NoteLockLease {
                 held.setIpAddress(ipAddress);
                 held.setSessionId(sessionId);
                 held.setLockAcquired(claimed);
+                held.setTakenByThisRequest(true);
                 return held;
             }
             // Its holder renewed, moved or released it at this very moment. Look once more and
@@ -160,6 +161,25 @@ public final class NoteLockLease {
             held.setLocked(true);
         }
         return held;
+    }
+
+    /**
+     * Whether another provider's lock would stop this provider from taking a saved note: the case in
+     * which {@link #acquire} reports the note as locked. It only reads (#6132): opening a note to read
+     * it takes, claims and renews nothing. A lock nobody has renewed within the lease does not count,
+     * since {@link #acquire} would hand it over. A new note (id 0) is never locked by another provider.
+     *
+     * @param noteId the saved note, or 0 (or null) for an unsaved new note
+     * @param now the current time in epoch milliseconds
+     * @param timeoutMillis the lease length, from {@link #timeoutMillis()}
+     */
+    static boolean heldByAnother(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo, String providerNo,
+                                 long now, long timeoutMillis) {
+        if (noteId == null || noteId == 0L) {
+            return false;
+        }
+        CasemgmtNoteLock held = dao.findByNoteDemo(demographicNo, noteId);
+        return held != null && !Objects.equals(held.getProviderNo(), providerNo) && !isIdle(held, now, timeoutMillis);
     }
 
     /**
@@ -222,6 +242,7 @@ public final class NoteLockLease {
         lock.setSessionId(sessionId);
         lock.setLockAcquired(new Date(now));
         dao.persist(lock);
+        lock.setTakenByThisRequest(true);
         return lock;
     }
 }

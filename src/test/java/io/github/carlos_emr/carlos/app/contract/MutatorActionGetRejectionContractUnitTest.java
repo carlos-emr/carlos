@@ -167,6 +167,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessage2Action", "_msg", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action", "_portal.invite", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action", "_portal.booking_prompt", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalSelfBookingAvailability2Action", "_admin", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action", "_portal.account", "w"),
                 // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
                 // result, a printout reads that result, and saving a default writes a preference.

@@ -26,6 +26,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyChar;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -43,6 +46,7 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,11 +73,11 @@ class PortalOfferedSlotLoaderUnitTest {
         ScheduleTemplateCode code = new ScheduleTemplateCode();
         code.setDuration("15");
         when(codes.getByCode(anyChar())).thenReturn(code);
-        when(appointments.findByProviderAndDayandNotStatus(any(), any(), eq("C"))).thenReturn(List.of());
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101"))).thenReturn(List.of());
     }
 
     /** A day template from "HH:mm" to code, in 15-minute template slots. */
-    private void template(LocalDate day, Map<String, Character> slots) {
+    private DayWorkSchedule template(LocalDate day, Map<String, Character> slots) {
         TreeMap<Calendar, Character> timeSlots = new TreeMap<>();
         slots.forEach((time, code) -> timeSlots.put(
                 GregorianCalendar.from(day.atTime(LocalTime.parse(time)).atZone(ZONE)), code));
@@ -82,6 +86,7 @@ class PortalOfferedSlotLoaderUnitTest {
         schedule.setTimeSlots(timeSlots);
         when(schedules.getDayWorkSchedule(eq("101"), eq(GregorianCalendar.from(day.atStartOfDay(ZONE)))))
                 .thenReturn(schedule);
+        return schedule;
     }
 
     /** As Hibernate loads them: TIME columns arrive as java.sql.Time, whose toInstant() throws. */
@@ -115,8 +120,22 @@ class PortalOfferedSlotLoaderUnitTest {
     void shouldSkipTimes_whenAnAppointmentOverlaps() {
         template(MONDAY, Map.of("09:00", 'B', "09:15", 'B', "09:30", 'B'));
         // CARLOS ends a 15-minute 09:15 visit at 09:29.
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:15", "09:29")));
+        assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
+                .containsExactly("09:00", "09:30");
+    }
+
+    @Test
+    void shouldSkipTimes_whenAnOverlappingAppointmentHasNoStatus() {
+        template(MONDAY, Map.of("09:00", 'B', "09:15", 'B', "09:30", 'B'));
+        // appointment.status is nullable: a NULL-status visit still occupies 09:15, a cancelled one frees 09:30.
+        Appointment cancelled = booked(MONDAY, "09:30", "09:44");
+        cancelled.setStatus("C");
+        Appointment noStatus = booked(MONDAY, "09:15", "09:29");
+        noStatus.setStatus(null);
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(noStatus, cancelled));
         assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
                 .containsExactly("09:00", "09:30");
     }
@@ -130,6 +149,61 @@ class PortalOfferedSlotLoaderUnitTest {
         // 09:00 would run into the 'A' slot; 09:45 would run off the end of the template.
         assertThat(starts(loader.load("101", MONDAY, MONDAY, 8, Set.of(), SETTINGS, NOW)))
                 .containsExactly("09:30");
+    }
+
+    @Test
+    void shouldNeverOfferTimesFromTheNextDay_whenADstTemplateSpillsPastMidnight() {
+        LocalDate springForward = LocalDate.of(2026, 3, 8);
+        TreeMap<Calendar, Character> slots = new TreeMap<>();
+        slots.put(GregorianCalendar.from(springForward.atTime(23, 45).atZone(ZONE)), 'B');
+        slots.put(GregorianCalendar.from(springForward.plusDays(1).atStartOfDay(ZONE)), 'B');
+        DayWorkSchedule schedule = new DayWorkSchedule();
+        schedule.setTimeSlotDurationMin(15);
+        schedule.setTimeSlots(slots);
+        when(schedules.getDayWorkSchedule("101", GregorianCalendar.from(springForward.atStartOfDay(ZONE))))
+                .thenReturn(schedule);
+
+        var times = loader.load("101", springForward, springForward, 8, Set.of(), SETTINGS,
+                springForward.minusDays(2).atStartOfDay(ZONE));
+        assertThat(starts(times)).containsExactly("23:45");
+    }
+
+    @Test
+    void shouldBlockBothOffsets_whenAnAppointmentOccupiesARepeatedClockTime() {
+        LocalDate fallBack = LocalDate.of(2026, 11, 1);
+        DayWorkSchedule day = template(fallBack, Map.of("01:00", 'B', "01:15", 'B', "01:30", 'B'));
+        ZonedDateTime early = fallBack.atTime(1, 15).atZone(ZONE);
+        ZonedDateTime late = early.withLaterOffsetAtOverlap();
+        day.getTimeSlots().put(GregorianCalendar.from(late), 'B');
+        day.getTimeSlots().put(GregorianCalendar.from(late.plusMinutes(15)), 'B');
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start).contains(early, late);
+
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(booked(fallBack, "01:15", "01:29")));
+
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start)
+                .containsExactly(early.minusMinutes(15), late.plusMinutes(15));
+        assertThat(loader.isOpen("101", late, 15, SETTINGS, NOW)).isFalse();
+    }
+
+    @Test
+    void shouldBlockOnlyThePossibleInterval_whenBookingClocksAreReversedByFallBack() {
+        LocalDate fallBack = LocalDate.of(2026, 11, 1);
+        DayWorkSchedule day = template(fallBack, Map.of("01:30", 'B', "01:45", 'B'));
+        ZonedDateTime early = fallBack.atTime(1, 30).atZone(ZONE);
+        ZonedDateTime late = fallBack.atTime(1, 0).atZone(ZONE).withLaterOffsetAtOverlap();
+        day.getTimeSlots().put(GregorianCalendar.from(late), 'B');
+        day.getTimeSlots().put(GregorianCalendar.from(late.plusMinutes(15)), 'B');
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(booked(fallBack, "01:45", "01:14")));
+
+        assertThat(loader.load("101", fallBack, fallBack, 8, Set.of(), SETTINGS, NOW))
+                .extracting(PortalOfferedSlotLoader.OpenTime::start)
+                .containsExactly(early, late.plusMinutes(15));
+        assertThat(loader.isOpen("101", early.plusMinutes(15), 15, SETTINGS, NOW)).isFalse();
+        assertThat(loader.isOpen("101", late, 15, SETTINGS, NOW)).isFalse();
     }
 
     @Test
@@ -165,13 +239,172 @@ class PortalOfferedSlotLoaderUnitTest {
     }
 
     @Test
+    void shouldHaveAnOpenTime_whenABookableTimeIsInTheWindow() {
+        template(MONDAY, Map.of("09:00", 'B', "09:15", 'A'));
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, NOW)).isTrue();
+    }
+
+    @Test
+    void shouldHaveNoOpenTime_whenNothingBookableIsLeftInTheWindow() {
+        // Only another code, so nothing is bookable.
+        template(MONDAY, Map.of("09:00", 'A', "09:15", 'A'));
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, NOW)).isFalse();
+        // The one bookable time is taken.
+        template(MONDAY, Map.of("09:00", 'B'));
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
+                .thenReturn(List.of(booked(MONDAY, "09:00", "09:14")));
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, NOW)).isFalse();
+        // A bookable time inside the lead time (24 hours) is not offerable, so it does not count.
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101"))).thenReturn(List.of());
+        ZonedDateTime tooLate = MONDAY.atTime(8, 0).atZone(ZONE);
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY, SETTINGS, tooLate)).isFalse();
+        // And a window that ends before it starts has none.
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY.minusDays(1), SETTINGS, NOW)).isFalse();
+    }
+
+    @Test
+    void shouldHaveNoOpenTime_andReadNoSchedule_whenTheClinicChoseNoCodes() {
+        PortalBookingSettings none = new PortalBookingSettings(Set.of(), 24, "in_person", null, false, 60);
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY.plusDays(14), none, NOW)).isFalse();
+        verify(schedules, never()).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldStopAtTheFirstDayWithATime_whenLookingForOne() {
+        template(MONDAY, Map.of("09:00", 'B'));
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY.plusDays(60), SETTINGS, NOW)).isTrue();
+        // One day read, not sixty-one: the dialog asks this of every provider.
+        verify(schedules, times(1)).getDayWorkSchedule(any(), any());
+    }
+
+    // ---- Daylight saving changes and the window's ends (booking scenario matrix of #6427) ----
+
+    @Test
+    void shouldCountTheLeadTimeInElapsedHours_acrossTheFallBackChange() {
+        // Clocks go back at 02:00 on 1 Nov 2026: 24 hours after Saturday 12:00 is Sunday 11:00, not 12:00.
+        LocalDate sunday = LocalDate.of(2026, 11, 1);
+        template(sunday, Map.of("10:45", 'B', "11:00", 'B'));
+        ZonedDateTime saturdayNoon = LocalDate.of(2026, 10, 31).atTime(12, 0).atZone(ZONE);
+        assertThat(starts(loader.load("101", sunday, sunday, 8, Set.of(), SETTINGS, saturdayNoon)))
+                .containsExactly("11:00");
+    }
+
+    @Test
+    void shouldCountTheLeadTimeInElapsedHours_acrossTheSpringForwardChange() {
+        // Clocks go forward at 02:00 on 8 Mar 2026: 24 hours after Saturday 12:00 is Sunday 13:00.
+        LocalDate sunday = LocalDate.of(2026, 3, 8);
+        template(sunday, Map.of("12:45", 'B', "13:00", 'B'));
+        ZonedDateTime saturdayNoon = LocalDate.of(2026, 3, 7).atTime(12, 0).atZone(ZONE);
+        assertThat(starts(loader.load("101", sunday, sunday, 8, Set.of(), SETTINGS, saturdayNoon)))
+                .containsExactly("13:00");
+    }
+
+    @Test
+    void shouldOfferTheLastDayOfTheWindow_andNotTheDayAfter() {
+        LocalDate friday = MONDAY.plusDays(4);
+        template(friday, Map.of("09:00", 'B'));
+        template(friday.plusDays(1), Map.of("09:00", 'B'));
+        assertThat(loader.load("101", MONDAY, friday, 8, Set.of(), SETTINGS, NOW))
+                .extracting(time -> time.start().toLocalDate()).containsExactly(friday);
+    }
+
+    // ---- Schedule reads on sparse and dense calendars (review of #6427) ----
+
+    /** The days the provider has a schedule row for, as the schedule date table says. */
+    private void scheduledOn(LocalDate... days) {
+        when(schedules.getScheduledDays(any(), any(), any())).thenReturn(days.length == 0
+                ? Optional.of(Map.<String, Set<LocalDate>>of()) : Optional.of(Map.of("101", Set.of(days))));
+    }
+
+    @Test
+    void shouldMakeOneScheduleQueryAndReadNoDay_forFiftyProvidersWithNoScheduleInTheWindow() {
+        // 50 active providers and 92 days used to be 4,600 day reads, each two lookups (review of #6427).
+        List<String> fifty = java.util.stream.IntStream.range(100, 150).mapToObj(String::valueOf).toList();
+        when(schedules.getScheduledDays(any(), any(), any())).thenReturn(Optional.of(Map.<String, Set<LocalDate>>of()));
+        assertThat(loader.providersWithOpenTime(fifty, MONDAY, MONDAY.plusDays(91), SETTINGS, NOW)).isEmpty();
+        verify(schedules, times(1)).getScheduledDays(any(), any(), any());
+        verify(schedules, never()).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldReadOnlyTheOneScheduledDay_forFiftyProvidersOfWhomOneWorks() {
+        List<String> fifty = java.util.stream.IntStream.range(100, 150).mapToObj(String::valueOf).toList();
+        template(MONDAY, Map.of("09:00", 'B'));
+        // Provider 101 is among the fifty (the template helper stubs 101), once: a list that named 101 twice would
+        // read its one day twice.
+        assertThat(fifty).containsOnlyOnce("101");
+        scheduledOn(MONDAY);
+        assertThat(loader.providersWithOpenTime(fifty, MONDAY, MONDAY.plusDays(91), SETTINGS, NOW))
+                .containsExactly("101");
+        verify(schedules, times(1)).getScheduledDays(any(), any(), any());
+        verify(schedules, times(1)).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldReadEveryDayOfEveryProvider_onlyWhenTheScheduledDaysCannotBeListed() {
+        // Unknown (the default of a mock) is not "no schedule": nothing is skipped on a guess.
+        List<String> three = List.of("101", "102", "103");
+        assertThat(loader.providersWithOpenTime(three, MONDAY, MONDAY.plusDays(4), SETTINGS, NOW)).isEmpty();
+        verify(schedules, times(15)).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldReadOnlyTheScheduledDays_whenLookingForAProviderOnASparseCalendar() {
+        // A provider who works two days in a 92-day window: those two days are read, not ninety-two.
+        template(MONDAY, Map.of("09:00", 'B'));
+        scheduledOn(MONDAY.plusDays(40), MONDAY.plusDays(70));
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY.plusDays(91), SETTINGS, NOW)).isFalse();
+        verify(schedules, times(2)).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldReadNoDay_whenTheProviderHasNoScheduleInTheWindow() {
+        scheduledOn();
+        assertThat(loader.hasOpenTime("101", MONDAY, MONDAY.plusDays(91), SETTINGS, NOW)).isFalse();
+        assertThat(loader.load("101", MONDAY, MONDAY.plusDays(91), 4, Set.of(), SETTINGS, NOW)).isEmpty();
+        verify(schedules, never()).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldOfferTheSameTimes_whetherOrNotTheScheduledDaysAreKnown() {
+        template(MONDAY, Map.of("09:00", 'B', "13:00", 'B'));
+        template(MONDAY.plusDays(2), Map.of("09:30", 'B'));
+        var unknown = loader.load("101", MONDAY, MONDAY.plusDays(14), 8, Set.of(), SETTINGS, NOW);
+        scheduledOn(MONDAY, MONDAY.plusDays(2));
+        var known = loader.load("101", MONDAY, MONDAY.plusDays(14), 8, Set.of(), SETTINGS, NOW);
+        assertThat(known).isEqualTo(unknown).hasSize(3);
+    }
+
+    @Test
+    void shouldStopReadingDays_onceEnoughDaysHaveATimeForTheRequest() {
+        // Ten working days, three times wanted: the spread takes one time from each of the first three
+        // days that have one, so no more than those days need to be read.
+        for (int day = 0; day < 10; day++) {
+            template(MONDAY.plusDays(day), Map.of("09:00", 'B', "09:15", 'B'));
+        }
+        var times = loader.load("101", MONDAY, MONDAY.plusDays(9), 3, Set.of(), SETTINGS, NOW);
+        assertThat(times).extracting(time -> time.start().toLocalDate())
+                .containsExactly(MONDAY, MONDAY.plusDays(1), MONDAY.plusDays(2));
+        verify(schedules, times(3)).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
+    void shouldStillReadEveryDay_whenTheDaysAreSparseAndFewerThanWanted() {
+        template(MONDAY, Map.of("09:00", 'B'));
+        template(MONDAY.plusDays(5), Map.of("09:00", 'B'));
+        var times = loader.load("101", MONDAY, MONDAY.plusDays(9), 4, Set.of(), SETTINGS, NOW);
+        assertThat(times).hasSize(2);
+        verify(schedules, times(10)).getDayWorkSchedule(any(), any());
+    }
+
+    @Test
     void shouldReportStillOpen_onlyForTheSameTimeAndLength() {
         template(MONDAY, Map.of("09:00", 'B', "09:15", 'B'));
         ZonedDateTime nine = MONDAY.atTime(9, 0).atZone(ZONE);
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isTrue();
         assertThat(loader.isOpen("101", nine, 30, SETTINGS, NOW)).isFalse();
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, nine)).isFalse();
-        when(appointments.findByProviderAndDayandNotStatus(eq("101"), any(), eq("C")))
+        when(appointments.findByDateRangeAndProvider(any(), any(), eq("101")))
                 .thenReturn(List.of(booked(MONDAY, "09:00", "09:14")));
         assertThat(loader.isOpen("101", nine, 15, SETTINGS, NOW)).isFalse();
     }

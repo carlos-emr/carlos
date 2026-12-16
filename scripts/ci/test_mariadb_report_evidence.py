@@ -232,6 +232,37 @@ HL7_CHAIN_LOCK_REQUIRED_CASES = {
 
 
 class MariaDbReportEvidenceTest(unittest.TestCase):
+    def test_cancellation_cases_are_routed_to_both_flyway_lanes(self):
+        family = "PortalBookingCancellationMariaDbIntegrationTest"
+        suite = "io.github.carlos_emr.carlos.integration.patientportal.booking." + family
+        names = {
+            "shouldCommitOneCancellation_whenConcurrentRequestsRetry",
+            "shouldRefuse_whenStaffChangesTimeConcurrently",
+            "shouldRollBackAppointment_whenAuditInsertionFails",
+        }
+        root = Path(__file__).resolve().parents[2]
+        checks = {check["id"]: check for check in json.loads(
+            (root / "docs/testing/release-2026.08-verification.json").read_text())["checks"]}
+        route = checks["java-all"]["routedSkips"][suite]
+        self.assertEqual(route["check"], "java-native-flyway")
+        self.assertEqual({case["name"] for case in route["cases"]}, names)
+        self.assertEqual(MODULE.BOUND_FAMILIES[family], suite)
+        self.assertEqual(MODULE.REQUIRED_CASES[family], names)
+        blocks = (root / ".github/workflows/maven-project.yml").read_text().split("      - name: ")
+        for mode, title in (("flyway", "Verify critical DAO paths against the Flyway schema"),
+                            ("bc-flyway", "Verify BC billing, encounter and day-sheet transactions against the Flyway schema")):
+            with self.subTest(mode=mode):
+                self.assertEqual(MODULE.REQUIRED[mode][family], 3)
+                check = checks["java-native-" + mode]
+                self.assertEqual(check["requiredFamilies"][family], 3)
+                selector = next(arg for arg in check["command"] if arg.startswith("-Dtest="))
+                self.assertIn(family, selector.removeprefix("-Dtest=").split(","))
+                block = next(block for block in blocks if block.startswith(title + "\n"))
+                hosted = re.search(r"-Dtest=([^\s\'\"\\]+)", block).group(1).split(",")
+                self.assertIn(family, hosted)
+                self.assertIn("CARLOS_TEST_MARIADB_DAO=true", block)
+                self.assertIn("CARLOS_TEST_MARIADB_SCHEMA=flyway", block)
+
     def test_prescribing_cases_and_native_counts_match_the_release_plan(self):
         family = 'RxPrescribeMariaDbIntegrationTest'
         suite = 'io.github.carlos_emr.carlos.managers.' + family
