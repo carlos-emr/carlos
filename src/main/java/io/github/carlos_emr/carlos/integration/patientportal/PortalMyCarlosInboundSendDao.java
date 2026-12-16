@@ -303,9 +303,15 @@ final class PortalMyCarlosInboundSendDao {
 
     /**
      * Finishes a message with the signed acknowledgement CARLOS answered: {@code filed} (only from
-     * {@code clean}, with the row it became and the provider it was routed to) or {@code refused} with
-     * its reason (from any unfinished state).
+     * {@code clean}, with the provider it was routed to) or {@code refused} with its reason (from any
+     * unfinished state).
      *
+     * <p>A filed message's files are the documents its file rows name. The Messenger message "from the
+     * patient" ({@code messageRowId}) is not built yet, so it may be {@code null}; but a message is filed
+     * only if something lands: at least one file, or that row. A message of words alone waits for the
+     * Messenger row rather than being acknowledged as filed with nothing in CARLOS.
+     *
+     * @param messageRowId the Messenger message it became, or {@code null} while there is none
      * @throws IllegalArgumentException for a finish the states do not allow
      * @throws RuntimeException when someone else changed the row first (the shared approval conflict)
      */
@@ -313,8 +319,9 @@ final class PortalMyCarlosInboundSendDao {
             long finishedAt, byte[] ackSha256, byte[] signedAck) {
         Checks.require(!FINISHED.contains(read.state()));
         if (FILED.equals(to)) {
-            Checks.require(CLEAN.equals(read.state()) && refusalReason == null && messageRowId != null
-                    && messageRowId > 0);
+            Checks.require(CLEAN.equals(read.state()) && refusalReason == null);
+            Checks.require(routedProviderNo != null && !routedProviderNo.isEmpty());
+            Checks.require(messageRowId == null ? read.fileCount() > 0 : messageRowId > 0);
         } else {
             Checks.require(REFUSED.equals(to) && refusalReason != null && !refusalReason.isEmpty()
                     && messageRowId == null);

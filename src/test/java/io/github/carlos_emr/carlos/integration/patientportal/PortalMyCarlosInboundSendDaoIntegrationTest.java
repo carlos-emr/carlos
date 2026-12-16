@@ -52,6 +52,11 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 @Tag("patient-portal")
 class PortalMyCarlosInboundSendDaoIntegrationTest {
     static final String MIGRATION_PROPERTY = "mycarlos.inbound.test.migration";
+    /**
+     * Later migrations of these tables (the 1e kit's), applied after the first in this order, separated by
+     * the platform's path separator. Cases that need them are skipped without them, never passed.
+     */
+    static final String ADDITIONS_PROPERTY = "mycarlos.inbound.test.additions";
     private static final Path ROOT = Path.of(System.getProperty("basedir", "."));
     private static final Path APPROVAL_MIGRATION =
             ROOT.resolve("database/mysql/migration/common/V1.0.85__mycarlos_accepted_device_approval.sql");
@@ -124,6 +129,43 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         return null;
     }
 
+    private static List<Path> additions() {
+        String named = System.getProperty(ADDITIONS_PROPERTY);
+        if (named == null || named.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(named.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator)))
+                .map(Path::of).toList();
+    }
+
+    /**
+     * One MariaDB {@code ALTER TABLE} of several clauses as the single-clause statements H2 takes:
+     * {@code ADD KEY} becomes {@code CREATE INDEX}; anything else is returned as it is.
+     */
+    static List<String> h2Alter(String statement) {
+        if (!statement.startsWith("ALTER TABLE ")) {
+            return List.of(statement);
+        }
+        int firstLine = statement.indexOf('\n');
+        if (firstLine < 0) {
+            return List.of(statement);
+        }
+        String table = statement.substring("ALTER TABLE ".length(), firstLine).strip();
+        List<String> out = new java.util.ArrayList<>();
+        for (String clause : statement.substring(firstLine + 1).split(",\\s*\\n\\s*(?=(?:ADD|DROP) )")) {
+            String one = clause.strip();
+            var key = java.util.regex.Pattern.compile("ADD KEY (\\w+) (\\(.*\\))", java.util.regex.Pattern.DOTALL)
+                    .matcher(one);
+            out.add(key.matches() ? "CREATE INDEX " + key.group(1) + " ON " + table + " " + key.group(2)
+                    : "ALTER TABLE " + table + " " + one);
+        }
+        return out;
+    }
+
+    private static boolean hasAdditions() {
+        return additions().stream().anyMatch(Files::isRegularFile);
+    }
+
     @BeforeAll
     static void openDatabase() throws IOException {
         inboundMigration = findInboundMigration();
@@ -160,7 +202,8 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
 
     @BeforeEach
     void freshTables() throws Exception {
-        for (String table : List.of("mycarlos_inbound_send_file", "mycarlos_inbound_send", "mycarlos_upload_request",
+        for (String table : List.of("mycarlos_send_patient_switch", "mycarlos_send_clinic_switch",
+                "mycarlos_inbound_send_file", "mycarlos_inbound_send", "mycarlos_upload_request",
                 "mycarlos_device_approval_outbox", "mycarlos_accepted_device", "mycarlos_device_approval_challenge",
                 "mycarlos_patient_binding")) {
             exec("DROP TABLE IF EXISTS " + table + " CASCADE");
@@ -174,6 +217,14 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
             // The security-object seed rows target tables this schema does not have.
             if (!statement.startsWith("INSERT IGNORE INTO sec")) {
                 exec(statement);
+            }
+        }
+        for (Path addition : additions()) {
+            for (String statement : PortalMyCarlosDeviceApprovalDatabaseIntegrationTest.h2Ddl(
+                    Files.readString(addition, StandardCharsets.UTF_8))) {
+                for (String one : h2Alter(statement)) {
+                    exec(one);
+                }
             }
         }
         exec("ALTER TABLE mycarlos_inbound_send SET REFERENTIAL_INTEGRITY FALSE");
@@ -285,6 +336,96 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         Send pending = tx(() -> dao.move(dao.insertClaimed(claimed(UUID.randomUUID().toString())), "quarantined"));
         assertThatThrownBy(() -> dao.finish(pending, "filed", null, "999998", 41, 1L, new byte[32], ack))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should file a message whose files landed without the Messenger row, once the 1e kit allows it")
+    void shouldFileWithoutTheMessengerRow_whenItsFilesLanded() {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
+        Send clean = clean();
+        byte[] ack = "FAKE.signed-ack".getBytes(StandardCharsets.US_ASCII);
+        tx(() -> {
+            dao.finish(clean, "filed", null, "999998", null, 1_792_452_000L, new byte[32], ack);
+            return null;
+        });
+
+        Send filed = tx(() -> dao.findForUpdate(CLINIC, DEVICE, clean.messageId(), HEAD)).orElseThrow();
+        assertThat(filed.state()).isEqualTo("filed");
+        assertThat(filed.messageRowId()).isNull();
+        assertThat(filed.routedProviderNo()).isEqualTo("999998");
+    }
+
+    @Test
+    @DisplayName("should not file a message of words alone without its Messenger row, nor one routed to no one")
+    void shouldNotFile_wordsAloneOrUnrouted() {
+        byte[] ack = "FAKE.signed-ack".getBytes(StandardCharsets.US_ASCII);
+        Send wordsAlone = tx(() -> {
+            Send claimed = claimed(UUID.randomUUID().toString());
+            Send inserted = dao.insertClaimed(new Send(0, claimed.clinicId(), claimed.deviceKeyId(),
+                    claimed.messageId(), claimed.chainHead(), null, 7, 3, PortalMyCarlosInboundSendDao.CLAIMED, null,
+                    0, 0, null, null, claimed.deviceCreatedAt(), claimed.deviceExpiresAt(), claimed.claimedAt(), null,
+                    null, null, 0));
+            return dao.move(dao.move(dao.move(inserted, "quarantined"), "pending_scan"), "clean");
+        });
+        assertThatThrownBy(() -> dao.finish(wordsAlone, "filed", null, "999998", null, 1L, new byte[32], ack))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Send clean = clean();
+        assertThatThrownBy(() -> dao.finish(clean, "filed", null, null, 41, 1L, new byte[32], ack))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.finish(clean, "filed", null, "", null, 1L, new byte[32], ack))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.finish(clean, "filed", null, "999998", 0, 1L, new byte[32], ack))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("should have the 1e kit's CHECK constraints live: filed needs a provider, recalled its signed answer")
+    void shouldEnforceThe1eKitChecks_inThisSchema() throws SQLException {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
+        refusedByTheSchema("filed with no provider", """
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,device_created_at,device_expires_at,claimed_at,finished_at,ack_sha256,signed_ack)
+                VALUES ('c','d','m1','h',7,3,'filed',1,2,1,3,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01')""");
+        exec("""
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,routed_provider_no,device_created_at,device_expires_at,claimed_at,finished_at,
+                ack_sha256,signed_ack)
+                VALUES ('c','d','m2','h',7,3,'filed','999998',1,2,1,3,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01')""");
+        refusedByTheSchema("recalled with no answer", """
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,device_created_at,device_expires_at,claimed_at)
+                VALUES ('c','d','m3','h',7,3,'recalled',1,2,1)""");
+        refusedByTheSchema("recall fields with no recall state", """
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,routed_provider_no,device_created_at,device_expires_at,claimed_at,finished_at,
+                ack_sha256,signed_ack,recall_reason,recall_at,recall_ack_sha256,recall_ack)
+                VALUES ('c','d','m5','h',7,3,'filed','999998',1,2,1,3,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01',
+                'recall_too_late',4,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01')""");
+        // A recall that came too late keeps its own answer beside the filed message.
+        exec("""
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,routed_provider_no,device_created_at,device_expires_at,claimed_at,finished_at,
+                ack_sha256,signed_ack,recall_state,recall_reason,recall_at,recall_ack_sha256,recall_ack)
+                VALUES ('c','d','m6','h',7,3,'filed','999998',1,2,1,3,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01',
+                'recall_refused','recall_too_late',4,X'00000000000000000000000000000000000000000000000000000000000000AA',X'01')""");
+        refusedByTheSchema("collected with no answer", """
+                INSERT INTO mycarlos_inbound_send (clinic_id,device_key_id,message_id,chain_head,demographic_no,
+                accepted_device_id,state,device_created_at,device_expires_at,claimed_at,collected_at)
+                VALUES ('c','d','m4','h',7,3,'quarantined',1,2,1,5)""");
+        refusedByTheSchema("a cap over 100", """
+                INSERT INTO mycarlos_send_clinic_switch (clinic_id,requested_on,any_time_on,any_time_daily_cap,
+                changed_by_provider_no,changed_at) VALUES ('c',1,1,101,'999998',1)""");
+    }
+
+    /** Fails, naming the case, unless the schema refuses the statement. */
+    private static void refusedByTheSchema(String what, String sql) {
+        try {
+            exec(sql);
+        } catch (SQLException refused) {
+            return;
+        }
+        throw new AssertionError("the schema took: " + what);
     }
 
     @Test
