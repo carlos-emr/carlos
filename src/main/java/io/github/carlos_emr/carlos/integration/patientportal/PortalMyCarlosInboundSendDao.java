@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,6 +56,45 @@ final class PortalMyCarlosInboundSendDao {
             long totalBytes, String routedProviderNo, Integer messageRowId, long deviceCreatedAt,
             long deviceExpiresAt, long claimedAt, Long finishedAt, byte[] ackSha256, byte[] signedAck,
             long rowVersion) {
+        Send {
+            ackSha256 = ackSha256 == null ? null : ackSha256.clone();
+            signedAck = signedAck == null ? null : signedAck.clone();
+        }
+
+        @Override
+        public byte[] ackSha256() {
+            return ackSha256 == null ? null : ackSha256.clone();
+        }
+
+        @Override
+        public byte[] signedAck() {
+            return signedAck == null ? null : signedAck.clone();
+        }
+
+        /** Compares the acknowledgement and its digest by their bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Send that && id == that.id && demographicNo == that.demographicNo
+                    && acceptedDeviceId == that.acceptedDeviceId && fileCount == that.fileCount
+                    && totalBytes == that.totalBytes && deviceCreatedAt == that.deviceCreatedAt
+                    && deviceExpiresAt == that.deviceExpiresAt && claimedAt == that.claimedAt
+                    && rowVersion == that.rowVersion && Objects.equals(clinicId, that.clinicId)
+                    && Objects.equals(deviceKeyId, that.deviceKeyId) && Objects.equals(messageId, that.messageId)
+                    && Objects.equals(chainHead, that.chainHead) && Objects.equals(requestId, that.requestId)
+                    && Objects.equals(state, that.state) && Objects.equals(refusalReason, that.refusalReason)
+                    && Objects.equals(routedProviderNo, that.routedProviderNo)
+                    && Objects.equals(messageRowId, that.messageRowId) && Objects.equals(finishedAt, that.finishedAt)
+                    && Arrays.equals(ackSha256, that.ackSha256) && Arrays.equals(signedAck, that.signedAck);
+        }
+
+        @Override
+        public int hashCode() {
+            int hash = Objects.hash(id, clinicId, deviceKeyId, messageId, chainHead, requestId, demographicNo,
+                    acceptedDeviceId, state, refusalReason, fileCount, totalBytes, routedProviderNo, messageRowId,
+                    deviceCreatedAt, deviceExpiresAt, claimedAt, finishedAt, rowVersion);
+            return 31 * (31 * hash + Arrays.hashCode(ackSha256)) + Arrays.hashCode(signedAck);
+        }
+
         Send withId(long newId) {
             return new Send(newId, clinicId, deviceKeyId, messageId, chainHead, requestId, demographicNo,
                     acceptedDeviceId, state, refusalReason, fileCount, totalBytes, routedProviderNo, messageRowId,
@@ -81,6 +121,33 @@ final class PortalMyCarlosInboundSendDao {
     record SendFile(long id, long sendId, int ordinal, String attachmentId, String mediaType, String description,
             long plainBytes, byte[] plainSha256, String scanState, String scanBackend, Long scannedAt,
             String quarantineToken, Integer documentNo) {
+        SendFile {
+            plainSha256 = plainSha256 == null ? null : plainSha256.clone();
+        }
+
+        @Override
+        public byte[] plainSha256() {
+            return plainSha256 == null ? null : plainSha256.clone();
+        }
+
+        /** Compares the digest by its bytes. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof SendFile that && id == that.id && sendId == that.sendId
+                    && ordinal == that.ordinal && plainBytes == that.plainBytes
+                    && Objects.equals(attachmentId, that.attachmentId) && Objects.equals(mediaType, that.mediaType)
+                    && Objects.equals(description, that.description) && Objects.equals(scanState, that.scanState)
+                    && Objects.equals(scanBackend, that.scanBackend) && Objects.equals(scannedAt, that.scannedAt)
+                    && Objects.equals(quarantineToken, that.quarantineToken)
+                    && Objects.equals(documentNo, that.documentNo) && Arrays.equals(plainSha256, that.plainSha256);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(id, sendId, ordinal, attachmentId, mediaType, description, plainBytes,
+                    scanState, scanBackend, scannedAt, quarantineToken, documentNo) + Arrays.hashCode(plainSha256);
+        }
+
         SendFile withId(long newId) {
             return new SendFile(newId, sendId, ordinal, attachmentId, mediaType, description, plainBytes,
                     plainSha256, scanState, scanBackend, scannedAt, quarantineToken, documentNo);
