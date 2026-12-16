@@ -448,20 +448,31 @@ public class EmailManager {
         return java.util.ResourceBundle.getBundle("oscarResources", locale).getString(key);
     }
 
-    /** Clears the durable invitation body even when a synchronous failure precedes the dispatch gate. */
+    /**
+     * Clears the durable body of an email carrying a one-time code (a portal invitation, or a myCarlos
+     * device code) even when a synchronous failure precedes the dispatch gate.
+     */
     private void forgetInvitationBody(EmailLog emailLog) {
-        if (emailLog == null || emailLog.getId() == null
-                || emailLog.getTransactionType() != EmailLog.TransactionType.PORTAL_INVITE) {
+        if (emailLog == null || emailLog.getId() == null) {
+            return;
+        }
+        String forgotten = switch (emailLog.getTransactionType()) {
+            case PORTAL_INVITE -> EmailLog.PORTAL_INVITE_BODY_FORGOTTEN;
+            case MYCARLOS_CODE -> EmailLog.MYCARLOS_CODE_BODY_FORGOTTEN;
+            case null, default -> null;
+        };
+        if (forgotten == null) {
             return;
         }
         try {
             // A body-only update cannot overwrite a concurrently recorded delivery outcome.
-            emailLogDao.replaceBody(emailLog.getId(), EmailLog.PORTAL_INVITE_BODY_FORGOTTEN);
-            emailLog.setBody(EmailLog.PORTAL_INVITE_BODY_FORGOTTEN);
+            emailLogDao.replaceBody(emailLog.getId(), forgotten);
+            emailLog.setBody(forgotten);
         } catch (RuntimeException exception) {
             // Cleanup must preserve the send result or original exception and disclose no email content.
-            logger.warn("patient portal invitation email body could not be cleared: {}",
-                    exception.getClass().getSimpleName());
+            // A later sweep clears it (PortalInviteCodeSweeper, PortalMyCarlosCodeEmailSweeper).
+            logger.warn("one-time code email body could not be cleared now; a later sweep clears it: {} {}",
+                    emailLog.getTransactionType(), exception.getClass().getSimpleName());
         }
     }
 
@@ -1411,6 +1422,28 @@ public class EmailManager {
     }
 
     /**
+     * As {@link #getEmailStatusByDateDemographicSenderStatus(LoggedInInfo, String, String, String, String, String)},
+     * keeping only emails of {@code transactionType} (Manage Emails' Type filter, #5887).
+     */
+    public List<EmailStatusResult> getEmailStatusByDateDemographicSenderStatus(LoggedInInfo loggedInInfo, String dateBeginStr,
+            String dateEndStr, String demographic_no, String senderEmailAddress, String emailStatus,
+            EmailLog.TransactionType transactionType) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_email", SecurityInfoManager.READ, null)) {
+            throw new RuntimeException("missing required sec object (_email)");
+        }
+
+        Date dateBegin = parseDate(dateBeginStr, "yyyy-MM-dd", "00:00:00");
+        Date dateEnd = parseDate(dateEndStr, "yyyy-MM-dd", "23:59:59");
+        if (dateBegin == null || dateEnd == null) {
+            return Collections.emptyList();
+        }
+
+        List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatusType(dateBegin, dateEnd,
+                demographic_no, senderEmailAddress, emailStatus, transactionType);
+        return retriveEmailStatusResultList(resultList);
+    }
+
+    /**
      * Retrieves the email log associated with a case management note.
      *
      * This method enables bidirectional navigation between chart notes and email communications.
@@ -1816,6 +1849,7 @@ public class EmailManager {
             emailStatusResult.applyConsentSnapshot(result);
             emailStatusResult.setResolvable(isManuallyResolvable(result));
             emailStatusResult.setPortalPasswordPending(result.isPortalDeliveryUnresolved());
+            emailStatusResult.setAppointmentReminder(result.getTransactionType() == EmailLog.TransactionType.APPOINTMENT_REMINDER);
             if (isPortalInvite(result) && demographic != null) {
                 emailStatusResult.setPortalInviteDemographicNo(demographic.getDemographicNo());
             }

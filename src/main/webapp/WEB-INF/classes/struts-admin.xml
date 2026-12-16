@@ -46,6 +46,8 @@
             <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
         </global-exception-mappings>
 
+        <action name="admin/portalSelfBookingAvailability" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalSelfBookingAvailability2Action"/>
+
         <action name="lookupListManagerAction" class="io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action">
             <result name="success">/WEB-INF/jsp/admin/lookUpLists/index.jsp</result>
         </action>
