@@ -62,6 +62,8 @@ import org.junit.jupiter.api.Test;
 class PortalMyCarlosDeliveryReceiptCheckUnitTest {
     private static final String BASE = "https://portal.example.test";
     private static final String TARGET = BASE + "/internal/carlos/patients/123/mycarlos/deliveries";
+    /** The receipt's id: the verifier requires a UUID. FAKE, fixed. */
+    private static final String JTI = "3f2b8c1e-6a4d-4b7e-9c21-5d8e7f6a1b20";
 
     private final PortalMyCarlosDeliveryCipher cipher = new PortalMyCarlosDeliveryCipher(1, Map.of(1, new byte[32]));
     private String config;
@@ -149,11 +151,11 @@ class PortalMyCarlosDeliveryReceiptCheckUnitTest {
 
     @Test
     void shouldReportCarlosOwnFault_whenAPickedUpCopysKeptReceiptNoLongerOpens() throws Exception {
-        String compact = receipt("FAKE-jti-0001");
+        String compact = receipt(JTI);
         byte[] damaged = sealReceipt(compact);
         damaged[damaged.length - 1] ^= 1;
         // The snapshot opens and the receipt is good for it, so the check reaches the kept receipt; that read fails.
-        assertThatThrownBy(() -> sender().checkReceipt(pickedUp(compact, "FAKE-jti-0001", damaged), compact))
+        assertThatThrownBy(() -> sender().checkReceipt(pickedUp(compact, JTI, damaged), compact))
                 .isInstanceOf(PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable.class)
                 .hasCauseInstanceOf(IllegalArgumentException.class);
     }
@@ -162,9 +164,9 @@ class PortalMyCarlosDeliveryReceiptCheckUnitTest {
     void shouldAcceptTheSameReceipt_whenAPickedUpCopysKeptReceiptOpens() throws Exception {
         // Control for the case above: the same receipt and copy, with the kept receipt intact, is accepted, so the
         // failure above is the kept receipt's read and nothing earlier.
-        String compact = receipt("FAKE-jti-0001");
-        var proof = sender().checkReceipt(pickedUp(compact, "FAKE-jti-0001", sealReceipt(compact)), compact);
-        assertThat(proof.jti()).isEqualTo("FAKE-jti-0001");
+        String compact = receipt(JTI);
+        var proof = sender().checkReceipt(pickedUp(compact, JTI, sealReceipt(compact)), compact);
+        assertThat(proof.jti()).isEqualTo(JTI);
     }
 
     @Test
