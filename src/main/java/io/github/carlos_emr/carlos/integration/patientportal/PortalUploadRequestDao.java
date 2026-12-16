@@ -113,8 +113,9 @@ final class PortalUploadRequestDao {
             FROM mycarlos_upload_request
             WHERE BINARY clinic_id=BINARY ? AND demographic_no=? AND BINARY request_ref=BINARY ? FOR UPDATE""";
     // No BINARY in this one: both columns have a binary collation in the table, so the plain comparison
-    // is already exact, and a function on them could keep this locking read off the
-    // (clinic_id, request_ref) unique key, so that it locked more rows than the one it wants.
+    // tells case and letters apart, and a function on them keeps this locking read off a single-row
+    // lookup of the (clinic_id, request_ref) unique key (on MariaDB it scanned the whole key instead).
+    // The one thing the plain comparison lets through, spaces at the end, findByRefForUpdate refuses.
     private static final String FIND_BY_REF_FOR_UPDATE = """
             SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
             created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
@@ -227,7 +228,12 @@ final class PortalUploadRequestDao {
             q.setString(2, requestRef);
         });
         Checks.require(found.size() <= 1);
-        return found.stream().findFirst();
+        // The column comparison ignores spaces at the end (MariaDB pads these collations), which the
+        // BINARY form did not: "ref " would find the row of "ref". The row is taken only when it is
+        // for exactly the clinic and reference asked for.
+        return found.stream()
+                .filter(row -> row.clinicId().equals(clinicId) && row.requestRef().equals(requestRef))
+                .findFirst();
     }
 
     /**
