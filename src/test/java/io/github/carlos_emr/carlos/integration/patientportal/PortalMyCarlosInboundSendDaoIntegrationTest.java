@@ -679,6 +679,37 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         assertThatThrownBy(() -> requests.findByIdForUpdate(CLINIC, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    @DisplayName("should find a request by its exact reference, in this clinic only")
+    void shouldFindARequest_byItsExactReferenceInThisClinicOnly() throws SQLException {
+        // As above: no demographic or provider rows; the lookup is what is under test.
+        exec("ALTER TABLE mycarlos_upload_request SET REFERENTIAL_INTEGRITY FALSE");
+        PortalUploadRequestDao requests = new PortalUploadRequestDao(factory);
+        String ref = "FAKErequestrefFAKEref0";
+        String otherClinic = "clinic-FAKE0002";
+        // One reference in two clinics: the unique key is the pair, and each clinic finds its own row.
+        PortalUploadRequestDao.Row here = tx(() -> requests.insert(new PortalUploadRequestDao.Row(0, CLINIC,
+                ref, 7, "rcp-FAKE0001aaaaaaaaaaaa", "999998", "FAKE need", "FAKE why", 5,
+                10_000_000, 1_792_450_000L, 1_793_054_800L, "kid-FAKE", "FAKE.signed", new byte[32],
+                PortalUploadRequestDao.OPEN, null, "999998", 1_792_450_000L, 0)));
+        PortalUploadRequestDao.Row there = tx(() -> requests.insert(new PortalUploadRequestDao.Row(0, otherClinic,
+                ref, 8, "rcp-FAKE0002aaaaaaaaaaaa", "999998", "FAKE need", "FAKE why", 5,
+                10_000_000, 1_792_450_000L, 1_793_054_800L, "kid-FAKE", "FAKE.signed", new byte[32],
+                PortalUploadRequestDao.OPEN, null, "999998", 1_792_450_000L, 0)));
+
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC, ref))).get()
+                .extracting(PortalUploadRequestDao.Row::id, PortalUploadRequestDao.Row::demographicNo)
+                .containsExactly(here.id(), 7);
+        assertThat(tx(() -> requests.findByRefForUpdate(otherClinic, ref))).get()
+                .extracting(PortalUploadRequestDao.Row::id, PortalUploadRequestDao.Row::demographicNo)
+                .containsExactly(there.id(), 8);
+        assertThat(tx(() -> requests.findByRefForUpdate("clinic-FAKE0003", ref))).isEmpty();
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC, "FAKErequestrefFAKEref1"))).isEmpty();
+        // The comparison is exact: the same letters in another case are another reference.
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC, ref.toLowerCase(java.util.Locale.ROOT)))).isEmpty();
+        assertThat(tx(() -> requests.findByRefForUpdate(CLINIC.toUpperCase(java.util.Locale.ROOT), ref))).isEmpty();
+    }
+
     /**
      * The schema's refusal of a clean file row with this description and document number, or {@code null} when
      * it takes the row. The row is otherwise complete, so only the description rule can refuse it.
