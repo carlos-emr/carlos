@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Test;
 @Tag("patient-portal")
 class PortalMyCarlosSendJobClientUnitTest {
 
-    private static final String ROUTES_SHA256 = "a5235e02398b3f0d629d2aebf07b7338a6957cf2158e65db00f5442305443350";
+    private static final String ROUTES_SHA256 = "e21720c46ab5dcb22369a4ac578a329fe4cac906e4532342330e750260a5fcc7";
     private static final byte[] ROUTE_BYTES = resource("/mycarlos/send-job-routes-v2.json");
     private static final String REF = "FAKEref_0123456789-abc";
     private static final JsonNode ROUTES = json(ROUTE_BYTES);
@@ -99,6 +99,14 @@ class PortalMyCarlosSendJobClientUnitTest {
             if (name.equals(route.get("name").asText())) return route;
         }
         throw new IllegalStateException("no route " + name);
+    }
+
+    /** One of a route's answers, found by its {@code case} so that an answer added to the file moves nothing. */
+    private static JsonNode answer(String route, String scenario) {
+        for (JsonNode answer : route(route).get("answers")) {
+            if (scenario.equals(answer.get("case").asText())) return answer;
+        }
+        throw new IllegalStateException("no answer " + scenario + " in " + route);
     }
 
     private static PortalMyCarlosSendJobClient client(Fake fake) {
@@ -352,7 +360,7 @@ class PortalMyCarlosSendJobClientUnitTest {
     @Test
     @DisplayName("should send the cursor and page size, and read an empty page as the cursor unchanged")
     void shouldAskForClosedRequests_afterTheCursor() throws IOException {
-        JsonNode empty = route("closed").get("answers").get(0);
+        JsonNode empty = answer("closed", "nothing closed after the cursor");
         Fake fake = new Fake().answer(empty.get("status").asInt(), "application/json",
                 empty.get("body").toString().getBytes(StandardCharsets.UTF_8));
         PortalMyCarlosSendJobClient.ClosedPage page = client(fake).closed(0, 100);
@@ -373,10 +381,27 @@ class PortalMyCarlosSendJobClientUnitTest {
     }
 
     @Test
+    @DisplayName("should keep a cursor already read when the route file's empty page answers it unchanged")
+    void shouldKeepTheCursor_whenTheRouteFilesEmptyPageAnswersACursorAlreadyRead() throws IOException {
+        JsonNode closed = route("closed");
+        assertThat(closed.get("next_after").asText()).contains("last seq").contains("unchanged");
+        JsonNode read = answer("closed", "nothing closed after a cursor already read");
+        long cursor = read.get("request").get("after").asLong();
+        assertThat(cursor).isPositive();
+        Fake fake = new Fake().answer(read.get("status").asInt(), "application/json",
+                read.get("body").toString().getBytes(StandardCharsets.UTF_8));
+        PortalMyCarlosSendJobClient.ClosedPage page = client(fake).closed(cursor, PortalMyCarlosSendJobClient.CLOSED_LIMIT_MAX);
+        assertThat(page.requests()).isEmpty();
+        assertThat(page.after()).isEqualTo(cursor);
+        assertThat(new String(fake.bodies.get(0), StandardCharsets.UTF_8))
+                .isEqualTo("{\"after\":" + cursor + ",\"limit\":" + PortalMyCarlosSendJobClient.CLOSED_LIMIT_MAX + "}");
+    }
+
+    @Test
     @DisplayName("should read closed requests in seq order with the last seq as the next cursor")
     void shouldReadClosedRequests_withTheLastSeqAsCursor() throws IOException {
         List<String> fields = new ArrayList<>();
-        route("closed").get("answers").get(1).get("body_fields").get("requests").forEach(f -> fields.add(f.asText()));
+        answer("closed", "requests closed after the cursor").get("body_fields").get("requests").forEach(f -> fields.add(f.asText()));
         assertThat(closedRequest(REF, "declined", 1, 1).keySet()).containsExactlyInAnyOrderElementsOf(fields);
         String other = "FAKEref_9876543210-xyz";
         Fake fake = new Fake().json(200, Map.of("requests",

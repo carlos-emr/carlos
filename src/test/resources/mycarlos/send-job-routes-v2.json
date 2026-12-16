@@ -179,11 +179,18 @@
         "closed_at": "unix seconds: the decline's time, or the request's own expires_at",
         "seq": "integer from 1, unique per clinic, in the order listed"
       },
+      "next_after": "the cursor for the next call: the last seq in the page; on an empty page, the request's `after` unchanged (0 when it was left out), so the caller can always store it",
       "answers": [
         {
           "case": "nothing closed after the cursor",
           "status": 200,
           "body": {"requests": [], "after": 0}
+        },
+        {
+          "case": "nothing closed after a cursor already read",
+          "status": 200,
+          "request": {"after": 7},
+          "body": {"requests": [], "after": 7}
         },
         {
           "case": "requests closed after the cursor",
