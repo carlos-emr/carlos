@@ -31,9 +31,9 @@
     <div id="delivery-message" role="status" aria-live="polite"></div>
     <%-- The patient's own "stop sending" (or its undo), from the portal's delivery feed. Only the patient lifts it. --%>
     <p id="delivery-sending" class="${not empty sending and sending.stopped ? 'delivery-warning' : ''}" ${empty sending ? 'hidden' : ''}><c:if test="${not empty sending}"><c:choose>
-        <c:when test="${sending.stopped and sending.fromApp}"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="${sending.atDate}"/></fmt:message></c:when>
-        <c:when test="${sending.stopped}"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="${sending.atDate}"/></fmt:message></c:when>
-        <c:otherwise><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="${sending.atDate}"/></fmt:message></c:otherwise>
+        <c:when test="${sending.stopped and sending.fromApp}"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="${carlos:forHtmlContent(sending.atDate)}"/></fmt:message></c:when>
+        <c:when test="${sending.stopped}"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="${carlos:forHtmlContent(sending.atDate)}"/></fmt:message></c:when>
+        <c:otherwise><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="${carlos:forHtmlContent(sending.atDate)}"/></fmt:message></c:otherwise>
     </c:choose></c:if></p>
     <c:choose>
         <c:when test="${not available}"><p class="delivery-warning"><fmt:message key="mycarlos.delivery.unavailable"/></p>
