@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.el.BeanELResolver;
+import jakarta.el.CompositeELResolver;
 import jakarta.el.ELContext;
 import jakarta.el.ELResolver;
 import jakarta.el.FunctionMapper;
@@ -45,7 +47,11 @@ import org.junit.jupiter.api.Test;
 /**
  * The staff pages hand records to EL. Compiling a JSP does not check a property name, and EL reads a record only
  * through the method named like the property, so a name that looks right can fail the whole page when it renders.
- * This reads each page's own expressions and resolves them with the resolver Tomcat uses.
+ * This reads each page's own expressions and resolves them as a JSP does: the record resolver, then the bean
+ * resolver. Each property must come out resolved. Both resolvers are needed because the test classpath carries
+ * two {@code jakarta.el.RecordELResolver}s: the specification's refuses a name with no such method, while
+ * Tomcat's returns nothing and leaves the property unresolved for the next resolver. A record resolver alone
+ * would pass any name under Tomcat's.
  */
 @Tag("unit")
 @DisplayName("myCARLOS staff page expressions")
@@ -76,6 +82,17 @@ class PortalMyCarlosPageExpressionUnitTest {
                 new PortalMyCarlosDeliveryApplicationService.Delivery("FAKE-id", "FAKE-key", Instant.EPOCH, "waiting"));
     }
 
+    @Test
+    void shouldResolveEverySendingProperty_onTheSendPage() throws IOException {
+        // A stop from the app, a stop from the portal, and a resume: each branch of the page's status line.
+        for (var sending : List.of(
+                new PortalMyCarlosDeliveryApplicationService.Sending(true, "device", Instant.EPOCH),
+                new PortalMyCarlosDeliveryApplicationService.Sending(true, "patient", Instant.EPOCH),
+                new PortalMyCarlosDeliveryApplicationService.Sending(false, "device", Instant.EPOCH))) {
+            assertEveryPropertyResolves("mycarlosSend.jsp", "sending", sending);
+        }
+    }
+
     private static List<PortalMyCarlosReadiness.StaffState> states() {
         List<PortalMyCarlosReadiness.StaffState> states = new ArrayList<>();
         for (var kind : PortalMyCarlosReadiness.Kind.values()) {
@@ -95,13 +112,23 @@ class PortalMyCarlosPageExpressionUnitTest {
         }
         assertThat(properties).as("%s reads %s", page, variable).isNotEmpty();
 
-        var resolver = new RecordELResolver();
+        // As a JSP resolves a record: the record resolver first, then the bean resolver (read only).
+        var resolver = new CompositeELResolver();
+        resolver.add(new RecordELResolver());
+        resolver.add(new BeanELResolver(true));
         var context = new ELContext() {
             @Override public ELResolver getELResolver() { return resolver; }
             @Override public FunctionMapper getFunctionMapper() { return null; }
             @Override public VariableMapper getVariableMapper() { return null; }
         };
-        // A missing accessor throws PropertyNotFoundException naming the record and the property.
-        for (String property : properties) resolver.getValue(context, value, property);
+        // A missing name throws PropertyNotFoundException (the specification's record resolver, or the bean
+        // resolver after Tomcat's); a resolver that answered nothing would leave the property unresolved.
+        for (String property : properties) {
+            context.setPropertyResolved(false);
+            resolver.getValue(context, value, property);
+            assertThat(context.isPropertyResolved())
+                    .as("%s: %s.%s is resolved", page, variable, property)
+                    .isTrue();
+        }
     }
 }

@@ -59,7 +59,7 @@ public final class PortalDelivery2Action extends PortalJsonAction {
             json.put("syncStatus", state.syncStatus());
             var sending = state.sending();
             if (sending == null) json.putNull("sending"); else
-            json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.getAtDate());
+            json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.atDate());
             var devices = json.putArray("devices");
             for (var device : state.devices()) devices.addObject().put("deviceKeyId", device.deviceKeyId())
                     .put("fingerprint", device.fingerprint()).put("acceptedAt", device.acceptedAt().toString());

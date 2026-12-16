@@ -86,11 +86,17 @@ public final class PortalMyCarlosDeliveryApplicationService {
     /**
      * The patient's last "stop sending" or its undo, as the portal reported it: {@code by} is {@code patient}
      * (the portal) or {@code device} (the app). Null on a state when the patient never stopped sending.
+     *
+     * <p>{@code fromApp()} and {@code atDate()} are named as the Send page reads them
+     * ({@code ${sending.fromApp}}, {@code ${sending.atDate}}): EL's record resolver looks a record's
+     * properties up by method name and comes before the bean resolver. Under the EL specification it
+     * refuses a name with no such method; Tomcat's falls through to bean getters instead, so getter
+     * names alone would render only by that leniency.
      */
     public record Sending(boolean stopped, String by, Instant at) {
         public boolean isStopped() { return stopped; }
-        public boolean isFromApp() { return "device".equals(by); }
-        public String getAtDate() { return at.atZone(ZoneId.systemDefault()).toLocalDate().toString(); }
+        public boolean fromApp() { return "device".equals(by); }
+        public String atDate() { return at.atZone(ZoneId.systemDefault()).toLocalDate().toString(); }
     }
     /**
      * A send refused because the patient asked the clinic to stop sending to myCarlos. Only the patient's resume

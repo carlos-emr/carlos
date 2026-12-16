@@ -65,7 +65,7 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             // The patient's "stop sending", so staff approving a device are not surprised that nothing goes out.
             var sending = sendingOf(info, patient);
             if (sending == null) json.putNull("sending");
-            else json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.getAtDate());
+            else json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.atDate());
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.approval.error.changed")); }
