@@ -45,7 +45,10 @@ import java.util.Optional;
  * {@code PathValidationUtils}, checks {@code _edoc w}, and logs the action.</p>
  *
  * <p>The photo is filed without its metadata ({@link PhotoMetadata}: no location, device or time),
- * and only for a patient who exists ({@link #patientExists}).</p>
+ * and only for a patient who exists ({@link #patientExists}). When the metadata cannot be removed
+ * because the file's structure cannot be read, the photo is refused
+ * ({@link MetadataNotRemovedException}) and nothing is stored: it is never filed with the bytes it
+ * came with.</p>
  *
  * @since 2026-12-07
  */
@@ -57,6 +60,18 @@ public class ChartSpacePhotoPersister {
 
     /** Only these fields of the filed document cross the HTTP boundary. */
     public record SavedPhotoDto(Integer id, String description) { }
+
+    /**
+     * The photo's metadata could not be removed because its structure could not be read as
+     * expected, so it was not filed. The message names only the image kind, never file content.
+     */
+    public static final class MetadataNotRemovedException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        MetadataNotRemovedException(ImageKind kind, Throwable cause) {
+            super("The metadata of a " + kind + " photo could not be removed", cause);
+        }
+    }
 
     /** The document type photos are filed under (ctl_doctype, module demographic). */
     static final String DOCTYPE = "photo";
@@ -125,13 +140,16 @@ public class ChartSpacePhotoPersister {
      * @param bytes         the image
      * @return the stored document ID and description, or empty when the bytes are not an accepted image or too large
      * @throws IOException if the file cannot be written
+     * @throws MetadataNotRemovedException if the image's metadata cannot be removed; nothing is stored
      */
-    public Optional<SavedPhotoDto> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes) throws IOException {
+    public Optional<SavedPhotoDto> save(LoggedInInfo loggedInInfo, int demographicNo, byte[] bytes)
+            throws IOException, MetadataNotRemovedException {
         Optional<ImageKind> kind = kindOf(bytes);
         if (kind.isEmpty() || bytes.length > MAX_BYTES) {
             return Optional.empty();
         }
-        // Only the picture goes in the chart: no location, device or time from the camera.
+        // Only the picture goes in the chart: no location, device or time from the camera. Throws,
+        // before anything is written, when that cannot be done (fail closed).
         byte[] stored = PhotoMetadata.strip(kind.get(), bytes);
         Date now = new Date();
         String providerNo = loggedInInfo.getLoggedInProviderNo();

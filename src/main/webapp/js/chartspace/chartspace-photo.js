@@ -207,12 +207,19 @@
     }
 
     function confirmUpload(response) {
-      if (response.status === 415) {
+      // 415: not a JPEG, PNG or WebP image; 413: over the size limit. The same message names both
+      // the accepted types and the limit, so the provider knows not to send the same file again.
+      if (response.status === 415 || response.status === 413) {
         throw new Error('type');
       }
+      // 422: the image's metadata (location, device, time) could not be removed, so it was refused
+      // rather than filed with them; nothing was stored.
+      if (response.status === 422) {
+        throw new Error('unreadable');
+      }
       // Request errors that reject the upload before the action can store the document (404: no
-      // such patient; 413: over the size limit).
-      if ([400, 401, 403, 404, 405, 413].indexOf(response.status) !== -1) {
+      // such patient).
+      if ([400, 401, 403, 404, 405].indexOf(response.status) !== -1) {
         throw new Error('failed');
       }
       var type = response.headers.get('Content-Type') || '';
@@ -301,7 +308,7 @@
           }
           uploading = false;
           enable(true);
-          say(error && error.message === 'type' ? t.wrongType : t.failed);
+          say(refusal(t, error));
           throw error;
         });
         return Promise.race([request, deadline]).finally(function () {
@@ -377,6 +384,24 @@
       wantRows: wantRows,
       fitTo: fitTo
     };
+  }
+
+  /**
+   * The message for an upload the server refused without storing it.
+   *
+   * @param {Object} t the photo labels
+   * @param {Error} error the refusal, as confirmUpload names it
+   * @return {string} the label to show
+   */
+  function refusal(t, error) {
+    var reason = error && error.message;
+    if (reason === 'type') {
+      return t.wrongType || t.failed || '';
+    }
+    if (reason === 'unreadable') {
+      return t.unreadable || t.failed || '';
+    }
+    return t.failed || '';
   }
 
   function caption(item) {
@@ -509,7 +534,7 @@
           retake.disabled = false;
           snap.disabled = false;
           cancel.textContent = t.cancel || '';
-          message.textContent = t.failed || '';
+          message.textContent = refusal(t, error);
         });
       }, 'image/jpeg', JPEG_QUALITY);
     });
