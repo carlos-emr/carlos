@@ -29,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Resolves the default {@code Facility.id} required by legacy foreign-key columns (such as
@@ -48,7 +50,7 @@ public final class ClinicFacilityFallback {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static volatile Integer cachedDefaultFacilityId;
-    private static volatile java.util.Set<Integer> cachedLocalFacilityIds;
+    private static final AtomicReference<Set<Integer>> LOCAL_FACILITY_IDS = new AtomicReference<>(Set.of());
 
     private ClinicFacilityFallback() {
     }
@@ -64,24 +66,24 @@ public final class ClinicFacilityFallback {
         if (facilityId <= 0) {
             return false;
         }
-        java.util.Set<Integer> existing = cachedLocalFacilityIds;
-        if (existing != null && !existing.isEmpty()) {
+        Set<Integer> existing = LOCAL_FACILITY_IDS.get();
+        if (!existing.isEmpty()) {
             return existing.contains(facilityId);
         }
         synchronized (ClinicFacilityFallback.class) {
-            if (cachedLocalFacilityIds != null && !cachedLocalFacilityIds.isEmpty()) {
-                return cachedLocalFacilityIds.contains(facilityId);
+            existing = LOCAL_FACILITY_IDS.get();
+            if (!existing.isEmpty()) {
+                return existing.contains(facilityId);
             }
             DataSource dataSource = resolveDataSource();
             if (dataSource == null) {
                 return facilityId == 1;
             }
-            java.util.Set<Integer> loaded = loadLocalFacilityIds(dataSource);
+            Set<Integer> loaded = Set.copyOf(loadLocalFacilityIds(dataSource));
             if (!loaded.isEmpty()) {
-                cachedLocalFacilityIds = java.util.Collections.unmodifiableSet(loaded);
-                return cachedLocalFacilityIds.contains(facilityId);
+                LOCAL_FACILITY_IDS.set(loaded);
             }
-            return false;
+            return loaded.contains(facilityId);
         }
     }
 
@@ -208,17 +210,17 @@ public final class ClinicFacilityFallback {
      */
     public static void resetForTesting() {
         cachedDefaultFacilityId = null;
-        cachedLocalFacilityIds = null;
+        LOCAL_FACILITY_IDS.set(Set.of());
     }
 
-    private static java.util.Set<Integer> loadLocalFacilityIds(DataSource dataSource) {
+    private static Set<Integer> loadLocalFacilityIds(DataSource dataSource) {
         try {
             JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
             List<Integer> rows = jdbcTemplate.query("SELECT id FROM Facility", (rs, rowNum) -> {
                 int val = rs.getInt(1);
                 return rs.wasNull() ? null : val;
             });
-            java.util.Set<Integer> ids = new java.util.HashSet<>();
+            Set<Integer> ids = new java.util.HashSet<>();
             for (Integer id : rows) {
                 if (id != null && id > 0) {
                     ids.add(id);

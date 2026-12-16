@@ -75,6 +75,7 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         request = new MockHttpServletRequest("POST", "/encounter/Measurements");
+        request.getSession().setAttribute("user", "999998");
         response = new MockHttpServletResponse();
 
         securityInfoManager = mock(SecurityInfoManager.class);
@@ -112,6 +113,19 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseWithoutRecreatingTheSession_whenItEndsAfterAuthorization() throws Exception {
+        request.setParameter("demographicNo", "123");
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenAnswer(call -> {
+            request.getSession().invalidate();
+            return true;
+        });
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     @DisplayName("should return validation errors as JSON for an AJAX request")
     void shouldReturnValidationErrors_asJsonForAjaxRequest() throws Exception {
         request.setParameter("demographicNo", "123");
@@ -136,7 +150,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should report an empty measurement group as a validation failure")
     void shouldReportEmptyGroup_asValidationFailure() throws Exception {
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "0");
         request.setParameter("ajax", "true");
@@ -171,7 +184,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
             org.springframework.test.util.ReflectionTestUtils.setField(stored, "id", nextId.incrementAndGet());
             return null;
         }).when(measurements).persist(any(io.github.carlos_emr.carlos.commn.model.Measurement.class));
-        request.getSession().setAttribute("user", "999998");
         request.setRemoteAddr("192.0.2.7");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "3");
@@ -200,7 +212,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         var transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
         MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
@@ -262,7 +273,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "-1", "invalid", "2147483648"})
     void shouldReplayDigestOnlyReceipt_whenNoValidDraftIdWasReturned(String header) throws Exception {
         MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
@@ -404,7 +414,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         // EctValidation looks the rule up by an Integer id, so stub find(Object), not find(int).
         when(validationsDao.find((Object) Integer.valueOf(14))).thenReturn(numericRule);
 
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "2");
         request.setParameter("ajax", "true");
@@ -431,7 +440,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject negative or excessive numType with HTTP 400 before looping")
     void shouldRejectOutOfBoundsNumType_whenNegativeOrAboveMaximum(String numType) throws Exception {
         MeasurementDao measurements = createAndRegisterMock(MeasurementDao.class);
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", numType);
         request.setParameter("ajax", "true");
@@ -453,7 +461,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(!"_eChart".equals(deniedObject));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123"))
                 .thenReturn(!"_casemgmt.notes".equals(deniedObject));
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
@@ -479,7 +486,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
         when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
                 .thenReturn(true);
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
@@ -503,7 +509,6 @@ class EctMeasurements2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", "123")).thenReturn(true);
         when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "123", "1001"))
                 .thenReturn(false);
-        request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");

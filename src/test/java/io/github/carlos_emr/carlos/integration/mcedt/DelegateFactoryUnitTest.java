@@ -41,6 +41,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
         var original = DelegateFactory.getUserPropertyDAO();
         Object previousKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
         var request = new MockHttpServletRequest();
+        request.getSession();
         var props = mock(CarlosProperties.class);
         when(props.getProperty("mcedt.service.id")).thenReturn("default");
         when(props.getProperty("mcedt.service.pass")).thenReturn("synthetic fallback");
@@ -89,9 +90,24 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefusePasswordChange_whenTheSessionHasEnded() {
+        var dao = createAndRegisterMock(UserPropertyDAO.class);
+        var request = new MockHttpServletRequest();
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            var action = new User2Action();
+            action.setPassword("synthetic replacement");
+            assertThatThrownBy(action::changePassword).isInstanceOf(SecurityException.class);
+            assertThat(request.getSession(false)).isNull();
+            verify(dao, never()).replaceMcedtPassword(any(String.class));
+        }
+    }
+
+    @Test
     void shouldLeaveStorageAndCacheAlone_whenEncryptionIsUnavailable() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
         var request = new MockHttpServletRequest();
+        request.getSession();
         try (var servlet = mockStatic(ServletActionContext.class);
              var encryption = mockStatic(EncryptionUtils.class);
              var factory = mockStatic(DelegateFactory.class)) {

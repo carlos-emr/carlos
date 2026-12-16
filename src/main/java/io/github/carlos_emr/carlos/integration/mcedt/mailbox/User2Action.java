@@ -72,18 +72,22 @@ public class User2Action extends ActionSupport {
     }
 
     public String changePassword() throws Exception {
+        String submitted = password;
+        password = null;
+        var session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("MCEDT password change requires a signed-in session");
+        }
+        boolean changed = false;
         try {
-            if (password == null || password.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
-            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
+            if (submitted == null || submitted.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
+            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(submitted));
             DelegateFactory.refreshDelegates();
-            request.getSession().setAttribute("isPassChange", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
+            changed = true;
         } catch (Exception e) {
             logger.warn("Could not update the MCEDT account ({})", e.getClass().getSimpleName());
-            request.getSession().setAttribute("isPassChange", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
-        } finally {
-            password = null;
         }
-
+        session.setAttribute("isPassChange", Boolean.toString(changed));
         return SUCCESS;
     }
 

@@ -99,8 +99,8 @@ public class PhoneReview2Action extends ActionSupport {
 
     private String markSeen(HttpServletRequest request, HttpServletResponse response, ListName list) throws IOException {
         if (!list.notes()) return error(response, 400);
-        var session = request.getSession();
-        if (!(session.getAttribute(list.marker()) instanceof Seen seen)
+        var session = request.getSession(false);
+        if (session == null || !(session.getAttribute(list.marker()) instanceof Seen seen)
                 || !seen.token().equals(request.getParameter("seenToken"))) return error(response, 400);
         dao.markSeen(list, seen.through());
         session.removeAttribute(list.marker());

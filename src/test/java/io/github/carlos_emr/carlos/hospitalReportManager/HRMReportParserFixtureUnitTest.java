@@ -114,6 +114,12 @@ class HRMReportParserFixtureUnitTest {
             assertThat(report.getSendingFacilityId()).isEqualTo("DEMO");
             assertThat(report.getMessageUniqueId()).isEqualTo("demo-hrm-diagnostic-imaging-0001");
             assertThat(report.getResultStatus()).isEqualTo("S");
+
+            report.getDocumentRoot().getPatientRecord().getDemographics().setHealthCard(null);
+            assertThat(report.getHCN()).isNull();
+            assertThat(report.getHCNVersion()).isNull();
+            assertThat(report.getHCNProvinceCode()).isNull();
+            assertThat(report.getHCNExpiryDate()).isNull();
         }
     }
 

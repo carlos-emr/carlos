@@ -122,6 +122,23 @@ class PhoneReview2ActionUnitTest {
         assertThat(response.getRedirectedUrl()).endsWith("method=view&list=notesMoved");
     }
 
+    @Test
+    void shouldRejectTheMarkerWithoutCreatingASession_whenTheSessionExpires() throws Exception {
+        when(security.hasPrivilege(login, "_admin", "w", null)).thenAnswer(call -> {
+            request.getSession().invalidate();
+            return true;
+        });
+        request.setMethod("POST");
+        request.setParameter("method", "markSeen");
+        request.setParameter("list", "notesMoved");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getSession(false)).isNull();
+        verifyNoInteractions(dao);
+    }
+
     @ParameterizedTest @ValueSource(strings = {"notesMoved", "notesNotKept", "conversion"})
     void shouldRejectUnseenMarkers(String list) throws Exception {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);

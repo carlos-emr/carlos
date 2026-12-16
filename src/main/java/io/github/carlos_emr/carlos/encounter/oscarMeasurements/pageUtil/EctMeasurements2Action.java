@@ -142,7 +142,11 @@ public class EctMeasurements2Action extends ActionSupport {
                 demographicNo, "_measurement", "w");
 
         boolean ajax = Boolean.parseBoolean(request.getParameter("ajax"));
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
+            return NONE;
+        }
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         String priorText = request.getParameter("note");
         String providerNo = (String) session.getAttribute("user");
@@ -214,7 +218,7 @@ public class EctMeasurements2Action extends ActionSupport {
                 if (receipt.length == 2) {
                     response.setIntHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
                 }
-                return success(ajax, demographicNo, encounterText, token, draft);
+                return success(session, ajax, demographicNo, encounterText, token, draft);
             }
             case PROCEED, ABSENT -> { /* One group, including tokenless legacy callers. */ }
             default -> { return refused(ajax, attempt.verdict()); }
@@ -265,7 +269,7 @@ public class EctMeasurements2Action extends ActionSupport {
                 claim.saved(savedDraft > 0 ? digest + "/" + savedDraft : digest);
             }
         }
-        return success(ajax, demographicNo, encounterText, token, draft);
+        return success(session, ajax, demographicNo, encounterText, token, draft);
     }
 
     private void validateReading(EctValidation checker, Reading row, String label) {
@@ -380,8 +384,9 @@ public class EctMeasurements2Action extends ActionSupport {
         return NONE;
     }
 
-    private String success(boolean ajax, String patient, String text, String token, boolean draft) throws IOException {
-        request.getSession().removeAttribute("textOnEncounter");
+    private String success(HttpSession session, boolean ajax, String patient, String text, String token, boolean draft)
+            throws IOException {
+        session.removeAttribute("textOnEncounter");
         if (!ajax) {
             request.setAttribute("textOnEncounter", Encode.forJavaScript(text));
             return SUCCESS;

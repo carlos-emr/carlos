@@ -1296,17 +1296,14 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
     @Override
     public List<Demographic> searchDemographicByHIN(String hinStr) {
-        List<Demographic> list = new ArrayList<Demographic>();
-
-        String queryString = "From Demographic d where d.hin like :hin" + EXCLUDE_MERGED_JPQL;
-
-        EntityManager session = entityManager();
-            Query q = session.createQuery(queryString);
-
-            q.setParameter("hin", hinStr.trim());
-
-            list = q.getResultList();
-        return list;
+        // Reports without a health card must never match other records with a blank HIN.
+        if (hinStr == null || hinStr.isBlank()) {
+            return List.of();
+        }
+        return entityManager().createQuery("From Demographic d where d.hin like :hin" + EXCLUDE_MERGED_JPQL,
+                        Demographic.class)
+                .setParameter("hin", hinStr.trim())
+                .getResultList();
     }
 
     @Override

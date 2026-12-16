@@ -597,6 +597,15 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("search")
+        void shouldReturnNoPatientMatches_whenTheReportHasNoHealthNumber() {
+            assertThat(demographicDao.searchDemographicByHIN(null)).isEmpty();
+            assertThat(demographicDao.searchDemographicByHIN("  ")).isEmpty();
+            assertThat(demographicDao.searchDemographicByHIN(" " + uniquePrefix + "0 "))
+                    .extracting(Demographic::getHin).containsExactly(uniquePrefix + "0");
+        }
+
+        @Test
+        @Tag("search")
         @DisplayName("should search demographics by HIN")
         void shouldSearchDemographics_byHin() {
             // When
