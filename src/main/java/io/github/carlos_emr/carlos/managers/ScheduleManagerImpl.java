@@ -34,12 +34,20 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import io.github.carlos_emr.carlos.utility.IsoDates;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.Collection;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.TreeMap;
 
@@ -117,6 +125,30 @@ public class ScheduleManagerImpl implements ScheduleManager {
     @Autowired
     private AppointmentManager appointmentManager;
 
+    @Override
+    public Optional<Map<String, Set<LocalDate>>> getScheduledDays(Collection<String> providerNos, LocalDate from,
+            LocalDate to) {
+        if (providerNos == null || providerNos.isEmpty() || from == null || to == null || to.isBefore(from)) {
+            return Optional.of(Map.of());
+        }
+        // The schedule dates are calendar days in the server's own zone, as getDayWorkSchedule reads them;
+        // status 'A' is the one it reads. One query for every provider asked about.
+        ZoneId zone = ZoneId.systemDefault();
+        List<ScheduleDate> rows = scheduleDateDao.search_scheduledate_teamp(
+                Date.from(from.atStartOfDay(zone).toInstant()), Date.from(to.atStartOfDay(zone).toInstant()), 'A',
+                new ArrayList<>(providerNos));
+        Map<String, Set<LocalDate>> days = new HashMap<>();
+        for (ScheduleDate row : rows) {
+            Date date = row.getDate();
+            if (date != null && row.getProviderNo() != null) {
+                // A DATE column arrives as java.sql.Date, whose toInstant() always throws.
+                days.computeIfAbsent(row.getProviderNo(), provider -> new HashSet<>()).add(
+                        date instanceof java.sql.Date sqlDate ? sqlDate.toLocalDate()
+                                : date.toInstant().atZone(zone).toLocalDate());
+            }
+        }
+        return Optional.of(days);
+    }
 
     /*Right now the date object passed is converted to a local time.
      *

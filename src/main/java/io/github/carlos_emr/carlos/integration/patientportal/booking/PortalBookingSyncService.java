@@ -147,6 +147,30 @@ public class PortalBookingSyncService {
         return signer;
     }
 
+    /**
+     * Whether this node's configuration lets the booking-sync job process a patient's pick: the portal is on, booking
+     * sync is on and the job's signing key is valid. The same decision {@link #startupJob} makes at startup, asked
+     * without logging, so the staff dialog and the offer service can refuse to offer a time that nothing would book.
+     * It says nothing about whether a node is running: a clinic with sync on and no node running it is a setup
+     * problem the staff cannot see from here.
+     */
+    public static boolean canProcessPicks(PortalBookingSettings settings) {
+        return canProcessPicks(settings, PatientPortalSettings.isConfigured(), PortalJobKey::fromCarlosProperties);
+    }
+
+    static boolean canProcessPicks(PortalBookingSettings settings, boolean portalOn,
+            Function<PortalJob, Optional<PortalJobKey>> keys) {
+        if (!portalOn || !settings.syncEnabled()) {
+            return false;
+        }
+        try {
+            return keys.apply(JOB).map(PortalJobAssertionSigner::from).isPresent();
+        } catch (RuntimeException invalidOrUnreadable) {
+            // Whatever the key's fault, the job would not start, so no pick would be processed.
+            return false;
+        }
+    }
+
     @PreDestroy
     public void stop() {
         if (executor != null) {
