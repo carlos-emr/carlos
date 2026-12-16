@@ -366,17 +366,24 @@ class ContextStartupListenerUnitTest {
         var facilityDao = mock(FacilityDao.class);
         var siteDao = mock(SiteDao.class);
         var providerSiteDao = mock(ProviderSiteDao.class);
-        var program = new Program(); program.setId(10);
-        var facility = new Facility(); facility.setId(1);
-        var role = new Secrole(); role.setId(1L);
+        var program = new Program();
+        program.setId(10);
+        var facility = new Facility();
+        facility.setId(1);
+        var role = new Secrole();
+        role.setId(1L);
         when(programDao.getProgramByName("OSCAR")).thenReturn(null, program);
         when(facilityDao.findAll(null)).thenReturn(List.of(facility));
         when(roleDao.getRoleByName("doctor")).thenReturn(role);
         when(siteDao.getAllSites()).thenReturn(List.of());
-        doAnswer(call -> { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return null; })
-                .when(programDao).saveProgram(any());
-        doAnswer(call -> { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return null; })
-                .when(providerDao).saveProgramProvider(any());
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return null;
+        }).when(programDao).saveProgram(any());
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return null;
+        }).when(providerDao).saveProgramProvider(any());
         doAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
             throw new IllegalStateException("new hold before site write");
@@ -393,14 +400,16 @@ class ContextStartupListenerUnitTest {
             assertThatThrownBy(() -> listener.initializeDefaultData(transactionManager))
                     .isInstanceOf(IllegalStateException.class);
         }
-        verify(programDao).saveProgram(any()); verify(providerDao).saveProgramProvider(any());
+        verify(programDao).saveProgram(any());
+        verify(providerDao).saveProgramProvider(any());
         assertThat(transactionManager.rollbacks).isEqualTo(1);
         assertThat(transactionManager.commits).isZero();
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
     }
 
     static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
-        int commits; int rollbacks;
+        int commits;
+        int rollbacks;
         @Override protected Object doGetTransaction() { return new Object(); }
         @Override protected void doBegin(Object transaction, TransactionDefinition definition) {
             // This fixture records completion only; there is no physical transaction to begin.
