@@ -201,13 +201,13 @@ an earlier package never received the inputs. The `UPDATE` is identical to the s
 `scripts/rtl-signature-stamp.test.js`), matches nothing on a fresh schema, skips customized or
 already-patched rows, and can be rerun safely.
 
-`V1.0.88__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
-clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain, then `V1.0.83`;
-it is now `V1.0.88`, above develop's `on/V1.0.83` and the `V1.0.84`–`V1.0.87` files of open pull requests
-#5292, #5410 and #6160. The final number is set when it merges and must stay above the highest version on
-both develop and `release/2026.08`.
+`V1.0.96__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
+clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain, then `V1.0.83`
+and `V1.0.88`; it is now `V1.0.96`, above develop's `common/V1.0.92` and the `V1.0.93`–`V1.0.95` files of open
+pull requests #7136, #6430 and #6548. The final number is set when it merges and must stay above the highest
+version on both develop and `release/2026.08`.
 
-`V1.0.89__reading_aid_approval.sql` (formerly `V1.0.84`) adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
+`V1.0.97__reading_aid_approval.sql` (formerly `V1.0.84`, then `V1.0.89`) adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
 AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
 an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
 original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
@@ -230,6 +230,23 @@ These versions follow the current develop and release/2026.08 migration ranges.
   `location`: CARLOS keeps it `varchar(255)` (V1.0.8). Every statement is idempotent
   (`ADD COLUMN IF NOT EXISTS`, `INSERT ... WHERE NOT EXISTS`), so a re-run changes nothing. See
   `docs/appointment-settings.md`.
+
+## Appointment reminders (V1.0.88)
+
+- `V1.0.88__appointment_reminder.sql` (#5887, #6160) creates `appointment_reminder`: the staff's Email Reminder
+  choice per booking and channel, the lease a running reminder job holds on a row, and the delivery history (which
+  patient and start a reminder was sent for, the last status and attempt, the email log it produced; SMS reminders
+  will use the same table). It has no foreign key to `appointment` on purpose: a reminder row outlives its booking, so a
+  booking deleted after its reminder went out still covers a later booking for the same visit. It also grants the system
+  provider `-1` (the user the reminder job runs as) `_edoc` write, which the outbound email archive requires; an existing
+  `-1` row with only read or update is raised to write, and write also gives that user read on e-docs. Every statement is
+  idempotent (`CREATE TABLE IF NOT EXISTS`, a guarded `INSERT`, an `UPDATE` that matches nothing once raised), so a
+  re-run changes nothing.
+- Numbered above the unreleased myCarlos migrations, which keep the lower numbers: #5292's device approval and
+  sender outbox (V1.0.85, V1.0.86) and #5410's device approval code (V1.0.87), all above develop's Ontario DHDR
+  migration (on/V1.0.84). A pull request that merges after this one and still holds a number up to V1.0.88 must be
+  renumbered above it.
+
 ## V1.0.59.8 — Messenger chart PDFs: `messagetbl.pdfattachment` as `MEDIUMBLOB`
 
 The Messenger keeps the text of the chart PDFs it attaches (each as base64) in `messagetbl.pdfattachment`,
