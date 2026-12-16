@@ -132,6 +132,29 @@ class PortalMyCarlosDeliveryClientUnitTest {
     }
 
     @Test
+    void shouldRefuseAStopOrResume_whenItsTimeIsPastWhatAStatusReadCanShow() {
+        assertEquals(java.time.Instant.parse("9999-12-31T23:59:59Z").getEpochSecond(),
+                PortalMyCarlosDeliveryClient.LATEST_OCCURRED_AT);
+        for (String kind : List.of("sending_stopped", "sending_resumed")) {
+            String base = bindingEvent(kind, "null", "null", "{\"by\":\"patient\"}");
+            // The last second of year 9999 is read, and still shows as a date in the zone furthest ahead.
+            String latest = base.replace("1792454400", Long.toString(PortalMyCarlosDeliveryClient.LATEST_OCCURRED_AT));
+            var event = PortalMyCarlosDeliveryClient.event(latest.getBytes(StandardCharsets.UTF_8));
+            assertEquals("+10000-01-01", java.time.Instant.ofEpochSecond(event.occurredAt())
+                    .atZone(java.time.ZoneOffset.MAX).toLocalDate().toString());
+            // One second later, and a time Instant cannot hold at all, are refused like a negative time.
+            for (long past : List.of(PortalMyCarlosDeliveryClient.LATEST_OCCURRED_AT + 1, Long.MAX_VALUE)) {
+                String malformed = base.replace("1792454400", Long.toString(past));
+                assertThrows(IllegalArgumentException.class,
+                        () -> PortalMyCarlosDeliveryClient.event(malformed.getBytes(StandardCharsets.UTF_8)), malformed);
+                String page = "{\"events\":[" + malformed + "],\"last_sequence\":\"3\",\"next_cursor\":null}";
+                assertThrows(IllegalArgumentException.class,
+                        () -> PortalMyCarlosDeliveryClient.page(page.getBytes(StandardCharsets.UTF_8), 2), malformed);
+            }
+        }
+    }
+
+    @Test
     void shouldRefuseAStopOrResume_whenItNamesADeviceADeliveryOrAnyOtherPayload() {
         String kid = "\"Ebz2sH2jVoqcdFhl1BmIOBRm1xuT-zW5bvFBcCeERPY\"";
         String delivery = "\"6f1c2a7e-0b9d-4e53-8a41-2d7c9b0e5f13\"";

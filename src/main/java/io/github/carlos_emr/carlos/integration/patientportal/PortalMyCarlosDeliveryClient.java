@@ -25,6 +25,8 @@ final class PortalMyCarlosDeliveryClient {
      * delivery, so both {@code device_key_id} and {@code delivery_id} are null.
      */
     static final Set<String> BINDING_EVENTS = Set.of("sending_stopped", "sending_resumed");
+    /** The latest {@code occurred_at} read, 9999-12-31T23:59:59Z: every zone can still turn it into a date. */
+    static final long LATEST_OCCURRED_AT = 253_402_300_799L;
     private final PatientPortalService portal;
     private final PortalJobAssertionSigner job;
 
@@ -142,6 +144,10 @@ final class PortalMyCarlosDeliveryClient {
         long sequence = cursor(text(node, "sequence"));
         if (sequence == 0) throw invalid();
         long occurred = epoch(node, "occurred_at");
+        // A stop or resume is stored with this time and read back as a date on every status read, in the
+        // server's zone. A time past year 9999 is as malformed as a negative one and is refused with the page
+        // the same way, rather than committed and then failing each later read of the patient's status.
+        if (occurred > LATEST_OCCURRED_AT) throw invalid();
         String kind = text(node, "kind");
         String recipient = text(node, "recipient_id");
         recipient(recipient);
