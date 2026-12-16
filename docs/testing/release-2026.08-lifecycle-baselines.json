@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.5.2",
-    "version": "1.5.2",
-    "name": "carlos-ctl_1.5.2_all.deb",
-    "bytes": 445418,
-    "sha256": "d0315546ea85b1db3cba9e17b5f73afb304828198bdb8eeea47a933a817c317a",
+    "tag": "1.5.3",
+    "version": "1.5.3",
+    "name": "carlos-ctl_1.5.3_all.deb",
+    "bytes": 448310,
+    "sha256": "3f7bd507cbdb009c3606707e11c3ad4657cc7abb1db6e3dd1ed66eb96dc21a1d",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "4d2d2e95b025fbd4eca8677a108957a0dd70ec67"
+    "sourceCommit": "f5be767c89c6577a360c6c046a5d2971500672af"
   },
   "candidateCliEvidence": {
-    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.2 (4d2d2e95b025fbd4eca8677a108957a0dd70ec67) with format-6 OSCAR 19 clinic preference migration and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
+    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.3 (f5be767c89c6577a360c6c046a5d2971500672af) with format-6 OSCAR 19 clinic preference migration and verification, the missing-eform-assets import sign-off, and a preflight report that lists the blockers no sign-off clears. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }
