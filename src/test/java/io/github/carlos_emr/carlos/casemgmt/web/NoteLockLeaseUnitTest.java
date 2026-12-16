@@ -407,4 +407,85 @@ class NoteLockLeaseUnitTest {
             assertThat(mine.getLockAcquired()).isEqualTo(new Date(NOW - 120_000L));
         }
     }
+
+    /**
+     * Which answers say the request took the row for its editor (#6132): the classic editor's Cancel
+     * gives back only such a row, never one the session or this provider already held.
+     */
+    @Nested
+    @DisplayName("taken by this request")
+    class TakenByThisRequest {
+
+        @Test
+        @DisplayName("should mark a lock it creates as taken")
+        void shouldMarkTheLockTaken_whenItCreatesTheRow() {
+            assertThat(acquire(42).isTakenByThisRequest()).isTrue();
+        }
+
+        @Test
+        @DisplayName("should mark an idle lock it is handed as taken")
+        void shouldMarkTheLockTaken_whenItIsHandedAnIdleRow() {
+            when(dao.findByNoteDemo(7, 42L)).thenReturn(lock(5, 42, OTHER, "their-session", TIMEOUT));
+            when(dao.claimIdle(5L, 42L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
+
+            assertThat(acquire(42).isTakenByThisRequest()).isTrue();
+        }
+
+        @Test
+        @DisplayName("should not mark a lock this session already held, another window's, or another provider's")
+        void shouldNotMarkTheLockTaken_whenTheRowWasAlreadyHeld() {
+            when(dao.findByNoteDemo(7, 42L)).thenReturn(lock(5, 42, ME, MY_SESSION, 1_000L));
+            assertThat(acquire(42).isTakenByThisRequest()).isFalse();
+
+            when(dao.findByNoteDemo(7, 43L)).thenReturn(lock(6, 43, ME, "another-window", 1_000L));
+            assertThat(acquire(43).isTakenByThisRequest()).isFalse();
+
+            when(dao.findByNoteDemo(7, 44L)).thenReturn(lock(7, 44, OTHER, "their-session", 1_000L));
+            assertThat(acquire(44).isTakenByThisRequest()).isFalse();
+        }
+
+        @Test
+        @DisplayName("should not mark an idle lock taken when its holder renewed it first")
+        void shouldNotMarkTheLockTaken_whenTheIdleHandOverLosesTheRace() {
+            CasemgmtNoteLock idle = lock(5, 42, OTHER, "their-session", TIMEOUT);
+            CasemgmtNoteLock renewed = lock(5, 42, OTHER, "their-session", 0L);
+            when(dao.findByNoteDemo(7, 42L)).thenReturn(idle, renewed);
+            when(dao.claimIdle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+
+            CasemgmtNoteLock answer = acquire(42);
+
+            assertThat(answer.isLocked()).isTrue();
+            assertThat(answer.isTakenByThisRequest()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("held by another (read only)")
+    class HeldByAnother {
+
+        @ParameterizedTest(name = "renewed {0} ms ago: held {1}")
+        @CsvSource(value = {"0,true", "299999,true", "300000,false", "NULL,false", "-300001,false"}, nullValues = "NULL")
+        @DisplayName("should count another provider's lock only while its lease is live")
+        void shouldCountAnotherProvidersLock_onlyWhileItsLeaseIsLive(Long renewedMillisAgo, boolean held) {
+            when(dao.findByNoteDemo(7, 42L)).thenReturn(lock(5, 42, OTHER, "their-session", renewedMillisAgo));
+
+            assertThat(NoteLockLease.heldByAnother(dao, 42L, 7, ME, NOW, TIMEOUT)).isEqualTo(held);
+
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).renewForSession(any(), any(), any(), any());
+            verify(dao, never()).persist(any());
+        }
+
+        @Test
+        @DisplayName("should not count this provider's own lock, a free note or a new note")
+        void shouldNotCountTheLock_forOwnFreeOrNewNotes() {
+            when(dao.findByNoteDemo(7, 42L)).thenReturn(lock(5, 42, ME, "another-window", 0L));
+
+            assertThat(NoteLockLease.heldByAnother(dao, 42L, 7, ME, NOW, TIMEOUT)).isFalse();
+            assertThat(NoteLockLease.heldByAnother(dao, 43L, 7, ME, NOW, TIMEOUT)).isFalse();
+            assertThat(NoteLockLease.heldByAnother(dao, 0L, 7, ME, NOW, TIMEOUT)).isFalse();
+            assertThat(NoteLockLease.heldByAnother(dao, null, 7, ME, NOW, TIMEOUT)).isFalse();
+            verify(dao, never()).findByNoteDemo(7, 0L);
+        }
+    }
 }
