@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "3a2b95cfb7742690b7af86f3ecc51261d907a9f7fa8b58f75b1b38ffc9e11db4"
+      "physicalContractSha256": "b28d40fc91cd47f4f02ac5dd5fc7b30c9e88abb95551e2137a1508c8b367ca50"
     },
     "bc": {
-      "physicalContractSha256": "d49c0fa9a85576ffdf2ec4acc0f80e7987cd5dd4d2941454d3534be6fddf468d"
+      "physicalContractSha256": "f103efb98da42f3b32e6280da9621d7755f351e4ef68e2b108591ecdd54b74d7"
     }
   },
   "tables": {
@@ -94,6 +94,7 @@
     "appointment": "MAPPED_SOURCE",
     "appointmentArchive": "MAPPED_SOURCE",
     "appointmentType": "REFERENCE",
+    "appointment_reminder": "OPERATIONAL",
     "appointment_status": "MAPPED_SOURCE",
     "batchEligibility": "REFERENCE",
     "batch_billing": "OPERATIONAL",
@@ -422,6 +423,7 @@
     "mycarlos_delivery_original": "OPERATIONAL",
     "mycarlos_delivery_outbox": "REQUIRE_EMPTY",
     "mycarlos_device_approval_challenge": "OPERATIONAL",
+    "mycarlos_device_approval_code": "OPERATIONAL",
     "mycarlos_device_approval_outbox": "OPERATIONAL",
     "mycarlos_patient_binding": "OPERATIONAL",
     "mygroup": "REFERENCE",
@@ -1281,6 +1283,7 @@
     "ResourceStorage": "Clinic-wide reference files.",
     "admission": "Exported as a CARLOS data-summary Report (program admission) for each admission row with a stored clinical remainder (admission_notes, discharge_notes or radioDischargeReason, the clinicalRemainders): every column of that row is rendered with its exact value. A row without one is program-membership metadata and is not exported. Program membership still gates access in the application (CdsExportNoteAccessDao, SecurityInfoManager), which reads the table directly and independently of this ruling.",
     "appointmentType": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
+    "appointment_reminder": "Appointment reminder choices: one row per booking and channel with the staff's Email Reminder choice, the lease a running reminder job holds, and the delivery history (which patient and start a reminder was sent for, the last status and attempt, the email log or SMS transaction it produced). Delivery workflow state, not clinical content: the booking itself is exported through appointment, and the sent message, which also records that a reminder went to the patient for the visit, through emailLog.",
     "batch_billing": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "bcpEligibleCodes": "Financial claim/insurance/billing data are outside patient XML under guide 18.1.4.2; no clinical diagnosis is inferred from a billing code.",
     "bed": "Provider/system configuration, access/resource scheduling, secret or concurrency metadata; not a patient clinical occurrence.",
@@ -1504,6 +1507,7 @@
     "messagetbl": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. Messages attached to the patient (msgDemoMap) go to the data summary with their attachments; provider-only mail is not patient data and is not exported. Needs an indirect scope via msgDemoMap (today any row blocks every patient).",
     "messengerMembershipLock": "Messenger membership serialization row or provider display/read preference, without message body or patient assignment. Messages, attachments and clinical correspondence remain separately gated. See docs/cds-export-source-rulings.md.",
     "msgDemoMap": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. The link that makes a message patient data.",
+    "mycarlos_device_approval_code": "myCarlos clinic code challenges: a keyed hash of the emailed code (never the code), the wrong attempts, expiry and when it was sent. No patient column and no clinical content; it only gates a device approval.",
     "o19_imported_signature_owner": "OSCAR 19 import provenance: which imported DigitalSignature rows the migration bound to which patient and module (V1.0.59.35). It holds no clinical value of its own; each signature row is exported with its parent under the DigitalSignature ruling.",
     "other_id": "PATIENT-LINKED (conditionally): interface routing key (e.g. PHS/STAR TMR id), not chart content and meaningless to a receiving EMR.",
     "outboundEmailArchive": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",

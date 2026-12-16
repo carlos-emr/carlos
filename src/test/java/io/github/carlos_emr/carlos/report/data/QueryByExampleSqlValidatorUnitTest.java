@@ -44,6 +44,7 @@ class QueryByExampleSqlValidatorUnitTest {
     private static final Set<String> EXPECTED_SECURITY_SENSITIVE_TABLES = Set.of(
             "appdefinition",
             "appointmentsearch",
+            "appointment_reminder",
             "appuser",
             "casemgmt_note_lock",
             "clinical_program_referral",
@@ -90,6 +91,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "mycarlos_delivery_original",
             "mycarlos_delivery_outbox",
             "mycarlos_device_approval_challenge",
+            "mycarlos_device_approval_code",
             "mycarlos_device_approval_outbox",
             "mycarlos_patient_binding",
             "oceansetting",
