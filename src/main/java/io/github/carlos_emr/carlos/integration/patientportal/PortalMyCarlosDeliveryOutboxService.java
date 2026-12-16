@@ -457,13 +457,20 @@ final class PortalMyCarlosDeliveryOutboxService {
                 PortalMyCarlosDeviceApprovalCrypto.sha256(exact), proof.jti());
     }
 
+    /**
+     * Verifies a receipt against this copy's snapshot and, for a copy already picked up, against the receipt it
+     * kept. A receipt that fails is an {@link IllegalArgumentException} or {@link IllegalStateException}; a copy
+     * CARLOS cannot read itself (its snapshot or its kept receipt) is {@link LocalCopyUnreadable} instead, so the
+     * feed is held for an operator rather than the copy marked "Needs checking" for the portal's event.
+     */
     PortalMyCarlosDeliveryReceiptVerifier.Verified checkReceipt(Row row, String exactCompact) {
-        var snapshot = load(row);
+        var snapshot = ownCopy(() -> load(row));
         var proof = PortalMyCarlosDeliveryReceiptVerifier.verify(exactCompact, snapshot.receiptBinding());
         byte[] exact = exactCompact.getBytes(StandardCharsets.US_ASCII);
         if ("picked_up".equals(row.state()) && (!PortalMyCarlosDeviceApprovalCrypto.sha256(exact).equals(row.receiptHash())
                 || !proof.jti().equals(row.receiptJti())
-                || !Arrays.equals(exact, cipher.open(context(snapshot, "receipt"), row.encryptedReceipt().copy())))) throw conflict();
+                || !Arrays.equals(exact, ownCopy(() -> cipher.open(context(snapshot, "receipt"), row.encryptedReceipt().copy())))))
+            throw conflict();
         return proof;
     }
 
@@ -519,6 +526,21 @@ final class PortalMyCarlosDeliveryOutboxService {
         ImmutableConflict() { super("myCarlos delivery immutable identity conflicts"); }
     }
     private static ImmutableConflict conflict() { return new ImmutableConflict(); }
+    /**
+     * CARLOS could not read its own copy of a delivery: a key or storage fault on this side, not anything the
+     * portal sent. Kept apart from the exceptions a bad receipt raises (see {@link #checkReceipt}).
+     */
+    static final class LocalCopyUnreadable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        LocalCopyUnreadable(RuntimeException cause) { super("myCarlos delivery copy could not be read", cause); }
+    }
+    private static <T> T ownCopy(Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (IllegalArgumentException | IllegalStateException fault) {
+            throw new LocalCopyUnreadable(fault);
+        }
+    }
     private static void standalone() {
         if (TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isSynchronizationActive())
             throw new IllegalStateException("myCarlos network work requires an independent transaction boundary");

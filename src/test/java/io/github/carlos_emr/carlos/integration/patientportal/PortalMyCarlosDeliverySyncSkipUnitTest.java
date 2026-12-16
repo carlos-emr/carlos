@@ -487,6 +487,24 @@ class PortalMyCarlosDeliverySyncSkipUnitTest {
     }
 
     @Test
+    @DisplayName("should quarantine, and mark nothing, when the receipt check cannot read CARLOS's own copy")
+    void shouldQuarantine_whenTheReceiptCheckCannotReadCarlosOwnCopy() throws Exception {
+        // The first load passes; the check reads the copy again (and a picked-up copy's kept receipt), and that
+        // read fails on CARLOS's side. It is not the portal's event that is wrong, so nothing is marked.
+        var row = heldCopy(DELIVERY, 7L);
+        when(sender.checkReceipt(org.mockito.ArgumentMatchers.same(row), anyString()))
+                .thenThrow(new PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable(
+                        new IllegalStateException("FAKE snapshot that cannot be opened the second time")));
+        portalSends(pickedUp(1, NOW - 60, KNOWN_RECIPIENT, DELIVERY));
+        assertEquals(PortalMyCarlosDeliverySyncService.Result.QUARANTINED, collector().poll());
+        assertEquals(List.of("invalid_proof"), quarantined);
+        assertTrue(acks.isEmpty());
+        verify(outbox, never()).needsChecking(any());
+        verify(sender, never()).keepReceipt(any(), anyString());
+        assertTrue(refusedAudits.isEmpty());
+    }
+
+    @Test
     @DisplayName("should write no refused-receipt audit when the collection holding it does not commit")
     void shouldNotAuditRefusedReceipt_whenCollectionFails() throws Exception {
         heldCopy(DELIVERY, 7L);

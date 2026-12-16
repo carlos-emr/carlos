@@ -279,7 +279,13 @@ final class PortalMyCarlosDeliverySyncService {
                     || s.createdAt() != event.createdAt() || s.expiresAt() != event.expiresAt()
                     || s.sealedSize() != event.size()) throw invalid();
             if ("picked_up".equals(event.kind())) {
-                sender.checkReceipt(row, event.receipt());
+                try {
+                    sender.checkReceipt(row, event.receipt());
+                } catch (PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable fault) {
+                    // The receipt check reads the copy again, and its kept receipt: a fault there is CARLOS's own,
+                    // as at the load above, and holds the feed rather than marking the copy for the portal's event.
+                    throw new Untrusted("invalid_proof");
+                }
                 PortalMyCarlosDeviceEvidenceVerifier.verify(event.requestAssertion(), s.device(), s.recipientId());
                 // A retained receipt anchors its filing head. A fresh retry request may anchor a
                 // later current head; both independently signed original proofs are retained.
