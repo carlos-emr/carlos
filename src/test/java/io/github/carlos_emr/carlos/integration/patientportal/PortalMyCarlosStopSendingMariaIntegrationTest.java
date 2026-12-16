@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
  * @since 2026-12-04
  */
 @Tag("integration")
+@Tag("dao")
 class PortalMyCarlosStopSendingMariaIntegrationTest {
 
     @BeforeAll static void open() throws Exception { start(); }

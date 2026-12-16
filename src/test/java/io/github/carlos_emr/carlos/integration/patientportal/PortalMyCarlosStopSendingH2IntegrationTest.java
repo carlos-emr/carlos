@@ -66,6 +66,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
  * @since 2026-12-15
  */
 @Tag("integration")
+@Tag("dao")
 class PortalMyCarlosStopSendingH2IntegrationTest {
     private static final Path MIGRATIONS = Path.of(System.getProperty("basedir", "."), "database/mysql/migration/common");
     private static final String PATIENT_RECIPIENT = "rcp-FAKE0001aaaaaaaaaaaa";
