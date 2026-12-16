@@ -49,6 +49,8 @@ final class PortalMyCarlosSendOpener {
         ENVELOPE,
         /** The outer record against the signed envelope. */
         PAIR,
+        /** The caller's gate: the request the message answers, and whether it was already seen. */
+        REQUEST,
         /** The files: chunks, chain heads, sizes and hashes, types and active content. */
         CONTENT,
         /** Every check passed; the files wait in quarantine for the scanner. */
@@ -77,6 +79,15 @@ final class PortalMyCarlosSendOpener {
 
         /** Whether CARLOS revoked this key; what was sealed to it is refused, never opened. */
         boolean revoked(String kid);
+    }
+
+    /**
+     * The caller's checks of a signed, paired envelope before its files are opened: the request it answers
+     * and whether it was already seen.
+     */
+    interface Gate {
+        /** @return {@code null} to go on to the files, else the refusal reason */
+        String check(Map<?, ?> envelope, Device device) throws IOException;
     }
 
     /** A device CARLOS accepted for a patient: only accepted devices are ever returned. */
@@ -135,10 +146,11 @@ final class PortalMyCarlosSendOpener {
      * @param outer the outer record as parsed from the claim
      * @param clinicId this clinic's id
      * @param now Unix seconds
+     * @param gate the request and already-seen checks, run after the pairing and before the files
      * @throws IOException when a part cannot be fetched or the quarantine cannot be written (not a refusal)
      */
     static Result open(Object outer, String clinicId, PortalMyCarlosSendEnvelope.Phase working, boolean anytime,
-            long now, Parts parts, InboxKeys keys, Devices devices, PortalMyCarlosSendQuarantine quarantine)
+            long now, Parts parts, InboxKeys keys, Devices devices, Gate gate, PortalMyCarlosSendQuarantine quarantine)
             throws IOException {
         String reason = PortalMyCarlosSendOuter.check(outer, working, now, anytime);
         if (reason != null) {
@@ -203,6 +215,12 @@ final class PortalMyCarlosSendOpener {
             reason = PortalMyCarlosSendEnvelope.checkPair(record, envelope);
             if (reason != null) {
                 return Result.refused(Stage.PAIR, reason);
+            }
+            // The contract's adapter order puts the request and the already-seen checks here: after the
+            // signature, the ids and the clock, before the chain heads, sizes, hashes and types.
+            reason = gate.check(envelope, device);
+            if (reason != null) {
+                return Result.refused(Stage.REQUEST, reason);
             }
             return openFiles(record, envelope, device, messageId, envelopeSha256, contentKey, working, parts,
                     quarantine);

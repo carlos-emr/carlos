@@ -72,6 +72,12 @@ class PortalMyCarlosSendOpenerUnitTest {
     private PortalMyCarlosSendQuarantine quarantine;
     private boolean revoked;
     private Optional<Device> accepted;
+    private final List<String> gated = new ArrayList<>();
+    private String gateAnswer;
+    private final PortalMyCarlosSendOpener.Gate gate = (envelope, device) -> {
+        gated.add(envelope.get("message_id") + " " + device.demographicNo());
+        return gateAnswer;
+    };
 
     @BeforeEach
     void setUp() throws Exception {
@@ -80,6 +86,8 @@ class PortalMyCarlosSendOpenerUnitTest {
         quarantine = new PortalMyCarlosSendQuarantine(dir.resolve("quarantine").toFile(), documents.toFile());
         revoked = false;
         accepted = Optional.of(new Device(3, 7, RECIPIENT, raw(device)));
+        gated.clear();
+        gateAnswer = null;
     }
 
     private static byte[] raw(KeyPair pair) {
@@ -293,7 +301,7 @@ class PortalMyCarlosSendOpenerUnitTest {
                 }
             };
             return PortalMyCarlosSendOpener.open(outer, CLINIC, PortalMyCarlosSendEnvelope.PHASE1, false, NOW, parts,
-                    keys, kid -> DEVICE_KID.equals(kid) ? accepted : Optional.empty(), quarantine);
+                    keys, kid -> DEVICE_KID.equals(kid) ? accepted : Optional.empty(), gate, quarantine);
         }
     }
 
@@ -421,6 +429,41 @@ class PortalMyCarlosSendOpenerUnitTest {
         Sent sent = twoFiles();
         sent.outer.put("request_ref", "FAKErequestrefOTHER000");
         assertRefused(sent, Stage.PAIR, "pair_request_ref");
+    }
+
+    @Test
+    @DisplayName("should ask the caller's gate once, after the pairing, with the signed envelope and the device")
+    void shouldAskTheGate_afterThePairing() throws Exception {
+        Sent sent = twoFiles();
+
+        Result opened = sent.open();
+        assertThat(opened.stage()).isEqualTo(Stage.OPENED);
+        assertThat(gated).containsExactly(sent.messageId + " 7");
+        for (var file : opened.files()) {
+            quarantine.delete(file.token());
+        }
+
+        gated.clear();
+        Sent unpaired = twoFiles();
+        unpaired.outer.put("request_ref", "FAKErequestrefOTHER000");
+        assertRefused(unpaired, Stage.PAIR, "pair_request_ref");
+        assertThat(gated).as("a pairing fault comes first").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse as the gate says, authenticated, before any file is opened")
+    void shouldRefuse_asTheGateSays() throws Exception {
+        Sent sent = twoFiles();
+        sent.chunks.get("0/0")[5] ^= 1;
+        gateAnswer = "request_closed";
+
+        Result result = sent.open();
+
+        assertThat(result.reason()).as("the request comes before the files' faults").isEqualTo("request_closed");
+        assertThat(result.stage()).isEqualTo(Stage.REQUEST);
+        assertThat(result.stage().authenticated()).isTrue();
+        assertThat(result.files()).isEmpty();
+        assertThat(quarantined()).isZero();
     }
 
     @Test
