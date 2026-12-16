@@ -365,7 +365,8 @@ class ContextStartupListenerUnitTest {
     }
 
     static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
-        int commits; int rollbacks;
+        int commits;
+        int rollbacks;
         @Override protected Object doGetTransaction() { return new Object(); }
         @Override protected void doBegin(Object transaction, TransactionDefinition definition) {
             // This fixture records completion only; there is no physical transaction to begin.
