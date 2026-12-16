@@ -28,6 +28,7 @@ import jakarta.el.CompositeELResolver;
 import jakarta.el.ELContext;
 import jakarta.el.ELResolver;
 import jakarta.el.FunctionMapper;
+import jakarta.el.PropertyNotFoundException;
 import jakarta.el.RecordELResolver;
 import jakarta.el.VariableMapper;
 import java.io.IOException;
@@ -128,6 +129,28 @@ class PortalMyCarlosPageExpressionUnitTest {
             resolver.getValue(context, value, property);
             assertThat(context.isPropertyResolved())
                     .as("%s: %s.%s is resolved", page, variable, property)
+                    .isTrue();
+        }
+
+        // Named as EL reads a record: the record resolver ALONE resolves each property. Under Tomcat's
+        // record resolver a getter-named method (isFromApp, getAtDate) is left unresolved and the bean
+        // resolver above would still read it, so only this check catches the old names under either EL
+        // (the specification's resolver throws PropertyNotFoundException instead).
+        var recordOnly = new RecordELResolver();
+        var strict = new ELContext() {
+            @Override public ELResolver getELResolver() { return recordOnly; }
+            @Override public FunctionMapper getFunctionMapper() { return null; }
+            @Override public VariableMapper getVariableMapper() { return null; }
+        };
+        for (String property : properties) {
+            strict.setPropertyResolved(false);
+            try {
+                recordOnly.getValue(strict, value, property);
+            } catch (PropertyNotFoundException missing) {
+                throw new AssertionError(page + ": " + variable + "." + property + " has no record method of that name", missing);
+            }
+            assertThat(strict.isPropertyResolved())
+                    .as("%s: %s.%s is resolved by the record resolver alone", page, variable, property)
                     .isTrue();
         }
     }

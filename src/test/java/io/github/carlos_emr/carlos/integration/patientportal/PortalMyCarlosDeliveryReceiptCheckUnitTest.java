@@ -21,15 +21,23 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Current;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,6 +115,56 @@ class PortalMyCarlosDeliveryReceiptCheckUnitTest {
         var row = row(sealed, "0".repeat(64));
         assertThatThrownBy(() -> sender().checkReceipt(row, "FAKE.receipt.unused"))
                 .isInstanceOf(PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable.class);
+    }
+
+    /** A receipt for this copy, signed with the contract fixture's FAKE device key (as the MariaDB test signs one). */
+    private String receipt(String jti) throws Exception {
+        byte[] payload = PortalMyCarlosDeliveryCodec.canonical(Map.of("typ", "mycarlos-delivery-receipt", "aud", "carlos-delivery-receipt",
+                "delivery_id", snapshot.deliveryId(), "recipient_id", snapshot.recipientId(), "device_key_id", snapshot.device().kid(),
+                "ciphertext_sha256", snapshot.ciphertextSha256(), "document_sha256", snapshot.documentSha256(), "picked_up_at", 1792454400L,
+                "vault_head_link", "a".repeat(64), "jti", jti));
+        byte[] seed = MessageDigest.getInstance("SHA-256").digest("FAKE delivery contract test key: device 1 ed25519".getBytes(StandardCharsets.UTF_8));
+        byte[] prefix = HexFormat.of().parseHex("302e020100300506032b657004220420");
+        var key = KeyFactory.getInstance("Ed25519").generatePrivate(
+                new PKCS8EncodedKeySpec(ByteBuffer.allocate(prefix.length + seed.length).put(prefix).put(seed).array()));
+        Signature signer = Signature.getInstance("Ed25519");
+        signer.initSign(key);
+        signer.update(payload);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(payload) + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(signer.sign());
+    }
+
+    /** A copy already picked up, holding {@code keptSealed} as its kept receipt for {@code compact}. */
+    private PortalMyCarlosDeliveryOutboxDao.Row pickedUp(String compact, String jti, byte[] keptSealed) {
+        byte[] exactReceipt = compact.getBytes(StandardCharsets.US_ASCII);
+        return new PortalMyCarlosDeliveryOutboxDao.Row(7, 1, "clinic-a", snapshot.deliveryId(), snapshot.device().kid(), 123, 1, 0,
+                config, new Bytes(sealed), PortalMyCarlosDeviceApprovalCrypto.sha256(exact), "picked_up", null, null, 0, 0,
+                new Bytes(keptSealed), PortalMyCarlosDeviceApprovalCrypto.sha256(exactReceipt), jti);
+    }
+
+    private byte[] sealReceipt(String compact) {
+        return cipher.seal(new PortalMyCarlosDeliveryCipher.Context("clinic-a", snapshot.deliveryId(), snapshot.device().kid(), "receipt"),
+                compact.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    @Test
+    void shouldReportCarlosOwnFault_whenAPickedUpCopysKeptReceiptNoLongerOpens() throws Exception {
+        String compact = receipt("FAKE-jti-0001");
+        byte[] damaged = sealReceipt(compact);
+        damaged[damaged.length - 1] ^= 1;
+        // The snapshot opens and the receipt is good for it, so the check reaches the kept receipt; that read fails.
+        assertThatThrownBy(() -> sender().checkReceipt(pickedUp(compact, "FAKE-jti-0001", damaged), compact))
+                .isInstanceOf(PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable.class)
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldAcceptTheSameReceipt_whenAPickedUpCopysKeptReceiptOpens() throws Exception {
+        // Control for the case above: the same receipt and copy, with the kept receipt intact, is accepted, so the
+        // failure above is the kept receipt's read and nothing earlier.
+        String compact = receipt("FAKE-jti-0001");
+        var proof = sender().checkReceipt(pickedUp(compact, "FAKE-jti-0001", sealReceipt(compact)), compact);
+        assertThat(proof.jti()).isEqualTo("FAKE-jti-0001");
     }
 
     @Test
