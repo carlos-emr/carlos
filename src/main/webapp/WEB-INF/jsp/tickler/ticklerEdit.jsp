@@ -80,14 +80,12 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.TicklerComment" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.managers.TicklerManager" %>
 <%@page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService" %>
 <%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.TicklerEditVersion" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData" %>
 <%
-    TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
     DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
     TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -125,8 +123,8 @@
     Tickler t = null;
     Demographic d = null;
     if (ticklerNo != null) {
-        t = ticklerManager.getTickler(loggedInInfo, ticklerNo);
-        if (t == null) {
+        t = (Tickler) request.getAttribute("authorizedTickler");
+        if (t == null || !ticklerNo.equals(t.getId())) {
             response.sendRedirect(request.getContextPath() + "/errorpage");
             return;
         }

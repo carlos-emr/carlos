@@ -775,6 +775,28 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     }
 
     @Test
+    @DisplayName("should save and archive full-length four-byte character alerts whole through REST updates")
+    void shouldSaveAndArchiveFullLengthFourByteAlertsWhole_whenUpdatedThroughRest() {
+        String firstAlert = "\uD83D\uDE00".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        String secondAlert = "\uD83C\uDFE5".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        DemographicTo1 first = restPayload("First");
+        first.setWaitingListID(0);
+        first.setAlert(firstAlert);
+        put(first);
+
+        assertThat(customFieldAlert()).isEqualTo(firstAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert");
+
+        DemographicTo1 second = restPayload("Second");
+        second.setWaitingListID(0);
+        second.setAlert(secondAlert);
+        put(second);
+
+        assertThat(customFieldAlert()).isEqualTo(secondAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert", firstAlert);
+    }
+
+    @Test
     @DisplayName("should refuse the REST update before either chart changes when a stored extension is another patient's")
     void shouldRefuseBeforeEitherChartChanges_whenAStoredExtensionIsAnotherPatients() {
         long auditsBefore = audits(UPDATE_AUDIT);
@@ -855,6 +877,21 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     }
 
     @Test
+    @DisplayName("should refuse all REST writes when the chart is restricted despite module access")
+    void shouldWriteNothing_whenTheActorCannotOpenTheChart() {
+        long auditsBefore = audits(UPDATE_AUDIT);
+        long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
+        when(privileges.isAllowedAccessToPatientRecord(actor, patientId)).thenReturn(false);
+        DemographicTo1 data = restPayload("Changed");
+        data.getExtras().add(extensionPayload(extensionId, "demo_cell", "416-555-0199"));
+
+        assertThatThrownBy(() -> put(data)).isInstanceOfSatisfying(WebApplicationException.class,
+                refusal -> assertThat(refusal.getResponse().getStatus()).isEqualTo(403));
+        assertNothingOfTheUpdateRemains(auditsBefore);
+        assertNoCompanionWriteRemains(customFieldAuditsBefore);
+    }
+
+    @Test
     @DisplayName("should keep requiring read access before the REST update saves custom fields")
     void shouldWriteNothing_whenTheActorMayNotReadDemographics() {
         long auditsBefore = audits(UPDATE_AUDIT);
@@ -876,6 +913,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         long customFieldAuditsBefore = audits(CUSTOM_FIELD_AUDIT);
         int missing = mergedChildId + 1_000_000;
         when(privileges.hasPrivilege(actor, "_demographic", "u", missing)).thenReturn(true);
+        when(privileges.isAllowedAccessToPatientRecord(actor, missing)).thenReturn(true);
         DemographicTo1 data = restPayload("Changed");
         data.setDemographicNo(missing);
 
@@ -1039,6 +1077,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
             when(privileges.hasPrivilege(actor, "_demographic", right, (String) null)).thenReturn(true);
         }
         when(privileges.hasPrivilege(actor, "_demographic", "u", demographicNo)).thenReturn(true);
+        when(privileges.isAllowedAccessToPatientRecord(actor, demographicNo)).thenReturn(true);
     }
 
     private static LoggedInInfo signedIn(String providerNo) {

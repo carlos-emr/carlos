@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7PidDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 5,
+    "sourceBlob": "4d5906d1a673db53feec84f801313664bc515825"
+  },
+  "evidenceSha256": "1ff01332e66146c3ffd6999c5b9f3908dd2996cc0d00a871d0273a5842061a70"
+}

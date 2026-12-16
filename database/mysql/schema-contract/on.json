@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8076972f77b31bf26bc7114c0954663b1aefd699e44c9a6f3f9b87542ccdef32",
+ "migration_sha256": "f3f33e770b6d5fc446723fcac2b4e4b0e4eb2685c334f5f89134eb5274b02643",
  "province": "on",
  "schema": {
   "checks": [
@@ -196,6 +196,114 @@
     "utf8mb4_general_ci",
     null,
     2
+   ],
+   [
+    "AppointmentSearch",
+    "active",
+    "tinyint(1)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "AppointmentSearch",
+    "createDate",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "AppointmentSearch",
+    "fileContents",
+    "mediumblob",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "AppointmentSearch",
+    "id",
+    "int(10)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "AppointmentSearch",
+    "providerNo",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    2
+   ],
+   [
+    "AppointmentSearch",
+    "searchName",
+    "varchar(100)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "AppointmentSearch",
+    "searchType",
+    "varchar(100)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "AppointmentSearch",
+    "updateDate",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "AppointmentSearch",
+    "uuid",
+    "char(40)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    9
    ],
    [
     "CVCImmunization",
@@ -23660,7 +23768,7 @@
    [
     "demographiccust",
     "cust3",
-    "varchar(255)",
+    "text",
     "YES",
     "NULL",
     "",
@@ -23732,7 +23840,7 @@
    [
     "demographiccustArchive",
     "cust3",
-    "varchar(255)",
+    "text",
     "YES",
     "NULL",
     "",
@@ -127303,6 +127411,18 @@
    ],
    [
     "security",
+    "last_used_totp_step",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    20
+   ],
+   [
+    "security",
     "mfaSecret",
     "varchar(255)",
     "YES",
@@ -127312,6 +127432,30 @@
     "utf8mb4_general_ci",
     null,
     19
+   ],
+   [
+    "security",
+    "mfa_failure_count",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    21
+   ],
+   [
+    "security",
+    "mfa_last_failure_ms",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    22
    ],
    [
     "security",
@@ -129835,6 +129979,39 @@
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "AppointmentSearch",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "AppointmentSearch",
+    "providerNo",
+    1,
+    1,
+    "providerNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "AppointmentSearch",
+    "uuid",
+    1,
+    1,
+    "uuid",
     "A",
     null,
     "BTREE",
@@ -135930,7 +136107,7 @@
     1,
     "cust3",
     "A",
-    null,
+    255,
     "BTREE",
     "NO"
    ],
@@ -141568,6 +141745,15 @@
    ],
    [
     "AppUser",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "AppointmentSearch",
     "PRIMARY",
     1,
     "id",
@@ -147319,6 +147505,12 @@
    ],
    [
     "AppUser",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "AppointmentSearch",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

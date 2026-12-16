@@ -34,13 +34,17 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.UncheckedIOException;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.util.ArrayList;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -56,7 +60,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class CombinePDF2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -81,86 +84,104 @@ public class CombinePDF2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_doc)");
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
         }
 
         String[] files = request.getParameterValues("docNo");
-        String ContentDisposition = request.getParameter("ContentDisposition");
-        ArrayList<Object> alist = new ArrayList<Object>();
-        if (files != null) {
-            MiscUtils.getLogger().debug("size = " + files.length);
-            EDocUtil docData = new EDocUtil();
-            File documentDir = PathValidationUtils.resolveConfiguredDirectory(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
-            Path filePath;
-            for (int i = 0; i < files.length; i++) {
-                String filename = docData.getDocumentName(files[i]);
-                filePath = PathValidationUtils.validateExistingPath(new File(documentDir, filename), documentDir).toPath();
-                alist.add(filePath.toAbsolutePath().toString());
-            }
-            if (alist.size() > 0) {
-                response.setContentType("application/pdf");  //octet-stream
-                if (ContentDisposition != null && ContentDisposition.equals("inline")) {
-                    // No manual Transfer-Encoding: Tomcat frames the body itself, and a second
-                    // "Transfer-Encoding: chunked" header made nginx reject the inline preview
-                    // (502, "duplicate header line"). The length is set below from the merged file.
-                    response.setHeader("Cache-Control", "cache, must-revalidate"); // IE workaround
-                    response.setHeader("Pragma", "public"); // IE workaround
-                    response.setHeader("Content-Disposition", "inline; filename=\"combinedPDF-" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
-                } else {
-
-                    response.setHeader("Content-Disposition", "attachment; filename=\"combinedPDF-" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
-                }
-                File tempPdf = null;
-                try {
-                    // Merge to a secure temp file (not an in-memory buffer): the skipped count is known
-                    // before streaming, so we can refuse to serve a silently-truncated PDF, without
-                    // risking high memory / OOM on large or large-count combined documents.
-                    tempPdf = PathValidationUtils.createSecureTempFile("combinedPDF" + System.currentTimeMillis(), ".pdf");
-                    int skipped;
-                    try (FileOutputStream tmpOut = new FileOutputStream(tempPdf)) {
-                        skipped = ConcatPDF.concat(alist, tmpOut);
-                    }
-                    if (skipped > 0) {
-                        // Some documents could not be included: refuse to serve a truncated PDF.
-                        MiscUtils.getLogger().error("Combine PDF: {} of {} document(s) could not be included",
-                                skipped, alist.size());
-                        if (!response.isCommitted()) {
-                            response.reset();
-                            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                                    skipped + " of " + alist.size() + " document(s) could not be included; combined PDF not produced");
-                        }
-                    } else {
-                        response.setContentLengthLong(Files.size(tempPdf.toPath()));
-                        Files.copy(tempPdf.toPath(), response.getOutputStream());
-                    }
-                } catch (IOException | RuntimeException ex) {
-                    // RuntimeException covers ConcatPDF's merge failure; own the error rather than letting
-                    // Struts write an HTML error page into the application/pdf download.
-                    MiscUtils.getLogger().error("Combine PDF failed", ex);
-                    if (!response.isCommitted()) {
-                        try {
-                            response.reset();
-                            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the combined PDF");
-                        } catch (IOException sendErr) {
-                            MiscUtils.getLogger().error("Failed to send combine-PDF error response", sendErr);
-                        }
-                    }
-                } finally {
-                    if (tempPdf != null && !tempPdf.delete()) {
-                        MiscUtils.getLogger().warn("Failed to delete temporary combined-PDF file; leaving for OS temp sweep");
-                    }
-                }
-                // This branch streams the PDF directly; returning NONE prevents Struts from
-                // resolving the success result and appending a JSP/error page to the PDF.
+        String contentDisposition = request.getParameter("ContentDisposition");
+        if (files == null || files.length == 0) return SUCCESS;
+        for (String id : files) {
+            if (!IncomingDocumentCapacityResponse.positiveId(id)) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
         }
-        return SUCCESS;
+        File tempPdf = null;
+        try {
+            tempPdf = PathValidationUtils.createSecureTempFile("combinedPDF" + System.currentTimeMillis(), ".pdf");
+            File output = tempPdf;
+            var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
+            // Hold the same document locks as refile until all bytes are in the private snapshot.
+            // Release them before a potentially slow response to the browser.
+            int skipped = transaction.execute(tx -> mergeLocked(actor, files, output));
+            if (skipped < 0) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return NONE;
+            }
+            response.setHeader("Cache-Control", "private, no-store");
+            response.setContentType("application/pdf");
+            if ("inline".equals(contentDisposition)) {
+                // No manual Transfer-Encoding: Tomcat frames the body itself, and a second
+                // "Transfer-Encoding: chunked" header made nginx reject the inline preview
+                // (502, "duplicate header line"). The length is set below from the merged file.
+                response.setHeader("Content-Disposition", "inline; filename=\"combinedPDF-" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
+            } else {
+
+                response.setHeader("Content-Disposition", "attachment; filename=\"combinedPDF-" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf\"");
+            }
+            if (skipped > 0) {
+                // Some documents could not be included: refuse to serve a truncated PDF.
+                MiscUtils.getLogger().error("Combined PDF refused because a document could not be included");
+                if (!response.isCommitted()) {
+                    response.reset();
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                            skipped + " of " + files.length + " document(s) could not be included; combined PDF not produced");
+                }
+            } else {
+                response.setContentLengthLong(Files.size(tempPdf.toPath()));
+                Files.copy(tempPdf.toPath(), response.getOutputStream());
+            }
+        } catch (SecurityException denied) {
+            throw denied;
+        } catch (IOException | RuntimeException ex) {
+            // RuntimeException covers ConcatPDF's merge failure; own the error rather than letting
+            // Struts write an HTML error page into the application/pdf download.
+            MiscUtils.getLogger().error("Combine PDF failed ({})", ex.getClass().getSimpleName());
+            if (!response.isCommitted()) {
+                try {
+                    response.reset();
+                    response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the combined PDF");
+                } catch (IOException sendErr) {
+                    MiscUtils.getLogger().error("Failed to send combine-PDF error response", sendErr);
+                }
+            }
+        } finally {
+            if (tempPdf != null && !tempPdf.delete()) {
+                MiscUtils.getLogger().warn("Failed to delete temporary combined-PDF file; leaving for OS temp sweep");
+            }
+        }
+        // This branch streams the PDF directly; returning NONE prevents Struts from
+        // resolving the success result and appending a JSP/error page to the PDF.
+        return NONE;
     }
 
+    private int mergeLocked(LoggedInInfo actor, String[] files, File output) {
+        DocumentDao documents = SpringUtils.getBean(DocumentDao.class);
+        for (int id : java.util.Arrays.stream(files).mapToInt(Integer::parseInt).distinct().sorted().toArray()) {
+            if (documents.findForPageMutation(id) == null) return -1;
+            IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, actor, id);
+        }
+        EDocUtil docData = new EDocUtil();
+        File directory = PathValidationUtils.resolveConfiguredDirectory(
+                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
+        ArrayList<Object> paths = new ArrayList<>();
+        for (String id : files) {
+            String filename = docData.getDocumentName(id);
+            if (filename == null || filename.isBlank()) return -1;
+            File file = PathValidationUtils.validateExistingPath(
+                    directory.toPath().resolve(filename).toString(), directory);
+            if (!file.isFile()) return -1;
+            paths.add(file.getAbsolutePath());
+        }
+        try (FileOutputStream stream = new FileOutputStream(output)) {
+            return ConcatPDF.concat(paths, stream);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
 }

@@ -76,7 +76,8 @@ public class SimpleHCValidator implements HCValidator {
         if (!StringUtils.isNumeric(hcNumber)) {
             return false;
         }
-        if (versionCode != null) {
+        if (StringUtils.isNotBlank(versionCode)) {
+            versionCode = versionCode.trim();
             if (versionCode.length() > 2 || !StringUtils.isAlpha(versionCode)) {
                 return false;
             }

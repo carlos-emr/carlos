@@ -91,6 +91,16 @@
       "minimumAssertions": 1398
     },
     {
+      "id": "tablet-signature-browser-check",
+      "command": [
+        "node",
+        "scripts/tablet-signature-browser-check.js"
+      ],
+      "source": "scripts/tablet-signature-browser-check.js",
+      "sourceSha256": "660de5091cdefcb5272cfd03e5b3024ebd08e2f9faceab6d15ccccbbf3533e14",
+      "minimumAssertions": 43
+    },
+    {
       "id": "eform-select-prefill-fixture-check",
       "command": [
         "node",
@@ -107,8 +117,8 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "6abd91c202121a255cb5644b1dfc6285d2fa11a0d72e2404bf6efb14b28db2e1",
-      "minimumAssertions": 101
+      "sourceSha256": "393ef22c8062c5fc1db8820e588ec6e95de8e8a692a9d52f5910895bf69cc891",
+      "minimumAssertions": 147
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -267,5 +277,5 @@
       "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "3c29d7bc542855b8bce3b635c5d2487c5de99a5e0989bdf57c7c1ae10ea01886"
+  "workflowSha256": "166a551c4611c5f695428690ee447a8d89267aa49b74ac41daceabd760c8e7f1"
 }

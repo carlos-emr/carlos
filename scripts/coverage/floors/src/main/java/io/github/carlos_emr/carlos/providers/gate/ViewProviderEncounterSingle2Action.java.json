@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderEncounterSingle2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "6a6c3470d569b3ce432677991a75e9ccee8e7826"
+  },
+  "evidenceSha256": "8a2a59c92238543665ffc25ca0cc6e826d2a325fa39b1ee42df41c211255134e"
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/InboxPatientFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.64804469273743,
+    "branches": 77.27272727272727,
+    "missedLines": [],
+    "missedBranchLines": [
+      41,
+      54,
+      61,
+      62,
+      63,
+      64,
+      67,
+      72,
+      79,
+      80
+    ],
+    "executableLines": 34,
+    "sourceBlob": "9060b88e0e287055900bf975adab5f24c236fe24"
+  },
+  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+}

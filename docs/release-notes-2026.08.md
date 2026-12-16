@@ -9,6 +9,55 @@
 - In Inbox Hub, hospital-report searches by patient name include ordinary clinic patients without a shelter admission, and date searches include the entire last selected day. Printing preserves all TIFF pages and reports a failure if a requested attachment cannot be included. The original attachment remains available to download. Ontario MCEDT refreshes a resource list after one submit or delete and waits for the matching Ministry confirmation before treating a claim file as sent.
 - The OSCAR 19 importer preserves ambiguous vaccine names and longer billing and lab fields. It records the original values when it translates equivalent vaccine names. On migrations with affected consent rows, review the private consent report before accepting the decision. Review held administrative role assignments before granting clinic access. These migration changes require carlos-ctl 1.5.0. The prescribing change requires DrugRef 1.0.2.
 
+## Annual review lists and prevention reminders
+
+Before replacing the old web application, [back up and transfer the clinic's
+annual review lists and prevention settings](clinical-planner-upgrade.md).
+Annual review edits now live in a dedicated directory outside `DOCUMENT_DIR`.
+Review the `ANNUAL_REVIEW_CONFIG_DIR` setting before switching nodes.
+Older versions can read only
+one row of a custom prevention selection, so check compatibility before rollback.
+
+## Changes to know before upgrading or rolling back
+
+- **PIN sign-in and rollback.** The first time a provider signs in where their
+  PIN is required, CARLOS stores the PIN again as a BCrypt hash, and every PIN
+  set or changed from now on is stored the same way. Earlier versions cannot read these hashes. After
+  a rollback, those providers cannot sign in where a PIN is required until an
+  administrator sets a new PIN in the older version. Plan for that before you
+  roll back.
+- **MFA sign-in limit.** After five wrong authenticator codes, MFA sign-in to
+  that account is refused on every server and in every browser. It works again
+  once five minutes have passed since the last wrong code. A correct sign-in
+  resets the count. Each code is accepted only once. Each server holds at most
+  three sign-ins waiting for a code for the same account.
+- **Annual review plans.** A saved plan now reopens with only the risks that
+  were ticked when it was saved, plus the age and sex groups that apply to the
+  patient and any checklist item recorded as done or not applicable. Earlier
+  versions listed every configured risk, so reopened plans show fewer risk
+  sections. Nothing that was recorded is lost. A new plan still offers every
+  configured risk.
+- **Ocean eReferral attachments.** When the Ocean toolbar fetches the
+  attachments queued for a referral, CARLOS hands them over once and archives
+  them, as OSCAR 19 did. A later referral for the same patient never carries an
+  earlier referral's attachments. Fetching them needs consultation write access
+  for the patient, the same access needed to queue them.
+- **DHIR immunization submission.** If the ONE ID gateway cannot be reached,
+  or it refuses the sign-in, the result page says that nothing was sent. You
+  can send the same review again after signing in to ONE ID. If CARLOS cannot
+  tell whether the registry received a submission (a timeout after sending, or
+  a gateway error), the immunization stays pending. It cannot be sent again from
+  CARLOS until that pending entry is reconciled with the registry. This release
+  has no screen for that step.
+- **Signed eForms imported from OSCAR 19.** A form signed with the signature pad
+  in OSCAR 19 keeps its stored signature reference, which names OSCAR's web
+  address. CARLOS now saves such a form again without asking for a new
+  signature. CARLOS cannot yet show or print a signature stored that way. Making
+  a PDF of the form, or faxing it, stops with an error rather than sending it
+  unsigned.
+- **Translations.** French, Spanish, Polish and Portuguese messages that showed
+  codes such as "xe9" in place of accented letters now display correctly.
+
 ## Upgrading phone and fax numbers
 
 Verify a full backup before the upgrade. The package converts existing contact
@@ -659,6 +708,20 @@ provenance against the tagged build, and publishes the verified assets. An
 existing frozen draft can also use the full release qualification matrix. The
 [publication procedure](testing/release-publication.md) describes both paths.
 
+## eForm signatures
+
+A saved eForm signature is shown only when its stored address is this server's own:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
+context path (read from the server, so a context such as `/clinic+east` works) or written without
+one. The form then holds that address. Any other saved value, such as one written under a different
+context path, now shows a note that the saved signature cannot be shown, instead of an empty space
+that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
+same way.
+
+A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
+is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
+`199.5`, are ignored.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
@@ -729,6 +792,13 @@ and numeric HTTP status instead of SOAP bodies, headers or attachment contents.
 HCV and MCEDT callers enable these diagnostics when their respective
 `hcv.logging.skip` or `mcedt.logging.skip` setting is absent. Transport diagnostics
 leave message and attachment streams for their normal consumers.
+
+## OAuth query encoding
+
+OAuth clients should encode a literal plus sign as `%2B` in query names
+and values. In accordance with RFC 5849 section 3.4.1.3.1, the verifier
+and the live check now interpret an unescaped `+` in a query as a space.
+Clients that already percent-encode literal plus signs need no change.
 
 ## REST appointment update compatibility
 
@@ -1527,3 +1597,16 @@ OAuth JSON date properties now use declared calendar/clock semantics even on the
 `DrugTransfer` JSON members remain alphabetical on both REST surfaces. `AppointmentExtTo` retains its restored explicit order. Integrations comparing JSON text should follow the [JSON property-order notice](rest-json-order-notice.md).
 
 Demographic name/attribute SOAP searches and REST search pages/totals now respect per-patient read restrictions. Offsets count permitted patients, and blocked raw pages do not terminate an authorized search. Name/attribute request sizes are retained while internal scans use bounded batches.
+
+Measurement write (`POST /ws/services/measurements/{demographicNo}/new`) and correction (`PUT /ws/services/measurements/{demographicNo}`, `POST /ws/services/measurements/{demographicNo}/{measurementId}/correct`) routes enforce strict JSON parsing (rejecting unknown or duplicate fields and trailing tokens) with a 512 KiB request size cap, verify provider identity before patient lookup, retain UTC offsets for repeated autumn DST local times without blocking clinician corrections, and record a distinct retry audit action (`MeasurementManager.addMeasurementUnlessStored.existing`) when a provider replays a dated write. OAuth 1.0a token exchange binds request and access tokens to the authenticated consumer key and reports scope refusals with `insufficient_scope`.
+
+During a rolling upgrade, route measurement writes, corrections and retries to
+upgraded nodes together. Older nodes can misinterpret repeated local times.
+Corrections retain the original reading’s `carlos.obsOffset` and `carlos.entryOffset`
+in `measurementsExt` under `MeasurementsDeleted.originalId` so a retry can identify
+the archived instant. The replacement stores its own offsets under its new ID.
+
+The SOAP measurement feed publishes complete entry seconds. Poll from the
+last returned timestamp, including after an empty page. A poll waits for
+in-flight REST entries before opening its read snapshot. Keep application
+clocks synchronized across nodes.

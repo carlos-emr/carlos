@@ -46,6 +46,9 @@ class Frm2ActionPdfResponseUnitTest extends CarlosUnitTestBase {
         LoggedInInfo info = mock(LoggedInInfo.class);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1"))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1"))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1))).thenReturn(true);
         when(security.hasPrivilege(eq(info), eq("_form"), eq("w"), isNull())).thenReturn(true);
         FrmRecord formRecord = mock(FrmRecord.class, withSettings().extraInterfaces(JasperReportPdfPrint.class));
         doAnswer(invocation -> {

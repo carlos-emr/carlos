@@ -1,6 +1,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import org.hibernate.Hibernate;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import org.springframework.stereotype.Repository;
 
@@ -71,12 +72,37 @@ public class EReferAttachmentDaoImpl extends AbstractDaoImpl<EReferAttachment> i
      */
     @Override
     public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry) {
+        return recent(demographicNo, expiry, false);
+    }
+
+    @Override
+    public EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry) {
+        return recent(demographicNo, expiry, true);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void appendRecent(Integer demographicNo, Date expiry, int documentId, String type) {
+        EReferAttachment batch = lockRecentByDemographic(demographicNo, expiry);
+        if (batch == null) {
+            batch = new EReferAttachment(demographicNo);
+            batch.setAttachments(new java.util.ArrayList<>());
+            entityManager.persist(batch);
+        }
+        var child = new EReferAttachmentData(batch, documentId, type);
+        batch.getAttachments().add(child);
+        entityManager.persist(child);
+    }
+
+    private EReferAttachment recent(Integer demographicNo, Date expiry, boolean lock) {
         EReferAttachment eReferAttachment = null;
 
-        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2";
+        String sql = "SELECT e FROM " + modelClass.getSimpleName() + " e WHERE e.archived = FALSE AND e.demographicNo = ?1 AND e.created > ?2 ORDER BY e.created DESC, e.id DESC";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
         query.setParameter(2, expiry);
+        query.setMaxResults(1);
+        if (lock) query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
         List<EReferAttachment> eReferAttachments = query.getResultList();
 

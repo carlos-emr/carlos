@@ -165,8 +165,8 @@
         "&start_time=" + (bean.startTime != null ? bean.startTime : "") +
         "&apptProvider=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&providerview=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
-        "&noteId=" + request.getParameter("noteId") +
-        (request.getParameter("noteId") != null ? "&forceNote=true" : "") +
+        (request.getParameter("noteId") == null ? "" : "&noteId=" +
+            SafeEncode.forUriComponent(request.getParameter("noteId"))) +
         // ChartSpace's notes frame (#4349): keep asking for the notes-only page.
         (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
 

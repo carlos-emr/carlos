@@ -1461,10 +1461,16 @@
         prefetchVisibleWordBoxes();
     }
 
+    function updateZoomButtons() {
+        document.getElementById('btnZoomOut').disabled = state.dpiIndex === 0;
+        document.getElementById('btnZoomIn').disabled = state.dpiIndex === DPI_STEPS.length - 1;
+    }
+
     function zoom(direction) {
         var next = state.dpiIndex + direction;
         if (next < 0 || next >= DPI_STEPS.length) { return; }
         state.dpiIndex = next;
+        updateZoomButtons();
         cancelUnwantedCapacityWaits();
         setPlaceholderWidth();
         var images = pagesEl.querySelectorAll('img[data-page]');
@@ -1498,6 +1504,7 @@
                 }
             });
         }
+        updateZoomButtons();
         document.getElementById('btnZoomIn').addEventListener('click', function () { zoom(1); });
         document.getElementById('btnZoomOut').addEventListener('click', function () { zoom(-1); });
         document.getElementById('btnSave').addEventListener('click', function () { save(false); });

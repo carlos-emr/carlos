@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "23e961425e5c5c97be95182a053fffb12601a680",
+  "comparisonSha256": "f480c315ffae3bc0ca2914a9f5b17b097808a51c1c09f0ba6fcbe2cafbde74a1",
+  "baselineCommit": "e9965454d8819cd40ae86edd392d21a96d2030d5",
+  "baselineSourceTree": "23e961425e5c5c97be95182a053fffb12601a680",
+  "baselineReportSha256": "69ebe129423d002d2eaba507be1843082df5f638ba70d0982c5d01f95448f4ff",
+  "baselineLane": "Local JaCoCo run at e9965454d8 (OpenJDK 25): targeted Maven surefire:test + jacoco:report covering 7 measurement test classes (345 tests, 0 failures, 0 errors, 0 skipped) for MeasurementManagerImpl DST overlap archive offset retention; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 345,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImplDeduplicationUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.MeasurementDeduplicationDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerRetryCommitIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.MeasurementManagerUnitTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceEndpointTest",
+    "io.github.carlos_emr.carlos.webserv.rest.MeasurementServiceWriteReadIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "b5f0507b5805dd33000496eb7a40a5ab093d1e5502a51170627dea751b0dbd96",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/MeasurementManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 295,
+      "sourceBlob": "6bb7b2550b0269a6ce02c3f65e39298a5a7f439b"
+    }
+  },
+  "exclusions": {}
+}

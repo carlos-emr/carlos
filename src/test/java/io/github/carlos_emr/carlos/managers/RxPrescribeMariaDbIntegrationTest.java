@@ -288,6 +288,7 @@ class RxPrescribeMariaDbIntegrationTest {
 
         RxManagerImpl target = AopTestUtils.getTargetObject(manager);
         when(target.securityInfoManager.hasPrivilege(actor, "_rx", "r", 42)).thenReturn(true);
+        when(target.securityInfoManager.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         var prescriptionManager = new PrescriptionManagerImpl();
         ReflectionTestUtils.setField(prescriptionManager, "prescriptionDao", headers);
         ReflectionTestUtils.setField(prescriptionManager, "securityInfoManager", target.securityInfoManager);

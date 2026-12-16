@@ -318,7 +318,7 @@
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.ScheduleService" autowire="byName"/>
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.DemographicMergeService" autowire="byName"/>
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.MessagingService" autowire="byName"/>
-			<bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService" autowire="byName"/>
+			<bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService" autowire="constructor"/>
 			<bean class="io.github.carlos_emr.carlos.webserv.rest.TicklerWebService" autowire="byName"/>
             <bean class="io.github.carlos_emr.carlos.webserv.rest.RxWebService" autowire="byName"/>
             <bean class="io.github.carlos_emr.carlos.webserv.rest.RxLookupService" autowire="byName"/>

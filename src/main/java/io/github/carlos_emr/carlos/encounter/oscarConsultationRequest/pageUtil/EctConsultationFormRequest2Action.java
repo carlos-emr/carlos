@@ -191,6 +191,16 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         return selection;
     }
 
+    private boolean missingSubmittedSignature(LoggedInInfo actor, boolean manual, String submitted, String token,
+                                              int patient, Integer consultation) {
+        if (manual && submitted.matches("[0-9a-f]{32}")
+                && !consultationSignatureService.wasManualSignatureCaptured(actor, token)) {
+            rejectForm(patient, consultation, "The signature is no longer available. Please sign again before saving.");
+            return true;
+        }
+        return false;
+    }
+
     private void rejectForm(int demographicId, Integer consultationRequestId, String message) {
         request.setAttribute("demographicId", String.valueOf(demographicId));
         if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
@@ -417,7 +427,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         if (signatureRef.isManual()) {
             // Manual re-sign from tablet/signature pad. See create-path note: warn only when a
             // signature was actually collected but failed to persist.
-            boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(manualSignatureRequestId);
+            boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, manualSignatureRequestId);
             DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(loggedInInfo, manualSignatureRequestId, demographicId, ModuleType.CONSULTATION);
             if (signature != null) {
                 signatureId = "" + signature.getId();
@@ -425,6 +435,13 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 // Manual capture failed - fall back to the existing stored signature already on the
                 // consultation record; do not trust the submitted field value.
                 signatureId = preservedStoredSignatureId;
+                if (manualCaptured) {
+                    // A replacement was collected and not saved. The record keeps the older
+                    // signature, so without this warning the provider would take the letter as
+                    // newly signed.
+                    logger.error("Captured manual signature could not be persisted for provider {} on consultation update (requestId={}); the stored signature was kept", LogSafe.sanitize(signatureProviderNo), consultationRequestId);
+                    request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                }
             } else if (manualCaptured) {
                 // A signature was collected but could not be persisted and there is nothing to fall
                 // back to; the update still saves. Log at error and warn the provider.
@@ -674,7 +691,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
                 ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
                         null, professionalSpecialistDao);
-                if (consultant == null) return INPUT;
+                if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+                        manualSignatureRequestId, demographicId, null)) return INPUT;
 
                 // Before the signature and the consultation are written (issue #5272).
                 if (!postedDatesAreValid(format)) {
@@ -685,7 +703,7 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                     // Manual signature from tablet/signature pad. Capture intent up front: a null result
                     // is a genuine failure only when a signature was actually collected (a stamp-less
                     // provider who simply did not sign is the benign, common case).
-                    boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(manualSignatureRequestId);
+                    boolean manualCaptured = consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, manualSignatureRequestId);
                     DigitalSignature signature = digitalSignatureManager.processAndSaveDigitalSignature(loggedInInfo, manualSignatureRequestId, demographicId, ModuleType.CONSULTATION);
                     if (signature != null) {
                         signatureId = "" + signature.getId();
@@ -820,7 +838,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
 
             ConsultationConsultantSelection consultant = resolveConsultant(loggedInInfo, demographicId,
                     consultationRequestId, professionalSpecialistDao);
-            if (consultant == null) return INPUT;
+            if (consultant == null || missingSubmittedSignature(loggedInInfo, newSignature, trimmedSignatureImg,
+                    manualSignatureRequestId, demographicId, consultationRequestId)) return INPUT;
 
             // Before the archive copy, the signature and the merge are written (issue #5272).
             if (!postedDatesAreValid(format)) {

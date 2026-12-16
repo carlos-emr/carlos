@@ -25,7 +25,7 @@ const cmlRules = [
     message: 'Could not create message handler: io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler. Using default message handler instead.',
     exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
   {role: 'invalid-cml-fallback', logger: 'parsers.Factory', frame: 'parsers.DefaultGenericHandler.init',
-    message: 'Could not create message handler', exception: 'java.lang.StringIndexOutOfBoundsException'},
+    message: 'Could not create message handler', exception: 'ca.uhn.hl7v2.parser.EncodingNotSupportedException'},
   {role: 'invalid-cml-upload', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',
     message: 'Could not upload message:', exception: 'java.lang.Exception'},
   {role: 'invalid-cml-handler', logger: 'handlers.CMLHandler', frame: 'upload.MessageUploader.routeReport',

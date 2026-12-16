@@ -170,6 +170,8 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return the summary when user has _eChart read privilege")
     void shouldReturnSummary_whenUserHasEChartReadPrivilege() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "r", String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.familyHistory", "r", String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
 
         SummaryTo1 expected = new SummaryTo1();
         Summary summaryBean = mock(Summary.class);
@@ -185,6 +187,8 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnClinicalSummary_withoutFormattingRecordsOrLoggingContext() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), anyInt())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "r", String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.familyHistory", "r", String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
         SummaryTo1 expected = new SummaryTo1() {
             @Override public String toString() { throw new AssertionError("clinical summary dump"); }
         };
@@ -569,5 +573,20 @@ class RecordUxServiceUnitTest extends CarlosUnitTestBase {
 
     private record RetainedDraft(MockHttpServletRequest request, String key, CaseManagementEntryFormBean form,
                                  CaseManagementNote note, Object issues, Object bystander) {
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"famhx", "medhx", "ongoingconcerns", "othermeds", "reminders", "riskfactors", "allergies", "preventions"})
+    void shouldRejectEveryClinicalSummary_whenChartAccessAloneIsGranted(String code) {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", DEMOGRAPHIC_NO)).thenReturn(true);
+        assertThatThrownBy(() -> service.getFullSummmary(DEMOGRAPHIC_NO, code)).isInstanceOf(SecurityException.class);
+        springUtilsMock.verify(() -> SpringUtils.getBean(anyString()), org.mockito.Mockito.never());
+    }
+
+    @Test
+    void shouldRequirePatientAccess_beforeLoadingAnySummarySection() {
+        when(mockSecurityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", DEMOGRAPHIC_NO)).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThatThrownBy(() -> service.getFamilyHistory(DEMOGRAPHIC_NO)).isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
     }
 }

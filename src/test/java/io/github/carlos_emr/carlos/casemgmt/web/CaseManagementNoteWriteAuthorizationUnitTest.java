@@ -243,6 +243,21 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSaveFirstTicklerNoteWithClinicRole_whenProgramsAreOff() {
+        ChartProgramContext.remember(request, "0");
+        tickler(101);
+        stubTicklerNoteSave();
+
+        assertThat(action.ticklerSaveNote()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(action.caseManagementMgr).saveTicklerNote(saved.capture(), eq(17L));
+        assertThat(saved.getValue().getProgram_no()).isEqualTo("0");
+        assertThat(saved.getValue().getReporter_caisi_role()).isEqualTo("0");
+        assertThat(saved.getValue().getRevision()).isEqualTo("1");
+    }
+
+    @Test
     void shouldSaveAndLinkTheNextRevision_whenTheStoredTicklerNoteIsVisible() {
         tickler(101);
         request.setParameter("noteId", "77");
@@ -260,20 +275,11 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         previous.setHistory("Previous tickler note");
         when(notes.getNote(77L)).thenReturn(previous);
         when(action.caseManagementMgr.filterNotes(login, "4249", List.of(previous), "11")).thenReturn(List.of(previous));
-        var issue = new Issue();
-        issue.setId(8L);
-        when(issues.findIssueByTypeAndCode("system", "TicklerNote")).thenReturn(issue);
-        var assignment = new CaseManagementIssue();
-        assignment.setId(9L);
-        when(action.caseManagementMgr.getIssueById("101", "8")).thenReturn(assignment);
-        doAnswer(call -> {
-            call.<CaseManagementNote>getArgument(0).setId(78L);
-            return null;
-        }).when(action.caseManagementMgr).saveNoteSimple(any());
+        stubTicklerNoteSave();
 
         assertThat(action.ticklerSaveNote()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(links).save(argThat(link -> link.getTableId() == 17L && link.getNoteId() == 78L));
+        verify(action.caseManagementMgr).saveTicklerNote(any(CaseManagementNote.class), eq(17L));
         var saved = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).updateNote(saved.capture());
         assertThat(saved.getValue().getRevision()).isEqualTo("4");
@@ -442,6 +448,19 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(ticklers);
         verify(links).getLastLinkByTableId(CaseManagementNoteLink.TICKLER, 17L);
         verifyNoInteractions(notes);
+    }
+
+    private void stubTicklerNoteSave() {
+        var issue = new Issue();
+        issue.setId(8L);
+        when(issues.findIssueByTypeAndCode("system", "TicklerNote")).thenReturn(issue);
+        var assignment = new CaseManagementIssue();
+        assignment.setId(9L);
+        when(action.caseManagementMgr.getIssueById("101", "8")).thenReturn(assignment);
+        doAnswer(call -> {
+            call.<CaseManagementNote>getArgument(0).setId(78L);
+            return null;
+        }).when(action.caseManagementMgr).saveTicklerNote(any(), eq(17L));
     }
 
     private void tickler(int patient) {

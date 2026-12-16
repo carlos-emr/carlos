@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/pageUtil/AppointmentGroupAccess.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.5609756097561,
+    "instructions": 90.9090909090909,
+    "branches": 77.58620689655173,
+    "missedLines": [
+      33
+    ],
+    "missedBranchLines": [
+      26,
+      27,
+      32,
+      35,
+      46,
+      49,
+      53,
+      58,
+      63,
+      64
+    ],
+    "executableLines": 41,
+    "sourceBlob": "2c2c872c25c0fd1a6b84af641194214666b047ca"
+  },
+  "evidenceSha256": "a12fafbf72da481dae21d71aca77a43c2fdf79daa47948a46444d89eaae3ddb1"
+}

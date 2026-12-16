@@ -119,7 +119,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
             if (records.size() == 1) {
                 return records.get(0).getDemographicNo();
             } else if (records.size() > 1) {
-                throw new HL7Exception("Found multiple records with same MRN!!!! - " + mrn.getId());
+                throw new HL7Exception("Multiple records match the supplied MRN");
             }
         }
 
@@ -271,7 +271,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         Demographic demo = demographicDao.findFreshForUpdate(demographicNo);
         if (demo == null) {
             logger.error("couldn't find the patient record to update");
-            throw new HL7Exception("couldn't find the record to update - " + demographicNo);
+            throw new HL7Exception("Could not find the record to update");
         }
 
         //update the details
@@ -356,7 +356,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
         if (provider == null) {
             logger.error("Unable to match providers..cannot make appointment");
-            throw new HL7Exception("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
+            throw new HL7Exception("Unable to match appointment provider");
         }
         //create appt
         Appointment appt = new Appointment();
@@ -382,7 +382,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 			if(p != null) {
 				appt.setProgramId(p.getId());
 			} else {
-				throw new HL7Exception("System not configured to accept messages for runit " + getApptResourceUnit());
+				throw new HL7Exception("Unconfigured appointment resource unit");
 			}
 		}
 		*/
@@ -462,7 +462,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         }
         if (provider == null) {
             logger.error("Unable to match providers..cannot make appointment");
-            throw new HL7Exception("Unable to match providers..cannot make appointment - " + getApptPractitionerNo());
+            throw new HL7Exception("Unable to match appointment provider");
         }
 
 //		String programId = findProgram(getApptResourceUnit(),getProcedureName());
@@ -473,7 +473,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
         if (programId != null) {
             p = programDao.getProgram(Integer.parseInt(programId));
             if (p == null) {
-                throw new HL7Exception("System not configured to accept messages for runit " + getApptResourceUnit());
+                throw new HL7Exception("Unconfigured appointment resource unit");
             }
         }
 
@@ -668,7 +668,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
         //specialty = 1&FAMILY PRACTITIONER&99H62&1&FAMILY PRACTITIONER&99SPC
         String praSpecialty = this.extractOrEmpty("/MF_STAFF/PRA-5-1-2"); //should be same as pract_id
 
-        logger.info("need to do a providers add/update for id " + practId);
 
         //logger.info("mfId="+mfId);
         ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
@@ -716,7 +715,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
                 if (d != null) {
                     d.setProviderNo(providerNo);
                     demographicDao.saveClient(d);
-                    logger.info("Updated primary physician to attending - " + providerNo);
                 }
             } else {
                 logger.warn("Attending not found in oscar");
@@ -1248,7 +1246,6 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
         String programId = readProgramMappingFile(service, patientType, location);
 
-        logger.info("mapped to program " + programId);
 
         return programId;
     }

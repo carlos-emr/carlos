@@ -4969,6 +4969,7 @@
     {
       "name": "note-browser-controls",
       "script": "scripts/note-browser-controls-playwright-checks.js",
+      "notes": "Requires pdftotext to verify the selected note in the downloaded PDF attachment.",
       "tiers": [
         "core"
       ],
@@ -9762,7 +9763,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Patients whose surname starts with the run tag, created through Search > Create Demographic; cleanup removes every row of those patients (relabels to the marker, then removeMarkedPatients) and asserts none remain. The append-only audit log is not touched.",
-      "notes": "Checks Add and Edit field limits against the database, preserving fifty-character Unicode names and visibly rejecting overflow without saving or truncating names. Pronoun and gender (25) are limited in both forms and validated before persistence (#5638). Name Used is checked against the alias (70), not pref_name: it must be stored whole in the alias, with pref_name holding its first 30 characters by design (#5128, which needs #5127; before both, a Name Used over 30 characters fails the save under a strict sql_mode and is cut under an empty one). Two steps after the Add-form limits (#5869) check the patient alert (cust3 on the Add form, alert on the Edit form) and the waiting-list note against their columns in Unicode code points, each alert line break counted as the CR LF the browser submits: an alert at the limit is saved whole and redisplayed whole by the Edit form, and one more character is refused in both forms without being cut or sent. The Edit-form step needs DEMOGRAPHIC_WAITING_LIST=true, the packaged default (the devcontainer sets it false): edit-form-clinical.jsp draws the waiting-list note only then, and the step fails when the box is missing. These two steps have not yet run against a package."
+      "notes": "Checks Add and Edit field limits against the database, preserving fifty-character Unicode names and visibly rejecting overflow without saving or truncating names. Pronoun and gender (25) are limited in both forms and validated before persistence (#5638). Name Used is checked against the alias (70), not pref_name: it must be stored whole in the alias, with pref_name holding its first 30 characters by design (#5128, which needs #5127; before both, a Name Used over 30 characters fails the save under a strict sql_mode and is cut under an empty one). Three steps after the Add-form limits (#5869, #6264) check the patient alert (cust3 on the Add form, alert on the Edit form; TEXT -> 16,383 four-byte code points) and the waiting-list note (VARCHAR(255)) against their columns in Unicode code points, each alert line break counted as the CR LF the browser submits: an alert at the limit is saved whole and redisplayed whole by the Edit form, one more character is refused in both forms without being cut or sent, and a full-length alert of four-byte characters (16,383 emoji, 65,532 UTF-8 bytes) is saved whole through the Edit form and redisplayed whole. The Edit-form step needs DEMOGRAPHIC_WAITING_LIST=true, the packaged default (the devcontainer sets it false): edit-form-clinical.jsp draws the waiting-list note only then, and the step fails when the box is missing."
     },
     {
       "name": "boundary-demographic-search",
@@ -14391,8 +14392,8 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Presses the edit popup's No show and Cancel Appt buttons (the buttoncancel branch of appointment/UpdateRecord), including the billed-appointment confirmation.",
-      "fixtures": "Throwaway login plus an owned FAKE- patient and three SQL-seeded appointments for today; appointment and archive rows deleted in cleanup."
+      "notes": "Presses the edit popup's No show and Cancel Appt buttons (the buttoncancel branch of appointment/UpdateRecord), including both billed-appointment confirmations.",
+      "fixtures": "Throwaway login, an owned FAKE- patient, four appointments today and a linked invoice and payment on Ontario. Cleanup verifies removal of the owned billing, appointment and archive rows."
     },
     {
       "name": "schedule-hide-cancelled",
@@ -17269,8 +17270,8 @@
       "env": [
         "RX_RENAME_ACTION"
       ],
-      "fixtures": "Owned patient and one custom medication; all clinical rows removed and verified.",
-      "notes": "Edit a staged custom medication name using the actual keyup handler; save once and require exact quoted name on the stored drug and profile."
+      "fixtures": "Two owned patients and one custom medication. All clinical rows removed and verified.",
+      "notes": "Commit a staged custom medication name on blur, save once and verify the exact quoted name on the stored drug and reopened patient profile after switching patients."
     },
     {
       "name": "rx-product-name-change-confirmation",

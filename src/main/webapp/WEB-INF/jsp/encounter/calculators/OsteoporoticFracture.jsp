@@ -490,7 +490,7 @@
                                                 <td class="gridTitles">0</td>
                                                 <td class="gridTitles">-1</td>
                                                 <td class="gridTitles">-2</td>
-                                                <td class="gridTitles"><-5</td>
+                                                <td class="gridTitles">&lt; -2.5</td>
                                             </tr>
                                             <tr>
                                                 <td id="cell[1][6]">50</td>

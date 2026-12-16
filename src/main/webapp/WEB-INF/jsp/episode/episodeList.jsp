@@ -125,11 +125,11 @@
                 </td>
                 <td style="text-align:center"><%=endDateStr %>
                 </td>
-                <td style="text-align:center"><%=episode.getCode() %>
+                <td style="text-align:center"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(episode.getCode())%>
                 </td>
-                <td style="text-align:center"><%=episode.getCodingSystem() %>
+                <td style="text-align:center"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(episode.getCodingSystem())%>
                 </td>
-                <td style="text-align:center"><%=episode.getStatus() %>
+                <td style="text-align:center"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(episode.getStatus())%>
                 </td>
             </tr>
             <%

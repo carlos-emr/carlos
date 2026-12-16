@@ -15,6 +15,8 @@ const pageDate = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 const editor = fs
     .readFileSync(path.join(web, 'WEB-INF/jsp/eform/visualEformEditor.jsp'), 'utf8')
     .replace(/<%= visualEditorInitialFid %>/g, '0')
+    // Render the editor's root context before stripping the JSP expressions inside tags.
+    .replaceAll(`<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>`, '')
     .replace(/<%[^]*?%>/g, '')
     .replace(/\$\{carlos:forHtmlAttribute\(pdfPageDate\)\}/g, pageDate)
     .replace(/\$\{carlos:forJavaScript\(\w+\)\}/g, 'fixture')
@@ -114,6 +116,7 @@ async function checkReviewCases(page) {
         'Personal Health Number of Spouse',
         'Personal Health Number of Child',
         'Patient Health Card Expiration Date',
+        'Date of Birth DDMMYYYY',
     ];
     const labels = [
         ...untaggedLabels,
@@ -130,7 +133,18 @@ async function checkReviewCases(page) {
         'Patient Date of Birth DD/MM/YYYY',
         'Patient Date of Birth DD/MM/YYYY',
     ];
-    const refs = labels.map((_, i) => i + 11 + ' 0 R').join(' ');
+    const fields = [
+        ...labels.map((label, i) => ['Text' + i, label]),
+        ['Child1DOB', 'Date of Birth'],
+        ['Dependent2PHN', 'Health Number'],
+        ['HealthCardExpiryDate', 'Health Card'],
+        ['DOBYear', 'Date of Birth'],
+        ['DOBMonth', 'Date of Birth'],
+        ['DOBDay', 'Date of Birth'],
+        ['Text98', 'Date of Birth'],
+        ['Text99', 'Date of Birth'],
+    ];
+    const refs = fields.map((_, i) => i + 11 + ' 0 R').join(' ');
     await upload([
         catalog,
         pages,
@@ -142,16 +156,16 @@ async function checkReviewCases(page) {
         '<< /T (OfficeUseOnly) /Kids [9 0 R 10 0 R] >>',
         '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (DOB) /Rect [360 750 460 770] /FT /Tx /F 4 >>',
         '<< /Type /Annot /Subtype /Widget /Parent 8 0 R /T (PHN) /TU (HIN) /Rect [470 750 570 770] /FT /Tx /F 4 >>',
-        ...labels.map(
-            (label, i) =>
-                '<< /Type /Annot /Subtype /Widget /T (Text' +
-                i +
+        ...fields.map(
+            ([name, label], i) =>
+                '<< /Type /Annot /Subtype /Widget /T (' +
+                name +
                 ') /TU (' +
                 label +
                 ') /Rect [100 ' +
-                (700 - 26 * i) +
+                (700 - 19 * i) +
                 ' 350 ' +
-                (725 - 26 * i) +
+                (718 - 19 * i) +
                 '] /FT /Tx /F 4 >>'
         ),
     ]);
@@ -159,17 +173,28 @@ async function checkReviewCases(page) {
     const tags = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
     const untagged = Array(untaggedLabels.length + 4).fill(''); // Partner and OfficeUseOnly children.
     const dobParts = ['dob_year', 'dob_month', 'dob_day'];
-    assert.deepEqual(tags, [...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc3', 'dobc2', 'dobc', 'dobc']);
+    assert.deepEqual(tags, [
+        ...untagged, 'hin', ...dobParts, ...dobParts, 'dobc3', 'dobc3', 'dobc2', 'dobc', 'dobc',
+        '', '', '', ...dobParts, 'dobc2', 'dobc2',
+    ]);
     const names = await page
         .locator('#pdfResults input:not([type=checkbox])')
         .evaluateAll((els) => els.map((e) => e.value));
-    assert.equal(new Set(names).size, labels.length + 4);
+    assert.equal(new Set(names).size, fields.length + 4);
     assert.ok(names.includes('pdf_office_use_only_dob'));
     assert.ok(names.includes('pdf_office_use_only_hin'));
     assert.ok(names.every((name) => name.length <= 30));
     assert.ok(names.includes('pdf_personal_health_number_of_'));
     assert.ok(names.includes('pdf_personal_health_number_o_2'));
-    assert.ok(names.at(-1).endsWith('_2'));
+    assert.ok(names[labels.length + 3].endsWith('_2'));
+    assert.ok(names.some((n) => n.startsWith('pdf_child1_dob')));
+    assert.ok(names.some((n) => n.startsWith('pdf_dependent2_phn')));
+    assert.ok(names.some((n) => n.startsWith('pdf_health_card_expiry')));
+    // Correct one generic date during import and another via Auto-tag on the canvas.
+    const selections = page.locator('#pdfResults select');
+    await selections.nth(-2).focus();
+    await selections.nth(-2).selectOption('dob_year');
+    await selections.last().selectOption('');
     const name = page.locator('#pdfResults input:not([type=checkbox])').first();
     assert.equal(await name.getAttribute('maxlength'), '30');
     await name.evaluate((e) => {
@@ -179,6 +204,21 @@ async function checkReviewCases(page) {
     assert.equal(await page.isVisible('#pdfReview'), true);
     await name.fill(names[0]);
     await page.click('#pdfApply');
+
+    const genericDate = page.locator('#inputForm .TextBox').last();
+    async function tagMonth() {
+        await page.click('#pdfTag');
+        await selections.last().focus();
+        await selections.last().selectOption('dob_month');
+        await page.click('#pdfApply');
+        assert.equal(await genericDate.getAttribute('oscarDB'), 'dob_month');
+        assert.equal(await genericDate.evaluate((el) => el.classList.contains('hasDatepicker')), false);
+    }
+    await tagMonth();
+    await page.click('#pdfUndo');
+    assert.equal(await genericDate.getAttribute('oscarDB'), null);
+    assert.equal(await genericDate.evaluate((el) => el.classList.contains('hasDatepicker')), true);
+    await tagMonth();
 
     async function radio(group) {
         const opts = ['Yes', 'No', 'Other'];
@@ -213,21 +253,23 @@ async function checkReviewCases(page) {
         eformName = 'Radio';
         saveToOscarEforms(false);
     });
+    await page.waitForFunction(() => !eformSavePending);
     await reopenSavedForm(page);
     const imported = await page.locator('#inputForm .TextBox').evaluateAll((els) =>
         els.map((el) => [el.getAttribute('oscarDB') || '', el.classList.contains('hasDatepicker')])
     );
     assert.deepEqual(
         imported.map(([tag]) => tag),
-        tags
+        [...tags.slice(0, -2), 'dob_year', 'dob_month']
     );
     for (const [tag, picker] of imported) {
         if (dobParts.includes(tag)) assert.equal(picker, false, tag);
         if (tag === 'dobc') assert.equal(picker, true, tag);
     }
+    assert.deepEqual(imported[names.indexOf('pdf_date_of_birth_ddmmyyyy')], ['', false]);
     await page.click('#pdfTag');
     const retry = await page.locator('#pdfResults select').evaluateAll((els) => els.map((e) => e.value));
-    assert.deepEqual(retry, untagged);
+    assert.deepEqual(retry, tags.filter((tag) => !tag));
     // Full-length names still allow an explicit choice. Accepting the other defaults
     // must not introduce a patient tag when the relationship no longer fits the name.
     const manual = page.locator('#pdfResults select').nth(names.indexOf('pdf_personal_health_number_of_'));
@@ -237,6 +279,21 @@ async function checkReviewCases(page) {
     await page.click('#pdfApply');
     const spouse = page.locator('#inputForm [name=pdf_personal_health_number_of_]');
     assert.equal(await spouse.getAttribute('oscarDB'), null);
+    // Simulate a template saved by the earlier importer. Re-saving without new PDF pages
+    // must fix the serialized control while leaving the live canvas intact for retries.
+    const legacy = await page.evaluate(() => {
+        const field = document.querySelector('#inputForm [oscarDB="dob_day"]');
+        field.classList.add('hasDatepicker');
+        const payload = {};
+        const markup = window.pdfEditor.serialize(document.getElementById('eform_container'), payload);
+        const form = new DOMParser().parseFromString(markup, 'text/html');
+        return {
+            canvas: field.classList.contains('hasDatepicker'),
+            saved: form.getElementById(field.id).classList.contains('hasDatepicker'),
+            payload,
+        };
+    });
+    assert.deepEqual(legacy, { canvas: true, saved: false, payload: {} });
     const answers = await radios.evaluateAll((els) => {
         myupdate(els[0]);
         myupdate(els[2]);
@@ -247,20 +304,30 @@ async function checkReviewCases(page) {
 
 // Load the generated patient form with synthetic apconfig.xml values and the real calendar.
 async function checkSubmittedBirthDates(page, html) {
-    const dates = { dobc: '23/07/1980', dobc2: '1980/07/23', dobc3: '07/23/1980' };
+    const dates = {
+        dobc: '23/07/1980', dobc2: '1980/07/23', dobc3: '07/23/1980',
+        dob_year: '1980', dob_month: '07', dob_day: '23',
+    };
     const body = html
-        .replace(/oscardb="(dobc[23]?)"/gi, (attr, tag) => attr + ' value="' + dates[tag] + '"')
+        .replace(
+            /oscardb="(dobc[23]?|dob_year|dob_month|dob_day)"/gi,
+            (attr, tag) => attr + ' value="' + dates[tag] + '"'
+        )
         .replaceAll('${oscar_image_path}', '../eform/displayImage?imagefile=');
     await page.route('**/eform/visualEformEditor', (route) => route.fulfill({ contentType: 'text/html', body }), {
         times: 1,
     });
     await page.reload();
     for (const [tag, value] of Object.entries(dates)) {
-        const field = page.locator('#inputForm .hasDatepicker.flatpickr-input[oscardb="' + tag + '"]').first();
-        assert.equal(await field.inputValue(), value);
-        await field.focus();
-        await page.keyboard.press('Tab');
-        assert.equal(await field.evaluate((el) => new FormData(el.form).get(el.name)), value, tag);
+        const selector = tag.startsWith('dob_') ? '.TextBox' : '.hasDatepicker.flatpickr-input';
+        const fields = await page.locator('#inputForm ' + selector + '[oscardb="' + tag + '"]').all();
+        assert.ok(fields.length, tag);
+        for (const field of fields) {
+            assert.equal(await field.inputValue(), value, tag);
+            await field.focus();
+            await page.keyboard.press('Tab');
+            assert.equal(await field.evaluate((el) => new FormData(el.form).get(el.name)), value, tag);
+        }
     }
 }
 

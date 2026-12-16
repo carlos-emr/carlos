@@ -47,11 +47,11 @@
     UserProperty prop = null;
     prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT);
     if (prop != null) {
-        defaultPrinterNameAppointmentReceipt = prop.getValue();
+        defaultPrinterNameAppointmentReceipt = StringUtils.noNull(prop.getValue());
     }
     prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT_SILENT_PRINT);
     if (prop != null) {
-        if (prop.getValue().equalsIgnoreCase("yes")) {
+        if ("yes".equalsIgnoreCase(prop.getValue())) {
             silentPrintAppointmentReceipt = true;
         }
     }
@@ -68,7 +68,7 @@
     <%} else {%>
     <fmt:message key="report.appointmentReceipt.DefaultPrinter"/>
     <%}%>
-    <%=defaultPrinterNameAppointmentReceipt%>
+    <carlos:encode value='<%= defaultPrinterNameAppointmentReceipt %>' context="html"/>
     <%}%>
     <br>
     <p><a id="appointmentReceiptPdf"

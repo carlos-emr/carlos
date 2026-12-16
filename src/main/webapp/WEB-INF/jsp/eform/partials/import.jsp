@@ -146,20 +146,8 @@
     });
 
     function validate() {
-        var v = $(this).val();
-        var id = $(this).attr("id");
-        var formHtml = $("#zippedForm").val();
-
-        if (v && formHtml) {
-            $('.upload').removeAttr("disabled");
-            $('.upload').addClass("btn-success");
-        } else if (inputCheck == "exists") {
-            $('.upload').attr("disabled", "disabled");
-            $('.upload').removeClass("btn-success");
-        } else {
-            $('.upload').attr("disabled", "disabled");
-            $('.upload').removeClass("btn-success");
-        }
+        var hasFile = Boolean($("#zippedForm").val());
+        $(".upload").prop("disabled", !hasFile).toggleClass("btn-success", hasFile);
     }
 
 
