@@ -325,6 +325,11 @@ public class SmsReminderChannel implements AppointmentReminderChannel {
      * lose their accents, anything else outside it is dropped, and it is cut at a word to
      * {@value #CLINIC_NAME_MAX} characters, so the text stays one segment.
      */
+    // FindSecBugs IMPROPER_UNICODE: NFD here only strips accents from the clinic's own display name for an
+    // outgoing text; the result is never compared, looked up or used to decide access, so it is not a trust path.
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "NFD only strips accents from the clinic's display name for an outgoing text;"
+                    + " never compared or used for access")
     static String clinicName(String setting, String clinicName) {
         String name;
         if (setting != null && !setting.isBlank()) {
