@@ -332,7 +332,17 @@ public final class PortalMyCarlosStaffApprovalService {
                 new Bytes(HexFormat.of().parseHex(expectedHash)), exactFingerprint, codeMatchedFor("code_and_staff"));
         var row = transactions.withApprovalState(() -> new PortalMyCarlosDeviceApprovalChallengeDao(factory)
                 .findByChallengeForUpdate(result.device().challengeId()).orElseThrow());
-        if (result.reenrolled()) auditStaffReenrolment(info, row);
+        if (result.reenrolled()) {
+            try {
+                auditStaffReenrolment(info, row);
+            } catch (RuntimeException failure) {
+                // The acceptance has committed. A log store that is down must not keep the decision from the
+                // patient's app, nor turn the staff member's answer into an error for something that happened.
+                // Fixed text and the class only: nothing about the patient, the request or the failure's message.
+                LOGGER.warn("myCarlos staff re-enrolment audit row was not written; exceptionClass={}",
+                        failure.getClass().getName());
+            }
+        }
         var client = client(portal);
         publish(row, "challenge", client);
         publish(row, "decision", client);

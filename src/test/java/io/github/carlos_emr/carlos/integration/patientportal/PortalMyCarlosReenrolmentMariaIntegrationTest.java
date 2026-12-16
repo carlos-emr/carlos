@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Kind;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Scope;
@@ -18,7 +20,9 @@ import jakarta.persistence.EntityManagerFactory;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -68,14 +72,71 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
     /** These cases are a clinic that allowed code-only re-enrolment; the default is the test that turns it off. */
     private org.mockito.MockedStatic<PatientPortalSettings> codeOnly;
 
+    /** The audit rows the code job and the staff approval write through {@link LogAction#addLogSynchronous}. */
+    private final List<OscarLog> audited = new ArrayList<>();
+    private org.mockito.MockedStatic<LogAction> log;
+
     @BeforeEach void reset() throws Exception {
         new PortalMyCarlosDeviceCodeSyncMariaIntegrationTest().reset();
         allowCodeOnly("true");
+        audited.clear();
+        log = org.mockito.Mockito.mockStatic(LogAction.class);
+        log.when(() -> LogAction.addLogSynchronous(org.mockito.ArgumentMatchers.any(OscarLog.class)))
+                .thenAnswer(call -> audited.add(call.getArgument(0)));
     }
 
     @AfterEach void closeSetting() {
         if (codeOnly != null) codeOnly.close();
         codeOnly = null;
+    }
+
+    @AfterEach void closeAudit() {
+        if (log != null) log.close();
+        log = null;
+    }
+
+    /** The audit rows of one event of the device approval job, in the order they were written. */
+    private List<OscarLog> auditedAs(String event) {
+        String action = PortalJob.DEVICE_APPROVAL_SYNC.logAction(event);
+        return audited.stream().filter(row -> action.equals(row.getAction())).toList();
+    }
+
+    /** A FAKE staff login with every right (the service's security mock grants them). */
+    private static io.github.carlos_emr.carlos.utility.LoggedInInfo staffInfo() {
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setProviderNo("999998");
+        var identity = new io.github.carlos_emr.carlos.commn.model.Security();
+        identity.setSecurityNo(7);
+        return new io.github.carlos_emr.carlos.utility.LoggedInInfo(null, null, provider, identity, java.util.Locale.ENGLISH);
+    }
+
+    /** A re-enrolment whose emailed code matched under the staff step: what staff see on the patient's Portal page. */
+    private record Waiting(FakePortal portal, PortalMyCarlosStaffApprovalService job, String challengeId, String hash,
+            String fingerprint) {}
+
+    /**
+     * The first device accepted by code and then removed, a new phone asked for, its code emailed and typed
+     * right. By default that is not enough: it waits for staff on the existing binding.
+     */
+    private Waiting reenrolmentWaitingForStaff() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, firstRequest(), "first");
+        allowCodeOnly(null);
+        removeCurrentDevices();
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", THIRD_REQUEST));
+        assertEquals(1, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).emailed());
+        portal.send(UUID.fromString(THIRD_REQUEST), openChallengeFor("candidate"),
+                mail.sent.getLast().replace(" ", "").substring(0, 6));
+        later(30);
+        assertEquals(0, job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail).accepted());
+        var pending = job.read(staffInfo(), 1).pending();
+        assertEquals(1, pending.size());
+        return new Waiting(portal, job, pending.getFirst().challengeId(), pending.getFirst().challengeSha256(),
+                HexFormat.of().formatHex(PortalMyCarlosDeviceApprovalCodec.exact32(keyId("candidate"))));
     }
 
     /** Answers mycarlos.reenrolment.allow_code_only with {@code value} on this thread; other settings read as usual. */
@@ -355,20 +416,28 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         portal.laterIntents.add(newDeviceIntent("candidate", SECOND_REQUEST));
         job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
         acceptByCode(job, portal, mail, UUID.fromString(SECOND_REQUEST), "candidate");
+        assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_LIMITED));
 
         // Lost again within the month: the next phone is left for staff, with no email and no challenge.
         removeCurrentDevices();
         later(60);
         int emailed = mail.sent.size();
         portal.laterIntents.add(newDeviceIntent("rogue", THIRD_REQUEST));
-        try (var log = LogCapture.forLogger(PortalMyCarlosStaffApprovalService.class)) {
+        try (var capture = LogCapture.forLogger(PortalMyCarlosStaffApprovalService.class)) {
             var run = job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
             assertEquals(0, run.challenged());
-            assertTrue(log.messages().contains("myCarlos device approval goes to staff: " + PortalMyCarlosReenrolmentLimit.REASON),
-                    String.valueOf(log.messages()));
+            assertTrue(capture.messages().contains("myCarlos device approval goes to staff: " + PortalMyCarlosReenrolmentLimit.REASON),
+                    String.valueOf(capture.messages()));
         }
         assertEquals(emailed, mail.sent.size());
         assertEquals(0, challengesFor("rogue"));
+        // The limit leaves one audit row for the request it turned away: the system provider, the patient and the
+        // portal's request sequence number (the rogue request is the third one the portal listed), nothing else.
+        var limited = auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_LIMITED);
+        assertEquals(1, limited.size());
+        assertEquals("-1", limited.getFirst().getProviderNo());
+        assertEquals(1, limited.getFirst().getDemographicId());
+        assertEquals("3", limited.getFirst().getContentId());
 
         // Past 30 days from the re-enrolment, a new request is offered a code again.
         later(PortalMyCarlosReenrolmentLimit.WINDOW.getSeconds() + 1);
@@ -377,5 +446,90 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         assertEquals(1, run.challenged());
         assertEquals(emailed + 1, mail.sent.size());
         assertEquals(1, challengesFor("predecessor"));
+        // A request the limit no longer turns away adds no row.
+        assertEquals(1, auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_LIMITED).size());
+    }
+
+    @Test
+    void shouldAuditACodeReenrolmentOnce_asReenrolledAndNotAsAccepted() throws Exception {
+        var portal = portal();
+        var mail = new FakeMail();
+        var job = service(portal);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, firstRequest(), "first");
+        // The binding's first device is an ordinary acceptance.
+        assertEquals(1, auditedAs("code.accepted").size());
+        assertEquals(firstRequest().toString(), auditedAs("code.accepted").getFirst().getContentId());
+        assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED));
+
+        removeCurrentDevices();
+        later(60);
+        portal.laterIntents.add(newDeviceIntent("candidate", THIRD_REQUEST));
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        acceptByCode(job, portal, mail, UUID.fromString(THIRD_REQUEST), "candidate");
+
+        // The replacement has its own row, with the request and the patient, and the first device's row is as it was.
+        var reenrolled = auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED);
+        assertEquals(1, reenrolled.size());
+        assertEquals("-1", reenrolled.getFirst().getProviderNo());
+        assertEquals(THIRD_REQUEST, reenrolled.getFirst().getContentId());
+        assertEquals(1, reenrolled.getFirst().getDemographicId());
+        assertEquals(1, auditedAs("code.accepted").size());
+
+        // Another pass over a request that was already accepted writes nothing more.
+        later(30);
+        job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
+        assertEquals(1, auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED).size());
+        assertEquals(1, auditedAs("code.accepted").size());
+    }
+
+    @Test
+    void shouldAuditAStaffReenrolmentOnce_withTheApprovingProvider() throws Exception {
+        var waiting = reenrolmentWaitingForStaff();
+        // Waiting for staff leaves no re-enrolment row yet.
+        assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED));
+        int decisions = waiting.portal().decisions.size();
+
+        waiting.job().approveFirst(staffInfo(), 1, waiting.challengeId(), waiting.hash(), waiting.fingerprint(),
+                portalService());
+
+        assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
+        var rows = auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED);
+        assertEquals(1, rows.size());
+        assertEquals("999998", rows.getFirst().getProviderNo());
+        assertEquals(THIRD_REQUEST, rows.getFirst().getContentId());
+        assertEquals(1, rows.getFirst().getDemographicId());
+        assertEquals("staff: in-person device comparison", rows.getFirst().getContent());
+        // The code route's row is not written for the staff route's acceptance.
+        assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_REENROLLED));
+        assertEquals(decisions + 1, waiting.portal().decisions.size());
+        assertEquals("accepted", waiting.portal().decisions.getLast().path("status").asText());
+    }
+
+    @Test
+    void shouldPublishTheDecision_whenTheStaffReenrolmentAuditCannotBeWritten() throws Exception {
+        var waiting = reenrolmentWaitingForStaff();
+        int decisions = waiting.portal().decisions.size();
+        String staffAction = PortalJob.DEVICE_APPROVAL_SYNC.logAction(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED);
+        log.when(() -> LogAction.addLogSynchronous(org.mockito.ArgumentMatchers.any(OscarLog.class))).thenAnswer(call -> {
+            OscarLog row = call.getArgument(0);
+            if (staffAction.equals(row.getAction())) throw new IllegalStateException("FAKE log store is down");
+            return audited.add(row);
+        });
+
+        try (var capture = LogCapture.forLogger(PortalMyCarlosStaffApprovalService.class)) {
+            assertDoesNotThrow(() -> waiting.job().approveFirst(staffInfo(), 1, waiting.challengeId(), waiting.hash(),
+                    waiting.fingerprint(), portalService()));
+            // Fixed text and the class only: the failure's own message is not logged.
+            assertTrue(capture.messages().contains("myCarlos staff re-enrolment audit row was not written;"
+                    + " exceptionClass=java.lang.IllegalStateException"), String.valueOf(capture.messages()));
+            assertTrue(capture.messages().stream().noneMatch(message -> message.contains("FAKE log store")));
+        }
+
+        // The acceptance committed and the patient's app got its answer, though no audit row was written.
+        assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
+        assertEquals(decisions + 1, waiting.portal().decisions.size());
+        assertEquals("accepted", waiting.portal().decisions.getLast().path("status").asText());
+        assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED));
     }
 }
