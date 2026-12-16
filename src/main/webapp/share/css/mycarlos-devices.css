@@ -5,6 +5,14 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+/* The clinic-wide "codes paused" notice: set apart from the device list it precedes. */
+.mycarlos-devices-notice {
+    border-left: 4px solid #b45309;
+    background: #fffbeb;
+    color: #451a03;
+    padding: 8px 12px;
+    margin: 0 0 12px;
+}
 .mycarlos-device-approval-form {
     display: grid;
     gap: 12px;

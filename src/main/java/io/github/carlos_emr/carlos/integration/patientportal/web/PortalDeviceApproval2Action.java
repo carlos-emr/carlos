@@ -43,7 +43,7 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
                 state = service.approveFirst(info, patient, request.getParameter("challengeId"),
                         request.getParameter("challengeSha256"), request.getParameter("fingerprint"), portalService());
             }
-            var json = newPayload().put("ok", true);
+            var json = newPayload().put("ok", true).put("clinicCodesPaused", state.clinicCodesPaused());
             var refusals = json.putArray("refusedRequests");
             state.refusedRequests().forEach(refusals::add);
             var pending = json.putArray("pending");
