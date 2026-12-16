@@ -216,7 +216,9 @@ public final class ReminderWindow {
         if (isQuiet(time)) {
             return true;
         }
-        if (handoverMargin.isZero()) {
+        // Without quiet hours there is no margin either (the constructor zeroes it); said here as well so
+        // the read below is plainly never of a missing start.
+        if (quietFrom == null || handoverMargin.isZero()) {
             return false;
         }
         LocalTime pauseFrom = quietFrom.minus(handoverMargin);
