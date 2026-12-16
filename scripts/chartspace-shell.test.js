@@ -812,7 +812,8 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
 
   cs.applyLayout(JSON.stringify(MOVED), false);
   assert.equal(shell.card.parentNode, shell.$('cs-left'));
-  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {} });
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {}, versions: {} },
+    'an editor that sends no versions leaves the kept layout based on none');
   assert.equal(shell.$('cs-layout-temporary').hidden, false);
   assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
   assert.equal(cs.chartShowsSaved(), false, 'the editor is told the chart shows a layout for it alone');
@@ -1039,6 +1040,46 @@ test('the template editor opened from a chart starts from what that chart shows'
   const alone = await startShell(OK_JSON, undefined,
     { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener: { closed: true }, sessionStorage: fakeStorage() });
   assert.equal(alone.card.parentNode, alone.$('cs-right'), 'the chart has closed: the saved layout');
+});
+
+test('a chart keeps the versions its layout is based on, for the template editor it opens, through a reload too', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c1' } }, { sessionStorage: storage });
+  const cs = shell.window.ChartSpace;
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' }, 'the page\'s own');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c1' },
+    'a layout for this chart alone keeps the versions it was made from');
+  const reloaded = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v2', clinic: 'c1' } }, { sessionStorage: storage });
+  assert.deepEqual(JSON.parse(reloaded.window.ChartSpace.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' },
+    'the kept layout is still based on v1, not on the newer saved layout the page loaded');
+
+  cs.applyLayout(JSON.stringify(OWN), true, undefined, JSON.stringify({ provider: 'v3', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v3', clinic: 'c1' }, 'saved: its versions');
+});
+
+test('the template editor opened from a chart saves against the versions of the layout that chart shows', async () => {
+  let attached = null;
+  const opener = { closed: false, ChartSpace: {
+    chartLayout: () => JSON.stringify(MOVED),
+    chartLayoutVersions: () => JSON.stringify({ provider: 'v1', clinic: 'c1' })
+  } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.layout(), MOVED);
+  assert.deepEqual(attached.options.layoutVersions, { provider: 'v1', clinic: 'c1' },
+    'the chart\'s versions, never those of the layout the template loaded since');
+  assert.deepEqual(attached.options.savedLayoutVersions, { provider: 'v2', clinic: 'c2' }, 'which Discard goes back to');
+
+  const older = { closed: false, ChartSpace: { chartLayout: () => JSON.stringify(MOVED) } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener: older, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.options.layoutVersions, {}, 'a chart that cannot say: no basis, so a save is refused, never misplaced');
 });
 
 test('a chart-only widget replacement refuses a saved result under the wrong heading after reload and refresh', async () => {

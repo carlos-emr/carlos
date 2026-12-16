@@ -312,6 +312,30 @@
     }
   }
 
+  /**
+   * The versions of the stored layouts the chart's layout is based on (chartLayoutVersions): what
+   * the editor opened from it sends back with a save, so that a save of what the chart shows is
+   * checked against the version it was made from, not against a layout loaded afterwards. Null when
+   * the chart cannot say (closed, or an older page).
+   */
+  function versionsOfChart(opener) {
+    try {
+      var chart = opener && !opener.closed && opener.ChartSpace;
+      var json = chart && typeof chart.chartLayoutVersions === 'function' ? chart.chartLayoutVersions() : null;
+      return validVersions(typeof json === 'string' ? JSON.parse(json) : null);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** A copy of {provider, clinic} versions when both are strings, else null. */
+  function validVersions(value) {
+    if (!value || typeof value !== 'object' || typeof value.provider !== 'string' || typeof value.clinic !== 'string') {
+      return null;
+    }
+    return { provider: value.provider, clinic: value.clinic };
+  }
+
   function init(options) {
     var doc = root.document;
     var cs = root.ChartSpace;
@@ -338,10 +362,16 @@
     // Opened from a chart, it edits what that chart shows, and that chart only, until saved.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
     var temporary = false;
+    // The versions of the stored layouts serverLayout is based on (see versionsOfChart).
+    var layoutVersions = validVersions(options.layoutVersions);
     if (template && template.from === 'echart') {
       var shown = layoutOfChart(root.opener);
       if (shown) {
         serverLayout = shown;
+        // The editor edits what the chart shows, so its writes are based on the chart's versions.
+        // The template's own, of the freshly loaded saved layout, are what Discard goes back to.
+        options.savedLayoutVersions = options.layoutVersions;
+        options.layoutVersions = versionsOfChart(root.opener) || {};
       }
     } else if (!template) {
       var kept = readTemporary();
@@ -349,6 +379,9 @@
         serverLayout = kept.layout;
         // Issued when the template editor checked it; a layout kept without keys reads as changed.
         serverKeys = kept.widgetKeys;
+        // Based on the versions the editor had when it checked it; one kept without them is based
+        // on none, so a save of it is refused rather than overwrite a layout saved since.
+        layoutVersions = validVersions(kept.versions) || {};
         temporary = true;
       } else if (kept) {
         // Another patient's chart opened in this window: its unsaved layout is gone.
@@ -1414,13 +1447,17 @@
      * @param {boolean} saved whether it is the provider's saved layout
      * @param {string} [keysJson] for a layout for this chart only, the keys the server issued with
      *        its widgets when it checked it, as JSON: the boxes built from it after a reload read by them
+     * @param {string} [versionsJson] the versions of the stored layouts it is based on, as JSON
+     *        ({provider, clinic}); the next editor this chart opens saves against them
      */
-    function applyLayout(json, saved, keysJson) {
+    function applyLayout(json, saved, keysJson, versionsJson) {
       var next;
       var keys = null;
+      var versions = null;
       try {
         next = JSON.parse(json);
         keys = typeof keysJson === 'string' ? JSON.parse(keysJson) : null;
+        versions = typeof versionsJson === 'string' ? validVersions(JSON.parse(versionsJson)) : null;
       } catch (e) {
         return;
       }
@@ -1428,8 +1465,10 @@
         return;
       }
       temporary = !saved;
+      // An editor that sends no versions leaves none: its layout's basis is unknown.
+      layoutVersions = versions || {};
       writeTemporary(saved ? null : { demographicNo: String(options.demographicNo || ''), layout: next,
-        widgetKeys: keys && typeof keys === 'object' ? keys : {} });
+        widgetKeys: keys && typeof keys === 'object' ? keys : {}, versions: layoutVersions });
       if (doc.body && next.preset) {
         doc.body.setAttribute('data-preset', String(next.preset));
       }
@@ -1519,6 +1558,10 @@
       markTemporary();
       cs.chartLayout = function () {
         return JSON.stringify(serverLayout);
+      };
+      // The versions that layout is based on: the page's own, or those the editor sent with it.
+      cs.chartLayoutVersions = function () {
+        return JSON.stringify(layoutVersions || {});
       };
       // Whether that layout is the provider's saved one, not one changed for this chart alone: a
       // change to the saved layout made in the editor (a clinic reset) is shown here only then.
