@@ -243,8 +243,12 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
     }
 
     private static SendFile file(long sendId, int ordinal) {
-        return new SendFile(0, sendId, ordinal, UUID.randomUUID().toString(), "application/pdf", 1024, new byte[32],
-                PortalMyCarlosInboundSendDao.PENDING_SCAN, null, null, UUID.randomUUID().toString(), null);
+        return file(sendId, ordinal, "FAKE scan " + ordinal + ".pdf");
+    }
+
+    private static SendFile file(long sendId, int ordinal, String description) {
+        return new SendFile(0, sendId, ordinal, UUID.randomUUID().toString(), "application/pdf", description, 1024,
+                new byte[32], PortalMyCarlosInboundSendDao.PENDING_SCAN, null, null, UUID.randomUUID().toString(), null);
     }
 
     @Test
@@ -286,7 +290,8 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         assertThat(tx(() -> dao.findForUpdate(CLINIC, DEVICE, claimed.messageId(), HEAD)).orElseThrow())
                 .extracting(Send::state, Send::rowVersion).containsExactly("scanner_unavailable", 3L);
         // A stale read (the row moved since) changes nothing.
-        assertThatThrownBy(() -> tx(() -> dao.move(pending, "clean"))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> tx(() -> dao.move(pending, "rejected"))).isInstanceOf(RuntimeException.class)
+                .isNotInstanceOf(IllegalArgumentException.class);
         // Moves the states do not allow are refused before any statement.
         assertThatThrownBy(() -> dao.move(waiting, "clean")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dao.move(claimed, "pending_scan")).isInstanceOf(IllegalArgumentException.class);
@@ -311,9 +316,107 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         assertThat(tx(() -> dao.waitingForScanForUpdate("clinic-FAKE0002", 10))).isEmpty();
     }
 
+    /** A message moved to clean, with the two file rows it declares, each scanned clean and not yet filed. */
     private Send clean() {
         Send claimed = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
+        fileRow(claimed.id(), 0, "clean");
+        fileRow(claimed.id(), 1, "clean");
         return tx(() -> dao.move(dao.move(dao.move(claimed, "quarantined"), "pending_scan"), "clean"));
+    }
+
+    /**
+     * Adds a file row with plain SQL, so the tests that need one also run on a schema without the 1e kit's
+     * description column (which the DAO's insert names).
+     */
+    private static void fileRow(long sendId, int ordinal, String scanState) {
+        boolean scanned = "clean".equals(scanState) || "rejected".equals(scanState);
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement("""
+                        INSERT INTO mycarlos_inbound_send_file (send_id,ordinal,attachment_id,media_type,plain_bytes,
+                        plain_sha256,scan_state,scan_backend,scanned_at) VALUES (?,?,?,'application/pdf',1,?,?,?,?)""")) {
+            q.setLong(1, sendId);
+            q.setInt(2, ordinal);
+            q.setString(3, UUID.randomUUID().toString());
+            q.setBytes(4, new byte[32]);
+            q.setString(5, scanState);
+            q.setString(6, scanned ? "clamd" : null);
+            if (scanned) {
+                q.setLong(7, 1_792_451_500L);
+            } else {
+                q.setNull(7, java.sql.Types.BIGINT);
+            }
+            q.executeUpdate();
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    /** Gives each of the message's file rows a document, as filing does. */
+    private static void filesLanded(long sendId) {
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement(
+                        "UPDATE mycarlos_inbound_send_file SET document_no=900+ordinal WHERE send_id=?")) {
+            q.setLong(1, sendId);
+            q.executeUpdate();
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static void scanStateOf(long sendId, int ordinal, String scanState) {
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement("""
+                        UPDATE mycarlos_inbound_send_file SET scan_state=?,scan_backend='clamd',scanned_at=1792451600
+                        WHERE send_id=? AND ordinal=?""")) {
+            q.setString(1, scanState);
+            q.setLong(2, sendId);
+            q.setInt(3, ordinal);
+            q.executeUpdate();
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    @Test
+    @DisplayName("should move a message to clean only with every file row it declared, each scanned clean")
+    void shouldMoveToClean_onlyWhenEveryFileIsClean() {
+        Send claimed = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
+        Send pending = tx(() -> dao.move(dao.move(claimed, "quarantined"), "pending_scan"));
+        fileRow(claimed.id(), 0, "clean");
+        assertThatThrownBy(() -> tx(() -> dao.move(pending, "clean"))).as("one of its two file rows")
+                .isInstanceOf(IllegalArgumentException.class);
+        fileRow(claimed.id(), 1, "pending_scan");
+        assertThatThrownBy(() -> tx(() -> dao.move(pending, "clean"))).as("a file not scanned")
+                .isInstanceOf(IllegalArgumentException.class);
+        scanStateOf(claimed.id(), 1, "rejected");
+        assertThatThrownBy(() -> tx(() -> dao.move(pending, "clean"))).as("a file rejected")
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(tx(() -> dao.findForUpdate(CLINIC, DEVICE, claimed.messageId(), HEAD)).orElseThrow().state())
+                .isEqualTo("pending_scan");
+
+        scanStateOf(claimed.id(), 1, "clean");
+        assertThat(tx(() -> dao.move(pending, "clean")).state()).isEqualTo("clean");
+    }
+
+    @Test
+    @DisplayName("should list only this clinic's clean messages for filing, oldest first")
+    void shouldListCleanMessages_forFilingOldestFirst() {
+        Send first = clean();
+        Send second = clean();
+        Send waiting = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
+        tx(() -> dao.move(dao.move(waiting, "quarantined"), "pending_scan"));
+        Send filed = clean();
+        filesLanded(filed.id());
+        tx(() -> {
+            dao.finish(filed, "filed", null, "999998", 41, 1_792_452_000L, new byte[32], new byte[] {1});
+            return null;
+        });
+
+        assertThat(tx(() -> dao.cleanForFilingForUpdate(CLINIC, 10))).extracting(Send::id)
+                .containsExactly(first.id(), second.id());
+        assertThat(tx(() -> dao.cleanForFilingForUpdate(CLINIC, 1))).extracting(Send::id).containsExactly(first.id());
+        assertThat(tx(() -> dao.cleanForFilingForUpdate("clinic-FAKE0002", 10))).isEmpty();
+        assertThatThrownBy(() -> dao.cleanForFilingForUpdate(CLINIC, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -321,6 +424,12 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
     void shouldFileACleanMessage_withItsSignedAnswer() {
         Send clean = clean();
         byte[] ack = "FAKE.signed-ack".getBytes(StandardCharsets.US_ASCII);
+        // Filed means every file landed: not while any file row lacks its document.
+        assertThatThrownBy(() -> tx(() -> {
+            dao.finish(clean, "filed", null, "999998", 41, 1_792_452_000L, new byte[32], ack);
+            return null;
+        })).as("no file landed").isInstanceOf(IllegalArgumentException.class);
+        filesLanded(clean.id());
         tx(() -> {
             dao.finish(clean, "filed", null, "999998", 41, 1_792_452_000L, new byte[32], ack);
             return null;
@@ -436,6 +545,20 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
         Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
         Send clean = clean();
         byte[] ack = "FAKE.signed-ack".getBytes(StandardCharsets.US_ASCII);
+        // One of the two files landed: not filed yet.
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement(
+                        "UPDATE mycarlos_inbound_send_file SET document_no=950 WHERE send_id=? AND ordinal=0")) {
+            q.setLong(1, clean.id());
+            q.executeUpdate();
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
+        }
+        assertThatThrownBy(() -> tx(() -> {
+            dao.finish(clean, "filed", null, "999998", null, 1_792_452_000L, new byte[32], ack);
+            return null;
+        })).as("one file of two landed").isInstanceOf(IllegalArgumentException.class);
+        filesLanded(clean.id());
         tx(() -> {
             dao.finish(clean, "filed", null, "999998", null, 1_792_452_000L, new byte[32], ack);
             return null;
@@ -510,6 +633,79 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
                 changed_by_provider_no,changed_at) VALUES ('c',1,1,101,'999998',1)""");
     }
 
+    @Test
+    @DisplayName("should keep a file's description only while it waits, and only a name that fits the document column")
+    void shouldKeepAFilesDescription_onlyWhileItWaits() {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
+        Send send = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
+        String description = "CHK_MYCARLOS_INBOUND_SEND_FILE_DESCRIPTION";
+        assertThat(fileRowRefusal(send.id(), 0, "FAKE.pdf", null)).as("a waiting file with its name").isNull();
+        assertThat(fileRowRefusal(send.id(), 1, null, 900)).as("a filed file with none").isNull();
+        assertThat(fileRowRefusal(send.id(), 2, "FAKE.pdf", 901)).as("a filed file that kept its name")
+                .containsIgnoringCase(description);
+        assertThat(fileRowRefusal(send.id(), 3, "", null)).as("an empty name").containsIgnoringCase(description);
+        assertThat(fileRowRefusal(send.id(), 4, "x".repeat(255), null)).as("a name at the column's width").isNull();
+
+        // The DAO refuses what the column would cut: a name not yet fitted, or an empty one.
+        assertThatThrownBy(() -> dao.insertFile(file(send.id(), 5, "x".repeat(256))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> dao.insertFile(file(send.id(), 5, ""))).isInstanceOf(IllegalArgumentException.class);
+        // (Code points, not Java chars, decide the width; H2 counts Java chars, so the emoji case is checked on
+        // MariaDB with the kit.)
+        SendFile full = tx(() -> dao.insertFile(file(send.id(), 5, "y".repeat(255))));
+        SendFile none = tx(() -> dao.insertFile(file(send.id(), 6, null)));
+        assertThat(tx(() -> dao.filesForUpdate(send.id()))).filteredOn(f -> f.ordinal() >= 5)
+                .extracting(SendFile::id, SendFile::description)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(full.id(), "y".repeat(255)),
+                        org.assertj.core.groups.Tuple.tuple(none.id(), null));
+    }
+
+    @Test
+    @DisplayName("should find the request a message answered by its row id, in this clinic only")
+    void shouldFindARequest_byItsIdInThisClinicOnly() throws SQLException {
+        // No demographic or provider rows here; the lookup is what is under test, as for the message rows.
+        exec("ALTER TABLE mycarlos_upload_request SET REFERENTIAL_INTEGRITY FALSE");
+        PortalUploadRequestDao requests = new PortalUploadRequestDao(factory);
+        PortalUploadRequestDao.Row asked = tx(() -> requests.insert(new PortalUploadRequestDao.Row(0, CLINIC,
+                "FAKErequestrefFAKEref0", 7, "rcp-FAKE0001aaaaaaaaaaaa", "999998", "FAKE need", "FAKE why", 5,
+                10_000_000, 1_792_450_000L, 1_793_054_800L, "kid-FAKE", "FAKE.signed", new byte[32],
+                PortalUploadRequestDao.OPEN, null, "999998", 1_792_450_000L, 0)));
+
+        assertThat(tx(() -> requests.findByIdForUpdate(CLINIC, asked.id()))).get()
+                .extracting(PortalUploadRequestDao.Row::requestRef, PortalUploadRequestDao.Row::demographicNo)
+                .containsExactly("FAKErequestrefFAKEref0", 7);
+        assertThat(tx(() -> requests.findByIdForUpdate("clinic-FAKE0002", asked.id()))).isEmpty();
+        assertThat(tx(() -> requests.findByIdForUpdate(CLINIC, asked.id() + 1))).isEmpty();
+        assertThatThrownBy(() -> requests.findByIdForUpdate(CLINIC, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * The schema's refusal of a clean file row with this description and document number, or {@code null} when
+     * it takes the row. The row is otherwise complete, so only the description rule can refuse it.
+     */
+    private static String fileRowRefusal(long sendId, int ordinal, String description, Integer documentNo) {
+        try (Connection c = DriverManager.getConnection(url, "sa", "");
+                PreparedStatement q = c.prepareStatement("""
+                        INSERT INTO mycarlos_inbound_send_file (send_id,ordinal,attachment_id,media_type,description,
+                        plain_bytes,plain_sha256,scan_state,scan_backend,scanned_at,document_no)
+                        VALUES (?,?,?,'application/pdf',?,1,?,'clean','clamd',1792450000,?)""")) {
+            q.setLong(1, sendId);
+            q.setInt(2, ordinal);
+            q.setString(3, UUID.randomUUID().toString());
+            q.setString(4, description);
+            q.setBytes(5, new byte[32]);
+            if (documentNo == null) {
+                q.setNull(6, java.sql.Types.INTEGER);
+            } else {
+                q.setInt(6, documentNo);
+            }
+            q.executeUpdate();
+            return null;
+        } catch (SQLException refused) {
+            return String.valueOf(refused.getMessage());
+        }
+    }
+
     /** Fails, naming the case, unless the schema refuses the statement. */
     private static void refusedByTheSchema(String what, String sql) {
         try {
@@ -541,9 +737,12 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
     @Test
     @DisplayName("should keep each file's scan and release it only as the states allow")
     void shouldRecordFileScans_andReleaseFiles() {
+        Assumptions.assumeTrue(hasAdditions(), "the 1e kit's migration is not named");
         Send send = tx(() -> dao.insertClaimed(claimed(UUID.randomUUID().toString())));
         SendFile second = tx(() -> dao.insertFile(file(send.id(), 1)));
         SendFile first = tx(() -> dao.insertFile(file(send.id(), 0)));
+        assertThat(tx(() -> dao.filesForUpdate(send.id()))).extracting(SendFile::description)
+                .containsExactly("FAKE scan 0.pdf", "FAKE scan 1.pdf");
         tx(() -> {
             dao.fileScanned(first, "clean", "clamd", 1_792_451_500L);
             dao.fileScanned(second, "scanner_unavailable", null, null);
@@ -568,9 +767,11 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
             dao.fileDiscarded(second);
             return null;
         });
-        assertThat(tx(() -> dao.filesForUpdate(send.id()))).extracting(SendFile::quarantineToken, SendFile::documentNo)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(null, 900),
-                        org.assertj.core.groups.Tuple.tuple(null, null));
+        // Filed or discarded, a file keeps neither its quarantine token nor the patient's name for it.
+        assertThat(tx(() -> dao.filesForUpdate(send.id())))
+                .extracting(SendFile::quarantineToken, SendFile::documentNo, SendFile::description)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(null, 900, null),
+                        org.assertj.core.groups.Tuple.tuple(null, null, null));
         assertThatThrownBy(() -> dao.fileScanned(first, "clean", null, 1L)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> dao.fileScanned(first, "scanner_unavailable", "clamd", null))
                 .isInstanceOf(IllegalArgumentException.class);

@@ -5,6 +5,9 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Whether a signed refusal of a patient's answer also closes the upload request it answered (issue #282;
@@ -41,5 +44,65 @@ final class PortalMyCarlosSendRefusal {
     static boolean closesRequest(PortalMyCarlosSendOpener.Stage stage, String signedReason,
             boolean namesAnOpenRequestOfThisRecipient) {
         return stage.authenticated() && namesAnOpenRequestOfThisRecipient && CLOSE_THE_REQUEST.contains(signedReason);
+    }
+
+    /**
+     * The fixed refusal reasons each stage keeps under its own name. Every other check reason at that stage
+     * becomes {@link #OTHERWISE}'s answer.
+     */
+    private static final Map<PortalMyCarlosSendOpener.Stage, Set<String>> KEPT = Map.of(
+            PortalMyCarlosSendOpener.Stage.OUTER,
+            Set.of("unsupported_version", "expired", "too_large", "request_required", "clinic_mismatch"),
+            PortalMyCarlosSendOpener.Stage.OPENING, Set.of("key_revoked"),
+            PortalMyCarlosSendOpener.Stage.SIGNATURE, Set.of("device_not_accepted", "bad_signature"),
+            PortalMyCarlosSendOpener.Stage.ENVELOPE,
+            Set.of("unsupported_version", "type_not_allowed", "too_large", "request_required"),
+            PortalMyCarlosSendOpener.Stage.PAIR, Set.of(),
+            PortalMyCarlosSendOpener.Stage.REQUEST, Set.of("no_such_request", "request_closed", "request_required",
+                    "request_limit_exceeded", "duplicate_message"),
+            PortalMyCarlosSendOpener.Stage.CONTENT,
+            Set.of("chain_mismatch", "hash_mismatch", "type_not_allowed", "active_content"));
+
+    /**
+     * What any other check reason at each stage is signed as:
+     * <ul>
+     *   <li>the portal's record, or the sealing, is at fault: transit damage ({@code hash_mismatch});</li>
+     *   <li>the device signed something this version does not accept: {@code unsupported_version};</li>
+     *   <li>the portal's record and the signed envelope disagree: {@code chain_mismatch}.</li>
+     * </ul>
+     * The request stage has no "otherwise": its reasons are the request rule's own.
+     */
+    private static final Map<PortalMyCarlosSendOpener.Stage, String> OTHERWISE = Map.of(
+            PortalMyCarlosSendOpener.Stage.OUTER, "hash_mismatch",
+            PortalMyCarlosSendOpener.Stage.OPENING, "hash_mismatch",
+            PortalMyCarlosSendOpener.Stage.SIGNATURE, "bad_signature",
+            PortalMyCarlosSendOpener.Stage.ENVELOPE, "unsupported_version",
+            PortalMyCarlosSendOpener.Stage.PAIR, "chain_mismatch",
+            PortalMyCarlosSendOpener.Stage.CONTENT, "hash_mismatch");
+
+    /**
+     * The one place a check's detailed reason becomes the fixed reason CARLOS signs. The table is the 1e
+     * proposal, awaiting the maintainers' choice; a different choice changes {@link #KEPT} and
+     * {@link #OTHERWISE} only. An outer record with too many attachments is signed as {@code too_large}.
+     *
+     * @throws IllegalArgumentException for {@link PortalMyCarlosSendOpener.Stage#OPENED} (nothing was
+     *     refused) or a request-stage reason the request rule does not give
+     */
+    static String signedReason(PortalMyCarlosSendOpener.Stage stage, String checkReason) {
+        Objects.requireNonNull(checkReason, "checkReason");
+        if (stage == PortalMyCarlosSendOpener.Stage.OPENED) {
+            throw new IllegalArgumentException("an opened message has no refusal");
+        }
+        if (KEPT.get(stage).contains(checkReason)) {
+            return checkReason;
+        }
+        if (stage == PortalMyCarlosSendOpener.Stage.OUTER && "too_many_attachments".equals(checkReason)) {
+            return "too_large";
+        }
+        String otherwise = OTHERWISE.get(stage);
+        if (otherwise == null) {
+            throw new IllegalArgumentException("the request rule gives no such reason");
+        }
+        return otherwise;
     }
 }

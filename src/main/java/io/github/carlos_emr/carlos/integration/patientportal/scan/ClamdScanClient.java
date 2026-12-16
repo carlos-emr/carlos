@@ -152,7 +152,7 @@ public final class ClamdScanClient implements VirusScanner {
             String early = exchange.readReplyQuietly();
             return early == null
                     ? VirusScanVerdict.unavailable(VirusScanVerdict.REASON_IO_ERROR)
-                    : parse(early);
+                    : parseEarly(early);
         }
         try {
             String reply = exchange.readReply();
@@ -187,6 +187,21 @@ public final class ClamdScanClient implements VirusScanner {
                     : VirusScanVerdict.REASON_SCANNER_ERROR);
         }
         return VirusScanVerdict.unavailable(VirusScanVerdict.REASON_UNEXPECTED_REPLY);
+    }
+
+    /**
+     * Reads an answer clamd gave before the whole stream and its zero-length terminator were sent.
+     * clamd scans nothing it has not been sent, so such an answer can never make the file clean: a
+     * finding still rejects it and an error (the size limit) is still unavailable, but an early
+     * {@code stream: OK}, or anything else, is an answer that cannot be relied on. Package-private for
+     * the tests.
+     *
+     * @param reply the answer, with or without its closing NUL
+     * @return never clean
+     */
+    static VirusScanVerdict parseEarly(String reply) {
+        VirusScanVerdict verdict = parse(reply);
+        return verdict.isClean() ? VirusScanVerdict.unavailable(VirusScanVerdict.REASON_UNEXPECTED_REPLY) : verdict;
     }
 
     private static String stripEnd(String reply) {

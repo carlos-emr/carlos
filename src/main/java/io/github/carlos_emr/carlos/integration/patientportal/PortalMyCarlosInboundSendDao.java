@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Checks;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Jdbc;
 import jakarta.persistence.EntityManagerFactory;
@@ -71,13 +72,17 @@ final class PortalMyCarlosInboundSendDao {
         }
     }
 
-    /** One file of a claimed message, in its envelope order. */
-    record SendFile(long id, long sendId, int ordinal, String attachmentId, String mediaType, long plainBytes,
-            byte[] plainSha256, String scanState, String scanBackend, Long scannedAt, String quarantineToken,
-            Integer documentNo) {
+    /**
+     * One file of a claimed message, in its envelope order. {@code description} is the patient's own name for
+     * the file, already cut to the document description column, kept only until the file is filed or its
+     * message refused (the 1e kit's column); {@code null} once cleared.
+     */
+    record SendFile(long id, long sendId, int ordinal, String attachmentId, String mediaType, String description,
+            long plainBytes, byte[] plainSha256, String scanState, String scanBackend, Long scannedAt,
+            String quarantineToken, Integer documentNo) {
         SendFile withId(long newId) {
-            return new SendFile(newId, sendId, ordinal, attachmentId, mediaType, plainBytes, plainSha256, scanState,
-                    scanBackend, scannedAt, quarantineToken, documentNo);
+            return new SendFile(newId, sendId, ordinal, attachmentId, mediaType, description, plainBytes,
+                    plainSha256, scanState, scanBackend, scannedAt, quarantineToken, documentNo);
         }
 
         @Override
@@ -114,9 +119,21 @@ final class PortalMyCarlosInboundSendDao {
             FROM mycarlos_inbound_send
             WHERE BINARY clinic_id=BINARY ? AND state IN ('pending_scan','scanner_unavailable')
             ORDER BY claimed_at, id LIMIT ? FOR UPDATE""";
+    private static final String CLEAN_FOR_FILING = """
+            SELECT id,clinic_id,device_key_id,message_id,chain_head,request_id,demographic_no,accepted_device_id,
+            state,refusal_reason,file_count,total_bytes,routed_provider_no,message_row_id,device_created_at,
+            device_expires_at,claimed_at,finished_at,ack_sha256,signed_ack,row_version
+            FROM mycarlos_inbound_send
+            WHERE BINARY clinic_id=BINARY ? AND state='clean'
+            ORDER BY claimed_at, id LIMIT ? FOR UPDATE""";
     private static final String WAITING_SUMMARY = """
             SELECT COUNT(*) AS n, MIN(claimed_at) AS oldest FROM mycarlos_inbound_send
             WHERE BINARY clinic_id=BINARY ? AND state IN ('pending_scan','scanner_unavailable')""";
+    private static final String FILE_TALLY = """
+            SELECT COUNT(*) AS n,
+            COALESCE(SUM(CASE WHEN scan_state='clean' THEN 1 ELSE 0 END),0) AS clean_files,
+            COALESCE(SUM(CASE WHEN document_no IS NOT NULL THEN 1 ELSE 0 END),0) AS filed_files
+            FROM mycarlos_inbound_send_file WHERE send_id=?""";
     private static final String MOVE = """
             UPDATE mycarlos_inbound_send SET state=?,row_version=row_version+1
             WHERE id=? AND row_version=? AND BINARY state=BINARY ?""";
@@ -125,17 +142,17 @@ final class PortalMyCarlosInboundSendDao {
             finished_at=?,ack_sha256=?,signed_ack=?,row_version=row_version+1
             WHERE id=? AND row_version=? AND BINARY state=BINARY ?""";
     private static final String INSERT_FILE = """
-            INSERT INTO mycarlos_inbound_send_file (send_id,ordinal,attachment_id,media_type,plain_bytes,plain_sha256,
-            scan_state,quarantine_token) VALUES (?,?,?,?,?,?,'pending_scan',?)""";
+            INSERT INTO mycarlos_inbound_send_file (send_id,ordinal,attachment_id,media_type,description,plain_bytes,
+            plain_sha256,scan_state,quarantine_token) VALUES (?,?,?,?,?,?,?,'pending_scan',?)""";
     private static final String FILES = """
-            SELECT id,send_id,ordinal,attachment_id,media_type,plain_bytes,plain_sha256,scan_state,scan_backend,
-            scanned_at,quarantine_token,document_no
+            SELECT id,send_id,ordinal,attachment_id,media_type,description,plain_bytes,plain_sha256,scan_state,
+            scan_backend,scanned_at,quarantine_token,document_no
             FROM mycarlos_inbound_send_file WHERE send_id=? ORDER BY ordinal FOR UPDATE""";
     private static final String FILE_SCANNED = """
             UPDATE mycarlos_inbound_send_file SET scan_state=?,scan_backend=?,scanned_at=?
             WHERE id=? AND send_id=? AND scan_state IN ('pending_scan','scanner_unavailable')""";
     private static final String FILE_FILED = """
-            UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL,document_no=?
+            UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL,description=NULL,document_no=?
             WHERE id=? AND send_id=? AND scan_state='clean' AND document_no IS NULL""";
     // The statements below use the 1e kit's columns and tables (collected answer, any-time switches).
     private static final String COLLECTED = """
@@ -153,7 +170,7 @@ final class PortalMyCarlosInboundSendDao {
             SELECT COUNT(*) AS n FROM mycarlos_inbound_send
             WHERE demographic_no=? AND request_id IS NULL AND claimed_at>=? AND id<>? AND BINARY clinic_id=BINARY ?""";
     private static final String FILE_DISCARDED = """
-            UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL
+            UPDATE mycarlos_inbound_send_file SET quarantine_token=NULL,description=NULL
             WHERE id=? AND send_id=? AND document_no IS NULL""";
 
     private final EntityManagerFactory factory;
@@ -164,6 +181,19 @@ final class PortalMyCarlosInboundSendDao {
 
     private <T> T owned(ReturningWork<T> work) {
         return Jdbc.owned(factory, work);
+    }
+
+    /** A message's file rows: how many, how many scanned clean, how many name their document. */
+    private record FileTally(long files, long clean, long filed) {}
+
+    private static FileTally tally(java.sql.Connection c, long sendId) throws SQLException {
+        try (PreparedStatement q = c.prepareStatement(FILE_TALLY)) {
+            q.setLong(1, sendId);
+            try (var rows = q.executeQuery()) {
+                Checks.require(rows.next());
+                return new FileTally(rows.getLong("n"), rows.getLong("clean_files"), rows.getLong("filed_files"));
+            }
+        }
     }
 
     private static Long nullableLong(ResultSet rows, String column) throws SQLException {
@@ -192,7 +222,8 @@ final class PortalMyCarlosInboundSendDao {
 
     private static SendFile mapFile(ResultSet rows) throws SQLException {
         SendFile file = new SendFile(rows.getLong("id"), rows.getLong("send_id"), rows.getInt("ordinal"),
-                rows.getString("attachment_id"), rows.getString("media_type"), rows.getLong("plain_bytes"),
+                rows.getString("attachment_id"), rows.getString("media_type"), rows.getString("description"),
+                rows.getLong("plain_bytes"),
                 rows.getBytes("plain_sha256"), rows.getString("scan_state"), rows.getString("scan_backend"),
                 nullableLong(rows, "scanned_at"), rows.getString("quarantine_token"), nullableInt(rows, "document_no"));
         Checks.positive(file.id());
@@ -269,6 +300,15 @@ final class PortalMyCarlosInboundSendDao {
         });
     }
 
+    /** The oldest messages every file of which scanned clean, waiting to be filed, locked. */
+    List<Send> cleanForFilingForUpdate(String clinicId, int limit) {
+        Checks.require(limit >= 1 && limit <= 200);
+        return sends(CLEAN_FOR_FILING, q -> {
+            q.setString(1, clinicId);
+            q.setInt(2, limit);
+        });
+    }
+
     /** How many messages wait for the scanner, and the oldest one's claim time ({@code null} when none). */
     Waiting waitingSummary(String clinicId) {
         return owned(c -> {
@@ -304,6 +344,12 @@ final class PortalMyCarlosInboundSendDao {
     Send move(Send read, String to) {
         Checks.require(allowedMove(read.state(), to));
         owned(c -> {
+            if (CLEAN.equals(to)) {
+                // "Never file unscanned", kept where the data is: a message is clean only when it has every
+                // file row it declared and each scanned clean. (A message of words alone has none to scan.)
+                FileTally tally = tally(c, read.id());
+                Checks.require(tally.files() == read.fileCount() && tally.clean() == tally.files());
+            }
             try (var q = c.prepareStatement(MOVE)) {
                 q.setString(1, to);
                 q.setLong(2, read.id());
@@ -345,6 +391,12 @@ final class PortalMyCarlosInboundSendDao {
         Checks.require(ackSha256 != null && ackSha256.length == 32);
         Checks.nonnegative(finishedAt);
         owned(c -> {
+            if (FILED.equals(to)) {
+                // Filed means every declared file landed: each row clean and naming its document.
+                FileTally tally = tally(c, read.id());
+                Checks.require(tally.files() == read.fileCount() && tally.clean() == tally.files()
+                        && tally.filed() == tally.files());
+            }
             try (var q = c.prepareStatement(FINISH)) {
                 q.setString(1, to);
                 q.setString(2, refusalReason);
@@ -460,7 +512,8 @@ final class PortalMyCarlosInboundSendDao {
                     sent = Math.toIntExact(rows.getLong("n"));
                 }
             }
-            return new PortalMyCarlosSendRequestRule.AnyTime(clinic.anyTimeOn(), patientOn, sent, clinic.anyTimeDailyCap());
+            return new PortalMyCarlosSendRequestRule.AnyTime(clinic.anyTimeOn(), patientOn, sent,
+                    clinic.anyTimeDailyCap());
         });
     }
 
@@ -471,15 +524,19 @@ final class PortalMyCarlosInboundSendDao {
         Checks.positive(file.sendId());
         Checks.require(file.ordinal() >= 0 && file.plainBytes() >= 0 && file.plainSha256() != null
                 && file.plainSha256().length == 32);
+        // Already cut to the document column by the caller; an empty name is stored as none.
+        Checks.require(file.description() == null || (!file.description().isEmpty()
+                && Document.descriptionFits(file.description())));
         return owned(c -> {
             try (var q = c.prepareStatement(INSERT_FILE, Statement.RETURN_GENERATED_KEYS)) {
                 q.setLong(1, file.sendId());
                 q.setInt(2, file.ordinal());
                 q.setString(3, file.attachmentId());
                 q.setString(4, file.mediaType());
-                q.setLong(5, file.plainBytes());
-                q.setBytes(6, file.plainSha256());
-                q.setString(7, file.quarantineToken());
+                q.setString(5, file.description());
+                q.setLong(6, file.plainBytes());
+                q.setBytes(7, file.plainSha256());
+                q.setString(8, file.quarantineToken());
                 Jdbc.changed(q.executeUpdate());
                 try (var keys = q.getGeneratedKeys()) {
                     Checks.require(keys.next());

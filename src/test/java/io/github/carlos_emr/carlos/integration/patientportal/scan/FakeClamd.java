@@ -46,7 +46,12 @@ final class FakeClamd implements AutoCloseable {
         /** Reads {@link #sizeLimitBytes} of the stream, answers the size-limit error and closes. */
         SIZE_LIMIT,
         /** Reads the whole stream, then answers {@link #rawReply} verbatim. */
-        RAW
+        RAW,
+        /**
+         * Reads {@link #sizeLimitBytes} of the stream, answers {@link #rawReply} verbatim and closes, before the
+         * zero-length terminator; a shorter stream is read whole and answered as in {@link #ANSWER}.
+         */
+        EARLY_REPLY
     }
 
     private final ServerSocketChannel server;
@@ -100,6 +105,13 @@ final class FakeClamd implements AutoCloseable {
     FakeClamd sizeLimitBytes(int bytes) {
         this.sizeLimitBytes = bytes;
         this.mode = Mode.SIZE_LIMIT;
+        return this;
+    }
+
+    FakeClamd earlyReply(int afterBytes, String reply) {
+        this.sizeLimitBytes = afterBytes;
+        this.rawReply = reply;
+        this.mode = Mode.EARLY_REPLY;
         return this;
     }
 
@@ -158,8 +170,8 @@ final class FakeClamd implements AutoCloseable {
                 return;
             }
             sizes.add(length);
-            if (mode == Mode.SIZE_LIMIT && stream.size() + length > sizeLimitBytes) {
-                reply(client, "INSTREAM size limit exceeded. ERROR");
+            if ((mode == Mode.SIZE_LIMIT || mode == Mode.EARLY_REPLY) && stream.size() + length > sizeLimitBytes) {
+                reply(client, mode == Mode.SIZE_LIMIT ? "INSTREAM size limit exceeded. ERROR" : rawReply);
                 return;
             }
             ByteBuffer body = readExactly(client, length);

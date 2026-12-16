@@ -41,7 +41,13 @@ public record VirusScanVerdict(Outcome outcome, String detail) {
     public static final String REASON_TIMED_OUT = "timed_out";
     /** The connection failed during the scan. */
     public static final String REASON_IO_ERROR = "io_error";
-    /** The file was larger than the scanner accepts (clamd's {@code StreamMaxLength}). */
+    /**
+     * The file was larger than the scanner accepts (clamd's {@code StreamMaxLength}). clamd's default is
+     * 100 MiB (25 MiB on older packages), below the largest file myCarlos may send: such a file gets this
+     * answer at every try, waits as {@code scanner_unavailable} and is refused {@code scan_unavailable} when
+     * its time runs out. That fails closed; an operator who wants large files raises
+     * {@code StreamMaxLength} in clamd's own configuration.
+     */
     public static final String REASON_SIZE_LIMIT = "size_limit";
     /** The scanner answered with an error of its own. */
     public static final String REASON_SCANNER_ERROR = "scanner_error";

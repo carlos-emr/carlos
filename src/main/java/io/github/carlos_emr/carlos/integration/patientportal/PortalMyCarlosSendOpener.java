@@ -122,12 +122,28 @@ final class PortalMyCarlosSendOpener {
 
     /**
      * The outcome. {@code reason} is {@code null} only at {@link Stage#OPENED}, which carries the parsed
-     * records, the device and the files; a failure carries nothing but its stage and reason.
+     * records, the device and the files. A failure before the signature verified carries nothing but its
+     * stage and reason; an authenticated failure also carries what was verified (see
+     * {@link #refusedAuthenticated}).
      */
     record Result(Stage stage, String reason, Map<?, ?> outer, Map<?, ?> envelope, Device device,
             List<StoredFile> files) {
         static Result refused(Stage stage, String reason) {
             return new Result(stage, Objects.requireNonNull(reason), null, null, null, List.of());
+        }
+
+        /**
+         * A refusal after the device's signature verified: it carries the outer record, the device and (from
+         * {@link Stage#PAIR} on) the signed envelope, so the caller can record the refusal against the
+         * patient and apply the request-closing rule. No files: none are left in quarantine.
+         */
+        static Result refusedAuthenticated(Stage stage, String reason, Map<?, ?> outer, Map<?, ?> envelope,
+                Device device) {
+            if (!stage.authenticated() || stage == Stage.OPENED) {
+                throw new IllegalArgumentException("not an authenticated refusal");
+            }
+            return new Result(stage, Objects.requireNonNull(reason), Objects.requireNonNull(outer), envelope,
+                    Objects.requireNonNull(device), List.of());
         }
 
         @Override
@@ -209,18 +225,19 @@ final class PortalMyCarlosSendOpener {
             if (verified.refused() != null) {
                 boolean unsigned = "not_base64url".equals(verified.refused())
                         || "bad_signature".equals(verified.refused());
-                return Result.refused(unsigned ? Stage.SIGNATURE : Stage.ENVELOPE, verified.refused());
+                return unsigned ? Result.refused(Stage.SIGNATURE, verified.refused())
+                        : Result.refusedAuthenticated(Stage.ENVELOPE, verified.refused(), record, null, device);
             }
             Map<?, ?> envelope = verified.envelope();
             reason = PortalMyCarlosSendEnvelope.checkPair(record, envelope);
             if (reason != null) {
-                return Result.refused(Stage.PAIR, reason);
+                return Result.refusedAuthenticated(Stage.PAIR, reason, record, envelope, device);
             }
             // The contract's adapter order puts the request and the already-seen checks here: after the
             // signature, the ids and the clock, before the chain heads, sizes, hashes and types.
             reason = gate.check(envelope, device);
             if (reason != null) {
-                return Result.refused(Stage.REQUEST, reason);
+                return Result.refusedAuthenticated(Stage.REQUEST, reason, record, envelope, device);
             }
             return openFiles(record, envelope, device, messageId, envelopeSha256, contentKey, working, parts,
                     quarantine);
@@ -244,7 +261,7 @@ final class PortalMyCarlosSendOpener {
                 try {
                     read.add(readAttachment(item, position, messageId, contentKey, parts, quarantine));
                 } catch (Refused refused) {
-                    return Result.refused(Stage.CONTENT, refused.reason);
+                    return Result.refusedAuthenticated(Stage.CONTENT, refused.reason, outer, envelope, device);
                 }
             }
             // The contract's order: chain heads, then sizes and hashes, then types by content, then active content.
@@ -252,13 +269,13 @@ final class PortalMyCarlosSendOpener {
             for (int i = 0; i < read.size(); i++) {
                 Map<?, ?> item = (Map<?, ?>) described.get(i);
                 if (!HEX.formatHex(read.get(i).head()).equals(item.get("chain_head"))) {
-                    return Result.refused(Stage.CONTENT, "chain_mismatch");
+                    return Result.refusedAuthenticated(Stage.CONTENT, "chain_mismatch", outer, envelope, device);
                 }
                 heads.add(read.get(i).head());
             }
             if (!HEX.formatHex(PortalMyCarlosSendChain.messageHead(messageId, envelopeSha256, heads))
                     .equals(outer.get("chain_head"))) {
-                return Result.refused(Stage.CONTENT, "chain_mismatch");
+                return Result.refusedAuthenticated(Stage.CONTENT, "chain_mismatch", outer, envelope, device);
             }
             List<?> visible = (List<?>) outer.get("attachments");
             for (int i = 0; i < read.size(); i++) {
@@ -268,7 +285,7 @@ final class PortalMyCarlosSendOpener {
                 // plaintext and one tag, so equal sealed bytes mean the signed plaintext size too.
                 if (read.get(i).sealedBytes() != number(((Map<?, ?>) visible.get(i)).get("size"))
                         || !HEX.formatHex(file.sha256()).equals(item.get("sha256"))) {
-                    return Result.refused(Stage.CONTENT, "hash_mismatch");
+                    return Result.refusedAuthenticated(Stage.CONTENT, "hash_mismatch", outer, envelope, device);
                 }
             }
             for (String rule : new String[] {"type_not_allowed", "active_content"}) {
@@ -276,7 +293,7 @@ final class PortalMyCarlosSendOpener {
                     Optional<String> found = PortalMyCarlosSendContentValidator.check(
                             quarantine.file(one.file().token()), one.file().mediaType(), working.mediaTypes());
                     if (found.isPresent() && found.get().equals(rule)) {
-                        return Result.refused(Stage.CONTENT, rule);
+                        return Result.refusedAuthenticated(Stage.CONTENT, rule, outer, envelope, device);
                     }
                 }
             }

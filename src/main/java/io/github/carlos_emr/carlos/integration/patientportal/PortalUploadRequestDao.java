@@ -114,6 +114,12 @@ final class PortalUploadRequestDao {
             created_by_provider_no,state_changed_at,row_version
             FROM mycarlos_upload_request
             WHERE BINARY clinic_id=BINARY ? AND BINARY request_ref=BINARY ? FOR UPDATE""";
+    private static final String FIND_BY_ID_FOR_UPDATE = """
+            SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
+            created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
+            created_by_provider_no,state_changed_at,row_version
+            FROM mycarlos_upload_request
+            WHERE id=? AND BINARY clinic_id=BINARY ? FOR UPDATE""";
     private static final String OPEN_FOR_UPDATE = """
             SELECT id,clinic_id,request_ref,demographic_no,recipient_id,provider_no,need,why,max_files,max_bytes,
             created_at,expires_at,signer_kid,signed_request,request_sha256,state,re_asks_request_id,
@@ -203,6 +209,20 @@ final class PortalUploadRequestDao {
         List<Row> found = list(FIND_BY_REF_FOR_UPDATE, q -> {
             q.setString(1, clinicId);
             q.setString(2, requestRef);
+        });
+        Checks.require(found.size() <= 1);
+        return found.stream().findFirst();
+    }
+
+    /**
+     * A request by its row id in this clinic, locked for a state change: for a claimed message that
+     * recorded which request it answered, when a later step (the virus scan) closes that request.
+     */
+    Optional<Row> findByIdForUpdate(String clinicId, long id) {
+        Checks.positive(id);
+        List<Row> found = list(FIND_BY_ID_FOR_UPDATE, q -> {
+            q.setLong(1, id);
+            q.setString(2, clinicId);
         });
         Checks.require(found.size() <= 1);
         return found.stream().findFirst();

@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,7 +65,7 @@ class PortalMyCarlosSendFilerUnitTest {
     private PortalMyCarlosSendFiler.Filed file(StoredFile stored, String name, PortalMyCarlosSendFiler.Documents to)
             throws IOException {
         PortalMyCarlosSendFiler.Copied copied = PortalMyCarlosSendFiler.copy(quarantine, stored, documents);
-        return PortalMyCarlosSendFiler.add(copied, Map.of("name", name), 7, PROVIDER, "2026-12-16", documents, to);
+        return PortalMyCarlosSendFiler.add(copied, name, 7, PROVIDER, "2026-12-16", documents, to);
     }
 
     private static byte[] pdf(int pages) {
@@ -152,6 +151,14 @@ class PortalMyCarlosSendFilerUnitTest {
         String description = added.get(0).getDescription();
         assertThat(description.codePointCount(0, description.length())).isLessThanOrEqualTo(Document.DESCRIPTION_MAX_LENGTH);
         assertThat(description).startsWith("FAKE FAKE").endsWith(".png");
+    }
+
+    @Test
+    @DisplayName("should file a file whose name was not kept under the fixed description")
+    void shouldFileAnUnnamedFile_underTheFixedDescription() throws IOException {
+        file(stored("image/png", PNG), null, recording);
+
+        assertThat(added.get(0).getDescription()).isEqualTo("Sent by the patient through myCarlos");
     }
 
     @Test

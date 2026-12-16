@@ -354,7 +354,18 @@ class PortalMyCarlosSendOpenerUnitTest {
         Result result = sent.open();
         assertThat(result.reason()).as("reason").isEqualTo(reason);
         assertThat(result.stage()).as("stage").isEqualTo(stage);
-        assertThat(result.envelope()).isNull();
+        if (stage.authenticated()) {
+            // After the signature verified, the refusal names the device (and, from the pairing on, the
+            // signed envelope) so it can be recorded against the patient.
+            assertThat(result.device()).as("device").isNotNull();
+            assertThat(result.device().demographicNo()).isEqualTo(7);
+            assertThat(result.outer()).as("outer").isNotNull();
+            assertThat(result.envelope()).as("envelope").matches(e -> stage == Stage.ENVELOPE ? e == null : e != null);
+        } else {
+            assertThat(result.device()).as("device").isNull();
+            assertThat(result.outer()).as("outer").isNull();
+            assertThat(result.envelope()).as("envelope").isNull();
+        }
         assertThat(result.files()).isEmpty();
         assertThat(quarantined()).as("nothing left in quarantine").isZero();
     }
@@ -421,6 +432,14 @@ class PortalMyCarlosSendOpenerUnitTest {
         assertThat(result.stage()).isEqualTo(Stage.ENVELOPE);
         assertThat(result.stage().authenticated()).isTrue();
         assertThat(Stage.SIGNATURE.authenticated()).isFalse();
+        // Authenticated: the device and outer record come back to record it against; the envelope was refused.
+        assertThat(result.device().demographicNo()).isEqualTo(7);
+        assertThat(result.outer()).isNotNull();
+        assertThat(result.envelope()).isNull();
+        assertThatThrownBy(() -> Result.refusedAuthenticated(Stage.SIGNATURE, "bad_signature", Map.of(), null,
+                result.device())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Result.refusedAuthenticated(Stage.OPENED, "x", Map.of(), null, result.device()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -464,6 +483,10 @@ class PortalMyCarlosSendOpenerUnitTest {
         assertThat(result.stage().authenticated()).isTrue();
         assertThat(result.files()).isEmpty();
         assertThat(quarantined()).isZero();
+        // The signed envelope comes back, so the caller can see which request it answered.
+        assertThat(result.envelope()).isNotNull();
+        assertThat(result.envelope().get("body")).isEqualTo("FAKE message body for the test");
+        assertThat(result.device().demographicNo()).isEqualTo(7);
     }
 
     @Test

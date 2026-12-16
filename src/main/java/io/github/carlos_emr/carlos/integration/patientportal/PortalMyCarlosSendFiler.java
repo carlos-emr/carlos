@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.util.Map;
 import java.util.Objects;
 import org.openpdf.text.pdf.PdfReader;
 
@@ -42,6 +41,8 @@ import org.openpdf.text.pdf.PdfReader;
 final class PortalMyCarlosSendFiler {
     /** {@code document.source} for a document a patient sent through myCarlos. */
     static final String SOURCE = "mycarlos-patient";
+    /** The description of a file whose name was not kept (collected before the file row held one). */
+    static final String UNNAMED = "Sent by the patient through myCarlos";
 
     /** Adds the document's rows and routes it to a provider's inbox; returns the new document number. */
     interface Documents {
@@ -78,7 +79,9 @@ final class PortalMyCarlosSendFiler {
             File documentDirectory) throws IOException {
         String fileName = PathValidationUtils.validatePathComponent(
                 "mycarlos-" + stored.attachmentId() + "." + extension(stored.mediaType()), "fileName");
-        File target = new File(documentDirectory, fileName);
+        // The name is generated (a UUID and a fixed extension); the final File is still checked to stay
+        // inside the document directory, as the path rule asks of every assembled target.
+        File target = PathValidationUtils.validateGeneratedChildPath(fileName, documentDirectory);
         // Set once this call has created the file: a file of that name already there is never ours to remove.
         boolean ours = false;
         boolean done = false;
@@ -109,15 +112,17 @@ final class PortalMyCarlosSendFiler {
      * Adds the rows for a copied file, inside the caller's transaction. A rollback of that transaction
      * removes the copy; so does a failure here.
      *
-     * @param described the signed envelope's entry for the file (its {@code name})
+     * @param description the patient's own name for the file, as the file row kept it from the signed
+     *     envelope (already fitted to the column; fitted again here, which changes nothing that fits), or
+     *     {@code null} for a file collected before names were kept, which gets {@link #UNNAMED}
      * @param observationDate the clinic's {@code yyyy-MM-dd} date the document is filed under
      */
-    static Filed add(Copied copied, Map<?, ?> described, int demographicNo, String providerNo,
+    static Filed add(Copied copied, String description, int demographicNo, String providerNo,
             String observationDate, File documentDirectory, Documents documents) throws IOException {
         boolean added = false;
         try {
             Objects.requireNonNull(providerNo, "providerNo");
-            EDoc document = new EDoc(DocumentDescription.fitFileName((String) described.get("name")), "",
+            EDoc document = new EDoc(DocumentDescription.fitFileName(description == null ? UNNAMED : description), "",
                     copied.fileName(), "", providerNo, providerNo, SOURCE, 'A', observationDate, "", "",
                     "demographic", String.valueOf(demographicNo), false);
             document.setDocPublic("0");

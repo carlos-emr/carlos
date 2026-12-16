@@ -131,6 +131,51 @@ class ClamdScanClientUnitTest {
     }
 
     @Test
+    @DisplayName("should never answer clean when clamd says OK before it was sent the whole file")
+    void shouldNotAnswerClean_whenClamdSaysOkPartWay() throws IOException {
+        try (FakeClamd clamd = FakeClamd.onUnixSocket(dir.resolve("c.sock")).earlyReply(100_000, "stream: OK")) {
+            ClamdScanClient client = new ClamdScanClient(clamd.address(), TIMEOUT, 65_536);
+
+            VirusScanVerdict partWay = client.scan(new ByteArrayInputStream(fakeFile(8_000_000, 7)));
+            assertThat(partWay).isEqualTo(VirusScanVerdict.unavailable(VirusScanVerdict.REASON_UNEXPECTED_REPLY));
+            assertThat(clamd.streams()).as("no stream reached its terminator").isEmpty();
+
+            // Control: the same clamd, sent a file under the point where it answers early, reads it whole and
+            // the same "OK" after the terminator is clean.
+            assertThat(client.scan(new ByteArrayInputStream(fakeFile(50_000, 8)))).isEqualTo(VirusScanVerdict.clean());
+            assertThat(clamd.streams()).hasSize(1);
+        }
+    }
+
+    @Test
+    @DisplayName("should still reject a file clamd finds something in before it was sent the whole file")
+    void shouldReject_whenClamdFindsSomethingPartWay() throws IOException {
+        try (FakeClamd clamd = FakeClamd.onUnixSocket(dir.resolve("c.sock"))
+                .earlyReply(100_000, "stream: " + FakeClamd.FAKE_SIGNATURE + " FOUND")) {
+            VirusScanVerdict verdict = new ClamdScanClient(clamd.address(), TIMEOUT, 65_536)
+                    .scan(new ByteArrayInputStream(fakeFile(8_000_000, 9)));
+
+            assertThat(verdict).isEqualTo(VirusScanVerdict.found(FakeClamd.FAKE_SIGNATURE));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "stream: OK|unavailable|unexpected_reply",
+        "stream: OK\u0000|unavailable|unexpected_reply",
+        "stream: FAKE.Test.Marker-1 FOUND|found|FAKE.Test.Marker-1",
+        "INSTREAM size limit exceeded. ERROR|unavailable|size_limit",
+        "stream: something else|unavailable|unexpected_reply"})
+    @DisplayName("should read an answer given before the whole file was sent, never as clean")
+    void shouldNeverReadAnEarlyAnswerAsClean_forEachAnswer(String reply, String outcome, String detail) {
+        VirusScanVerdict verdict = ClamdScanClient.parseEarly(reply);
+
+        assertThat(verdict.isClean()).isFalse();
+        assertThat(verdict.outcome().name()).isEqualToIgnoringCase(outcome);
+        assertThat(verdict.detail()).isEqualTo(detail);
+    }
+
+    @Test
     @DisplayName("should be unavailable when the file cannot be read from quarantine")
     void shouldBeUnavailable_whenTheSourceCannotBeRead() throws IOException {
         InputStream broken = new InputStream() {
