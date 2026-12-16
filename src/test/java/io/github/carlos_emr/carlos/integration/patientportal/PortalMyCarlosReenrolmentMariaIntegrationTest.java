@@ -489,10 +489,19 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         // Waiting for staff leaves no re-enrolment row yet.
         assertEquals(List.of(), auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED));
         int decisions = waiting.portal().decisions.size();
+        var decisionsWhenAudited = new ArrayList<Integer>();
+        String staffAction = PortalJob.DEVICE_APPROVAL_SYNC.logAction(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED);
+        log.when(() -> LogAction.addLogSynchronous(org.mockito.ArgumentMatchers.any(OscarLog.class))).thenAnswer(call -> {
+            OscarLog row = call.getArgument(0);
+            if (staffAction.equals(row.getAction())) decisionsWhenAudited.add(waiting.portal().decisions.size());
+            return audited.add(row);
+        });
 
         waiting.job().approveFirst(staffInfo(), 1, waiting.challengeId(), waiting.hash(), waiting.fingerprint(),
                 portalService());
 
+        // The decision had already reached the portal when the row was written.
+        assertEquals(List.of(decisions + 1), decisionsWhenAudited);
         assertEquals("2", sql("SELECT COUNT(*) FROM mycarlos_accepted_device"));
         var rows = auditedAs(PortalMyCarlosReenrolmentLimit.AUDIT_STAFF_REENROLLED);
         assertEquals(1, rows.size());

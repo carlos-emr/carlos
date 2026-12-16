@@ -332,21 +332,29 @@ public final class PortalMyCarlosStaffApprovalService {
                 new Bytes(HexFormat.of().parseHex(expectedHash)), exactFingerprint, codeMatchedFor("code_and_staff"));
         var row = transactions.withApprovalState(() -> new PortalMyCarlosDeviceApprovalChallengeDao(factory)
                 .findByChallengeForUpdate(result.device().challengeId()).orElseThrow());
-        if (result.reenrolled()) {
-            try {
-                auditStaffReenrolment(info, row);
-            } catch (RuntimeException failure) {
-                // The acceptance has committed. A log store that is down must not keep the decision from the
-                // patient's app, nor turn the staff member's answer into an error for something that happened.
-                // Fixed text and the class only: nothing about the patient, the request or the failure's message.
-                LOGGER.warn("myCarlos staff re-enrolment audit row was not written; exceptionClass={}",
-                        failure.getClass().getName());
-            }
-        }
         var client = client(portal);
-        publish(row, "challenge", client);
-        publish(row, "decision", client);
+        try {
+            // The acceptance has committed: the patient's app gets its answer first, so nothing about the audit
+            // can hold it back.
+            publish(row, "challenge", client);
+            publish(row, "decision", client);
+        } finally {
+            // Still attempted if a publish failed (the portal's retry path re-publishes), and its own failure is
+            // logged, not thrown: a log store that is down must not turn the staff member's answer into an error
+            // for an acceptance that happened.
+            if (result.reenrolled()) auditStaffReenrolmentOrLog(info, row);
+        }
         return read(info, patient);
+    }
+
+    private static void auditStaffReenrolmentOrLog(LoggedInInfo info, PortalMyCarlosDeviceApprovalChallenge challenge) {
+        try {
+            auditStaffReenrolment(info, challenge);
+        } catch (RuntimeException failure) {
+            // Fixed text and the class only: nothing about the patient, the request or the failure's message.
+            LOGGER.warn("myCarlos staff re-enrolment audit row was not written; exceptionClass={}",
+                    failure.getClass().getName());
+        }
     }
 
     // ---- Clinic code v1 (mycarlos#141): the unattended device-code job ----------------------------
