@@ -61,6 +61,7 @@ final class PortalMyCarlosSendJson {
     /** Objects and arrays nested deeper than this are refused; the outermost object is depth 1. */
     static final int MAX_DEPTH = 8;
 
+    private static final String NOT_JSON = "not_json";
     private static final JsonFactory FACTORY = new JsonFactory();
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
@@ -238,30 +239,30 @@ final class PortalMyCarlosSendJson {
      */
     static Parsed parseCanonical(byte[] raw) {
         if (raw == null) {
-            return Parsed.refuse("not_json");
+            return Parsed.refuse(NOT_JSON);
         }
         String text;
         try {
             text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString();
         } catch (CharacterCodingException notUtf8) {
-            return Parsed.refuse("not_json");
+            return Parsed.refuse(NOT_JSON);
         }
         Object value;
         String[] problem = new String[1];
         try (JsonParser parser = FACTORY.createParser(text)) {
             if (parser.nextToken() == null) {
-                return Parsed.refuse("not_json");
+                return Parsed.refuse(NOT_JSON);
             }
             value = read(parser, 1, problem);
             if (parser.nextToken() != null) {
-                return Parsed.refuse("not_json");
+                return Parsed.refuse(NOT_JSON);
             }
         } catch (IOException | RuntimeException notJson) {
             // A syntax error anywhere outranks an I-JSON problem found before it, as in the
             // reference, which parses the whole text first. Jackson's own nesting and number
             // length limits end here too, never as an uncaught error.
-            return Parsed.refuse("not_json");
+            return Parsed.refuse(NOT_JSON);
         }
         if (problem[0] != null) {
             return Parsed.refuse(problem[0]);
@@ -283,7 +284,7 @@ final class PortalMyCarlosSendJson {
         switch (token) {
             case START_OBJECT -> {
                 if (depth > MAX_DEPTH) {
-                    note(problem, "not_json");
+                    note(problem, NOT_JSON);
                     parser.skipChildren();
                     return null;
                 }
@@ -294,7 +295,7 @@ final class PortalMyCarlosSendJson {
                     }
                     String name = parser.currentName();
                     if (hasLoneSurrogate(name)) {
-                        note(problem, "not_json");
+                        note(problem, NOT_JSON);
                     }
                     parser.nextToken();
                     // A key given twice keeps its last value; the bytes then differ from the
@@ -305,7 +306,7 @@ final class PortalMyCarlosSendJson {
             }
             case START_ARRAY -> {
                 if (depth > MAX_DEPTH) {
-                    note(problem, "not_json");
+                    note(problem, NOT_JSON);
                     parser.skipChildren();
                     return null;
                 }
@@ -318,7 +319,7 @@ final class PortalMyCarlosSendJson {
             case VALUE_STRING -> {
                 String text = parser.getText();
                 if (hasLoneSurrogate(text)) {
-                    note(problem, "not_json");
+                    note(problem, NOT_JSON);
                 }
                 return text;
             }
