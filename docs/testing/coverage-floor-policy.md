@@ -1346,3 +1346,12 @@ three metrics, which the release-lane union must still meet. No floor is
 lowered, no waiver is added, and the 54 unreviewed zero floors are unchanged.
 This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/8f08f5af7df15afc1cd6a6e33b7e2d4d69d73115fed66bcb774352ca13a29b7f.json)
+
+The eye-drop allocation follow-up on PR #7327 changed `EyeSiteResolver` again.
+It was re-measured at `a6dd0642d8` in the same focused lane and container: 108
+Surefire reports recording 5,815 test cases (5,820 in Maven's console summary)
+with zero failures, errors or skips. The importer binds the new blob and raises
+its floor to 99.16% lines, 99.17% instructions and 92.42% branches. No floor is
+lowered and no waiver is added. This focused measurement does not qualify
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/d2e42b490ccb6a28ea3da44fe2dd280fd6a7740dffe778b07302429af9e48330.json)
