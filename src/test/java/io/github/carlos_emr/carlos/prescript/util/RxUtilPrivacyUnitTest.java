@@ -147,9 +147,10 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
                 java.time.Duration.ofMillis(1000),
                 () -> RxUtil.getPreviousInstructions(rx, 123, "999998"));
 
-        assertThat(results).hasSize(2);
+        // Both rows must come back stripped: the ordinary one alone would satisfy a contains()
+        // check even if the long quantity kept its "Qty:" field.
         assertThat(results).extracting(m -> m.get("instruction"))
-                .contains("Take 1 tab BID");
+                .containsExactlyInAnyOrder("Take 1 tab BID", "Take 1 tab BID !");
     }
 
     @Test
@@ -165,7 +166,10 @@ class RxUtilPrivacyUnitTest extends CarlosUnitTestBase {
 
         try (LogCapture logs = LogCapture.forLogger(RxUtil.class)) {
             assertThat(RxUtil.isRxUniqueInStash(bean, customRx)).isTrue();
+            // One diagnostic per call: an empty or shorter list must not pass as "nothing leaked".
+            assertThat(logs.messages()).hasSize(1);
             assertThat(RxUtil.isRxUniqueInStash(bean, brandRx)).isTrue();
+            assertThat(logs.messages()).hasSize(2);
             assertThat(logs.messages())
                     .allSatisfy(msg -> assertThat(msg).contains("IllegalStateException").doesNotContain("private-stash-detail"));
         }

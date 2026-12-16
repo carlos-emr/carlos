@@ -106,6 +106,82 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
+    @DisplayName("should keep a course in the dosing clause when a dotted schedule abbreviation precedes it")
+    void shouldKeepCourseInDosingClause_whenDottedScheduleAbbreviationPrecedesIt() {
+        for (String sig : List.of(
+                "Take 1 tab b.i.d. for 7 days",
+                "Take 1 tab t.i.d. x 7 days",
+                "Take 1 tab p.r.n. for pain x 7 days",
+                "Instill 1 drop o.u. for 7 days")) {
+            assertThat(splitter.splitClauses(sig)).as(sig)
+                    .singleElement()
+                    .satisfies(clause -> {
+                        assertThat(clause.kind()).isEqualTo(ClauseKind.ADMINISTRATION);
+                        assertThat(clause.text()).isEqualTo(sig);
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("should still end the sentence after a dotted abbreviation when a new instruction follows")
+    void shouldSplitSentence_whenNewInstructionFollowsDottedAbbreviation() {
+        assertThat(splitter.splitClauses("Take 1 tab b.i.d. Check BP weekly."))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.MONITORING_FOLLOWUP);
+        assertThat(splitter.splitClauses("Take 1 tab b.i.d. Take 2 tabs at bedtime x 7 days"))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.ADMINISTRATION);
+        assertThat(splitter.splitClauses("Take 1 tab q.a.m. Take with food."))
+                .extracting(SigClause::kind)
+                .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.COUNSELING);
+    }
+
+    @Test
+    @DisplayName("should recognize the end of a course when stop is followed by an exclamation mark or semicolon")
+    void shouldRecognizeTaperEnd_whenStopEndsWithOtherPunctuation() {
+        for (String sig : List.of(
+                "Take 1 tab daily for 7 days then stop!",
+                "Take 1 tab daily for 7 days, then stop;",
+                "Take 1 tab daily for 7 days, then stop.")) {
+            assertThat(splitter.splitClauses(sig)).as(sig)
+                    .extracting(SigClause::kind)
+                    .containsExactly(ClauseKind.ADMINISTRATION, ClauseKind.TAPER_END_MARKER);
+            assertThat(splitter.hasMultipleDosingSteps(sig)).as(sig).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("should treat every verb of a coordinated list as negated by the one negation before it")
+    void shouldNegateEveryCoordinatedVerb_whenOneNegationGovernsTheList() {
+        for (String sig : List.of(
+                "Take 1 tab daily x 7 days. Do not chew or split the dose in half",
+                "Take 1 tab daily x 7 days. Do not crush, chew or double the dose",
+                "Take 1 tab daily x 7 days. Never crush or chew or split the dose in half")) {
+            List<SigClause> clauses = splitter.splitClauses(sig);
+
+            assertThat(clauses).as(sig).noneMatch(SigClause::blocksAutoCalculation);
+            assertThat(clauses.get(1).kind()).as(sig).isEqualTo(ClauseKind.COUNSELING);
+            assertThat(clauses.get(1).negated()).as(sig).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a dose modification active when the negation does not reach it")
+    void shouldKeepModificationActive_whenNegationDoesNotGovernIt() {
+        for (String sig : List.of(
+                "Take 1 tab daily x 7 days. Do not chew; split the dose in half",
+                "Take 1 tab daily x 7 days. Do not chew. Double the dose",
+                "Take 1 tab daily x 7 days. Chew or split the dose in half",
+                "Take 1 tab daily x 7 days. Or split the dose in half",
+                "Take 1 tab daily x 7 days. Do not take with milk or double the dose",
+                // A list longer than the bounded look-back is left for the prescriber to confirm.
+                "Take 1 tab daily x 7 days. Do not crush, chew, break, cut, open, dissolve, suck or split the dose in half")) {
+            assertThat(splitter.splitClauses(sig)).as(sig)
+                    .anyMatch(clause -> clause.kind() == ClauseKind.MODIFICATION && clause.blocksAutoCalculation());
+        }
+    }
+
+    @Test
     void shouldSplitLongAdversarialInputInLinearTime() {
         String longText = "Take 1 tab p.o. daily x 7 days. ".repeat(1500) + ",".repeat(4000);
         List<SigClause> clauses = assertTimeout(Duration.ofSeconds(1), () -> splitter.splitClauses(longText));

@@ -94,6 +94,24 @@ public final class ScheduleParser {
             + "|between\\h++" + CLOCK_START + "\\h*+(?:and|&)\\h*+" + CLOCK_TIME
             + "|(?:from|between)\\h++[0-9]{1,2}\\h++(?:to|and)\\h++(?:1[3-9]|2[0-4])";
 
+    /** The {@link ProductContext.StrengthMeasure} whose unit also counts doses ({@code 10 units SC}). */
+    private static final String DOSE_COUNTING_MEASURE = "iu";
+    private static final String UNIT_WORD = "(international\\h++units?|[a-z\u00b5\u03bc]++)";
+    /**
+     * A single amount and its unit, ending just before a parenthesis: {@code 10} and {@code mg} in
+     * {@code Take 10 mg (}. The upper bound of a range ({@code 5-10 mg (}) does not match.
+     */
+    private static final Pattern AMOUNT_BEFORE_PARENTHESIS = Pattern.compile(
+            "(?<![\\w.,/\u2013-])([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\h*+" + UNIT_WORD + "\\h*+\\z",
+            Pattern.CASE_INSENSITIVE);
+    /**
+     * The first amount inside a parenthesis (a count, a fraction, or a whole number and a
+     * fraction) and the unit written after it, when there is one.
+     */
+    private static final Pattern AMOUNT_IN_PARENTHESIS = Pattern.compile(
+            "(?<![\\w.,/])(" + COUNT + "\\b(?:/[0-9]++)?)(?:\\h++([0-9]++/[0-9]++))?\\h*+" + UNIT_WORD + "?",
+            Pattern.CASE_INSENSITIVE);
+
     private static final Pattern NON_SCHEDULE_DAY = Pattern.compile(
             "\\b(?:(?:start(?:s|ing)?|begin(?:s|ning)?)(?:\\h++on)?\\h++" + WEEKDAY
                     + "|(?:avoid|the)\\h++sun|sun\\h++exposure)\\b", Pattern.CASE_INSENSITIVE);
@@ -180,21 +198,24 @@ public final class ScheduleParser {
     /**
      * Returns {@code true} when a parenthesized dose is written separately from an outer supply
      * count (e.g. {@code 7 tablets (1 PO OD)}), preventing the outer supply count from becoming the dose.
+     * A strength restated in product units ({@code 10 mg (1 tablet PO BID)}) is one dose, not a
+     * supply count, unless the known product strength contradicts it.
      *
      * @param instructions String normalized instructions
      * @param schedule     ScheduleResult parsed schedule
+     * @param product      ProductContext staged product, whose strength checks a restated dose
      * @return boolean {@code true} when a separate parenthesized dose is detected
      */
-    public boolean hasSeparateParenthesizedDose(String instructions, ScheduleResult schedule) {
+    public boolean hasSeparateParenthesizedDose(String instructions, ScheduleResult schedule, ProductContext product) {
         if (instructions.indexOf('(') < 0 || schedule.frequency() == null || eyeResolver.isEyeSite(schedule.route())) {
             return false;
         }
         String dosing = splitter.dosingClause(instructions);
-        if (hasDoseInParentheses(dosing, schedule.frequency())) {
+        if (hasDoseInParentheses(dosing, schedule.frequency(), product)) {
             return true;
         }
         Matcher od = OD_ABBREVIATION.matcher(dosing);
-        return od.find() && hasDoseInParentheses(dosing, od);
+        return od.find() && hasDoseInParentheses(dosing, od, product);
     }
 
     /**
@@ -436,7 +457,7 @@ public final class ScheduleParser {
         Matcher od = OD_ABBREVIATION.matcher(dosing);
         boolean hasOd = od.find();
         String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing).replaceAll(" PO ");
-        routeText = FRENCH_NUMERIC_OU.matcher(routeText).replaceAll(" ");
+        routeText = frenchAlternativesAsOr(routeText, !eyeContext);
         String route = eyeResolver.readRoute(routeText);
         if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair)) {
             return new ScheduleResult("", null, "", CLARIFY_SEPARATE_EYES);
@@ -529,13 +550,13 @@ public final class ScheduleParser {
         return count <= 0 ? 0 : count * (Character.toUpperCase(unitText.charAt(0)) == 'W' ? 7L : 1L);
     }
 
-    private static boolean hasDoseInParentheses(String instructions, MatchResult frequency) {
+    private static boolean hasDoseInParentheses(String instructions, MatchResult frequency, ProductContext product) {
         int open = instructions.lastIndexOf('(', frequency.start());
         if (open <= instructions.lastIndexOf(')', frequency.start())) {
             return false;
         }
         Matcher number = DOSE_NUMBER.matcher(instructions);
-        if (!number.region(0, open).find()) {
+        if (!number.region(0, open).find() || restatesStrengthInProductUnits(instructions, open, product)) {
             return false;
         }
         if (frequency.start() > open && number.region(open + 1, frequency.start()).find()) {
@@ -545,6 +566,44 @@ public final class ScheduleParser {
         String tail = instructions.substring(frequency.end(), close < 0 ? instructions.length() : close);
         String withoutCourse = COURSE.matcher(tail).replaceAll(" ");
         return DOSE_NUMBER.matcher(SHORTHAND_DURATION.matcher(withoutCourse).replaceAll(" ")).find();
+    }
+
+    /**
+     * Returns {@code true} when the amount before the parenthesis at {@code open} is a strength and
+     * the parenthesis restates it in product units: {@code 10 mg (1 tablet PO BID)} is one dose
+     * written twice, not a supply count with its dose.
+     *
+     * <p>The outer amount stays a supply count when the parenthesis measures its amount the same
+     * way ({@code 30 g (apply 1 g BID)}), when the unit also counts doses ({@code 300 units}), and
+     * when the product strength is known and the two amounts disagree ({@code 10 mg (2 tablets}
+     * of a 10 mg tablet): a direction that contradicts itself gets no frequency and no dose.
+     */
+    private static boolean restatesStrengthInProductUnits(String instructions, int open, ProductContext product) {
+        Matcher outer = AMOUNT_BEFORE_PARENTHESIS.matcher(instructions).region(0, open);
+        if (!outer.find()) {
+            return false;
+        }
+        ProductContext.StrengthMeasure stated = ProductContext.StrengthMeasure.of(outer.group(2));
+        if (stated == null || DOSE_COUNTING_MEASURE.equals(stated.measure())) {
+            return false;
+        }
+        int close = instructions.indexOf(')', open);
+        Matcher inner = AMOUNT_IN_PARENTHESIS.matcher(instructions)
+                .region(open + 1, close < 0 ? instructions.length() : close);
+        if (!inner.find() || ProductContext.StrengthMeasure.of(inner.group(3)) != null) {
+            return false;
+        }
+        ProductContext.ProductStrength strength = product.singleStrength();
+        if (strength == null || !strength.measure().measure().equals(stated.measure())) {
+            return true;
+        }
+        String count = inner.group(1);
+        ExactAmount restated = ExactAmount.parse(WORD_NUMBERS.getOrDefault(count.toLowerCase(Locale.ROOT), count));
+        if (inner.group(2) != null) {
+            restated = restated.plus(ExactAmount.parse(inner.group(2)));
+        }
+        ExactAmount converted = ExactAmount.parse(product.unitsPerDose(outer.group(1), outer.group(1), outer.group(2))[0]);
+        return !converted.isZero() && converted.compareValueTo(restated) == 0;
     }
 
     private static String intervalCode(Matcher interval) {

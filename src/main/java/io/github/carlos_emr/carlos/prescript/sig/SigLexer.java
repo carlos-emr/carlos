@@ -121,6 +121,10 @@ public final class SigLexer {
 
     private record DottedAbbrev(SigToken.Kind kind, String normalized) {}
 
+    /** Length of the longest spelling in {@link #DOTTED_ABBREVS} ({@code b.i.d.}); bounds the abbreviation probe. */
+    private static final int LONGEST_DOTTED_ABBREV =
+            DOTTED_ABBREVS.keySet().stream().mapToInt(String::length).max().orElse(0);
+
     /**
      * Tokenizes {@code input} in a single left-to-right pass.
      *
@@ -327,7 +331,9 @@ public final class SigLexer {
             return end;
         }
 
-        // 8. Context-sensitive disambiguation: French "1 ou 2" vs ophthalmic "OU"
+        // 8. Context-sensitive disambiguation: French "1 ou 2" vs ophthalmic "OU". Only the lowercase
+        // spelling is decided here; whether "1 OU 2" is the alternative depends on the product and the
+        // rest of the direction, which EyeSiteResolver.resolveNumericAlternatives settles before parsing.
         if ("ou".equals(lower) && raw.equals("ou") && previousIsNumeric(tokens) && nextIsNumeric(input, end)) {
             tokens.add(new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end));
             return end;
@@ -347,9 +353,13 @@ public final class SigLexer {
     private int tryScanDottedAbbrev(String input, int start, List<SigToken> tokens) {
         int length = input.length();
         // Match sequences like p.o., b.i.d., t.i.d., q.i.d., o.d., o.s., o.u., p.r.n., s.l., i.m., s.c., top., a.m., p.m.
+        // A run of letters and single dots is an abbreviation only when the whole run is one, so the
+        // probe stops one character past the longest spelling: a long unrecognized run such as
+        // "a.b.c.d.e.f.g" is then rejected in constant time at each of its words, not rescanned to its end.
+        int limit = Math.min(length, start + LONGEST_DOTTED_ABBREV + 1);
         int i = start;
         int dotCount = 0;
-        while (i < length) {
+        while (i < limit) {
             char c = input.charAt(i);
             if (Character.isLetter(c)) {
                 i++;
@@ -360,7 +370,7 @@ public final class SigLexer {
                 break;
             }
         }
-        if (dotCount == 0) {
+        if (dotCount == 0 || i - start > LONGEST_DOTTED_ABBREV) {
             return start;
         }
         String candidate = input.substring(start, i).toLowerCase(Locale.ROOT);
@@ -597,7 +607,14 @@ public final class SigLexer {
             return false;
         }
         char c = input.charAt(next);
-        return isDigit(c) || isVulgarFraction(c);
+        if (isDigit(c) || isVulgarFraction(c)) {
+            return true;
+        }
+        if (c == '.') {
+            return next + 1 < input.length() && isDigit(input.charAt(next + 1));
+        }
+        return isWordStart(c)
+                && WORD_NUMBERS.containsKey(input.substring(next, scanWordEnd(input, next)).toLowerCase(Locale.ROOT));
     }
 
     private static boolean matchesWordAt(String input, int start, String word) {

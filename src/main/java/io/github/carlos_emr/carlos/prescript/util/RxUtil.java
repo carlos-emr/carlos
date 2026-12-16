@@ -72,9 +72,7 @@ public class RxUtil {
     private static final Pattern PICKUP_TIME_PATTERN = Pattern.compile("(?:[01]?\\d|2[0-3]):[0-5]\\d");
     private static final Pattern PICKUP_DATE_PATTERN = Pattern.compile("\\d{4}-\\d{1,2}-\\d{1,2}");
     private static final Pattern LEADING_LEGACY_VERB = Pattern.compile("^(?:take|apply|rub)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LEGACY_REPEATS_TOKEN = Pattern.compile("Repeats:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+");
-    private static final Pattern LEGACY_QTY_TOKEN = Pattern.compile("Qty:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+");
-    private static final Pattern LEGACY_MITTE_TOKEN = Pattern.compile("Mitte:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+");
+    private static final List<Pattern> LEGACY_DISPENSING_TOKENS = legacyDispensingTokens();
 
     public static void setDefaultQuantity(String quantity) {
         defaultQuantity = quantity;
@@ -780,8 +778,15 @@ public class RxUtil {
      * The legacy editor stores the dose per eye for an explicit per-eye direction, but stores
      * the full dose for an allocated total. A taper's first dose cannot describe the course.
      *
-     * @param rx staged prescription, possibly with a product heading and dispensing footer
-     * @return two for a per-eye dose, one for a single dose or total, zero to withhold a suggestion
+     * <p>Zero is an answer, not an absence: the directions were read and a quantity must not be
+     * suggested from them (a taper, a schedule that needs clarification, a separate dose in
+     * parentheses, a daily limit, a written dispense count). {@link #eyeDirectionClarification}
+     * may still return {@code null} for the same directions.
+     *
+     * @param rx RxPrescriptionData.Prescription staged prescription, possibly with a product heading
+     *           and dispensing footer; must not be {@code null}
+     * @return int {@code 2} for a per-eye dose, {@code 1} for a single dose or total, {@code 0} to
+     *         withhold a suggestion
      */
     public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
         return SigParser.DEFAULT.quantitySuggestionSites(trimSpecial(rx), rx.getDrugForm());
@@ -790,9 +795,12 @@ public class RxUtil {
     /**
      * Checks the proposed written instructions, including each step of a taper.
      *
-     * @param instructions the proposed directions
-     * @param drugForm the selected product form, if known
-     * @return a clarification request when OD or the ophthalmic schedule cannot be resolved, otherwise null
+     * @param instructions String proposed directions; {@code null} is read as empty
+     * @param drugForm     String selected product form, or {@code null} when unknown
+     * @return String clarification request to show the prescriber when OD or the ophthalmic
+     *         schedule cannot be resolved; {@code null} when the directions need no clarification
+     *         (which says nothing about whether a quantity can be suggested: see
+     *         {@link #quantitySuggestionSites})
      */
     public static String eyeDirectionClarification(String instructions, String drugForm) {
         return SigParser.DEFAULT.eyeDirectionClarification(instructions, drugForm);
@@ -802,8 +810,15 @@ public class RxUtil {
      * Parses the prescription's free-text instructions into dose, route, frequency,
      * duration and quantity fields via {@link SigParser}, preserving the original instructions.
      *
-     * @param rx prescription to update; null is ignored
+     * <p>Every structured field is reset first, so a field the directions do not state is left
+     * empty rather than stale. A quantity is written only when the parser could calculate one and
+     * the prescription has no recorded quantity unit; clarifications are added to the
+     * prescription's policy violations.
+     *
+     * @param rx RxPrescriptionData.Prescription prescription to update in place; {@code null} is ignored
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of the parsed route code with the recorded one, not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of the parsed route code with the recorded one, not a security or authorization decision")
     public static void instrucParser(RxPrescriptionData.Prescription rx) {
         if (rx == null) {
             return;
@@ -864,6 +879,16 @@ public class RxUtil {
         rx.setSpecial("");
     }
 
+    /**
+     * Returns {@code true} when the whole of {@code s}, ignoring surrounding whitespace, is one
+     * unsigned decimal number: digits with an optional fraction ({@code 2}, {@code 0.5}) or a
+     * leading-dot decimal ({@code .5}). A sign, an exponent, a grouping comma, a fraction
+     * ({@code 1/2}), a trailing dot ({@code 5.}) and any other text make it {@code false}.
+     *
+     * @param s String candidate number, possibly {@code null}
+     * @return boolean {@code true} for an unsigned decimal that spans the trimmed input;
+     *         {@code false} for {@code null}, blank, or anything else
+     */
     public static boolean isStringToNumber(String s) {
         if (s == null) {
             return false;
@@ -1434,6 +1459,8 @@ public class RxUtil {
         return rows.isEmpty() ? rows : trimMedHistoryList(rx, rows);
     }
 
+    // FindSecBugs IMPROPER_UNICODE: comparison with the literal "null" that legacy rows and the page store for an absent name, not a security or authorization decision.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "comparison with the literal null that legacy rows and the page store for an absent name, not a security or authorization decision")
     private static List<HashMap<String, String>> trimMedHistoryList(RxPrescriptionData.Prescription rx, List<HashMap<String, String>> l) {
 
         String customName = rx.getCustomName();
@@ -1499,10 +1526,23 @@ public class RxUtil {
         } else return l;
     }
 
+    /**
+     * The {@code Repeats:}, {@code Qty:} and {@code Mitte:} tokens of a legacy dispensing footer,
+     * each with its optional amount (and, for the last two, the unit word that follows it).
+     */
+    // FindSecBugs REDOS: every quantifier is possessive and the alternatives of the amount begin with different characters (a digit or a dot), so no position is rescanned and matching is linear.
+    @SuppressFBWarnings(value = "REDOS", justification = "every quantifier is possessive and the alternatives of the amount begin with different characters, so no position is rescanned and matching is linear")
+    private static List<Pattern> legacyDispensingTokens() {
+        return List.of(
+                Pattern.compile("Repeats:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+"),
+                Pattern.compile("Qty:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+"),
+                Pattern.compile("Mitte:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+"));
+    }
+
     private static String removeQuantityMitteRepeat(String s) {
-        s = LEGACY_REPEATS_TOKEN.matcher(s).replaceAll("");
-        s = LEGACY_QTY_TOKEN.matcher(s).replaceAll("");
-        s = LEGACY_MITTE_TOKEN.matcher(s).replaceAll("");
+        for (Pattern token : LEGACY_DISPENSING_TOKENS) {
+            s = token.matcher(s).replaceAll("");
+        }
         return s.trim();
     }
 

@@ -26,7 +26,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /**
  * Component unit tests for {@link SigParser}, {@link DoseParser}, {@link ScheduleParser},
@@ -109,7 +113,7 @@ class SigParserUnitTest {
 
         ParsedSig conflict = parser.parse("Take 1 tab daily x 30 days. Dispense 15 tablets.", ProductContext.EMPTY);
         assertThat(conflict.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
-        assertThat(conflict.suggestedQuantity()).isEqualTo(0);
+        assertThat(conflict.suggestedQuantity()).isZero();
         assertThat(conflict.clarifications()).anyMatch(msg -> msg.contains("dispensing quantity"));
     }
 
@@ -118,5 +122,291 @@ class SigParserUnitTest {
         ParsedSig diabetes = parser.parse("Take 1 tab PO BID x 30 days for type 2 diabetes", ProductContext.EMPTY);
         assertThat(diabetes.residualNumericTokens()).isEmpty();
         assertThat(diabetes.suggestedQuantity()).isEqualTo(60);
+    }
+
+    @Test
+    @DisplayName("should read OU between two amounts as the French alternative, whatever its capitalization")
+    void shouldReadOuAsAlternative_whenItJoinsTwoDoseAmounts() {
+        ProductContext tablet = new ProductContext("TABLET", "500.0mg", "", "", "", "", false);
+        for (String sig : List.of(
+                "Take 1 ou 2 tabs PO daily x 10 days",
+                "Take 1 OU 2 tabs PO daily x 10 days",
+                "Take 1 Ou 2 tabs PO daily x 10 days",
+                "Take one ou 2 tabs PO daily x 10 days")) {
+            ParsedSig parsed = parser.parse(sig, tablet);
+
+            assertThat(parsed.route()).as(sig).isEqualTo("PO");
+            assertThat(parsed.dispensingSites()).as(sig).isEqualTo(1);
+            assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.ONE);
+            assertThat(parsed.maxDose()).as(sig).isEqualTo(ExactAmount.parse("2"));
+            assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(20);
+            assertThat(parser.quantitySuggestionSites(sig, "TABLET")).as(sig).isEqualTo(1);
+            assertThat(parser.eyeDirectionClarification(sig, "TABLET")).as(sig).isNull();
+        }
+
+        ParsedSig blankForm = parser.parse("Take 1 OU 2 tabs daily x 10 days", ProductContext.EMPTY);
+        assertThat(blankForm.route()).isEmpty();
+        assertThat(blankForm.dispensingSites()).isEqualTo(1);
+        assertThat(blankForm.suggestedQuantity()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("should rewrite only an OU that stands between two amounts, keeping every offset")
+    void shouldRewriteOnlyNumericAlternatives_whenOuIsReadAsFrench() {
+        assertThat(SigVocabulary.frenchAlternativesAsOr(null, true)).isNull();
+        assertThat(SigVocabulary.frenchAlternativesAsOr("1 ou 2 tabs", false)).isEqualTo("1 or 2 tabs");
+        assertThat(SigVocabulary.frenchAlternativesAsOr("1 OU 2 TABS", true)).isEqualTo("1 or 2 TABS");
+        for (String unchanged : List.of("ou 2 tabs daily", " OU 2 gtts", "1 OU 2 times daily", "1 gtt OU daily")) {
+            assertThat(SigVocabulary.frenchAlternativesAsOr(unchanged, true)).as(unchanged).isSameAs(unchanged);
+        }
+        // Without the caller's word that nothing is ophthalmic, only the lowercase spelling is rewritten.
+        assertThat(SigVocabulary.frenchAlternativesAsOr("1 OU 2 TABS", false)).isEqualTo("1 OU 2 TABS");
+    }
+
+    @Test
+    @DisplayName("should keep OU as both eyes when the number after it counts administrations or the product is ophthalmic")
+    void shouldKeepBothEyes_whenOuIsNotBetweenTwoDoseAmounts() {
+        for (String sig : List.of("1 OU 2 times daily x 7 days", "1 OU 2 x daily x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, ProductContext.EMPTY);
+
+            assertThat(parsed.route()).as(sig).isEqualTo("OU");
+            assertThat(parsed.frequencyCode()).as(sig).isEqualTo("BID");
+            assertThat(parsed.dispensingSites()).as(sig).isEqualTo(2);
+            assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(28);
+        }
+
+        ParsedSig ophthalmic = parser.parse("Instill 2 OU 3 times daily x 14 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+        assertThat(ophthalmic.route()).isEqualTo("OU");
+        assertThat(ophthalmic.minDose()).isEqualTo(ExactAmount.parse("2"));
+        assertThat(ophthalmic.maxDose()).isEqualTo(ExactAmount.parse("2"));
+        assertThat(ophthalmic.suggestedQuantity()).isEqualTo(168);
+
+        // A number that is part of a name is not an amount, so OU after it is still both eyes.
+        assertThat(parser.parse("Use vitamin B12 OU 2 drops daily", ProductContext.EMPTY).route()).isEqualTo("OU");
+    }
+
+    @Test
+    @DisplayName("should take no dose from a mixed number whose fraction cannot be read")
+    void shouldWithholdDose_whenMixedNumberFractionIsMalformed() {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        for (String sig : List.of(
+                "Take 1 1/0 tablet PO BID x 7 days",
+                "Take 1 3/2 tablet PO BID x 7 days",
+                "Take 1 0/2 tablet PO BID x 7 days",
+                "Take 1 3/2 BID x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, tablet);
+
+            assertThat(parsed.minDose().isZero()).as(sig).isTrue();
+            assertThat(parsed.maxDose().isZero()).as(sig).isTrue();
+            assertThat(parsed.eligibility()).as(sig).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+            assertThat(parsed.suggestedQuantity()).as(sig).isNull();
+        }
+
+        // Controls: a readable mixed number, and a count written before a combination strength.
+        assertThat(parser.parse("Take 1 1/2 tablet PO BID x 7 days", tablet).minDose()).isEqualTo(ExactAmount.parse("3/2"));
+        ParsedSig combination = parser.parse("Take 1 875/125 tab BID x 7 days", tablet);
+        assertThat(combination.minDose()).isEqualTo(ExactAmount.ONE);
+        assertThat(combination.suggestedQuantity()).isEqualTo(14);
+    }
+
+    @Test
+    @DisplayName("should read a hyphen with spaces around it as a dose range")
+    void shouldReadDoseRange_whenSpacesSurroundTheHyphen() {
+        ParsedSig spaced = parser.parse("Take 2 - 4 daily x 7 days", ProductContext.ofForm("TABLET"));
+
+        assertThat(spaced.minDose()).isEqualTo(ExactAmount.parse("2"));
+        assertThat(spaced.maxDose()).isEqualTo(ExactAmount.parse("4"));
+        assertThat(spaced.suggestedQuantity()).isEqualTo(28);
+        assertThat(parser.parse("Take 2-4 daily x 7 days", ProductContext.ofForm("TABLET")).minDose())
+                .isEqualTo(spaced.minDose());
+    }
+
+    @Test
+    @DisplayName("should convert a strength in international units, spelled out or abbreviated")
+    void shouldConvertInternationalUnits_whenProductStrengthSpellsTheUnitOut() {
+        ProductContext spelled = new ProductContext("TABLET", "1000 international units", "", "", "", "", false);
+        for (String sig : List.of(
+                "Take 2000 international units PO daily x 30 days",
+                "Take 2000 IU PO daily x 30 days")) {
+            ParsedSig parsed = parser.parse(sig, spelled);
+
+            assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.parse("2"));
+            assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(60);
+        }
+        assertThat(spelled.unitsPerDose("2000", "2000", "IU")).containsExactly("2", "2");
+        assertThat(new ProductContext("TABLET", "1000 IU", "", "", "", "", false).unitsPerDose("2000", "2000", "IU"))
+                .containsExactly("2", "2");
+        // Two strengths are still a combination product with no single strength.
+        assertThat(new ProductContext("TABLET", "1000 international units/500 mg", "", "", "", "", false)
+                .singleStrength()).isNull();
+    }
+
+    @Test
+    @DisplayName("should not suggest half a capsule for a strength range with no product strength")
+    void shouldWithholdDose_whenStrengthRangeWouldSplitAnUnsplittableForm() {
+        ParsedSig capsule = parser.parse("Take 100-150 mg BID for 7 days", ProductContext.ofForm("CAPSULE"));
+        assertThat(capsule.maxDose().isZero()).isTrue();
+        assertThat(capsule.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        assertThat(capsule.suggestedQuantity()).isNull();
+        assertThat(ProductContext.ofForm("CAPSULE").unitsPerDose("100", "150", "mg")).containsExactly("0", "0");
+        assertThat(ProductContext.ofForm("CAPSULE").unitsPerDose("100", "200", "mg")).containsExactly("1", "2");
+
+        ParsedSig tablet = parser.parse("Take 100-150 mg BID for 7 days", ProductContext.ofForm("TABLET"));
+        assertThat(tablet.maxDose()).isEqualTo(ExactAmount.parse("1.5"));
+        assertThat(tablet.suggestedQuantity()).isEqualTo(21);
+    }
+
+    @Test
+    @DisplayName("should keep the frequency and dose when a parenthesis restates a strength in product units")
+    void shouldKeepFrequencyAndDose_whenParenthesisRestatesTheStrength() {
+        ProductContext tenMg = new ProductContext("TABLET", "10.0mg", "", "", "", "", false);
+        ParsedSig restated = parser.parse("Take 10 mg (1 tablet PO BID) x 7 days", tenMg);
+        assertThat(restated.frequencyCode()).isEqualTo("BID");
+        assertThat(restated.minDose()).isEqualTo(ExactAmount.ONE);
+        assertThat(restated.suggestedQuantity()).isEqualTo(14);
+        assertThat(parser.quantitySuggestionSites("Take 10 mg (1 tablet PO BID) x 7 days", "TABLET")).isEqualTo(1);
+
+        ParsedSig unknownStrength = parser.parse("Take 10 mg (1 tablet PO BID) x 7 days", ProductContext.ofForm("TABLET"));
+        assertThat(unknownStrength.suggestedQuantity()).isEqualTo(14);
+
+        ParsedSig halfTablet = parser.parse("Take 2.5 mg (half tablet PO daily) x 30 days",
+                new ProductContext("TABLET", "5.0mg", "", "", "", "", false));
+        assertThat(halfTablet.minDose()).isEqualTo(ExactAmount.parse("1/2"));
+        assertThat(halfTablet.suggestedQuantity()).isEqualTo(15);
+
+        ParsedSig mixedNumber = parser.parse("Take 15 mg (1 1/2 tablets PO daily) x 30 days", tenMg);
+        assertThat(mixedNumber.frequencyCode()).isEqualTo("OD");
+        assertThat(mixedNumber.minDose()).isEqualTo(ExactAmount.parse("3/2"));
+        assertThat(mixedNumber.suggestedQuantity()).isEqualTo(45);
+    }
+
+    @Test
+    @DisplayName("should still withhold the frequency when the amount before a parenthesis is a supply or contradicts the product")
+    void shouldWithholdFrequency_whenOuterAmountIsNotARestatedStrength() {
+        ProductContext tenMg = new ProductContext("TABLET", "10.0mg", "", "", "", "", false);
+        for (String sig : List.of(
+                "7 tablets (1 PO OD) x 7 days",
+                "Take 10 mg (2 tablets PO BID) x 7 days",
+                "Take 15 mg (2 1/2 tablets PO daily) x 30 days",
+                "Take 300 units (10 units PO daily) x 30 days")) {
+            ParsedSig parsed = parser.parse(sig, tenMg);
+
+            assertThat(parsed.frequencyCode()).as(sig).isEmpty();
+            assertThat(parsed.minDose().isZero()).as(sig).isTrue();
+            assertThat(parsed.suggestedQuantity()).as(sig).isNull();
+        }
+        ParsedSig gramSupply = parser.parse("Apply 30 g (1 g BID)", ProductContext.ofForm("CREAM"));
+        assertThat(gramSupply.frequencyCode()).isEmpty();
+        assertThat(gramSupply.minDose().isZero()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should ask for clarification when an allocated eye total is restated with a different count")
+    void shouldRequireClarification_whenAllocatedEyeTotalIsRestatedDifferently() {
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        for (String sig : List.of(
+                "Instill 2 drops total, 1 drop each eye, 3 drops total BID x 7 days",
+                "Instill 2 drops total, 1 drop each eye, a total of 3 drops BID x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, eyeDrops);
+
+            assertThat(parsed.eligibility()).as(sig).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+            assertThat(parsed.dispensingSites()).as(sig).isZero();
+            assertThat(parsed.suggestedQuantity()).as(sig).isNull();
+        }
+
+        ParsedSig consistent = parser.parse(
+                "Instill 2 drops total, 1 drop each eye, 2 drops total BID x 7 days", eyeDrops);
+        assertThat(consistent.eligibility()).isEqualTo(QuantityEligibility.CALCULABLE);
+        assertThat(consistent.dispensingSites()).isEqualTo(1);
+        assertThat(consistent.suggestedQuantity()).isEqualTo(28);
+    }
+
+    @Test
+    @DisplayName("should check a written course drop count even when the quantity is recorded in another unit")
+    void shouldValidateCourseDropCount_whenQuantityUnitIsRecorded() {
+        ProductContext bottle = new ProductContext("OPHTHALMIC SOLUTION", "", "", "bottle", "1", "", false);
+
+        ParsedSig matching = parser.parse("Instill 1 drop OU BID x 10 days (40 drops)", bottle);
+        assertThat(matching.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        assertThat(matching.clarifications()).isEmpty();
+        assertThat(matching.frequencyCode()).isEqualTo("BID");
+        assertThat(matching.dispensingSites()).isEqualTo(2);
+        assertThat(matching.suggestedQuantity()).isNull();
+
+        ParsedSig mismatched = parser.parse("Instill 1 drop OU BID x 10 days (30 drops)", bottle);
+        assertThat(mismatched.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+        assertThat(mismatched.clarifications()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("should not read a threshold written with an equals sign as the dose")
+    void shouldNotTakeThresholdAsDose_whenComparisonUsesEqualsSign() {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        assertThat(parser.parse("INR = 3 BID", tablet).minDose().isZero()).isTrue();
+        assertThat(parser.parse("INR < 3 BID", tablet).minDose().isZero()).isTrue();
+
+        for (String sig : List.of(
+                "Take 1 tab if INR = 3 BID x 7 days",
+                "Take 1 tab if INR == 3 BID x 7 days",
+                "Take 1 tab if SBP != 140 BID x 7 days",
+                "Take 1 tab if A1C = 7 BID x 7 days",
+                "Take 1 tab if INR < 3 BID x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, tablet);
+
+            assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.ONE);
+            assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(14);
+        }
+
+        // An equals sign after an amount restates the dose; it does not compare anything.
+        for (String sig : List.of("1000 mg = 2 tabs po bid x 7 days", "Take 1000 mg (= 2 tabs) po bid x 7 days")) {
+            ParsedSig parsed = parser.parse(sig, tablet);
+
+            assertThat(parsed.minDose()).as(sig).isEqualTo(ExactAmount.parse("2"));
+            assertThat(parsed.suggestedQuantity()).as(sig).isEqualTo(28);
+        }
+        // With nothing before it, an equals sign has no measurement to compare.
+        assertThat(SigVocabulary.isDatedOrCompared("= 2 tabs", 2)).isFalse();
+        assertThat(SigVocabulary.isDatedOrCompared("INR = 3", 6)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should keep the prescribed frequency when wide spacing separates an indication from its measurement")
+    void shouldKeepFrequency_whenWideSpacingFollowsTheIndicationWord() {
+        for (String gap : List.of(" ", " ".repeat(70), "\t".repeat(70))) {
+            ParsedSig parsed = parser.parse("Take 1 tablet for" + gap + "BP twice daily for 7 days",
+                    ProductContext.ofForm("TABLET"));
+
+            assertThat(parsed.frequencyCode()).as("gap of %d characters", gap.length()).isEqualTo("BID");
+            assertThat(parsed.suggestedQuantity()).as("gap of %d characters", gap.length()).isEqualTo(14);
+        }
+
+        ParsedSig monitoring = parser.parse("Check BP twice daily", ProductContext.ofForm("TABLET"));
+        assertThat(monitoring.frequencyCode()).isEmpty();
+        assertThat(monitoring.suggestedQuantity()).isNull();
+
+        // A verb without its "to", and "for" glued to a number, do not give the measurement as a reason.
+        for (String sig : List.of(
+                "Take 1 tablet control BP twice daily for 7 days",
+                "Take 1 tablet x7for BP twice daily")) {
+            ParsedSig notAnIndication = parser.parse(sig, ProductContext.ofForm("TABLET"));
+
+            assertThat(notAnIndication.frequencyCode()).as(sig).isEmpty();
+            assertThat(notAnIndication.suggestedQuantity()).as(sig).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should parse measurement ranges that share one conditional clause within the time budget")
+    void shouldParseWithinTimeBudget_whenManyMeasurementRangesShareOneCondition() {
+        // Before the clause condition was tracked incrementally, every retained range rescanned the
+        // clause from its start: 4,000 ranges took several seconds. This is a budget, not a scaling proof.
+        String sig = "Take 1 tab daily if BP 120-130 daily " + "and BP 130-140 daily ".repeat(4000);
+        parser.parse("Take 1 tab daily x 7 days", ProductContext.EMPTY);
+
+        ParsedSig parsed = assertTimeout(Duration.ofSeconds(2), () -> parser.parse(sig, ProductContext.EMPTY));
+
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        assertThat(parsed.suggestedQuantity()).isNull();
     }
 }

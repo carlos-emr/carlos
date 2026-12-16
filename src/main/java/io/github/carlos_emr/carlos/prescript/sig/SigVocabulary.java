@@ -85,6 +85,10 @@ final class SigVocabulary {
     static final Set<String> TIME_WORDS = Set.of(
             "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes");
 
+    /**
+     * Operators that make the number after them a threshold, not a dose: {@code INR < 3},
+     * {@code INR >= 2}. An equals sign is decided by what it follows ({@link #isDatedOrCompared}).
+     */
     static final String COMPARISON_CHARACTERS = "<>\u2264\u2265";
 
     static final Set<String> THRESHOLD_WORDS = Set.of("than", "over", "above", "below", "under");
@@ -141,18 +145,32 @@ final class SigVocabulary {
     static final Pattern OTHER_EYE_ABBREVIATION =
             Pattern.compile("(?<![\\w.])O\\.?[SU]\\.?(?![\\w.])", Pattern.CASE_INSENSITIVE);
 
-    static final Pattern FRENCH_NUMERIC_OU = Pattern.compile("\\d\\h++ou\\h++\\d");
+    /**
+     * The two letters {@code ou} with another amount after them (digits, a leading-dot decimal, a
+     * vulgar fraction, or a written number). The amount before them is checked in code
+     * ({@link #endsWithAmount}), which keeps this pattern free of a variable-width lookbehind.
+     */
+    private static final Pattern OU_BEFORE_AMOUNT = Pattern.compile(
+            "(?<=\\h)(?i:ou)(?=\\h++(?:\\.?[0-9]|[\u00bc-\u00be]"
+                    + "|(?i:zero|one|two|three|four|five|six|seven|eight|nine|ten)(?![\\w'])))");
+
+    /**
+     * An amount that counts administrations ({@code 2 times}, {@code 2x daily}), as opposed to a
+     * second dose amount ({@code 2 tabs}) or a course ({@code 2 x 10 days}).
+     */
+    private static final Pattern ADMINISTRATION_COUNT_AHEAD = Pattern.compile(
+            "\\h++" + COUNT + "\\h*+(?:times?\\b|[x\u00d7](?![a-z])(?!\\h*+[0-9]))", Pattern.CASE_INSENSITIVE);
 
     static final Pattern ORAL_CONTEXT = Pattern.compile(
             "\\b(?:by\\s++mouth|orally|per\\s++os|p\\.o\\.)(?!\\w)", Pattern.CASE_INSENSITIVE);
 
     static final Pattern PER_OS_ROUTE = Pattern.compile("\\b(?:per\\s++os\\b|p\\.o\\.(?!\\w))", Pattern.CASE_INSENSITIVE);
 
-    static final String ROUTE_TOKEN_LIST = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|O\\.S\\.|O\\.U\\.|OD|OS|OU";
+    static final String ROUTE_CODE_ALTERNATIVES = "PO|SL|IM|SC|PATCH|TOP\\.|INH|SUPP|O\\.D\\.|O\\.S\\.|O\\.U\\.|OD|OS|OU";
 
-    static final Pattern ROUTE_END_PATTERN = Pattern.compile("\\s(" + ROUTE_TOKEN_LIST + ")$", Pattern.CASE_INSENSITIVE);
+    static final Pattern ROUTE_END_PATTERN = Pattern.compile("\\s(" + ROUTE_CODE_ALTERNATIVES + ")$", Pattern.CASE_INSENSITIVE);
 
-    static final Pattern ROUTE_SPACE_PATTERN = Pattern.compile("\\s(" + ROUTE_TOKEN_LIST + ")(?=\\s)", Pattern.CASE_INSENSITIVE);
+    static final Pattern ROUTE_SPACE_PATTERN = Pattern.compile("\\s(" + ROUTE_CODE_ALTERNATIVES + ")(?=\\s)", Pattern.CASE_INSENSITIVE);
 
     static final String FOLLOW_UP =
             "(?:recheck|checks?|review|reassess|monitor(?:ing)?|measure|weigh|record|test(?!\\h++strips?\\b)|follow[ -]?up|f/u|rtc"
@@ -434,14 +452,122 @@ final class SigVocabulary {
 
     static boolean isDatedOrCompared(String instructions, int start) {
         int operatorEnd = skipWhitespaceBackward(instructions, start);
-        if (operatorEnd > 0 && instructions.charAt(operatorEnd - 1) == '=') {
-            operatorEnd--;
-        }
-        if (operatorEnd > 0 && COMPARISON_CHARACTERS.indexOf(instructions.charAt(operatorEnd - 1)) >= 0) {
-            return true;
+        if (operatorEnd > 0) {
+            char operator = instructions.charAt(operatorEnd - 1);
+            if (COMPARISON_CHARACTERS.indexOf(operator) >= 0
+                    || (operator == '=' && !restatesAmount(instructions, operatorEnd - 1))) {
+                return true;
+            }
         }
         String word = lowerCase(wordBefore(instructions, start));
         return DATE_WORDS.contains(word) || THRESHOLD_WORDS.contains(word);
+    }
+
+    /**
+     * Returns {@code true} when the equals sign at {@code equalsIndex} restates an amount
+     * ({@code 1000 mg = 2 tabs}, {@code 1000 mg (= 2 tabs)}) rather than comparing a measurement
+     * with a threshold ({@code INR = 3}, {@code SBP >= 140}, {@code A1C = 7}). It restates when it
+     * follows a number of its own, with or without a unit, or opens a parenthesis; a number that is
+     * the tail of a name ({@code A1C}, {@code O2}) is not an amount.
+     */
+    private static boolean restatesAmount(String text, int equalsIndex) {
+        int end = skipWhitespaceBackward(text, equalsIndex);
+        if (end == 0) {
+            return true;
+        }
+        char last = text.charAt(end - 1);
+        if (last == '(') {
+            return true;
+        }
+        if (last == '=' || last == '!' || COMPARISON_CHARACTERS.indexOf(last) >= 0) {
+            return false;
+        }
+        int numberEnd = end;
+        while (numberEnd > 0 && Character.isLetter(text.charAt(numberEnd - 1))) {
+            numberEnd--;
+        }
+        numberEnd = skipWhitespaceBackward(text, numberEnd);
+        int numberStart = numberEnd;
+        while (numberStart > 0 && (isDigit(text.charAt(numberStart - 1))
+                || text.charAt(numberStart - 1) == '.' || text.charAt(numberStart - 1) == '/')) {
+            numberStart--;
+        }
+        return numberStart < numberEnd && isDigit(text.charAt(numberEnd - 1))
+                && (numberStart == 0 || !Character.isLetter(text.charAt(numberStart - 1)));
+    }
+
+    /**
+     * Rewrites the French alternative in {@code 1 ou 2 comprimes} as the English {@code or} it
+     * means, so that the two letters are never read as the both-eyes abbreviation {@code OU} and the
+     * two amounts are read as one dose range. The result has the same length as {@code text}, so
+     * offsets into either string agree.
+     *
+     * <p>A lowercase {@code ou} between two amounts is always the alternative. Any other
+     * capitalization ({@code 1 OU 2 TABS}) is rewritten only when {@code anyCapitalization} is set,
+     * which the caller does when nothing else makes the direction ophthalmic, and only when the
+     * second amount is not an administration count: {@code 1 OU 2 times daily} keeps its eye site.
+     *
+     * @param text              String directions, possibly {@code null}
+     * @param anyCapitalization boolean {@code true} to rewrite {@code OU} and {@code Ou} as well
+     * @return String {@code text} with every numeric alternative written as {@code or}
+     */
+    static String frenchAlternativesAsOr(String text, boolean anyCapitalization) {
+        if (text == null) {
+            return null;
+        }
+        Matcher ou = OU_BEFORE_AMOUNT.matcher(text);
+        StringBuilder rewritten = null;
+        while (ou.find()) {
+            boolean lowercase = text.charAt(ou.start()) == 'o' && text.charAt(ou.start() + 1) == 'u';
+            if (!endsWithAmount(text, ou.start(), lowercase)) {
+                continue;
+            }
+            if (!lowercase && (!anyCapitalization
+                    || ADMINISTRATION_COUNT_AHEAD.matcher(text).region(ou.end(), text.length()).lookingAt())) {
+                continue;
+            }
+            if (rewritten == null) {
+                rewritten = new StringBuilder(text);
+            }
+            rewritten.setCharAt(ou.start(), 'o');
+            rewritten.setCharAt(ou.start() + 1, 'r');
+        }
+        return rewritten == null ? text : rewritten.toString();
+    }
+
+    /**
+     * Returns {@code true} when the text before {@code end} (ignoring spaces) ends in an amount:
+     * a number, a vulgar fraction, or a written number from zero to ten. Unless {@code anyDigit}
+     * is set, a number that is the tail of a word such as {@code B12} is a name, not an amount.
+     * A lowercase {@code ou} passes {@code anyDigit}, as any digit before it has always sufficed.
+     */
+    private static boolean endsWithAmount(String text, int end, boolean anyDigit) {
+        int amountEnd = end;
+        while (amountEnd > 0 && isHorizontalSpace(text.charAt(amountEnd - 1))) {
+            amountEnd--;
+        }
+        if (amountEnd == 0) {
+            return false;
+        }
+        char last = text.charAt(amountEnd - 1);
+        if (last >= '\u00bc' && last <= '\u00be') {
+            return true;
+        }
+        if (isDigit(last)) {
+            if (anyDigit) {
+                return true;
+            }
+            int start = amountEnd - 1;
+            while (start > 0 && isDigit(text.charAt(start - 1))) {
+                start--;
+            }
+            return start == 0 || !Character.isLetter(text.charAt(start - 1));
+        }
+        return WORD_NUMBERS.containsKey(lowerCase(wordBefore(text, amountEnd)));
+    }
+
+    private static boolean isHorizontalSpace(char c) {
+        return c == ' ' || c == '\t' || c == '\u00a0';
     }
 
     static String normalizeFractions(String text) {

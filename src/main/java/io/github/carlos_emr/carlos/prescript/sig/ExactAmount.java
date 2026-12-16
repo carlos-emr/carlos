@@ -152,12 +152,15 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
 
     /**
      * Returns the whole dispensable units covering this amount, rounded upward once at this final
-     * division and capped at {@link Integer#MAX_VALUE}.
+     * division and capped at {@link Integer#MAX_VALUE}. A negative amount covers nothing and
+     * returns {@code 0}: a supply is never negative, and narrowing an out-of-range negative value
+     * would otherwise wrap to a positive count.
      *
-     * @return int upward-rounded whole unit count
+     * @return int upward-rounded whole unit count, from {@code 0} to {@link Integer#MAX_VALUE}
      */
     public int ceilingUnits() {
         return numerator.divide(denominator, 0, RoundingMode.CEILING)
+                .max(BigDecimal.ZERO)
                 .min(MAX_INT)
                 .intValue();
     }

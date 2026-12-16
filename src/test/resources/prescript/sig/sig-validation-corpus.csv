@@ -199,7 +199,16 @@ canadian_1_12|Take 1 tab PO daily x 1/12|TABLET|10.0mg|||1|1|OD|PO|1|M|30|CALCUL
 canadian_3_12|Take 1 tab PO daily x 3/12|TABLET|10.0mg|||1|1|OD|PO|3|M|90|CALCULABLE
 canadian_6_12|Take 1 tab PO daily x 6/12|TABLET|10.0mg|||1|1|OD|PO|6|M|180|CALCULABLE
 canadian_per_os|Take 1 tab per os BID x 10 days|TABLET|500.0mg|||1|1|BID|PO|10|D|20|CALCULABLE
-french_ou_not_eye|Take 1 ou 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|1|OD|PO|10|D|10|CALCULABLE
+french_ou_not_eye|Take 1 ou 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|2|OD|PO|10|D|20|CALCULABLE
+french_ou_uppercase_not_eye|Take 1 OU 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|2|OD|PO|10|D|20|CALCULABLE
+french_ou_capitalized_not_eye|Take 1 Ou 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|2|OD|PO|10|D|20|CALCULABLE
+french_ou_written_number_not_eye|Take one ou 2 tabs PO daily x 10 days|TABLET|500.0mg|||1|2|OD|PO|10|D|20|CALCULABLE
+french_ou_uppercase_blank_form|Take 1 OU 2 tabs daily x 10 days|||||1|2|OD||10|D|20|CALCULABLE
+french_ou_half_or_whole|Take ½ ou 1 tab PO daily x 10 days|TABLET||||0.5|1|OD|PO|10|D|10|CALCULABLE
+french_ou_left_eye_drops|Instill 1 ou 2 drops in the left eye BID x 7 days|OPHTHALMIC SOLUTION||||1|2|BID|OS|7|D|28|CALCULABLE
+ou_both_eyes_before_times_daily|1 OU 2 times daily x 7 days|||||1|1|BID|OU|7|D|28|CALCULABLE
+ou_both_eyes_before_x_daily|1 OU 2 x daily x 7 days|||||1|1|BID|OU|7|D|28|CALCULABLE
+ou_both_eyes_ophthalmic_form|Instill 2 OU 3 times daily x 14 days|OPHTHALMIC SOLUTION||||2|2|TID|OU|14|D|168|CALCULABLE
 date_starting_not_shorthand|Take 1 tab PO BID starting 3/12|TABLET|500.0mg|||1|1|BID|PO|0|D|0|MANUAL_ONLY
 date_until_not_shorthand|Take 1 tab PO daily until 11/12|TABLET|500.0mg|||1|1|OD|PO|0|D|0|MANUAL_ONLY
 #
@@ -322,3 +331,36 @@ guard_unit_typed_ml|Take 5 mL TID x 10 days|ORAL SUSPENSION|||mL|5|5|TID||10|D|0
 guard_date_before_freq|Take 1 tab starting 3-15 BID x 10 days|TABLET|500.0mg|||1|1|BID||10|D|20|CALCULABLE
 guard_threshold_before_freq|Take 1 tab if SBP > 140 BID x 10 days|TABLET|500.0mg|||1|1|BID||10|D|20|CALCULABLE
 guard_later_sentence_dose|Take 1 tab daily x 30 days. Take 2 tabs at night.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+
+# ============================================================================
+# 12. Malformed amounts, restated strengths, dotted schedules, and negated lists
+# ============================================================================
+dose_mixed_fraction_zero_denominator|Take 1 1/0 tablet PO BID x 7 days|TABLET||||0|0|BID|PO|7|D|0|MANUAL_ONLY
+dose_mixed_fraction_improper|Take 1 3/2 tablet PO BID x 7 days|TABLET||||0|0|BID|PO|7|D|0|MANUAL_ONLY
+dose_count_before_combination_strength|Take 1 875/125 tab BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
+dose_spaced_hyphen_range|Take 2 - 4 daily x 7 days|TABLET||||2|4|OD||7|D|28|CALCULABLE
+strength_international_units_spelled|Take 2000 international units PO daily x 30 days|TABLET|1000 international units|||2|2|OD|PO|30|D|60|CALCULABLE
+strength_international_units_abbreviated|Take 2000 IU PO daily x 30 days|TABLET|1000 international units|||2|2|OD|PO|30|D|60|CALCULABLE
+strength_range_capsule_no_strength|Take 100-150 mg BID for 7 days|CAPSULE||||0|0|BID||7|D|0|MANUAL_ONLY
+strength_range_tablet_no_strength|Take 100-150 mg BID for 7 days|TABLET||||1|1.5|BID||7|D|21|CALCULABLE
+strength_restated_in_parentheses|Take 10 mg (1 tablet PO BID) x 7 days|TABLET|10.0mg|||1|1|BID|PO|7|D|14|CALCULABLE
+strength_restated_half_tablet|Take 2.5 mg (half tablet PO daily) x 30 days|TABLET|5.0mg|||0.5|0.5|OD|PO|30|D|15|CALCULABLE
+strength_restated_contradicts_product|Take 10 mg (2 tablets PO BID) x 7 days|TABLET|10.0mg|||0|0||PO|7|D|0|MANUAL_ONLY
+supply_in_grams_with_parenthesized_dose|Apply 30 g (1 g BID)|CREAM||||0|0|||0||0|MANUAL_ONLY
+dotted_bid_before_course|Take 1 tab b.i.d. for 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
+dotted_tid_before_course|Take 1 tab t.i.d. x 7 days|TABLET||||1|1|TID||7|D|21|CALCULABLE
+dotted_bid_then_second_dose|Take 1 tab b.i.d. Take 2 tabs at bedtime x 7 days|TABLET||||1|1|||7|D|0|MANUAL_ONLY
+taper_stop_with_exclamation|Take 1 tab daily for 7 days then stop!|TABLET||||1|1|OD||7|D|7|CALCULABLE
+counseling_negated_coordinated_verbs|Take 1 tab daily x 7 days. Do not chew or split the dose in half|TABLET||||1|1|OD||7|D|7|CALCULABLE
+counseling_negated_verb_list|Take 1 tab daily x 7 days. Do not crush, chew or double the dose|TABLET||||1|1|OD||7|D|7|CALCULABLE
+modification_after_negated_sentence|Take 1 tab daily x 7 days. Do not chew. Double the dose if pain persists|TABLET||||1|1|||7|D|0|MANUAL_ONLY
+modification_after_negated_semicolon|Take 1 tab daily x 7 days. Do not chew; split the dose in half|TABLET||||1|1|||7|D|0|MANUAL_ONLY
+eye_course_total_with_recorded_unit|Instill 1 drop OU BID x 10 days (40 drops)|OPHTHALMIC SOLUTION|||bottle|1|1|BID|OU|10|D|0|MANUAL_ONLY
+eye_course_total_mismatch_with_recorded_unit|Instill 1 drop OU BID x 10 days (30 drops)|OPHTHALMIC SOLUTION|||bottle|0|0|||0||0|CLARIFY_REQUIRED
+eye_allocated_total_conflicting_restatement|Instill 2 drops total, 1 drop each eye, 3 drops total BID x 7 days|OPHTHALMIC SOLUTION||||2|2||OU|7|D|0|CLARIFY_REQUIRED
+eye_allocated_total_restated|Instill 2 drops total, 1 drop each eye, 2 drops total BID x 7 days|OPHTHALMIC SOLUTION||||2|2|BID|OU|7|D|28|CALCULABLE
+threshold_equals_not_dose|Take 1 tab if INR = 3 BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
+threshold_equals_alone|INR = 3 BID|TABLET||||0|0|BID||0|D|0|MANUAL_ONLY
+threshold_named_with_digit|Take 1 tab if A1C = 7 BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
+threshold_not_equal|Take 1 tab if SBP != 140 BID x 7 days|TABLET||||1|1|BID||7|D|14|CALCULABLE
+equivalence_strength_equals_count|1000 mg = 2 tabs PO BID x 7 days|TABLET||||2|2|BID|PO|7|D|28|CALCULABLE

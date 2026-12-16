@@ -51,9 +51,16 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
  * <ul>
  *   <li>Parameterized synthetic clinical corpus ({@code /prescript/sig/sig-validation-corpus.csv})
  *       verified against both {@link SigParser} and the {@link RxUtil#instrucParser} facade.</li>
- *   <li>Deterministic randomized fuzz tests asserting crash-free, deterministic, linear-time parsing.</li>
- *   <li>60k-character adversarial ReDoS scaling tests.</li>
+ *   <li>Deterministic randomized fuzz tests asserting crash-free, deterministic parsing within a
+ *       time budget.</li>
+ *   <li>Time-budget checks on 60k-character adversarial inputs.</li>
  * </ul>
+ *
+ * <p>The time budgets catch a parse that has become badly slow on one fixed batch of inputs. They
+ * do not establish how parse time grows with input length: a single batch can pass its budget
+ * while growing quadratically. The tests that pin a particular super-linear path (a long dotted
+ * run in {@code SigLexerUnitTest}, repeated measurement ranges in {@code SigParserUnitTest}) each
+ * use an input the earlier implementation could not finish in the budget.
  *
  * @since 2026-12-15
  */
@@ -191,7 +198,8 @@ class SigValidationCorpusUnitTest {
     }
 
     @Test
-    void shouldScaleLinearlyOnAdversarialSixtyThousandCharInputs() {
+    @DisplayName("should parse one batch of 60k-character adversarial inputs within the time budget")
+    void shouldParseWithinTimeBudget_whenInputsAreLongAndAdversarial() {
         List<String> adversarialInputs = List.of(
                 "Take 1 tab daily " + "for blood pressure ".repeat(3000) + "x 7 days",
                 "Take 1 tab BID " + "SBP reading ".repeat(3000) + "x 14 days",

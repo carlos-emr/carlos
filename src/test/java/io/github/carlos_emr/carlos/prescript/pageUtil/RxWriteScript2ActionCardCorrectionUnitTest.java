@@ -433,7 +433,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSaveBothEyesDropCount_whenCustomDrugHasBlankDrugForm() throws Exception {
+        // The shared fixture stages a catalogue product; a custom drug has a custom name and no brand.
+        card.setCustomName("SYNTHETIC CUSTOM DROPS");
+        card.setBrandName(null);
         card.setDrugForm("");
+        assertThat(card.isCustom()).isTrue();
         String directions = "1 OU BID x 7 days";
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");

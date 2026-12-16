@@ -71,7 +71,7 @@ public record ProductContext(
             "(?:/|per\\b)\\s*+(?:(?:[0-9]++(?:\\.[0-9]++)?+|\\.[0-9]++)\\s*+)?(?:ml|millilit(?:re|er)s?|lit(?:re|er)s?|l|h|hrs?|hours?|days?)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PRODUCT_STRENGTH = Pattern.compile(
-            "(?<![\\d.,])(\\d++(?:\\.\\d++)?+|\\.\\d++)\\s*+([a-z\u00b5\u03bc]++)",
+            "(?<![\\d.,])(\\d++(?:\\.\\d++)?+|\\.\\d++)\\s*+(international\\s++units?+|[a-z\u00b5\u03bc]++)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Set<String> GRAM_WORDS = Set.of("g", "gm", "gms", "gram", "grams");
@@ -208,7 +208,7 @@ public record ProductContext(
         ProductStrength product = singleStrength();
         if (product == null || !product.measure().measure().equals(statedUnit.measure())
                 || product.amount().signum() <= 0) {
-            return unitsWithoutProductStrength(statedMin, statedMax);
+            return unitsWithoutProductStrength(statedMin, statedMax, Math.min(2, stepsPerUnit()));
         }
         int steps = stepsPerUnit();
         BigDecimal productSize = product.amount().multiply(product.measure().size());
@@ -233,11 +233,16 @@ public record ProductContext(
         return unitText != null && GRAM_WORDS.contains(unitText.trim().toLowerCase(Locale.ROOT));
     }
 
-    private static String[] unitsWithoutProductStrength(ExactAmount statedMin, ExactAmount statedMax) {
+    /**
+     * Reads a strength range against an unknown product strength: the lower bound is one unit and
+     * the upper bound its multiple. A splittable tablet may land on a half ({@code 100-150 mg} is
+     * one to one and a half); a form taken whole ({@code stepsPerUnit} of one) is refused there.
+     */
+    private static String[] unitsWithoutProductStrength(ExactAmount statedMin, ExactAmount statedMax, int stepsPerUnit) {
         String upper = unitsOf(
                 statedMax.numerator().multiply(statedMin.denominator()),
                 statedMax.denominator().multiply(statedMin.numerator()),
-                2);
+                stepsPerUnit);
         return upper == null ? new String[] {"0", "0"} : new String[] {"1", upper};
     }
 

@@ -72,19 +72,26 @@ public final class SigClauseSplitter {
     private static final Pattern SENTENCE_PUNCTUATION = Pattern.compile("[;!?\\r\\n]|\\.(?=\\s|\\z)");
     private static final Pattern DOSING_ABBREVIATION = Pattern.compile(
             "\\b(?:p\\.o|s\\.l|i\\.m|s\\.c|tabs?|caps?)\\z", Pattern.CASE_INSENSITIVE);
+    /**
+     * The dotted schedule, site and time abbreviations the lexer reads as one token
+     * ({@code b.i.d.}, {@code o.u.}, {@code p.r.n.}, {@code a.m.}), without their final dot.
+     */
+    private static final Pattern SCHEDULE_ABBREVIATION = Pattern.compile(
+            "(?<![\\w.])(?:[btq]\\.i\\.d|o\\.[dsu]|p\\.r\\.n|[ap]\\.m)\\z", Pattern.CASE_INSENSITIVE);
+    /** Longest spelling either abbreviation pattern can match before a dot, with room for the boundary before it. */
+    private static final int ABBREVIATION_WINDOW = 10;
 
+    private static final Set<String> INDICATION_LEVELS = Set.of("high", "low", "elevated");
+    private static final Set<String> INDICATION_DETERMINERS = Set.of("your", "the");
+    private static final Set<String> INDICATION_VERBS = Set.of("control", "lower", "manage", "reduce", "treat");
+    private static final Pattern CLAUSE_CUE = Pattern.compile(
+            "[,;!?\\r\\n]|\\.(?=\\s)|(?<!\\w)(?:if|when|unless)(?!\\w)", Pattern.CASE_INSENSITIVE);
     private static final Set<String> NON_INDICATION_PRIOR_WORDS = Set.of(
             "go", "come", "return", "report", "book", "schedule", "attend", "send", "order", "arrange", "visit", "call",
             "strip", "strips", "lancet", "lancets", "meter", "glucometer", "sensor", "sensors", "cuff", "monitor", "monitors");
     private static final Set<String> MONITORING_CLAUSE_VERBS = Set.of(
             "use", "test", "check", "monitor", "measure", "record", "go", "return", "visit", "book", "schedule");
-    private static final Pattern INDICATION_QUALIFIER = Pattern.compile(
-            DETERMINER + "(?:(?:high|low|elevated)\\h++)?\\z", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DOSE_INDICATION = Pattern.compile(
-            "\\b(?:for|to\\h++(?:control|lower|manage|reduce|treat))\\h++\\z", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HORIZONTAL_WORD_END = Pattern.compile("\\b([a-z]++)\\h{1,3}\\z", Pattern.CASE_INSENSITIVE);
 
-    private static final Set<String> CONDITION_WORDS = Set.of("if", "when", "unless");
     private static final String CONDITION_PREFIX =
             "(?:if|when|unless)\\h++" + DETERMINER + "(?:(?:home|systolic|diastolic|fasting)\\h++)?";
     private static final Pattern DOSE_CONDITION = Pattern.compile("\\b" + CONDITION_PREFIX + "\\z", Pattern.CASE_INSENSITIVE);
@@ -142,6 +149,9 @@ public final class SigClauseSplitter {
 
     private static final Pattern HOLD_VERB = Pattern.compile("\\b(?:withhold|hold|skip|omit)\\b", Pattern.CASE_INSENSITIVE);
     private static final Set<String> HOLD_NEGATION_WORDS = Set.of("not", "never", "avoid", "don't", "dont", "can't", "cant", "cannot");
+    /** Joins that keep a list of verbs under one negation: {@code do not crush, chew or split}. */
+    private static final Set<String> NEGATION_COORDINATORS = Set.of("or", "nor");
+    private static final int MAX_COORDINATED_VERBS = 6;
     private static final Set<String> MODIFICATION_BRIDGE_VERBS = Set.of("take", "use", "give", "administer");
     private static final Pattern HOLD_TERMINAL = Pattern.compile("\\h*+(?:[.,;!)\\r\\n]|\\z)");
     private static final Pattern HOLD_NON_DOSE_OBJECT = Pattern.compile(
@@ -409,8 +419,43 @@ public final class SigClauseSplitter {
         if (pos + 1 < text.length() && !Character.isWhitespace(text.charAt(pos + 1))) {
             return false;
         }
-        int windowStart = Math.max(0, pos - 10);
-        return !DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true).region(windowStart, pos).find();
+        return !isAbbreviationDot(text, pos, text.length(),
+                DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true),
+                SCHEDULE_ABBREVIATION.matcher(text).useTransparentBounds(true));
+    }
+
+    /**
+     * Returns {@code true} when the dot at {@code dot} belongs to an abbreviation and does not
+     * also end the sentence. The dot of a dosing abbreviation ({@code p.o.}, {@code tab.}) never
+     * ends one. The final dot of a schedule abbreviation ({@code b.i.d.}, {@code o.u.},
+     * {@code p.r.n.}) ends one unless the same instruction visibly goes on, as in
+     * {@code Take 1 tab b.i.d. for 7 days}: {@code b.i.d. Check BP weekly} and
+     * {@code b.i.d. Take 2 tabs at bedtime} are still two sentences.
+     */
+    private static boolean isAbbreviationDot(String text, int dot, int limit, Matcher dosing, Matcher schedule) {
+        int windowStart = Math.max(0, dot - ABBREVIATION_WINDOW);
+        if (dosing.region(windowStart, dot).find()) {
+            return true;
+        }
+        return schedule.region(windowStart, dot).find() && continuesInstruction(text, dot + 1, limit);
+    }
+
+    /**
+     * Returns {@code true} when the text after an abbreviation's dot carries on the same
+     * instruction: it starts in lowercase or with a number, and does not open another dose
+     * ({@code take 2 tabs}, {@code 2 tabs at bedtime}).
+     */
+    private static boolean continuesInstruction(String text, int start, int limit) {
+        int next = start;
+        while (next < limit && (text.charAt(next) == ' ' || text.charAt(next) == '\t')) {
+            next++;
+        }
+        if (next >= limit) {
+            return false;
+        }
+        char first = text.charAt(next);
+        return (Character.isLowerCase(first) || isDigit(first))
+                && !DOSE_AFTER_NOTE.matcher(text).region(next, limit).lookingAt();
     }
 
     /**
@@ -492,7 +537,9 @@ public final class SigClauseSplitter {
     public boolean isTaperEndMarker(String segment) {
         String word = stripTrailingCommas(dosingClause(segment)).toLowerCase(Locale.ROOT);
         int end = word.length();
-        while (end > 0 && (word.charAt(end - 1) == '.' || word.charAt(end - 1) <= ' ')) {
+        // "then stop." and "then stop!" close the course the same way: drop whatever ends the sentence.
+        while (end > 0 && (word.charAt(end - 1) == '.' || word.charAt(end - 1) == '!'
+                || word.charAt(end - 1) == ';' || word.charAt(end - 1) <= ' ')) {
             end--;
         }
         return TAPER_END_MARKERS.contains(word.substring(0, end));
@@ -525,11 +572,13 @@ public final class SigClauseSplitter {
                 .region(start, instructions.length());
         if (measurement.find()) {
             Matcher doseCondition = DOSE_CONDITION.matcher(instructions).useTransparentBounds(true);
+            ClauseConditionScan clauseCondition = new ClauseConditionScan(instructions);
             int firstBreak = firstSentenceBreak(instructions, 0, instructions.length());
             int firstSchedEnd = firstScheduleEnd(instructions);
             TextSpan leadingSupply = matchTestSupply(instructions);
             do {
-                if (!describesDose(instructions, measurement, doseCondition, firstBreak, firstSchedEnd, leadingSupply)) {
+                if (!describesDose(instructions, measurement, doseCondition, clauseCondition,
+                        firstBreak, firstSchedEnd, leadingSupply)) {
                     instructions = instructions.substring(0, measurement.start());
                     break;
                 }
@@ -698,7 +747,8 @@ public final class SigClauseSplitter {
 
     /**
      * Finds the first sentence break index in {@code text[start..end)}, skipping dosing abbreviations
-     * such as {@code p.o.}, {@code tab.}, or {@code cap.}.
+     * such as {@code p.o.}, {@code tab.}, or {@code cap.}, and the dot of a schedule abbreviation
+     * such as {@code b.i.d.} when the instruction continues after it ({@code b.i.d. for 7 days}).
      *
      * @param text  String text to scan
      * @param start int inclusive start offset
@@ -707,13 +757,10 @@ public final class SigClauseSplitter {
      */
     public int firstSentenceBreak(String text, int start, int end) {
         Matcher punct = SENTENCE_PUNCTUATION.matcher(text).region(start, end);
-        Matcher abbrev = DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true);
+        Matcher dosing = DOSING_ABBREVIATION.matcher(text).useTransparentBounds(true);
+        Matcher schedule = SCHEDULE_ABBREVIATION.matcher(text).useTransparentBounds(true);
         while (punct.find()) {
-            if (text.charAt(punct.start()) != '.') {
-                return punct.start();
-            }
-            int windowStart = Math.max(0, punct.start() - 10);
-            if (!abbrev.region(windowStart, punct.start()).find()) {
+            if (text.charAt(punct.start()) != '.' || !isAbbreviationDot(text, punct.start(), end, dosing, schedule)) {
                 return punct.start();
             }
         }
@@ -817,6 +864,9 @@ public final class SigClauseSplitter {
         if (HOLD_NEGATION_WORDS.contains(prev)) {
             return true;
         }
+        if (NEGATION_COORDINATORS.contains(prev)) {
+            return isCoordinatedUnderNegation(text, wordStart);
+        }
         if (!allowBridgeVerb || !MODIFICATION_BRIDGE_VERBS.contains(prev)) {
             return false;
         }
@@ -826,6 +876,43 @@ public final class SigClauseSplitter {
             return false;
         }
         return HOLD_NEGATION_WORDS.contains(lowerCase(text.substring(prevStart, prevEnd)).replace('\u2019', '\''));
+    }
+
+    /**
+     * Returns {@code true} when the {@code or} starting at {@code coordinatorStart} closes a list of
+     * single verbs that one negation governs: {@code do not chew or [split the dose]},
+     * {@code do not crush, chew or [double the dose]}. Each item of the list is one word, joined
+     * to the next by a comma or another {@code or}, so a longer phrase
+     * ({@code do not take with milk or ...}) and anything across a sentence or a semicolon
+     * ({@code do not chew; split the dose}) is not read as negated.
+     */
+    private static boolean isCoordinatedUnderNegation(String text, int coordinatorStart) {
+        int cursor = coordinatorStart;
+        for (int item = 0; item < MAX_COORDINATED_VERBS; item++) {
+            int itemEnd = skipWhitespaceBackward(text, cursor);
+            int itemStart = wordBeforeStart(text, itemEnd);
+            if (itemStart == itemEnd) {
+                return false;
+            }
+            int beforeItem = skipWhitespaceBackward(text, itemStart);
+            if (beforeItem > 0 && text.charAt(beforeItem - 1) == ',') {
+                cursor = beforeItem - 1;
+                continue;
+            }
+            int previousStart = wordBeforeStart(text, beforeItem);
+            if (previousStart == beforeItem) {
+                return false;
+            }
+            String previous = lowerCase(text.substring(previousStart, beforeItem)).replace('\u2019', '\'');
+            if (HOLD_NEGATION_WORDS.contains(previous)) {
+                return true;
+            }
+            if (!NEGATION_COORDINATORS.contains(previous)) {
+                return false;
+            }
+            cursor = previousStart;
+        }
+        return false;
     }
 
     private static TextSpan earlierSpan(TextSpan first, TextSpan second) {
@@ -839,7 +926,7 @@ public final class SigClauseSplitter {
     }
 
     private static boolean describesDose(String instructions, Matcher measurement, Matcher doseCondition,
-            int firstBreak, int firstSchedEnd, TextSpan leadingSupply) {
+            ClauseConditionScan clauseCondition, int firstBreak, int firstSchedEnd, TextSpan leadingSupply) {
         int mStart = measurement.start();
         int condWindowStart = Math.max(0, mStart - 48);
         if (doseCondition.region(condWindowStart, mStart).find()) {
@@ -847,11 +934,7 @@ public final class SigClauseSplitter {
         }
         boolean scheduleBefore = firstSchedEnd >= 0 && firstSchedEnd <= mStart;
         if (measurement.group("range") != null && "and".equals(lowerCase(wordBefore(instructions, mStart)))) {
-            if (!scheduleBefore) {
-                return false;
-            }
-            int clauseStart = lastClauseBoundaryEnd(instructions, mStart);
-            return wordsOf(instructions.substring(clauseStart, mStart)).stream().anyMatch(CONDITION_WORDS::contains);
+            return scheduleBefore && clauseCondition.namesConditionBefore(mStart);
         }
         if (leadingSupply != null && leadingSupply.end() == mStart) {
             return true;
@@ -860,20 +943,81 @@ public final class SigClauseSplitter {
         return measurement.group("rate") != null
                 && !LAB_ORDER_MEASUREMENT.matcher(measurement.group()).matches()
                 && !sentenceBreakBefore
-                && endsWithDoseIndication(instructions, mStart)
-                && !scheduleBefore;
+                && !scheduleBefore
+                && endsWithDoseIndication(instructions, mStart);
     }
 
+    /**
+     * Tracks, while {@link #dosingClause(String, int)} visits the measurements of one instruction
+     * from left to right, whether the clause being read has named a condition ({@code if},
+     * {@code when}, {@code unless}). The text is read once: each query resumes where the previous
+     * one stopped, and a clause boundary clears the condition so a later clause does not inherit it.
+     */
+    private static final class ClauseConditionScan {
+        private final String text;
+        private final Matcher cue;
+        private boolean pending;
+        private boolean exhausted;
+        private boolean conditionInClause;
+
+        ClauseConditionScan(String text) {
+            this.text = text;
+            this.cue = CLAUSE_CUE.matcher(text);
+        }
+
+        /** Queries must come with a non-decreasing {@code end}. */
+        boolean namesConditionBefore(int end) {
+            while (!exhausted) {
+                if (!pending) {
+                    if (!cue.find()) {
+                        exhausted = true;
+                        break;
+                    }
+                    pending = true;
+                }
+                if (cue.end() > end) {
+                    break;
+                }
+                conditionInClause = Character.isLetter(text.charAt(cue.start()));
+                pending = false;
+            }
+            // A dot directly before the measurement closes the clause as well.
+            return conditionInClause && (end == 0 || text.charAt(end - 1) != '.');
+        }
+    }
+
+    /**
+     * Returns {@code true} when the words before the measurement at {@code end} give it as the
+     * reason for the dose: {@code for BP}, {@code for your high BP}, {@code to control the BP}.
+     * The words are read from right to left whatever the spacing between them, so wide spacing
+     * after {@code for} does not turn a dosing instruction into a monitoring one.
+     */
     private static boolean endsWithDoseIndication(String text, int end) {
-        int windowStart = Math.max(0, end - 64);
-        String tail = text.substring(windowStart, end);
-        String lead = INDICATION_QUALIFIER.matcher(tail).replaceFirst("");
-        Matcher indication = DOSE_INDICATION.matcher(lead);
-        if (!indication.find()) {
+        TextSpan word = horizontalWordBefore(text, end);
+        if (word != null && INDICATION_LEVELS.contains(lowerWord(text, word))) {
+            word = horizontalWordBefore(text, word.start());
+        }
+        if (word != null && INDICATION_DETERMINERS.contains(lowerWord(text, word))) {
+            word = horizontalWordBefore(text, word.start());
+        }
+        if (word == null) {
             return false;
         }
-        Matcher prior = HORIZONTAL_WORD_END.matcher(lead).region(0, indication.start());
-        if (prior.find() && NON_INDICATION_PRIOR_WORDS.contains(lowerCase(prior.group(1)))) {
+        int indicationStart = word.start();
+        if (INDICATION_VERBS.contains(lowerWord(text, word))) {
+            TextSpan to = horizontalWordBefore(text, word.start());
+            if (to == null || !"to".equals(lowerWord(text, to))) {
+                return false;
+            }
+            indicationStart = to.start();
+        } else if (!"for".equals(lowerWord(text, word))) {
+            return false;
+        }
+        if (indicationStart > 0 && isWordCharacter(text.charAt(indicationStart - 1))) {
+            return false;
+        }
+        TextSpan prior = horizontalWordBefore(text, indicationStart);
+        if (prior != null && NON_INDICATION_PRIOR_WORDS.contains(lowerWord(text, prior))) {
             return false;
         }
         int clauseStart = lastClauseBoundaryEnd(text, end);
@@ -884,6 +1028,34 @@ public final class SigClauseSplitter {
             }
         }
         return true;
+    }
+
+    /**
+     * Returns the run of ASCII letters that ends at the horizontal whitespace before {@code end},
+     * or {@code null} when {@code end} is not preceded by whitespace and then a word.
+     */
+    private static TextSpan horizontalWordBefore(String text, int end) {
+        int wordEnd = end;
+        while (wordEnd > 0 && isHorizontalWhitespace(text.charAt(wordEnd - 1))) {
+            wordEnd--;
+        }
+        int wordStart = wordEnd;
+        while (wordStart > 0 && isAsciiLetter(text.charAt(wordStart - 1))) {
+            wordStart--;
+        }
+        return wordEnd == end || wordStart == wordEnd ? null : new TextSpan(wordStart, wordEnd);
+    }
+
+    private static String lowerWord(String text, TextSpan word) {
+        return lowerCase(text.substring(word.start(), word.end()));
+    }
+
+    private static boolean isHorizontalWhitespace(char c) {
+        return c == ' ' || c == '\t' || Character.getType(c) == Character.SPACE_SEPARATOR;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     private static int lastClauseBoundaryEnd(String text, int end) {

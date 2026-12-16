@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -95,6 +96,8 @@ public final class EyeSiteResolver {
                     + ALLOCATION_SEPARATOR + "(?:" + ALLOCATION_WORDS + ALLOCATION_SEPARATOR + ")?"
                     + "(" + COUNT + ")\\b(?:\\s++(?:drops?|gtts?))?(?:\\s++(?:in|into|to|for))?\\s++" + PER_EYE_SITE,
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern LATER_DROP_COUNT = Pattern.compile(
+            "(?<![\\w./-])(?:" + DROP_TOTAL_PREFIX + ")?(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PER_EYE_WITH_TOTAL = Pattern.compile(
             "(?<![\\w./-])(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b(?:\\s++(?:in|into|to|for))?\\s++"
                     + PER_EYE_SITE + ALLOCATION_SEPARATOR + "(?:" + DROP_TOTAL_PREFIX + "(" + COUNT + ")\\s*+(?:drops?|gtts?)\\b"
@@ -160,6 +163,27 @@ public final class EyeSiteResolver {
             }
         }
         return false;
+    }
+
+    /**
+     * Rewrites every French numeric alternative ({@code 1 ou 2 comprimes}) in {@code instructions}
+     * as {@code or} before any site is resolved, so an oral direction is never read as the
+     * both-eyes site {@code OU}. A lowercase {@code ou} between two amounts is always the
+     * alternative. {@code OU} in any other capitalization is the alternative only when neither
+     * {@code drugForm} nor the wording of {@code instructions} is ophthalmic, and the second amount
+     * is not an administration count ({@code 1 OU 2 times daily} keeps its eye site).
+     *
+     * @param instructions String administration text, possibly {@code null}
+     * @param drugForm     String product dosage form, possibly {@code null}
+     * @return String text of the same length with the alternatives written as {@code or}
+     */
+    public String resolveNumericAlternatives(String instructions, String drugForm) {
+        if (instructions == null || instructions.isEmpty()) {
+            return instructions;
+        }
+        boolean ophthalmic = (drugForm != null && EYE_DIRECTION.matcher(drugForm).find())
+                || EYE_DIRECTION.matcher(instructions).find();
+        return frenchAlternativesAsOr(instructions, !ophthalmic);
     }
 
     /**
@@ -347,7 +371,8 @@ public final class EyeSiteResolver {
         }
         Matcher allocation = ALLOCATED_DROPS.matcher(dosing).region(0, perEye.end());
         if (allocation.find() && !DoseParser.isLabelledNotADose(dosing, allocation.start())) {
-            return consistentDropCounts(allocation.group(1), allocation.group(2)) ? 1 : 0;
+            return consistentDropCounts(allocation.group(1), allocation.group(2))
+                    && !hasOtherDropCountAfter(dosing, allocation) ? 1 : 0;
         }
         Matcher breakdown = PER_EYE_WITH_TOTAL.matcher(dosing);
         if (breakdown.find() && !DoseParser.isLabelledNotADose(dosing, breakdown.start())) {
@@ -434,7 +459,8 @@ public final class EyeSiteResolver {
         if (!OTHER_EYE_ABBREVIATION.matcher(text).find()) {
             return false;
         }
-        String cleaned = FRENCH_NUMERIC_OU.matcher(PER_OS_ROUTE.matcher(text).replaceAll(" ")).replaceAll(" ");
+        // "1 OU 2 tabs" alone is the French alternative, never the evidence that makes a direction ophthalmic.
+        String cleaned = frenchAlternativesAsOr(PER_OS_ROUTE.matcher(text).replaceAll(" "), true);
         return OTHER_EYE_ABBREVIATION.matcher(cleaned).find();
     }
 
@@ -464,6 +490,26 @@ public final class EyeSiteResolver {
             sites.region(0, frequency.start());
         }
         return sites.find() && sites.find();
+    }
+
+    /**
+     * Returns {@code true} when the step states another drop count after {@code allocation} that is
+     * neither its total nor its per-eye amount ({@code 2 drops total, 1 drop each eye, 3 drops
+     * total}). Restating either amount is not a conflict, and a labelled supply or ceiling
+     * ({@code max 6 drops}) is not a dose.
+     */
+    private static boolean hasOtherDropCountAfter(String dosing, MatchResult allocation) {
+        ExactAmount total = ExactAmount.parse(convertWordToNumerical(allocation.group(1)));
+        ExactAmount perEye = ExactAmount.parse(convertWordToNumerical(allocation.group(2)));
+        Matcher later = LATER_DROP_COUNT.matcher(dosing).region(allocation.end(), dosing.length());
+        while (later.find()) {
+            ExactAmount amount = ExactAmount.parse(convertWordToNumerical(later.group(1)));
+            if (amount.compareValueTo(total) != 0 && amount.compareValueTo(perEye) != 0
+                    && !DoseParser.isLabelledNotADose(dosing, later.start())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean consistentDropCounts(String total, String each) {

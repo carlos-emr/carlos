@@ -41,8 +41,14 @@ import java.util.List;
  * @param prn                     boolean {@code true} when any dosing step is as-needed (PRN)
  * @param dispensingSites         int site multiplier ({@code 1} standard/total, {@code 2} bilateral per-eye, {@code 0} withheld)
  * @param courseTotal             ExactAmount exact total dispensable units across the course, or {@code null} when unavailable
- * @param suggestedQuantity       Integer upward-rounded dispense quantity, or {@code null} when not calculated
- * @param eligibility             QuantityEligibility dispense-quantity calculation eligibility state
+ * @param suggestedQuantity       Integer upward-rounded dispense quantity when {@code eligibility} is
+ *                                {@code CALCULABLE}; otherwise no suggestion: {@code null} when nothing was
+ *                                calculated, or {@code 0} when a quantity was withheld ({@link #refused} and a
+ *                                written dispense count that disagrees with the course, both
+ *                                {@code CLARIFY_REQUIRED}). Check {@code eligibility} before applying it
+ * @param eligibility             QuantityEligibility dispense-quantity calculation eligibility state; the
+ *                                only state in which {@code suggestedQuantity} may be applied is
+ *                                {@code CALCULABLE}
  * @param clarifications          List&lt;String&gt; human-readable clarification prompts to surface on the Rx card
  * @param residualNumericTokens   List&lt;SigToken&gt; unconsumed numeric tokens flagged by safety accounting
  * @param reversedBounds          boolean {@code true} when a written dose range has max below min
@@ -98,7 +104,11 @@ public record ParsedSig(
     public enum QuantityEligibility {
         /** Dose, schedule, and course are unambiguous and safe for automated quantity calculation. */
         CALCULABLE,
-        /** Directions are valid but require manual dispense entry (e.g., PRN, hold/modification, variable schedule, unit-typed quantity). */
+        /**
+         * Directions are valid but require manual dispense entry (e.g., PRN without a stated course,
+         * hold/modification, variable schedule, unit-typed quantity). An as-needed direction that
+         * states its course ({@code Q1H PRN x 2 days}) is {@link #CALCULABLE} at its maximum use.
+         */
         MANUAL_ONLY,
         /** Directions contain an explicit clinical ambiguity or contradiction that must be clarified before saving. */
         CLARIFY_REQUIRED
@@ -180,7 +190,9 @@ public record ParsedSig(
 
     /**
      * Returns a refused/clarification-required parse result that clears all calculated fields
-     * while preserving the raw instruction text and clarification message.
+     * while preserving the raw instruction text and clarification message. Its
+     * {@code suggestedQuantity} is the withheld sentinel {@code 0}, not {@code null}, and its
+     * {@code dispensingSites} is {@code 0}.
      *
      * @param rawText       String original prescription text
      * @param clarification String clarification message to surface

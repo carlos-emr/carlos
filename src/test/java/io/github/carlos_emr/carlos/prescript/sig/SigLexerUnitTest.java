@@ -127,6 +127,30 @@ class SigLexerUnitTest {
         }
 
         @Test
+        @DisplayName("should read lowercase ou as or when the second amount is a decimal or a written number")
+        void shouldReadLowercaseOuAsOr_whenSecondAmountIsDecimalOrWrittenNumber() {
+            for (String sig : List.of(
+                    "Prendre 1 ou .5 comprime",
+                    "Prendre .25 ou .5 comprime",
+                    "Prendre 1 ou two comprimes",
+                    "Prendre one ou 2 comprimes")) {
+                List<SigToken> tokens = lexer.tokenize(sig);
+
+                assertThat(tokens).as(sig).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
+                assertThat(tokens).as(sig).anySatisfy(t -> {
+                    assertThat(t.kind()).isEqualTo(SigToken.Kind.CONNECTOR);
+                    assertThat(t.normalized()).isEqualTo("or");
+                });
+            }
+
+            // "twice" is not an amount, so nothing here says the two letters are a conjunction.
+            assertThat(lexer.tokenize("Instill 1 ou twice daily")).anySatisfy(t -> {
+                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
+                assertThat(t.normalized()).isEqualTo("OU");
+            });
+        }
+
+        @Test
         void shouldKeepDottedAbbreviationsIntactWithoutSentenceBreaks() {
             List<SigToken> tokens = lexer.tokenize("Take 1 tab. p.o. b.i.d. p.r.n.");
             assertThat(tokens).noneMatch(SigToken::isSentenceBreak);
@@ -191,6 +215,27 @@ class SigLexerUnitTest {
             List<SigToken> tokens = assertTimeout(Duration.ofSeconds(1), () -> lexer.tokenize(adversarial));
             assertThat(tokens).hasSizeGreaterThan(18_000);
         }
+
+        @Test
+        @DisplayName("should tokenize a long run of unrecognized dot-separated words within the time budget")
+        void shouldTokenizeWithinTimeBudget_whenDottedRunIsNotAnAbbreviation() {
+            // No spaces: every word starts a failed abbreviation lookup. A lookup that read on to the
+            // end of the run made this input take seconds; the spaced fixture above never showed it.
+            int words = 40_000;
+            String dottedRun = "aa.bb.cc.ee.".repeat(words / 4);
+            lexer.tokenize("Take 1 tab b.i.d.");
+
+            List<SigToken> tokens = assertTimeout(Duration.ofSeconds(1), () -> lexer.tokenize(dottedRun));
+
+            assertThat(tokens).hasSize(2 * words);
+            assertThat(tokens).filteredOn(t -> t.kind() == SigToken.Kind.WORD).hasSize(words);
+            assertThat(tokens).filteredOn(t -> t.kind() == SigToken.Kind.PUNCTUATION).hasSize(words);
+            assertThat(tokens.get(0).normalized()).isEqualTo("aa");
+
+            // A real abbreviation is still one token, also at the end of an unrecognized run.
+            assertThat(lexer.tokenize("aa.bb.cc. b.i.d.")).extracting(SigToken::kind, SigToken::normalized)
+                    .contains(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"));
+        }
     }
 
     @Nested
@@ -216,6 +261,17 @@ class SigLexerUnitTest {
             assertThat(ExactAmount.parse("1/0")).isEqualTo(ExactAmount.ZERO);
             assertThatThrownBy(() -> new ExactAmount(BigDecimal.ONE, BigDecimal.ZERO))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("should cover nothing for a negative amount and cap a huge one")
+        void shouldReturnZeroUnits_whenAmountIsNegative() {
+            assertThat(ExactAmount.parse("-2147483649").ceilingUnits()).isZero();
+            assertThat(ExactAmount.parse("-1/2").ceilingUnits()).isZero();
+            assertThat(ExactAmount.parse("-3").ceilingUnits()).isZero();
+            assertThat(ExactAmount.parse("2147483648").ceilingUnits()).isEqualTo(Integer.MAX_VALUE);
+            assertThat(ExactAmount.parse("5/2").ceilingUnits()).isEqualTo(3);
+            assertThat(ExactAmount.ZERO.ceilingUnits()).isZero();
         }
 
         @Test

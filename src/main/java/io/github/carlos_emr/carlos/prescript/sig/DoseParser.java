@@ -349,6 +349,11 @@ public final class DoseParser {
             }
             return true;
         }
+        if (hasMalformedFractionAfter(instructions, methodAmount)) {
+            // "1 1/0", "1 3/2": the prescriber wrote a mixed number that cannot be read. Its whole
+            // part alone is not the dose they entered, so no amount is taken from it.
+            return true;
+        }
         if (!hasTokenBoundaryAt(instructions, methodAmount.end()) && !hasAmountUnitAfter(instructions, methodAmount.end())) {
             return false;
         }
@@ -659,7 +664,7 @@ public final class DoseParser {
             return null;
         }
         NumberToken min = findDecimalBefore(text, hyphenIndex, true);
-        if (min == null || min.end() != hyphenIndex) {
+        if (min == null || min.end() != skipWhitespaceBackward(text, hyphenIndex)) {
             return null;
         }
         return new NumberRange(min.start(), min.value(), max.value(), max.end());
@@ -747,15 +752,8 @@ public final class DoseParser {
     }
 
     private static NumberToken findMixedNumberAt(String instructions, NumberToken whole) {
-        int fractionStart = skipWhitespaceForward(instructions, whole.end());
-        if (fractionStart == whole.end() || whole.value().indexOf('.') >= 0) {
-            return null;
-        }
-        Matcher join = MIXED_JOIN.matcher(instructions).region(fractionStart, instructions.length());
-        if (join.lookingAt()) {
-            fractionStart = join.end();
-        }
-        String fraction = findFractionAt(instructions, fractionStart);
+        int fractionStart = mixedFractionStart(instructions, whole);
+        String fraction = fractionStart < 0 ? null : findFractionAt(instructions, fractionStart);
         if (fraction == null) {
             return null;
         }
@@ -767,6 +765,46 @@ public final class DoseParser {
         }
         BigInteger improper = new BigInteger(whole.value()).multiply(denominator).add(numerator);
         return new NumberToken(whole.start(), fractionStart + fraction.length(), improper + "/" + denominator, true);
+    }
+
+    /** Returns where the fraction of a mixed number would start after {@code whole}, or {@code -1}. */
+    private static int mixedFractionStart(String instructions, NumberToken whole) {
+        int fractionStart = skipWhitespaceForward(instructions, whole.end());
+        if (fractionStart == whole.end() || whole.value().indexOf('.') >= 0) {
+            return -1;
+        }
+        Matcher join = MIXED_JOIN.matcher(instructions).region(fractionStart, instructions.length());
+        return join.lookingAt() ? join.end() : fractionStart;
+    }
+
+    /**
+     * Returns {@code true} when {@code whole} is followed by a fraction that cannot complete a
+     * mixed number ({@code 1 1/0}, {@code 1 0/2}, {@code 1 3/2}), which is different from having no
+     * fraction after it at all.
+     */
+    private static boolean hasMalformedFractionAfter(String instructions, NumberToken whole) {
+        int fractionStart = mixedFractionStart(instructions, whole);
+        String fraction = fractionStart < 0 ? null : findFractionAt(instructions, fractionStart);
+        if (fraction == null) {
+            return false;
+        }
+        int separator = fraction.indexOf('/');
+        return isMalformedDoseFraction(new BigInteger(fraction.substring(0, separator)),
+                new BigInteger(fraction.substring(separator + 1)));
+    }
+
+    /**
+     * A fraction with a zero numerator or denominator is never an amount. An improper one is
+     * malformed only when its denominator is one a dose is divided by: the {@code 875/125} of a
+     * combination product written after a count ({@code Take 1 875/125 tab}) is a strength, and the
+     * count before it stays the dose.
+     */
+    private static boolean isMalformedDoseFraction(BigInteger numerator, BigInteger denominator) {
+        if (numerator.signum() <= 0 || denominator.signum() <= 0) {
+            return true;
+        }
+        return numerator.compareTo(denominator) >= 0
+                && new BigDecimal(denominator).compareTo(LARGEST_DOSE_FRACTION_DENOMINATOR) <= 0;
     }
 
     private static NumberToken findFractionBefore(String text, int endExclusive) {
@@ -798,8 +836,12 @@ public final class DoseParser {
             return null;
         }
         BigInteger denominator = new BigInteger(text.substring(denominatorStart, end));
+        BigInteger fractionNumerator = new BigInteger(text.substring(start, numeratorEnd));
+        if (isMalformedDoseFraction(fractionNumerator, denominator)) {
+            return null;
+        }
         BigInteger numerator = new BigInteger(text.substring(wholeStart, wholeEnd)).multiply(denominator)
-                .add(new BigInteger(text.substring(start, numeratorEnd)));
+                .add(fractionNumerator);
         return new NumberToken(wholeStart, end, numerator + "/" + denominator, true);
     }
 

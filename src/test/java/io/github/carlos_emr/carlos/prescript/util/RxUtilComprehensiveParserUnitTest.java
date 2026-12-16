@@ -210,10 +210,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Hold until INR < 3.0."
         })
         void shouldWithholdQuantity_whenDirectionsContainHeldOrSkippedDose(String directions) {
-            var rx = parse(directions);
-            assertThat(rx.getFrequencyCode()).isEmpty();
-            assertThat(rx.getQuantity()).isEqualTo("0");
-            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+            assertNoFrequencyOrQuantity(directions);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -245,6 +242,11 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. If pulse > 60 and BP 100-110 daily."
         })
         void shouldWithholdQuantity_whenDirectionsContainModifiedOrConditionalDose(String directions) {
+            assertNoFrequencyOrQuantity(directions);
+        }
+
+        /** A direction whose dose is held, skipped, modified or conditional yields no schedule and no supply. */
+        private void assertNoFrequencyOrQuantity(String directions) {
             var rx = parse(directions);
             assertThat(rx.getFrequencyCode()).isEmpty();
             assertThat(rx.getQuantity()).isEqualTo("0");

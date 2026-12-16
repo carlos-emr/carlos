@@ -129,7 +129,7 @@ public final class SigParser {
         if (instructions == null) {
             return null;
         }
-        String admin = splitter.administrationText(instructions);
+        String admin = administrationText(instructions, drugForm, false);
         boolean eyeContext = eyeResolver.isEyeDirection(admin, drugForm);
         String clarification = scheduleClarification(admin, eyeContext);
         if (clarification != null) {
@@ -167,7 +167,7 @@ public final class SigParser {
      */
     public int quantitySuggestionSites(String trimmedWritten, String drugForm) {
         String written = trimmedWritten == null ? "" : trimmedWritten;
-        String directions = splitter.administrationText(written);
+        String directions = administrationText(written, drugForm, false);
         String dosing = splitter.dosingClause(directions);
         if (splitter.hasMultipleDosingSteps(directions)
                 || splitter.hasDailyLimit(written)
@@ -184,7 +184,7 @@ public final class SigParser {
             ScheduleResult schedule = scheduleParser.readSchedule(directions, false);
             if (schedule.clarification() != null
                     || (schedule.frequency() == null && hasSchedule(written))
-                    || scheduleParser.hasSeparateParenthesizedDose(directions, schedule)) {
+                    || scheduleParser.hasSeparateParenthesizedDose(directions, schedule, ProductContext.ofForm(drugForm))) {
                 return 0;
             }
         }
@@ -226,7 +226,7 @@ public final class SigParser {
     }
 
     private ParsedSig parseInternal(String written, ProductContext ctx, boolean inheritedEyeContext) {
-        String instructions = splitter.administrationText(written);
+        String instructions = administrationText(written, ctx.drugForm(), inheritedEyeContext);
         boolean eyeContext = inheritedEyeContext || eyeResolver.isEyeDirection(instructions, ctx.drugForm());
 
         if (splitter.hasTaperSeparator(instructions)) {
@@ -245,6 +245,19 @@ public final class SigParser {
         return parseSingleStep(written, instructions, ctx, eyeContext);
     }
 
+    /**
+     * Returns the administration text of {@code written} with every French numeric alternative
+     * ({@code 1 ou 2 comprimes}) written as {@code or}, so route, eye-site and dose parsing all
+     * read the same alternative. A taper step of an ophthalmic direction ({@code ophthalmic})
+     * keeps any uppercase {@code OU} as its eye site even when the step itself has no eye wording.
+     */
+    private String administrationText(String written, String drugForm, boolean ophthalmic) {
+        String admin = splitter.administrationText(written);
+        return ophthalmic
+                ? frenchAlternativesAsOr(admin, false)
+                : eyeResolver.resolveNumericAlternatives(admin, drugForm);
+    }
+
     private ParsedSig parseSingleStep(String written, String adminText, ProductContext ctx, boolean eyeContext) {
         String instructions = normalizeFractions(adminText);
         boolean prn = AS_NEEDED.matcher(splitter.dosingClause(instructions)).find();
@@ -255,7 +268,7 @@ public final class SigParser {
             clarifications.add(schedule.clarification());
         }
 
-        boolean separateDose = !eyeContext && scheduleParser.hasSeparateParenthesizedDose(instructions, schedule);
+        boolean separateDose = !eyeContext && scheduleParser.hasSeparateParenthesizedDose(instructions, schedule, ctx);
         MatchResult freqMatch = separateDose ? null : schedule.frequency();
         String frequencyCode = freqMatch == null ? "" : schedule.frequencyCode();
         int frequencyStart = freqMatch == null ? -1 : freqMatch.start();
@@ -281,23 +294,29 @@ public final class SigParser {
         boolean unitNameUsed = ctx.hasQuantityUnit();
         boolean durationSpecified = new BigDecimal(dur.duration()).signum() != 0;
         String finalDuration = dur.duration();
+        ExactAmount writtenCourseTotal = null;
         ExactAmount courseTotal = null;
         Integer suggestedQuantity = null;
 
         if (!durationSpecified) {
             finalDuration = "0";
-        } else if (!unitNameUsed && !dose.minDose().isZero() && !frequencyCode.isEmpty()
+        } else if (!dose.minDose().isZero() && !frequencyCode.isEmpty()
                 && splitter.withinDailyLimit(written, dispensePerAdministration, frequencyCode)) {
             BigDecimal dosingDays = intermittent != null
                     ? intermittent.treatmentDays()
                     : new BigDecimal(finalDuration).multiply(BigDecimal.valueOf(DispenseCalculator.findNDays(dur.durationUnit())));
-            courseTotal = DispenseCalculator.exactDispenseTotal(dispensePerAdministration, dosingDays, frequencyCode);
-            suggestedQuantity = courseTotal.ceilingUnits();
+            writtenCourseTotal = DispenseCalculator.exactDispenseTotal(dispensePerAdministration, dosingDays, frequencyCode);
+            // A typed dispense unit (bottle, box) keeps the prescriber's own quantity: the total of the
+            // written course still checks a stated drop count below, but is never offered as a quantity.
+            if (!unitNameUsed) {
+                courseTotal = writtenCourseTotal;
+                suggestedQuantity = courseTotal.ceilingUnits();
+            }
         }
 
         String courseDropCount = eyeContext ? eyeResolver.eyeDoseClause(instructions).courseCount() : null;
-        if (eyeContext && courseDropCount != null
-                && (courseTotal == null || ExactAmount.parse(courseDropCount).compareValueTo(courseTotal) != 0)) {
+        if (eyeContext && courseDropCount != null && (writtenCourseTotal == null
+                || ExactAmount.parse(courseDropCount).compareValueTo(writtenCourseTotal) != 0)) {
             return ParsedSig.refused(written, CLARIFY_COURSE, ctx.customNote());
         }
 
