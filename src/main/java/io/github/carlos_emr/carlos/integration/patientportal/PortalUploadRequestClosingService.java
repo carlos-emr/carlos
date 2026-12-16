@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 /**
  * Records the upload requests that closed at the portal without a send (issue #282 slice 2a): the patient
@@ -24,10 +25,11 @@ import java.util.function.BooleanSupplier;
  * that lost a race to another changes nothing, and a page is never half recorded.
  *
  * <p>Only an open request is closed. One the clinic withdrew, or one a send already answered, keeps its state:
- * those are the clinic's own record. A reference the clinic does not hold, or a close whose time does not fit the
- * request (an expiry at another time than the request's own, a decline after it), is counted and left as it is;
- * the cursor still moves past it, as the portal will not list it again. Counts are by outcome only: no reference,
- * patient or time is logged.
+ * those are the clinic's own record. A close whose time does not fit the request (an expiry at another time than
+ * the request's own, a decline after it) still ends the request as expired, at its own deadline, once that
+ * deadline has passed on CARLOS's clock; before then it is counted and left open. A reference the clinic does not
+ * hold is counted and left. The cursor moves past both, as the portal will not list them again. Counts are by
+ * outcome only: no reference, patient or time is logged.
  *
  * @since 2026-12-16
  */
@@ -44,7 +46,7 @@ final class PortalUploadRequestClosingService {
         EXPIRED,
         /** The request was no longer open (withdrawn, answered or already closed): left as it is. */
         ALREADY_CLOSED,
-        /** The close's time does not fit the request: left open. */
+        /** The close's time does not fit the request, whose own deadline has not passed: left open. */
         MISMATCHED,
         /** No request of this clinic has the reference. */
         UNKNOWN
@@ -55,15 +57,18 @@ final class PortalUploadRequestClosingService {
     private final PortalUploadRequestDao requests;
     private final PortalMyCarlosSendCollectionService.Transactions transactions;
     private final BooleanSupplier enabled;
+    /** CARLOS's clock, in epoch seconds, as the request rows store their times. */
+    private final LongSupplier now;
 
     PortalUploadRequestClosingService(String clinicId, PortalMyCarlosSendJobClient client,
             PortalUploadRequestDao requests, PortalMyCarlosSendCollectionService.Transactions transactions,
-            BooleanSupplier enabled) {
+            BooleanSupplier enabled, LongSupplier now) {
         this.clinicId = Objects.requireNonNull(clinicId);
         this.client = Objects.requireNonNull(client);
         this.requests = Objects.requireNonNull(requests);
         this.transactions = Objects.requireNonNull(transactions);
         this.enabled = Objects.requireNonNull(enabled);
+        this.now = Objects.requireNonNull(now);
     }
 
     /**
@@ -119,16 +124,28 @@ final class PortalUploadRequestClosingService {
             return Outcome.ALREADY_CLOSED;
         }
         boolean expired = PortalUploadRequestDao.EXPIRED.equals(closed.state());
-        // The portal sends an expiry at the request's own time, and a decline only while it is open.
-        boolean fits = expired ? closed.closedAt() == row.expiresAt()
-                : closed.closedAt() >= row.createdAt() && closed.closedAt() <= row.expiresAt();
-        if (!fits) {
+        // The portal sends an expiry at the request's own time, and a decline only while it is open. A decline
+        // has no lower bound: the portal cannot hold a request before CARLOS made it, so a decline "before"
+        // createdAt is only the two clocks disagreeing, and it is recorded at createdAt.
+        boolean fits = expired ? closed.closedAt() == row.expiresAt() : closed.closedAt() <= row.expiresAt();
+        String state;
+        long at;
+        if (fits) {
+            state = expired ? PortalUploadRequestDao.EXPIRED : PortalUploadRequestDao.DECLINED;
+            at = expired ? closed.closedAt() : Math.max(closed.closedAt(), row.createdAt());
+        } else if (row.expiresAt() <= now.getAsLong()) {
+            // The report does not fit, but the request's own deadline has passed in CARLOS too, and the portal
+            // has closed it, so the patient can no longer answer it: it ends as expired, at its own deadline,
+            // rather than staying open for staff to wait on.
+            state = PortalUploadRequestDao.EXPIRED;
+            at = row.expiresAt();
+        } else {
             return Outcome.MISMATCHED;
         }
-        String state = expired ? PortalUploadRequestDao.EXPIRED : PortalUploadRequestDao.DECLINED;
-        if (!requests.closeOpen(row, state, closed.closedAt())) {
+        if (!requests.closeOpen(row, state, at)) {
+            // Not reachable with the row locked above; kept so a change in locking cannot double-close.
             return Outcome.ALREADY_CLOSED;
         }
-        return expired ? Outcome.EXPIRED : Outcome.DECLINED;
+        return PortalUploadRequestDao.EXPIRED.equals(state) ? Outcome.EXPIRED : Outcome.DECLINED;
     }
 }

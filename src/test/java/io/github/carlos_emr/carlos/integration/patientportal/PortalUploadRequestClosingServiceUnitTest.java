@@ -54,6 +54,8 @@ class PortalUploadRequestClosingServiceUnitTest {
     private int depth;
     private int runsOfEachWork = 1;
     private boolean enabled = true;
+    /** CARLOS's clock in epoch seconds: inside the requests' time unless a test moves it. */
+    private long clock = NOW;
 
     private final PortalMyCarlosSendCollectionService.Transactions transactions =
             new PortalMyCarlosSendCollectionService.Transactions() {
@@ -79,7 +81,7 @@ class PortalUploadRequestClosingServiceUnitTest {
     });
 
     private PortalUploadRequestClosingService service() {
-        return new PortalUploadRequestClosingService(CLINIC, client, requests, transactions, () -> enabled);
+        return new PortalUploadRequestClosingService(CLINIC, client, requests, transactions, () -> enabled, () -> clock);
     }
 
     private static String ref(int n) {
@@ -154,6 +156,8 @@ class PortalUploadRequestClosingServiceUnitTest {
         verify(requests).advanceClosedThrough(CLINIC, 4, 8);
     }
 
+    // A guard, not a path seen in use: the row is read FOR UPDATE before closeOpen, so nothing can change it in
+    // between. This pins that a refused closeOpen is never counted as a close, should the locking change.
     @Test
     @DisplayName("should count a request that changed under it as already closed")
     void shouldCountALostCloseRace_asAlreadyClosed() throws IOException {
@@ -165,19 +169,47 @@ class PortalUploadRequestClosingServiceUnitTest {
     }
 
     @Test
-    @DisplayName("should leave open a close whose time does not fit the request, and count an unknown reference")
+    @DisplayName("should leave open a close whose time does not fit a request still in its time, and count an unknown reference")
     void shouldLeaveOpen_whenTheTimeDoesNotFit() throws IOException {
+        // CARLOS's clock one second before the requests' own deadline.
+        clock = EXPIRES - 1;
         row(1, PortalUploadRequestDao.OPEN);
         row(2, PortalUploadRequestDao.OPEN);
         row(3, PortalUploadRequestDao.OPEN);
-        row(4, PortalUploadRequestDao.OPEN);
         page(9, closed(1, "expired", EXPIRES - 1, 5), closed(2, "expired", EXPIRES + 1, 6),
-                closed(3, "declined", EXPIRES + 1, 7), closed(4, "declined", CREATED - 1, 8), closed(9, "declined", NOW, 9));
+                closed(3, "declined", EXPIRES + 1, 7), closed(9, "declined", NOW, 9));
 
         assertThat(service().runOnce())
-                .containsExactlyInAnyOrderEntriesOf(Map.of(Outcome.MISMATCHED, 4, Outcome.UNKNOWN, 1));
+                .containsExactlyInAnyOrderEntriesOf(Map.of(Outcome.MISMATCHED, 3, Outcome.UNKNOWN, 1));
         verify(requests, never()).closeOpen(any(), anyString(), anyLong());
         verify(requests).advanceClosedThrough(CLINIC, 4, 9);
+    }
+
+    @Test
+    @DisplayName("should end as expired, at its own deadline, a request whose close does not fit once that deadline has passed")
+    void shouldExpireAtItsOwnDeadline_whenTheTimeDoesNotFitAfterIt() throws IOException {
+        // CARLOS's clock exactly at the requests' own deadline: it has passed.
+        clock = EXPIRES;
+        PortalUploadRequestDao.Row early = row(1, PortalUploadRequestDao.OPEN);
+        PortalUploadRequestDao.Row late = row(2, PortalUploadRequestDao.OPEN);
+        PortalUploadRequestDao.Row lateDecline = row(3, PortalUploadRequestDao.OPEN);
+        page(7, closed(1, "expired", EXPIRES - 1, 5), closed(2, "expired", EXPIRES + 1, 6),
+                closed(3, "declined", EXPIRES + 1, 7));
+
+        assertThat(service().runOnce()).containsExactlyEntriesOf(Map.of(Outcome.EXPIRED, 3));
+        verify(requests).closeOpen(early, PortalUploadRequestDao.EXPIRED, EXPIRES);
+        verify(requests).closeOpen(late, PortalUploadRequestDao.EXPIRED, EXPIRES);
+        verify(requests).closeOpen(lateDecline, PortalUploadRequestDao.EXPIRED, EXPIRES);
+    }
+
+    @Test
+    @DisplayName("should record a decline the portal timed before the request's creation at the creation time")
+    void shouldRecordADeclineAtCreation_whenTheClocksDisagree() throws IOException {
+        PortalUploadRequestDao.Row skewed = row(1, PortalUploadRequestDao.OPEN);
+        page(5, closed(1, "declined", CREATED - 30, 5));
+
+        assertThat(service().runOnce()).containsExactlyEntriesOf(Map.of(Outcome.DECLINED, 1));
+        verify(requests).closeOpen(skewed, PortalUploadRequestDao.DECLINED, CREATED);
     }
 
     @Test

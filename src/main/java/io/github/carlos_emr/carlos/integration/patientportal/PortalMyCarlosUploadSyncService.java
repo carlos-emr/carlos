@@ -290,7 +290,7 @@ public class PortalMyCarlosUploadSyncService {
                 recipients, signer, on, now, () -> LocalDate.now(ZoneId.systemDefault()).toString(),
                 new SecureRandom());
         PortalUploadRequestClosingService close = new PortalUploadRequestClosingService(clinicId, client, requests,
-                transactions, on);
+                transactions, on, now);
         return new Steps(collect::runOnce, scan::runOnce, file::runOnce, close::runOnce);
     }
 
