@@ -279,17 +279,17 @@ final class PortalMyCarlosDeliverySyncService {
                     || s.createdAt() != event.createdAt() || s.expiresAt() != event.expiresAt()
                     || s.sealedSize() != event.size()) throw invalid();
             if ("picked_up".equals(event.kind())) {
-                try {
-                    sender.checkReceipt(row, event.receipt());
-                } catch (PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable fault) {
-                    // The receipt check reads the copy again, and its kept receipt: a fault there is CARLOS's own,
-                    // as at the load above, and holds the feed rather than marking the copy for the portal's event.
-                    throw new Untrusted("invalid_proof");
-                }
+                sender.checkReceipt(row, event.receipt());
                 PortalMyCarlosDeviceEvidenceVerifier.verify(event.requestAssertion(), s.device(), s.recipientId());
                 // A retained receipt anchors its filing head. A fresh retry request may anchor a
                 // later current head; both independently signed original proofs are retained.
             }
+        } catch (PortalMyCarlosDeliveryOutboxService.LocalCopyUnreadable fault) {
+            // The receipt check reads the copy again, and its kept receipt: a fault there is CARLOS's own, as at the
+            // load above, and holds the feed rather than marking the copy for the portal's event. Caught here, ahead
+            // of the catch below: Untrusted is an IllegalArgumentException, so thrown inside this try it would be
+            // taken for a bad receipt.
+            throw new Untrusted("invalid_proof");
         } catch (IllegalArgumentException | IllegalStateException failure) {
             // One copy's bad receipt or mismatched details no longer holds every later event of the clinic. The
             // event is recorded unverified, and only that copy, if still active, is marked "Needs checking" for
