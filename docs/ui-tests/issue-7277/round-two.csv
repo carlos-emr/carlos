@@ -1,0 +1,73 @@
+Replay,Case,Result
+hospital-dates.js,"Fee change, dates in order 2,8",FAIL
+hospital-dates.js,"Fee change, dates in order 9,3",FAIL
+hospital-dates.js,"Reject unavailable service across dates, 1 code(s)",FAIL
+hospital-dates.js,"Reject unavailable service across dates, 2 code(s)",FAIL
+hospital-dates.js,Back to Edit keeps both dates when the calendar closes in America/Toronto,FAIL
+hospital-dates.js,Back to Edit keeps both dates when the calendar closes in America/Vancouver,FAIL
+hospital-dates.js,Back to Edit keeps both dates when the calendar closes in UTC,PASS
+lab-notes.js,"CML manual lab round trip, plain",PASS
+lab-notes.js,"CML manual lab round trip, ampersand",FAIL
+lab-notes.js,"CML manual lab round trip, two lines",FAIL
+lab-notes.js,"GDML manual lab round trip, plain",PASS
+lab-notes.js,"GDML manual lab round trip, ampersand",FAIL
+lab-notes.js,"GDML manual lab round trip, two lines",FAIL
+lab-notes.js,"MDS manual lab round trip, plain",PASS
+lab-notes.js,"MDS manual lab round trip, ampersand",FAIL
+lab-notes.js,"MDS manual lab round trip, two lines",FAIL
+patient-lookup.js,"Two bookings with first status ""c""",PASS
+patient-lookup.js,"Two bookings with first status ""cS""",PASS
+patient-lookup.js,"Two bookings with first status ""C""",PASS
+patient-lookup.js,"Two bookings with first status ""CS""",PASS
+patient-lookup.js,"Two bookings with first status """"",PASS
+patient-lookup.js,Two bookings with first status null,FAIL
+patient-lookup.js,"Two bookings with first status ""d""",PASS
+patient-lookup.js,"Two bookings with first status ""dS""",PASS
+patient-lookup.js,"Two bookings with first status ""D""",FAIL
+patient-lookup.js,"Two bookings with first status ""DS""",PASS
+patient-lookup.js,"Full patient search, phone field Phone: 416-555-0177",PASS
+patient-lookup.js,"Full patient search, phone field Tel: (416) 555-0177",PASS
+patient-lookup.js,"Full patient search, phone field Ph: 416 555 0177",PASS
+patient-lookup.js,"Full patient search, phone field T: 4165550177",PASS
+patient-lookup.js,"Full patient search, phone field *416-555-0177",PASS
+patient-lookup.js,"Full patient search, phone field 416-555-0177*",PASS
+patient-lookup.js,"Full patient search, phone field *416-555-0177*",PASS
+patient-lookup.js,"Full patient search, phone field room 4165550177",PASS
+patient-lookup.js,"Full patient search, phone field 4165550177 results",PASS
+patient-lookup.js,"Full patient search, phone field +1 416 555 0177",PASS
+patient-lookup.js,"Full patient search, phone field 647-555-0188",PASS
+patient-lookup.js,"Full patient search, phone field Tel: 647-555-0188",PASS
+patient-lookup.js,"Full patient search, phone field 416.555.0177",PASS
+patient-lookup.js,"Full patient search, phone field (416) 555–0177",PASS
+spoken-language.js,Preserve French during an unrelated chart number edit,PASS
+spoken-language.js,Preserve Norwegian during an unrelated chart number edit,PASS
+spoken-language.js,"Preserve Bokmål, Norwegian during an unrelated chart number edit",FAIL
+spoken-language.js,Preserve Cree during an unrelated chart number edit,PASS
+spoken-language.js,Preserve French (Canada) during an unrelated chart number edit,FAIL
+spoken-language.js,Preserve NOB during an unrelated chart number edit,FAIL
+spoken-language.js,Registration offers the Norwegian Bokmål spelling from the UTF-8 resource,FAIL
+rx-monitoring.js,Take 2 tablets daily for 5 days. Monitor pulse twice daily.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Monitor pulse every 6 hours.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Check blood pressure in 2 weeks.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Repeat blood work in 7 days.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Follow up in 10 days.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Check glucose once a day.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Monitor glucose QID.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Check BP BID and record results.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. BP should be checked twice daily.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Check temperature every 4 hours.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Check weight daily for 2 weeks.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Check INR in 3 days.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Test blood sugar before meals and at bedtime.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Record weight twice daily.,PASS
+rx-monitoring.js,Take 2 tablets daily for 5 days. Return in 3 weeks.,PASS
+rx-monitoring.js,Take 1 tablet twice daily for 7 days. Store at 15 to 30 degrees.,PASS
+rx-monitoring.js,Check glucose QID. Take 2 tablets daily for 5 days.,PASS
+rx-monitoring.js,Monitor pulse twice daily. Take 1 tablet twice daily for 7 days.,PASS
+rx-monitoring.js,Test blood sugar before meals and at bedtime. Take 2 tablets daily for 5 days.,PASS
+rx-monitoring.js,Check blood pressure every 6 hours. Take 1 tablet twice daily for 7 days.,PASS
+vitals-retry.js,Vitals validation displays human-readable messages without HTML list tags,FAIL
+vitals-retry.js,"Lost Vitals acknowledgment, recover via automatic",PASS
+vitals-retry.js,"Lost Vitals acknowledgment, recover via chart",PASS
+vitals-retry.js,"Lost Vitals acknowledgment, recover via popup",PASS
+vitals-retry.js,"Lost Vitals acknowledgment, recover via close popup",PASS
