@@ -268,10 +268,12 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
             }
         }
         assertFalse(ids.isEmpty(), "no current device to remove");
-        var random = new SecureRandom();
         for (long id : ids) {
-            byte[] removal = new byte[16];
-            random.nextBytes(removal);
+            // A version 4 UUID, as the staff removal path writes: the staff panel's history read refuses any other
+            // 16 bytes, and these tests read that panel after the removal.
+            var removalId = UUID.randomUUID();
+            byte[] removal = java.nio.ByteBuffer.allocate(16).putLong(removalId.getMostSignificantBits())
+                    .putLong(removalId.getLeastSignificantBits()).array();
             try (var c = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.source.getConnection();
                     var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=?, removal_id=?, removal_reason='staff', removed_by_provider_no='999998', version=version+1 WHERE id=? AND removed_at IS NULL")) {
                 q.setTimestamp(1, Timestamp.from(Instant.ofEpochSecond(now())), UTC);
