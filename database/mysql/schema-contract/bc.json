@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "5951353919f02854f4a2c493d94407808590ef51df49989ddbe0e912b015f57b",
+ "migration_sha256": "8281f1caad22021451d01c00d113e4c77878689f8389d56fbe789e3913c5e340",
  "province": "bc",
  "schema": {
   "checks": [
@@ -27,12 +27,12 @@
    [
     "mycarlos_accepted_device",
     "chk_mycarlos_accepted_evidence",
-    "`approval_kind` = 'staff_first' and `approved_by_provider_no` is not null and `approved_by_security_no` is not null and `staff_verification_method` is not null and `staff_verification_method` = 'in_person_device_comparison' and `predecessor_accepted_id` is null and `predecessor_version` is null and `predecessor_approval` is null or `approval_kind` = 'accepted_device' and `approved_by_provider_no` is null and `approved_by_security_no` is null and `staff_verification_method` is null and `predecessor_accepted_id` is not null and `predecessor_version` is not null and `predecessor_version` >= 0 and `predecessor_approval` is not null and octet_length(`predecessor_approval`) > 0"
+    "`approval_kind` = 'staff_first' and `approved_by_provider_no` is not null and `approved_by_security_no` is not null and `staff_verification_method` is not null and `staff_verification_method` = 'in_person_device_comparison' and `predecessor_accepted_id` is null and `predecessor_version` is null and `predecessor_approval` is null or `approval_kind` = 'accepted_device' and `approved_by_provider_no` is null and `approved_by_security_no` is null and `staff_verification_method` is null and `predecessor_accepted_id` is not null and `predecessor_version` is not null and `predecessor_version` >= 0 and `predecessor_approval` is not null and octet_length(`predecessor_approval`) > 0 or `approval_kind` = 'code' and `predecessor_accepted_id` is null and `predecessor_version` is null and `predecessor_approval` is null and (`approved_by_provider_no` is null and `approved_by_security_no` is null and `staff_verification_method` is null or `approved_by_provider_no` is not null and `approved_by_security_no` is not null and `staff_verification_method` = 'in_person_device_comparison')"
    ],
    [
     "mycarlos_accepted_device",
     "chk_mycarlos_accepted_kind",
-    "`approval_kind` in ('staff_first','accepted_device')"
+    "`approval_kind` in ('staff_first','accepted_device','code')"
    ],
    [
     "mycarlos_accepted_device",
@@ -132,17 +132,17 @@
    [
     "mycarlos_device_approval_challenge",
     "chk_mycarlos_challenge_evidence",
-    "`approval_kind` = 'staff_first' and `consumed_approval_jti` is null and `consumed_approval` is null and `consumed_approval_sha256` is null or `approval_kind` = 'accepted_device' and (`consumed_at` is null and `consumed_approval_jti` is null and `consumed_approval` is null and `consumed_approval_sha256` is null or `consumed_at` is not null and `consumed_approval_jti` is not null and `consumed_approval` is not null and octet_length(`consumed_approval`) > 0 and `consumed_approval_sha256` is not null)"
+    "`approval_kind` in ('staff_first','code') and `consumed_approval_jti` is null and `consumed_approval` is null and `consumed_approval_sha256` is null or `approval_kind` = 'accepted_device' and (`consumed_at` is null and `consumed_approval_jti` is null and `consumed_approval` is null and `consumed_approval_sha256` is null or `consumed_at` is not null and `consumed_approval_jti` is not null and `consumed_approval` is not null and octet_length(`consumed_approval`) > 0 and `consumed_approval_sha256` is not null)"
    ],
    [
     "mycarlos_device_approval_challenge",
     "chk_mycarlos_challenge_kind",
-    "`approval_kind` in ('staff_first','accepted_device')"
+    "`approval_kind` in ('staff_first','accepted_device','code')"
    ],
    [
     "mycarlos_device_approval_challenge",
     "chk_mycarlos_challenge_predecessor",
-    "`approval_kind` = 'staff_first' and `predecessor_accepted_id` is null and `predecessor_device_key_id` is null and `predecessor_version` is null or `approval_kind` = 'accepted_device' and `binding_id` is not null and `predecessor_accepted_id` is not null and `predecessor_device_key_id` is not null and `predecessor_version` is not null and `predecessor_version` >= 0"
+    "`approval_kind` in ('staff_first','code') and `predecessor_accepted_id` is null and `predecessor_device_key_id` is null and `predecessor_version` is null or `approval_kind` = 'accepted_device' and `binding_id` is not null and `predecessor_accepted_id` is not null and `predecessor_device_key_id` is not null and `predecessor_version` is not null and `predecessor_version` >= 0"
    ],
    [
     "mycarlos_device_approval_challenge",
@@ -158,6 +158,36 @@
     "mycarlos_device_approval_challenge",
     "chk_mycarlos_challenge_time",
     "`expires_at` > `issued_at` and `expires_at` <= `issued_at` + interval 600 second"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_attempts",
+    "`wrong_attempts` between 0 and 5"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_policy",
+    "`policy` in ('code','code_and_staff')"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_refused",
+    "`refused_at` is null or `wrong_attempts` = 5"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_terminal",
+    "`matched_at` is null or `refused_at` is null"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_time",
+    "`expires_at` > `issued_at` and `expires_at` <= `issued_at` + interval 600 second"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "chk_mycarlos_code_version",
+    "`version` >= 0"
    ],
    [
     "mycarlos_device_approval_outbox",
@@ -8732,6 +8762,222 @@
     "utf8mb4_general_ci",
     null,
     6
+   ],
+   [
+    "appointment_reminder",
+    "appointment_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "appointment_reminder",
+    "attempts",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "appointment_reminder",
+    "channel",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "appointment_reminder",
+    "claim_token",
+    "varchar(64)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    16
+   ],
+   [
+    "appointment_reminder",
+    "claimed_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    17
+   ],
+   [
+    "appointment_reminder",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "appointment_reminder",
+    "last_attempt_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "appointment_reminder",
+    "last_email_log_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "appointment_reminder",
+    "last_sms_transaction_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    15
+   ],
+   [
+    "appointment_reminder",
+    "last_status",
+    "varchar(32)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "appointment_reminder",
+    "requested",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "appointment_reminder",
+    "requested_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "appointment_reminder",
+    "requested_by",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "appointment_reminder",
+    "sent_for",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "appointment_reminder",
+    "sent_for_demographic_no",
+    "int(11)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "appointment_reminder",
+    "updated_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "appointment_reminder",
+    "updated_by",
+    "varchar(6)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "appointment_reminder",
+    "version",
+    "bigint(20)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    18
    ],
    [
     "appointment_status",
@@ -170542,6 +170788,162 @@
     14
    ],
    [
+    "mycarlos_device_approval_code",
+    "challenge_id",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "clinic_id",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "code_key_id",
+    "binary(16)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "code_mac",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "emailed_at",
+    "datetime(6)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "expires_at",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "issued_at",
+    "datetime(6)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "matched_at",
+    "datetime(6)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "policy",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "ascii",
+    "ascii_bin",
+    null,
+    4
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "refused_at",
+    "datetime(6)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "request_id",
+    "binary(16)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "version",
+    "bigint(20)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    13
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "wrong_attempts",
+    "int(11)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
     "mycarlos_device_approval_outbox",
     "body_sha256",
     "binary(32)",
@@ -186271,6 +186673,61 @@
     "NO"
    ],
    [
+    "appointment_reminder",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_appointment_channel_uidx",
+    0,
+    1,
+    "appointment_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_appointment_channel_uidx",
+    0,
+    2,
+    "channel",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_channel_status_idx",
+    1,
+    1,
+    "channel",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_channel_status_idx",
+    1,
+    2,
+    "last_status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "appointment_status",
     "PRIMARY",
     0,
@@ -194059,6 +194516,105 @@
     "NO"
    ],
    [
+    "mycarlos_device_approval_code",
+    "PRIMARY",
+    0,
+    1,
+    "challenge_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_issued",
+    1,
+    1,
+    "clinic_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_issued",
+    1,
+    2,
+    "issued_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_open",
+    1,
+    1,
+    "clinic_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_open",
+    1,
+    2,
+    "matched_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_open",
+    1,
+    3,
+    "refused_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "ix_mycarlos_code_open",
+    1,
+    4,
+    "expires_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "uq_mycarlos_code_request",
+    0,
+    1,
+    "clinic_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "uq_mycarlos_code_request",
+    0,
+    2,
+    "request_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "mycarlos_device_approval_outbox",
     "PRIMARY",
     0,
@@ -198558,6 +199114,33 @@
     null
    ],
    [
+    "appointment_reminder",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_appointment_channel_uidx",
+    1,
+    "appointment_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "appointment_reminder",
+    "appointment_reminder_appointment_channel_uidx",
+    2,
+    "channel",
+    null,
+    null,
+    null
+   ],
+   [
     "appointment_status",
     "PRIMARY",
     1,
@@ -202086,6 +202669,42 @@
     null
    ],
    [
+    "mycarlos_device_approval_code",
+    "PRIMARY",
+    1,
+    "challenge_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "fk_mycarlos_code_challenge",
+    1,
+    "challenge_id",
+    "$self",
+    "mycarlos_device_approval_challenge",
+    "challenge_id"
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "uq_mycarlos_code_request",
+    1,
+    "clinic_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "mycarlos_device_approval_code",
+    "uq_mycarlos_code_request",
+    2,
+    "request_id",
+    null,
+    null,
+    null
+   ],
+   [
     "mycarlos_device_approval_outbox",
     "PRIMARY",
     1,
@@ -204123,6 +204742,13 @@
     "RESTRICT"
    ],
    [
+    "mycarlos_device_approval_code",
+    "fk_mycarlos_code_challenge",
+    "mycarlos_device_approval_challenge",
+    "RESTRICT",
+    "RESTRICT"
+   ],
+   [
     "mycarlos_device_approval_outbox",
     "fk_mycarlos_approval_outbox_challenge",
     "mycarlos_device_approval_challenge",
@@ -204806,6 +205432,12 @@
    ],
    [
     "appointmentType",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "appointment_reminder",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"
@@ -206594,6 +207226,12 @@
    ],
    [
     "mycarlos_device_approval_challenge",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "mycarlos_device_approval_code",
     "InnoDB",
     "Dynamic",
     "utf8mb4_bin"

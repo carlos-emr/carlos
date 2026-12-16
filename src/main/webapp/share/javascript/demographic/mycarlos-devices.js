@@ -46,6 +46,14 @@
             if (sending.stopped) line.className = 'delivery-warning';
             list.append(line);
         }
+        // A clinic-wide fact (too many wrong codes today, or the code limit setting is invalid): emailed
+        // codes approve nobody until it clears, so new devices wait here for staff.
+        if (state.clinicCodesPaused === true) {
+            const notice = element('p', text('codes.paused'));
+            notice.className = 'mycarlos-devices-notice';
+            notice.setAttribute('role', 'note');
+            list.append(notice);
+        }
         if (!state.pending.length && !state.devices.length) list.append(element('p', text('none')));
         state.devices.forEach(device => {
             const entry = element('div');

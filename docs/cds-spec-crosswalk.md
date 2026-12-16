@@ -113,3 +113,17 @@ comparisons. Validation passed 66 equality/revision/access/persistence cases and
 91 CDS core projection, category-boundary and schema-crosswalk cases. The schema
 pins, 407 paths, 130 choice arms and synthetic fixture bytes are retained;
 regeneration updates the reader fingerprint and canonical review binding.
+
+## Appointment reminder reader recheck
+
+The `Demographic` source fingerprint is refreshed for the email appointment
+reminder change (#6160). `Demographic.java` changes only the display method
+`getRosterStatusDisplay(Locale)`: a SpotBugs `IMPROPER_UNICODE` suppression and
+a case-insensitive `NR` branch that returns the localized "Not Rostered" text
+for the appointment pages and the REST embedded snapshot's display field. The
+CDS import and export readers use the stored roster-status code and do not call
+that method, so the executable CDS mapping, normalization and retained-source
+behavior are unchanged. The schema pins, 407 paths, 130 choice arms and
+synthetic fixture bytes remain unchanged. Regeneration updates the reviewed
+fingerprint and its canonical inventory binding; it does not waive native,
+installed or release qualification.

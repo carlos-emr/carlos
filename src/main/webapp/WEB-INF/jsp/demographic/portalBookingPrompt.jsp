@@ -15,6 +15,11 @@
                                              the appointment's patient field, so the controls lock
                                              when that patient is changed before saving.
 
+    Portal off : Renders nothing when the portal is switched off (PatientPortalSettings.isConfigured(),
+                 the same test PortalJsonAction.portalService() makes). The box's first request would
+                 otherwise be answered 503 portal_not_configured on every page that includes it, the
+                 default for a clinic that does not use the portal.
+
     Security   : Renders nothing unless the user has _demographic read, circle-of-care access to
                  the patient and _portal.booking_prompt read. The create controls also need
                  _portal.booking_prompt write. The server action
@@ -27,6 +32,7 @@
 
     @since 2026-10-01
 --%>
+<%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings" %>
 <%@ page import="io.github.carlos_emr.carlos.integration.patientportal.PortalStaffContextResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -35,6 +41,8 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
+    // Portal switched off: no box, so nothing asks the booking prompt route, which would answer 503.
+    if (!PatientPortalSettings.isConfigured()) { return; }
     int portalPatient;
     try { portalPatient = Integer.parseInt(request.getParameter("portalBookingPatient")); }
     catch (NumberFormatException invalid) { return; }
