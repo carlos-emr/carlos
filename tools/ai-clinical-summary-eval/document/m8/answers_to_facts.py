@@ -17,7 +17,8 @@ own quote for a kept fact, else from the statement), each as a group holding its
 
 Keep: the drafted statement and its quote. Fix: the clinician's text replaces the statement (the old quote is dropped: it described
 the old wording). Drop: not a required fact. No answer: PENDING; the run refuses unless --allow-pending (a pending fact is never
-treated as kept). Added: one fact per non-empty line (a leading star makes it critical).
+treated as kept). Added: one fact per non-empty line (a leading "★", or "*" against the text, makes it critical; a list bullet "* ", "- " or
+"• " does not, and is removed).
 
 NOTHING here prints a fact, a statement, a quote or a document label: stdout has counts only, per note by position."""
 import argparse
@@ -32,6 +33,7 @@ having into later other since still such than that their them then there these t
 where which while with without would your patient patients noted note stated states given history reported report recorded""".split())
 WORD = re.compile(r"[A-Za-z][A-Za-z'\-]+")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
+BULLET = re.compile(r"^[*\-•]\s+")
 MAX_WORDS, MAX_NUMBERS = 3, 3
 
 
@@ -132,7 +134,10 @@ def convert(notes, verdicts, added, labels, allow_pending=False):
         number = 0
         for line in (extra.get("text") or "").splitlines():
             line = line.strip()
-            critical = line[:1] in ("★", "*") and len(line) > 1
+            # A list bullet ("* ", "- ", "• ", as a clinician types a list) is not a star: only "★", or "*" written against the
+            # text ("*Penicillin allergy"), makes the fact critical (#6450 review F3).
+            line = BULLET.sub("", line)
+            critical = (line[:1] == "★" or (line[:1] == "*" and line[1:2].strip() != "")) and len(line) > 1
             line = " ".join(line.lstrip("★* ").split())
             if not line:
                 continue
