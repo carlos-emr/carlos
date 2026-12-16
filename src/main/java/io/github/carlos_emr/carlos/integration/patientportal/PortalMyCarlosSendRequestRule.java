@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +28,40 @@ final class PortalMyCarlosSendRequestRule {
     /** The patient's any-time settings, as CARLOS holds them. */
     record AnyTime(boolean clinicSwitchOn, boolean patientSwitchOn, int sentToday, int dailyCap) {}
 
+    /** What the gate looks up, in this clinic. */
+    interface Lookups {
+        /** The request CARLOS issued under this reference, whoever it was for. */
+        Optional<PortalUploadRequestDao.Row> request(String requestRef) throws IOException;
+
+        /** The patient's any-time settings and today's count of any-time messages. */
+        AnyTime anyTime(int demographicNo) throws IOException;
+
+        /** Whether this device's message id was already claimed with another chain head. */
+        boolean seenWithAnotherHead(String deviceKeyId, String messageId, String chainHead) throws IOException;
+    }
+
     private PortalMyCarlosSendRequestRule() {}
+
+    /**
+     * The opener's gate for one claimed message: the request step, then the already-seen step, in the
+     * contract's adapter order. The same device, message id and chain head again never reaches here: it
+     * is answered with the original acknowledgement before anything is opened.
+     *
+     * @param chainHead the message head from the outer record, which the opener checks against the chunks
+     */
+    static PortalMyCarlosSendOpener.Gate gate(Lookups lookups, String chainHead) {
+        return (envelope, device) -> {
+            String ref = (String) envelope.get("request_ref");
+            String reason = ref == null
+                    ? check(envelope, Optional.empty(), device, lookups.anyTime(device.demographicNo()))
+                    : check(envelope, lookups.request(ref), device, null);
+            if (reason != null) {
+                return reason;
+            }
+            return lookups.seenWithAnotherHead((String) envelope.get("device_key_id"),
+                    (String) envelope.get("message_id"), chainHead) ? "duplicate_message" : null;
+        };
+    }
 
     /**
      * @param envelope the signed envelope (its {@code request_ref} and attachments)

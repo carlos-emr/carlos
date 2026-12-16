@@ -93,6 +93,71 @@ class PortalMyCarlosSendRequestRuleUnitTest {
                 Optional.of(request("withdrawn", 7, RECIPIENT)), DEVICE, OFF)).isEqualTo("request_closed");
     }
 
+    /** FAKE lookups that record what was asked. */
+    private static final class Lookups implements PortalMyCarlosSendRequestRule.Lookups {
+        final List<String> asked = new ArrayList<>();
+        Optional<PortalUploadRequestDao.Row> request =
+                Optional.of(PortalMyCarlosSendRequestRuleUnitTest.request("open", 7, RECIPIENT));
+        AnyTime anyTime = new AnyTime(true, true, 0, 5);
+        boolean seen;
+
+        @Override
+        public Optional<PortalUploadRequestDao.Row> request(String requestRef) {
+            asked.add("request " + requestRef);
+            return request;
+        }
+
+        @Override
+        public AnyTime anyTime(int demographicNo) {
+            asked.add("anyTime " + demographicNo);
+            return anyTime;
+        }
+
+        @Override
+        public boolean seenWithAnotherHead(String deviceKeyId, String messageId, String chainHead) {
+            asked.add("seen " + deviceKeyId + " " + messageId + " " + chainHead);
+            return seen;
+        }
+    }
+
+    private static Map<String, Object> signed(String ref) {
+        Map<String, Object> envelope = envelope(ref, 100);
+        envelope.put("device_key_id", "kid-FAKE");
+        envelope.put("message_id", "msg-FAKE");
+        return envelope;
+    }
+
+    @Test
+    @DisplayName("should gate a request's answer by its request, then by whether it was seen with another head")
+    void shouldGateAnAnswer_byItsRequestThenSeen() throws Exception {
+        Lookups lookups = new Lookups();
+        PortalMyCarlosSendOpener.Gate gate = PortalMyCarlosSendRequestRule.gate(lookups, "head-FAKE");
+
+        assertThat(gate.check(signed(REF), DEVICE)).isNull();
+        assertThat(lookups.asked).containsExactly("request " + REF, "seen kid-FAKE msg-FAKE head-FAKE");
+
+        lookups.seen = true;
+        assertThat(gate.check(signed(REF), DEVICE)).isEqualTo("duplicate_message");
+
+        lookups.asked.clear();
+        lookups.request = Optional.of(request("withdrawn", 7, RECIPIENT));
+        assertThat(gate.check(signed(REF), DEVICE)).as("the request step comes first").isEqualTo("request_closed");
+        assertThat(lookups.asked).containsExactly("request " + REF);
+    }
+
+    @Test
+    @DisplayName("should gate a message without a request by the patient's any-time settings")
+    void shouldGateAnAnyTimeMessage_byThePatientsSettings() throws Exception {
+        Lookups lookups = new Lookups();
+        PortalMyCarlosSendOpener.Gate gate = PortalMyCarlosSendRequestRule.gate(lookups, "head-FAKE");
+
+        assertThat(gate.check(signed(null), DEVICE)).isNull();
+        assertThat(lookups.asked).containsExactly("anyTime 7", "seen kid-FAKE msg-FAKE head-FAKE");
+
+        lookups.anyTime = new AnyTime(true, true, 5, 5);
+        assertThat(gate.check(signed(null), DEVICE)).isEqualTo("request_required");
+    }
+
     @Test
     @DisplayName("should take a message without a request only with both switches on and under the day's cap")
     void shouldTakeAnAnyTimeMessage_onlyWhenAllowed() {
