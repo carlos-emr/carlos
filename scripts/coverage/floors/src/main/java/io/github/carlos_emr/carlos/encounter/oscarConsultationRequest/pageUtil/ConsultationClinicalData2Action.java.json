@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationClinicalData2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 85.71428571428571,
+    "instructions": 87.36263736263736,
+    "branches": 75.0,
+    "missedLines": [
+      94,
+      136,
+      181,
+      309,
+      327
+    ],
+    "missedBranchLines": [
+      92,
+      93,
+      108
+    ],
+    "executableLines": 34,
+    "sourceBlob": "08ff238977787e27059b8d463b62122345a5bd97"
+  },
+  "evidenceSha256": "ad667dcafe2cc2ce37dfc449c0a435cbc068b38b83e43033f6ad89e55f939129"
+}

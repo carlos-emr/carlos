@@ -86,6 +86,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
     @BeforeEach
     void prepareFullSave() throws Exception {
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         locks = mock(CasemgmtNoteLockDao.class);
         OwnedNoteLockSaves.runWhileHeld(manager, locks);
         // These are resolved by field initializers before Struts can inject the action.
@@ -121,6 +122,9 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         note.setId(501L);
         note.setDemographic_no("101");
         note.setProgram_no("7");
+        when(manager.getNote("501")).thenReturn(note);
+        when(manager.filterNotes(mockLoggedInInfo, "999998", java.util.List.of(note), "7"))
+                .thenReturn(java.util.List.of(note));
         note.setNote("Original FAKE note");
         note.setHistory("Original history");
         note.setHourOfEncounterTime(5);

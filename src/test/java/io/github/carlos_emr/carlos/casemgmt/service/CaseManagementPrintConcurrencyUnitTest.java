@@ -134,7 +134,7 @@ class CaseManagementPrintConcurrencyUnitTest {
         when(login.getLoggedInProviderNo()).thenReturn("991001");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("demographicNo", Integer.toString(patient));
-        request.setParameter("extPrintConcurrency", "true");
+        request.setParameter("extPrintMeasurements", "true");
         ChartProgramContext.remember(request, "0");
         boolean[] exclusive = {false};
         ExtPrint extension = (printer, scoped) -> {
@@ -166,7 +166,10 @@ class CaseManagementPrintConcurrencyUnitTest {
                 return actual;
             });
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-            spring.when(() -> SpringUtils.getBean("extPrintConcurrency")).thenReturn(extension);
+            var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+            when(security.hasPrivilege(login, "_measurement", "r", Integer.toString(patient))).thenReturn(true);
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean("extPrintMeasurements")).thenReturn(extension);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             new CaseManagementPrint().doPrint(login, patient, false, new String[]{Integer.toString(patient)},
                     false, false, false, false, false, false, null, null, request, bytes);

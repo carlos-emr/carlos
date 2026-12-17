@@ -62,6 +62,9 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("501")).thenReturn(note);
         when(manager.getHistory("501")).thenReturn(java.util.List.of(note));
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+                new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         action.caseManagementMgr = manager;
         security = mock(SecurityInfoManager.class);
         injectDependency(action, "securityInfoManager", security);

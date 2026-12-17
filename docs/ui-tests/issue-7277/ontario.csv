@@ -1,0 +1,807 @@
+Replay,Case,Result
+ohip-catalog.js,4.7 service code shape,FAIL
+ohip-catalog.js,4.7 non-laboratory unit fee above 500000 cents,FAIL
+ohip-catalog.js,4.7 finite nonnegative cents,PASS
+ohip-catalog.js,duplicate effective service rows,PASS
+ohip-catalog.js,duplicate active diagnoses,PASS
+ohip-catalog.js,diagnoses with empty display names,PASS
+ohip-catalog.js,diagnoses absent from active demo list,FAIL
+ohip-catalog.js,active diagnoses absent from archived list,PASS
+ohip-catalog.js,4.13 professional A1-A6 listed in demo without SLI flag,FAIL
+ohip-catalog.js,4.13 technical A7 listed in demo without SLI flag,FAIL
+ohip-simulation.js,OHIP 4.14 worked example expects pass,PASS
+ohip-simulation.js,OHIP 4.14 changed digit 1 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 2 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 3 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 4 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 5 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 6 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 7 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 8 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 9 expects flag,FAIL
+ohip-simulation.js,OHIP 4.14 changed digit 10 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 short card expects flag,PASS
+ohip-simulation.js,OHIP 4.7 non-numeric card expects flag,PASS
+ohip-simulation.js,OHIP 4.7 alphabetic version length 1 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 alphabetic version length 2 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 version ## expects flag,PASS
+ohip-simulation.js,OHIP 4.7 version 12 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 version Z2 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 manual review Y expects pass,PASS
+ohip-simulation.js,OHIP 4.7 manual review blank expects pass,PASS
+ohip-simulation.js,OHIP 4.7 manual review N expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 manual review 1 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 referral 12345 expects flag,PASS
+ohip-simulation.js,OHIP 4.7 referral ABCDEF expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HDS expects pass,PASS
+ohip-simulation.js,OHIP 4.7 HDS missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HED expects pass,PASS
+ohip-simulation.js,OHIP 4.7 HED missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HIP expects pass,PASS
+ohip-simulation.js,OHIP 4.7 HIP missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 HIP missing admission expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HOP expects pass,PASS
+ohip-simulation.js,OHIP 4.7 HOP missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HRP expects pass,PASS
+ohip-simulation.js,OHIP 4.7 HRP missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location RTF expects pass,PASS
+ohip-simulation.js,OHIP 4.7 RTF missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 RTF missing admission expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location IHF expects pass,PASS
+ohip-simulation.js,OHIP 4.13 location OFF expects pass,PASS
+ohip-simulation.js,OHIP 4.13 location OTN expects pass,PASS
+ohip-simulation.js,OHIP 4.13 location PDF expects pass,PASS
+ohip-simulation.js,OHIP 4.13 location 3821 expects pass,PASS
+ohip-simulation.js,OHIP 4.13 location ZZZ expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location HI expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location H0P expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 location 123 expects flag,FAIL
+ohip-simulation.js,OHIP 4.16 HCP payee P expects pass,PASS
+ohip-simulation.js,OHIP 4.16 HCP payee S expects pass,PASS
+ohip-simulation.js,OHIP 4.16 HCP payee X expects flag,FAIL
+ohip-simulation.js,OHIP 4.16 WCB payee P expects pass,PASS
+ohip-simulation.js,OHIP 4.16 WCB payee S expects flag,FAIL
+ohip-simulation.js,OHIP 4.16 WCB payee X expects flag,FAIL
+ohip-simulation.js,OHIP 4.17 WSIB excluded T101A expects flag,FAIL
+ohip-simulation.js,OHIP 4.17 WSIB excluded V302A expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 1 services for 5000.00 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 1 services for 5000.01 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 2 services for 34.70 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 3 services for 34.70 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 3 services for 34.71 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 99 services for 49.50 expects pass,PASS
+ohip-simulation.js,OHIP 4.7 99 services for 49.51 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 0 services for 0.00 expects flag,PASS
+ohip-simulation.js,OHIP 4.7 service later than batch expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 admission after service expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 invalid leap day expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 valid leap day expects pass,PASS
+ohip-simulation.js,OHIP 4.10 A005A missing referral expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 A330A missing referral expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 C002A missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 W001A missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 H001A missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 T101A missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 Z777A missing master expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 C002A missing admission expects flag,FAIL
+ohip-simulation.js,OHIP 4.10 W010A missing admission expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 A007A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 B990A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 C002A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 D001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 E077A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 E102A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 E359A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 F001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 G390A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 G400A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 G402A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 G423A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 G800A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 H002A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 K005A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 M001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 N001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 P009A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 R001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 S001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 T100A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 U021A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 U236A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 V302A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 V409A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 W001A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 Z777A missing diagnosis expects flag,FAIL
+ohip-simulation.js,OHIP 4.9 A330A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 A998A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 C101A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 C110A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 H001A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 K017A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 K056A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 P001A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.9 W010A diagnosis exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 C983B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 C985C single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 E101B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 E005C single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 G176B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 J100C single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 J399B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 P015C single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 X001B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 Y602C single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 Z431B single-unit exception expects pass,PASS
+ohip-simulation.js,OHIP 4.11 R110B single unit expects flag,FAIL
+ohip-simulation.js,OHIP 4.11 R110C single unit expects flag,FAIL
+ohip-simulation.js,OHIP 4.11 S318B single unit expects flag,FAIL
+ohip-simulation.js,OHIP 4.11 S318C single unit expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP G104A expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP G104A expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP G111A expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP G111A expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP J102B expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP J102B expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP J602B expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP J602B expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP X182B expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP X182B expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP X183B expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP X183B expects pass,PASS
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HIP X184B expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 A7 technical fee with HOP X184B expects pass,PASS
+ohip-simulation.js,OHIP 4.13 diagnostic SLI absent J102C expects flag,FAIL
+ohip-simulation.js,OHIP 4.13 diagnostic SLI present J102C expects pass,PASS
+ohip-simulation.js,OHIP 4.13 diagnostic SLI absent J103C expects flag,PASS
+ohip-simulation.js,OHIP 4.13 diagnostic SLI present J103C expects pass,PASS
+ohip-simulation.js,OHIP 4.13 diagnostic SLI absent J301C expects flag,PASS
+ohip-simulation.js,OHIP 4.13 diagnostic SLI present J301C expects pass,PASS
+ohip-simulation.js,OHIP 4.7 invalid format A00XA expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 invalid format A007D expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 invalid format I007A expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 invalid format O007A expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 invalid format 7007A expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 short diagnosis 2 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 short diagnosis 25 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 referred laboratory L700A 1234 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 referred laboratory L100B 1234 expects flag,FAIL
+ohip-simulation.js,OHIP 4.7 referred laboratory L100A ABCD expects flag,FAIL
+ohip-required-fields.js,4.10 missing referral for A006A A015A A016A A020A A025A A026A A035A A036A,FAIL
+ohip-required-fields.js,4.10 missing referral for A045A A046A A050A A055A A065A A066A A070A A075A,FAIL
+ohip-required-fields.js,4.10 missing referral for A076A A085A A086A A095A A096A A115A A135A A136A,FAIL
+ohip-required-fields.js,4.10 missing referral for A145A A150A A155A A156A A160A A165A A166A A175A,FAIL
+ohip-required-fields.js,4.10 missing referral for A176A A180A A185A A186A A190A A191A A192A A195A,FAIL
+ohip-required-fields.js,4.10 missing referral for A196A A197A A198A A205A A206A A215A A220A A225A,FAIL
+ohip-required-fields.js,4.10 missing referral for A226A A235A A236A A250A A253A A256A A265A A266A,FAIL
+ohip-required-fields.js,4.10 missing referral for A275A A285A A286A A315A A316A A325A A332A A335A,FAIL
+ohip-required-fields.js,4.10 missing referral for A345A A346A A355A A356A A365A A375A A385A A395A,FAIL
+ohip-required-fields.js,4.10 missing referral for A400A A405A A415A A416A A425A A435A A445A A446A,FAIL
+ohip-required-fields.js,4.10 missing referral for A460A A465A A466A A470A A475A A476A A480A A485A,FAIL
+ohip-required-fields.js,4.10 missing referral for A486A A515A A525A A545A A565A A575A A585A A586A,FAIL
+ohip-required-fields.js,4.10 missing referral for A595A A600A A605A A606A A615A A616A A625A A626A,FAIL
+ohip-required-fields.js,4.10 missing referral for A635A A636A A645A A646A A655A A665A A667A A675A,FAIL
+ohip-required-fields.js,4.10 missing referral for A695A A735A A745A A765A A770A A775A A795A A800A,FAIL
+ohip-required-fields.js,4.10 missing referral for A801A A802A A813A A815A A816A A835A A845A A865A,FAIL
+ohip-required-fields.js,4.10 missing referral for A895A A905A A911A A912A A935A A945A C005A C006A,FAIL
+ohip-required-fields.js,4.10 missing referral for C015A C016A C025A C026A C035A C036A C045A C046A,FAIL
+ohip-required-fields.js,4.10 missing referral for C050A C055A C056A C065A C066A C075A C076A C085A,FAIL
+ohip-required-fields.js,4.10 missing referral for C086A C095A C096A C097A C130A C135A C136A C150A,FAIL
+ohip-required-fields.js,4.10 missing referral for C155A C156A C160A C165A C166A C175A C176A C180A,FAIL
+ohip-required-fields.js,4.10 missing referral for C185A C186A C190A C195A C196A C205A C206A C215A,FAIL
+ohip-required-fields.js,4.10 missing referral for C220A C223A C225A C226A C231A C235A C236A C245A,FAIL
+ohip-required-fields.js,4.10 missing referral for C246A C255A C260A C265A C266A C275A C285A C286A,FAIL
+ohip-required-fields.js,4.10 missing referral for C315A C316A C325A C330A C332A C335A C345A C346A,FAIL
+ohip-required-fields.js,4.10 missing referral for C355A C356A C365A C375A C384A C385A C395A C400A,FAIL
+ohip-required-fields.js,4.10 missing referral for C405A C415A C416A C425A C435A C445A C446A C460A,FAIL
+ohip-required-fields.js,4.10 missing referral for C465A C466A C470A C475A C476A C485A C486A C515A,FAIL
+ohip-required-fields.js,4.10 missing referral for C525A C545A C565A C575A C585A C586A C590A C595A,FAIL
+ohip-required-fields.js,4.10 missing referral for C600A C605A C606A C615A C616A C625A C626A C635A,FAIL
+ohip-required-fields.js,4.10 missing referral for C636A C645A C646A C655A C662A C665A C667A C675A,FAIL
+ohip-required-fields.js,4.10 missing referral for C682A C695A C735A C745A C765A C770A C775A C795A,FAIL
+ohip-required-fields.js,4.10 missing referral for C800A C801A C802A C813A C815A C816A C835A C845A,FAIL
+ohip-required-fields.js,4.10 missing referral for C865A C895A C905A C911A C912A C935A C945A H055A,FAIL
+ohip-required-fields.js,4.10 missing referral for H065A V844A V848A W025A W026A W035A W036A W045A,FAIL
+ohip-required-fields.js,4.10 missing referral for W046A W055A W065A W066A W075A W076A W085A W086A,FAIL
+ohip-required-fields.js,4.10 missing referral for W095A W096A W105A W106A W130A W150A W155A W156A,FAIL
+ohip-required-fields.js,4.10 missing referral for W160A W165A W166A W175A W176A W180A W185A W186A,FAIL
+ohip-required-fields.js,4.10 missing referral for W190A W196A W220A W225A W226A W231A W235A W236A,FAIL
+ohip-required-fields.js,4.10 missing referral for W255A W265A W266A W275A W305A W306A W310A W325A,FAIL
+ohip-required-fields.js,4.10 missing referral for W345A W346A W355A W356A W375A W385A W395A W400A,FAIL
+ohip-required-fields.js,4.10 missing referral for W405A W435A W445A W446A W460A W465A W466A W515A,FAIL
+ohip-required-fields.js,4.10 missing referral for W516A W535A W536A W565A W645A W646A W662A W667A,FAIL
+ohip-required-fields.js,4.10 missing referral for W682A W695A W765A W770A W775A W795A W845A W895A,FAIL
+ohip-required-fields.js,4.10 missing referral for W911A W912A,FAIL
+ohip-required-fields.js,4.10 missing master for A100A A933A C003A C004A C005A C006A C007A C008A,FAIL
+ohip-required-fields.js,4.10 missing master for C009A C010A C012A C013A C014A C015A C016A C017A,FAIL
+ohip-required-fields.js,4.10 missing master for C018A C019A C020A C022A C023A C024A C025A C026A,FAIL
+ohip-required-fields.js,4.10 missing master for C027A C028A C029A C032A C033A C034A C035A C036A,FAIL
+ohip-required-fields.js,4.10 missing master for C037A C038A C039A C042A C043A C044A C045A C046A,FAIL
+ohip-required-fields.js,4.10 missing master for C047A C048A C049A C050A C051A C052A C053A C054A,FAIL
+ohip-required-fields.js,4.10 missing master for C055A C056A C057A C058A C059A C062A C063A C064A,FAIL
+ohip-required-fields.js,4.10 missing master for C065A C066A C067A C068A C069A C071A C072A C073A,FAIL
+ohip-required-fields.js,4.10 missing master for C074A C075A C076A C077A C078A C079A C082A C083A,FAIL
+ohip-required-fields.js,4.10 missing master for C084A C085A C086A C087A C088A C089A C092A C093A,FAIL
+ohip-required-fields.js,4.10 missing master for C094A C095A C096A C097A C098A C099A C101A C102A,FAIL
+ohip-required-fields.js,4.10 missing master for C103A C104A C105A C106A C107A C108A C109A C110A,FAIL
+ohip-required-fields.js,4.10 missing master for C121A C122A C123A C124A C130A C131A C132A C133A,FAIL
+ohip-required-fields.js,4.10 missing master for C134A C135A C136A C137A C138A C139A C142A C143A,FAIL
+ohip-required-fields.js,4.10 missing master for C150A C151A C152A C153A C154A C155A C156A C157A,FAIL
+ohip-required-fields.js,4.10 missing master for C158A C159A C160A C161A C162A C163A C164A C165A,FAIL
+ohip-required-fields.js,4.10 missing master for C166A C167A C168A C169A C172A C173A C174A C175A,FAIL
+ohip-required-fields.js,4.10 missing master for C176A C177A C178A C179A C180A C181A C182A C183A,FAIL
+ohip-required-fields.js,4.10 missing master for C184A C185A C186A C187A C188A C189A C190A C192A,FAIL
+ohip-required-fields.js,4.10 missing master for C193A C194A C195A C196A C197A C198A C199A C202A,FAIL
+ohip-required-fields.js,4.10 missing master for C203A C204A C205A C206A C207A C208A C209A C215A,FAIL
+ohip-required-fields.js,4.10 missing master for C220A C222A C223A C225A C226A C227A C229A C231A,FAIL
+ohip-required-fields.js,4.10 missing master for C232A C233A C234A C235A C236A C237A C238A C239A,FAIL
+ohip-required-fields.js,4.10 missing master for C242A C243A C244A C245A C246A C247A C248A C249A,FAIL
+ohip-required-fields.js,4.10 missing master for C250A C255A C260A C262A C263A C264A C265A C266A,FAIL
+ohip-required-fields.js,4.10 missing master for C268A C275A C283A C285A C286A C288A C311A C312A,FAIL
+ohip-required-fields.js,4.10 missing master for C313A C314A C315A C316A C317A C318A C319A C325A,FAIL
+ohip-required-fields.js,4.10 missing master for C330A C332A C335A C341A C342A C343A C344A C345A,FAIL
+ohip-required-fields.js,4.10 missing master for C346A C347A C348A C349A C352A C353A C354A C355A,FAIL
+ohip-required-fields.js,4.10 missing master for C356A C357A C358A C359A C365A C375A C384A C385A,FAIL
+ohip-required-fields.js,4.10 missing master for C395A C400A C405A C411A C412A C413A C414A C415A,FAIL
+ohip-required-fields.js,4.10 missing master for C416A C417A C418A C419A C425A C435A C441A C442A,FAIL
+ohip-required-fields.js,4.10 missing master for C443A C444A C445A C446A C447A C448A C449A C460A,FAIL
+ohip-required-fields.js,4.10 missing master for C461A C462A C463A C464A C465A C466A C467A C468A,FAIL
+ohip-required-fields.js,4.10 missing master for C469A C470A C471A C472A C473A C474A C475A C476A,FAIL
+ohip-required-fields.js,4.10 missing master for C477A C478A C479A C480A C481A C482A C483A C484A,FAIL
+ohip-required-fields.js,4.10 missing master for C485A C486A C487A C488A C489A C510A C511A C515A,FAIL
+ohip-required-fields.js,4.10 missing master for C525A C545A C565A C570A C575A C585A C586A C590A,FAIL
+ohip-required-fields.js,4.10 missing master for C595A C600A C601A C602A C603A C604A C605A C606A,FAIL
+ohip-required-fields.js,4.10 missing master for C607A C608A C609A C611A C612A C613A C614A C615A,FAIL
+ohip-required-fields.js,4.10 missing master for C616A C617A C618A C619A C621A C622A C623A C624A,FAIL
+ohip-required-fields.js,4.10 missing master for C625A C626A C627A C628A C629A C635A C636A C642A,FAIL
+ohip-required-fields.js,4.10 missing master for C643A C644A C645A C646A C647A C648A C649A C655A,FAIL
+ohip-required-fields.js,4.10 missing master for C661A C662A C665A C667A C675A C680A C682A C695A,FAIL
+ohip-required-fields.js,4.10 missing master for C735A C745A C760A C765A C770A C771A C775A C777A,FAIL
+ohip-required-fields.js,4.10 missing master for C795A C800A C801A C802A C813A C815A C816A C835A,FAIL
+ohip-required-fields.js,4.10 missing master for C845A C865A C882A C895A C903A C904A C905A C911A,FAIL
+ohip-required-fields.js,4.10 missing master for C912A C933A C935A C945A C960A C961A C962A C963A,FAIL
+ohip-required-fields.js,4.10 missing master for C964A C982A C983B C985C C987A C988B C989A C990A,FAIL
+ohip-required-fields.js,4.10 missing master for C991A C992A C993A C994A C995A C996A C997A C998B,FAIL
+ohip-required-fields.js,4.10 missing master for C998C C999B C999C E032A E101B E082A E083A E084A,FAIL
+ohip-required-fields.js,4.10 missing master for E475A E515A E530A E986A G185A G254A G400A G401A,FAIL
+ohip-required-fields.js,4.10 missing master for G402A G405A G406A G407A G408A G409A G412A G557A,FAIL
+ohip-required-fields.js,4.10 missing master for G558A G559A G600A G601A G602A G603A G604A G610A,FAIL
+ohip-required-fields.js,4.10 missing master for G611A G620A G621A G790A G791A G792A H002A H003A,FAIL
+ohip-required-fields.js,4.10 missing master for H007A H055A H065A H100A H101A H102A H103A H104A,FAIL
+ohip-required-fields.js,4.10 missing master for H105A H112A H113A H121A H122A H123A H124A H131A,FAIL
+ohip-required-fields.js,4.10 missing master for H132A H133A H134A H151A H152A H153A H154A H262A,FAIL
+ohip-required-fields.js,4.10 missing master for H263A H267A H312A H317A H319A H960A H961A H962A,FAIL
+ohip-required-fields.js,4.10 missing master for H963A H964A H980A H981A H984A H985A H986A H987A,FAIL
+ohip-required-fields.js,4.10 missing master for H988A H989A K061A K121A K191A K199A K705A K960A,FAIL
+ohip-required-fields.js,4.10 missing master for K961A K962A K963A K964A K990A K991A K992A K993A,FAIL
+ohip-required-fields.js,4.10 missing master for K994A K995A K996A K997A K998A K999A R731A R766A,FAIL
+ohip-required-fields.js,4.10 missing master for R767A S152A S207A S752A S756A S785A S900C T652A,FAIL
+ohip-required-fields.js,4.10 missing master for T657A U960A U961A U962A U963A U964A U990A U991A,FAIL
+ohip-required-fields.js,4.10 missing master for U992A U993A U994A U995A U996A U997A U998A U999A,FAIL
+ohip-required-fields.js,4.10 missing master for V844A V848A W002A W003A W004A W008A W010A W021A,FAIL
+ohip-required-fields.js,4.10 missing master for W022A W023A W025A W026A W028A W031A W032A W033A,FAIL
+ohip-required-fields.js,4.10 missing master for W035A W036A W038A W045A W046A W055A W058A W061A,FAIL
+ohip-required-fields.js,4.10 missing master for W062A W063A W065A W066A W068A W071A W072A W073A,FAIL
+ohip-required-fields.js,4.10 missing master for W074A W075A W076A W078A W085A W086A W095A W096A,FAIL
+ohip-required-fields.js,4.10 missing master for W102A W104A W105A W106A W107A W109A W113A W121A,FAIL
+ohip-required-fields.js,4.10 missing master for W130A W131A W132A W133A W134A W138A W150A W151A,FAIL
+ohip-required-fields.js,4.10 missing master for W152A W153A W154A W155A W156A W158A W160A W161A,FAIL
+ohip-required-fields.js,4.10 missing master for W162A W163A W164A W165A W166A W168A W171A W172A,FAIL
+ohip-required-fields.js,4.10 missing master for W173A W175A W176A W180A W181A W182A W183A W184A,FAIL
+ohip-required-fields.js,4.10 missing master for W185A W186A W188A W190A W196A W220A W221A W222A,FAIL
+ohip-required-fields.js,4.10 missing master for W223A W224A W225A W226A W228A W231A W232A W234A,FAIL
+ohip-required-fields.js,4.10 missing master for W235A W236A W237A W239A W252A W254A W255A W257A,FAIL
+ohip-required-fields.js,4.10 missing master for W261A W262A W265A W266A W269A W272A W274A W275A,FAIL
+ohip-required-fields.js,4.10 missing master for W277A W279A W292A W294A W297A W299A W305A W306A,FAIL
+ohip-required-fields.js,4.10 missing master for W310A W311A W312A W313A W314A W318A W325A W345A,FAIL
+ohip-required-fields.js,4.10 missing master for W346A W355A W356A W375A W385A W395A W400A W402A,FAIL
+ohip-required-fields.js,4.10 missing master for W404A W405A W407A W409A W419A W435A W441A W442A,FAIL
+ohip-required-fields.js,4.10 missing master for W443A W444A W445A W446A W448A W460A W461A W462A,FAIL
+ohip-required-fields.js,4.10 missing master for W463A W464A W465A W466A W468A W510A W511A W512A,FAIL
+ohip-required-fields.js,4.10 missing master for W514A W515A W516A W517A W535A W536A W562A W564A,FAIL
+ohip-required-fields.js,4.10 missing master for W565A W567A W645A W646A W662A W667A W682A W695A,FAIL
+ohip-required-fields.js,4.10 missing master for W760A W765A W770A W771A W775A W777A W795A W842A,FAIL
+ohip-required-fields.js,4.10 missing master for W844A W845A W847A W849A W862A W864A W865A W867A,FAIL
+ohip-required-fields.js,4.10 missing master for W869A W872A W882A W895A W903A W904A W911A W912A,FAIL
+ohip-required-fields.js,4.10 missing master for W960A W961A W962A W963A W964A W972A W982A W990A,FAIL
+ohip-required-fields.js,4.10 missing master for W991A W992A W993A W994A W995A W996A W997A W998A,FAIL
+ohip-required-fields.js,4.10 missing master for W999A,FAIL
+ohip-required-fields.js,4.10 missing admission for A933A C003A C004A C007A C008A C009A C010A C012A,FAIL
+ohip-required-fields.js,4.10 missing admission for C013A C014A C017A C018A C019A C020A C022A C023A,FAIL
+ohip-required-fields.js,4.10 missing admission for C024A C027A C028A C029A C032A C033A C034A C037A,FAIL
+ohip-required-fields.js,4.10 missing admission for C038A C039A C042A C043A C044A C047A C048A C049A,FAIL
+ohip-required-fields.js,4.10 missing admission for C051A C052A C053A C054A C055A C057A C058A C059A,FAIL
+ohip-required-fields.js,4.10 missing admission for C062A C063A C064A C067A C068A C069A C071A C072A,FAIL
+ohip-required-fields.js,4.10 missing admission for C073A C074A C077A C078A C079A C082A C083A C084A,FAIL
+ohip-required-fields.js,4.10 missing admission for C087A C088A C089A C092A C093A C094A C098A C099A,FAIL
+ohip-required-fields.js,4.10 missing admission for C113A C121A C122A C123A C124A C131A C132A C133A,FAIL
+ohip-required-fields.js,4.10 missing admission for C134A C137A C138A C139A C142A C143A C151A C152A,FAIL
+ohip-required-fields.js,4.10 missing admission for C153A C154A C157A C158A C159A C161A C162A C163A,FAIL
+ohip-required-fields.js,4.10 missing admission for C164A C167A C168A C169A C172A C173A C177A C178A,FAIL
+ohip-required-fields.js,4.10 missing admission for C179A C181A C182A C183A C184A C187A C188A C189A,FAIL
+ohip-required-fields.js,4.10 missing admission for C192A C193A C194A C197A C198A C199A C202A C203A,FAIL
+ohip-required-fields.js,4.10 missing admission for C204A C207A C208A C209A C215A C222A C223A C227A,FAIL
+ohip-required-fields.js,4.10 missing admission for C229A C232A C233A C234A C237A C238A C239A C242A,FAIL
+ohip-required-fields.js,4.10 missing admission for C243A C244A C247A C248A C249A C250A C262A C263A,FAIL
+ohip-required-fields.js,4.10 missing admission for C264A C268A C283A C288A C311A C312A C313A C314A,FAIL
+ohip-required-fields.js,4.10 missing admission for C317A C318A C319A C341A C342A C343A C344A C347A,FAIL
+ohip-required-fields.js,4.10 missing admission for C348A C349A C352A C353A C354A C357A C358A C359A,FAIL
+ohip-required-fields.js,4.10 missing admission for C365A C405A C411A C412A C413A C414A C417A C418A,FAIL
+ohip-required-fields.js,4.10 missing admission for C419A C425A C441A C442A C443A C444A C447A C448A,FAIL
+ohip-required-fields.js,4.10 missing admission for C449A C461A C462A C463A C464A C467A C468A C469A,FAIL
+ohip-required-fields.js,4.10 missing admission for C471A C472A C473A C474A C477A C478A C479A C480A,FAIL
+ohip-required-fields.js,4.10 missing admission for C481A C482A C483A C484A C487A C488A C489A C510A,FAIL
+ohip-required-fields.js,4.10 missing admission for C511A C570A C586A C601A C602A C603A C604A C607A,FAIL
+ohip-required-fields.js,4.10 missing admission for C608A C609A C611A C612A C613A C614A C617A C618A,FAIL
+ohip-required-fields.js,4.10 missing admission for C619A C621A C622A C623A C624A C627A C628A C629A,FAIL
+ohip-required-fields.js,4.10 missing admission for C642A C643A C644A C647A C648A C649A C661A C667A,FAIL
+ohip-required-fields.js,4.10 missing admission for C680A C695A C760A C771A C775A C777A C795A C800A,FAIL
+ohip-required-fields.js,4.10 missing admission for C801A C802A C813A C815A C816A C835A C882A C903A,FAIL
+ohip-required-fields.js,4.10 missing admission for C904A C933A C982A E082A E083A E084A E986A G254A,FAIL
+ohip-required-fields.js,4.10 missing admission for G600A G601A G602A G603A G604A G790A G791A G792A,FAIL
+ohip-required-fields.js,4.10 missing admission for H312A H317A H319A K121A K191A K199A R731A R766A,FAIL
+ohip-required-fields.js,4.10 missing admission for R767A S152A T652A T657A W102A W104A W107A W109A,FAIL
+ohip-required-fields.js,4.10 missing admission for W168A W232A W234A W237A W252A W254A W257A W272A,FAIL
+ohip-required-fields.js,4.10 missing admission for W274A W277A W292A W294A W297A W402A W404A W442A,FAIL
+ohip-required-fields.js,4.10 missing admission for W443A W512A W514A W517A W562A W564A W567A W842A,FAIL
+ohip-required-fields.js,4.10 missing admission for W844A W847A W849A W862A W864A W865A W867A W872A,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays HDS,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays HED,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays HIP,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays HOP,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays HRP,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays IHF,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays OFF,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays OTN,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays PDF,FAIL
+ohip-invoice.js,4.13 Create Invoice review displays RTF,FAIL
+ohip-invoice.js,4.10 keep referring doctor through Back to Edit and save A005A,FAIL
+ohip-invoice.js,4.10 keep referring doctor through Back to Edit and save A330A,FAIL
+ohip-invoice.js,4.10 keep referring doctor through Back to Edit and save A007A,FAIL
+ohip-invoice.js,4.7 direct Save preserves OFF and three diagnoses for ODP,PASS
+ohip-invoice.js,4.7 direct Save preserves OTN and three diagnoses for ODP,PASS
+ohip-invoice.js,4.7 direct Save preserves HED and three diagnoses for WCB,PASS
+ohip-invoice.js,Review flags WSIB exclusion T101A,FAIL
+ohip-invoice.js,Review flags WSIB exclusion V302A,FAIL
+ohip-invoice.js,Review flags missing diagnosis A007A,PASS
+ohip-invoice.js,Review flags missing diagnosis G400A,PASS
+ohip-invoice.js,"4.13 typed J102C needs a specific SLI, not the default",FAIL
+ohip-invoice.js,"4.13 typed J103C needs a specific SLI, not the default",FAIL
+ohip-invoice.js,"4.13 typed J301C needs a specific SLI, not the default",FAIL
+ohip-invoice.js,"4.13 typed G104A needs a specific SLI, not the default",FAIL
+ohip-invoice.js,"4.13 typed G111A needs a specific SLI, not the default",FAIL
+ohip-invoice.js,"4.13 typed X182B needs a specific SLI, not the default",FAIL
+ohip-invoice.js,4.7 review warns before a single fee larger than 500000 cents S197A,FAIL
+ohip-invoice.js,4.7 review warns before a single fee larger than 500000 cents S266A,FAIL
+ohip-remittance.js,5.6 one remittance claim with five lines and signed total,PASS
+ohip-remittance.js,5.6 signed detail import and reconciliation A007A,PASS
+ohip-remittance.js,5.6 signed detail import and reconciliation A003A,PASS
+ohip-remittance.js,5.6 signed detail import and reconciliation A001A,PASS
+ohip-remittance.js,5.6 signed detail import and reconciliation K005A,PASS
+ohip-remittance.js,5.6 signed detail import and reconciliation K017A,PASS
+ohip-remittance.js,5.6 offsetting lines and one-cent partial appear once in net payment,PASS
+omd-entry.js,ASTH Add All with a shared observation time,PASS
+omd-entry.js,"ASTH FEV1BF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FVCBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PCBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FVCPRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PCPRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PCOFPREBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FVCRTBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1FVCRTBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH PEFRBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1AFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FVCAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PCAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1PCOFPREAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FVCRTAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH FEV1FVCRTAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH PEFRAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH SPIRT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ADYSY saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ACOSY saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH AWHSY saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ACTSY saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ANSY saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ANELV saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ASWA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ASWAN saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ALPA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ANR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH AACP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ARMA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH SMCS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ARDT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH AEDR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ASPR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH AENC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ACOS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ASTA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"ASTH ARAD saved once with its own comment, date and chart value",PASS
+omd-entry.js,ASTH Custom Print preserves all measurement identities and values,PASS
+omd-entry.js,COPD Add All with a shared observation time,PASS
+omd-entry.js,"COPD BMI saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1BF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FVCBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PCBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FVCPRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PCPRE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PCOFPREBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FVCRTBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1FVCRTBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD PEFRBF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1AFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FVCAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PCAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1PCOFPREAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FVCRTAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD FEV1FVCRTAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD PEFRAFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD 02 saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD SPIRT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD ASPR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD COPDC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD DOLE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD CNOLE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD SUO2 saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD NOVS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD RABG2 saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD COPM saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD RPPT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD SMCS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD SMCP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD PRRF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD EPR2 saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD PSPA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"COPD COPE saved once with its own comment, date and chart value",PASS
+omd-entry.js,COPD Custom Print preserves all measurement identities and values,PASS
+omd-entry.js,chf Add All with a shared observation time,PASS
+omd-entry.js,"chf EGFR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf Napl saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf Kpl saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf SCR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf BP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf ASAU saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf NYHA saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf PEDE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf LUCR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf WHE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf JVPE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSFT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSDZ saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSSC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSDE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSDR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSON saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFSDP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf CERV saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf PHIN saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMD saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMO saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFMH saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFCG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf HFCS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf CEDM saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf CEDS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf CEDW saved once with its own comment, date and chart value",PASS
+omd-entry.js,"chf CEDE saved once with its own comment, date and chart value",PASS
+omd-entry.js,chf Custom Print preserves all measurement identities and values,PASS
+omd-entry.js,diab2 Add All with a shared observation time,PASS
+omd-entry.js,"diab2 A1C saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 FBS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 FBPC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 LDL saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 HDL saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 TCHD saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 TG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 ACR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 EGFR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 UMS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 BP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 HT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 WT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 BMI saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 WAIS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 SKST saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 POSK saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 EDF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 SMBG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 HYPE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 EYEE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 FTE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 FTLS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 NRTF saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 FGLC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 ASAU saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 ECG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 MCCS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 MCCN saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 MCCE saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 MCCO saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 DMME saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 EDNL saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 EDND saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 CGSD saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 SMCD saved once with its own comment, date and chart value",PASS
+omd-entry.js,"diab2 PSSC saved once with its own comment, date and chart value",PASS
+omd-entry.js,diab2 Custom Print preserves all measurement identities and values,PASS
+omd-entry.js,hyptension Add All with a shared observation time,PASS
+omd-entry.js,"hyptension FBS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension LDL saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension TCHD saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension TG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension EGFR saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension BP saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension HT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension WT saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension BMI saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension WAIS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension SKST saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension POSK saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension DRPW saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension FRAM saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension HRMS saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension DIER saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension HSMG saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension HSMC saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension SODI saved once with its own comment, date and chart value",PASS
+omd-entry.js,"hyptension UMS saved once with its own comment, date and chart value",PASS
+omd-entry.js,hyptension Custom Print preserves all measurement identities and values,PASS
+omd-rules.js,ASTH F ADYSY 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ADYSY 3 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ADYSY 4 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ADYSY 5 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACOSY 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACOSY 3 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACOSY 4 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACOSY 5 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F AWHSY 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F AWHSY 3 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F AWHSY 4 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F AWHSY 5 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACTSY 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACTSY 3 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACTSY 4 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ACTSY 5 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANSY 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANSY 1 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANSY 2 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANELV 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANELV 1 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANELV 2 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWAN 0 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWAN 1 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWAN 2 orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWA No normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWA Yes orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ASWA NA normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ALPA No normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ALPA Yes orange chart and print with and without filter,PASS
+omd-rules.js,ASTH F ALPA NA normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANR 3 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANR 4 normal chart and print with and without filter,PASS
+omd-rules.js,ASTH F ANR 5 orange chart and print with and without filter,PASS
+omd-rules.js,COPD F BMI 26.9 normal chart and print with and without filter,PASS
+omd-rules.js,COPD F BMI 27 orange chart and print with and without filter,PASS
+omd-rules.js,COPD F BMI 27.1 orange chart and print with and without filter,PASS
+omd-rules.js,chf F EGFR 59 orange chart and print with and without filter,PASS
+omd-rules.js,chf F EGFR 60 normal chart and print with and without filter,PASS
+omd-rules.js,chf F EGFR 61 normal chart and print with and without filter,PASS
+omd-rules.js,chf F CERV 0 normal chart and print with and without filter,PASS
+omd-rules.js,chf F CERV 1 orange chart and print with and without filter,PASS
+omd-rules.js,chf F CERV 2 orange chart and print with and without filter,PASS
+omd-rules.js,chf F SCR 89 normal chart and print with and without filter,PASS
+omd-rules.js,chf F SCR 90 orange chart and print with and without filter,PASS
+omd-rules.js,chf F SCR 91 orange chart and print with and without filter,PASS
+omd-rules.js,chf F SCR 109 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F DRPW 7 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F DRPW 8 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F DRPW 9 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F DRPW 13 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F WAIS 89 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F WAIS 90 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F WAIS 91 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F WAIS 99 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F UMS 2 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F UMS 2.7 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F UMS 2.8 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F UMS 2.9 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F ACR 2 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F ACR 2.7 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F ACR 2.8 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F ACR 2.9 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F WAIS 87 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F WAIS 88 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F WAIS 89 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F WAIS 101 orange chart and print with and without filter,PASS
+omd-rules.js,chf M SCR 90 normal chart and print with and without filter,PASS
+omd-rules.js,chf M SCR 109 normal chart and print with and without filter,PASS
+omd-rules.js,chf M SCR 110 orange chart and print with and without filter,PASS
+omd-rules.js,chf M SCR 111 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M DRPW 8 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension M DRPW 13 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension M DRPW 14 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M DRPW 15 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M WAIS 90 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension M WAIS 99 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension M WAIS 100 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M WAIS 101 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M UMS 1.9 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension M UMS 2 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M UMS 2.1 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension M UMS 2.7 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 M ACR 1.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 M ACR 2 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 M ACR 2.1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 M ACR 2.7 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 M WAIS 89 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 M WAIS 102 normal chart and print with and without filter,PASS
+omd-rules.js,"diab2 M WAIS 103 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,"diab2 M WAIS 104 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,diab2 F A1C 6.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F A1C 7 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F A1C 7.1 orange chart and print with and without filter,PASS
+omd-rules.js,"diab2 F FBS 3.9 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,diab2 F FBS 4 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBS 4.1 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBS 6.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBS 7 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBS 7.1 orange chart and print with and without filter,PASS
+omd-rules.js,"diab2 F FBPC 4.9 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,diab2 F FBPC 5 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBPC 5.1 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBPC 9.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBPC 10 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F FBPC 10.1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F LDL 1.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F LDL 2 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F LDL 2.1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F TCHD 3.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F TCHD 4 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F TCHD 4.1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F TG 1.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F TG 2 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F TG 2.1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F HYPE 0 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F HYPE 1 orange chart and print with and without filter,PASS
+omd-rules.js,diab2 F HYPE 2 orange chart and print with and without filter,PASS
+omd-rules.js,"diab2 F BMI 18.4 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,diab2 F BMI 18.5 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F BMI 18.6 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F BMI 24.8 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F BMI 24.9 normal chart and print with and without filter,PASS
+omd-rules.js,diab2 F BMI 25 orange chart and print with and without filter,PASS
+omd-rules.js,"hyptension F BMI 18.4 rgb(153, 153, 255) chart and print with and without filter",PASS
+omd-rules.js,hyptension F BMI 18.5 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BMI 18.6 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BMI 24.8 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BMI 24.9 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BMI 25 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F FBS 5.9 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F FBS 6 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F FBS 6.1 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F LDL 3.4 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F LDL 3.5 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F LDL 3.6 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F TCHD 4.9 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F TCHD 5 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F TCHD 5.1 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 139/89 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 139/90 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 139/91 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 140/89 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 140/90 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 140/91 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 141/89 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 141/90 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 141/91 orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 139/ normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 140/ normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP 141/ orange chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP /89 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP /90 normal chart and print with and without filter,PASS
+omd-rules.js,hyptension F BP /91 orange chart and print with and without filter,PASS
+omd-history.js,ASTH history latest two by observation,PASS
+omd-history.js,ASTH history inclusive start,PASS
+omd-history.js,ASTH history inclusive end,FAIL
+omd-history.js,ASTH history ordinary end day,FAIL
+omd-history.js,ASTH history all of leap day,FAIL
+omd-history.js,ASTH history most recent on leap day,FAIL
+omd-history.js,ASTH history outside range,PASS
+omd-history.js,ASTH Last Only uses observation order for each row,PASS
+omd-history.js,ASTH Clear restores the four most recent per row,PASS
+omd-history.js,ASTH Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,ASTH reopen AACP No 2024-02-28 23:59,PASS
+omd-history.js,ASTH reopen AACP Provided 2024-02-29 00:00,PASS
+omd-history.js,ASTH reopen AACP Revised 2024-02-29 12:34,PASS
+omd-history.js,ASTH reopen AACP Reviewed 2024-02-29 23:59,PASS
+omd-history.js,COPD history latest two by observation,PASS
+omd-history.js,COPD history inclusive start,PASS
+omd-history.js,COPD history inclusive end,FAIL
+omd-history.js,COPD history ordinary end day,FAIL
+omd-history.js,COPD history all of leap day,FAIL
+omd-history.js,COPD history most recent on leap day,FAIL
+omd-history.js,COPD history outside range,PASS
+omd-history.js,COPD Last Only uses observation order for each row,PASS
+omd-history.js,COPD Clear restores the four most recent per row,PASS
+omd-history.js,COPD Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,chf history latest two by observation,PASS
+omd-history.js,chf history inclusive start,PASS
+omd-history.js,chf history inclusive end,FAIL
+omd-history.js,chf history ordinary end day,FAIL
+omd-history.js,chf history all of leap day,FAIL
+omd-history.js,chf history most recent on leap day,FAIL
+omd-history.js,chf history outside range,PASS
+omd-history.js,chf Last Only uses observation order for each row,PASS
+omd-history.js,chf Clear restores the four most recent per row,PASS
+omd-history.js,chf Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,diab2 history latest two by observation,PASS
+omd-history.js,diab2 history inclusive start,PASS
+omd-history.js,diab2 history inclusive end,FAIL
+omd-history.js,diab2 history ordinary end day,FAIL
+omd-history.js,diab2 history all of leap day,FAIL
+omd-history.js,diab2 history most recent on leap day,FAIL
+omd-history.js,diab2 history outside range,PASS
+omd-history.js,diab2 Last Only uses observation order for each row,PASS
+omd-history.js,diab2 Clear restores the four most recent per row,PASS
+omd-history.js,diab2 Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,diab2 reopen FTLS NA 2024-02-28 23:59,PASS
+omd-history.js,diab2 reopen FTLS Yes 2024-02-29 00:00,PASS
+omd-history.js,diab2 reopen FTLS No 2024-02-29 12:34,PASS
+omd-history.js,diab2 reopen FTLS NA 2024-02-29 23:59,PASS
+omd-history.js,diab2 reopen NRTF Yes 2024-02-28 23:59,PASS
+omd-history.js,diab2 reopen NRTF No 2024-02-29 00:00,PASS
+omd-history.js,diab2 reopen NRTF NA 2024-02-29 12:34,PASS
+omd-history.js,diab2 reopen NRTF Yes 2024-02-29 23:59,PASS
+omd-history.js,diab3 history latest two by observation,PASS
+omd-history.js,diab3 history inclusive start,PASS
+omd-history.js,diab3 history inclusive end,FAIL
+omd-history.js,diab3 history ordinary end day,FAIL
+omd-history.js,diab3 history all of leap day,FAIL
+omd-history.js,diab3 history most recent on leap day,FAIL
+omd-history.js,diab3 history outside range,PASS
+omd-history.js,diab3 Last Only uses observation order for each row,PASS
+omd-history.js,diab3 Clear restores the four most recent per row,PASS
+omd-history.js,diab3 Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,diab3 reopen FTLS NA 2024-02-28 23:59,PASS
+omd-history.js,diab3 reopen FTLS Yes 2024-02-29 00:00,PASS
+omd-history.js,diab3 reopen FTLS No 2024-02-29 12:34,PASS
+omd-history.js,diab3 reopen FTLS NA 2024-02-29 23:59,PASS
+omd-history.js,diab3 reopen NRTF Yes 2024-02-28 23:59,PASS
+omd-history.js,diab3 reopen NRTF No 2024-02-29 00:00,PASS
+omd-history.js,diab3 reopen NRTF NA 2024-02-29 12:34,PASS
+omd-history.js,diab3 reopen NRTF Yes 2024-02-29 23:59,PASS
+omd-history.js,hyptension history latest two by observation,PASS
+omd-history.js,hyptension history inclusive start,PASS
+omd-history.js,hyptension history inclusive end,FAIL
+omd-history.js,hyptension history ordinary end day,FAIL
+omd-history.js,hyptension history all of leap day,FAIL
+omd-history.js,hyptension history most recent on leap day,FAIL
+omd-history.js,hyptension history outside range,PASS
+omd-history.js,hyptension Last Only uses observation order for each row,PASS
+omd-history.js,hyptension Clear restores the four most recent per row,PASS
+omd-history.js,hyptension Custom Print same day includes each selected timed reading,FAIL
+omd-history.js,hyptension Only out of Range after expanding history to include an older abnormal BP,FAIL
+omd-comments.js,ASTH Last Only excludes older comments,FAIL
+omd-comments.js,ASTH Custom Print one AACP comments off,PASS
+omd-comments.js,ASTH Custom Print one AACP comments on,FAIL
+omd-comments.js,COPD Last Only excludes older comments,FAIL
+omd-comments.js,COPD Custom Print one BMI comments off,PASS
+omd-comments.js,COPD Custom Print one BMI comments on,FAIL
+omd-comments.js,chf Last Only excludes older comments,FAIL
+omd-comments.js,chf Custom Print one BP comments off,PASS
+omd-comments.js,chf Custom Print one BP comments on,FAIL
+omd-comments.js,diab2 Last Only excludes older comments,FAIL
+omd-comments.js,diab2 Custom Print one FTLS comments off,PASS
+omd-comments.js,diab2 Custom Print one FTLS comments on,FAIL
+omd-comments.js,diab3 Last Only excludes older comments,FAIL
+omd-comments.js,diab3 Custom Print one NRTF comments off,PASS
+omd-comments.js,diab3 Custom Print one NRTF comments on,FAIL
+omd-comments.js,hyptension Last Only excludes older comments,FAIL
+omd-comments.js,hyptension Custom Print one BP comments off,PASS
+omd-comments.js,hyptension Custom Print one BP comments on,FAIL

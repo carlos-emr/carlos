@@ -1,0 +1,18 @@
+Metric,CARLOS,OSCAR19
+filename,HL960728.001,HL960728.001
+sha256,8318ab92300124f8f80de5f53e0722f79fc6cace16721611a25c3c2504f3c966,a344ba3bdce3a8ed6be493282640f25d1466e64185bdb03e091640243a13400b
+bytes,68526,68526
+download_matches_disk,True,True
+records,846,846
+crlf,846,846
+claims,376,376
+services,468,468
+private_excluded,24,24
+HCP_claims,356,356
+WCB_claims,20,20
+HCP_cents,1619624,1772492
+WCB_cents,69400,75200
+service_cents,1689024,1847692
+failed_demo_checksums,338,338
+trailer,HEE0376000000468,HEE0376000000468
+findings,health_number_format_or_mod10 / missing_eof_marker / operator_not_zero_filled,health_number_format_or_mod10 / missing_eof_marker / operator_not_zero_filled

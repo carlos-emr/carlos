@@ -341,11 +341,10 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"admitted", "broad-mode"})
-    void shouldRetainAnAuthorizedSourceCopy_underTheExistingAdmissionReferralOrBroadModePolicy(String policy) throws Exception {
-        prepareSourceDomain(policy);
-        assertThat(manager.isClientInProgramDomain("999998", "202")).isEqualTo("admitted".equals(policy));
+    @Test
+    void shouldRetainAnAuthorizedSourceCopy_whenAdmitted() throws Exception {
+        prepareSourceDomain("admitted");
+        assertThat(manager.isClientInProgramDomain("999998", "202")).isTrue();
 
         assertThat(execute()).isEqualTo(ActionSupport.NONE);
 
@@ -356,6 +355,14 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getProgram_no()).isEqualTo(source.getProgram_no());
         assertSourceAndWorkspacesUnchanged();
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/encounter/IncomingEncounter?demographicNo=101&appointmentNo=0");
+    }
+
+    @Test
+    void shouldRejectOutOfDomainCopy_evenWhenBroadChartViewingIsEnabled() {
+        prepareSourceDomain("broad-mode");
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
+        verify(notes, never()).saveNote(any());
+        assertSourceAndWorkspacesUnchanged();
     }
 
     private void prepareSourceDomain(String policy) {
@@ -439,28 +446,26 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveGenuineNoProgramLegacyCopy_withoutAdoptingAnotherChartsProgram() throws Exception {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of());
-        source.setReporter_caisi_role("8");
+        source.setProgram_no(null);
+        source.setReporter_caisi_role(null);
 
         assertThat(execute()).isEqualTo(ActionSupport.NONE);
 
         ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
         verify(notes).saveNote(saved.capture());
         assertThat(saved.getValue()).isNotSameAs(source);
-        assertSourceAndWorkspacesUnchanged();
+        assertSourceAndWorkspacesUnchanged(null);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"null", "0"})
-    void shouldRetainAnAlreadyIssuedLegacySourceContext_withoutFallingBackToTheDefault(String legacyProgram) throws Exception {
+    void shouldRefuseRestrictedNotes_whenLegacySourceContextHasNoProgram(String legacyProgram) throws Exception {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of());
         source.setReporter_caisi_role("8");
         request.setParameter("sourceChartContext", sourceContext("202", "null".equals(legacyProgram) ? null : "0"));
 
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
-
-        ArgumentCaptor<CaseManagementNote> saved = ArgumentCaptor.forClass(CaseManagementNote.class);
-        verify(notes).saveNote(saved.capture());
-        assertThat(saved.getValue()).isNotSameAs(source);
+        assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
+        verify(notes, never()).saveNote(any());
         verify(programs, org.mockito.Mockito.times(1)).getProgramBeans("999998", null);
         assertSourceAndWorkspacesUnchanged();
     }
@@ -485,10 +490,14 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertSourceAndWorkspacesUnchanged() {
+        assertSourceAndWorkspacesUnchanged("19");
+    }
+
+    private void assertSourceAndWorkspacesUnchanged(String program) {
         assertThat(source.getId()).isEqualTo(5L);
         assertThat(source.getUuid()).isEqualTo("FAKE-source-note-uuid");
         assertThat(source.getDemographic_no()).isEqualTo("202");
-        assertThat(source.getProgram_no()).isEqualTo("19");
+        assertThat(source.getProgram_no()).isEqualTo(program);
         assertThat(source.getAppointmentNo()).isEqualTo(9002);
         assertThat(source.getIssues()).hasSize(1);
         assertThat(source.getNote()).isEqualTo("FAKE current clinical text");

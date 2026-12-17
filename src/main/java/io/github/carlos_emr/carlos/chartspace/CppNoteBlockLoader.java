@@ -108,10 +108,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         String[] issueIds = issues.stream().map(issue -> String.valueOf(issue.getId())).toArray(String[]::new);
         List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(info, patient, issueIds);
         String program = context.programId();
-        // As the legacy box: no program (or "0") means no program filter.
-        if (program != null && !program.isBlank() && !"0".equals(program)) {
-            notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
-        }
+        notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
         List<RowBlockDto.Row> rows = new ArrayList<>();
         for (CaseManagementNote note : notes == null ? List.<CaseManagementNote>of() : notes) {
             String text = note.getNote() == null ? "" : note.getNote().strip();
