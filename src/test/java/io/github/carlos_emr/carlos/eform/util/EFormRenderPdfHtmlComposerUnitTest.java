@@ -286,7 +286,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
-    void shouldPreserveDirectoryForAssembledStamp_evenWhenOnlyAnotherCopyExists(@TempDir Path root) throws IOException {
+    void shouldPreserveDirectoryForAssembledStamp_whenOnlyAnotherCopyExists(@TempDir Path root) throws IOException {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");
         String html = "<script>img.src='/carlos/EFormImageViewForPdfGenerationServlet"
@@ -314,6 +314,49 @@ class EFormRenderPdfHtmlComposerUnitTest {
         assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
                 html.replace("imagefile=consult_sig_", "imagefile=dept/consult_sig_"), form, List.of()))
                 .containsExactly("dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldRetainLiteralStamp_whenAnUnusedBranchNamesAMissingProviderStamp(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("consult_sig_456.png"), "stamp");
+        String literal = "<img id='StampSignature' src='../eform/displayImage.do?imagefile=clinic/consult_sig_456.png'>";
+        for (String directory : List.of("", "other/")) {
+            EForm form = mockEformWithHtml(literal + "<script>if (useOther) { img.src='../eform/displayImage.do?imagefile="
+                    + directory + "consult_sig_' + ProviderNumber + '.png'; }</script>");
+            when(form.getProviderNo()).thenReturn("123");
+            try (var ignored = imageDirectory(root)) {
+                String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+                assertThat(html).contains("StampSignature", "imagefile=clinic/consult_sig_456.png")
+                        .doesNotContain("carlos-provider-stamp-missing");
+            }
+        }
+    }
+
+    @Test
+    void shouldReportMissingProviderStamp_whenOnlyTheUnfinishedUrlIsPresent(@TempDir Path root) throws IOException {
+        String template = "<img id='StampSignature'><script>"
+                + "img.src='../eform/displayImage.do?imagefile=consult_sig_' + ProviderNumber + '.png';</script>";
+        EForm form = mockEformWithHtml(template);
+        when(form.getProviderNo()).thenReturn("123");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("carlos-provider-stamp-missing").doesNotContain("StampSignature");
+            Files.writeString(root.resolve("consult_sig_123.png"), "stamp");
+            form.setFormHtml(template);
+            String present = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(present).contains("StampSignature").doesNotContain("carlos-provider-stamp-missing");
+        }
+    }
+
+    @Test
+    void shouldGrantSplitFilename_whenANestedLiteralIsAlsoAvailable() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String prefix = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='" + prefix + "clinic/consult_sig_456.png'>"
+                + "<script>var name='consult_sig_' + ProviderNumber + '.png'; img.src='" + prefix + "' + name;</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
     }
 
     @Test

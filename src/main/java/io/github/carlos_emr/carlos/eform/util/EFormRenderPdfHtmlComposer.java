@@ -229,7 +229,10 @@ public final class EFormRenderPdfHtmlComposer {
         // approval page say what is actually missing.
         Set<String> presentStamps = existingImageFiles(stampFiles);
         authorizedAssets.addAll(presentStamps);
-        if (!stampFiles.isEmpty() && presentStamps.isEmpty()) {
+        // A letter can keep a saved stamp and a conditional script for an alternative.
+        // Do not erase the saved mark based on an unused branch. If the page actually
+        // requests the missing alternative, the browser's resource gate reports it.
+        if (!stampFiles.isEmpty() && presentStamps.isEmpty() && !hasLiteralStamp(authorizedAssets)) {
             html = markProviderStampMissing(html);
         }
         EFormRenderTokenService.getInstance().authorizeAssets(renderToken, authorizedAssets);
@@ -254,6 +257,12 @@ public final class EFormRenderPdfHtmlComposer {
 
     /** Prefix legacy signature-stamp scripts concatenate a provider number onto. */
     private static final String SIGNATURE_STAMP_PREFIX = "consult_sig_";
+    private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+\\.png", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SEPARATE_STAMP_PREFIX = Pattern.compile("['\"]consult_sig_['\"]\\s*\\+");
+
+    private static boolean hasLiteralStamp(Set<String> assets) {
+        return assets.stream().map(EFormRenderPdfHtmlComposer::assetLeaf).anyMatch(LITERAL_STAMP.asMatchPredicate());
+    }
 
     /**
      * The provider signature stamp a form will request at runtime, when it references one.
@@ -275,26 +284,15 @@ public final class EFormRenderPdfHtmlComposer {
      * {@code oscarDB} field the server populated at save time), falling back to the eForm's provider.
      * It is never read from the rendered page: the grant must not be widened by anything the
      * clinic-authored document can influence. Only the exact provider filename in each referenced
-     * directory is added. A stamp that is not on file does not 404: the element
-     * the script targets is removed instead, so the condition is reported as itself
-     * ({@code providerStampMissing}, blocking) rather than as an anonymous failed resource.</p>
+     * directory is added. If the runtime stamp is the sole source and missing, the composer
+     * reports {@code providerStampMissing}. When a literal stamp is also present, the
+     * browser determines which assets the script actually requests.</p>
      */
     static Set<String> runtimeSignatureStampFiles(
             String html, EForm eForm, List<EFormValue> eFormValues) {
         if (html == null || !html.contains(SIGNATURE_STAMP_PREFIX)) {
             return Set.of();
         }
-        // A document that already references a consult_sig_*.png as a literal image URL needs no
-        // synthesis: referencedImageFiles() has that exact filename, so it is granted and its
-        // existence is judged on the file the page will actually request.
-        //
-        // Synthesizing anyway is wrong, not merely redundant. This method derives the filename from
-        // the SUBMITTING provider, and the Rich Text Letter can legitimately carry another
-        // provider's stamp: a non-billing user (resident, nurse, clerical) signs with the patient's
-        // MRP signature, so the letter stores consult_sig_<mrp>.png while the submitter is someone
-        // else. The existence check would then test the submitter's file, find it absent, and mark
-        // the render as missing its provider stamp -- blocking or warning on a letter whose stamp is
-        // present and correctly referenced.
         // Inspect the unfinished URLs before type validation. A script builds the PNG
         // name at runtime, and a separate literal stamp must not suppress that request.
         Set<String> prefixes = new HashSet<>();
@@ -305,13 +303,16 @@ public final class EFormRenderPdfHtmlComposer {
                 prefixes.add(name);
             }
         }
+        // Some legacy scripts concatenate the filename separately from the URL.
+        if (SEPARATE_STAMP_PREFIX.matcher(html).find()) {
+            prefixes.add(SIGNATURE_STAMP_PREFIX);
+        }
         if (prefixes.isEmpty()) {
-            for (String referenced : referencedImageFiles(html)) {
-                if (assetLeaf(referenced).startsWith(SIGNATURE_STAMP_PREFIX)) {
-                    return Set.of();
-                }
+            // A letter can be submitted by someone other than the provider whose
+            // stamp it carries. The literal alone never implies the submitter’s stamp.
+            if (hasLiteralStamp(referencedImageFiles(html))) {
+                return Set.of();
             }
-            // Some legacy scripts concatenate the filename separately from the URL.
             prefixes.add(SIGNATURE_STAMP_PREFIX);
         }
         String providerNumber = null;

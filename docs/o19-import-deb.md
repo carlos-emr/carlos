@@ -38,7 +38,9 @@ present in the backup. Recover missing or empty files from the original
 source. Keep editor documents such as `.rtl` and HTML files at the top level.
 The subfolder reader requires a filesystem that supports secure directory
 streams, uses up to 32 path components including the filename and does not
-follow symbolic links.
+follow symbolic links. This includes provider stamps. A nested stamp that
+is a symbolic link, a directory or an empty file counts as missing. Restore
+the actual image from the backup at the exact path the form uses.
 
 ## Phone and fax numbers
 
