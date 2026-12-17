@@ -125,18 +125,16 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
         }
     }
 
-    @Test
-    @DisplayName("should return 404 when a referenced signature row no longer exists")
-    void shouldReturnNotFound_whenSignatureRowIsMissing() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"true, 404", "false, 403"})
+    @DisplayName("should refuse a stale render grant if either the form or signature has been deleted")
+    void shouldRefuseStaleRender_whenFormOrSignatureDisappears(boolean formExists, int status) throws Exception {
         EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(4321, "999998");
         try {
             DigitalSignatureManager manager = mock(DigitalSignatureManager.class);
-            // The eForm references signature 42, but the row is gone (e.g. deleted): must be a
-            // deterministic 404, not an empty 200 fall-through.
-            when(manager.getDigitalSignature(42)).thenReturn(null);
             registerMock(DigitalSignatureManager.class, manager);
             registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, "42"));
-            registerMock(EFormDataDao.class, eFormDataDaoFor(4321, 111));
+            registerMock(EFormDataDao.class, formExists ? eFormDataDaoFor(4321, 111) : mock(EFormDataDao.class));
 
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormSignatureViewForPdfGenerationServlet");
             request.setRemoteAddr("127.0.0.1");
@@ -146,7 +144,9 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
 
             new EFormSignatureViewForPdfGenerationServlet().doGet(request, response);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).getDigitalSignature(42);
         } finally {
             EFormRenderTokenService.getInstance().invalidate(token);
         }
