@@ -106,6 +106,11 @@ test('a letter displays the local image and only restores an unchanged signature
   assert.equal(images.convertImagePaths(original), local);
   assert.equal(images.restoreImagePaths(local), original);
   assert.deepEqual(attrs, { src: original });
+  attrs.src = '/oscar_19/imageRenderingServlet?r=3&amp;digitalSignature%49d=%34%32&source=signature_stored';
+  const encoded = attrs.src;
+  assert.equal(images.convertImagePaths(encoded), local);
+  assert.equal(images.restoreImagePaths(local), encoded);
+  attrs.src = original;
   images.convertImagePaths(original);
   attrs.src = 'replacement.png';
   assert.equal(images.restoreImagePaths(attrs.src), 'replacement.png');
@@ -130,7 +135,7 @@ test('print layout requires each expected signature even if the form has removed
       querySelector: selector => images[Number(/data-carlos-required-signature="(\d+)"/.exec(selector)[1])],
     };
     return vm.runInNewContext('(function(){' + script + '})(expected)', {
-      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 }, getComputedStyle: el => el.style,
+      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 },
     });
   }
   assert.equal(check([loaded]), true);
@@ -139,22 +144,44 @@ test('print layout requires each expected signature even if the form has removed
   assert.equal(check([loaded, second], [src, src + '1']), true);
   assert.equal(check([loaded, loaded], [src, src + '1']), false);
   assert.equal(check([loaded], [src, src + '1']), false);
-  const parent = {
-    style: { overflowX: 'visible', overflowY: 'hidden' },
-    getBoundingClientRect: () => ({ left: 0, top: 0, right: 260, bottom: 1 }),
-  };
-  assert.equal(check([{ ...loaded, parentElement: parent }]), false);
-  const outer = { ...parent, style: { overflowX: 'clip', overflowY: 'visible' },
-    getBoundingClientRect: () => ({ left: 240, top: 0, right: 310, bottom: 200 }) };
-  assert.equal(check([{ ...loaded, parentElement: { ...parent, parentElement: outer,
-    style: { overflowX: 'visible', overflowY: 'visible' } } }]), false);
-  const laterPage = { ...loaded, getBoundingClientRect: () => (
-    { width: 200, height: 60, left: 36, top: 1280, right: 236, bottom: 1340 }) };
-  assert.equal(check([{ ...laterPage, parentElement: { ...parent,
-    getBoundingClientRect: () => ({ left: 0, top: 1200, right: 300, bottom: 1400 }) } }]), true);
   for (const image of [null, { ...loaded, complete: false }, { ...loaded, naturalWidth: 0 },
     { ...loaded, currentSrc: loaded.currentSrc + '1' }, { ...loaded, checkVisibility: () => false },
     { ...loaded, getBoundingClientRect: () => ({ width: 0, height: 0, right: 0, bottom: 0 }) }]) {
     assert.equal(check([image]), false);
   }
+});
+
+test('print clipping uses the browser intersection for all signatures across the full document', () => {
+  const java = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
+  const script = /CHECK_SIGNATURE_CLIPPING_JS = """([\s\S]*?)""";/.exec(java)[1];
+  function check(areas) {
+    let result;
+    const nodes = [];
+    class IntersectionObserver {
+      constructor(callback, options) {
+        this.callback = callback;
+        assert.equal(options.rootMargin, '0px 900px 3100px 0px');
+      }
+      observe(image) {
+        nodes.push({ intersectionRect: image });
+        if (nodes.length === areas.length) this.callback(nodes);
+      }
+      disconnect() {}
+    }
+    const document = {
+      documentElement: { scrollWidth: 900, scrollHeight: 3100 },
+      querySelector: selector => areas[Number(/signature="(\d+)"/.exec(selector)[1])],
+    };
+    vm.runInNewContext('(function(){' + script + '})(count, done)', {
+      document, IntersectionObserver, count: areas.length, done: ok => { result = ok; },
+      window: { scrollX: 0, scrollY: 0 },
+    });
+    return result;
+  }
+  const visible = { width: 200, height: 60 };
+  assert.equal(check([visible, visible]), true);
+  assert.equal(check([visible, null]), false);
+  assert.equal(check([visible, { width: 0, height: 60 }]), false);
+  assert.equal(check([{ width: 200, height: 0 }]), false);
 });

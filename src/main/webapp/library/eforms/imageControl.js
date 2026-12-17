@@ -49,7 +49,12 @@
             if (original) {
                 var local = letterSignature(original);
                 if (local && local === that.attr("src")) {
-                    this.setAttribute("src", original);
+                    // Serialize only the local path and query of the validated reference.
+                    // Keep the original OSCAR context, encoded identifier and parameter order.
+                    var reference = new URL(original, window.location.href);
+                    if (reference.origin === window.location.origin) {
+                        this.setAttribute("src", reference.pathname + reference.search);
+                    }
                 }
                 that.removeAttr("data-carlos-original-signature");
                 return;

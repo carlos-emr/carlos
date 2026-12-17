@@ -809,41 +809,52 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
               if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
                 return false;
               }
-              // checkVisibility does not account for overflow clipping. Intersect the print
-              // boxes, never the screen viewport (a letter can span several printed pages).
-              let {left, top, right, bottom} = img.getBoundingClientRect();
-              left = Math.max(left, -window.scrollX);
-              top = Math.max(top, -window.scrollY);
-              for (let node = img.parentElement; node && node !== document.documentElement; node = node.parentElement) {
-                const style = getComputedStyle(node);
-                const box = node.getBoundingClientRect();
-                if (style.overflowX !== 'visible') {
-                  left = Math.max(left, box.left);
-                  right = Math.min(right, box.right);
-                }
-                if (style.overflowY !== 'visible') {
-                  top = Math.max(top, box.top);
-                  bottom = Math.min(bottom, box.bottom);
-                }
-              }
-              return right > left && bottom > top;
+              const box = img.getBoundingClientRect();
+              return box.width > 0 && box.height > 0 && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0;
             });
             """;
 
-    static void verifyRequiredSignatures(RenderBrowser browser, List<String> required) throws PDFGenerationException {
-        if (required == null || (!required.isEmpty()
-                && !Boolean.TRUE.equals(browser.executeScript(CHECK_REQUIRED_SIGNATURES_JS, required)))) {
-            throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
-        }
-    }
+    // Let Chromium apply the actual clipping chain. An overflow ancestor may generate
+    // no box (display:contents) or be outside the containing block of a positioned image.
+    // Extend the observer root to include later printed pages, but retain ancestor clips.
+    static final String CHECK_SIGNATURE_CLIPPING_JS = """
+            const count = arguments[0], done = arguments[arguments.length - 1];
+            const root = document.documentElement;
+            const observer = new IntersectionObserver(entries => {
+              observer.disconnect();
+              done(entries.length === count && entries.every(entry =>
+                  entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0));
+            }, {rootMargin: window.scrollY + 'px ' + root.scrollWidth + 'px ' + root.scrollHeight + 'px ' + window.scrollX + 'px'});
+            for (let i = 0; i < count; i++) {
+              const image = document.querySelector('img[data-carlos-required-signature="' + i + '"]');
+              if (!image) {
+                observer.disconnect();
+                done(false);
+                return;
+              }
+              observer.observe(image);
+            }
+            """;
 
-    static void freezeAndVerifySignatures(RenderBrowser browser, List<String> required) throws PDFGenerationException {
-        if (!required.isEmpty()) {
-            // This browser is discarded after printing. Freeze author scripts before the
-            // final WebDriver inspection so a beforeprint handler cannot remove the mark
-            // between verification and Chromium's capture. Other eForms keep their handlers.
+    static void verifyRequiredSignatures(RenderBrowser browser, List<String> required, boolean finalLayout)
+            throws PDFGenerationException {
+        if (required == null) {
+            throw new PDFGenerationException("Required eForm signature information is unavailable.");
+        }
+        if (required.isEmpty()) {
+            return;
+        }
+        // IntersectionObserver needs a live event loop. Once it has reported, freeze
+        // author scripts in this disposable browser before the final WebDriver check
+        // so a beforeprint handler cannot remove the mark between verification and capture.
+        if (!Boolean.TRUE.equals(browser.executeAsyncScript(CHECK_SIGNATURE_CLIPPING_JS, required.size()))) {
+            throw new PDFGenerationException("A required eForm signature has no visible area in the print layout.");
+        }
+        if (finalLayout) {
             browser.executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
-            verifyRequiredSignatures(browser, required);
+        }
+        if (!Boolean.TRUE.equals(browser.executeScript(CHECK_REQUIRED_SIGNATURES_JS, required))) {
+            throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
         }
     }
 
@@ -1236,7 +1247,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             var grant = EFormRenderTokenService.getInstance().peek(renderLease.token());
             List<String> requiredSignatures = grant == null ? null : grant.requiredSignatures();
             // Do this before any offer to approve incomplete content, then recheck the final CSS.
-            verifyRequiredSignatures(js, requiredSignatures);
+            verifyRequiredSignatures(js, requiredSignatures, false);
             // Emitted HERE, immediately after the scan and before any branch below can throw.
             // The withheld case is the one that most needs this, and it exits through
             // EformContentUnavailableException a few lines down — logging it later would make the
@@ -1324,7 +1335,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
-            freezeAndVerifySignatures(js, requiredSignatures);
+            verifyRequiredSignatures(js, requiredSignatures, true);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 
