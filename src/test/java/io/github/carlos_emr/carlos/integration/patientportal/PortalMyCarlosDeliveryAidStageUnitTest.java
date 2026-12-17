@@ -173,6 +173,21 @@ class PortalMyCarlosDeliveryAidStageUnitTest {
         assertEquals("fenced", f.rows.get(aidRow).state());
     }
 
+    @Test void shouldFenceAnApprovedAid_whenThePatientStopsSendingAfterClaim() {
+        var b = f.original(B_ID, 11);
+        var c = f.aid(C_ID, 12, b);
+        f.service.stageOriginal(f.staff, b.copy(), b.snapshot());
+        long aidRow = f.service.stageAid(f.staff, c.copy(), c.snapshot());
+        var lease = f.service.claim(aidRow);
+        assertNotNull(lease);
+        when(f.outbox.sendingStopped(CLINIC, RECIPIENT)).thenReturn(true);
+
+        assertEquals(PortalMyCarlosDeliveryOutboxService.SendResult.FENCED, f.service.transmit(lease));
+        assertEquals("fenced", f.rows.get(aidRow).state());
+        assertEquals(2, f.approvalAsks, "Only staging and claim should consult the clinician approval");
+        verifyNoInteractions(f.client);
+    }
+
     @Test void shouldLeaveTheOriginalClaimable_whenOnlyTheAidIsFenced() {
         var b = f.original(B_ID, 11);
         var c = f.aid(C_ID, 12, b);

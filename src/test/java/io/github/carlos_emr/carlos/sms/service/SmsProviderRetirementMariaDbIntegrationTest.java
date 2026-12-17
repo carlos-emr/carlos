@@ -144,6 +144,7 @@ class SmsProviderRetirementMariaDbIntegrationTest {
             install(c, migration("add_sms_system_of_record"), "CREATE TABLE IF NOT EXISTS sms_transaction (");
             install(c, migration("add_sms_system_of_record"), "CREATE TABLE IF NOT EXISTS sms_provider_rate_limit (");
             install(c, migration("add_sms_consent"), "ALTER TABLE sms_transaction");
+            install(c, migration("sms_reminder_expiry"), "ALTER TABLE sms_transaction");
             install(c, migration("add_sms_config"), "CREATE TABLE IF NOT EXISTS sms_config (");
             install(c, COMMON.resolve("V1__baseline_schema.sql"), "CREATE TABLE `SystemPreferences` (");
         }
