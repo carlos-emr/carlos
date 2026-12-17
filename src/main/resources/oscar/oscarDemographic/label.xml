@@ -12,7 +12,8 @@
 			IFNULL(d.email,'') AS email,
 			d.year_of_birth, d.month_of_birth, d.date_of_birth,
 			IFNULL(d.hin,'') AS hin, IFNULL(d.ver,'') AS ver, d.sex,
-			NULLIF(CONCAT_WS(', ', NULLIF(TRIM(p.last_name), ''), NULLIF(TRIM(p.first_name), '')), '') AS doc_name
+			p.provider_no AS doc_provider_no,
+			IFNULL(p.last_name, '') AS doc_last_name, IFNULL(p.first_name, '') AS doc_first_name
 			from demographic d left outer join provider p on d.provider_no = p.provider_no
 			where demographic_no =$P{demo}]]>
 	</query>
@@ -33,24 +34,27 @@
 	<field name="hin" class="java.lang.String" />
 	<field name="ver" class="java.lang.String" />
 	<field name="sex" class="java.lang.String" />
-	<field name="doc_name" class="java.lang.String" />
+	<field name="doc_provider_no" class="java.lang.String" />
+	<field name="doc_last_name" class="java.lang.String" />
+	<field name="doc_first_name" class="java.lang.String" />
 	<title height="60" splitType="Stretch">
 		<element fontName="DejaVu Sans" kind="textField" x="17" y="0" width="330" height="17" fontSize="10.0" bold="true" underline="true">
 			<expression><![CDATA[$F{last_name} + "," + $F{first_name} + " " + ($F{middle_name} == null ? "" : $F{middle_name}) + "   " + "CHART#:" + $F{chart_no}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="15" width="330" height="17">
-			<expression><![CDATA["HIN:" + $F{hin} + $F{ver} + "  SEX:" + $F{sex} + "  DOB:" +$F{date_of_birth} + "/" + $F{month_of_birth} + "/" + $F{year_of_birth} + ($F{doc_name} == null || $F{doc_name}.isBlank() ? "" : "  Dr. " + $F{doc_name})]]></expression>
+			<expression><![CDATA["HIN:" + $F{hin} + $F{ver} + "  SEX:" + $F{sex}
+				+ "  DOB:" + $F{date_of_birth} + "/" + $F{month_of_birth} + "/" + $F{year_of_birth}
+				+ ($F{doc_last_name}.isBlank() && $F{doc_first_name}.isBlank() ? "" : "  Dr. "
+					+ $F{doc_last_name}.strip()
+					+ ($F{doc_last_name}.isBlank() || $F{doc_first_name}.isBlank() ? "" : ", ")
+					+ $F{doc_first_name}.strip())]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="28" width="330" height="17">
 			<expression><![CDATA[$F{address} + " " + $F{city} + ", " + $F{province} + ". " + $F{postal}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="43" width="330" height="17">
-			<printWhenExpression><![CDATA[Boolean.valueOf($F{doc_name} != null)]]></printWhenExpression>
-			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone}) + " EMAIL: " + $F{email} ]]></expression>
-		</element>
-		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="43" width="330" height="17">
-			<printWhenExpression><![CDATA[Boolean.valueOf($F{doc_name} == null)]]></printWhenExpression>
-			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone})]]></expression>
+			<expression><![CDATA["HOME: " + io.github.carlos_emr.carlos.phone.PhoneColumn.shown($F{phone})
+				+ ($F{doc_provider_no} == null ? "" : " EMAIL: " + $F{email})]]></expression>
 		</element>
 	</title>
 </jasperReport>
