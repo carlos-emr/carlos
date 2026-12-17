@@ -3,10 +3,42 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
   "kind": "floor",
   "floor": {
-    "lines": 72.81553398058253,
-    "instructions": 69.55645161290323,
-    "branches": 74.0,
-    "sourceBlob": "884831b3ad5c7989971e165bfd44015434760a32"
+    "lines": 83.49514563106796,
+    "instructions": 83.66935483870968,
+    "branches": 80.0,
+    "missedLines": [
+      970,
+      971,
+      1040,
+      1318,
+      1703,
+      1704,
+      1705,
+      1860,
+      1861,
+      1862,
+      1865,
+      1866,
+      3337,
+      3356,
+      3360,
+      3364,
+      3438
+    ],
+    "missedBranchLines": [
+      1066,
+      1370,
+      2313,
+      2333,
+      2338,
+      3076,
+      3098,
+      3103,
+      3107,
+      3115
+    ],
+    "executableLines": 103,
+    "sourceBlob": "0a529d8366af6b6787581ae37932c656acb5fd5b"
   },
-  "evidenceSha256": "4053cd8322653fa03b3d81ccc47ded1226681ee45c4e755147bd596b973f678e"
+  "evidenceSha256": "4e192f95af51a230bcde81cdf23f421981f15018039ebfa7f8d2f05739512bca"
 }
