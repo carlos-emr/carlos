@@ -203,8 +203,9 @@ already-patched rows, and can be rerun safely.
 
 ## Clinical document summaries (V1.0.106–V1.0.107)
 
-These two unpublished migrations moved from `V1.0.96` and `V1.0.97` to follow develop's
-`V1.0.104` and leave `V1.0.105` for the portal payment request (#6430).
+These two migrations moved from `V1.0.96` and `V1.0.97` to follow develop's `V1.0.104`.
+The portal payment request migration (#6430) moved from `V1.0.105` to `V1.0.108` so that
+databases already at `V1.0.107` apply it on upgrade.
 
 `V1.0.106__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
 clinician-reviewed document chart updates (#4065).

@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "568c239a03415e3d7d3922b35cf27896abec61e5896b864bf380a2438f8c5621"
+      "physicalContractSha256": "6b29f479120fdb3fde4535a5955fc7e9c0aa79a9e8360d4887ac679526cd9367"
     },
     "bc": {
-      "physicalContractSha256": "b35bfc38ceb05946f60196168e63b21b49fcd356110fa2d7182535ab8b10ad6f"
+      "physicalContractSha256": "8f494dcb83ffb5ea1e0527198af2a00f5b18e1ba8b3cc704f3add768267419e7"
     }
   },
   "tables": {
@@ -558,6 +558,7 @@
     "outboundEmailArchiveLegalHoldEvent": "REQUIRE_EMPTY",
     "patient_portal_invite_delivery": "OPERATIONAL",
     "portal_booking_offer": "REQUIRE_EMPTY",
+    "portal_payment_request": "REQUIRE_EMPTY",
     "sms_config": "OPERATIONAL",
     "sms_provider_rate_limit": "OPERATIONAL",
     "sms_transaction": "REQUIRE_EMPTY",
@@ -1172,6 +1173,9 @@
     "portal_booking_offer": [
       "demographic_no"
     ],
+    "portal_payment_request": [
+      "demographic_no"
+    ],
     "prescribe": [
       "demographic_no"
     ],
@@ -1590,6 +1594,7 @@
     "outboundEmailArchiveLegalHoldEvent": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
     "patient_portal_invite_delivery": "Portal invitation transport and activation lifecycle metadata; the patient message remains in emailLog. Invitation identifiers and access workflow state are not clinical content.",
     "portal_booking_offer": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "portal_payment_request": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
     "sms_config": "Deployment SMS configuration and transport credentials, never patient clinical content or export material.",
     "sms_provider_rate_limit": "Provider-wide transport rate counters, with no patient message or clinical record.",
     "sms_transaction": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",

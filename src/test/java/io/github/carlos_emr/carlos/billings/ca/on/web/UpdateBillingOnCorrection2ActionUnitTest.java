@@ -53,6 +53,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
+import org.mockito.InOrder;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 
 /**
  * Unit tests for {@link UpdateBillingOnCorrection2Action} — the POST-only
@@ -86,6 +90,9 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
 
     @Mock
     private BillingCorrectionService mockService;
+
+    @Mock
+    private PortalPaymentSettlementService mockPortalSettlement;
 
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
@@ -121,7 +128,44 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
 
     private UpdateBillingOnCorrection2Action newAction() {
         return new UpdateBillingOnCorrection2Action(
-                mockSecurityInfoManager, mockAssembler, mockService);
+                mockSecurityInfoManager, mockAssembler, mockService, mockPortalSettlement);
+    }
+
+    @Test
+    void shouldSettleThePortalPaymentRequests_afterTheCorrectionIsSaved() {
+        // Settling the invoice on the correction page records its balance as a payment: the portal
+        // request must close and be reported, as after the payments screen.
+        mockRequest.setParameter("xml_billing_no", "4242");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("submitClose");
+
+        String result = newAction().execute();
+
+        assertThat(result).isEqualTo("submitClose");
+        InOrder order = inOrder(mockService, mockPortalSettlement);
+        order.verify(mockService).updateInvoice(eq(mockLoggedInInfo), eq(mockRequest));
+        order.verify(mockPortalSettlement).afterPaymentSaved(4242);
+    }
+
+    @Test
+    void shouldKeepTheSavedCorrection_whenThePortalSettleFails() {
+        mockRequest.setParameter("xml_billing_no", "4242");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("closeReload");
+        when(mockPortalSettlement.afterPaymentSaved(4242)).thenThrow(new IllegalStateException("portal down"));
+
+        assertThat(newAction().execute()).isEqualTo("closeReload");
+    }
+
+    @Test
+    void shouldNotSettle_whenTheCorrectionIsRejected() {
+        mockRequest.setParameter("xml_billing_no", "4242");
+        when(mockService.updateInvoice(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new IllegalArgumentException("rejected"));
+
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(IllegalArgumentException.class);
+
+        verify(mockPortalSettlement, never()).afterPaymentSaved(anyInt());
     }
 
     @Test
@@ -145,6 +189,7 @@ class UpdateBillingOnCorrection2ActionUnitTest extends CarlosUnitTestBase {
         String result = newAction().execute();
 
         assertThat(result).isEqualTo("loadOnly");
+        verify(mockPortalSettlement, never()).afterPaymentSaved(anyInt());
     }
 
     @Test

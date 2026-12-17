@@ -102,7 +102,9 @@ public class PortalBookingOfferService {
     @Transactional
     public List<PatientPortalOfferedSlot> offer(String operationId, int demographicNo, String providerNo,
             LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings) {
-        return offer(operationId, demographicNo, providerNo, from, to, count, offeredBy, settings, null);
+        // Not a call to the 10-argument overload through `this`: that would skip the Spring proxy.
+        // This method is itself transactional, so the shared private body runs in its transaction.
+        return offerWithMode(operationId, demographicNo, providerNo, from, to, count, offeredBy, settings, null);
     }
 
     /**
@@ -121,6 +123,14 @@ public class PortalBookingOfferService {
      */
     @Transactional
     public List<PatientPortalOfferedSlot> offer(String operationId, int demographicNo, String providerNo,
+            LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings,
+            String visitMode) {
+        return offerWithMode(operationId, demographicNo, providerNo, from, to, count, offeredBy, settings,
+                visitMode);
+    }
+
+    /** The body both public overloads share; it runs inside the transaction of whichever was called. */
+    private List<PatientPortalOfferedSlot> offerWithMode(String operationId, int demographicNo, String providerNo,
             LocalDate from, LocalDate to, int count, String offeredBy, PortalBookingSettings settings,
             String visitMode) {
         // Two copies of one request (a double click, a retry while the first is still running) must not both

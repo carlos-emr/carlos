@@ -20846,6 +20846,15 @@
       "fixtures": "Owned FAKE patient (the run's FAKE-PW marker as last name) with four casemgmt_issue rows created with SQL from catalog issues of the CTCMM1000 role, linked to no note. Cleanup deletes the patient's issues, notes, links, drafts, note locks and eChart row by the patient key and asserts them gone. The catalog is only read. No clinic-wide state is changed."
     },
     {
+      "name": "portal-payment-request",
+      "script": "scripts/portal-payment-request-playwright-checks.js",
+      "tiers": ["standalone"],
+      "assertsDatabase": false,
+      "provinces": ["ON"],
+      "timeoutSec": 120,
+      "env": ["CHROME_PATH"]
+    },
+    {
       "name": "portal-booking-prompt",
       "script": "scripts/portal-booking-prompt-playwright-checks.js",
       "tiers": [

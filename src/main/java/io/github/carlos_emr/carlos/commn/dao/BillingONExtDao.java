@@ -96,7 +96,7 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     /**
      * The invoice's value for an amount key ({@code total}, {@code payment}, {@code discount},
-     * {@code refund}, {@code credit}); zero for any other key or when the invoice has none.
+     * {@code refund}, {@code credit}, {@code gst}); zero for any other key or when the invoice has none.
      * Reads the newest invoice-level row, or, when the invoice has only rows linked to payments
      * (an OSCAR 19 invoice), the newest of those.
      */
