@@ -50,6 +50,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
 
+    private static final String CLAIM_NO = "claimNo";
+
     // A transferred refusal remains available by its original folio for manual review.
     // Match reports and corrections to the same owner as applyRefusal. Compare as text
     // so that a legacy non-numeric folio cannot be coerced to a different local ID.
@@ -253,7 +255,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
                  WHERE t.officeFolioClaimNo = :claimNo AND t.dataSeq = :seq
                    AND r.msgs IS NULL
                 """, Integer.class)
-                .setParameter("claimNo", String.format(java.util.Locale.ROOT, "%07d", folio))
+                .setParameter(CLAIM_NO, String.format(java.util.Locale.ROOT, "%07d", folio))
                 .setParameter("seq", sequence)
                 .setMaxResults(1).getResultList().isEmpty() && !hasArchivedRejection(folio, sequence);
     }
@@ -298,7 +300,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     public List<TeleplanC12> findByLocalClaimNo(String claimNo) {
         return entityManager.createQuery("select t from TeleplanC12 t where " + LOCAL_CLAIM
                         + " and t.officeFolioClaimNo = :claimNo order by t.id", TeleplanC12.class)
-                .setParameter("claimNo", claimNo)
+                .setParameter(CLAIM_NO, claimNo)
                 .getResultList();
     }
 
@@ -306,7 +308,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     @SuppressWarnings("unchecked")
     public List<TeleplanC12> findByOfficeClaimNo(String claimNo) {
         Query query = createQuery("t", "t.officeFolioClaimNo = :claimNo");
-        query.setParameter("claimNo", claimNo);
+        query.setParameter(CLAIM_NO, claimNo);
         return query.getResultList();
     }
 
@@ -325,7 +327,7 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         }
         Query query = createQuery("t", LOCAL_CLAIM + " and t.status = :status and "
                 + "trim(leading '0' from t.officeFolioClaimNo) = trim(leading '0' from :claimNo)");
-        query.setParameter("claimNo", claimNo);
+        query.setParameter(CLAIM_NO, claimNo);
         // The mapped status is Character; Hibernate 7 rejects a String binding.
         query.setParameter("status", status.charAt(0));
         return query.getResultList();

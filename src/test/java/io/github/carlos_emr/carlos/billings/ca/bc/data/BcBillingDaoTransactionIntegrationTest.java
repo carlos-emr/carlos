@@ -138,9 +138,9 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         Object previous = properties.setProperty("billregion", "BC");
         try (var context = Mockito.mockStatic(ServletActionContext.class);
              var session = Mockito.mockStatic(LoggedInInfo.class);
-             var patients = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
+             var _ = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
                      Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo));
-             var notes = Mockito.mockConstruction(MSPBillingNote.class, (note, ignored) ->
+             var _ = Mockito.mockConstruction(MSPBillingNote.class, (note, ignored) ->
                      Mockito.doAnswer(call -> {
                          entityManager.flush();
                          assertThat(otherConnectionCanLockClaim()).isFalse();
