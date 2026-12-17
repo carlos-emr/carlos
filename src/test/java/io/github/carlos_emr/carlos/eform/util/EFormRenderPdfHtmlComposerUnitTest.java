@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import org.mockito.MockedStatic;
@@ -758,6 +759,23 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .doesNotContain("<div id=\"signatureDisplay\"></div>");
     }
 
+    @ParameterizedTest
+    @CsvSource({"/oscar, /carlos", "/oscar_19, /clinic", "/oscar, ''"})
+    @DisplayName("should render an imported pad signature under the active servlet context")
+    void shouldRenderImportedPadSignature(String originalContext, String context) {
+        EForm eForm = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>"
+                + "<div id=\"signatureDisplay\"></div>");
+        String original = originalContext + "/imageRenderingServlet?source=signature_stored&digitalSignatureId=42&r=501";
+        EFormValue signature = eformValue("signatureValue", original);
+
+        String html = EFormRenderPdfHtmlComposer.buildPdfHtml(eForm, List.of(signature), context, "carlos", null);
+
+        assertThat(html)
+                .contains("src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
+                .doesNotContain(originalContext + "/", "r=501");
+        assertThat(signature.getVarValue()).isEqualTo(original);
+    }
+
     @Test
     @DisplayName("should fail the render when a stored signature URL cannot be normalized")
     void shouldThrow_whenStoredSignatureUrlInvalid() {
@@ -828,6 +846,14 @@ class EFormRenderPdfHtmlComposerUnitTest {
     private static Stream<String> invalidSignatureUrls() {
         return Stream.of(
                 "javascript:alert(1)",
+                "//oscar/imageRenderingServlet?digitalSignatureId=7",
+                "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
+                "/one/two/imageRenderingServlet?digitalSignatureId=7",
+                "/../imageRenderingServlet?digitalSignatureId=7",
+                "/oscar/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignatureId=8",
+                "/oscar/imageRenderingServlet?digitalSignatureId=0",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7#fragment",
                 "https://evil.example/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=5",
                 "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=12\" onerror=\"alert(1)",
                 "/carlos/imageRenderingServlet?source=signature_preview&signatureRequestId=temp123"

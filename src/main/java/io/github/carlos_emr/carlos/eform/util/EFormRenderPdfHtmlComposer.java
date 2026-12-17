@@ -68,6 +68,10 @@ public final class EFormRenderPdfHtmlComposer {
     private static final Logger logger = MiscUtils.getLogger();
 
     private static final String IMAGE_RENDERING_SERVLET_PATH = "/imageRenderingServlet";
+    // OSCAR 19 stored its deployment context in the pad URL. Only accept a single literal
+    // context segment, never a host, a dot segment or another deployment's PDF endpoint.
+    private static final Pattern IMPORTED_PAD_PATH =
+            Pattern.compile("/(?!\\.{1,2}/)[A-Za-z0-9._~-]+" + IMAGE_RENDERING_SERVLET_PATH);
     private static final String SIGNATURE_VIEW_SERVLET_NAME = "EFormSignatureViewForPdfGenerationServlet";
     private static final String PDF_SIGNATURE_SERVLET_PATH = "/" + SIGNATURE_VIEW_SERVLET_NAME;
     private static final String DIGITAL_SIGNATURE_ID_PARAM = "digitalSignatureId";
@@ -939,7 +943,7 @@ public final class EFormRenderPdfHtmlComposer {
      * {@code EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=...} URL with a numeric id.
      *
      * <p>Security boundary: returns null unless the input is a purely local, root-relative reference
-     * to that servlet with a numeric id. Any scheme, host, authority, fragment, opaque form,
+     * to the image or PDF servlet with one positive id. Any scheme, host, authority, fragment, opaque form,
      * HTML-attribute metacharacter, or non-numeric id is rejected — so a non-null result is always
      * safe to place in an {@code src} attribute (after {@link #buildSignatureImageMarkup} applies
      * HTML-attribute encoding).</p>
@@ -949,14 +953,14 @@ public final class EFormRenderPdfHtmlComposer {
             return null;
         }
 
-        String rewritten = rawUrl.trim().replace(IMAGE_RENDERING_SERVLET_PATH, PDF_SIGNATURE_SERVLET_PATH);
-        if (rewritten.isEmpty() || containsUnsafeHtmlAttributeCharacters(rewritten)) {
+        String reference = rawUrl.trim();
+        if (!reference.startsWith("/") || reference.startsWith("//") || containsUnsafeHtmlAttributeCharacters(reference)) {
             return null;
         }
 
         final URI uri;
         try {
-            uri = new URI(rewritten);
+            uri = new URI(reference);
         } catch (URISyntaxException e) {
             return null;
         }
@@ -965,23 +969,18 @@ public final class EFormRenderPdfHtmlComposer {
             return null;
         }
 
-        String normalizedContextPath = normalizeContextPath(contextPath);
-        String uriPath = uri.getPath();
-        String contextScopedPath = normalizedContextPath + PDF_SIGNATURE_SERVLET_PATH;
-
-        if (!PDF_SIGNATURE_SERVLET_PATH.equals(uriPath) && !contextScopedPath.equals(uriPath)) {
+        String context = normalizeContextPath(contextPath);
+        String path = uri.getRawPath();
+        if (IMAGE_RENDERING_SERVLET_PATH.equals(path) || PDF_SIGNATURE_SERVLET_PATH.equals(path)) {
+            context = "";
+        } else if (!(context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
+                && !(context + PDF_SIGNATURE_SERVLET_PATH).equals(path)
+                && !IMPORTED_PAD_PATH.matcher(path).matches()) {
             return null;
         }
 
-        String digitalSignatureId = extractDigitsQueryParam(uri.getRawQuery(), DIGITAL_SIGNATURE_ID_PARAM);
-        if (digitalSignatureId == null) {
-            return null;
-        }
-
-        if (contextScopedPath.equals(uriPath)) {
-            return contextScopedPath + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + digitalSignatureId;
-        }
-        return PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + digitalSignatureId;
+        String id = extractDigitsQueryParam(uri.getRawQuery(), DIGITAL_SIGNATURE_ID_PARAM);
+        return id == null ? null : context + PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + id;
     }
 
     /** Builds the positioned signature {@code <img>}, HTML-attribute-encoding the (already validated) URL. */
@@ -1157,23 +1156,22 @@ public final class EFormRenderPdfHtmlComposer {
         return contextPath.endsWith("/") ? contextPath.substring(0, contextPath.length() - 1) : contextPath;
     }
 
-    /**
-     * Returns the first digit-only value of {@code parameterName} in the raw query string, or null.
-     * The digit-only constraint keeps a metacharacter out of the id that is spliced back into the
-     * canonicalized signature URL.
-     */
+    /** Match the pad's single positive id. Ambiguous references must never select a different mark in print. */
     private static String extractDigitsQueryParam(String rawQuery, String parameterName) {
-        if (rawQuery == null || rawQuery.isBlank()) {
+        if (rawQuery == null) {
             return null;
         }
 
+        String id = null;
         for (String pair : rawQuery.split("&")) {
             String[] parts = pair.split("=", 2);
-            if (parts.length == 2 && parameterName.equals(parts[0]) && parts[1].matches("\\d+")) {
-                return parts[1];
+            if (parameterName.equals(parts[0])) {
+                if (id != null || parts.length != 2 || !parts[1].matches("[1-9][0-9]*")) {
+                    return null;
+                }
+                id = parts[1];
             }
         }
-
-        return null;
+        return id;
     }
 }

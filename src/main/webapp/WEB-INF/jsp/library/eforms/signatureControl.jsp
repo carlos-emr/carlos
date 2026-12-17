@@ -49,6 +49,20 @@
         return parsed.pathname + parsed.search;
     }
 
+    // Only a saved pad can carry an OSCAR 19 deployment path. Match it before URL
+    // resolution (which collapses dot segments), then rebuild under our own context.
+    // Keep this in sync with EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl.
+    function savedPadUrl(raw) {
+        if (typeof raw !== "string") return null;
+        var value = raw.trim();
+        var query = value.indexOf("?");
+        if (query < 0) return null;
+        var path = value.slice(0, query);
+        if (path !== signatureContext + "/imageRenderingServlet" &&
+            !/^\/(?:(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)?imageRenderingServlet$/.test(path)) return null;
+        return storedSignatureUrl("/imageRenderingServlet" + value.slice(query));
+    }
+
     var signatureControl = {
         initialize: function (options) {
             var element = this;
@@ -90,8 +104,7 @@
                     jQuery(element.signatureDisplay).css("position", "absolute");
                     jQuery(element.signatureDisplay).css("bottom", options.bottom);
                 }
-                element.refreshImage = function (event) {
-                    var url = storedSignatureUrl(event.storedImageUrl);
+                function displaySignature(url) {
                     var display = document.querySelector(element.signatureDisplay);
                     if (!url || !display) return;
                     var image = document.createElement("img");
@@ -102,9 +115,15 @@
                         if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
                     });
                     display.replaceChildren(image);
+                }
+                element.refreshImage = function (event) {
+                    var url = storedSignatureUrl(event.storedImageUrl);
+                    if (!url) return;
+                    displaySignature(url);
                     jQuery(element.signatureValue).val(url);
                 };
-                element.refreshImage({storedImageUrl: jQuery(element.signatureValue).val()});
+                // Opening a signed form must not replace its evidence. Only a new capture changes the field.
+                displaySignature(savedPadUrl(jQuery(element.signatureValue).val()));
             } else {
                 if (options.sigHTML == null) {
                     alert("Error, missing url for tabletSignature.jsp");
