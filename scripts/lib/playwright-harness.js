@@ -37,7 +37,7 @@ const fs = require('node:fs');
 const {isQualifiedCdsMetadataFailure,cdsMetadataQualification} = require('./cds-metadata-transport');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 const { createGracefulSignalCancellation, settleOperations } = require('../graceful-signal-cancellation');
 
@@ -319,6 +319,30 @@ function parseMysqlBatchOutput(stdout) {
   return text.split('\n').map((line) => line.split('\t').map(unescapeMysqlBatchValue));
 }
 
+/** Encode a parameterized statement for one mysql batch session, including container clients. */
+function boundStatement(query, parameters) {
+  assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
+  const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
+  const values = parameters.map(value => {
+    if (value === null) return 'NULL';
+    if (typeof value === 'string') return text(value);
+    if (typeof value === 'boolean') return value ? '1' : '0';
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
+  });
+  // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
+  // EXECUTE binds separate session variables, without text substitution.
+  // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
+  const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
+  return [
+    `SET @carlos_pw_query=${text(query)}`,
+    'PREPARE carlos_pw_statement FROM @carlos_pw_query',
+    ...values.map((value, index) => `SET ${variables[index]}=${value}`),
+    `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
+    'DEALLOCATE PREPARE carlos_pw_statement',
+  ].join('; ');
+}
+
 /**
  * A mysql client bound to one throwaway 0600 option file.
  *
@@ -347,40 +371,18 @@ function createSqlRunner(mysqlConfig, options = {}) {
   const quoted = String(password).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   (options.writeFile || fs.writeFileSync)(optionFile, `[client]\npassword="${quoted}"\n`, { mode: 0o600 });
 
-  function boundStatement(query, parameters) {
-    assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
-    const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
-    const values = parameters.map(value => {
-      if (value === null) return 'NULL';
-      if (typeof value === 'string') return text(value);
-      if (typeof value === 'boolean') return value ? '1' : '0';
-      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-      throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
-    });
-    // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
-    // EXECUTE binds separate session variables, without text substitution.
-    // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
-    const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
-    return [
-      `SET @carlos_pw_query=${text(query)}`,
-      'PREPARE carlos_pw_statement FROM @carlos_pw_query',
-      ...values.map((value, index) => `SET ${variables[index]}=${value}`),
-      `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
-      'DEALLOCATE PREPARE carlos_pw_statement',
-    ].join('; ');
-  }
+  const args = [
+    `--defaults-extra-file=${optionFile}`,
+    '-h', host,
+    '-u', mysqlConfig.user || 'root',
+    mysqlConfig.database || 'carlos',
+    '-N', '-B',
+  ];
 
   function run(query, parameters, { returnInsertId = false, transaction = false } = {}) {
     let statement = parameters === undefined ? query : boundStatement(query, parameters);
     if (returnInsertId) statement += '; SELECT LAST_INSERT_ID()';
     try {
-      const args = [
-        `--defaults-extra-file=${optionFile}`,
-        '-h', host,
-        '-u', mysqlConfig.user || 'root',
-        mysqlConfig.database || 'carlos',
-        '-N', '-B',
-      ];
       const limits = { encoding: 'utf8', timeout: 30000, maxBuffer };
       if (transaction) {
         // A bulk fixture transaction can exceed the operating system's argv limit.
@@ -410,6 +412,10 @@ function createSqlRunner(mysqlConfig, options = {}) {
   }
 
   return {
+    /** Keep a named lock on one connection while other clients run fixture queries. */
+    openSession() {
+      return spawn('mysql', [...args, '--unbuffered', '--skip-reconnect', '--skip-force']);
+    },
     /** One scalar, unescaped. Empty string when the query returned no row. */
     value(query, parameters) {
       const rows = parseMysqlBatchOutput(run(query, parameters));
@@ -1849,6 +1855,7 @@ module.exports = {
   withoutQueryStrings,
   createRecorder,
   createSqlRunner,
+  boundStatement,
   getLatestRequest,
   getLaunchOptions,
   gotoApp,

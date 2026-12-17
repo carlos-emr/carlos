@@ -140,8 +140,17 @@ public final class ScheduleParser {
                     + "\\s++(?:for\\s++|[x\\u00d7]\\s*+)([1-9][0-9]*+)\\h*+(weeks?|w)[.,;\\s]*+", Pattern.CASE_INSENSITIVE);
 
     private static final String CYCLE_AMOUNT = "(?:[0-9]++|one|two|three|four|five|six|seven|eight|nine|ten)";
+    private static final String CYCLE_UNIT = "(?:days?|d|weeks?|wks?|w)";
+    /**
+     * The "on" half of an on/off cycle: {@code 3 weeks on, 1 week off}. After a course "on" is
+     * usually a preposition ({@code x 7 days on an empty stomach}), so it opens a cycle only when
+     * it ends its phrase or an "off" half follows in the same sentence.
+     */
     private static final Pattern ON_OFF_MARKER = Pattern.compile(
-            "\\b" + CYCLE_AMOUNT + "\\h*+(?:days?|d|weeks?|wks?|w)\\h++on\\b", Pattern.CASE_INSENSITIVE);
+            "\\b" + CYCLE_AMOUNT + "\\h*+" + CYCLE_UNIT + "\\h++on\\b"
+                    + "(?=\\h*+(?:[,;/.)]|\\z)"
+                    + "|[^.;\\r\\n]{0,40}?\\b(?:" + CYCLE_AMOUNT + "|an?)(?:\\h*+" + CYCLE_UNIT + ")?\\h++off\\b)",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern ON_OFF_COURSE = Pattern.compile(
             "\\s*+[,;]?\\s*+(?:for\\s++)?(" + CYCLE_AMOUNT + ")\\h*+(days?|d|weeks?|wks?|w)\\h++on"
                     + "\\h*+(?:[,;/]|\\band\\b)?\\h*+(" + CYCLE_AMOUNT + ")\\h*+(days?|d|weeks?|wks?|w)\\h++off"

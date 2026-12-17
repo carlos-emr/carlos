@@ -1,0 +1,316 @@
+Application,Run,Case,Result
+CARLOS 44efa2e3159,clinical-transitions,Quick Open keeps keyboard focus after tabbing out of Calculators,unmet
+CARLOS 44efa2e3159,clinical-transitions,a capacity acknowledgement belongs to one program,unmet
+CARLOS 44efa2e3159,clinical-transitions,temporary Cardiology preset agrees with the editor and live chart,unmet
+CARLOS 44efa2e3159,hospital-dates,"Fee change, dates in order 2,8",unmet
+CARLOS 44efa2e3159,hospital-dates,"Fee change, dates in order 9,3",unmet
+CARLOS 44efa2e3159,hospital-dates,"Reject unavailable service across dates, 1 code(s)",unmet
+CARLOS 44efa2e3159,hospital-dates,"Reject unavailable service across dates, 2 code(s)",unmet
+CARLOS 44efa2e3159,hospital-dates,Back to Edit keeps both dates when the calendar closes in America/Toronto,unmet
+CARLOS 44efa2e3159,hospital-dates,Back to Edit keeps both dates when the calendar closes in America/Vancouver,unmet
+CARLOS 44efa2e3159,hospital-dates,Back to Edit keeps both dates when the calendar closes in UTC,met
+CARLOS 44efa2e3159,lab-notes,"CML manual lab round trip, plain",met
+CARLOS 44efa2e3159,lab-notes,"CML manual lab round trip, ampersand",unmet
+CARLOS 44efa2e3159,lab-notes,"CML manual lab round trip, two lines",unmet
+CARLOS 44efa2e3159,lab-notes,"GDML manual lab round trip, plain",met
+CARLOS 44efa2e3159,lab-notes,"GDML manual lab round trip, ampersand",unmet
+CARLOS 44efa2e3159,lab-notes,"GDML manual lab round trip, two lines",unmet
+CARLOS 44efa2e3159,lab-notes,"MDS manual lab round trip, plain",met
+CARLOS 44efa2e3159,lab-notes,"MDS manual lab round trip, ampersand",unmet
+CARLOS 44efa2e3159,lab-notes,"MDS manual lab round trip, two lines",unmet
+CARLOS 44efa2e3159,note-selection,Undo after typing keeps replacement inside the selected line,met
+CARLOS 44efa2e3159,note-selection,Undo after bold keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,note-selection,Undo after shortcut keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,note-selection,Undo after heading keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,note-selection,Undo after bullets keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,note-selection,Undo after numbers keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,note-selection,Undo after link keeps replacement inside the selected line,unmet
+CARLOS 44efa2e3159,province-order,Master Record province retains a Canadian choice after a slower US response,unmet
+CARLOS 44efa2e3159,province-order,Master Record residentialProvince retains a Canadian choice after a slower US response,unmet
+CARLOS 44efa2e3159,province-order,Registration province retains a Canadian choice after a slower US response,unmet
+CARLOS 44efa2e3159,province-order,Registration residentialProvince retains a Canadian choice after a slower US response,unmet
+CARLOS 44efa2e3159,spoken-language,Preserve French during an unrelated chart number edit,met
+CARLOS 44efa2e3159,spoken-language,Preserve Norwegian during an unrelated chart number edit,met
+CARLOS 44efa2e3159,spoken-language,"Preserve Bokmål, Norwegian during an unrelated chart number edit",unmet
+CARLOS 44efa2e3159,spoken-language,Preserve Cree during an unrelated chart number edit,met
+CARLOS 44efa2e3159,spoken-language,Preserve French (Canada) during an unrelated chart number edit,unmet
+CARLOS 44efa2e3159,spoken-language,Preserve NOB during an unrelated chart number edit,unmet
+CARLOS 44efa2e3159,spoken-language,Registration offers the Norwegian Bokmål spelling from the UTF-8 resource,unmet
+CARLOS 44efa2e3159,vitals-retry,Vitals validation displays human-readable messages without HTML list tags,unmet
+CARLOS 44efa2e3159,vitals-retry,"Lost Vitals acknowledgment, recover via automatic",met
+CARLOS 44efa2e3159,vitals-retry,"Lost Vitals acknowledgment, recover via chart",met
+CARLOS 44efa2e3159,vitals-retry,"Lost Vitals acknowledgment, recover via popup",met
+CARLOS 44efa2e3159,vitals-retry,"Lost Vitals acknowledgment, recover via close popup",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""c""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""cS""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""C""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""CS""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status """"",met
+CARLOS 44efa2e3159,patient-lookup,Two bookings with first status null,unmet
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""d""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""dS""",met
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""D""",unmet
+CARLOS 44efa2e3159,patient-lookup,"Two bookings with first status ""DS""",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field Phone: 416-555-0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field Tel: (416) 555-0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field Ph: 416 555 0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field T: 4165550177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field *416-555-0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field 416-555-0177*",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field *416-555-0177*",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field room 4165550177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field 4165550177 results",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field +1 416 555 0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field 647-555-0188",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field Tel: 647-555-0188",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field 416.555.0177",met
+CARLOS 44efa2e3159,patient-lookup,"Full patient search, phone field (416) 555–0177",met
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays HDS,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays HED,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays HIP,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays HOP,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays HRP,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays IHF,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays OFF,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays OTN,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays PDF,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.13 Create Invoice review displays RTF,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.10 keep referring doctor through Back to Edit and save A005A,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.10 keep referring doctor through Back to Edit and save A330A,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.10 keep referring doctor through Back to Edit and save A007A,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.7 direct Save preserves OFF and three diagnoses for ODP,met
+CARLOS 44efa2e3159,ohip-invoice,4.7 direct Save preserves OTN and three diagnoses for ODP,met
+CARLOS 44efa2e3159,ohip-invoice,4.7 direct Save preserves HED and three diagnoses for WCB,met
+CARLOS 44efa2e3159,ohip-invoice,Review flags WSIB exclusion T101A,unmet
+CARLOS 44efa2e3159,ohip-invoice,Review flags WSIB exclusion V302A,unmet
+CARLOS 44efa2e3159,ohip-invoice,Review flags missing diagnosis A007A,met
+CARLOS 44efa2e3159,ohip-invoice,Review flags missing diagnosis G400A,met
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed J102C needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed J103C needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed J301C needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed G104A needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed G111A needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,"4.13 hospital visit typed X182B needs a specific SLI, not the default",unmet
+CARLOS 44efa2e3159,ohip-invoice,4.7 review warns before a single fee larger than 500000 cents S197A,unmet
+CARLOS 44efa2e3159,ohip-invoice,4.7 review warns before a single fee larger than 500000 cents S266A,unmet
+CARLOS 44efa2e3159,ohip-invoice,Back to Edit round trip with referral default true,met
+CARLOS 44efa2e3159,ohip-invoice,Back to Edit round trip with referral default false,unmet
+CARLOS 44efa2e3159,ohip-invoice,Explicitly unchecking the referral default intentionally clears both fields,met
+CARLOS 44efa2e3159,ohip-invoice,Typed J103C without a selected location through Save (demo flag 1),met
+CARLOS 44efa2e3159,ohip-invoice,Typed J301C without a selected location through Save (demo flag 1),met
+CARLOS 44efa2e3159,ohip-invoice,Typed J102C without a selected location through Save (demo flag 0),met
+CARLOS 44efa2e3159,ohip-invoice,Typed A007A without a selected location through Save (demo flag 0),met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 worked example expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 1 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 2 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 3 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 4 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 5 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 6 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 7 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 8 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 9 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.14 changed digit 10 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 short card expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 non-numeric card expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 alphabetic version length 1 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 alphabetic version length 2 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 version ## expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 version 12 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 version Z2 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 manual review Y expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 manual review blank expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 manual review N expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 manual review 1 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 referral 12345 expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 referral ABCDEF expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HDS expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HDS missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HED expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HED missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HIP expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HIP missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HIP missing admission expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HOP expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HOP missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HRP expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 HRP missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location RTF expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 RTF missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 RTF missing admission expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location IHF expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location OFF expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location OTN expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location PDF expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location 3821 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location ZZZ expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location HI expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location H0P expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 location 123 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 HCP payee P expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 HCP payee S expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 HCP payee X expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 WCB payee P expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 WCB payee S expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.16 WCB payee X expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.17 WSIB excluded T101A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.17 WSIB excluded V302A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 1 services for 5000.00 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 1 services for 5000.01 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 2 services for 34.70 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 3 services for 34.70 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 3 services for 34.71 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 99 services for 49.50 expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 99 services for 49.51 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 0 services for 0.00 expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 service later than batch expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 admission after service expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid leap day expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 valid leap day expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 A005A missing referral expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 A330A missing referral expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 C002A missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 W001A missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 H001A missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 T101A missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 Z777A missing master expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 C002A missing admission expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 W010A missing admission expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 A007A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 B990A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 C002A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 D001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 E077A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 E102A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 E359A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 F001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 G390A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 G400A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 G402A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 G423A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 G800A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 H002A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 K005A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 M001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 N001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 P009A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 R001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 S001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 T100A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 U021A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 U236A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 V302A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 V409A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 W001A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 Z777A missing diagnosis expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 A330A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 A998A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 C101A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 C110A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 H001A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 K017A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 K056A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 P001A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.9 W010A diagnosis exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 C983B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 C985C single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 E101B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 E005C single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 G176B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 J100C single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 J399B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 P015C single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 X001B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 Y602C single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 Z431B single-unit exception expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 R110B single unit expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 R110C single unit expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 S318B single unit expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.11 S318C single unit expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP G104A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP G104A expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP G111A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP G111A expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP J102B expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP J102B expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP J602B expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP J602B expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP X182B expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP X182B expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP X183B expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP X183B expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HIP X184B expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 A7 technical fee with HOP X184B expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI absent J102C expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI present J102C expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI absent J103C expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI present J103C expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI absent J301C expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.13 diagnostic SLI present J301C expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid format A00XA expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid format A007D expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid format I007A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid format O007A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 invalid format 7007A expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 short diagnosis 2 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 short diagnosis 25 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 referred laboratory L700A 1234 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 referred laboratory L100B 1234 expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 referred laboratory L100A ABCD expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J103C office diagnostic numeric location expects pass,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J103C hospital diagnostic numeric location expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J103C hospital diagnostic unknown three letters expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J103C hospital diagnostic valid location expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J301C office diagnostic numeric location expects pass,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J301C hospital diagnostic numeric location expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J301C hospital diagnostic unknown three letters expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J301C hospital diagnostic valid location expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J102C office diagnostic numeric location expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J102C hospital diagnostic numeric location expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J102C hospital diagnostic unknown three letters expects flag,unmet
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.7 J102C hospital diagnostic valid location expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 C002A institutional visit missing facility expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 C002A institutional visit with facility expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 H001A institutional visit missing facility expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 H001A institutional visit with facility expects pass,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 W001A institutional visit missing facility expects flag,met
+CARLOS 44efa2e3159,ohip-simulation,OHIP 4.10 W001A institutional visit with facility expects pass,met
+CARLOS 44efa2e3159,ontario-comparison,Hypertension highlights both components in expanded history,met
+CARLOS 44efa2e3159,ontario-comparison,Hypertension highlights one component in expanded history,met
+CARLOS 44efa2e3159,ontario-comparison,Only out of Range retains an older double elevation after expanding,unmet
+CARLOS 44efa2e3159,ontario-comparison,Last Only keeps just the latest asthma plan comment,unmet
+CARLOS 44efa2e3159,ontario-comparison,Asthma interval ending on same date includes all three readings,unmet
+CARLOS 44efa2e3159,ontario-comparison,Asthma interval ending on next date includes all three readings,met
+CARLOS 44efa2e3159,ontario-comparison,One BP result on paper with comments on,unmet
+CARLOS 44efa2e3159,ontario-comparison,One BP result on paper with comments off,met
+OSCAR 19 b425be066fa,ontario-comparison,Hypertension highlights both components in expanded history,met
+OSCAR 19 b425be066fa,ontario-comparison,Hypertension highlights one component in expanded history,unmet
+OSCAR 19 b425be066fa,ontario-comparison,Only out of Range retains an older double elevation after expanding,unmet
+OSCAR 19 b425be066fa,ontario-comparison,Last Only keeps just the latest asthma plan comment,unmet
+OSCAR 19 b425be066fa,ontario-comparison,Asthma interval ending on same date includes all three readings,unmet
+OSCAR 19 b425be066fa,ontario-comparison,Asthma interval ending on next date includes all three readings,met
+OSCAR 19 b425be066fa,ontario-comparison,One BP result on paper with comments on,unmet
+OSCAR 19 b425be066fa,ontario-comparison,One BP result on paper with comments off,met
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR review and edit with HOP and referral default true,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR review and edit with OTN and referral default false,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A007A control,met
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A005A missing referral,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation C002A missing master clinic visit,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation C002A missing master hospital visit,met
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A007A missing diagnosis,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A007A indivisible fee,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A007A fee over limit,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR simulation A007A zero units,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR Toronto hospital calendar keeps selected days after Back,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR hospital review discloses both prices,unmet
+OSCAR 19 b425be066fa,ontario-comparison,OSCAR hospital review blocks missing price,unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR preserves Bokmål, Norwegian through chart number edit",met
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR CML manual lab round trip, plain",met
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR CML manual lab round trip, ampersand",unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR CML manual lab round trip, two lines",unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR GDML manual lab round trip, plain",met
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR GDML manual lab round trip, ampersand",unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR GDML manual lab round trip, two lines",unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR MDS manual lab round trip, plain",met
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR MDS manual lab round trip, ampersand",unmet
+OSCAR 19 b425be066fa,ontario-comparison,"OSCAR MDS manual lab round trip, two lines",unmet

@@ -157,19 +157,71 @@ public final class SigClauseSplitter {
     private static final Pattern HOLD_NON_DOSE_OBJECT = Pattern.compile(
             "\\h++(?:(?:your\\h++)?breath|bottle|inhaler|dropper|pressure|under|in\\h++mouth|upright|meals?|breakfast|lunch|dinner|food)\\b",
             Pattern.CASE_INSENSITIVE);
+    /** The state a dose form is kept in place for: {@code until dissolved}, {@code until it has melted}. */
+    private static final String NON_DOSE_UNTIL_STATE =
+            "(?:(?:it|they|completely|fully|has|have|is|are)\\h++)*+(?:dissolve[ds]?|melt(?:ed|s)?|absorbed|dry|clear|empty)\\b";
     private static final Pattern HOLD_NON_DOSE_UNTIL = Pattern.compile(
-            "\\h++until\\h++(?:dissolved|melted|absorbed|dry|clear|empty)\\b", Pattern.CASE_INSENSITIVE);
+            "\\h++until\\h++" + NON_DOSE_UNTIL_STATE, Pattern.CASE_INSENSITIVE);
     private static final Pattern HOLD_SHORT_DURATION = Pattern.compile(
             "\\h++(?:for\\h++)?(?:(?:a|an)\\h++|" + COUNT + "(?:\\h*+[-\\u2013\\u2014]\\h*+" + COUNT + ")?\\h*+)(?:seconds?|secs?|minutes?|mins?)\\b",
             Pattern.CASE_INSENSITIVE);
+    /** What a hold withholds: {@code the next dose}, {@code 2 tablets}, {@code it}. */
+    private static final String HOLD_DOSE_OBJECT =
+            "(?:(?:the|a|an|this|that|your|next|morning|evening|night|bedtime|afternoon|noon|am|pm|hs|missed|daily|weekly|regular|scheduled|usual|subsequent|remaining|following|first|second|"
+                    + DOSE_AMOUNT + ")\\h++)*+(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|med(?:ication|icine)?s?|drugs?|pills?|puffs?|drops?|gtts?|injections?|therapy|treatment|it)\\b";
+    /** The longest stretch of one sentence read for a withholding condition after a placed dose form. */
+    private static final int PLACED_OBJECT_CONDITION_WINDOW = 80;
+    /**
+     * A dose form kept in place, not withheld: {@code hold the tablet under the tongue},
+     * {@code hold the drop in the eye}, {@code hold it for 10 seconds}. A time of day
+     * ({@code hold the dose in the morning}), a threshold ({@code hold the dose under 60}) and a
+     * place followed by a withholding condition ({@code hold drops in the affected eye until
+     * review}, {@code hold drops in both eyes if red}) stay holds.
+     */
+    private static final Pattern HOLD_PLACED_OBJECT = Pattern.compile(
+            "\\h++" + HOLD_DOSE_OBJECT + "(?:\\h++(?:(?:under|beneath|between|against|inside)(?!\\h*+[0-9<>])|upright"
+                    + "|(?:in|on)\\h++(?:(?:the|your|each|both|affected)\\h++)*+(?:mouth|cheeks?|tongue|eyes?|ears?|nose|nostrils?|hands?|palm|place|position))\\b"
+                    + "(?![^.;!?\\r\\n]{0," + PLACED_OBJECT_CONDITION_WINDOW + "}?\\b(?:if|unless|today|tomorrow|tonight"
+                    + "|until\\h++(?!" + NON_DOSE_UNTIL_STATE + ")"
+                    + "|(?:for|x)\\h*+" + COUNT + "\\h*+(?:hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?))\\b)"
+                    + "|" + HOLD_NON_DOSE_UNTIL.pattern() + "|" + HOLD_SHORT_DURATION.pattern() + ")",
+            Pattern.CASE_INSENSITIVE);
+    /** The dose the patient missed, as the object of a hold verb: {@code skip the missed dose}. */
+    private static final Pattern HOLD_MISSED_DOSE = Pattern.compile(
+            "\\h++(?:(?:the|that|this|your|a|any)\\h++)?(?:missed|forgotten)\\h++(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|pills?|one)\\b",
+            Pattern.CASE_INSENSITIVE);
+    /** How far before a hold verb a missed-dose condition is looked for; keeps the look-back linear. */
+    private static final int MISSED_DOSE_LEAD_WINDOW = 120;
+    /**
+     * A missed-dose condition that runs, within its sentence, up to the end of the matched region:
+     * {@code If you miss a dose,} before {@code skip it}. What follows is counselling about the
+     * missed dose, not a prescribed hold.
+     */
+    private static final Pattern MISSED_DOSE_LEAD = Pattern.compile(
+            "\\bif\\h++(?:(?:(?:you|s?he|they|the\\h++patient)\\h++)?(?:miss(?:e[sd])?|forg[eo]ts?(?:\\h++to\\h++" + ADMINISTRATION_VERB + ")?)"
+                    + "\\h++(?:(?:a|an|the|your|one|any)\\h++)?"
+                    + "(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|pills?|puffs?|drops?|injections?|applications?|one|it)"
+                    + "|(?:a|an|the|your|one|any)\\h++(?:dose|tablet|capsule|pill|puff|drop|injection|application)\\h++(?:is|was|has\\h++been)\\h++(?:missed|forgotten))"
+                    + "\\b[^.;!?\\r\\n]*+\\z",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern HOLD_DOSE_FOLLOW = Pattern.compile(
-            "\\h++(?:(?:(?:the|a|an|this|that|your|next|morning|evening|night|bedtime|afternoon|noon|am|pm|hs|missed|daily|weekly|regular|scheduled|usual|subsequent|remaining|following|first|second|"
-                    + DOSE_AMOUNT + ")\\h++)*+(?:doses?|tab(?:let)?s?|caps?(?:ules?)?|med(?:ication|icine)?s?|drugs?|pills?|puffs?|drops?|gtts?|injections?|therapy|treatment|it)\\b"
-                    + "|for\\h++(?:(?:a|an)\\h++|" + COUNT + "(?![0-9.])|low\\b|high\\b|elevated\\b|bp\\b|hr\\b|inr\\b|pulse\\b|bleeding\\b|dizziness\\b|hypotension\\b|bradycardia\\b|nausea\\b|rash\\b|surgery\\b|procedure\\b)"
+            "\\h++(?:" + HOLD_DOSE_OBJECT
+                    + "|for\\h++(?:(?:a|an)\\h++|" + COUNT + "(?![0-9.])|low\\b|high\\b|elevated\\b|bp\\b|sbp\\b|dbp\\b|systolic\\b|diastolic\\b|hr\\b|inr\\b|pulse\\b|bleeding\\b|dizziness\\b|hypotension\\b|bradycardia\\b|nausea\\b|rash\\b|surgery\\b|procedure\\b)"
                     + "|(?:x\\h*+)?" + COUNT + "\\h*+(?:hours?|hrs?|h|days?|d|weeks?|wks?|w)\\b"
                     + "|in\\h++(?:the\\h++)?(?:morning|evening|afternoon)\\b|at\\h++(?:night|bedtime|noon)\\b"
                     + "|(?:on|if|when|unless|before|after|during|until|today|tomorrow|tonight|weekends?|weekdays?|every|alternate|" + WEEKDAY + "s?)\\b)",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * An extra dose after an administration verb: {@code an extra tablet}, {@code an extra 5 mg},
+     * or a bare {@code an extra} that ends its phrase or meets a condition or a time
+     * ({@code an extra if needed}). {@code an extra glass of water} adds no dose.
+     */
+    private static final String EXTRA_DOSE = "an?\\h++extra\\b(?:\\h++(?:" + SINGLE_DOSE_AMOUNT + "\\h*+)?"
+            + "(?:tab(?:let)?s?|caps?(?:ules?)?|pills?|puffs?|inhalations?|sprays?|drops?|gtts?|units?|doses?|injections?"
+            + "|applications?|suppositor(?:y|ies)|patch(?:es)?|ml|mg|mcg|one)\\b"
+            + "|(?=\\h*+(?:[.,;!)\\r\\n]|\\z))"
+            + "|(?=\\h++(?:if|when|as|prn|for|at|on|in|before|after|with|every|each|daily|today|tonight)\\b))";
 
     private static final Pattern DOSE_MODIFICATION = Pattern.compile(
             "\\b(?:increase|decrease|reduce|change|switch|titrate)(?:\\h++(?:the\\h++)?dose)?\\h++to\\h++"
@@ -178,11 +230,11 @@ public final class SigClauseSplitter {
                     + "|\\b(?:double|halve)\\h++(?:the\\h++)?dose\\b"
                     + "|\\b(?:cut|split)\\h++(?:the\\h++)?dose\\h++in\\h++half\\b"
                     + "|\\b(?:extra|additional)\\h++(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|doses?)\\b"
-                    + "|\\b" + ADMINISTRATION_VERB + "\\h++an?\\h++extra\\b",
+                    + "|\\b" + ADMINISTRATION_VERB + "\\h++" + EXTRA_DOSE,
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern ADDITIONAL_DOSE = Pattern.compile(
-            "\\b" + ADMINISTRATION_VERB + "\\h++(?:" + DOSE_AMOUNT + "|an?\\h++extra\\b)"
+            "\\b" + ADMINISTRATION_VERB + "\\h++(?:" + DOSE_AMOUNT + "|" + EXTRA_DOSE + ")"
                     + "|" + STEP_JOIN + "\\s*+" + DOSE_AMOUNT + "(?!\\h*+(?:times?|x)\\b)"
                     + "|(?:[,;:.\\r\\n]|\\b(?:and|plus|or|otherwise)\\b)\\s*+" + DOSE_AMOUNT
                     + "\\h++(?:extra\\h++)?(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|drops?|gtts?|units?|mg|ml)\\b"
@@ -801,6 +853,10 @@ public final class SigClauseSplitter {
         Matcher nonDoseObject = HOLD_NON_DOSE_OBJECT.matcher(text);
         Matcher nonDoseUntil = HOLD_NON_DOSE_UNTIL.matcher(text);
         Matcher shortDuration = HOLD_SHORT_DURATION.matcher(text);
+        Matcher placedObject = HOLD_PLACED_OBJECT.matcher(text);
+        Matcher missedDose = HOLD_MISSED_DOSE.matcher(text);
+        // Transparent bounds let the leading word boundary see the text before the look-back window.
+        Matcher missedDoseLead = MISSED_DOSE_LEAD.matcher(text).useTransparentBounds(true);
         Matcher doseFollow = HOLD_DOSE_FOLLOW.matcher(text);
         while (verb.find()) {
             if (isNegatedClausePrefix(text, verb.start(), false)) {
@@ -808,7 +864,12 @@ public final class SigClauseSplitter {
             }
             if (nonDoseObject.region(verb.end(), end).lookingAt()
                     || nonDoseUntil.region(verb.end(), end).lookingAt()
-                    || shortDuration.region(verb.end(), end).lookingAt()) {
+                    || shortDuration.region(verb.end(), end).lookingAt()
+                    || placedObject.region(verb.end(), end).lookingAt()) {
+                continue;
+            }
+            if (missedDose.region(verb.end(), end).lookingAt()
+                    || missedDoseLead.region(Math.max(start, verb.start() - MISSED_DOSE_LEAD_WINDOW), verb.start()).find()) {
                 continue;
             }
             if (terminal.region(verb.end(), end).lookingAt()) {
