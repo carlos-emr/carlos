@@ -539,7 +539,7 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-TLYD53Tt4XOVn395VTf8sZ2lFD4gnJ6Pl7tk413x1RLa7uxGwEvbfVY7LvCve4hT"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/lgKAcqZJYS0zgBeFm1sfkLhxPkMBPRF0kfpcW8n2F8XfQ5u6ilYKQpz4zvBu5CG"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RJlmbEiC8z5tBCcTplyy9/ZEg009yi1UC7uyrL1fRPKRd4d4riv2+rr82cTRJKqZ"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-oBw2Dod2RKQkTODiDEdIJHmio6QmM51RJUHd669mvHu8zqFTsh3d0L+GFAZOuzdn"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-htnYPgxL1s7++EwnRAxcNhzQcVvuBskrs8a6BpVKWzXwdBSWVk2nve15NjwF4xvR"></script>
 <%-- Non-executable page data. The browser decodes attributes before JSON.parse.
      Label paths below are fixed by the view. Translations are text, never code. --%>
 <div hidden id="cs-config"
@@ -554,7 +554,7 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-MgLeEuTI1yqH/TtRiMx3FDZdlclkqwokE7LXOmUElsaazxrVRZicPS2Rg0rcj6tP"
+     data-editor-integrity="sha384-Kly5tFFF9rgFj687j9Yw/26uNxBq8Fx3Xhyo+heIhN002YpOPaNFWnONpizoJETb"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
