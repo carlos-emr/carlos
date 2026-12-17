@@ -9,11 +9,15 @@ function staffPanel() {
   // Exercise the shipped staff controls with synthetic servlet values and an in-memory API.
   const jsp = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONPortalPaymentRequest.jsp'), 'utf8');
-  return jsp.slice(jsp.indexOf('<section'))
+  const encoded = expression => `<carlos:encode value='<%= ${expression} %>' context='htmlAttribute'/>`;
+  const panel = jsp.slice(jsp.indexOf('<section'))
     .replace(/data-endpoint="[^"]+"/, 'data-endpoint="/payment"')
-    .replace('<%= portalPaymentPatient %>', '123').replace('<%= portalPaymentBilling %>', '55')
-    .replace('<%= portalPaymentMayWrite %>', 'true')
-    .replace(/<carlos:encode[^\n]+?\/>/, '2026-12-01').replace(/<%[^\n]*?%>/g, '');
+    .replace(encoded('String.valueOf(portalPaymentPatient)'), '123')
+    .replace(encoded('String.valueOf(portalPaymentBilling)'), '55')
+    .replace(encoded('String.valueOf(portalPaymentMayWrite)'), 'true')
+    .replace(encoded('portalPaymentDefaultDue'), '2026-12-01');
+  assert.doesNotMatch(panel, /<carlos:encode|<%=/, 'Unrendered payment panel value');
+  return panel.replace(/<%[^\n]*?%>/g, '');
 }
 
 async function run({ throwIfCancelled }) {
