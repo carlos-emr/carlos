@@ -234,6 +234,12 @@ final class SigVocabulary {
                     + "|(?:" + TEST_SUPPLY_MODIFIER_TEXT + "\\s++)*+strips?|lancets?|sprays?|vials?|amp(?:oule)?s?|sachets?|packets?|patches?|ml|mc?g)\\b)",
             Pattern.CASE_INSENSITIVE);
 
+    // An amount written in units or IU ("12 units", "4-6 IU"), not a concentration ("100 units/mL").
+    static final Pattern UNIT_AMOUNT = Pattern.compile(
+            "(?<![\\w.,/#-])" + COUNT + "(?:" + RANGE_SEPARATOR.pattern() + COUNT + ")?\\s*+"
+                    + "(?:units?|iu|international\\s++units?)\\b(?!\\s*+(?:/|per\\b))",
+            Pattern.CASE_INSENSITIVE);
+
     static final Pattern[] METHOD_PATTERNS = {
             Pattern.compile("\\btake(?![a-z])", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\bapply(?![a-z])", Pattern.CASE_INSENSITIVE),

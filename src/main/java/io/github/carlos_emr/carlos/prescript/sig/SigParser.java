@@ -240,10 +240,85 @@ public final class SigParser {
                 return taper;
             }
             if (!ctx.hasQuantityUnit() && splitter.hasMultipleDosingSteps(instructions)) {
-                return ParsedSig.refused(written, CLARIFY_TAPER, ctx.customNote());
+                ParsedSig unitDoses = parseUnitDoseSequence(written, instructions, ctx, eyeContext);
+                return unitDoses != null ? unitDoses : ParsedSig.refused(written, CLARIFY_TAPER, ctx.customNote());
             }
         }
         return parseSingleStep(written, instructions, ctx, eyeContext);
+    }
+
+    /**
+     * Reads a sequence in which a step states an amount in units or IU and no dose was read from
+     * it: "10 units SC QHS x 7 days then 12 units SC QHS x 7 days", "Inject 10 units SC QHS x 1
+     * week, then increase by 2 units every 3 days". The prescriber wrote every step, so the
+     * sequence is not refused for a missing dose. As in OSCAR 19, it is saved as written with no
+     * dose and no quantity, and the prescriber enters the quantity (see {@code DoseParser} on typed
+     * units). The course is the sum of the steps when every step states one. Call it only for a
+     * direction with two or more dosing steps ({@code hasMultipleDosingSteps}).
+     *
+     * @return ParsedSig the reading without a dose, or {@code null} when no step is such a step
+     */
+    private ParsedSig parseUnitDoseSequence(String written, String instructions, ProductContext ctx,
+            boolean eyeContext) {
+        ProductContext stepCtx = stepContext(ctx);
+        List<String> segments = splitter.splitTaperSteps(instructions);
+        // The caller has established two or more dosing steps, so there is a step before any end marker.
+        int segmentCount = segments.size();
+        if (splitter.isTaperEndMarker(segments.get(segmentCount - 1))) {
+            segmentCount--;
+        }
+        String firstMethod = "";
+        String firstRoute = "";
+        boolean unitDoseStep = false;
+        BigDecimal totalDays = BigDecimal.ZERO;
+        for (int i = 0; i < segmentCount; i++) {
+            String segment = stripTrailingCommas(segments.get(i));
+            String stepText = i == 0 || segment.isEmpty()
+                    ? segment : eyeResolver.inheritTaperContext(segment, firstMethod, firstRoute);
+            if (stepText == null || stepText.isEmpty()) {
+                // An empty step, or one whose eye site cannot be inherited, stays refused.
+                return null;
+            }
+            ParsedSig step = parseInternal(stepText, stepCtx, eyeContext);
+            unitDoseStep |= step.maxDose().isZero() && UNIT_AMOUNT.matcher(stepText).find();
+            if (i == 0) {
+                firstMethod = step.method();
+                firstRoute = step.route();
+            }
+            totalDays = totalDays == null ? null : plusStepDays(totalDays, step);
+        }
+        if (!unitDoseStep) {
+            return null;
+        }
+        ParsedSig whole = parseSingleStep(written, instructions, ctx, eyeContext);
+        if (whole.eligibility() == QuantityEligibility.CLARIFY_REQUIRED) {
+            return whole;
+        }
+        boolean summed = totalDays != null;
+        return new ParsedSig(
+                whole.rawText(), List.of(), ExactAmount.ZERO, ExactAmount.ZERO, whole.method(), whole.route(),
+                whole.frequencyCode(), summed ? totalDays.stripTrailingZeros().toPlainString() : whole.duration(),
+                summed ? "D" : whole.durationUnit(), summed || whole.durationSpecifiedByUser(),
+                whole.prn(), whole.dispensingSites(), null, null, QuantityEligibility.MANUAL_ONLY,
+                whole.clarifications(), whole.residualNumericTokens(), false, whole.customNote(), false);
+    }
+
+    /**
+     * Adds the step's written course in days, or returns {@code null} when it states none. A
+     * duration a step reports as written has already been read as a number by the step's own parse.
+     */
+    private static BigDecimal plusStepDays(BigDecimal totalDays, ParsedSig step) {
+        if (!step.durationSpecifiedByUser()) {
+            return null;
+        }
+        return totalDays.add(new BigDecimal(step.duration())
+                .multiply(BigDecimal.valueOf(DispenseCalculator.findNDays(step.durationUnit()))))
+                .min(BigDecimal.valueOf(Integer.MAX_VALUE));
+    }
+
+    private static ProductContext stepContext(ProductContext ctx) {
+        return new ProductContext(
+                ctx.drugForm(), ctx.dosage(), ctx.unit(), ctx.unitName(), "0", "", ctx.customNote());
     }
 
     /**
@@ -359,8 +434,7 @@ public final class SigParser {
         String firstRoute = "";
         String inheritedRoute = "";
         boolean coursePrn = false;
-        ProductContext stepCtx = new ProductContext(
-                ctx.drugForm(), ctx.dosage(), ctx.unit(), ctx.unitName(), "0", "", ctx.customNote());
+        ProductContext stepCtx = stepContext(ctx);
 
         for (int i = 0; i < segmentCount; i++) {
             String segment = stripTrailingCommas(segments.get(i));

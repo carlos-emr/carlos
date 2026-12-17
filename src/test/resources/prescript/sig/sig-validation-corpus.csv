@@ -100,8 +100,11 @@ strength_liquid_no_volume|Take 250 mg PO TID x 10 days|ORAL SUSPENSION|250.0mg/5
 strength_metered_inhaler_act|Inhale 200 mcg BID x 30 days|AEROSOL|100.0mcg/act|||2|2|BID||30|D|120|CALCULABLE
 strength_metered_nasal_spray|100 mcg daily x 30 days|NASAL SPRAY|50.0mcg/spray|||2|2|OD||30|D|60|CALCULABLE
 strength_vit_d_iu_oral|Take 2000 IU PO daily x 30 days|TABLET|1000.0unit|||2|2|OD|PO|30|D|60|CALCULABLE
-strength_insulin_iu_no_route|20 IU QHS x 30 days|SOLUTION|100.0unit/ml|||20|20|QHS||30|D|600|CALCULABLE
-# An injected dose in units or IU is left to the prescriber, as in OSCAR 19: no dose, no quantity.
+# An amount in units or IU that follows no Take, Apply or Rub well in is left to the prescriber, as in
+# OSCAR 19: no dose, no quantity. After Take the typed amount is the dose, as OSCAR 19 read it.
+strength_insulin_iu_no_route|20 IU QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS||30|D|0|MANUAL_ONLY
+strength_insulin_units_no_method|12 units SC QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS|SC|30|D|0|MANUAL_ONLY
+strength_insulin_take_units|Take 12 units SC QHS x 30 days|SOLUTION|100.0unit/ml|||12|12|QHS|SC|30|D|360|CALCULABLE
 strength_insulin_inject_units|Inject 12 units QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS||30|D|0|MANUAL_ONLY
 strength_insulin_inject_iu|Inject 12 IU SC daily x 30 days|SOLUTION|100.0unit/ml|||0|0|OD|SC|30|D|0|MANUAL_ONLY
 strength_insulin_use_units|Use 12 units SC QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS|SC|30|D|0|MANUAL_ONLY
@@ -131,6 +134,11 @@ highalert_insulin_sliding_scale|Inject 10 units SC QHS x 30 days; if glucose > 1
 highalert_insulin_inject_mealtime|Inject 10 units SC TID with meals x 30 days|SOLUTION|100.0unit/ml|||0|0|TID|SC|30|D|0|MANUAL_ONLY
 highalert_insulin_inject_range|Inject 4-6 units SC TID x 30 days|SOLUTION|100.0unit/ml|||0|0|TID|SC|30|D|0|MANUAL_ONLY
 highalert_heparin_inject_units|Inject 5000 units SC BID x 10 days|SOLUTION|5000.0unit/ml|||0|0|BID|SC|10|D|0|MANUAL_ONLY
+highalert_heparin_units_no_method|5000 units SC BID x 10 days|SOLUTION|5000.0unit/ml|||0|0|BID|SC|10|D|0|MANUAL_ONLY
+# A stepped direction in units is saved as written, not refused for a missing dose: no dose, no quantity,
+# and the course is the sum of its steps.
+highalert_insulin_steps_no_method|10 units SC QHS x 7 days then 12 units SC QHS x 7 days|SOLUTION|100.0unit/ml|||0|0|QHS|SC|14|D|0|MANUAL_ONLY
+highalert_insulin_steps_inject|Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days|SOLUTION|100.0unit/ml|||0|0|QHS|SC|14|D|0|MANUAL_ONLY
 highalert_biologic_q2week|Inject 1 vial SC every 2 weeks x 12 weeks|INJECTION||||1|1|Q2Week|SC|12|W|6|CALCULABLE
 highalert_ntg_sl_repeat_manual|Take 1 tablet SL every 5 minutes PRN chest pain|TABLET|0.4mg|||1|1||SL|0||0|MANUAL_ONLY
 highalert_opioid_ceiling_ok|Take 1 tablet PO Q6H PRN max 4 tablets daily x 5 days|TABLET|5.0mg|||1|1|Q6H|PO|5|D|20|CALCULABLE

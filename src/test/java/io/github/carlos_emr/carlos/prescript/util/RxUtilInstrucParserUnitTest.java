@@ -199,8 +199,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 5 mL tid x 7 days | 5 | 5 | 105",
             "1/2mL po tid x 8 days | 0.5 | 0.5 | 12",
             "5-10mL po tid x 7 days | 5 | 10 | 210",
-            "20 units po tid x 7 days | 20 | 20 | 420",
-            "20units po tid x 7 days | 20 | 20 | 420",
             "Apply 2 g BID x 7 days | 2 | 2 | 28",
             "Apply 2g BID x 7 days | 2 | 2 | 28",
             "Rub well in 2 g BID x 7 days | 2 | 2 | 28",
@@ -216,7 +214,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1/2g TOP. BID x 7 days | 0.5 | 0.5 | 7",
             "2-5g TOP. BID x 7 days | 2 | 5 | 70",
             "5mg TOP. BID x 7 days | 1 | 1 | 14",
-            "20 IU SC BID x 7 days | 20 | 20 | 280",
             "20 mEq IV daily x 3 days | 20 | 20 | 60",
             "40 mEq IV OD x 3 days | 40 | 40 | 120",
             "20 mEq intravenously daily x 3 days | 20 | 20 | 60",
@@ -225,33 +222,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "20 mmol SC BID x 7 days | 20 | 20 | 280",
             "20 milliequivalents IV daily x 3 days | 20 | 20 | 60",
             "20 millimoles IV daily x 3 days | 20 | 20 | 60",
-            "20 international units SC BID x 7 days | 20 | 20 | 280",
-            "20 international units qhs x 30 days | 20 | 20 | 600",
             "Take 1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
             "1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
-            "20IU sc BID x 7 days | 20 | 20 | 280",
-            "20IU IM BID x 7 days | 20 | 20 | 280",
-            "20 IU qhs x 30 days | 20 | 20 | 600",
-            "20IU qhs x 30 days | 20 | 20 | 600",
-            "20IU IV qhs x 30 days | 20 | 20 | 600",
-            "1/2IU qhs x 8 days | 0.5 | 0.5 | 4",
-            "10-20IU IV qhs x 30 days | 10 | 20 | 600",
-            "20IU INH qhs x 30 days | 20 | 20 | 600",
-            "20 units SC BID x 7 days | 20 | 20 | 280",
-            "20units SC BID x 7 days | 20 | 20 | 280",
-            "1/2units SC OD x 7 days | 0.5 | 0.5 | 4",
-            "0.5IU SC BID x 8 days | 0.5 | 0.5 | 8",
-            "1/2IU SC BID x 8 days | 0.5 | 0.5 | 8",
-            "10-20IU SC BID x 7 days | 10 | 20 | 280",
             "0IU SC BID x 7 days | 0 | 0 | 0",
             "100IU/mL SC 2 tid x 7 days | 2 | 2 | 42",
-            "20IU/dose SC BID x 7 days | 20 | 20 | 280",
-            "20IU per dose SC BID x 7 days | 20 | 20 | 280",
-            "20 IU per dose PO BID x 7 days | 20 | 20 | 280",
-            "20IU/dose PO BID x 7 days | 20 | 20 | 280",
-            "20IU PER DOSE sl BID x 7 days | 20 | 20 | 280",
-            "10-20IU/dose PO BID x 7 days | 10 | 20 | 280",
-            "1/2IU per dose PO BID x 8 days | 0.5 | 0.5 | 8",
             "Take 17 g per dose PO daily x 7 days | 17 | 17 | 119",
             "Take 17 g/dose PO daily x 7 days | 17 | 17 | 119",
             "Take 17g/dose PO daily x 7 days | 17 | 17 | 119",
@@ -274,7 +248,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "250mg/5mL PO 5-10 mL TID x 7 days | 5 | 10 | 210",
             "100 mg/5mL PO 1/2mL TID x 8 days | 0.5 | 0.5 | 12",
             "100units/mL SC 0.5mL BID x 7 days | 0.5 | 0.5 | 7",
-            "100units/mL SC 10 units BID x 7 days | 10 | 10 | 140",
             "1000 mg po 10mL tid x 7 days | 10 | 10 | 210",
             "1000 mg PO 2 tablets TID x 7 days | 2 | 2 | 42",
             "1000 mg po 2 tabs tid x 7 days | 2 | 2 | 42",
@@ -294,7 +267,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1/2mL po OD x 7 days | 0.5 | 0.5 | 4",
             "Take 1/2 tab po OD x 7 days | 0.5 | 0.5 | 4",
             "Apply 0.5g OD x 7 days | 0.5 | 0.5 | 4",
-            "0.5IU SC OD x 7 days | 0.5 | 0.5 | 4",
             "1-1.5mL po OD x 7 days | 1 | 1.5 | 11",
             "0.1mL po tid x 10 days | 0.1 | 0.1 | 3",
             "1 tab po Q1Week x 7 days | 1 | 1 | 1",
@@ -306,6 +278,84 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "2 mgtablets po tid x 7 days | 2 | 2 | 42"
         })
         void shouldPreserveDoseCounts_whenInstructionsSpecifyAdministeredAmounts(String instructions,
+                float minimum, float maximum, String quantity) {
+            assertParsedDose(instructions, minimum, maximum, quantity);
+        }
+
+        /**
+         * An amount written in units or IU with no Take, Apply or Rub well in before it is how
+         * insulin and heparin are written. As in OSCAR 19, no dose is read and no quantity is
+         * suggested: the product is dispensed in mL, pens or vials, so a total of units is not a
+         * dispense quantity. The zero quantity tells the Rx page to keep the card's quantity, and
+         * the frequency and duration are still read. Until PR #7327 the typed amount was kept and
+         * multiplied ("20 IU qhs x 30 days" gave 600); issue #7335 reviews which is preferred.
+         */
+        @ParameterizedTest(name = "{0} leaves the dose and the quantity to the prescriber")
+        @ValueSource(strings = {
+            "20 units po tid x 7 days",
+            "20units po tid x 7 days",
+            "20 IU SC BID x 7 days",
+            "20 international units SC BID x 7 days",
+            "20 international units qhs x 30 days",
+            "20IU sc BID x 7 days",
+            "20IU IM BID x 7 days",
+            "20 IU qhs x 30 days",
+            "20IU qhs x 30 days",
+            "20IU IV qhs x 30 days",
+            "1/2IU qhs x 8 days",
+            "10-20IU IV qhs x 30 days",
+            "20IU INH qhs x 30 days",
+            "20 units SC BID x 7 days",
+            "20units SC BID x 7 days",
+            "1/2units SC OD x 7 days",
+            "0.5IU SC BID x 8 days",
+            "1/2IU SC BID x 8 days",
+            "10-20IU SC BID x 7 days",
+            "20IU/dose SC BID x 7 days",
+            "20IU per dose SC BID x 7 days",
+            "20 IU per dose PO BID x 7 days",
+            "20IU/dose PO BID x 7 days",
+            "20IU PER DOSE sl BID x 7 days",
+            "10-20IU/dose PO BID x 7 days",
+            "1/2IU per dose PO BID x 8 days",
+            "100units/mL SC 10 units BID x 7 days",
+            "0.5IU SC OD x 7 days",
+            "10 units SC BID x 14 days",
+            "12 units SC QHS x 30 days",
+            "4-6 units SC TID x 30 days",
+            "5000 units SC BID x 10 days",
+            "12 IU SC daily x 30 days",
+            "Instill 20 units OU BID x 7 days"
+        })
+        void shouldLeaveDoseUnset_whenUnitsFollowNoLegacyMethod(String instructions) {
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial(instructions);
+            rx.setQuantity("200");
+            RxUtil.instrucParser(rx);
+
+            assertThat(rx.getTakeMin()).isEqualTo(0f);
+            assertThat(rx.getTakeMax()).isEqualTo(0f);
+            assertThat(rx.getFrequencyCode()).isNotEmpty();
+            assertThat(rx.getDuration()).isNotEqualTo("0");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).isEmpty();
+        }
+
+        /** After Take, Apply or Rub well in, the three methods OSCAR 19 knew, the typed amount is the dose. */
+        @ParameterizedTest(name = "{0} keeps dose {1}-{2}")
+        @CsvSource(delimiter = '|', value = {
+            "Take 20 units SC BID x 7 days | 20 | 20 | 280",
+            "Take 20 units po tid x 7 days | 20 | 20 | 420",
+            "Take 20 IU SC BID x 7 days | 20 | 20 | 280",
+            "Take 20 international units SC BID x 7 days | 20 | 20 | 280",
+            "Take 10-20IU SC BID x 7 days | 10 | 20 | 280",
+            "Take 1/2IU SC BID x 8 days | 0.5 | 0.5 | 8",
+            "Take 20IU/dose SC BID x 7 days | 20 | 20 | 280",
+            "Take 20 IU per dose PO BID x 7 days | 20 | 20 | 280",
+            "Take 100units/mL SC 10 units BID x 7 days | 10 | 10 | 140",
+            "Apply 20 units BID x 7 days | 20 | 20 | 280",
+            "Rub well in 20 units BID x 7 days | 20 | 20 | 280"
+        })
+        void shouldKeepTypedUnits_whenLegacyMethodOpensTheDose(String instructions,
                 float minimum, float maximum, String quantity) {
             assertParsedDose(instructions, minimum, maximum, quantity);
         }
@@ -327,7 +377,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {"10-5mL po tid x 7 days | 10 | 5", "Apply 5-2g BID x 7 days | 5 | 2",
-                "20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
+                "Take 20-10IU IM BID x 7 days | 20 | 10", "Take 2-1 tab | 2 | 1"})
         void shouldKeepTheWrittenRangeForReview_whenTheUpperDoseIsSmaller(String instructions, float lower, float upper) {
             var rx = prescriptionWithSpecial(instructions);
             RxUtil.instrucParser(rx);
@@ -403,7 +453,6 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "2 puffs INH q6h x 10 days | 2 | 2 | 80",
             "Apply 1 patch every twenty-four hours x 2 weeks | 1 | 1 | 14",
             "Apply 2 grams topically twice daily for 7 days | 2 | 2 | 28",
-            "10 units SC BID x 14 days | 10 | 10 | 280",
             "Use 1 test strip daily x 30 days | 1 | 1 | 30",
             "Insert 1 suppository PR daily for 7 days | 1 | 1 | 7",
             "Instill 3 drops in left ear twice daily for 7 days | 3 | 3 | 42",
@@ -664,8 +713,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          * never split. A combination product ("325.0mg 30.0mg" on the Rx page, "5.0 mg / 325.0 mg" on
          * the legacy page) or a strength in another measure keeps the one-unit default; the typed
          * strength is not compared with the components. With a tablet or capsule in IU
-         * selected (vitamin D), an IU amount is its strength even without a route, while insulin
-         * solutions and injected IU keep the typed amount.
+         * selected (vitamin D), an IU amount is its strength even without a route, while an IU
+         * amount typed for an insulin solution with no method is left unset, as in OSCAR 19.
          */
         @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
         @CsvSource(delimiter = '|', value = {
@@ -706,8 +755,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 1000 IU po daily x 30 days | 25.0mcg | TABLET | 1 | 1 | 30",
             "1000 IU daily x 90 days | 1000.0unit | TABLET | 1 | 1 | 90",
             "2000 IU daily x 90 days | 1000.0unit | CAPSULE | 2 | 2 | 180",
-            "20 IU qhs x 30 days | 100.0unit/ml | SOLUTION | 20 | 20 | 600",
-            "20 IU qhs x 30 days | 100.0unit | SOLUTION | 20 | 20 | 600",
+            "20 IU qhs x 30 days | 100.0unit/ml | SOLUTION | 0 | 0 | 0",
+            "20 IU qhs x 30 days | 100.0unit | SOLUTION | 0 | 0 | 0",
             "Take 10 IU SC qhs x 30 days | 1000.0unit | TABLET | 10 | 10 | 300",
             "1000 mg (2 tabs) po tid x 7 days | 1000.0mg | TABLET | 2 | 2 | 42",
             "Take 1 1/2 mg po daily x 30 days | 0.5mg | TABLET | 3 | 3 | 90",
@@ -757,7 +806,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         /**
          * IU taken by mouth is a strength even when no PO/SL token is parsed ("by mouth", "orally",
          * or the method Take with no other route), the vitamin D form of issue #3876. IU with no
-         * route at all, or given by injection, stays the administered amount (insulin).
+         * route at all, or given by injection, is a typed amount (insulin): it is the dose after
+         * Take, and is otherwise left to the prescriber, as OSCAR 19 left it.
          */
         @ParameterizedTest(name = "{0} keeps dose {1}-{2}")
         @CsvSource(delimiter = '|', value = {
@@ -765,10 +815,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 IU by mouth daily x 30 days | 1 | 1 | 30",
             "1000 IU orally daily x 30 days | 1 | 1 | 30",
             "Take 50000 IU weekly x 8 weeks | 1 | 1 | 8",
-            "20 IU qhs x 30 days | 20 | 20 | 600",
+            "20 IU qhs x 30 days | 0 | 0 | 0",
             "Take 20 IU IV qhs x 30 days | 20 | 20 | 600",
             "Take 10 IU SC qhs x 30 days | 10 | 10 | 300",
-            "10 IU subcut qhs x 30 days | 10 | 10 | 300"
+            "10 IU subcut qhs x 30 days | 0 | 0 | 0"
         })
         void shouldReadOralInternationalUnits_whenDirectionsSayByMouth(String instructions,
                 float minimum, float maximum, String quantity) {
@@ -2361,14 +2411,16 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         /**
          * A later segment that names its own route, as a route token or in words, is read as
-         * written: an IV or subcutaneous IU amount after an oral course stays the amount given, not
-         * an oral strength, and oral or vaginal wording keeps its own meaning (Codex on 820a60b2).
+         * written: an IV or subcutaneous IU amount after an oral course is not an oral strength, and
+         * oral or vaginal wording keeps its own meaning (Codex on 820a60b2). The injected amount is
+         * typed in IU with no method of its own, so the sequence keeps its 14 days and gets no
+         * quantity; tablets and injected units were added together (147) before PR #7327.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
-            "Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days | 147",
-            "Take 1000 IU po daily x 7 days then 20 IU intravenously daily x 7 days | 147",
-            "Take 1000 IU po daily x 7 days then 20 IU subcut daily x 7 days | 147",
+            "Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days | 0",
+            "Take 1000 IU po daily x 7 days then 20 IU intravenously daily x 7 days | 0",
+            "Take 1000 IU po daily x 7 days then 20 IU subcut daily x 7 days | 0",
             "Take 2000 IU po daily x 7 days then 1000 IU orally daily x 7 days | 14",
             "Take 2000 IU po daily x 7 days then 1000 IU by mouth daily x 7 days | 14",
             "Apply 2 g topically bid x 7 days then 2 g vaginally daily x 7 days | 42"

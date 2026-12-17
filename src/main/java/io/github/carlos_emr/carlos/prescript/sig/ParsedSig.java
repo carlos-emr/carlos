@@ -120,11 +120,18 @@ public record ParsedSig(
      * @since 2026-12-15
      */
     public enum AmountKind {
-        /** Administered count or volume (tablets, mL, puffs, drops, topical grams, non-oral IU). */
+        /**
+         * Administered count or volume (tablets, mL, puffs, drops, topical grams, and units or IU
+         * written directly after Take, Apply or Rub well in).
+         */
         ADMINISTERED,
         /** Product strength (e.g. {@code 1000 mg}) to be converted into units per administration. */
         STRENGTH,
-        /** Product-only descriptor supplying no administered dose (e.g. {@code 250 mg/5 mL}, {@code 10 mg/kg}). */
+        /**
+         * Product-only descriptor supplying no administered dose (e.g. {@code 250 mg/5 mL},
+         * {@code 10 mg/kg}), and units or IU written with no such method ({@code 12 units SC QHS},
+         * {@code Inject 12 units QHS}), which the prescriber quantifies as in OSCAR 19.
+         */
         PRODUCT_ONLY
     }
 

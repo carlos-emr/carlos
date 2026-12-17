@@ -86,6 +86,8 @@ public final class DoseParser {
     private static final Set<String> NOT_A_DOSE_PHRASES = Set.of(
             "up to", "no more than", "not more than", "not to exceed", "not exceeding");
     private static final BigDecimal LARGEST_DOSE_FRACTION_DENOMINATOR = BigDecimal.valueOf(8);
+    /** The three administration methods OSCAR 19 knew, in lower case. */
+    private static final Set<String> TYPED_UNIT_METHODS = Set.of("take", "apply", "rub well in");
 
     private static final class InstructionSegment {
         AmountKind productAmount;
@@ -110,6 +112,24 @@ public final class DoseParser {
 
         boolean inFrequency(int position) {
             return position >= frequencyStart && position < frequencyEnd;
+        }
+
+        /**
+         * Whether an amount written in units or IU is kept as the dose. OSCAR 19 read one only
+         * directly after Take, Apply or Rub well in. Without such a method ("20 units SC BID",
+         * "20 IU qhs") the direction is how insulin and heparin are written: the product is
+         * dispensed in mL, pens or vials, a total of units is not a dispense quantity, and the
+         * prescriber enters the quantity. An oral IU strength converted into a count of tablets or
+         * capsules is not a typed amount and is unaffected. Issue #7335 reviews whether keeping and
+         * multiplying every typed unit amount, as CARLOS did before PR #7327, is preferred.
+         */
+        boolean keepsTypedUnits() {
+            return method != null && TYPED_UNIT_METHODS.contains(lowerCase(method));
+        }
+
+        /** Classification of an amount the prescriber typed in units or IU. */
+        AmountKind typedUnits() {
+            return keepsTypedUnits() ? AmountKind.ADMINISTERED : AmountKind.PRODUCT_ONLY;
         }
     }
 
@@ -195,7 +215,8 @@ public final class DoseParser {
                     && amountFrequency.isEmpty() && takeMinFrequency.isEmpty()) {
                 UnitAmount unitAmount = findAmountWithUnitBeforeFrequency(instructions, frequencyStart, segment);
                 if (unitAmount == null) {
-                    unitAmount = findExplicitAmountAfterProduct(instructions, segment.productEnd, frequencyStart);
+                    unitAmount = findExplicitAmountAfterProduct(instructions, segment.productEnd, frequencyStart,
+                            segment.keepsTypedUnits());
                 }
                 if (unitAmount != null && unitAmount.range()) {
                     takeMinFrequency = unitAmount.min();
@@ -394,8 +415,13 @@ public final class DoseParser {
         Matcher unit = STRENGTH_UNIT.matcher(instructions).region(unitStart, instructions.length());
         if (!unit.lookingAt()) {
             unit = DOSE_UNIT.matcher(instructions).region(unitStart, instructions.length());
-            return unit.lookingAt() && hasDenominatorAfterUnit(instructions, unit.end())
-                    ? AmountKind.PRODUCT_ONLY : AmountKind.ADMINISTERED;
+            if (!unit.lookingAt()) {
+                return AmountKind.ADMINISTERED;
+            }
+            if (hasDenominatorAfterUnit(instructions, unit.end())) {
+                return AmountKind.PRODUCT_ONLY;
+            }
+            return isUnitsWord(unit.group()) ? segment.typedUnits() : AmountKind.ADMINISTERED;
         }
         if (hasDenominatorAfterUnit(instructions, unit.end())) {
             return AmountKind.PRODUCT_ONLY;
@@ -412,13 +438,13 @@ public final class DoseParser {
         boolean electrolyteUnits = "meq".equals(measured) || "mmol".equals(measured);
         if ((grams || internationalUnits) && PER_DOSE.matcher(instructions)
                 .region(skipWhitespaceForward(instructions, unitEnd), instructions.length()).lookingAt()) {
-            return AmountKind.ADMINISTERED;
+            return internationalUnits ? segment.typedUnits() : AmountKind.ADMINISTERED;
         }
         if (grams) {
             return isTopical(instructions, segment) ? AmountKind.ADMINISTERED : AmountKind.STRENGTH;
         }
         if (internationalUnits) {
-            return isOral(instructions, segment) ? AmountKind.STRENGTH : AmountKind.ADMINISTERED;
+            return isOral(instructions, segment) ? AmountKind.STRENGTH : segment.typedUnits();
         }
         if (electrolyteUnits && hasNonOralRoute(instructions, segment)) {
             return AmountKind.ADMINISTERED;
@@ -482,7 +508,8 @@ public final class DoseParser {
         return new UnitAmount(amount.value(), amount.value(), false);
     }
 
-    private static UnitAmount findExplicitAmountAfterProduct(String instructions, int from, int frequencyStart) {
+    private static UnitAmount findExplicitAmountAfterProduct(String instructions, int from, int frequencyStart,
+            boolean keepsTypedUnits) {
         if (from < 0 || from >= frequencyStart) {
             return null;
         }
@@ -496,7 +523,7 @@ public final class DoseParser {
             NumberToken first = new NumberToken(instructions, amount.start(), amount.end());
             ScannedAmount scanned = scanAmount(instructions, first, frequencyStart);
             readTo = scanned.end();
-            boolean dose = isWrittenAsDose(instructions, first, readTo, frequencyStart);
+            boolean dose = isWrittenAsDose(instructions, first, readTo, frequencyStart, keepsTypedUnits);
             if (scanned.chained() || (dose && found != null)) {
                 return null;
             }
@@ -524,17 +551,18 @@ public final class DoseParser {
         return new ScannedAmount(new UnitAmount(lower.value(), upper.value(), true), upper.end(), chained);
     }
 
-    private static boolean isWrittenAsDose(String instructions, NumberToken first, int end, int frequencyStart) {
+    private static boolean isWrittenAsDose(String instructions, NumberToken first, int end, int frequencyStart,
+            boolean keepsTypedUnits) {
         if (isDatedOrCompared(instructions, first.start())
                 || (first.value().indexOf('/') >= 0 && !isPlainDoseFraction(instructions, first))) {
             return false;
         }
-        return namesExplicitAmount(instructions, end, frequencyStart)
+        return namesExplicitAmount(instructions, end, frequencyStart, keepsTypedUnits)
                 && !followsConcentrationSeparator(instructions, first.start())
                 && !isLabelledNotADose(instructions, first.start());
     }
 
-    private static boolean namesExplicitAmount(String text, int amountEnd, int limit) {
+    private static boolean namesExplicitAmount(String text, int amountEnd, int limit, boolean keepsTypedUnits) {
         int wordStart = skipWhitespaceForward(text, amountEnd);
         if (wordStart < limit && (text.charAt(wordStart) == 'x' || text.charAt(wordStart) == 'X')
                 && countsProductUnits(text, wordStart + 1, limit)) {
@@ -545,7 +573,7 @@ public final class DoseParser {
             return false;
         }
         String lower = lowerCase(word);
-        if (isCountedForm(word) || MEASURED_DOSE_UNITS.contains(lower)) {
+        if (isCountedForm(word) || (MEASURED_DOSE_UNITS.contains(lower) && (keepsTypedUnits || !isUnitsWord(lower)))) {
             return true;
         }
         return wordStart > amountEnd && ("po".equals(lower) || "sl".equals(lower)
@@ -621,6 +649,10 @@ public final class DoseParser {
         return hasAmountUnitAfter(instructions, denominatorStart);
     }
 
+    private static boolean isUnitsWord(String word) {
+        return word.regionMatches(true, 0, "unit", 0, 4);
+    }
+
     private static boolean hasAmountUnitAfter(String instructions, int amountEnd) {
         int pos = skipWhitespaceForward(instructions, amountEnd);
         return STRENGTH_UNIT.matcher(instructions).region(pos, instructions.length()).lookingAt()
@@ -641,7 +673,8 @@ public final class DoseParser {
         if (segment.frequencyStart < 0) {
             return;
         }
-        UnitAmount dose = findExplicitAmountAfterProduct(instructions, timeEnd, segment.frequencyStart);
+        UnitAmount dose = findExplicitAmountAfterProduct(instructions, timeEnd, segment.frequencyStart,
+                segment.keepsTypedUnits());
         if (dose == null) {
             return;
         }

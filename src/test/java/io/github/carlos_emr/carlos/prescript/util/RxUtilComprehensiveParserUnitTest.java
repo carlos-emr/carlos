@@ -585,9 +585,10 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         }
 
         /**
-         * An injected dose written in units or IU (insulin, heparin) is dispensed in mL, pens or
-         * vials, so a total of units is not a dispense quantity. OSCAR 19 read the frequency, route
-         * and duration of such a direction and left the dose and the quantity to the prescriber.
+         * A dose written in units or IU with no Take, Apply or Rub well in before it (insulin,
+         * heparin) is dispensed in mL, pens or vials, so a total of units is not a dispense quantity.
+         * OSCAR 19 read the frequency, route and duration of such a direction and left the dose and
+         * the quantity to the prescriber, whether or not a verb such as Inject or Use opens it.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
@@ -597,7 +598,11 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Inject 4-6 units SC TID x 30 days | SC | TID | 30",
                 "Inject 12 IU SC daily x 30 days | SC | OD | 30",
                 "Inject 5000 units SC BID x 10 days | SC | BID | 10",
-                "Use 12 units SC QHS x 30 days | SC | QHS | 30"
+                "Use 12 units SC QHS x 30 days | SC | QHS | 30",
+                "12 units SC QHS x 30 days | SC | QHS | 30",
+                "20 IU QHS x 30 days |  | QHS | 30",
+                "4-6 units SC TID x 30 days | SC | TID | 30",
+                "5000 units SC BID x 10 days | SC | BID | 10"
         })
         void shouldLeaveDoseAndQuantityToPrescriber_forInjectedUnitDoses(
                 String directions, String route, String frequency, String duration) {
@@ -610,6 +615,81 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getRoute()).as(directions).isEqualTo(route == null ? "" : route);
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
             assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
+        }
+
+        /**
+         * A stepped direction with a step written in units is saved as written, as OSCAR 19 saved
+         * it. It is not refused for a missing dose, it gets no dose and no quantity, and its course
+         * is the sum of the steps when every step states one.
+         */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14",
+                "Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14",
+                "Inject 10 units SC QHS x 7 days then inject 12 units SC QHS x 7 days | SC | QHS | 14",
+                "10 units SC QHS x 7 days, then 12 units SC QHS x 7 days, then 14 units SC QHS x 14 days | SC | QHS | 28",
+                "10 units SC QHS x 7 days then 12 units SC QHS | SC | QHS | 7",
+                "10 units SC QHS then 12 units SC QHS x 7 days | SC | QHS | 7",
+                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14",
+                "Take 1 tab po daily x 7 days then 20 units SC daily x 7 days | po | OD | 14"
+        })
+        void shouldSaveSteppedUnitDosesAsWritten_withoutDoseOrQuantity(
+                String directions, String route, String frequency, String duration) {
+            var rx = parse(directions, "100.0unit/ml", "SOLUTION");
+            assertThat(rx.getPolicyViolations()).as(directions).isEmpty();
+            assertThat(rx.getTakeMin()).as(directions).isZero();
+            assertThat(rx.getTakeMax()).as(directions).isZero();
+            assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
+            assertThat(rx.getRoute()).as(directions).isEqualToIgnoringCase(route);
+            assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
+            assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
+            assertThat(rx.getDurationUnit()).as(directions).isEqualTo("D");
+        }
+
+        /**
+         * A titration ("then increase by 2 units every 3 days") has no fixed total. It is saved as
+         * written with no dose and no quantity instead of being refused for a missing dose.
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Inject 10 units SC QHS x 1 week, then increase by 2 units every 3 days",
+                "10 units SC QHS, then increase by 2 units every 3 days until fasting glucose is under 7"
+        })
+        void shouldSaveUnitTitrationAsWritten_withoutDoseOrQuantity(String directions) {
+            var rx = parse(directions, "100.0unit/ml", "SOLUTION");
+            assertThat(rx.getPolicyViolations()).as(directions).isEmpty();
+            assertThat(rx.getTakeMin()).as(directions).isZero();
+            assertThat(rx.getTakeMax()).as(directions).isZero();
+            assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
+        }
+
+        /** A written "OD" in a unit step is still ambiguous and is asked about, not saved. */
+        @Test
+        void shouldAskWhichOdIsMeant_whenAUnitStepWritesOd() {
+            var rx = parse("10 units SC QHS x 7 days then 12 units OD x 7 days", "100.0unit/ml", "SOLUTION");
+            assertThat(rx.getPolicyViolations()).anyMatch(issue -> issue.contains("OD can mean"));
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        /**
+         * Only a dose written in units lifts the refusal. A step with no dose and no units, an
+         * incomplete step after Take (whose units are a dose), an empty step and a step whose eye
+         * cannot be inherited are refused as before.
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 2 tabs po daily x 7 days then 1 tab",
+                "Take 2 tabs po daily x 7 days then daily x 7 days",
+                "Take 2000 IU po daily x 7 days then 1000 IU daily",
+                "Take 10 units QHS x 7 days then 12 units QHS",
+                "10 units SC QHS x 7 days then , then 12 units SC QHS x 7 days",
+                "Instill 2 units in the right eye BID x 7 days then 1 unit in one eye BID x 7 days"
+        })
+        void shouldStillRefuseSteps_whenAStepIsIncompleteEmptyOrAmbiguous(String directions) {
+            var rx = parse(directions);
+            assertThat(rx.getPolicyViolations()).as(directions)
+                    .anyMatch(issue -> issue.contains("every dosing step"));
+            assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
         }
 
         /** Counted injectable packages and volumes are still calculated; only unit doses are not. */

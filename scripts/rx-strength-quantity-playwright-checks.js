@@ -5,9 +5,12 @@
  * Instructions > Save. Verify the parser's AJAX response, displayed quantity,
  * and persisted prescription. A custom drug has no product strength to divide
  * by, so a strength defaults to one unit per dose and a strength range keeps
- * its proportions; an explicit count, volume or gram/IU per-dose amount keeps
+ * its proportions; an explicit count, volume or gram per-dose amount keeps
  * its value, a vehicle volume is not a dose, and a concentration alone
- * calculates nothing and leaves the card's quantity as it was. The quantity
+ * calculates nothing and leaves the card's quantity as it was. An amount typed
+ * in units or IU is a dose only directly after Take, Apply or Rub well in, as
+ * in OSCAR 19; without one, alone or as a step of a sequence, it calculates
+ * nothing and the card keeps its quantity (PR #7327). The quantity
  * update after a 1000-unit dose derives the duration, a spaced range, written
  * daily counts, the n/7 shorthand, a trailing ", take with food", a second
  * day word before the duration and a "then" taper are read; "grams" is the
@@ -98,18 +101,23 @@ async function workflow(s) {
     ['Take 5 mL po tid x 7 days', 5, 5, '105'],
     ['Take 5mL po tid x 7 days', 5, 5, '105'],
     ['Take 5-10mL po tid x 7 days', 5, 10, '210'],
-    ['20 units po tid x 7 days', 20, 20, '420'],
+    // An amount typed in units or IU is a dose only directly after Take, Apply or Rub well in, as in
+    // OSCAR 19; without one the card keeps its quantity for the prescriber to set (PR #7327).
+    ['Take 20 units po tid x 7 days', 20, 20, '420'],
+    ['20 units po tid x 7 days', 0, 0, '0'],
     ['Apply 2g BID x 7 days', 2, 2, '28', 'BID'],
     ['Rub well in 2 g BID x 7 days', 2, 2, '28', 'BID'],
     ['Apply 1/2g BID x 7 days', 0.5, 0.5, '7', 'BID'],
     ['2g TOP. BID x 7 days', 2, 2, '28', 'BID'],
-    ['20 IU SC BID x 7 days', 20, 20, '280', 'BID'],
-    ['10-20IU IM BID x 7 days', 10, 20, '280', 'BID'],
+    ['Take 20 IU SC BID x 7 days', 20, 20, '280', 'BID'],
+    ['20 IU SC BID x 7 days', 0, 0, '0', 'BID'],
+    ['10-20IU IM BID x 7 days', 0, 0, '0', 'BID'],
+    ['10 units SC QHS x 7 days then 12 units SC QHS x 7 days', 0, 0, '0', 'QHS', '14'],
     ['20 mEq IV daily x 3 days', 20, 20, '60', 'OD', '3'],
-    ['20 IU per dose PO BID x 7 days', 20, 20, '280', 'BID'],
-    ['20IU/dose SL BID x 7 days', 20, 20, '280', 'BID'],
-    ['20 IU qhs x 7 days', 20, 20, '140', 'QHS'],
-    ['20IU IV qhs x 7 days', 20, 20, '140', 'QHS'],
+    ['20 IU per dose PO BID x 7 days', 0, 0, '0', 'BID'],
+    ['20IU/dose SL BID x 7 days', 0, 0, '0', 'BID'],
+    ['20 IU qhs x 7 days', 0, 0, '0', 'QHS'],
+    ['20IU IV qhs x 7 days', 0, 0, '0', 'QHS'],
     ['Take 17 g per dose PO daily x 7 days', 17, 17, '119', 'OD'],
     ['Take 17g/dose PO daily x 7 days', 17, 17, '119', 'OD'],
     ['500 mg per dose PO BID x 7 days', 1, 1, '14', 'BID'],
@@ -124,7 +132,7 @@ async function workflow(s) {
     ['1000 mg PO 2 tablets TID x 7 days', 2, 2, '42'],
     ['250mg/5mL PO 5-10 mL TID x 7 days', 5, 10, '210'],
     ['100units/mL SC 0.5mL BID x 7 days', 0.5, 0.5, '7', 'BID'],
-    ['20units SC BID x 7 days', 20, 20, '280', 'BID'],
+    ['20units SC BID x 7 days', 0, 0, '0', 'BID'],
     ['Take 0.5mL po OD x 7 days', 0.5, 0.5, '4', 'OD'],
     ['Take 1 tablet PO OD once daily x 7 days', 1, 1, '7', 'OD'],
     // A supply followed by another dose must clear both dose fields and leave the card quantity alone.
@@ -135,7 +143,7 @@ async function workflow(s) {
     ['Take 1 tablet PO (twice daily) x 7 days', 1, 1, '14', 'BID'],
     ['Take 1 tablet PO (2 times daily) x 7 days', 1, 1, '14', 'BID'],
     ['Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours.', 1, 1, '0', 'Q6H'],
-    ['0.5IU SC OD x 7 days', 0.5, 0.5, '4', 'OD'],
+    ['0.5IU SC OD x 7 days', 0, 0, '0', 'OD'],
     ['5/6 tab PO daily x 6 days', 5 / 6, 5 / 6, '5', 'OD', '6'],
     ['5/3 tab PO TID x 1 days', 5 / 3, 5 / 3, '5', 'TID', '1'],
     ['500-1000 mg po tid x 7 days', 1, 2, '42'],
