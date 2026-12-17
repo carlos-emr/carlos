@@ -144,6 +144,7 @@ migration/
            V1.0.87__mycarlos_device_approval_code.sql  # myCARLOS clinic code device approval
            V1.0.88__appointment_reminder.sql  # appointment email reminders (#5887)
            V1.0.92__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.85
+           V1.0.101__sms_reminder_expiry.sql  # a text's send deadline (#884)
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -172,7 +173,12 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version on develop is `V1.0.92`. Use `V1.0.93` or higher for new migrations.
+`V1.0.3` onward is a forward delta. The highest version on `develop` is `common/V1.0.101`
+(the SMS reminder deadline). Use `V1.0.102` or higher for new migrations in any location.
+Versions `V1.0.89`–`V1.0.91` and `V1.0.93`–`V1.0.100` were left for open pull requests.
+Renumber pending migrations below the current maximum, including those in #4136 and #4487,
+before merging them into `develop`.
+
 Release migrations through `bc/V1.0.59.84` keep their original numbers and are marked as forward merges where needed.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
@@ -215,7 +221,7 @@ and aligns the provider IDs in `billing_preferences` and `program_functional_use
 `common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.84`. Account-level MFA attempt tracking
 uses `common/V1.0.59.82`. The idempotent booking configuration migration at
 `common/V1.0.59.83` leaves the existing `AppointmentSearch` table intact.
-The next available version is `V1.0.59.85`.
+The next available version on `release/2026.08` is `V1.0.59.85`. Reserve this range for release migrations.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros
@@ -265,7 +271,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.92` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.101` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
@@ -283,6 +289,10 @@ published beta9 release pass Flyway validation in Ontario and BC.
 The beta11 forward merge brings `V1.0.59.63`–`V1.0.59.70` the same way. A database
 migrated on `develop` before that merge (`292c78536b` or earlier) has already
 applied `V1.0.86`, so it refuses them too and needs the same rebuild.
+
+The 2026.08 back-merge adds the release migrations from `V1.0.59.71` through
+`V1.0.59.84`. A pre-merge `develop` database that already applied higher
+versions, including `V1.0.101`, also needs the rebuild below.
 
 When updating an existing install from the pre-merge `develop` snapshot
 (`736076a522c`), rebuild its database from the combined chain. Those Ontario

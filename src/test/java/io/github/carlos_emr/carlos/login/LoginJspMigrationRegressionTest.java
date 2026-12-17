@@ -289,6 +289,34 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("owasp.encoder.jakarta.advanced");
     }
 
+    /**
+     * A refused sign-in, the lockout included, reaches the person on {@code loginfailed.jsp}:
+     * through the {@code /loginfailed} redirect after a password, or the {@code error} result of
+     * the password, reset and second-factor routes. That page must be the sign-in page's own
+     * layout with the notice as an alert, not a bare paragraph (#7291).
+     */
+    @Test
+    @DisplayName("refused sign-in notice should render inside the sign-in page layout")
+    void shouldRenderRefusalInsideSignInLayout_forEveryRouteThatShowsIt() throws IOException {
+        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+        String failedJsp = Files.readString(LOGIN_FAILED_JSP, StandardCharsets.UTF_8);
+
+        for (String action : List.of("login", "forcepasswordresetSubmit", "mfa/loginMfa")) {
+            assertThat(actionBlock(struts, action))
+                    .as("%s error result", action)
+                    .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
+        }
+        assertThat(actionBlock(struts, "loginfailed"))
+                .contains("<result name=\"success\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
+        assertThat(failedJsp)
+                .contains("<%@ include file=\"/WEB-INF/jspf/login-shell-head.jspf\" %>")
+                .contains("<body class=\"login-page\">")
+                .contains("<div class=\"login-shell\">")
+                .contains("<div class=\"login-error\" role=\"alert\">"
+                        + "<carlos:encode value=\"${errormsg}\" context=\"html\"/></div>")
+                .contains("<fmt:message key=\"loginApplication.returnToSignIn\"/>");
+    }
+
     @Test
     @DisplayName("welcome page and error handling should point at the new action and WEB-INF error view")
     void webXmlShouldUseMigratedLoginAndErrorTargets() throws IOException {

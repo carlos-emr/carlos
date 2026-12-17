@@ -33,6 +33,7 @@ import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -223,6 +224,30 @@ class OscarResourcesBundleParseUnitTest {
                         .isNotBlank();
             }
         }
+    }
+
+    /**
+     * The sign-in lockout counts wrong second-factor codes as well as wrong passwords (#7291), so
+     * its notice must not blame the password. Each language's word for "password" is listed
+     * lower-case, as it appears inside a sentence.
+     */
+    @Test
+    @DisplayName("should not blame the password in the sign-in lockout notice in any locale")
+    void shouldNotNameThePassword_inTheLockoutNoticeOfEveryLocale() throws Exception {
+        String[][] passwordWords = {
+                {"en", "password"}, {"fr", "mot de passe"}, {"es", "contraseña"},
+                {"pt_BR", "senha"}, {"pl", "hasł"}};
+        assertThat(Arrays.stream(passwordWords).map(entry -> entry[0]).toList())
+                .containsExactlyInAnyOrder(LOCALES);
+        for (String[] entry : passwordWords) {
+            String notice = loadBundle(entry[0]).getProperty("login.errorAccountLocked");
+            assertThat(notice.toLowerCase(Locale.ROOT))
+                    .as("oscarResources_%s.properties login.errorAccountLocked", entry[0])
+                    .doesNotContain(entry[1]);
+        }
+        assertThat(loadBundle("en").getProperty("login.errorAccountLocked"))
+                .isEqualTo("Too many incorrect sign-in attempts. Try again later, or ask an "
+                        + "administrator to unlock your account.");
     }
 
     @Test

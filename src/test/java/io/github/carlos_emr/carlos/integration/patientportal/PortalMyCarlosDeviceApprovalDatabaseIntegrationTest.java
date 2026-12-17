@@ -192,7 +192,9 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
                     .setProperty("hibernate.connection.driver_class", "org.mariadb.jdbc.Driver")
                     .setProperty("hibernate.hbm2ddl.auto", "none");
         } else {
-            url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
+            // NON_KEYWORDS=VALUE: a first-device request for a patient who has a binding now reads the device-removal
+            // fence (SELECT value FROM property ... FOR UPDATE), and VALUE is a keyword to H2, not to MariaDB.
+            url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000;NON_KEYWORDS=VALUE";
             configuration.setProperty("hibernate.connection.provider_class", MariaDbBridge.class.getName())
                     .setProperty("hibernate.hbm2ddl.auto", "create-drop");
         }
@@ -323,8 +325,13 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_patient_binding CASCADE");
             exec("DROP TABLE IF EXISTS providerLabRoutingLock");
+            exec("DROP TABLE IF EXISTS property");
             for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
             exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
+            // The baseline's property table, empty: a request for a patient who has a binding reads the device-removal
+            // fence there (PortalMyCarlosDeliveryOutboxDao.deviceFenced); no row means the device was not removed in the portal.
+            exec("CREATE TABLE property (name VARCHAR(255) NOT NULL DEFAULT '', value VARCHAR(2000) DEFAULT NULL,"
+                    + " id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, provider_no VARCHAR(6) DEFAULT '')");
             exec("DELETE FROM demographic");
             for (int patient = 1; patient <= 2; patient++) {
                 exec("""
