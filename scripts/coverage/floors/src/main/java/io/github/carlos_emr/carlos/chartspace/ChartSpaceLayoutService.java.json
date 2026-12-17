@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutService.java",
   "kind": "floor",
   "floor": {
-    "branches": 90.9090909090909,
+    "branches": 94.68085106382979,
     "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "a62fae1dadade932f5a7b3bc197745d0ef5a9fce"
+    "sourceBlob": "cd3d12599d145d8e14fed96e6bc3a4c249c4c95e"
   },
-  "evidenceSha256": "aa0e593a93a579bddf442aae32059a07e41dd91bb92bc807c0f8d22d35c942fd"
+  "evidenceSha256": "5ad458226b9a1772a2d29ec3f811651043e1bc0118f912adcb05dc9ef0b3ae56"
 }
