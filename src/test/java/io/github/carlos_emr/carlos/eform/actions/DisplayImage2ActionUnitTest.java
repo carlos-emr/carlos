@@ -436,10 +436,11 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getErrorMessage()).isEqualTo("Unsupported eform asset type");
         }
 
-        @Test
-        @DisplayName("should throw SecurityException when requested image path traverses outside allowed directory")
-        void shouldThrowSecurityException_whenRequestedImagePathTraversesOutsideAllowedDirectory() {
-            mockRequest.setParameter("imagefile", "../custom.json");
+        @ParameterizedTest
+        @ValueSource(strings = {"../custom.json", "clinic\\custom.json"})
+        @DisplayName("should reject invalid paths on both nested and flat routes")
+        void shouldThrowSecurityException_whenRequestedImagePathIsInvalid(String name) {
+            mockRequest.setParameter("imagefile", name);
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
