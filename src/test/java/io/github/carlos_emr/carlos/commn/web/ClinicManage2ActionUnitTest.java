@@ -86,6 +86,10 @@ class ClinicManage2ActionUnitTest {
                     .thenReturn(loggedInInfo);
         }
 
+        void grantAdminRead() {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
+        }
+
         void grantAdminWrite() {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         }
@@ -114,17 +118,17 @@ class ClinicManage2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should ask for the _admin object with the write right")
-    void shouldAskForAdminWrite_whenTheActionRuns() throws Exception {
+    @DisplayName("should ask for the _admin read right when displaying the clinic")
+    void shouldAskForAdminRead_whenDisplayingTheClinic() throws Exception {
         // Only that the question is asked, with this object and right. That it is asked before the
         // clinic is read or saved is pinned by the refusal test above (nothing touches the DAO).
         try (Scenario scenario = new Scenario("GET")) {
-            scenario.grantAdminWrite();
+            scenario.grantAdminRead();
             when(scenario.clinicDAO.getClinic()).thenReturn(new Clinic());
 
             new ClinicManage2Action().execute();
 
-            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, "_admin", "w", null);
+            verify(scenario.securityInfoManager, org.mockito.Mockito.atLeastOnce()).hasPrivilege(scenario.loggedInInfo, "_admin", "r", null);
         }
     }
 
@@ -132,7 +136,7 @@ class ClinicManage2ActionUnitTest {
     @DisplayName("should show the stored clinic and save nothing when no method is given")
     void shouldShowTheClinicAndSaveNothing_whenNoMethodIsGiven() throws Exception {
         try (Scenario scenario = new Scenario("GET")) {
-            scenario.grantAdminWrite();
+            scenario.grantAdminRead();
             Clinic stored = new Clinic();
             stored.setClinicName("FAKE Clinic");
             when(scenario.clinicDAO.getClinic()).thenReturn(stored);
@@ -154,7 +158,7 @@ class ClinicManage2ActionUnitTest {
     @DisplayName("should show the clinic and save nothing when the method value is not exactly update")
     void shouldShowTheClinicAndSaveNothing_whenTheMethodIsNotExactlyUpdate(String method) throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantAdminWrite();
+            scenario.grantAdminRead();
             Clinic stored = new Clinic();
             when(scenario.clinicDAO.getClinic()).thenReturn(stored);
             scenario.request.setParameter("method", method);
@@ -195,8 +199,8 @@ class ClinicManage2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should ignore a clinic.id parameter and update the stored clinic")
-    void shouldIgnoreTheClinicIdParameter_whenUpdating() throws Exception {
+    @DisplayName("should refuse an update for a different clinic id")
+    void shouldRefuseTheUpdate_whenClinicIdChanged() throws Exception {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
@@ -204,17 +208,13 @@ class ClinicManage2ActionUnitTest {
             Clinic stored = new Clinic();
             stored.setId(3);
             when(scenario.clinicDAO.getClinic()).thenReturn(stored);
-            AtomicReference<Integer> idWhenSaved = new AtomicReference<>();
-            doAnswer(invocation -> {
-                idWhenSaved.set(invocation.<Clinic>getArgument(0).getId());
-                return null;
-            }).when(scenario.clinicDAO).save(any(Clinic.class));
             ClinicManage2Action action = new ClinicManage2Action();
             action.setClinic(new ClinicFormDto());
 
             action.execute();
 
-            assertThat(idWhenSaved.get()).isEqualTo(3);
+            assertThat(scenario.response.getStatus()).isEqualTo(409);
+            verify(scenario.clinicDAO, never()).save(any(Clinic.class));
         }
     }
 
@@ -224,7 +224,7 @@ class ClinicManage2ActionUnitTest {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
-            scenario.request.setParameter("clinic.id", "9");
+            scenario.request.setParameter("clinic.id", "");
             when(scenario.clinicDAO.getClinic()).thenReturn(null);
             ClinicFormDto posted = new ClinicFormDto();
             posted.setClinicName("FAKE Clinic");
@@ -252,6 +252,7 @@ class ClinicManage2ActionUnitTest {
             scenario.grantAdminWrite();
             scenario.request.setParameter("method", "update");
             Clinic stored = new Clinic();
+            stored.setId(3);
             stored.setStatus("A");
             when(scenario.clinicDAO.getClinic()).thenReturn(stored);
             ClinicFormDto posted = new ClinicFormDto();

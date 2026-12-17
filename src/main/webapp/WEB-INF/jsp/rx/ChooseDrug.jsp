@@ -351,7 +351,7 @@
                                 </tr>
                             </table>
                             <%
-                            } else {
+                            } else if (!Boolean.TRUE.equals(request.getAttribute("rxSearchNotSubmitted"))) {
                             %>
                             <div class="LeftMargin">
                                 <fmt:message key="ChooseDrug.msgSearchNoResults"/>

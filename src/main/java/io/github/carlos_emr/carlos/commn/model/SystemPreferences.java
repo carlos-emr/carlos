@@ -66,6 +66,12 @@ public class SystemPreferences extends AbstractModel<Integer> {
         echart_calculator_general_conversions
     }
 
+    /** ChartSpace (#4349) clinic settings; the enum name is the persisted key. */
+    public enum CHARTSPACE_PREFERENCE_KEYS {
+        /** The clinic's default layout preset id, used for providers who have not chosen one. */
+        @SuppressWarnings("java:S115") chartspace_default_layout
+    }
+
     public enum MASTER_FILE_PREFERENCE_KEYS {display_former_name, redirect_for_contact}
 
     public enum GENERAL_SETTINGS_KEYS {invoice_custom_clinic_info, invoice_use_custom_clinic_info}
@@ -79,6 +85,18 @@ public class SystemPreferences extends AbstractModel<Integer> {
     public enum REFERRAL_SOURCE_PREFERENCE_KEYS {enable_referral_source}
 
     public enum DOCUMENT_SETTINGS_KEYS {document_description_typeahead, inbox_use_fax_dropdown}
+
+    /**
+     * Clinic-wide clinical feature settings managed under Administration &gt; System Management &gt;
+     * Manage Clinic Info (migrated from legacy {@code Facility} flags).
+     */
+    @SuppressWarnings("java:S115")
+    public enum CLINIC_SETTINGS_KEYS {
+        enable_digital_signatures,
+        rx_interaction_warning_level,
+        enable_group_notes,
+        enable_encounter_time
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

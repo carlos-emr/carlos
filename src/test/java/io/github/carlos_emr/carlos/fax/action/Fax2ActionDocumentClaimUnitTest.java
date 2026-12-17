@@ -169,7 +169,7 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
         action.setTransactionType("DOCUMENT");
         action.setTransactionId(DOCUMENT_NO);
         action.setDemographicNo(submittedDemographicNo);
-        action.setRecipientFaxNumber("1234567890");
+        action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(faxFilePath);
         return action;
     }
@@ -346,7 +346,7 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(DOCUMENT_NO + 9999);
             action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
@@ -378,7 +378,7 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
             Fax2Action action = new Fax2Action();
             action.setTransactionType("DOCUMENT");
             action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);
@@ -417,7 +417,7 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(DOCUMENT_NO + 1);
             action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
             assertThatThrownBy(action::queue)
@@ -448,7 +448,7 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setTransactionType("CONSULTATION");
             action.setTransactionId(1);
             action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("1234567890");
+            action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stored.toString());
 
             assertThatThrownBy(action::queue).isInstanceOf(SecurityException.class);

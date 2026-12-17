@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "85a7d84d9b9c1f2ef0a7ac447a2c821336161a5065b96cc1592245266f2e5890",
-      "minimumAssertions": 1383
+      "sourceSha256": "c9cc69d5965623e388d777c83476047f402019a279839a0095d4f576a0480eeb",
+      "minimumAssertions": 1464
     },
     {
       "id": "eform-select-prefill-fixture-check",
@@ -99,6 +99,16 @@
       "source": "scripts/eform-select-prefill-fixture-check.js",
       "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
       "minimumAssertions": 87
+    },
+    {
+      "id": "eform-pdf-import-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-pdf-import-browser-check.js"
+      ],
+      "source": "scripts/eform-pdf-import-browser-check.js",
+      "sourceSha256": "5e67dab9929b13368de761c1d2fc088d3ba304b61db3e6119235b2f13eeb87f6",
+      "minimumAssertions": 147
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
@@ -198,13 +208,13 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "3cd54d75ab5cfab984ed36e255b989d51118125edeb5b3d8efc606e5a57730a9",
-      "minimumAssertions": 12,
+      "sourceSha256": "55d386b49c22251b287918903ae6486a454a72979ac18d0934f44223c319134c",
+      "minimumAssertions": 10,
       "requiredCases": [
-        "every parsed row retains its own POST form, including the first facility",
-        "Disable submits only the selected facility: 20959291",
-        "Disable submits only the selected facility: 20959292",
-        "Cancel leaves every facility unsubmitted"
+        "retired ListFacilities.jsp is removed",
+        "every parsed program row retains its own POST form",
+        "Deactivate submits only the selected active program",
+        "Activate submits only the selected inactive program"
       ]
     },
     {
@@ -245,7 +255,17 @@
         "shouldReleaseTheDialog_andKeepTheDraft_whenAnAcceptedPostTimesOut",
         "shouldRetryTheSavedRow_whenNewJobActivationFails"
       ]
+    },
+    {
+      "id": "phone-input-browser-check",
+      "command": [
+        "node",
+        "scripts/phone-input-browser-check.js"
+      ],
+      "source": "scripts/phone-input-browser-check.js",
+      "sourceSha256": "addc229cfd14b27625a4530ffff0384c932f6e29e41487114f143d38bb7eb67b",
+      "minimumAssertions": 160
     }
   ],
-  "workflowSha256": "604367a0d9e428f3375352bf0baace62dd7a0224f37ceb94843b2b98e4e16c94"
+  "workflowSha256": "e9d34cf0a25b7c7cab589c1cd3f380760382f742a73e564bda7504db152677a3"
 }

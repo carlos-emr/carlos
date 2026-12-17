@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormValue.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c1c98df03ecaf67268c668485841bd4e7d78b6bd"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

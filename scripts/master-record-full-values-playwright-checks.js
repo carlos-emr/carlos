@@ -122,6 +122,73 @@ async function workflow(s) {
       h.assert(actual === expected, `Saved demographicExt ${key} changed: "${actual}" !== "${expected}"`);
     }
   });
+
+  const master = s.master;
+  const banner = master.locator('#alert');
+  const editor = master.locator('textarea[name="alert"]');
+  const message = 'Contact by phone & confirm "preferred number".\n' + 'Example'.repeat(12);
+  const saveAlert = async value => {
+    await editor.fill(value);
+    const save = master.locator('#updateButton input[type="submit"]').first();
+    await ui.clickAndAwaitReload(master, save, { label: 'save patient alert', timeout: 20000 });
+    await h.assertNotErrorPage(master, 'Master Record after alert update');
+    await master.locator('#editBtn').waitFor({ state: 'visible' });
+  };
+  await s.step('a blank chart has no alert, and saving a multiline alert shows a single named region', async () => {
+    h.assert(await banner.count() === 0, 'Blank alert occupied space in the record');
+    await master.locator('#editBtn').press('Enter');
+    await saveAlert(message);
+    await banner.waitFor({ state: 'visible' });
+    h.assert(await master.getByRole('region', { name: 'Alerts', exact: true }).count() === 1,
+      'The alert is missing its accessible region name or was duplicated');
+    h.assert(await banner.getByRole('heading', { level: 2, name: 'Alerts' }).count() === 1,
+      'The alert has no level-two heading');
+    h.assert(await banner.locator('p').textContent() === message, 'The saved alert changed');
+  });
+
+  await s.step('the alert fits below the identity strip at phone, tablet and desktop sizes', async () => {
+    const viewport = master.viewportSize();
+    try {
+      for (const width of [320, 390, 600, 680, 681, 960, 1150, 1440, 1920]) {
+        await master.setViewportSize({ width, height: 850 });
+        await master.evaluate(() => window.scrollTo(0, 0));
+        const fits = await banner.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const strip = document.querySelector('.MainTableTopRowLeftColumn').getBoundingClientRect();
+          const links = document.querySelector('.MainTableLeftColumn').getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return Math.abs(box.top - strip.bottom) <= 1 && box.bottom <= links.top + 1
+            && Math.abs(box.width - strip.width) <= 1 && box.height >= 40
+            && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
+            && style.backgroundColor === 'rgb(185, 28, 28)' && style.color === 'rgb(255, 255, 255)'
+            && getComputedStyle(el.querySelector('p')).whiteSpace === 'pre-wrap';
+        });
+        h.assert(fits, 'Alert placement, contrast or wrapping failed at ' + width + 'px');
+      }
+    } finally {
+      if (viewport) await master.setViewportSize(viewport);
+    }
+    await master.locator('#toggleEmptyFields').press('Space');
+    h.assert(await banner.isVisible(), 'Showing empty fields hid the patient alert');
+  });
+
+  await s.step('an unsaved edit cannot replace the saved alert, and clearing it persists', async () => {
+    await master.locator('#editBtn').click();
+    h.assert(await banner.isHidden() && await editor.inputValue() === message, 'Editing lost or repeated the alert');
+    await editor.fill('Unsaved draft');
+    await master.locator('#closeBtn').click();
+    h.assert(await banner.isVisible() && await banner.locator('p').textContent() === message,
+      'An unsaved draft appeared as a saved alert');
+    await master.reload({ waitUntil: 'domcontentloaded' });
+    await master.locator('#editBtn').click();
+    h.assert(await editor.inputValue() === message, 'Reopening the chart lost the saved alert');
+    await saveAlert('');
+    await master.reload({ waitUntil: 'domcontentloaded' });
+    await master.locator('#editBtn').waitFor({ state: 'visible' });
+    h.assert(await banner.count() === 0, 'A cleared patient alert reappeared');
+    h.assert(sql.value("SELECT COUNT(*) FROM demographiccust WHERE demographic_no=? AND COALESCE(cust3,'')<>''",
+      [Number(patient)]) === '0', 'The cleared alert remained in storage');
+  });
 }
 
 if (require.main === module) {

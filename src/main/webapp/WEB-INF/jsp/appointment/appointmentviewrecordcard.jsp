@@ -101,8 +101,6 @@
                 ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
                 Clinic clinic = clinicDao.getClinic();
 
-                String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
             %>
             <p>
 
@@ -189,11 +187,11 @@
 
                                     String salutation = "";
 
-                                    if (roleName$.indexOf("doctor") != -1) {
+                                    if (provider != null && "doctor".equalsIgnoreCase(provider.getProviderType())) {
                                         salutation = "Dr.";
                                     }
 
-                                    String firstLine = salutation + " " + provider.getFirstName() + " " + provider.getLastName();
+                                    String firstLine = provider == null ? "" : salutation + " " + provider.getFirstName() + " " + provider.getLastName();
                                     String phone = clinic.getClinicPhone();
                                     String fax = clinic.getClinicFax();
 
@@ -209,7 +207,7 @@
                                 %>
                                 <b style="font-size:14pt"><carlos:encode value='<%= firstLine %>' context="html"/>
                                 </b><br/>
-                                <carlos:encode value='<%= provider.getSpecialty() %>' context="html"/><br/>
+                                <carlos:encode value='<%= provider == null ? "" : provider.getSpecialty() %>' context="html"/><br/>
                                 <br/>
                                 <carlos:encode value='<%= clinic.getClinicAddress() %>' context="html"/><br/>
                                 <carlos:encode value='<%= clinic.getClinicCity() %>' context="html"/>

@@ -635,7 +635,7 @@ public class HRMReportParser {
             DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
             List<Demographic> matchingDemographicListByHin = demographicDao.searchDemographicByHIN(report.getHCN());
             if (!matchingDemographicListByHin.isEmpty()) {
-                Demographic demographic = demographicDao.searchDemographicByHIN(report.getHCN()).get(0);
+                Demographic demographic = matchingDemographicListByHin.getFirst();
                 DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
                 //add mrp if not already in list
                 if (sendToProvider != null && !sendToProvider.getProviderNo().equals(demographic.getProviderNo()) && demographic.getProvider() != null) {

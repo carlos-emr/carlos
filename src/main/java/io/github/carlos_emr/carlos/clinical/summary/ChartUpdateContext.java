@@ -232,7 +232,7 @@ public class ChartUpdateContext {
         if (activeTicklers.stream().anyMatch(tickler -> !Objects.equals(tickler.getDemographicNo(), patient))) deny();
         for (Tickler tickler : ticklerAccess.filterTicklersByAccess(activeTicklers, user.getLoggedInProviderNo(), program)) {
             if (!Objects.equals(tickler.getDemographicNo(), patient)) deny();
-            if (tickler.getProgramId() != null && !programManager.hasAccessBasedOnCurrentFacility(user, tickler.getProgramId())) continue;
+            if (tickler.getProgramId() != null && !activeProgram(tickler.getProgramId())) continue;
             entries.add(new Entry("tickler-" + tickler.getId(), "tickler", Objects.toString(tickler.getMessage(), "")
                     + "\nDue: " + date(tickler.getServiceDate()) + "\nAssigned to: " + tickler.getTaskAssignedTo(),
                     Objects.toString(tickler.getMessage(), ""), date(tickler.getServiceDate()), tickler.getTaskAssignedTo()));
@@ -261,15 +261,19 @@ public class ChartUpdateContext {
         requireObject(user, NOTES_OBJECT, "r", patient);
         if (!security.isAllowedAccessToPatientRecord(user, patient)) deny();
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))
-                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))
-                && !notes.isClientReferredInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))) deny();
+                && !notes.isClientInProgramDomain(user.getLoggedInProviderNo(), String.valueOf(patient))) deny();
     }
 
     private ProgramProvider requireProgram(LoggedInInfo user, String program) {
         var membership = programs.getProgramProvider(user.getLoggedInProviderNo(), Long.valueOf(program));
         if (membership == null || membership.getRoleId() == null || membership.getRoleId() <= 0
-                || !programManager.hasAccessBasedOnCurrentFacility(user, Integer.valueOf(program))) deny();
+                || !activeProgram(Integer.valueOf(program))) deny();
         return membership;
+    }
+
+    private boolean activeProgram(Integer id) {
+        var program = programManager.getProgram(id);
+        return program != null && program.isActive();
     }
 
     private static void requireVisibleDocument(LoggedInInfo user, int patient, int documentId) {

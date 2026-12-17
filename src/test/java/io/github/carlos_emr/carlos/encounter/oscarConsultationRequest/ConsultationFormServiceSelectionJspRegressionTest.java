@@ -66,7 +66,9 @@ class ConsultationFormServiceSelectionJspRegressionTest {
                 .contains("catch (NumberFormatException invalidPatientId)")
                 .contains("response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST)")
                 .contains("isAllowedAccessToPatientRecord(loggedInInfo, consultPatientId)")
-                .contains("if (!faxConfig.isActive() || faxConfig.getFaxNumber() == null) continue;")
+                .contains("List<FaxConfig> faxConfigs = canFaxConsult")
+                .contains(".filter(account -> account.isActive() && account.getFaxNumber() != null).toList()")
+                .contains("for (FaxConfig faxConfig : faxConfigs)")
                 .contains("hasPrivilege(loggedInInfo, \"_fax\", SecurityInfoManager.WRITE, null)")
                 .contains("hasPrivilege(loggedInInfo, \"_fax\", SecurityInfoManager.READ, null)");
         assertThat(jsp).doesNotContain("props.isConsultationFaxEnabled()")

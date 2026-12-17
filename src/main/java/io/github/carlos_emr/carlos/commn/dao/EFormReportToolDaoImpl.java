@@ -68,7 +68,13 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
     }
 
     private static String getValidatedTableName(EFormReportTool eformReportTool) {
-        return validateIdentifier(eformReportTool.getTableName(), "report tool table name");
+        String table = validateIdentifier(eformReportTool.getTableName(), "report tool table name");
+        String prefix = TABLE_NAME_PREFIX + validateIdentifier(eformReportTool.getName(), "report tool name");
+        if (!table.startsWith(prefix) || table.length() != prefix.length() + TABLE_NAME_RANDOM_SUFFIX_LENGTH
+                || !table.substring(prefix.length()).matches("[0-7]+")) {
+            throw new IllegalArgumentException("Invalid report tool table name for this report");
+        }
+        return table;
     }
 
     private static String buildTableName(String reportToolName) {
@@ -86,25 +92,31 @@ public class EFormReportToolDaoImpl extends AbstractDaoImpl<EFormReportTool> imp
         return providerNo == null ? "null" : providerNo;
     }
 
-    @SuppressWarnings("unchecked")
+    /** SQL identifiers cannot be bound. Derive all four statements from the same checked report name. */
+    private record LatestQueries(String reset, String patients, String latestId, String mark) {
+        static LatestQueries forReport(EFormReportTool report) {
+            String table = "`" + getValidatedTableName(report) + "`";
+            return new LatestQueries(
+                    "update " + table + " set eft_latest=0",
+                    "select distinct demographicNo from " + table,
+                    "select id from " + table + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc,id desc",
+                    "update " + table + " set eft_latest=1 where id = ?1");
+        }
+    }
+
     public void markLatest(Integer eformReportToolId) {
         EFormReportTool eft = find(eformReportToolId);
         if (eft != null) {
-            String tableName = getValidatedTableName(eft);
-            //get all distinct demographicNos
-            Query q = entityManager.createNativeQuery("select distinct demographicNo from " + tableName);
-            List<Integer> demoNos = q.getResultList();
-            for (Integer demoNo : demoNos) {
-                Query q2 = entityManager.createNativeQuery(
-                                "select id from " + tableName + " where demographicNo = ?1 order by dateFormCreated desc,fdid desc")
-                        .setParameter(1, demoNo)
-                        .setMaxResults(1);
-                List<Integer> idList = q2.getResultList();
-
-                //update the first result
-                Query q3 = entityManager.createNativeQuery("update " + tableName + " set eft_latest=1 where id = ?1")
-                        .setParameter(1, idList.get(0));
-                q3.executeUpdate();
+            LatestQueries sql = LatestQueries.forReport(eft);
+            entityManager.createNativeQuery(sql.reset()).executeUpdate();
+            List<?> patients = entityManager.createNativeQuery(sql.patients()).getResultList();
+            Query latest = entityManager.createNativeQuery(sql.latestId()).setMaxResults(1);
+            Query mark = entityManager.createNativeQuery(sql.mark());
+            for (Object patient : patients) {
+                List<?> identifiers = latest.setParameter(1, patient).getResultList();
+                if (!identifiers.isEmpty()) {
+                    mark.setParameter(1, identifiers.getFirst()).executeUpdate();
+                }
             }
 
             eft.setLatestMarked(true);

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ef33e53d0bfd06dceae6e1ed369f8220d221d375",
+  "comparisonSha256": "0d9dd5986eba879eacfaec3f09724b13b35e68de8687feb0120ce44175831b53",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtService2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9c359e3928905a2fb83a3a399ce268b96156cb3f"
+    }
+  },
+  "baselineCommit": "cf5c166b8805c8f737d6d34f71638b4bb442c226",
+  "baselineSourceTree": "ef33e53d0bfd06dceae6e1ed369f8220d221d375",
+  "baselineReportSha256": "beb4b83867a32cb12d42f9847923c47da39c17e1f9663e773251f248c005bf24",
+  "baselineLane": "Focused JDK 25 Maven Surefire and JaCoCo 0.8.16 run of demographic extension transactions, cell spelling variants, preference and original writes and missing patients.",
+  "baselineTestCounts": {
+    "tests": 32,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "0e58f028df8b05f52a3c31f20bd028aadec347e225a1ffb25098367cb7d2bb47",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.web.DemographicExtService2ActionUnitTest"
+  ]
+}

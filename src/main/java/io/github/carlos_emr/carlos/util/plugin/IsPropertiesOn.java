@@ -48,10 +48,6 @@ public class IsPropertiesOn {
         return proper.getProperty(proName, null);
     }
 
-    public static boolean isCaisiEnable() {
-        return propertiesOn("caisi");
-    }
-
     public static boolean isProgramEnable() {
         return propertiesOn("program");
     }

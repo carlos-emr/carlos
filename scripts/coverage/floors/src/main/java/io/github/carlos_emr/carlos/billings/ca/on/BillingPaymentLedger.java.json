@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/BillingPaymentLedger.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.40229885057471,
-    "instructions": 96.579476861167,
-    "branches": 80.48780487804878,
-    "sourceBlob": "10a8a0d677db3a50108e72968d28809320725942"
+    "lines": 96.73913043478261,
+    "instructions": 97.0873786407767,
+    "branches": 82.14285714285714,
+    "sourceBlob": "e1d07fa599025714e1de387d4287c786de0e2992"
   },
-  "evidenceSha256": "b3041567a4d39fe694f2f0897a81f5369ed6af5843494ae3f0642a889ae8966e"
+  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
 }

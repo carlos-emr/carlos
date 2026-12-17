@@ -237,12 +237,9 @@ class PortalPaymentRequestScenarioUnitTest {
     void shouldAgreeWithTheStaffScreen_acrossPaymentsDiscountsCreditsAndRefunds() {
         payment("40.00", "10.00", "0.00", "0.00");
         payment("20.00", "0.00", "5.00", "15.00");
-        // total - payments - discounts + credits, exactly the figure the payments screen shows.
-        BigDecimal expected = new BigDecimal("100.00").subtract(new BigDecimal("60.00"))
-                .subtract(new BigDecimal("10.00")).add(new BigDecimal("5.00"));
-        assertThat(BillingOnInvoiceTotalsService.ledgerBalance(invoice.getTotal(), BillingPaymentLedger.of(invoice, ledger)))
-                .isEqualByComparingTo(expected);
-        assertThat(sendRequest().getAmountCents()).isEqualTo(3500);
+        // 100 - (60 paid - 15 refunded) - 10 discount + 5 credit.
+        assertThat(BillingPaymentLedger.of(invoice, ledger).balance(invoice.getTotal())).isEqualByComparingTo("50.00");
+        assertThat(sendRequest().getAmountCents()).isEqualTo(5000);
     }
 
     @Test

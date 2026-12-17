@@ -39,6 +39,9 @@ import java.util.List;
 
 @Component
 public interface WaitingListNameDao extends AbstractDao<WaitingListName> {
+    /** Reload the selected list under the caller's mutation transaction. */
+    WaitingListName lockForMembershipChange(int id);
+
     long countActiveWatingListNames();
 
     List<WaitingListName> findCurrentByNameAndGroup(String name, String group);

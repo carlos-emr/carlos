@@ -89,7 +89,7 @@ for(const [label,build]of Object.entries({
 
 test('actual main orders durable intent before DML and completes proof only after child/browser cleanup',async()=>{
  const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'eform-apcache-renderer-playwright-checks.js'),'utf8');
- const start=source.indexOf('async function main() {');const end=source.lastIndexOf("\nif (process.env.APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR)");
+ const start=source.indexOf('async function main() {');const end=source.lastIndexOf("\nh.runCheck({");
  for (const failureMode of ['none','closed-write','create','name-collision','non-UTC journal']) {
  const failClosedReceipt=failureMode==='closed-write';
  const calls=[];const diagnostics=[];const proof={attach(){calls.push('attach')},bindFixture(){calls.push('bind')},update(v){calls.push(Object.keys(v)[0]);if(failClosedReceipt&&v.browserClosed)throw new Error('Synthetic receipt write failure')},async drain(){calls.push('drain')},close(){calls.push('close')}};
@@ -126,9 +126,27 @@ test('actual main orders durable intent before DML and completes proof only afte
  assert(calls.includes('sql.dispose'));assert(calls.includes('close'));
  }
 });
-test('actual proof-mode wrapper cannot turn internal workflow or cleanup exit1 into raw PASS',async()=>{
- const vm=require('node:vm');const source=fs.readFileSync(path.join(__dirname,'eform-apcache-renderer-playwright-checks.js'),'utf8');const tail=source.slice(source.lastIndexOf("if (process.env.APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR)"));
- for(const code of [undefined,1]){let options;const sandbox={process:{env:{APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR:'/tmp/private'},exitCode:code},h:{runCheck:o=>{options=o}},main:async()=>{},assert};vm.createContext(sandbox);vm.runInContext(tail,sandbox);assert.equal(options.name,'eform-apcache-renderer');if(code)await assert.rejects(()=>options.run());else await options.run();}
+test('the renderer reports workflow and cleanup failures with or without optional proof', async () => {
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, 'eform-apcache-renderer-playwright-checks.js'), 'utf8');
+  const start = source.lastIndexOf('\nh.runCheck({');
+  assert(start > source.indexOf('async function main()'));
+  for (const env of [{}, {APCACHE_NEGATIVE_FAULT_ARTIFACT_DIR: '/tmp/private'}]) {
+    for (const outcome of ['pass', 'workflow', 'cleanup']) {
+      const reports = [];
+      const process = {env};
+      const main = async () => {
+        if (outcome === 'workflow') throw new Error('workflow');
+        if (outcome === 'cleanup') process.exitCode = 1;
+      };
+      vm.runInNewContext(source.slice(start), {process, h: {runCheck: options => reports.push(options)}, main, assert});
+      assert.equal(reports.length, 1);
+      const [check] = reports;
+      assert.equal(check.name, 'eform-apcache-renderer');
+      if (outcome === 'pass') await check.run();
+      else await assert.rejects(check.run(), new RegExp(outcome));
+    }
+  }
 });
 
 test('actual generated positive and negative forms include two shipped literal lookups without changing source fixture',t=>{

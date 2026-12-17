@@ -30,17 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Pins how the read-only patient record passes a consent type's description to the hover popup.
- * <p>
- * The description is free text from the {@code consentType} table (a migration, direct SQL or the consent
- * REST API can set it). It used to be written into the {@code onmouseover} handler bare, which is a
- * JavaScript syntax error for any plain-text description and a script-injection sink for a crafted one.
- * {@code nhpup.popup} assigns its argument to {@code innerHTML}, so the value needs HTML encoding inside
- * the JavaScript-attribute encoding.
- *
- * @since 2026-09-21
- */
+/** The popup reads the description from a data attribute and renders it as HTML. */
 @DisplayName("demographic edit-view.jsp consent popup encoding")
 @Tag("unit")
 @Tag("demographic")
@@ -49,13 +39,12 @@ class DemographicConsentPopupJspEncodingUnitTest {
             Path.of("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp");
 
     @Test
-    @DisplayName("the consent description reaches the popup as an encoded, quoted JavaScript string")
-    void shouldEncodeConsentDescription_forInnerHtmlInsideJavaScriptAttribute() throws Exception {
+    @DisplayName("the consent description is encoded for both the data attribute and popup HTML")
+    void shouldEncodeConsentDescription_forPopupHtmlInsideDataAttribute() throws Exception {
         String jsp = Files.readString(EDIT_VIEW_JSP);
-
         assertThat(jsp)
                 .doesNotContain("nhpup.popup(${ patientConsent.consentType.description }")
-                .contains("nhpup.popup('${carlos:forJavaScriptAttribute("
-                        + "carlos:forHtmlContent(patientConsent.consentType.description))}',{'width':350} );");
+                .contains("data-description=\"${carlos:forHtmlAttribute("
+                        + "carlos:forHtml(patientConsent.consentType.description))}\"");
     }
 }

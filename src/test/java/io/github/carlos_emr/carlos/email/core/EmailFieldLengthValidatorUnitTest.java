@@ -57,6 +57,19 @@ class EmailFieldLengthValidatorUnitTest {
     }
 
     @Test
+    void shouldRequireAnEnteredPasswordOnlyWhenThePortalWillNotGenerateIt() {
+        EmailData data = emailData();
+        data.setIsEncrypted(true);
+        assertThat(EmailFieldLengthValidator.validate(data))
+                .extracting("messageKey").containsExactly("email.compose.msg.passwordMinLength");
+        assertThat(EmailFieldLengthValidator.validate(data, true)).isEmpty();
+
+        data.setSubject("s".repeat(EmailFieldLengthValidator.MAX_SUBJECT_CHARS + 1));
+        assertThat(EmailFieldLengthValidator.validate(data, true))
+                .extracting("messageKey").containsExactly("email.compose.msg.subjectTooLong");
+    }
+
+    @Test
     @DisplayName("should accept every field at its storage limit")
     void shouldReturnNoViolations_whenFieldsAreAtLimits() {
         EmailData data = emailData();

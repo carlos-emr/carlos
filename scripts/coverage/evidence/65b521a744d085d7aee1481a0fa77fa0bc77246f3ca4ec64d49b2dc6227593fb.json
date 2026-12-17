@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "09267360eee96c7e67f4b9fe67d7c0e10688c9de",
+  "comparisonSha256": "3d5e002345600cf878d8b16ea19d8a3a7e72e7d05cbbca34ca739268b97b766d",
+  "baselineCommit": "8a535809732df0bf339677c5208b3fa50e1b9798",
+  "baselineSourceTree": "09267360eee96c7e67f4b9fe67d7c0e10688c9de",
+  "baselineReportSha256": "1b5c867ac36841326dbf4e6d57be02310d43e8b738d37c0a21591be069e7ab1c",
+  "baselineLane": "PR #6337 focused appointment search, schedule, booking and measurement API tests on JDK 25 with Maven 3.9.11 and JaCoCo 0.8.16. Includes inactive and missing providers and Unicode code point boundaries for configured measurement lengths.",
+  "baselineTestCounts": {
+    "tests": 433,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "8812a7e59198b55cf90c5722ccdca798ad0b3be07a9261de1664ed28a061f53f",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "AppointmentSearchManagerImplUnitTest,ScheduleManagerUnitTest,MeasurementServiceEndpointTest,FilterRegistryTest,AppointmentFieldAuditUnitTest,BookingWsEndpointTest,RestPrivilegeGuardContractUnitTest,RestTransferObjectDateShapeContractUnitTest,MeasurementServiceWriteReadIntegrationTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "043a3f67a9e975f9352fd3a4ee9b589bf35a79c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/MeasurementService.java": {
+      "lines": 100.0,
+      "instructions": 99.79423868312757,
+      "branches": 96.3855421686747,
+      "sourceBlob": "2d8290210fbe9ceab79bcc14e8188326782658cd"
+    }
+  }
+}

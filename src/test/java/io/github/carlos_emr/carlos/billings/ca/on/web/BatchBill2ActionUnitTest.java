@@ -34,9 +34,11 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewMode
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.apache.logging.log4j.Level;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -355,6 +358,63 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldMarkAndUntickTheFailingRow_whenARowCannotBeBilled() {
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {
+                "A007A;250;41;999998", "A007A;250;42;999998", "A007A;250;43;999998"});
+        when(batchBillingSubmissionService.submitAll(any(), any(), any(), any()))
+                .thenThrow(new BatchBillingSubmissionService.RowNotBilledException(
+                        new BatchBillingSubmissionService.RowFailure(1,
+                                new BatchBillingSubmissionService.Row("A007A", "250", 42, "999998"),
+                                "could not be billed", BatchBillingSubmissionService.Kind.NOT_BILLED),
+                        3, new IllegalStateException("x")));
+
+        String result;
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(BatchBill2Action.class)) {
+            result = action().doBatchBill();
+            assertThat(logs.messages()).anySatisfy(message -> assertThat(message)
+                    .contains("rolled back at row 2 of 3"));
+            assertThat(logs.messages()).allSatisfy(message -> assertThat(message)
+                    .doesNotContain("A007A").doesNotContain("demographic").doesNotContain("999998"));
+        }
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message())
+                .isEqualTo("Row 2 of the 3 selected rows could not be billed. It is marked below and has been"
+                        + " unticked. Nothing in this batch was billed: generate the batch again to bill the other"
+                        + " selected rows.")
+                .doesNotContain("42").doesNotContain("A007A");
+        assertThat(refusal.refused()).containsExactly("A007A;250;42;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowNotBilled");
+        assertThat(bundle().getString("billing.batchbilling.rowNotBilled")).isEqualTo("Could not be billed");
+    }
+
+    @Test
+    void shouldMarkAndUntickTheRemovedRows_whenRowsAreNoLongerInTheBatch() {
+        request.setMethod("POST");
+        request.setParameter("bill", new String[] {"A007A;250;41;999998", "A007A;250;42;999998"});
+        when(batchBillingSubmissionService.submitAll(any(), any(), any(), any()))
+                .thenReturn(new BatchBillingSubmissionService.SubmitResult(0, java.util.List.of(
+                        new BatchBillingSubmissionService.RowFailure(0,
+                                new BatchBillingSubmissionService.Row("A007A", "250", 41, "999998"),
+                                "no longer in the batch", BatchBillingSubmissionService.Kind.REMOVED))));
+
+        String result = action().doBatchBill();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BatchBillingViewModelAssembler.Refusal refusal = refusalShown();
+        assertThat(refusal.message())
+                .isEqualTo("1 of the 2 selected rows are no longer in the batch (removed, perhaps in another"
+                        + " window). They are marked below and have been unticked. Nothing in this batch was billed.")
+                .doesNotContain("41").doesNotContain("A007A");
+        assertThat(refusal.refused()).containsExactly("A007A;250;41;999998");
+        assertThat(refusal.refusedRowLabelKey()).isEqualTo("billing.batchbilling.rowRemoved");
+        assertThat(bundle().getString("billing.batchbilling.rowRemoved")).isEqualTo("No longer in the batch");
+    }
+
+    @Test
     void shouldSkipPlacesOutsideTheSubmission_whenNamingRefusedRows() {
         String[] submitted = {"a", "b", "c"};
 
@@ -400,37 +460,44 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSurfaceMissingRow_whenRemovalRowMissingExceptionThrows() throws Exception {
-        // Round-7 contract: when BatchBillingRemovalService throws
-        // RemovalRowMissingException, the action must (1) NOT fall through
-        // to the generic RuntimeException catch (which rethrows as 500),
-        // (2) addActionError, (3) set "removeRowMissing" request attr with
-        // the offending Row, and (4) return ERROR. Without these the
-        // operator sees the same opaque 500 the typed exception was
-        // designed to replace.
-        BatchBillingRemovalService.Row missing =
-                new BatchBillingRemovalService.Row(
-                        9999, "Z999Z");
-        doThrow(
-                new BatchBillingRemovalService.RemovalRowMissingException(missing))
-                .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
+    void shouldShowBatchAgainWithMessage_whenRemovedRowIsNoLongerInBatch() throws Exception {
+        // A row that left the batch since the page was drawn: nothing is removed, the batch is shown again with
+        // the explanation and the user's other ticks kept, not a blank error page.
+        stubRemovalRowMissing();
+        BatchBillingViewModel shown = BatchBillingViewModel.builder().build();
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any())).thenReturn(shown);
 
+        try (LogCapture logs = LogCapture.forLogger(BatchBill2Action.class)) {
+            assertThat(action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(logs.events()).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                assertThat(event.getThrown()).isNull();
+                assertThat(event.getMessage().getFormattedMessage())
+                        .isEqualTo("BatchBilling remove refused because a selected row is no longer in the batch");
+            });
+        }
+        assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
+        assertThat(request.getAttribute("batchModel")).isSameAs(shown);
+        assertThat(refusalShown().selected()).containsExactly("Z999Z;100;9999;999998");
+    }
+
+    @Test
+    void shouldShowMessageOnErrorPage_whenBatchCannotBeShownAgain() throws Exception {
+        stubRemovalRowMissing();
+        when(batchBillingAssembler.assembleAfterRefusal(any(), any()))
+                .thenThrow(new IllegalStateException("DB outage simulation"));
+
+        assertThat(action().execute()).isEqualTo("error");
+        assertThat((String) request.getAttribute("error")).startsWith("A selected row is no longer in the batch list");
+    }
+
+    private void stubRemovalRowMissing() {
+        doThrow(new BatchBillingRemovalService.RemovalRowMissingException(
+                new BatchBillingRemovalService.Row(9999, "Z999Z")))
+                .when(batchBillingRemovalService).removeAll(org.mockito.ArgumentMatchers.anyList());
         request.setMethod("POST");
         request.setParameter("method", "remove");
         request.setParameter("bill", "Z999Z;100;9999;999998");
-
-        // Spy + stub getText: ActionSupport.getText needs a Struts
-        // Container that isn't wired in unit context.
-        BatchBill2Action action = org.mockito.Mockito.spy(
-                action());
-        org.mockito.Mockito.doReturn("Row not found: 9999/Z999Z")
-                .when(action).getText(org.mockito.ArgumentMatchers.anyString(),
-                        org.mockito.ArgumentMatchers.any(String[].class));
-        String result = action.execute();
-
-        assertThat(result).isEqualTo(ActionSupport.ERROR);
-        assertThat(action.getActionErrors()).isNotEmpty();
-        assertThat(request.getAttribute("removeRowMissing")).isEqualTo(missing);
     }
 
     @Test
@@ -451,6 +518,44 @@ class BatchBill2ActionUnitTest extends CarlosUnitTestBase {
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("DB outage simulation");
+    }
+
+    // --- #7154 F7: the batch row's creator is the session provider, not the posted "creator" ---
+
+    private void postAddWithSpoofedCreator() {
+        request.setMethod("POST");
+        request.setParameter("demographic_no", "41");
+        request.setParameter("createdate", "2026/04/26 10:00:00");
+        request.setParameter("xml_other1", "A007A");
+        request.setParameter("creator", "spoofed");
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenAddIgnoresThePostedCreator() {
+        postAddWithSpoofedCreator();
+        when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of());
+
+        assertThat(action().add()).isEqualTo("saved");
+
+        ArgumentCaptor<BatchBilling> persisted = ArgumentCaptor.forClass(BatchBilling.class);
+        verify(batchBillingDAO).persist(persisted.capture());
+        assertThat(persisted.getValue().getCreator()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenAddUpdatesAnExistingRow() {
+        postAddWithSpoofedCreator();
+        BatchBilling existing = new BatchBilling();
+        existing.setId(78);
+        existing.setCreator("111111");
+        when(batchBillingDAO.find(41, "A007A")).thenReturn(List.of(existing));
+
+        assertThat(action().add()).isEqualTo("saved");
+
+        verify(batchBillingDAO).merge(existing);
+        verify(batchBillingDAO, never()).persist(any());
+        assertThat(existing.getCreator()).isEqualTo("999998");
     }
 
     private BatchBill2Action action() {

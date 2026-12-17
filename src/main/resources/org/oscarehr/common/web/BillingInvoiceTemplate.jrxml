@@ -62,6 +62,8 @@
 	<parameter name="bill_item_dx" class="java.lang.String" />
 	<parameter name="bill_item_amount" class="java.lang.String" />
 	<parameter name="remit_to_phone" class="java.lang.String" />
+	<parameter name="use_billext" class="java.lang.String" />
+	<parameter name="billext_billto" class="java.lang.String" />
 	<background splitType="Stretch">
 		</background>
 	<title height="93" splitType="Stretch">
@@ -93,30 +95,41 @@
 			<expression><![CDATA["Invoice - " + $P{invoice_no}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="40" y="83" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA[$P{first_last_name}]]></expression>
 		</element>
 		<element kind="staticText" mode="Transparent" x="40" y="63" width="100" height="20" fontSize="12.0" underline="true">
 			<text><![CDATA[Bill To:]]></text>
 		</element>
+		<element kind="textField" mode="Transparent" x="40" y="83" width="208" height="120" blankWhenNull="true">
+			<printWhenExpression><![CDATA[$P{billext_billto} != null && !$P{billext_billto}.trim().isEmpty()]]></printWhenExpression>
+			<expression><![CDATA[$P{billext_billto}]]></expression>
+		</element>
 		<element kind="staticText" mode="Transparent" x="346" y="63" width="100" height="20" fontSize="12.0" underline="true">
 			<text><![CDATA[Remit To:]]></text>
 		</element>
 		<element kind="textField" mode="Transparent" x="40" y="103" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA[$P{address_street_number_and_name}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="40" y="123" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA[$P{city}+","+$P{province}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="40" y="143" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA[$P{postal}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="38" y="208" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA["Email: " + $P{email}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="38" y="228" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA["Tel: "+ $P{phone}]]></expression>
 		</element>
 		<element kind="textField" mode="Transparent" x="38" y="248" width="208" height="20">
+			<printWhenExpression><![CDATA[($P{billext_billto} == null || $P{billext_billto}.trim().isEmpty()) && !"on".equals($P{use_billext})]]></printWhenExpression>
 			<expression><![CDATA["Chart No: " + $P{chartno}]]></expression>
 		</element>
 		<element kind="textField" mode="Opaque" x="0" y="29" width="569" height="24" backcolor="#999999" hTextAlign="Left" vTextAlign="Middle" fontSize="12.0">
@@ -205,27 +218,27 @@
 		<band height="162">
 			<element kind="textField" x="2" y="0" width="49" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_number}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_number})]]></expression>
 			</element>
 			<element kind="textField" x="51" y="0" width="295" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_description}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_description})]]></expression>
 			</element>
 			<element kind="textField" x="346" y="0" width="65" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_service_code}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_service_code})]]></expression>
 			</element>
 			<element kind="textField" x="411" y="0" width="35" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_qty}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_qty})]]></expression>
 			</element>
 			<element kind="textField" x="446" y="0" width="40" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_dx}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_dx})]]></expression>
 			</element>
 			<element kind="textField" x="486" y="0" width="86" height="162" hTextAlign="Center" markup="styled" textAdjust="StretchHeight">
 				<paragraph lineSpacing="1_1_2" />
-				<expression><![CDATA[$P{bill_item_amount}]]></expression>
+				<expression><![CDATA[io.github.carlos_emr.carlos.commn.printing.StyledReportText.escapeKeepingBreaks($P{bill_item_amount})]]></expression>
 			</element>
 		</band>
 	</detail>

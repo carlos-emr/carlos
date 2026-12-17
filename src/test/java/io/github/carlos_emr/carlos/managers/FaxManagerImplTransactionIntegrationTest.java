@@ -55,6 +55,9 @@ import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.fax.dto.FaxJobParams;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -148,6 +151,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
     void shouldRollBackAllRecipients_whenMidBatchPersistFails() throws IOException {
         transactionTemplate.executeWithoutResult(status -> {
             FaxConfig config = new FaxConfig();
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
             config.setFaxNumber(SENDER_FAX_LINE);
             config.setFaxUser("tx-test-user");
             config.setActive(true);
@@ -194,6 +198,7 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
     private void seedFailedInternationalFax() {
         transactionTemplate.executeWithoutResult(status -> {
             FaxConfig config = new FaxConfig();
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
             config.setFaxNumber(SENDER_FAX_LINE);
             config.setFaxUser("tx-test-user");
             config.setProviderType(FaxConfig.ProviderType.SRFAX);
@@ -209,6 +214,58 @@ class FaxManagerImplTransactionIntegrationTest extends CarlosTestBase {
             faxJobDao.persist(source);
             seededFaxId = source.getId();
         });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRecordVerificationOnlyOnce_withoutQueuingAnotherFax(boolean delivered) {
+        seedFailedInternationalFax();
+        transactionTemplate.executeWithoutResult(status ->
+                faxJobDao.findForUpdate(seededFaxId).setStatus(FaxJob.STATUS.UNKNOWN));
+        var actor = loggedInProvider();
+        String id = seededFaxId.toString();
+        assertThat(faxManager.resendFax(actor, id, null)).isFalse();
+        assertThat(faxManager.verifyOutboundFax(actor, seededFaxId, delivered)).isTrue();
+        assertThat(faxManager.verifyOutboundFax(actor, seededFaxId, !delivered)).isFalse();
+        assertThat(faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE)).isEmpty();
+        FaxJob verified = faxJobDao.find(seededFaxId);
+        assertThat(verified.getStatus()).isEqualTo(delivered ? FaxJob.STATUS.COMPLETE : FaxJob.STATUS.ERROR);
+        assertThat(verified.getStatusString()).contains("999998");
+        if (!delivered) {
+            assertThat(faxManager.resendFax(actor, id, null)).isTrue();
+            assertThat(faxManager.resendFax(actor, id, null)).isFalse();
+            var copy = faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE);
+            assertThat(copy).hasSize(1);
+            assertThat(faxJobDao.find(seededFaxId).getStatusString()).contains(copy.getFirst().getId().toString());
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldQueueEachBaseOnce_forTypedPrimaryAndCopies() throws IOException {
+        seedFailedInternationalFax();
+        transactionTemplate.executeWithoutResult(status -> {
+            Clinic clinic = new Clinic();
+            clinic.setClinicName("Fixture Clinic");
+            clinic.setClinicAddress("Test Street");
+            clinicDAO.persist(clinic);
+            seededClinicId = clinic.getId();
+        });
+        Path pdf = tempWorkspace.resolve("typed-recipients.pdf");
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage());
+            document.save(pdf.toFile());
+        }
+        var params = FaxJobParams.builder().faxFilePath(pdf.toString()).senderFaxNumber(SENDER_FAX_LINE)
+                .recipient("Primary").recipientFaxNumber(FaxDestination.readTyped("604=555-0101 x22"))
+                .demographicNo(1).copyToRecipients(new FaxRecipient[] {
+                        FaxRecipient.typed("Same fax", FaxDestination.readTyped("+1 604 555 0101 x33")),
+                        FaxRecipient.typed("Copy", FaxDestination.readTyped("604.555.0102 x44"))
+                }).build();
+        faxManager.createAndSaveFaxJob(loggedInProvider(), params.toMap());
+        assertThat(faxJobDao.getReadyToSendFaxes(SENDER_FAX_LINE)).extracting(FaxJob::getDestination)
+                .containsExactlyInAnyOrder("16045550101", "16045550102");
     }
 
     @Test

@@ -78,7 +78,8 @@ class AdminViewGateDeclarationsUnitTest {
     private static final String[] VIEW_ADMIN_OBJECTS = {
             "_admin", "_admin.userAdmin", "_admin.schedule", "_admin.billing", "_admin.invoices",
             "_admin.resource", "_admin.reporting", "_admin.backup", "_admin.messenger", "_admin.eform",
-            "_admin.encounter", "_admin.misc", "_admin.torontoRfq", "_admin.flowsheet"};
+            "_admin.encounter", "_admin.misc", "_admin.flowsheet",
+            "_admin.systemMessage", "_admin.issueEditor", "_admin.programs"};
 
     /** One gate: the class, the right it asks and the objects it accepts (any one of them). */
     private record Gate(Class<? extends ActionSupport> type, String right, String... objects) {

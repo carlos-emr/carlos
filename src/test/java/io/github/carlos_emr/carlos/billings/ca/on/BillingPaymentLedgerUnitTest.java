@@ -254,4 +254,62 @@ class BillingPaymentLedgerUnitTest {
         assertThat(ledger.netPaid()).isEqualByComparingTo("0.00");
         assertThat(ledger.entry(1)).isNull();
     }
+
+    // -- balance(total): the one balance rule, total - net paid - discounts + credits (#7154 C1).
+
+    private static BillingONPayment withDiscountAndCredit(BillingONPayment row, String discount, String credit) {
+        row.setTotal_discount(discount == null ? null : new BigDecimal(discount));
+        row.setTotal_credit(credit == null ? null : new BigDecimal(credit));
+        return row;
+    }
+
+    @Test
+    void shouldSubtractNetPaidAndDiscounts_whenRefundRecorded() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header(null), List.of(
+                withDiscountAndCredit(recorded(1, "60.00", "0.00"), "5.00", null),
+                recorded(2, "0.00", "10.00")));
+
+        // 100 - (60 - 10) - 5: the refunded 10.00 is owed again.
+        assertThat(ledger.balance(new BigDecimal("100.00"))).isEqualTo(new BigDecimal("45.00"));
+    }
+
+    @Test
+    void shouldAddCredits_toBalance() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header(null), List.of(
+                withDiscountAndCredit(recorded(1, "60.00", "0.00"), "5.00", "3.00"),
+                recorded(2, "0.00", "10.00")));
+
+        assertThat(ledger.balance(new BigDecimal("100.00"))).isEqualTo(new BigDecimal("48.00"));
+    }
+
+    @Test
+    void shouldCountUnconfirmedOscar19Refund_inBalance() {
+        // The unconfirmed OSCAR 19 entries add up to a 20.00 refund: net paid is the header's 10.00.
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("10.00"), List.of(
+                oscar19(1, BillingONExtDao.KEY_REFUND, "5.00"),
+                recorded(2, "30.00", "0.00")));
+
+        assertThat(ledger.amountsConfirmed()).isFalse();
+        assertThat(ledger.balance(new BigDecimal("50.00"))).isEqualTo(new BigDecimal("40.00"));
+    }
+
+    @Test
+    void shouldKeepTwoDecimals_whenAmountsHaveMixedScale() {
+        BillingONPayment discounted = recorded(1, "60.00", "0");
+        discounted.setTotal_discount(new BigDecimal("5.0"));
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header(null), List.of(
+                discounted, recorded(2, "0", "10")));
+
+        BigDecimal balance = ledger.balance(new BigDecimal("100"));
+
+        assertThat(balance).isEqualTo(new BigDecimal("45.00"));
+        assertThat(balance.toPlainString()).isEqualTo("45.00");
+    }
+
+    @Test
+    void shouldTreatNullTotal_asZero() {
+        BillingPaymentLedger ledger = BillingPaymentLedger.of(header("0.00"), List.of());
+
+        assertThat(ledger.balance(null)).isEqualTo(new BigDecimal("0.00"));
+    }
 }

@@ -38,7 +38,6 @@
     String tab = request.getParameter("id");
 
     if ("oscar_new_lab".equals(tab)) { %>
-<%@page import="io.github.carlos_emr.CarlosProperties" %>
 <oscar:newLab providerNo="<%=curUser_no%>"><fmt:message key="global.lab"/></oscar:newLab>
 <% }
     if ("oscar_new_msg".equals(tab)) { %>
@@ -51,7 +50,7 @@
 <oscar:agedConsult providerNo="<%=curUser_no%>"><fmt:message key="global.con"/></oscar:agedConsult>
 <%
     }
-    if (!CarlosProperties.getInstance().isTorontoRFQ() && "oscar_scratch".equals(tab)) {
+    if ("oscar_scratch".equals(tab)) {
 %>
 <img src='<oscar:filledScratch providerNo="<%=curUser_no%>"></oscar:filledScratch>' border='0' align="absbottom"
      title="<fmt:message key='ScratchPad.title'/>">

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d398879980f6058a1334a2c3758e4bbc44f58239",
+  "comparisonSha256": "924f3255908a8292fb9c7e6b62e70d75816890b404b5df47998ff305450aec5a",
+  "baselineCommit": "ada0b4fac33c7e3e88eeef563d519d72c8c9d1ca",
+  "baselineSourceTree": "d398879980f6058a1334a2c3758e4bbc44f58239",
+  "baselineReportSha256": "dd6a9266c9e8557836f2d0291678129ebd4d35c7e4fc6a8c720a32532ea08ea5",
+  "baselineLane": "Focused appointment and visual eForm regression run after merging release/2026.08. JDK 25, JUnit Platform 6.1.3 and JaCoCo 0.8.16. Recompiled the merged schedule query, changed application sources and 16 selected test classes with javac on the Maven test classpath. Appointment coverage includes OscarAppointmentDaoImplUnitTest, OscarAppointmentDaoFindIntegrationTest, OscarAppointmentDaoQueryIntegrationTest and OscarAppointmentDaoWriteIntegrationTest. The changed-line comparison uses the reviewed release base. Existing higher floors are retained.",
+  "baselineTestCounts": {
+    "tests": 546,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "e7cc86bac1973ea1d69d7c355417b63db58cbdad5172d4298e7742b8c62dd418",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "ada0b4fac33c7e3e88eeef563d519d72c8c9d1ca",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 44.23076923076923,
+      "instructions": 39.02439024390244,
+      "branches": 50.0,
+      "sourceBlob": "e719c8a0eaee3970119aac2a009d3bc9f92bc273"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

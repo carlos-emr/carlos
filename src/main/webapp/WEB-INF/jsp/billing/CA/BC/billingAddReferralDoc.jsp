@@ -131,6 +131,10 @@
     </head>
 
     <body>
+    <%-- The Administration shell already carries the script when it loads this panel. --%>
+    <% if (!"XMLHttpRequest".equals(request.getHeader("X-Requested-With"))) { %>
+        <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
+    <% } %>
     <h3><fmt:message key="admin.admin.ManageReferralDoc"/></h3>
 
     <div class="container-fluid card card-body bg-body-tertiary">
@@ -163,8 +167,8 @@
                 <label for="city">City:</label><input type="text" name="city" id="city" value="<carlos:encode value='<%= doctor == null ? null : doctor.getCity() %>' context="htmlAttribute"/>" />
                 <label for="province">Province:</label><input type="text" name="province" id="province" value="<carlos:encode value='<%= doctor == null ? null : doctor.getProvince() %>' context="htmlAttribute"/>" /><br/>
                 <label for="postal">Postal:</label><input type="text" name="postal" id="postal" value="<carlos:encode value='<%= doctor == null ? null : doctor.getPostal() %>' context="htmlAttribute"/>" /><br/>
-                <label for="phone">Phone:</label><input type="text" name="phone" id="phone" value="<carlos:encode value='<%= doctor == null ? null : doctor.getPhone() %>' context="htmlAttribute"/>" />
-                <label for="fax">Fax:</label><input type="text" name="fax" id="fax" value="<carlos:encode value='<%= doctor == null ? null : doctor.getFax() %>' context="htmlAttribute"/>" /><br/>
+                <label for="phone">Phone:</label><input data-carlos-phone="phone" type="text" name="phone" id="phone" value="<carlos:encode value='<%= doctor == null ? null : doctor.getPhone() %>' context="htmlAttribute"/>" />
+                <label for="fax">Fax:</label><input data-carlos-phone="fax" type="text" name="fax" id="fax" value="<carlos:encode value='<%= doctor == null ? null : doctor.getFax() %>' context="htmlAttribute"/>" /><br/>
                 <input class="btn btn-primary" type="submit" value="Save"/>
             </fieldset>
         </form>

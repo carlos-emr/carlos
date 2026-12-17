@@ -39,13 +39,14 @@
         import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.util.*, java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
-<jsp:useBean id="riskDataBean" class="java.util.Properties" scope="page"/>
+<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
 <jsp:useBean id="risks"
-             class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
+             class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
 <jsp:useBean id="checklist"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
 <%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%
@@ -54,7 +55,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
 <%@ page import="java.io.StringReader" %>
@@ -67,12 +67,8 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    String folderPath = pageContext.getServletContext().getRealPath("/decision/annualreview/");
-    folderPath = folderPath.endsWith("/") ? folderPath : folderPath + "/";
-
-    if (folderPath == null) {
-        throw new NullPointerException("Cannot resolve real path for /decision/annualreview/ - check deployment configuration");
-    }
+    String riskLocation = AnnualReviewConfig.RISK.location(application);
+    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
 <html>
@@ -125,7 +121,6 @@
     DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
 
     if (darp != null) {
-        String risk_content = darp.getRiskContent();
         String checklist_content = darp.getChecklistContent();
 %>
 <script type="application/json" id="checked_fields"><%
@@ -160,14 +155,6 @@
 %></script>
 
 <%
-        //set the riskdata bean from xml file
-        Properties savedar1risk1 = risks.getRiskName(folderPath + "desannualreviewplannerrisk.xml");
-        StringBuffer tt;
-        for (Enumeration e = savedar1risk1.propertyNames(); e.hasMoreElements(); ) {
-            tt = new StringBuffer().append(e.nextElement());
-            if (SxmlMisc.getXmlContent(risk_content, savedar1risk1.getProperty(tt.toString())) != null)
-                riskDataBean.setProperty(tt.toString(), savedar1risk1.getProperty(tt.toString()));  //set riskno
-        }
     }
 
     //find the age and sex of the patient from demographic table
@@ -179,21 +166,13 @@
         sex = d.getSex();
         patientName = d.getFormattedName();
     }
-    if (age >= 65 && age <= 85) {
-        riskDataBean.setProperty("999", "checked");
-        if (sex.equals("f") || sex.equals("F"))
-            riskDataBean.setProperty("998", "checked");
-        if (sex.equals("m") || sex.equals("M"))
-            riskDataBean.setProperty("997", "checked");
-        if (age >= 65 && age <= 69)
-            riskDataBean.setProperty("996", "checked");
-    }
+    Properties riskDataBean = PlannerSelections.annualReview(
+            risks.getRiskName(riskLocation), darp, age, sex);
 
 %>
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
     <tr>
-        <td><font color='blue'><%=patientName + " " + sex + " " + age%>
-        </font></td>
+        <td style="color: blue"><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= SafeEncode.forHtmlContent(Integer.toString(age)) %></td>
         <td align="right"><input type="button" name="submit"
                                  value="Print" onclick="window.print();"/> <input type="button"
                                                                                   value="  Exit  "
@@ -203,7 +182,7 @@
 </table>
 
 <%
-    out.println(checklist.doStuff(folderPath + "desannualreviewplannerriskchecklist.xml", riskDataBean));
+    out.println(checklist.doStuff(checklistLocation, riskDataBean));
 %>
 
 </body>

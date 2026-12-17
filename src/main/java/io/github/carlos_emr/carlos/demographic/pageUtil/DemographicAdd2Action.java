@@ -25,13 +25,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
-import io.github.carlos_emr.carlos.commn.model.CountryCode;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
@@ -117,8 +115,7 @@ public class DemographicAdd2Action extends ActionSupport {
         String defaultCity = "ON".equals(prov) && "N".equals(billingCentre) ? "Toronto" : "";
 
         // --- Country codes ---
-        CountryCodeDao ccDAO = SpringUtils.getBean(CountryCodeDao.class);
-        List<CountryCode> countryList = ccDAO.getAllCountryCodes();
+        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
 
         // --- HC Type ---
         UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
@@ -150,9 +147,9 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
-            // Active types only, as on the edit form: the save path ignores answers for inactive types, and
-            // an inactive type may carry wording that is not yet approved for use.
-            request.setAttribute("consentTypes", patientConsentManager.getActiveConsentTypes());
+            var consentTypes = patientConsentManager.getActiveConsentTypes();
+            request.setAttribute("consentTypes", consentTypes == null ? java.util.List.of()
+                    : consentTypes.stream().filter(type -> !type.isRetiredProviderFilter()).toList());
         }
 
         String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
@@ -160,6 +157,7 @@ public class DemographicAdd2Action extends ActionSupport {
         // --- Set request attributes ---
         request.setAttribute("curUser_no", curUser_no);
         request.setAttribute("oscarProps", oscarProps);
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps, false));
         request.setAttribute("prov", prov);
         request.setAttribute("curYear", curYear);
         request.setAttribute("curMonth", curMonth);
@@ -167,7 +165,6 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("billingCentre", billingCentre);
         request.setAttribute("defaultCity", defaultCity);
         request.setAttribute("countryList", countryList);
-        request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("userPropertyDAO", userPropertyDAO);
         request.setAttribute("HCType", HCType);
         request.setAttribute("defaultProvince", defaultProvince);
@@ -192,6 +189,6 @@ public class DemographicAdd2Action extends ActionSupport {
         request.setAttribute("fromAppt", request.getParameter("fromAppt"));
         request.setAttribute("originalPage", request.getParameter("originalPage"));
 
-        return SUCCESS;
+        return request.getAttribute("phoneMessagesByInput") == null ? SUCCESS : "phonePostback";
     }
 }

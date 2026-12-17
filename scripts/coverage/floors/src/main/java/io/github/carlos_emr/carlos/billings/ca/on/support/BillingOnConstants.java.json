@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingOnConstants.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "30513d051d85a2e9df78df7bb9cecd3785a32e78"
+  },
+  "evidenceSha256": "a1f3eeee27e5470335b2a3f415ea49f037eefdb0b0686cd9892e1fa3310f50c9"
+}

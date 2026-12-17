@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0e749b75a322c0ed73083cc264ae52a0a1ba7f9c",
+  "comparisonSha256": "5e6fd5aee648db54f61d4e84009bdbb727da48934b091548f9813d4f80bf0b92",
+  "baselineCommit": "9743a2d9e6e97caf01d4123e23a827b89f7efc10",
+  "baselineSourceTree": "0e749b75a322c0ed73083cc264ae52a0a1ba7f9c",
+  "baselineReportSha256": "56994359f62b4ee5285d349e39dd20aa0365899d70c0028b9a9670b5a0ed0edd",
+  "baselineLane": "PR #6337 focused JDK 25 consultation editing, eForm, measurement, attachment, OAuth and REST tests. Maven 3.9.11, JaCoCo 0.8.16. Reviewed changes cover consultation writes, preserved extensions, signature previews and patient locks. The importer retains higher prior floors.",
+  "baselineTestCounts": {
+    "tests": 3034,
+    "skipped": 25,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "4517830530a68ae27e7659ad33a60f35131975cc8c0c9d0c98ca141b0d7bf8ea",
+  "baselineTestReportsHashFormat": "SHA-256 of sha256sum lines sorted by Surefire TEST-*.xml filename, each ending with LF",
+  "baselineTestSelection": "MeasurementServiceEndpointTest,MeasurementServiceWriteReadIntegrationTest,MeasurementManagerUnitTest,MeasurementManagerRetryCommitIntegrationTest,EFormInstanceServiceUnitTest,EFormInstanceServiceIntegrationTest,EFormServiceEndpointTest,EFormAttachDocs2ActionIntegrationTest,ConsultationWebServiceEndpointTest,ConsultationWebServiceRegressionTest,EFormDataDaoIntegrationTest,ConsultDocsDaoIntegrationTest,ConsultResponseDocDaoIntegrationTest,OAuthInterceptorScopeEnforcementUnitTest,OAuthScopesUnitTest,ResponseDefaultsFilterUnitTest,EFormUtil*Test,DrugLookUpManagerUnitTest,RestPrivilegeGuardContractUnitTest,RestTransferObjectDateShapeContractUnitTest,XmlBaseline*Test,*Jaxb*Test,EctConsultationFormRequest2ActionUnitTest,ConsultationEditVersion*Test,ConsultationEditSnapshotLoaderUnitTest,ConsultationHrmAttachmentPersister*Test,ConsultationHrmDetach2ActionUnitTest,ConsultationConsultantSelection*Test,ConsultationAttachmentsNotIncluded*Test,ConsultationPreviewOverlayUnitTest,ConsultationLabsNotIncluded*Test,ConsultationRequestDao*Test,ChartProgramContextUnitTest,EFormSubmittedValueSaveUnitTest,*EForm*Select*Test,*EForm*Template*Test,*DocumentAttach*Test,*EformDataManager*Test,AttachmentSelectionAccessUnitTest,EFormEditFormWafExclusionRegressionTest,MeasurementDaoIntegrationTest,*Measurement*Test,EncounterPanelPrivilegeRegressionUnitTest",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
+      "lines": 89.32038834951456,
+      "instructions": 90.20797227036395,
+      "branches": 82.3529411764706,
+      "missedLines": [
+        423,
+        436,
+        437,
+        455,
+        462,
+        481,
+        482,
+        484,
+        485,
+        486,
+        487,
+        488,
+        489,
+        508,
+        841,
+        850,
+        851,
+        946,
+        948,
+        1161,
+        1336,
+        1337
+      ],
+      "missedBranchLines": [
+        422,
+        428,
+        439,
+        461,
+        480,
+        507,
+        556,
+        565,
+        567,
+        574,
+        840,
+        1160,
+        1335
+      ],
+      "executableLines": 206,
+      "sourceBlob": "6aa8eabc5223972ef688ecfcf1e3724422867b04"
+    }
+  }
+}

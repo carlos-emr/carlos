@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
@@ -189,12 +188,9 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
         Security sec = activeSecurity(101, "999998");
         Provider prov = activeProvider("999998");
-        Facility fac = new Facility();
-        fac.setId(10);
         existingSession.setAttribute("user", "999998");
         existingSession.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
         existingSession.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, prov);
-        existingSession.setAttribute(SessionConstants.CURRENT_FACILITY, fac);
         LoggedInInfo info = new LoggedInInfo();
         info.setLoggedInProvider(prov);
         info.setLoggedInSecurity(sec);

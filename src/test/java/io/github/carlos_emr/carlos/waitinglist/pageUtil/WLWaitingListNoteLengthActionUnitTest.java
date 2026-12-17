@@ -108,7 +108,10 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
 
         @BeforeEach
         void build() {
-            when(mockAvailability.isSelectable(any(), eq(7))).thenReturn(true);
+            when(mockAvailability.mutateIfSelectable(any(), eq(7), any())).thenAnswer(call -> {
+                call.<Runnable>getArgument(2).run();
+                return true;
+            });
             action = new WLAdd2WaitingList2Action();
             injectField(action, "securityInfoManager", mockSecurityInfoManager);
             addRequestParameter("listId", "7");

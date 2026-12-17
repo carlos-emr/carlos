@@ -18,7 +18,7 @@ class InstalledO19ManifestTest(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {'ready': True, 'problems': [], 'formats': {
-            'o19map_schema.json': 4, 'o19map_schema.beta10.json': 4,
+            'o19map_schema.json': 6, 'o19map_schema.beta10.json': 4,
             'o19map_props.json': 1, 'o19_preflight.json': 2,
             'stock-eform-assets.json': 1}})
 
@@ -28,7 +28,7 @@ class InstalledO19ManifestTest(unittest.TestCase):
         self.assertEqual(problem, {'file': name, 'problem': 'predecessor-manifest-digest-mismatch'})
 
     def test_missing_corrupt_or_legacy_headers_cannot_qualify(self):
-        invalid = [('o19map_schema.json', 'format', value) for value in [1, 2, 3, True, '4', 4.0, None]]
+        invalid = [('o19map_schema.json', 'format', value) for value in [1, 2, 3, 4, 5, True, '6', 6.0, None]]
         invalid += [('o19map_props.json', 'format', True), ('o19map_props.json', 'format', 2),
                     ('o19_preflight.json', 'kind', 'o19map-schema'), ('o19_preflight.json', 'format', 1),
                     ('stock-eform-assets.json', 'format', 2), ('stock-eform-assets.json', 'kind', 'o19map-props')]

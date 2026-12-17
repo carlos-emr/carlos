@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dc150e3edc94cf76fe798e9e3023a75ca78ebe96",
+  "comparisonSha256": "2caa10906e8a97bcd3692266601f181f8a7cf4048db327acf7c0324ee25781d2",
+  "baselineCommit": "adccd8e37eda98967a39705a31f47c8ce0421a27",
+  "baselineSourceTree": "dc150e3edc94cf76fe798e9e3023a75ca78ebe96",
+  "baselineReportSha256": "4690d7558f51c898c17a24a3ef64006f9a5f03eb55660ceb7e83e4354d7d5fc3",
+  "baselineLane": "Focused regression tests for schedule availability on adccd8e37ed. JDK 25.0.3, Maven 3.9.11, JaCoCo 0.8.16. Recompiled the changed DAO and its test with javac on the Maven classpath. Surefire ran the appointment DAO, day sheet, schedule, and export unit and H2 integration tests. Additional runs covered appointment updates, legacy sync, CDS selection, Flyway appointment availability and day sheets on the same compiled classes. JaCoCo reports the combined runs. The counts are individual Surefire records including tests repeated on H2 and MariaDB. The native-only test skipped on H2 ran on Flyway. The separate generated schema and installed Playwright runs are excluded. Existing higher floors are retained. Coverage compares against the release plan currentMain revision.",
+  "baselineTestCounts": {
+    "tests": 713,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "739fb39c37d299ed4ef7f466e8b226a0ff2944151b40409cfc49724903f8c1d0",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "adccd8e37eda98967a39705a31f47c8ce0421a27",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 95.23809523809524,
+      "instructions": 93.85964912280701,
+      "branches": 75.0,
+      "sourceBlob": "8fa484bbf88135af81b7897c32678cadd5a91f97"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

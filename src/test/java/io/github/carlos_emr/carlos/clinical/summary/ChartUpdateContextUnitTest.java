@@ -26,6 +26,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -113,7 +114,9 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         var membership = new ProgramProvider();
         membership.setRoleId(1L);
         when(programs.getProgramProvider("101", 10016L)).thenReturn(membership);
-        when(programManager.hasAccessBasedOnCurrentFacility(user, 10016)).thenReturn(true);
+        var program = new Program();
+        program.setProgramStatus(Program.PROGRAM_STATUS_ACTIVE);
+        when(programManager.getProgram(10016)).thenReturn(program);
         visibility = mockStatic(EDocUtil.class);
         EDoc visible = mock(EDoc.class);
         when(visible.getDocId()).thenReturn("42");
@@ -238,6 +241,19 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         assertThat(context.load(user, 42, request).entries()).isEmpty();
     }
 
+    @Test void shouldExcludeReminders_whenTheirProgramIsInactive() {
+        var tickler = new Tickler();
+        tickler.setId(7);
+        tickler.setDemographicNo(3001);
+        tickler.setProgramId(10017);
+        var inactive = new Program();
+        inactive.setProgramStatus(Program.PROGRAM_STATUS_INACTIVE);
+        when(programManager.getProgram(10017)).thenReturn(inactive);
+        when(ticklers.findActiveByDemographicNo(3001)).thenReturn(List.of(tickler));
+
+        assertThat(context.load(user, 42, request).entries()).isEmpty();
+    }
+
     @Test void shouldExcludeUnsignedNotes_beforeComparison() {
         var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
         note.setDemographic_no("3001");
@@ -287,11 +303,24 @@ class ChartUpdateContextUnitTest extends CarlosUnitTestBase {
         reader.verifyNoInteractions();
     }
 
+    @Test void shouldDenyChartUpdates_whenPatientIsOutsideTheRequiredProgramDomain() {
+        when(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false")).thenReturn("false");
+        when(notes.isClientInProgramDomain("101", "3001")).thenReturn(false);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
+        reader.verifyNoInteractions();
+    }
+
     @Test void shouldRequireProgramContext_andMembership() {
         var requestWithoutCapture = new MockHttpServletRequest();
         requestWithoutCapture.getSession().setAttribute("case_program_id", "10016");
         assertThatThrownBy(() -> context.load(user, 42, requestWithoutCapture)).hasMessageContaining("program context");
         when(programs.getProgramProvider("101", 10016L)).thenReturn(null);
+        assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
+        reader.verifyNoInteractions();
+    }
+
+    @Test void shouldDenyChartUpdates_whenTheCapturedProgramIsNoLongerActive() {
+        programManager.getProgram(10016).setProgramStatus(Program.PROGRAM_STATUS_INACTIVE);
         assertThatThrownBy(() -> context.load(user, 42, request)).isInstanceOf(SecurityException.class);
         reader.verifyNoInteractions();
     }

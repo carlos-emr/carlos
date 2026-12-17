@@ -83,6 +83,7 @@ class EncounterLayoutSessionEndedMessageJspIntegrationTest {
     static void startServer() throws Exception {
         UserPropertyDAO userProperties = mock(UserPropertyDAO.class);
         when(userProperties.getProviderPropertiesAsMap(PROVIDER)).thenReturn(Map.of());
+        // The eChart display preferences and the OSCAR 19 window title (#4741) read these.
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)

@@ -26,11 +26,14 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.Phone;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.PhoneKind;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneWire;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,8 +53,7 @@ import java.util.regex.Pattern;
  *       the date of birth as its tooltip.</li>
  *   <li>One phone number is shown: the cell when "Display Cell Phone Number if Available" is on and a
  *       cell is on file, otherwise the home number, with the other in the tooltip. When the patient has
- *       marked a preferred number (a trailing {@code *}, OSCAR's convention), every marked number is
- *       shown instead and the setting does not apply: the patient's choice wins.</li>
+ *       chosen a preferred number, that choice wins. Legacy charts can mark several numbers with a star.</li>
  *   <li>The HIN and email appear only when their settings are on and a value is on file; an email of
  *       a patient who consented to email for care is a mailto link.</li>
  * </ul>
@@ -107,6 +109,7 @@ public class EchartHeaderViewModelAssembler {
 
         String hin = preferences.showHin() ? StringUtils.trimToEmpty(demographic.getHin()) : "";
         String email = preferences.showEmail() ? StringUtils.trimToEmpty(demographic.getEmail()) : "";
+        String dateOfBirth = dateOfBirth(demographic);
 
         return new EchartHeaderViewModel(
                 background,
@@ -119,12 +122,11 @@ public class EchartHeaderViewModelAssembler {
                 StringUtils.trimToEmpty(demographic.getGender()),
                 StringUtils.trimToEmpty(demographic.getPronoun()),
                 preferences.showDob(),
-                StringUtils.trimToEmpty(demographic.getBirthDayAsString()),
-                StringUtils.trimToEmpty(demographic.getAgeAsOf(new Date(), locale)),
+                dateOfBirth,
+                age(demographic, locale),
                 hin,
                 hin.isEmpty() ? "" : StringUtils.trimToEmpty(demographic.getVer()),
-                selectPhones(demographic.getCellPhone(), demographic.getPhone(), demographic.getPhone2(),
-                        preferences.showCell()),
+                patientPhones(demographic).selected(preferences.showCell()),
                 preferences.phoneTelLinks(),
                 email,
                 !email.isEmpty() && Boolean.TRUE.equals(demographic.getConsentToUseEmailForCare()),
@@ -132,36 +134,99 @@ public class EchartHeaderViewModelAssembler {
     }
 
     /**
-     * OSCAR 19's phone choice. With no number marked preferred, show one: the cell when the
-     * provider prefers it and one is on file, else the home number. With any number marked preferred
-     * (trailing {@code *}), show every marked number in cell, home, work order.
+     * The patient's date of birth as the header shows it ({@code yyyy-mm-dd}), or blank when the
+     * record lacks any part of it. {@link Demographic#getBirthDayAsString} joins the three stored
+     * parts as they are, so a record with only a year would show {@code 1979-null-null}.
+     *
+     * @param demographic the patient
+     * @return the date of birth, or {@code ""}
      */
-    static List<Phone> selectPhones(String cell, String home, String work, boolean preferCell) {
-        String cellNumber = StringUtils.trimToEmpty(cell);
-        String homeNumber = StringUtils.trimToEmpty(home);
-        String workNumber = StringUtils.trimToEmpty(work);
-        List<Phone> phones = new ArrayList<>();
+    public static String dateOfBirth(Demographic demographic) {
+        String[] parts = {demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth()};
+        for (String part : parts) {
+            if (StringUtils.isBlank(part) || "null".equals(part.trim())) {
+                return "";
+            }
+        }
+        return StringUtils.trimToEmpty(demographic.getBirthDayAsString());
+    }
 
-        boolean patientMarkedPreference = cellNumber.endsWith(PREFERRED_MARK)
-                || homeNumber.endsWith(PREFERRED_MARK) || workNumber.endsWith(PREFERRED_MARK);
-        if (!patientMarkedPreference) {
-            if (preferCell && !cellNumber.isEmpty()) {
-                phones.add(phone(PhoneKind.CELL, cellNumber, PhoneKind.HOME, homeNumber));
-            } else if (!homeNumber.isEmpty()) {
-                phones.add(phone(PhoneKind.HOME, homeNumber, PhoneKind.CELL, cellNumber));
+    /**
+     * The patient's age as the header shows it, or blank when it cannot be worked out.
+     * {@link Demographic#getAgeAsOf} takes a missing year as 1900, which would show an age of about
+     * 126 years, so no age is given without a year. A missing month or day is taken as the first,
+     * as the chart has always done. A stored part that is not a number (some imported records hold
+     * the text {@code null}) makes {@code getAgeAsOf} throw; that leaves the age blank rather than
+     * failing the whole chart header.
+     *
+     * @param demographic the patient
+     * @param locale the locale for the age's units
+     * @return the age, or {@code ""}
+     */
+    public static String age(Demographic demographic, Locale locale) {
+        String yearOfBirth = demographic.getYearOfBirth();
+        if (StringUtils.isBlank(yearOfBirth)) {
+            return "";
+        }
+        try {
+            return StringUtils.trimToEmpty(demographic.getAgeAsOf(new Date(), locale));
+        } catch (NumberFormatException malformedPart) {
+            return "";
+        }
+    }
+
+    /**
+     * Both charts receive the extensions in ascending creation date and id order from
+     * DemographicExtDao. The last exact key wins, including an explicit preference clear.
+     */
+    public static PatientPhones patientPhones(Demographic patient) {
+        Map<String, String> extras = new HashMap<>();
+        if (patient.getExtras() != null) {
+            for (var row : patient.getExtras()) {
+                extras.put(row.getKey(), row.getValue());
+            }
+        }
+        String cell = extras.getOrDefault("demo_cell", patient.getCellPhone());
+        return new PatientPhones(StringUtils.trimToEmpty(cell),
+                withExtension(patient.getPhone(), extras.get("hPhoneExt")),
+                withExtension(patient.getPhone2(), extras.get("wPhoneExt")), extras.get("phone_preference"));
+    }
+
+    private static String withExtension(String value, String extension) {
+        String text = StringUtils.trimToEmpty(value);
+        if (StringUtils.isBlank(extension)) {
+            return text;
+        }
+        String shown = PhoneColumn.withPatientExtension(PhoneWire.number(text), extension).toString();
+        return text.endsWith(PREFERRED_MARK) && !shown.endsWith(PREFERRED_MARK) ? shown + PREFERRED_MARK : shown;
+    }
+
+    /** Display values for individual ChartSpace items and the shared phone item. */
+    public record PatientPhones(String cell, String home, String work, String preference) {
+        private boolean preferred(String slot, String number) {
+            return preference == null ? number.endsWith(PREFERRED_MARK) : slot.equals(preference) && !number.isEmpty();
+        }
+
+        List<Phone> selected(boolean preferCell) {
+            List<Phone> phones = new ArrayList<>();
+            if (preferred("cell", cell)) {
+                phones.add(phone(PhoneKind.CELL, cell, PhoneKind.HOME, home));
+            }
+            if (preferred("home", home)) {
+                phones.add(phone(PhoneKind.HOME, home, PhoneKind.CELL, cell));
+            }
+            if (preferred("work", work)) {
+                phones.add(phone(PhoneKind.WORK, work, PhoneKind.CELL, cell));
+            }
+            if (phones.isEmpty()) {
+                if (preferCell && !cell.isEmpty()) {
+                    phones.add(phone(PhoneKind.CELL, cell, PhoneKind.HOME, home));
+                } else if (!home.isEmpty()) {
+                    phones.add(phone(PhoneKind.HOME, home, PhoneKind.CELL, cell));
+                }
             }
             return phones;
         }
-        if (cellNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.CELL, cellNumber, PhoneKind.HOME, homeNumber));
-        }
-        if (homeNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.HOME, homeNumber, PhoneKind.CELL, cellNumber));
-        }
-        if (workNumber.endsWith(PREFERRED_MARK)) {
-            phones.add(phone(PhoneKind.WORK, workNumber, PhoneKind.CELL, cellNumber));
-        }
-        return phones;
     }
 
     private static Phone phone(PhoneKind kind, String number, PhoneKind alternateKind, String alternateNumber) {

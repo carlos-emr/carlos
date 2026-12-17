@@ -1,3 +1,5 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%--
@@ -29,9 +31,18 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-
-<script type="text/javascript">
-    window.opener.location.reload(true);
-    window.close();
-</script>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<head>
+    <meta charset="UTF-8">
+    <title><fmt:message key="demographic.demographicupdatearecord.msgSuccessful"/></title>
+    <%@ include file="record-policy.jspf" %>
+</head>
+<body data-record-load="contact-saved">
+<main>
+    <h1><fmt:message key="demographic.demographicupdatearecord.msgSuccessful"/></h1>
+    <p id="contactRefreshUnavailable" role="alert" hidden><fmt:message key="demographic.demographicupdatearecord.reopenUnavailable"/></p>
+    <button type="button" data-record-click="close"><fmt:message key="global.btnClose"/></button>
+</main>
+</body>
+</html>

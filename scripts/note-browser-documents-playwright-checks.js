@@ -119,13 +119,13 @@ async function workflow(s) {
     noteId = latest;
     h.assert(texts.every(text => history.includes(text)), 'The note history column lost an earlier revision');
     storedHistory = history;
-    const rev = chart.locator('#encMainDiv a[onclick^="return showHistory("]').first();
+    const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     h.assert((await rev.innerText()).trim() === '3', 'The note editor does not show revision 3 after two edits');
   });
 
   let history;
   await s.step('The rev link opens the Note Revision History with the current revision', async () => {
-    const rev = chart.locator('#encMainDiv a[onclick^="return showHistory("]').first();
+    const rev = chart.locator('#encMainDiv a[data-note-action="history"]').first();
     history = await s.popup(chart, rev, 'note-history');
     h.assert(new URL(history.url()).searchParams.get('method') === 'notehistory'
       && new URL(history.url()).searchParams.get('noteId') === noteId

@@ -96,8 +96,12 @@ public final class BatchBillingViewModel {
     public List<ProviderOption> getProviders() { return providers; }
     public List<String> getServiceCodes() { return serviceCodes; }
     public List<ClinicOption> getClinicLocations() { return clinicLocations; }
-    /** {@code true} when at least one batch-billing row matched the filter. */
+    /** Whether there are any current or removed submitted rows to show. */
     public boolean isRowsAvailable() { return rowsAvailable; }
+    /** Whether any current row can be selected to submit or remove. */
+    public boolean isSelectableRowsAvailable() {
+        return rows.stream().anyMatch(row -> row.getRemovedSelectionNumber() == 0);
+    }
     /**
      * {@code true} when the user submitted a non-default provider/service-code
      * filter selection. Distinguishes "no rows match" (filterApplied=true,
@@ -158,6 +162,7 @@ public final class BatchBillingViewModel {
         private final String lastBilledDate;
         private final boolean selected;
         private final boolean refused;
+        private final int removedSelectionNumber;
 
         public Row(String checkboxValue, String demoName, String providerName, String serviceCode,
                    String billingAmount, String diagnosticCode, String lastBilledDate) {
@@ -174,6 +179,13 @@ public final class BatchBillingViewModel {
         public Row(String checkboxValue, String demoName, String providerName, String serviceCode,
                    String billingAmount, String diagnosticCode, String lastBilledDate, boolean selected,
                    boolean refused) {
+            this(checkboxValue, demoName, providerName, serviceCode, billingAmount, diagnosticCode, lastBilledDate,
+                    selected, refused, 0);
+        }
+
+        private Row(String checkboxValue, String demoName, String providerName, String serviceCode,
+                    String billingAmount, String diagnosticCode, String lastBilledDate, boolean selected,
+                    boolean refused, int removedSelectionNumber) {
             this.checkboxValue = BillingViewStrings.nullToEmpty(checkboxValue);
             this.demoName = BillingViewStrings.nullToEmpty(demoName);
             this.providerName = BillingViewStrings.nullToEmpty(providerName);
@@ -183,6 +195,12 @@ public final class BatchBillingViewModel {
             this.lastBilledDate = BillingViewStrings.nullToEmpty(lastBilledDate);
             this.selected = selected;
             this.refused = refused;
+            this.removedSelectionNumber = removedSelectionNumber;
+        }
+
+        /** A removed submission row has only its checkbox identity and ordinal, with no patient data lookup. */
+        public static Row removedSelection(String checkboxValue, int selectionNumber) {
+            return new Row(checkboxValue, "", "", "", "", "", "", false, true, selectionNumber);
         }
 
         public String getCheckboxValue() { return checkboxValue; }
@@ -196,6 +214,8 @@ public final class BatchBillingViewModel {
         public boolean isChecked() { return selected && !refused; }
         /** Whether the row is one a refused batch was refused for. */
         public boolean isRefused() { return refused; }
+        /** The row's position in the submitted selection, or zero for a current batch row. */
+        public int getRemovedSelectionNumber() { return removedSelectionNumber; }
     }
 
     public static final class Builder {

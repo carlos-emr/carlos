@@ -42,6 +42,19 @@ class InboxManagerImplUnitTest {
     @Mock private DocumentResultsDao documents;
     @Mock private LoggedInInfo user;
     @InjectMocks private InboxManagerImpl manager;
+    private org.mockito.MockedStatic<io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse> access;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowStoredDocumentReads() {
+        access = mockStatic(io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.class);
+        access.when(() -> io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                .positiveId(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseDocumentChecks() {
+        access.close();
+    }
 
     @ParameterizedTest
     @CsvSource({"74, true", "HAR100, true", "74, false", "HAR100, false"})
@@ -134,6 +147,7 @@ class InboxManagerImplUnitTest {
         when(user.getLoggedInProviderNo()).thenReturn("74");
         var doctorRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
         doctorRole.setRoleName("doctor");
+        doctorRole.setActive(true);
         var nullNameRole = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
         when(roles.getUserRoles("74")).thenReturn(List.of(doctorRole, nullNameRole));
 
@@ -249,5 +263,20 @@ class InboxManagerImplUnitTest {
             org.mockito.Mockito.verify(secObjPrivilegeDao, org.mockito.Mockito.times(1))
                     .findByObjectNames(List.of("_queue.6"));
         }
+    }
+
+    @Test
+    void shouldPageVisibleRows_whenTheFirstDocumentIsRestricted() {
+        var rows = java.util.stream.IntStream.range(1, 6).mapToObj(id -> {
+            var row = org.mockito.Mockito.mock(LabResultData.class);
+            when(row.getSegmentID()).thenReturn(String.valueOf(id));
+            return row;
+        }).toList();
+        java.util.function.IntFunction<InboxDocumentResults> fetch = index ->
+                new InboxDocumentResults(rows.subList(index * 2, Math.min(5, index * 2 + 2)), 0);
+        assertThat(InboxManagerImpl.visibleDocuments(0, 2, fetch, row -> row != rows.getFirst()).items())
+                .containsExactly(rows.get(1), rows.get(2));
+        assertThat(InboxManagerImpl.visibleDocuments(1, 2, fetch, row -> row != rows.getFirst()).items())
+                .containsExactly(rows.get(3), rows.get(4));
     }
 }

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
 import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -53,6 +54,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * field. Splitting the URL gives each HTTP-level operation its own
  * action class and removes the manual {@code request.getParameter("method")}
  * string-switching.</p>
+ *
+ * <p>A {@link BillingCorrectionRefusedException} from the service is answered with HTTP 409 and
+ * the {@code correctionRefused} result ({@code billingCorrectionRefused.jsp}), which names the
+ * reason and links back to the bill.</p>
  *
  * @since 2026-04-25
  */
@@ -100,20 +105,29 @@ public class UpdateBillingOnCorrection2Action extends ActionSupport {
             return NONE;
         }
 
-        // Build the view model up front so any result that forwards back to
-        // billingONCorrection.jsp (success, closeReload, adminReload, loadOnly)
-        // sees a populated correctionModel for EL bindings.
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-
-        String result = service.updateInvoice(loggedInInfo, request);
-        if (!"loadOnly".equals(result)) {
-            // The update has committed (the service is @Transactional and threw on any rejection).
-            // Settling the invoice here records its remaining balance as a payment, so the invoice's
-            // portal payment requests close and the portal is told, as after the payments screen.
-            // Never throws: the correction is saved whatever the portal does.
-            settlePortalPaymentRequests(request.getParameter("xml_billing_no"));
+        String result;
+        try {
+            result = service.updateInvoice(loggedInInfo, request);
+        } catch (BillingCorrectionRefusedException refused) {
+            // The service's transaction has already rolled the correction back. Show why on a
+            // page of its own; every other BillingValidationException still reaches the
+            // billing-on global exception mapping.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setHeader("Cache-Control", "no-store");
+            request.setAttribute("correctionRefusalKey", refused.messageKey());
+            request.setAttribute("correctionRefusalArgument", refused.argument());
+            // The service parsed xml_billing_no before it could refuse, so this cannot fail.
+            request.setAttribute("correctionBillingNo", Integer.valueOf(request.getParameter("xml_billing_no")));
+            return "correctionRefused";
         }
-        return result;
+        if ("loadOnly".equals(result)) {
+            request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
+            return result;
+        }
+        // The correction committed. Reconcile the portal even if rendering the saved invoice fails.
+        String billingNo = request.getParameter("xml_billing_no");
+        settlePortalPaymentRequests(billingNo);
+        return CommittedBillingView.render(assembler, request, response, loggedInInfo, billingNo, result);
     }
 
     private void settlePortalPaymentRequests(String billingNo) {

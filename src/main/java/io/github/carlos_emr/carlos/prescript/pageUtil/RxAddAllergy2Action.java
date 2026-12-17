@@ -126,13 +126,7 @@ public final class RxAddAllergy2Action extends ActionSupport {
         }
         String description = request.getParameter("reactionDescription");
 
-        String startDate = request.getParameter("startDate");
-        if (startDate == null) {
-            // startDate is optional; normalise to empty so the partial-date
-            // length/separator checks below stay null-safe and simply fall
-            // through, leaving the allergy start date unset.
-            startDate = "";
-        }
+        String startDate = java.util.Objects.toString(request.getParameter("startDate"), "");
         String ageOfOnset = request.getParameter("ageOfOnset");
         String severityOfReaction = request.getParameter("severityOfReaction");
         String onSetOfReaction = request.getParameter("onSetOfReaction");

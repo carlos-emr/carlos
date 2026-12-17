@@ -78,8 +78,8 @@
 #
 # Environment:
 #   DEBS_DIR            directory holding carlos-emr_*_amd64.deb,
-#                       carlos-emr-drugref_*_all.deb and carlos-ctl_*_all.deb
-#                       (required by `up`; exactly one of each)
+#                       carlos-emr-drugref_*_all.deb, carlos-ctl_*_all.deb,
+#                       and the release's ModSecurity backport pair, if shipped
 #   CARLOS_PROVINCE     on | bc | other (default on)
 #   INSTALL_DEMO_DATA   true | false (default true; the suite needs it)
 #   RESET_PASSWORD      password installed by the first-login reset
@@ -89,7 +89,6 @@
 #   BASE_IMAGE          default ubuntu:26.04
 #   PLAYWRIGHT_VERSION  default 1.61.1 (runbook section 5; do not run
 #                       `playwright install`: the package ships Chromium)
-#   FAX_TRANSPORT_STUB  on enables the loopback fax test relay in this disposable installation
 #   AXE_CORE_VERSION    default 4.14.0 (accessibility-smoke prerequisite)
 #   BUILD_PROXY         optional http(s) proxy URL for apt and npm while
 #                       building the image and installing packages
@@ -266,6 +265,20 @@ find_one_deb() {
   basename "$matches"
 }
 
+modsecurity_debs() (
+  shopt -s nullglob
+  local library=("$DEBS_DIR"/libmodsecurity3t64_*_amd64.deb)
+  local headers=("$DEBS_DIR"/libmodsecurity-dev_*_amd64.deb)
+  if (( ${#library[@]} == 0 && ${#headers[@]} == 0 )); then
+    return 0 # Older releases used the Ubuntu archive packages.
+  fi
+  if (( ${#library[@]} != 1 || ${#headers[@]} != 1 )); then
+    die 'DEBS_DIR must contain both ModSecurity backport packages, exactly once'
+  fi
+  basename -- "${library[0]}"
+  basename -- "${headers[0]}"
+)
+
 cmd_up() {
   require_disposable
   if [ -n "$BUILD_CA_BUNDLE" ]; then
@@ -274,10 +287,15 @@ cmd_up() {
   fi
   [ -n "${DEBS_DIR:-}" ] && [ -d "$DEBS_DIR" ] || die "DEBS_DIR must name the directory holding the .debs"
   DEBS_DIR="$(cd "$DEBS_DIR" && pwd)"
-  local emr drugref ctl port
+  local emr drugref ctl port waf_debs
   emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local install_debs=("/debs/$emr" "/debs/$drugref" "/debs/$ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do install_debs+=("/debs/$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   docker inspect "$CONTAINER" >/dev/null 2>&1 && die "container $CONTAINER already exists; run 'down' first"
   local extra=() cgroup_args
@@ -319,7 +337,7 @@ cmd_up() {
     bash /root/carlos/scripts/ci/prepare-container-securityfs.sh
 
   preseed | docker exec -i "$CONTAINER" debconf-set-selections
-  say "installing $emr, $drugref and $ctl (log: $LOG_DIR/install.log)"
+  say "installing ${install_debs[*]} (log: $LOG_DIR/install.log)"
   # The proxy is exported only for apt here; the running EMR never sees it.
   if ! docker exec -e DEBIAN_FRONTEND=noninteractive "$CONTAINER" bash -c "
       set -e
@@ -328,7 +346,7 @@ cmd_up() {
       fi
       printf 'Acquire::https::CaInfo \"/run/carlos-validation-ca.pem\";\\n' > /etc/apt/apt.conf.d/98carlos-validation-ca
       apt-get -o APT::Update::Error-Mode=any update
-      apt-get install -y --no-remove /debs/$emr /debs/$drugref /debs/$ctl" >"$LOG_DIR/install.log" 2>&1; then
+      apt-get install -y --no-remove \"\$@\"" bash "${install_debs[@]}" >"$LOG_DIR/install.log" 2>&1; then
     die "apt-get install failed; see $LOG_DIR/install.log"
   fi
   # A transaction can finish with exit 0 and still leave provisioning pending;
@@ -383,19 +401,6 @@ stage_fixtures() {
   say "staging the runbook fixtures"
   local seed_patient_list=false
   if seeds_patient_list_fixture; then seed_patient_list=true; fi
-  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then
-    in_container 'set -eu
-      config=/etc/carlos-emr/carlos-emr.env
-      . "$config"
-      for option in -Dcarlos.fax.middleware.allowedHosts=127.0.0.1 -Dcarlos.fax.middleware.allowLoopbackHttp=true; do
-      if [[ " ${CARLOS_JAVA_OPTS:-} " != *" $option "* ]]; then
-        sed -i "/^CARLOS_JAVA_OPTS=\".*\"$/s|\"$| $option\"|" "$config"
-        . "$config"
-      fi
-      [[ " ${CARLOS_JAVA_OPTS:-} " == *" $option "* ]]
-      done
-    ' || die "failed to configure the loopback fax relay in the disposable install"
-  fi
   in_container "
     set -e
     P=/etc/carlos-emr/carlos.properties
@@ -484,9 +489,8 @@ suite_province() {
 }
 
 write_suite_env() {
-  local suite_province patient_list_fixture fax_transport=off
+  local suite_province patient_list_fixture
   suite_province="$(suite_province)"
-  if [ "${FAX_TRANSPORT_STUB:-off}" = on ]; then fax_transport=on; fi
   # Without the profile the check seeds and removes its own three appointments (or SKIPs, naming what the
   # database lacks). The text goes into an unquoted heredoc, so it holds no quote, dollar or backtick.
   patient_list_fixture='# PATIENT_LIST_FIXTURE_PROFILE is left unset: this install was not given the LOCAL_SEED_OBEC_REPORT rows.'
@@ -543,7 +547,6 @@ export SCREENSHOT_DIR=/tmp/carlos-shots ARTIFACT_DIR=/tmp/carlos-artifacts
 export STORED_DOCUMENT_EXPECT_CONTENT_UPDATES=true
 # This container is disposable: checks that change clinic-wide settings may run.
 export CARLOS_DISPOSABLE_VM=true EXCLUSIVE=1 CARLOS_LOG_JOURNAL_UNIT=carlos-emr.service
-export FAX_TRANSPORT_STUB=$fax_transport
 # stage_fixtures enabled this in the disposable install and restarted CARLOS.
 export CONSULTATION_AUTO_INCLUDE_MEDICATIONS=true
 # The installed province: 'suite' passes it as --province unless one is given.
@@ -672,7 +675,7 @@ PYBUILD
 
 cmd_upgrade() {
   require_disposable
-  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous rc=0
+  local from="${1:-}" target_dir target_emr target_drugref target_ctl previous waf_debs rc=0
   if ! [[ "$#" == 1 && "$from" =~ ^2026\.08\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then
     printf '%s\n' 'upgrade requires exactly one from-version release tag (for example 2026.08.0-beta2)' >&2
     return 2
@@ -682,13 +685,21 @@ cmd_upgrade() {
   target_emr=$(find_one_deb 'carlos-emr_*_amd64.deb')
   target_drugref=$(find_one_deb 'carlos-emr-drugref_*_all.deb')
   target_ctl=$(find_one_deb 'carlos-ctl_*_all.deb')
+  waf_debs=$(modsecurity_debs) || exit 1
+  local target_debs=("$target_emr" "$target_drugref" "$target_ctl")
+  if [ -n "$waf_debs" ]; then
+    while IFS= read -r package; do target_debs+=("$package"); done <<< "$waf_debs"
+  fi
   mkdir -p "$LOG_DIR"
   previous="$LOG_DIR/from-$from"
   python3 "$REPO_ROOT/scripts/lib/deb-release-assets.py" "$from" "$previous"
   DEBS_DIR="$previous" cmd_up
+  if [ "${VERIFY_CHART_FILTER_UPGRADE:-0}" = 1 ]; then
+    in_container 'printf "%s\n" "export VERIFY_CHART_FILTER_UPGRADE=1" >> /root/suite-env.sh'
+  fi
   docker exec "$CONTAINER" mkdir -m 0700 /root/upgrade-target
   local package
-  for package in "$target_emr" "$target_drugref" "$target_ctl"; do
+  for package in "${target_debs[@]}"; do
     docker cp "$target_dir/$package" "$CONTAINER:/root/upgrade-target/$package" >/dev/null
   done
   # This process owns the canaries from creation until final cleanup, including
@@ -699,7 +710,12 @@ cmd_upgrade() {
   for artifact in upgrade-before.txt upgrade-after.txt upgrade.log; do
     docker cp "$CONTAINER:/root/$artifact" "$LOG_DIR/$artifact" >/dev/null 2>&1 || true
   done
-  [[ $rc == 0 ]] || die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  if [[ $rc != 0 ]]; then
+    # The disposable workflow uses synthetic records. Show its failing step even
+    # when downloading the larger package diagnostics is unavailable.
+    tail -n 70 "$LOG_DIR/upgrade-canaries.log" >&2
+    die "upgrade canaries or verification failed; see $LOG_DIR/upgrade-canaries.log"
+  fi
   refresh_suite_build_identity
   cmd_suite --tier smoke --residue-audit
   # Core readers do not create clinical rows; compare their installation

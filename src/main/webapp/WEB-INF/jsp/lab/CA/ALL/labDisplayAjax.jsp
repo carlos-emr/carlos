@@ -1060,10 +1060,10 @@
                     }
 
                     String lineClass = "NormalRes";
-                    String abnormal = handler.getOBXAbnormalFlag(j, k);
-                    if (abnormal != null && abnormal.startsWith("L")) {
+                    String abnormal = MessageHandler.measurementFlag(handler, j, k, handler.getOBXAbnormalFlag(j, k));
+                    if ("L".equals(abnormal)) {
                         lineClass = "HiLoRes";
-                    } else if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H") || handler.isOBXAbnormal(j, k))) {
+                    } else if ("A".equals(abnormal)) {
                         lineClass = "AbnormalRes";
                     }
 

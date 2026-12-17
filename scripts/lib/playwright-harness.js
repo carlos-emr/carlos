@@ -347,39 +347,47 @@ function createSqlRunner(mysqlConfig, options = {}) {
   const quoted = String(password).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   (options.writeFile || fs.writeFileSync)(optionFile, `[client]\npassword="${quoted}"\n`, { mode: 0o600 });
 
-  function run(query, parameters, returnInsertId = false) {
-    let statement = query;
-    if (parameters !== undefined) {
-      assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
-      const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
-      const values = parameters.map(value => {
-        if (value === null) return 'NULL';
-        if (typeof value === 'string') return text(value);
-        if (typeof value === 'boolean') return value ? '1' : '0';
-        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-        throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
-      });
-      // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
-      // EXECUTE binds separate session variables, without text substitution.
-      // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
-      const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
-      statement = [
-        `SET @carlos_pw_query=${text(query)}`,
-        'PREPARE carlos_pw_statement FROM @carlos_pw_query',
-        ...values.map((value, index) => `SET ${variables[index]}=${value}`),
-        `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
-        'DEALLOCATE PREPARE carlos_pw_statement',
-      ].join('; ');
-    }
+  function boundStatement(query, parameters) {
+    assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
+    const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
+    const values = parameters.map(value => {
+      if (value === null) return 'NULL';
+      if (typeof value === 'string') return text(value);
+      if (typeof value === 'boolean') return value ? '1' : '0';
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+      throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
+    });
+    // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
+    // EXECUTE binds separate session variables, without text substitution.
+    // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
+    const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
+    return [
+      `SET @carlos_pw_query=${text(query)}`,
+      'PREPARE carlos_pw_statement FROM @carlos_pw_query',
+      ...values.map((value, index) => `SET ${variables[index]}=${value}`),
+      `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
+      'DEALLOCATE PREPARE carlos_pw_statement',
+    ].join('; ');
+  }
+
+  function run(query, parameters, { returnInsertId = false, transaction = false } = {}) {
+    let statement = parameters === undefined ? query : boundStatement(query, parameters);
     if (returnInsertId) statement += '; SELECT LAST_INSERT_ID()';
     try {
-      return exec('mysql', [
+      const args = [
         `--defaults-extra-file=${optionFile}`,
         '-h', host,
         '-u', mysqlConfig.user || 'root',
         mysqlConfig.database || 'carlos',
-        '-N', '-B', '-e', statement,
-      ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000, maxBuffer });
+        '-N', '-B',
+      ];
+      const limits = { encoding: 'utf8', timeout: 30000, maxBuffer };
+      if (transaction) {
+        // A bulk fixture transaction can exceed the operating system's argv limit.
+        // In batch mode a failed statement closes the connection before COMMIT.
+        return exec('mysql', [...args, '--skip-force'], { ...limits, input: `${statement};\n`, stdio: ['pipe', 'pipe', 'pipe'] });
+      }
+      return exec('mysql', [...args, '-e', statement], { ...limits, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       // CAPTURING stderr IS NOT ENOUGH. execFileSync folds the captured stderr
       // into the thrown error's own message, and runCheck() logs that message --
@@ -415,9 +423,14 @@ function createSqlRunner(mysqlConfig, options = {}) {
     execute(query, parameters) {
       run(query, parameters);
     },
+    /** Bind each fixture mutation separately, then commit them together on one client connection. */
+    transaction(statements) {
+      const commands = statements.map(({ query, parameters }) => boundStatement(query, parameters));
+      run(['START TRANSACTION', ...commands, 'COMMIT'].join('; '), undefined, { transaction: true });
+    },
     /** Generated key from a bound INSERT, read in the INSERT's own connection. */
     insertId(query, parameters) {
-      const rows = parseMysqlBatchOutput(run(query, parameters, true));
+      const rows = parseMysqlBatchOutput(run(query, parameters, { returnInsertId: true }));
       return rows.length ? rows.at(-1)[0] : '';
     },
     dispose() {
@@ -1325,6 +1338,17 @@ async function assertNotErrorPage(page, label, options = {}) {
 // The one-time-code field of mfa_otp_handler.jsp (the older ids kept for other skins).
 const MFA_CODE_INPUT = '#otpInput, input[name="code"][autocomplete="one-time-code"], input[name="mfaCode"], #mfaCode';
 
+async function fillSecret(locator, value, fieldLabel) {
+  try {
+    await locator.fill(value);
+  } catch (error) {
+    const raw = String((error && error.message) || '');
+    const kind = /timeout|timed out/i.test(raw) ? 'timed out'
+      : /closed/i.test(raw) ? 'page closed' : 'failed actionability';
+    throw new Error(`login failed to fill ${fieldLabel} (${kind})`);
+  }
+}
+
 /**
  * Log in, handling every branch the login page can take.
  *
@@ -1335,19 +1359,22 @@ const MFA_CODE_INPUT = '#otpInput, input[name="code"][autocomplete="one-time-cod
  * the facility chooser for a provider in more than one facility.
  */
 async function login(context, config, recorder, options = {}) {
+  options.throwIfCancelled?.();
   const page = await context.newPage();
   wireStrictPage(page, options.label || 'login', recorder, options);
+  options.throwIfCancelled?.();
   await gotoApp(page, config.baseUrl, '/');
   await page.waitForLoadState('load', { timeout: 30000 });
   await page.locator('#username').fill(config.testUser);
-  await page.locator('#password').fill(config.testPassword);
+  await fillSecret(page.locator('#password'), config.testPassword, 'password');
   const pinInput = page.locator('#pin');
   if (await pinInput.count() > 0) {
-    await pinInput.fill(config.testPin);
+    await fillSecret(pinInput, config.testPin, 'PIN');
     assert(await pinInput.inputValue() === config.testPin, 'login PIN field changed before submit');
   }
   assert(await page.locator('#username').inputValue() === config.testUser, 'login username field changed before submit');
   assert(await page.locator('#password').inputValue() === config.testPassword, 'login password field changed before submit');
+  options.throwIfCancelled?.();
   await settleOperations([
     // Login2Action renders the MFA challenge as a forward, not a redirect, so it
     // arrives at the form's own /login address: that landing counts too, and the
@@ -1391,8 +1418,10 @@ async function login(context, config, recorder, options = {}) {
       // are typed; any other code field (and a code that is not six digits) needs
       // Verify pressed. Never both, so the one-time challenge is posted once.
       const autoSubmits = await codeInput.evaluate(input => input.id === 'otpInput');
-      await codeInput.fill(code);
+      options.throwIfCancelled?.();
+      await fillSecret(codeInput, code, 'MFA code');
       if (!autoSubmits || !/^\d{6}$/.test(code)) {
+        options.throwIfCancelled?.();
         await page.locator('#verifyButton, input[type="submit"], button[type="submit"]').first().click();
       }
       await landed;
@@ -1411,14 +1440,15 @@ async function login(context, config, recorder, options = {}) {
         + ' it inside a loop leaves the scripts that ran before it unreset and the ones after it'
         + ' authenticating with the old password.',
       );
-      await page.locator('input[name="oldPassword"]').fill(config.testPassword);
-      await page.locator('input[name="newPassword"]').fill(config.resetPassword);
-      await page.locator('input[name="confirmPassword"]').fill(config.resetPassword);
+      await fillSecret(page.locator('input[name="oldPassword"]'), config.testPassword, 'old password');
+      await fillSecret(page.locator('input[name="newPassword"]'), config.resetPassword, 'new password');
+      await fillSecret(page.locator('input[name="confirmPassword"]'), config.resetPassword, 'confirm password');
       // Wait for the main frame to commit the submit's response, not for a URL:
       // when the reset hands straight to the MFA challenge, Login2Action forwards
       // mfa_otp_handler.jsp in place, so the challenge sits at
       // /forcepasswordresetSubmit and a URL list would time out. The next turn of
       // this loop recognises the challenge by its code field.
+      options.throwIfCancelled?.();
       await settleOperations([
         page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame(), timeout: 30000 }),
         page.locator('input[type="submit"], button[type="submit"]').first().click(),
@@ -1442,6 +1472,7 @@ async function login(context, config, recorder, options = {}) {
     + 'credentials or the OTP are being refused rather than the flow having more steps');
 
   if (/select_facility/i.test(page.url())) {
+    options.throwIfCancelled?.();
     await settleOperations([
       page.waitForURL(/providercontrol|appointment/i, { timeout: 30000 }),
       page.locator('input[type="submit"], button[type="submit"], a').first().click(),
@@ -1763,6 +1794,13 @@ async function runCheck(options) {
         outcome = 'FAIL';
         cleanupFailed = true;
         detail = `${detail ? `${detail}; ` : ''}cleanup failed: ${(cleanupError && cleanupError.message) || 'unknown'}`;
+      }
+    }
+    if (cancellation.exitCode !== undefined) {
+      outcome = 'FAIL';
+      failedStep = undefined;
+      if (!detail.startsWith('interrupted')) {
+        detail = detail ? 'interrupted; ' + detail : 'interrupted';
       }
     }
     cancellation.dispose();

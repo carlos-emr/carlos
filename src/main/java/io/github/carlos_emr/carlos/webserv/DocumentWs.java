@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityRespo
 
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -69,17 +68,6 @@ public class DocumentWs extends AbstractWs {
     @Autowired
     private DocumentManager documentManager;
 
-    @Autowired
-    private ProgramManager programManager;
-
-    /**
-     * Unscoped gate first, then the linked patient's scope before the transfer is built.
-     *
-     * <p>{@code DocumentTransfer.toTransfer} embeds the document's file bytes, and
-     * {@code DocumentManager.getDocument} authorizes with an empty demographic scope, so the scoped
-     * re-check has to happen here. Only documents linked to a patient carry a scope; module rows
-     * that are not {@code demographic} keep the unscoped decision.</p>
-     */
     public DocumentTransfer getDocument(Integer documentId) {
         requirePrivilege(EDOC_OBJECT, "r");
         DocumentListProfile.current();

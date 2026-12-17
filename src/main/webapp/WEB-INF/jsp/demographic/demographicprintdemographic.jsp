@@ -81,7 +81,7 @@
         for (int i = 0; i < b1; i++) {
     %>
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+i*(height+gap/2)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono" size="2"><b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
@@ -105,7 +105,7 @@
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+b1*(height+gap)+i*(height+gap/2)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+b1*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono" size="2"><b><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
@@ -127,7 +127,7 @@
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2)*(height+gap)+i*(height+gap/2)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono" size="2"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("last_name")) %>' context="html"/>
@@ -144,7 +144,7 @@
     %>
 
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3)*(height+gap)+i*(height+gap/2)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono"
@@ -160,7 +160,7 @@
         for (int i = 0; i < b5; i++) {
     %>
     <div class="label-block"
-         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3+b4)*(height+gap)+i*(height+gap/2)%>px; width:400px; height:100px;">
+         STYLE="position:absolute; visibility:visible; z-index:2; left:<%=left%>px; top:<%=top+(b1+b2+b3+b4)*(height+gap)+i*(height+gap)%>px; width:400px; height:100px;">
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr>
                 <td><font face="Courier New, Courier, mono"

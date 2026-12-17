@@ -15,19 +15,29 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * HTTP entry point for prescription PDFs, validating satellite-clinic print input before rendering.
  * The renderer's method guard and session/{@code _rx} read gate run first; this input check runs
- * after them and before any record is read. Fax requests retain the renderer's signature and
- * record-binding checks: their clinic header is selected from server-side records before its
- * address is parsed.
+ * after them and before any record is read. Older pages must reload to use the dedicated fax action.
  */
 public class PrescriptionPdfServlet extends FrmCustomedPDFServlet {
     private static final long serialVersionUID = 1L;
     private static final int MIN_SATELLITE_FIELDS = 6;
 
     @Override
+    public void service(HttpServletRequest request, HttpServletResponse response)
+            throws jakarta.servlet.ServletException, IOException {
+        // Only the dedicated POST action may queue a prescription fax.
+        if ("oscarRxFax".equals(request.getParameter("__method"))) {
+            response.setStatus(HttpServletResponse.SC_GONE);
+            response.setContentType("text/html");
+            response.getWriter().println("<div id='fax-failure'><h3>Error: this page is out of date. Reload it, then fax again.</h3></div>");
+            return;
+        }
+        super.service(request, response);
+    }
+
+    @Override
     protected boolean refusesRenderInput(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        if (!"oscarRxFax".equals(request.getParameter("__method"))
-                && Boolean.parseBoolean(request.getParameter("useSC"))
+        if (Boolean.parseBoolean(request.getParameter("useSC"))
                 && !hasSatelliteClinicFields(request.getParameter("scAddress"))) {
             io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "error.refusal.invalidSatelliteClinicAddress", "Invalid satellite clinic address");

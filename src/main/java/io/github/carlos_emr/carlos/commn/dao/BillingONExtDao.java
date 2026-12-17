@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
  * @author mweston4
  */
 public interface BillingONExtDao extends AbstractDao<BillingONExt> {
+    /** Whether a linked extension has no invoice owner or names a different invoice. */
+    boolean hasUnownedExtensionForPayment(int paymentId, int billingNo);
+
 
     public final static String KEY_PAYMENT = "payment";
     public final static String KEY_REFUND = "refund";
@@ -52,7 +55,18 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     public List<BillingONExt> findByBillingNoAndPaymentIdAndKey(Integer billingNo, Integer paymentId, String key);
 
+    /**
+     * @param bExt a {@code payMethod} row
+     * @return the payment type's name, or {@code null} when the row's value is not a number or
+     *         names a payment type that no longer exists
+     */
     public String getPayMethodDesc(BillingONExt bExt);
+
+    /**
+     * Whether any ext row, of any status, has this key and value; used to refuse removing a
+     * payment type that a bill still records as its {@code payMethod}.
+     */
+    public boolean existsByKeyAndValue(String key, String value);
 
     /**
      * @param paymentRecord the payment record whose associated ext "payment"
@@ -84,6 +98,10 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     public BillingONExt getUseBillTo(BillingONCHeader1 bCh1);
 
+    /**
+     * Finds the ext rows of one bill and key dated in a window: {@code start} inclusive,
+     * {@code end} exclusive. Pass the day after the last reported day.
+     */
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end);
 
     public List<BillingONExt> findByBillingNoAndPaymentNo(int billingNo, int paymentId);

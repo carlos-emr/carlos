@@ -3,10 +3,41 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurements2Action.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "ab84b89b90cdeec1d9be46f0280c0d13bc6798e1"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      153,
+      154,
+      155,
+      220,
+      283,
+      286,
+      289,
+      302,
+      303,
+      304,
+      311,
+      386
+    ],
+    "missedBranchLines": [
+      180,
+      204,
+      225,
+      282,
+      285,
+      288,
+      291,
+      295,
+      301,
+      308,
+      320,
+      323,
+      358,
+      385
+    ],
+    "executableLines": 199,
+    "sourceBlob": "a6f698fc4c6543248df82419ea35413f3d6cbd4a"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "8d5edfbe7afc9c35a39ea39723278a83a8bc8b7d5947fc15f3902f2eb851324b"
 }

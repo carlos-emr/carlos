@@ -93,4 +93,13 @@ public class BillingDataLoadException extends RuntimeException {
     public Map<String, String> context() {
         return context;
     }
+
+    /**
+     * True when the failure happened while a claim file was being generated
+     * ({@link Phase#CLAIM_EXTRACT}, {@link Phase#BATCH_HEADER_LOOKUP}); false for a
+     * plain data-load failure, where no claim file was involved.
+     */
+    public boolean duringClaimFileGeneration() {
+        return phase == Phase.CLAIM_EXTRACT || phase == Phase.BATCH_HEADER_LOOKUP;
+    }
 }

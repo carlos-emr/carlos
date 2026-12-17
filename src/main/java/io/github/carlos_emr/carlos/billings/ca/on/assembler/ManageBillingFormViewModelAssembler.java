@@ -164,44 +164,37 @@ public class ManageBillingFormViewModelAssembler {
         return slots;
     }
 
-    private List<ManageBillingFormViewModel.PremiumDeleteRow> buildPremiumDeleteRows() {
-        List<CtlBillingServicePremium> active = ctlBillingServicePremiumDao.findByStatus("A");
-        if (active == null) active = List.of();
-        int rCount = active.size();
-
-        String[] codes = new String[rCount];
-        String[] descs = new String[rCount];
-        for (int j = 0; j < rCount; j++) {
-            codes[j] = "";
-            descs[j] = "";
+    /**
+     * Builds the premium delete grid: every active premium code once, three to a row.
+     *
+     * <p>A code may have several fee rows (the DAO lists them newest first, so the first
+     * description wins) or none (it is still listed, with an empty description, so it can be
+     * deleted). Deletion is by service code, so no fee row is needed.</p>
+     */
+    List<ManageBillingFormViewModel.PremiumDeleteRow> buildPremiumDeleteRows() {
+        Map<String, String> descByCode = new LinkedHashMap<>();
+        for (io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow r
+                : ctlBillingServicePremiumDao.search_ctlpremium("A")) {
+            descByCode.putIfAbsent(r.serviceCode(), r.description());
         }
 
-        List<io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow> results =
-                ctlBillingServicePremiumDao.search_ctlpremium("A");
-        if (results != null) {
-            int idx = 0;
-            for (io.github.carlos_emr.carlos.billings.ca.on.dto.PremiumRow r : results) {
-                if (idx >= rCount) break;
-                codes[idx] = r.serviceCode();
-                descs[idx] = r.description();
-                idx++;
+        java.util.Set<String> codes = new java.util.TreeSet<>();
+        for (CtlBillingServicePremium p : ctlBillingServicePremiumDao.findByStatus("A")) {
+            if (p.getServiceCode() != null) {
+                codes.add(p.getServiceCode());
             }
         }
 
-        // Legacy: while (tCount < rCount-3) { tCount += 3 } — chunks of 3.
-        // This produces floor((rCount-1) / 3) iterations when rCount-3 > 0.
-        // Translating into chunked rows: only print the chunks where i+2 < rCount.
+        List<String> ordered = new ArrayList<>(codes);
         List<ManageBillingFormViewModel.PremiumDeleteRow> rows = new ArrayList<>();
-        int tCount = 0;
-        while (tCount < rCount - 3) {
-            int t1 = tCount;
-            int t2 = tCount + 1;
-            int t3 = tCount + 2;
-            tCount += 3;
+        for (int i = 0; i < ordered.size(); i += 3) {
+            String c1 = ordered.get(i);
+            String c2 = i + 1 < ordered.size() ? ordered.get(i + 1) : "";
+            String c3 = i + 2 < ordered.size() ? ordered.get(i + 2) : "";
             rows.add(new ManageBillingFormViewModel.PremiumDeleteRow(
-                    codes[t1], descs[t1],
-                    codes[t2], descs[t2],
-                    codes[t3], descs[t3]));
+                    c1, descByCode.getOrDefault(c1, ""),
+                    c2, descByCode.getOrDefault(c2, ""),
+                    c3, descByCode.getOrDefault(c3, "")));
         }
         return rows;
     }

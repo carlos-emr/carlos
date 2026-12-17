@@ -447,6 +447,23 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should decide as hideItem would when the caller gives the hidden types, without asking the manager")
+    void shouldMatchHideItem_whenHiddenTypesGiven() throws Exception {
+        PreventionDisplayConfig config = newDisplayConfig();
+        Map<String, String> flu = Map.of("name", "Flu", "minAge", "18");
+        java.util.function.Predicate<String> fluHidden = "Flu"::equals;
+
+        assertThat(config.display(flu, patient, 0, fluHidden)).as("hidden with no record").isFalse();
+        assertThat(config.display(flu, patient, 1, fluHidden)).as("a hidden type with a record still shows").isTrue();
+        assertThat(config.display(flu, patient, 0, name -> false)).isTrue();
+        assertThat(config.display(flu, null, 0, name -> false)).isFalse();
+        verify(preventionManager, org.mockito.Mockito.never()).hideItem(org.mockito.ArgumentMatchers.anyString());
+
+        when(preventionManager.hideItem("Flu")).thenReturn(true);
+        assertThat(config.display(flu, patient, 0)).as("the three-argument form still asks hideItem").isFalse();
+    }
+
+    @Test
     @DisplayName("should apply demographic filters when the record threshold has not been reached")
     void shouldApplyFilters_whenRecordThresholdIsNotReached() throws Exception {
         PreventionDisplayConfig config = newDisplayConfig();

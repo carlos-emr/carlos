@@ -112,7 +112,7 @@ class PortalMyCarlosReenrolmentMariaIntegrationTest {
         provider.setProviderNo("999998");
         var identity = new io.github.carlos_emr.carlos.commn.model.Security();
         identity.setSecurityNo(7);
-        return new io.github.carlos_emr.carlos.utility.LoggedInInfo(null, null, provider, identity, java.util.Locale.ENGLISH);
+        return new io.github.carlos_emr.carlos.utility.LoggedInInfo(null, provider, identity, java.util.Locale.ENGLISH);
     }
 
     /** A re-enrolment whose emailed code matched under the staff step: what staff see on the patient's Portal page. */

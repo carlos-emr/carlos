@@ -172,6 +172,8 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+    <%-- The WCB form list loaded into #wcbForms explains its requirements with data-boxover hints. --%>
+    <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/boxover.js"></script>
     <script language="JavaScript">
         if ('<carlos:encode value='<%= StringUtils.noNull((String) request.getAttribute("close")) %>' context="javaScriptBlock"/>' == 'true') {
             window.close();
@@ -1678,12 +1680,6 @@
     }
 
     public String getDebitRequestDate(String str) {
-        if (str == null || str.length() < 12) {
-            return "";
-        }
-        String retval = str.substring(13);
-        return retval;
+        return (str == null || str.length() < 20) ? "" : str.substring(12, 20);
     }
-
-
 %>

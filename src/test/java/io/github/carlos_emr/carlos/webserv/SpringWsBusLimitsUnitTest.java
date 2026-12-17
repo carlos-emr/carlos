@@ -293,7 +293,7 @@ class SpringWsBusLimitsUnitTest {
                 .isTrue();
 
         NodeList endpoints = document.getElementsByTagNameNS("http://cxf.apache.org/jaxws", "endpoint");
-        assertThat(endpoints.getLength()).isEqualTo(14);
+        assertThat(endpoints.getLength()).isEqualTo(13);
         for (int i = 0; i < endpoints.getLength(); i++) {
             Element endpoint = (Element) endpoints.item(i);
             String address = endpoint.getAttribute("address");
@@ -309,11 +309,11 @@ class SpringWsBusLimitsUnitTest {
     }
 
     @Test
-    @DisplayName("should remove @GZIP annotation from all 14 CARLOS SOAP service endpoints")
+    @DisplayName("should remove @GZIP annotation from all 13 CARLOS SOAP service endpoints")
     void shouldNotAnnotateSoapEndpoints_withPreAuthGzip() {
         List<Class<?>> soapServices = List.of(
                 AllergyWs.class, BookingWs.class, DemographicWs.class, DocumentWs.class,
-                FacilityWs.class, LabUploadWs.class, LoginWs.class, MeasurementWs.class,
+                LabUploadWs.class, LoginWs.class, MeasurementWs.class,
                 PrescriptionWs.class, PreventionWs.class, ProgramWs.class, ProviderWs.class,
                 ScheduleWs.class, SystemInfoWs.class);
         for (Class<?> service : soapServices) {

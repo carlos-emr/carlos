@@ -121,8 +121,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             }
             case ALREADY_SAVED -> {
                 // This rendering's payment is recorded: end on the same page, writing nothing.
-                request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-                return SUCCESS;
+                return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, SUCCESS);
             }
             case ABSENT -> {
                 // No rendering to tie the payment to, so a retry could not be told apart.
@@ -133,10 +132,6 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             }
         }
 
-        // Build the view model up front so re-render results see a populated
-        // correctionModel (mirrors UpdateBillingOnCorrection2Action).
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-
         // A rejected payment rolls back and frees the token for the corrected retry.
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             String result = new TransactionTemplate(transactionManager).execute(status -> {
@@ -144,10 +139,8 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 return service.addThirdPartyPayment(loggedInInfo, request);
             });
             claim.saved(invoiceNo);
-            // After the commit, as the payments screen does: a payment that clears the balance closes
-            // the invoice's portal payment requests and the portal is told. Never throws.
             settlePortalPaymentRequests(invoiceNo);
-            return result;
+            return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, result);
         }
     }
 

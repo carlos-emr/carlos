@@ -4,9 +4,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp'), 'utf8');
+const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/encounterLayout.js'), 'utf8');
 const start = jsp.indexOf('function addPrintOption(');
-const end = jsp.indexOf('<%', start);
+const end = jsp.indexOf('ctx = encounter.contextPath', start);
 const code = jsp.slice(start, end);
 
 test('failed extension registration reports the failure and adds no unusable print option', () => {

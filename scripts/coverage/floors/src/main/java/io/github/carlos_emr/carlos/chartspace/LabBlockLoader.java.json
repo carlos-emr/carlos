@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/LabBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 87.93103448275862,
+    "instructions": 88.42105263157895,
+    "branches": 96.42857142857143,
+    "sourceBlob": "72f2c475a7312bdf1738b9d093349ed0b4986bc7"
+  },
+  "evidenceSha256": "b8dfb26d24a3cae57e0e8ae79b7b768ad9eaf693acf4a1f906b7d283aa968dcc"
+}

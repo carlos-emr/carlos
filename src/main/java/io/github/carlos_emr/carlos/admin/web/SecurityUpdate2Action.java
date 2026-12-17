@@ -175,6 +175,11 @@ public class SecurityUpdate2Action extends ActionSupport {
         // Taken before the row lock, as every staff-administration write does, and re-reads the
         // actor's own authority inside this transaction.
         targetValidator.lockForStaffAdministration(loggedInInfo);
+        String postedPin = request.getParameter("pin");
+        if (postedPin != null && !postedPin.isEmpty() && !"****".equals(postedPin)
+                && !io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(postedPin)) {
+            return refuse(request, response, id, 400, "admin.securityrecord.msgPinInvalid");
+        }
         SecurityDao dao = SpringUtils.getBean(SecurityDao.class);
         Security row = dao.findForUpdate(id);
         if (row == null) return refuse(request, response, id, 404, "admin.securityupdate.msgMissing");

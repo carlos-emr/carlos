@@ -94,6 +94,21 @@ public class BillingONFavouriteDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("should find a migrated favourite whose provider number is null")
+    void shouldFindByName_whenRowHasNullProviderNo() throws Exception {
+        BillingONFavourite migrated = new BillingONFavourite();
+        EntityDataGenerator.generateTestDataForModelClass(migrated);
+        migrated.setName("O19Fav");
+        migrated.setProviderNo(null);
+        migrated.setDeleted(0);
+        dao.persist(migrated);
+
+        assertThat(dao.findByName("O19Fav")).hasSize(1);
+        assertThat(dao.findByNameAndProviderNo("O19Fav", "999998")).isEmpty();
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("should return empty list when no favourites match name")
     void shouldReturnEmptyList_whenNoFavouritesMatchName() throws Exception {
         BillingONFavourite fav = new BillingONFavourite();

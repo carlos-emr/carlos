@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -50,6 +51,8 @@ public final class ViewManageHealthCareTeam2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, request.getParameter("demographicNo"),
+                "_demographic", "w");
         return SUCCESS;
     }
 }

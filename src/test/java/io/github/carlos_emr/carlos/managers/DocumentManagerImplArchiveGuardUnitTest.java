@@ -64,7 +64,6 @@ class DocumentManagerImplArchiveGuardUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private DocumentDao documentDao;
     private OutboundEmailArchiveDao outboundEmailArchiveDao;
-    private PatientConsentManager patientConsentManager;
     private LoggedInInfo loggedInInfo;
     private DocumentManagerImpl manager;
 
@@ -73,7 +72,6 @@ class DocumentManagerImplArchiveGuardUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         documentDao = mock(DocumentDao.class);
         outboundEmailArchiveDao = mock(OutboundEmailArchiveDao.class);
-        patientConsentManager = mock(PatientConsentManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
 
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -87,7 +85,6 @@ class DocumentManagerImplArchiveGuardUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "securityInfoManager", securityInfoManager);
         injectDependency(manager, "documentDao", documentDao);
         injectDependency(manager, "outboundEmailArchiveDao", outboundEmailArchiveDao);
-        injectDependency(manager, "patientConsentManager", patientConsentManager);
     }
 
     @Test
@@ -242,7 +239,7 @@ class DocumentManagerImplArchiveGuardUnitTest extends CarlosUnitTestBase {
         Document ordinary = ordinaryDocument();
         when(documentDao.findByDemographicUpdateAfterDate(demographicNo, cutoff))
                 .thenReturn(List.of(archiveDocument(), ordinary));
-        when(patientConsentManager.hasProviderSpecificConsent(loggedInInfo)).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)).thenReturn(true);
         stubMixedArchiveLookup();
 
         assertThat(manager.getDocumentsByDemographicIdUpdateAfterDate(

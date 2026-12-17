@@ -75,8 +75,7 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @Tag("casemgmt")
 class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBase {
-    private static final List<String> FIELDS = List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-            "hourOfEncTransportationTime", "minuteOfEncTransportationTime");
+    private static final List<String> FIELDS = List.of("hourOfEncounterTime", "minuteOfEncounterTime");
     private static final String DRAFT = "Typed FAKE note\n  Exact Unicode café & spacing  ";
     private CaseManagementManager manager;
     private CasemgmtNoteLockDao locks;
@@ -126,8 +125,6 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         note.setHistory("Original history");
         note.setHourOfEncounterTime(5);
         note.setMinuteOfEncounterTime(6);
-        note.setHourOfEncTransportationTime(7);
-        note.setMinuteOfEncTransportationTime(8);
         form = new CaseManagementEntryFormBean();
         form.setCaseNote(note);
         form.setIssueCheckList(new ArrayList<>());
@@ -221,7 +218,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original FAKE note");
         assertThat(note.getHistory()).isEqualTo("Original history");
-        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6, 7, 8);
+        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6);
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verify(manager, never()).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
@@ -285,7 +282,7 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original FAKE note");
         assertThat(note.getHistory()).isEqualTo("Original history");
-        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6, 7, 8);
+        assertThat(FIELDS.stream().map(name -> duration(note, name)).toList()).containsExactly(5, 6);
         assertThat(lock.getNoteId()).isEqualTo(501L);
         verifyNoInteractions(manager);
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
@@ -336,8 +333,6 @@ class CaseManagementDurationStrutsBindingIntegrationTest extends CarlosWebTestBa
         return switch (field) {
             case "hourOfEncounterTime" -> value.getHourOfEncounterTime();
             case "minuteOfEncounterTime" -> value.getMinuteOfEncounterTime();
-            case "hourOfEncTransportationTime" -> value.getHourOfEncTransportationTime();
-            case "minuteOfEncTransportationTime" -> value.getMinuteOfEncTransportationTime();
             default -> throw new IllegalArgumentException(field);
         };
     }

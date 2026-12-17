@@ -45,12 +45,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.daos.DefaultIssueDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -58,17 +56,17 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteAttachContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManagerImpl;
+import io.github.carlos_emr.carlos.chartspace.ChartViewRoute;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService.MissingMessageException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -124,23 +122,49 @@ public class EctIncomingEncounter2Action extends ActionSupport {
     private final transient CaseManagementManager caseManagementMgr;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OscarAppointmentDao appointmentDao;
+    private final transient EchartDisplayPreferenceResolver displayPreferences;
 
     /** Struts object-factory constructor. */
     public EctIncomingEncounter2Action() {
         this(SpringUtils.getBean(CaseManagementNoteDAO.class), SpringUtils.getBean(CaseManagementManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class));
+                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class),
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
     }
 
     EctIncomingEncounter2Action(CaseManagementNoteDAO caseManagementNoteDao, CaseManagementManager caseManagementMgr,
-                                SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao) {
+                                SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao,
+                                EchartDisplayPreferenceResolver displayPreferences) {
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.caseManagementMgr = caseManagementMgr;
         this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
+        this.displayPreferences = displayPreferences;
+    }
+
+    /**
+     * Whether this chart open goes to ChartSpace (#4349) instead of the legacy eChart: the provider
+     * chose it in Preferences &gt; eChart, and the request is a plain GET chart open. A note attach,
+     * an encounter opened from a message and a split chart need the legacy editor, and
+     * {@code chartView=legacy} (ChartSpace's link back) always opens the legacy eChart.
+     */
+    private boolean opensInChartSpace(HttpServletRequest request, LoggedInInfo loggedInInfo, String messageId) {
+        if (!"GET".equals(request.getMethod())
+                || ChartViewRoute.legacyRequested(request)
+                || "yes".equals(request.getParameter("PEAttach"))
+                || messageId != null
+                // These entries have their own setup (no appointment, or no billing).
+                || request.getParameter("demographicSearch") != null
+                || VALID_SOURCES.contains(java.util.Objects.toString(request.getParameter("source"), ""))
+                || request.getParameter("splitchart") != null) {
+            return false;
+        }
+        return displayPreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openInChartSpace();
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    // FindSecBugs UNVALIDATED_REDIRECT: the ChartSpace redirect goes to this application's own chart route
+    // (ChartViewRoute.chartSpaceUrl: context path, fixed path, numeric patient, re-encoded context parameters).
+    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: same-origin redirect to this application's ChartSpace route built by ChartViewRoute, never to a URL taken from the request")
     public String execute() throws IOException, ServletException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
@@ -170,11 +194,16 @@ public class EctIncomingEncounter2Action extends ActionSupport {
         }
 
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))) {
-            if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)
-                    && !caseManagementMgr.isClientReferredInProgramDomain(loggedInInfo.getLoggedInProviderNo(),
-                    demoNo)) {
+            if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
                 return "domain-error";
             }
+        }
+
+        // After every check above, so ChartSpace is only offered for a chart this provider may open.
+        if (opensInChartSpace(request, loggedInInfo, messageId)) {
+            response.sendRedirect(ChartViewRoute.chartSpaceUrl(request.getContextPath(),
+                    Integer.parseInt(demoNo), request));
+            return NONE;
         }
 
         EctSessionBean bean;
@@ -304,14 +333,6 @@ public class EctIncomingEncounter2Action extends ActionSupport {
             // No login-wide eChartID: the legacy editor posts the revision it was opened from
             // (Index2.jsp's eChartId field), so another window's entry cannot change it (#4673).
 
-            long notesCount = caseManagementNoteDao.getNotesCountByDemographicId(bean.getDemographicNo());
-            if (notesCount == 0
-                    && CarlosProperties.getInstance().getProperty("wl_default_issue", "false").equals("true")) {
-                // assign default issues for a feature: WL: default issues assignment
-                String wlProgramId = (String) request.getSession().getAttribute(SessionConstants.CURRENT_PROGRAM_ID);
-                assignDefaultIssues(bean, wlProgramId);
-            }
-
         }
 
         EncounterPatientContext.rememberEncounter(request, bean);
@@ -411,8 +432,7 @@ public class EctIncomingEncounter2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eChart)");
         }
         if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))
-                && !caseManagementMgr.isClientInProgramDomain(provider, source)
-                && !caseManagementMgr.isClientReferredInProgramDomain(provider, source)) {
+                && !caseManagementMgr.isClientInProgramDomain(provider, source)) {
             throw new SecurityException("Source patient program domain access denied");
         }
         String sourceProgram = NoteAttachContext.sourceToken(request, source) == null
@@ -625,78 +645,6 @@ public class EctIncomingEncounter2Action extends ActionSupport {
             log.error("Error building encounter text", e);
         }
         return sb.toString();
-    }
-
-    /**
-     * WL default issues (wl_default_issue=true): gives a patient's first encounter the clinic's
-     * default issues (Administration ▸ CAISI ▸ Default Encounter Issue), limited to the issues
-     * the login's role in the session's CAISI program may write.
-     *
-     * <p>The program comes only from the schedule's CAISI program list (or the login location
-     * page), which many logins never use or cannot use: one without a bed program is offered
-     * only "-No assigned program-". Without a usable program, or with one the login has no role
-     * in, nothing is assigned and the encounter opens as usual, with one warning so a clinic can
-     * see why. Before #4838 both cases threw, and the encounter page failed with HTTP 500 for
-     * every patient who had no notes yet.
-     *
-     * @param bean             the encounter being opened
-     * @param sessionProgramId the session's {@link SessionConstants#CURRENT_PROGRAM_ID}, or null
-     */
-    void assignDefaultIssues(EctSessionBean bean, String sessionProgramId) {
-        Integer programId = usableProgramId(sessionProgramId);
-        if (programId == null) {
-            log.warn("Default encounter issues were not assigned: wl_default_issue is on, but this session has no CAISI program chosen");
-            return;
-        }
-        Set<Long> issueIdSet = getIssueIdSet(bean.getCurProviderNo(), programId);
-        if (issueIdSet == null) {
-            log.warn("Default encounter issues were not assigned: wl_default_issue is on, but the login has no role in the session's CAISI program");
-            return;
-        }
-        Integer demographicNo;
-        try {
-            demographicNo = Integer.valueOf(bean.getDemographicNo());
-        } catch (NumberFormatException e) {
-            log.warn("Default encounter issues were not assigned: the encounter has no numeric patient number");
-            return;
-        }
-        DefaultIssueDao defaultIssueDao = SpringUtils.getBean(DefaultIssueDao.class);
-        IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
-        CaseManagementIssueDAO cmiDao = (CaseManagementIssueDAO) SpringUtils.getBean(CaseManagementIssueDAO.class);
-        String[] issueIds = defaultIssueDao.findAllDefaultIssueIds();
-        for (String rawId : issueIds) {
-            // The admin page stores resolved ids, but a hand-edited or imported list may not be clean;
-            // one bad entry must not fail the encounter page (#4838), so skip it.
-            Long issueId;
-            try {
-                issueId = Long.valueOf(rawId.trim());
-            } catch (NumberFormatException e) {
-                log.warn("A default encounter issue was skipped: the stored default issue list holds a non-numeric id");
-                continue;
-            }
-            // judge current provider can access this issue
-            if (!issueIdSet.contains(issueId)) {
-                continue;
-            }
-
-            // judge this issue exists or not
-            CaseManagementIssue cmi = cmiDao.getIssuebyId(bean.getDemographicNo(), issueId.toString());
-            if (cmi != null) { // this issue exists
-                continue;
-            }
-            Issue issue = issueDao.getIssue(issueId);
-            cmi = new CaseManagementIssue();
-            cmi.setAcute(false);
-            cmi.setCertain(false);
-            cmi.setDemographic_no(demographicNo);
-            cmi.setIssue_id(issueId);
-            cmi.setMajor(false);
-            cmi.setProgram_id(programId);
-            cmi.setResolved(false);
-            cmi.setType(issue.getRole());
-            cmi.setUpdate_date(new Date());
-            cmiDao.saveIssue(cmi);
-        }
     }
 
     /**

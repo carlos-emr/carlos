@@ -90,7 +90,7 @@ class JspJavascriptHrefRegressionTest {
     private static final List<String> CONVERTED_PAGES = List.of(
             "admin/demographicmergerecord.jsp", "billing/CA/BC/billStatus.jsp", "billing/CA/BC/billingDigSearch.jsp",
             "billing/CA/BC/genTAS00.jsp", "billing/CA/BC/genTAS00ByOfficeNo.jsp", "billing/CA/BC/genTAS01.jsp",
-            "billing/CA/ON/billingDigSearch.jsp", "billing/CA/ON/billingON3rdPayments.jsp", "casemgmt/attachClient.jsp",
+            "billing/CA/ON/billingDigSearch.jsp", "billing/CA/ON/billingON3rdPayments.jsp",
             "encounter/immunization/config/AdministrateImmunizationSets.jsp",
             "encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp",
             "form/formpalliativecare.jsp", "lab/CA/ALL/labDisplay.jsp", "lab/CA/ALL/labDisplayAjax.jsp",

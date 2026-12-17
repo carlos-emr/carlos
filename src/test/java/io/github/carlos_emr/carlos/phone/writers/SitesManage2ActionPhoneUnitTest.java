@@ -1,0 +1,35 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.phone.writers;
+
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.web.SitesManage2Action;
+import org.junit.jupiter.api.Tag;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.Mockito.*;
+
+@Tag("unit")
+class SitesManage2ActionPhoneUnitTest extends DirectoryPhoneWriterTestBase {
+    @Override protected String input() { return "site.phone"; }
+    @Override protected String number(Object row) { return (String) ReflectionTestUtils.getField(row, "phone"); }
+
+    @Override protected String post(String shown, String typed) throws Exception {
+        var dao = bean(SiteDao.class);
+        var stored = new Site();
+        stored.setSiteId(37);
+        ReflectionTestUtils.setField(stored, "phone", shown);
+        when(dao.getById(37)).thenReturn(stored);
+        doAnswer(this::written).when(dao).save(any());
+        var action = new SitesManage2Action();
+        var bound = new Site();
+        bound.setSiteId(37);
+        bound.setName("FAKE Directory"); bound.setShortName("FAKE"); bound.setBgColor("#aabbcc");
+        bound.setPhone(typed);
+        action.setSite(bound);
+        request.setParameter("method", "save"); request.setParameter(input(), typed);
+        return action.execute();
+    }
+}

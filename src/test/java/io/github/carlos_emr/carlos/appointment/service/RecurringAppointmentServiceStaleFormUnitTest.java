@@ -12,8 +12,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
 import io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice;
@@ -35,6 +39,7 @@ import io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderServi
 import io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,6 +54,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
 
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final AppointmentArchiveDao archives = mock(AppointmentArchiveDao.class);
+    private final ScheduleDateDao scheduleDates = mock(ScheduleDateDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final AppointmentReminderService reminders = mock(AppointmentReminderService.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
@@ -60,6 +66,8 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     void setUp() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         anchor.setId(61);
         anchor.setProviderNo("999998");
         anchor.setAppointmentDate(Date.valueOf("2027-01-31"));
@@ -69,7 +77,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         anchor.setUpdateDateTime(new java.util.Date(6000));
         when(appointments.findForUpdate(61)).thenReturn(anchor);
         when(appointments.findRecurringSeries(eq(anchor), any())).thenReturn(List.of(anchor));
-        service = new RecurringAppointmentService(appointments, archives, security,
+        service = new RecurringAppointmentService(appointments, archives, security, scheduleDates,
                 new io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver(
                         mock(io.github.carlos_emr.carlos.commn.dao.LookupListDao.class)), reminders);
         values = new HashMap<>(Map.of("appointment_no", "61", "provider_no", "999998",
@@ -77,6 +85,22 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
                 "keyword", "FAKE-PATIENT,Check", "status", "t", "groupappt", "Group Update",
                 "everyNum", "1", "everyUnit", "week"));
         values.put("endDate", "14/02/2027");
+    }
+
+    @Test
+    void shouldLockTheProviderBeforeTheAnchorAndSeries_whenAddingRepeats() {
+        values.put("groupappt", "Add Group Appointment");
+        anchor.setName(values.get("keyword"));
+        anchor.setStatus("t");
+        when(scheduleDates.lockProviderForScheduleChange("999998")).thenReturn(true);
+
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+
+        var order = inOrder(scheduleDates, appointments);
+        order.verify(scheduleDates).lockProviderForScheduleChange("999998");
+        order.verify(appointments).findForUpdate(61);
+        order.verify(appointments).findRecurringSeries(anchor, Date.valueOf("2027-02-14"));
+        order.verify(appointments, times(2)).persist(any(Appointment.class));
     }
 
     @Test
@@ -112,6 +136,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(updated).isEqualTo(1);
         assertThat(anchor.getStatus()).isEqualTo("t");
         verify(appointments).merge(anchor);
+        verifyNoInteractions(scheduleDates);
     }
 
     @Test
@@ -130,17 +155,16 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         verify(appointments, never()).merge(any());
     }
 
-    /**
-     * #5887 (review): the Email Reminder box is stored apart from the appointment. A colleague ticked it since this
-     * form was rendered unticked; the fields match, but the replay would withdraw that newer choice. Refused.
-     */
-    @Test
-    void shouldRefuseGroupUpdate_whenTheStaleFormsReminderChoiceDiffersFromTheSavedOne() {
+    /** A colleague ticked one of the two boxes after this form was rendered with both unticked. */
+    @ParameterizedTest
+    @EnumSource(ReminderChannel.class)
+    void shouldRefuseGroupUpdate_whenTheStaleFormsReminderChoiceDiffersFromTheSavedOne(ReminderChannel changed) {
         anchor.setStatus("t");
         anchor.setName("FAKE-PATIENT,Check");
         values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
         values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
-        when(reminders.isRequested(61, ReminderChannel.EMAIL)).thenReturn(true);
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+        when(reminders.isRequested(61, changed)).thenReturn(true);
 
         assertThatThrownBy(() -> service.apply(user, values, 0))
                 .isInstanceOfSatisfying(AppointmentUpdateException.class, refused ->
@@ -165,6 +189,23 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(updated).isEqualTo(1);
         verify(appointments).merge(anchor);
         verify(reminders).recordRequest(user, 61, 0, ReminderChannel.EMAIL, true);
+    }
+
+    @Test
+    void shouldReplayOnlyTheTextChoice_whenTheFormShowedOnlyTheTextBox() {
+        anchor.setStatus("t");
+        anchor.setName(values.get("keyword"));
+        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.SMS_PARAMETER, "on");
+        when(reminders.isRequested(61, ReminderChannel.SMS)).thenReturn(true);
+
+        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+
+        verify(reminders).isRequested(61, ReminderChannel.SMS);
+        verify(reminders, never()).isRequested(61, ReminderChannel.EMAIL);
+        verify(reminders).recordRequest(user, 61, 0, ReminderChannel.SMS, true);
+        verify(reminders, never()).recordRequest(eq(user), eq(61), eq(0), eq(ReminderChannel.EMAIL), anyBoolean());
     }
 
     @Test

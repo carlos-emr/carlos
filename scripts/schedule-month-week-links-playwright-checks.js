@@ -33,9 +33,8 @@
  * its last week number > that provider's week > Month > provider select "All" > the week numbers
  * are text, not links.
  *
- * The day sheet's schedule-view selector also hides the providers in the viewer's
- * MyGroupAccessRestriction rows, which the month page does not apply, so a week number for a
- * restricted provider must be plain text; a step inserts such a row and asserts that.
+ * Both selectors hide restricted providers. A previously opened month must lose its week
+ * links if the viewer's access changes, even when loaded from the original URL.
  *
  * Fixtures: owned `appointment` rows carrying the run marker, on the Wednesday of the rendered
  * week (shown whether or not schedule.week_view_weekends is on, so no preference is touched), at
@@ -305,6 +304,7 @@ async function workflow(s) {
     });
   }
 
+  let otherMonthUrl;
   if (!other) {
     console.log('  observed: no second active provider in this database, so the other-provider step is skipped');
   } else {
@@ -313,6 +313,7 @@ async function workflow(s) {
       : 'another provider\'s week numbers are plain text while the saved schedule view is pinned to a provider', async () => {
       await openMonth('Month from the week view');
       await chooseProvider(other, `Month of provider ${other}`);
+      otherMonthUrl = schedule.url();
       const otherWednesday = await assertMonthWeekNumbers(other, `Month of provider ${other}`);
       if (otherWednesday) {
         if (wednesday) {
@@ -327,15 +328,17 @@ async function workflow(s) {
     });
   }
 
-  if (other && linksExpectedFor(other)) {
-    await s.step('a provider the viewer is restricted from gets plain-text week numbers', async () => {
-      // The day sheet's schedule-view selector hides providers in the viewer's MyGroupAccessRestriction rows; the
-      // month page does not apply them, so the week link has to, or it would be a new route to a hidden schedule.
+  if (other) {
+    await s.step('a restricted provider disappears from Month and a saved month has plain-text week numbers', async () => {
       restrictionId = sql.value(`INSERT INTO MyGroupAccessRestriction (myGroupNo, providerNo, lastUpdateUser, lastUpdateDate)
         VALUES (${h.sqlString(other)}, ${providerKey}, ${h.sqlString(s.config.testUser)}, NOW()); SELECT LAST_INSERT_ID()`);
       h.assert(/^[1-9]\d*$/.test(restrictionId), 'The restriction fixture row was not created');
-      await openMonth('Month before the restricted provider');
-      await chooseProvider(other, `Month of restricted provider ${other}`);
+      await schedule.goto(otherMonthUrl, {waitUntil: 'domcontentloaded'});
+      const select = schedule.locator('select[name="provider_no"]');
+      await select.waitFor({timeout: 20000});
+      const available = await select.locator('option').evaluateAll(options => options.map(option => option.value));
+      h.assert(available.includes(provider), 'The signed-in provider disappeared from the Month selector');
+      h.assert(!available.includes(other), 'The restricted provider is still in the Month selector');
       h.assert(await weekNumberCells().count() >= 8, 'The week numbers disappeared for the restricted provider; they should stay as text');
       h.assert(await weekLinks().count() === 0, `A week number links to the week of provider ${other}, whom the viewer is restricted from`);
       sql.execute(`DELETE FROM MyGroupAccessRestriction WHERE id=${restrictionId} AND providerNo=${providerKey} AND myGroupNo=${h.sqlString(other)}`);

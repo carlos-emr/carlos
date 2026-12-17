@@ -341,7 +341,7 @@ public class EmailManager {
                 emailData.setPassword("");
                 emailData.setPasswordClue("");
             }
-            List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(emailData);
+            List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(emailData, portalPassword);
             if (!violations.isEmpty()) throw new EmailFieldLengthException(violations);
             EmailConfig emailConfig = findActiveSenderEmailConfig(emailData);
             if (emailConfig == null) {
@@ -1135,7 +1135,7 @@ public class EmailManager {
         emailLog.setAdditionalParams(emailData.getAdditionalParams());
         emailLog.setDemographic(demographic);
         emailLog.setProvider(provider);
-        emailLogDao.persist(emailLog);
+        emailLogDao.persistForCurrentRecipients(emailLog);
 
         return emailLog;
     }

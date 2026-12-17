@@ -66,7 +66,9 @@ function closePicker(selections, loaded = true) {
   assert.ok(callbackStart >= 0 && callbackEnd > callbackStart);
   const callback = source.slice(callbackStart, callbackEnd + '\n        }'.length)
     .replace('beforeClose: function', 'function closeSelection');
-  const sandbox = vm.createContext({jQuery: jquery, pickerLoaded: loaded,
+  // The dialog callbacks use the Attach handler's own jQuery binding (jq: the copy with jQuery UI,
+  // see eformToolbarJQuery); the sliced helpers above it still see the global jQuery.
+  const sandbox = vm.createContext({jQuery: jquery, jq: jquery, pickerLoaded: loaded,
     alert: text => state.alerts.push(text),
     document: {getElementById: () => ({classList: {remove: () => {state.disabled = false;}}})},
   });

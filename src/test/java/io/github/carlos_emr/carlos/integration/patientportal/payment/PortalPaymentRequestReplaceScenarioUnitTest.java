@@ -625,6 +625,26 @@ class PortalPaymentRequestReplaceScenarioUnitTest {
     }
 
     @Test
+    void shouldWithdrawWithoutIncreasingTheRequest_whenARefundRaisesTheBalance() {
+        payment("60.00");
+        PortalPaymentRequest old = sendRequest();
+        assertThat(old.getAmountCents()).isEqualTo(4000);
+        portalWithdrawsAny();
+        portalCreatesAsJob();
+        BillingONPayment refund = new BillingONPayment();
+        refund.setTotal_refund(new BigDecimal("15.00"));
+        ledger.add(refund);
+
+        paymentSaved();
+
+        assertThat(old.getStatus()).isEqualTo(PortalPaymentRequest.REPLACED);
+        assertThat(rows()).containsExactly(old);
+        verify(portal).withdrawPaymentOperation(PATIENT, old.getOperationId(), old.getInvoiceRef(),
+                old.getPortalRequestId(), settlementKey);
+        verify(portal, never()).createPaymentRequestAsJob(anyInt(), any(), any(), any());
+    }
+
+    @Test
     void shouldOnlyWithdraw_whenTheBalanceRoseAboveWhatTheOldRequestAsked() {
         PortalPaymentRequest old = sendRequest();
         assertThat(old.getAmountCents()).isEqualTo(10000);

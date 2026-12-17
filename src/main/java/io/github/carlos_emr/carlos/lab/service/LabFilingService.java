@@ -22,7 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.lab.ca.all.util.LabVersionChain;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -47,6 +47,19 @@ public class LabFilingService {
         this.security = security;
         transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+    }
+
+    /** Check the exact patient assignments read under the report locks before any routing write. */
+    public static void requirePatientAccess(SecurityInfoManager security, LoggedInInfo info, List<Integer> patients) {
+        for (int patient : patients) {
+            if (!security.hasPrivilege(info, "_lab", "w", String.valueOf(patient))) {
+                throw new SecurityException("Missing patient-specific lab write access");
+            }
+            // _lab$N alone misses a chart lock (_demographic$N / _eChart$N) on the same patient.
+            if (!security.isAllowedAccessToPatientRecord(info, patient)) {
+                throw new SecurityException("access to patient record is restricted");
+            }
+        }
     }
 
     /**
@@ -82,25 +95,10 @@ public class LabFilingService {
             versions.add(labNo);
             // A consistent numeric lock order prevents deadlocks; selection uses VERSION order.
             for (int version : versions) routingDao.lockRoutingReport(version);
-            // Patient-specific restrictions, including patient locks, override global write access.
-            // Resolve every affected version on the server, after acquiring the report locks and
-            // before any mutation.
-            var patients = new LinkedHashSet<Integer>();
-            for (int version : versions) {
-                for (var route : patientRoutingDao.findByLabNoAndLabType(version, labType)) {
-                    Integer patient = route.getDemographicNo();
-                    if (patient != null && patient > 0) patients.add(patient);
-                }
-            }
-            for (int patient : patients) {
-                if (!security.hasPrivilege(info, "_lab", "w", String.valueOf(patient))) {
-                    throw new SecurityException("Missing patient-specific lab write access");
-                }
-                // _lab$N alone misses a chart lock (_demographic$N / _eChart$N) on the same patient.
-                if (!security.isAllowedAccessToPatientRecord(info, patient)) {
-                    throw new SecurityException("access to patient record is restricted");
-                }
-            }
+            // Authorize exactly the chart assignments used to narrow the chain. A second
+            // ordinary read can still see an earlier snapshot under repeatable read.
+            var patients = Hl7textResultsData.retainReviewedPatient(labNo, versions, patientRoutingDao);
+            requirePatientAccess(security, info, patients);
             List<Provider> providers = new ArrayList<>();
             for (String target : targets) {
                 Provider provider = providerDao.getProvider(target);
@@ -144,6 +142,6 @@ public class LabFilingService {
 
     List<Integer> olderVersions(int labNo) {
         return LabVersionChain.olderThan(labNo,
-                new CommonLabResultData().getMatchingLabs(String.valueOf(labNo), "HL7"));
+                Hl7textResultsData.getMatchingLabsForReview(String.valueOf(labNo)));
     }
 }

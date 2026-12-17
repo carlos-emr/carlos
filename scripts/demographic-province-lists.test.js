@@ -25,29 +25,11 @@ const ROOT = path.join(__dirname, '..');
 const PAGE = fs.readFileSync(path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp', 'demographic', 'edit.jsp'), 'utf8');
 const ISO = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'main', 'resources', 'iso-3166-2.json'), 'utf8'));
 
-/** The page's start-up block and its province-list functions, with the server values filled in. */
-function pageScript({ province, residentialProvince, configuredDefault }) {
-  const startUp = PAGE.indexOf('jQuery(document).ready(function () {\n\n                jQuery("#country").on(\'change\'');
-  const startUpEnd = PAGE.indexOf('</script>', startUp);
-  const lists = PAGE.indexOf('var CANADIAN_PROVINCE_CODES');
-  const listsEnd = PAGE.indexOf('</script>', lists);
-  assert.ok(startUp > 0 && startUpEnd > startUp && lists > startUpEnd && listsEnd > lists,
-    'edit.jsp no longer has the province start-up block followed by the province-list functions');
-
-  const quoted = (value) => JSON.stringify(value).slice(1, -1);
-  let script = PAGE.slice(lists, listsEnd) + '\n' + PAGE.slice(startUp, startUpEnd);
-  const serverValues = [
-    [/<carlos:encode value='<%=demographic\.getProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(province)],
-    [/<carlos:encode value='<%=demographic\.getResidentialProvince\(\)%>' context="javaScriptBlock"\/>/g, quoted(residentialProvince)],
-    [/<carlos:encode value='<%= CarlosProperties\.getInstance\(\)\.getProperty\("demographic\.default_province",""\) %>' context="javaScriptBlock"\/>/g, quoted(configuredDefault)],
-    [/<%=request\.getContextPath\(\)%>/g, '/carlos'],
-  ];
-  for (const [pattern, value] of serverValues) {
-    assert.match(script, pattern, `edit.jsp no longer writes ${pattern}`);
-    script = script.replace(pattern, value);
-  }
-  assert.ok(!/<%|<carlos:/.test(script), 'the province script has a server expression this test does not fill in');
-  return script;
+function pageScript() {
+  return ['province-lists', 'record-provinces'].map(name => {
+    assert.ok(PAGE.includes(`/js/demographic/${name}.js`));
+    return fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic', name + '.js'), 'utf8');
+  }).join('\n');
 }
 
 /** A select as jQuery's val() treats it: no matching option leaves nothing selected. */
@@ -60,8 +42,9 @@ function select() {
  *
  * @param record the stored province values and the configured default
  * @param failing which /demographicSupport requests fail: 'countries', 'provinces' or neither
+ * @param registration whether to run the registration page instead of the edit page
  */
-function openPage(record, failing = '') {
+function openPage(record, failing = '', registration = false) {
   const fields = {
     '#country': select(), '#province': select(),
     '#residentialCountry': select(), '#residentialProvince': select(),
@@ -98,8 +81,10 @@ function openPage(record, failing = '') {
   jQuery.each = (items, callback) => items.forEach((item, index) => callback(index, item));
   jQuery.ajax = (request) => {
     assert.equal(request.url, '/carlos/demographicSupport');
-    assert.equal(request.data.method, 'getCountryAndProvinceCodes');
-    const country = request.data.country;
+    const data = typeof request.data === 'string' ? Object.fromEntries(new URLSearchParams(request.data)) : request.data;
+    assert.equal(data.method, 'getCountryAndProvinceCodes');
+    const country = data.country;
+    if (country === '') { request.success([]); return; }
     if ((country === undefined && failing === 'countries') || (country !== undefined && failing === 'provinces')) {
       request.error({}, 'error', 'Service Unavailable');
       return;
@@ -115,11 +100,18 @@ function openPage(record, failing = '') {
   };
 
   const context = {
-    jQuery, document: { updatedelete: { postal } },
+    jQuery, document: {
+      getElementById: id => ({dataset: {phonePostback: record.postback?.[id]}}),
+      updatedelete: { postal }, currentScript: { dataset: {
+      ...record, isoEnabled: 'true', defaultProvince: record.configuredDefault, contextPath: '/carlos',
+    } } },
     console: { log() {}, error() {} },
   };
   vm.createContext(context);
-  vm.runInContext(pageScript(record), context);
+  const script = registration
+    ? fs.readFileSync(path.join(ROOT, 'src/main/webapp/js/demographic/registration.js'), 'utf8')
+    : pageScript();
+  vm.runInContext(script, context);
   ready.forEach((callback) => callback());
 
   /** What a save would post for a select: the value of its selected option. */
@@ -129,6 +121,23 @@ function openPage(record, failing = '') {
 
 const record = (province, residentialProvince = '', configuredDefault = '') =>
   ({ province, residentialProvince, configuredDefault });
+
+test('phone error restores the submitted provinces even if a default is configured', () => {
+  const stored = record('CA-ON', 'CA-QC', 'CA-ON');
+  const postback = {country: 'CA', province: 'CA-BC', residentialCountry: 'CA', residentialProvince: 'CA-AB'};
+  for (const registration of [false, true]) {
+    const page = openPage({...stored, postback}, '', registration);
+    assert.equal(page.posted('#province'), 'CA-BC');
+    assert.equal(page.posted('#residentialProvince'), 'CA-AB');
+    const cleared = openPage({...stored, postback: {...postback, province: '', residentialProvince: ''}}, '', registration);
+    // A missing selection (null) would omit the parameter on resubmission.
+    assert.equal(cleared.posted('#province'), '');
+    assert.equal(cleared.posted('#residentialProvince'), '');
+    page.fields['#country'].selected = '';
+    page.fields['#country'].handlers.change();
+    assert.equal(page.posted('#province'), '');
+  }
+});
 
 for (const [stored, expected] of [['BC', 'CA-BC'], ['AB', 'CA-AB'], ['QC', 'CA-QC'], ['ON', 'CA-ON'], ['bc', 'CA-BC'], ['YT', 'CA-YT']]) {
   test(`shouldStartOnTheSameProvince_whenTheRecordHoldsTheBareCode ${stored}`, () => {

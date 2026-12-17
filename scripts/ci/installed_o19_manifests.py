@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 CONTRACTS = {
-    'o19map_schema.json': ('o19map-schema', 4),
+    'o19map_schema.json': ('o19map-schema', 6),
     'o19map_schema.beta10.json': ('o19map-schema', 4),
     'o19map_props.json': ('o19map-props', 1),
     'o19_preflight.json': ('o19-preflight', 2),
@@ -50,12 +50,13 @@ def verify_manifest(path, name):
 def verify(directory):
     problems = []
     formats = {}
-    for name, (_kind, version) in CONTRACTS.items():
-        problem = verify_manifest(Path(directory) / name, name)
+    directory = Path(directory)
+    for name in sorted(set(CONTRACTS) | {path.name for path in directory.glob('*.json')}):
+        problem = verify_manifest(directory / name, name)
         if problem is not None:
             problems.append(problem)
         else:
-            formats[name] = version
+            formats[name] = CONTRACTS[name][1]
     return {'ready': not problems, 'formats': formats, 'problems': problems}
 
 

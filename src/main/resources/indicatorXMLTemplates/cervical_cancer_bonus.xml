@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>10-27-2016</version>
+		<version>12-11-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -43,14 +43,15 @@
 			<!-- Indicator SQL Query here -->
 			SELECT 
 
+				-- Counted once per patient: a screened patient who is not excluded is eligible;
+				-- every other patient (unscreened or excluded) is ineligible, so the two columns
+				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 ( SUM( IF( fin.pap > 0, 1, 0) ) - 
-						SUM( IF( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode}, 1, 0) ) ) 
+					 SUM( IF( ( fin.pap > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 ( SUM( IF( fin.pap = 0, 1, 0) ) + 
-						SUM( IF( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode}, 1, 0) ) ) 
+					 SUM( IF( ( fin.pap > 0 AND fin.refused = 0 ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 			
 			FROM (
@@ -60,19 +61,20 @@
 					d.demographic_no AS patient,
 					IFNULL(PAP.id, 0) AS pap, 
 					IFNULL(PAP.refused, -1) AS refused,
-					IFNULL(TRACK.service_code,-1) AS bexclusion,
-					IFNULL(dxr.dxresearch_code, -1) AS dxexclusion
+					IFNULL(TRACK.service_code,'') AS bexclusion,
+					IF(dxr.dxresearch_code IS NULL, 0, 1) AS dxexclusion
 			
 				FROM demographic d
 				LEFT JOIN dxresearch dxr 
-				ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+				ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 			
 				-- GET ALL CURRENT PAP ENTRIES FROM PREVENTIONS
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 					FROM preventions p	
 					JOIN (
-						SELECT MAX(id) AS id2
+						-- A declined repeat does not supersede an earlier result or exclusion.
+						SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 						FROM preventions
 						WHERE prevention_type LIKE ${prevention}
 						AND demographic_no > 0
@@ -110,7 +112,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>10-27-2016</version>
+		<version>12-11-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="exclusionCode" name="billing_exclusion_code" value="'Q140A'" />
@@ -140,7 +142,11 @@
 			<column id="march31" name="IFNULL(ROUND( DATEDIFF( ${upperLimit.date}, DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="March 31" primary="false" />
 			<column id="sept30" name="IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH  ), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Sept 30" primary="false" />
 			<column id="today" name="IFNULL(ROUND( DATEDIFF( NOW(), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0)" title="Today" primary="false" />
-			<column id="status" name="CASE 
+			<column id="status" name="CASE
+					WHEN IFNULL(PAP.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date)
+					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'		
 					WHEN IFNULL(PAP.refused, -1) = 0 
@@ -151,10 +157,7 @@
 					THEN 'Done'		
 					WHEN IFNULL(PAP.refused, -1) = 1
 					THEN 'Refused'		
-					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'		
+
 					ELSE 'Overdue'
 				END" title="Status" primary="false" />
 			<column id="trackingcode" name="IFNULL(TRACK.service_code,0)" title="Tracking / Exclusion Code" primary="false" />
@@ -173,7 +176,11 @@
 				IFNULL(ROUND( DATEDIFF( DATE_ADD( ${upperLimit.date}, INTERVAL ${graceperiod} MONTH  ), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Sept 30',
 				IFNULL(ROUND( DATEDIFF( NOW(), DATE(PAP.prevention_date)) / 365.25 * 12, 1 ), 0) AS 'Today', 
 		
-				CASE 
+				CASE
+					WHEN IFNULL(PAP.refused, -1) = 2
+						OR dxr.dxresearch_code IS NOT NULL
+						OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date)
+					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'
 		
@@ -188,10 +195,7 @@
 					WHEN IFNULL(PAP.refused, -1) = 1
 					THEN 'Refused'
 		
-					WHEN IFNULL(PAP.refused, -1) = 2 
-						OR IFNULL(dxr.dxresearch_code, -1) > 0 
-						OR IFNULL(TRACK.service_code, -1) LIKE ${exclusionCode}
-					THEN 'Ineligible'
+
 		
 					ELSE 'Overdue'
 				END AS 'Status',
@@ -200,14 +204,15 @@
 				IFNULL(BILL.service_code,0) AS 'Service Code'
 			FROM demographic d
 			LEFT JOIN dxresearch dxr 
-			ON ( d.demographic_no = dxr.demographic_no AND dxr.dxresearch_code LIKE ${dxexclusion} ) 
+			ON ( d.demographic_no = dxr.demographic_no AND IFNULL(dxr.status, 'A') != 'D' AND dxr.dxresearch_code LIKE ${dxexclusion} )
 		
 			-- GET ALL PAP ENTRIES FROM PREVENTIONS
 			LEFT JOIN ( 
 				SELECT p.demographic_no, p.id, p.prevention_date, p.refused
 				FROM preventions p	
 				JOIN (
-					SELECT MAX(id) AS id2
+					-- A declined repeat does not supersede an earlier result or exclusion.
+					SELECT COALESCE(MAX(CASE WHEN refused = 1 THEN NULL ELSE id END), MAX(id)) AS id2
 					FROM preventions
 					WHERE prevention_type LIKE ${prevention}
 					AND deleted = 0
@@ -223,11 +228,12 @@
 		
 			-- TRACKING/EXCLUSION CODE USED.
 			LEFT JOIN ( 
-				SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date
+				SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date,
+					MAX(CASE WHEN boi.service_code LIKE ${exclusionCode} THEN boi.service_date END) AS exclusion_date
 				FROM billing_on_cheader1 boc 
 				INNER JOIN billing_on_item boi
 				ON (boi.ch1_id = boc.id) 
-				WHERE boi.service_code IN ${trackingCode}
+				WHERE boi.service_code IN ${trackingCode} OR boi.service_code LIKE ${exclusionCode}
 				GROUP BY boc.demographic_no
 			) TRACK
 			ON (d.demographic_no = TRACK.demographic_no 

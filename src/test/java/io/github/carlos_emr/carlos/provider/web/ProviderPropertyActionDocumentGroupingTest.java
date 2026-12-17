@@ -38,6 +38,11 @@ class ProviderPropertyActionDocumentGroupingTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister.class)).thenReturn(new io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister(dao));
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class))
+                    .thenReturn(new io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService(dao,
+                            mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class),
+                            mock(io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao.class),
+                            mock(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator.class)));
 
             ProviderPropertyAction.updateOrCreateProviderProperties(request);
 

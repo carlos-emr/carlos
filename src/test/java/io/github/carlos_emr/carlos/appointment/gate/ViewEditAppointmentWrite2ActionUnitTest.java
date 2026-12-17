@@ -80,6 +80,17 @@ class ViewEditAppointmentWrite2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseEditWhenStoredPatientIsLocked() throws Exception {
+        mockRequest.setParameter("appointment_no", "11");
+        Appointment stored = new Appointment();
+        stored.setDemographicNo(42);
+        when(mockAppointmentDao.find(11)).thenReturn(stored);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_appointment", "w", "42")).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertEquals("none", action.execute());
+        org.junit.jupiter.api.Assertions.assertEquals(403, mockResponse.getStatus());
+    }
+
+    @Test
     @DisplayName("should forward when appointment_no resolves to a real appointment")
     void shouldForwardToEditForm_whenAppointmentExists() throws Exception {
         mockRequest.setParameter("appointment_no", "11");

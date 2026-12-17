@@ -46,12 +46,13 @@ class EFormReportToolRecordCountUnitTest {
     void shouldReturnRecordCount_whenNativeQueryProducesLong() {
         EntityManager entityManager = mock(EntityManager.class);
         Query query = mock(Query.class);
-        when(entityManager.createNativeQuery("select count(*) from ERT_safe")).thenReturn(query);
+        when(entityManager.createNativeQuery("select count(*) from ERT_safe01234567")).thenReturn(query);
         when(query.getResultList()).thenReturn(Collections.singletonList(0L));
 
         TestEFormReportToolDao dao = new TestEFormReportToolDao(entityManager);
         EFormReportTool reportTool = new EFormReportTool();
-        reportTool.setTableName("ERT_safe");
+        reportTool.setName("safe");
+        reportTool.setTableName("ERT_safe01234567");
 
         assertThat(dao.getNumRecords(reportTool)).isZero();
     }

@@ -138,8 +138,8 @@ class DhdrWebRepliesUnitTest {
             assertThat(response.getHeader("Content-Security-Policy"))
                     .contains("script-src 'self' 'nonce-" + published[0] + "'")
                     .doesNotContain("'unsafe-inline'");
-            assertThat(body).contains("<script nonce=\"" + published[0] + "\">(function(){")
-                    .contains("BroadcastChannel('carlos_logout')");
+            assertThat(body).contains("<script nonce=\"" + published[0] + "\" src=\"/carlos/share/javascript/logoutBroadcast.js\"")
+                    .contains("integrity=\"sha384-", "data-context-path=\"/carlos\"");
         }
     }
 }

@@ -555,14 +555,6 @@ public final class LoginCheckLogin {
         return (lb.getSecurity());
     }
 
-    /**
-     * Performs any deferred PIN hash upgrade for the current successful authentication.
-     */
-    public void upgradeValidatedPinIfNeeded() {
-        if (lb != null) {
-            lb.upgradeValidatedPinIfNeeded();
-        }
-    }
 
     /**
      * Reports whether the most recent successful {@link #auth(String, String, String, String)}
@@ -891,5 +883,10 @@ public final class LoginCheckLogin {
             this.key = key;
             this.entry = entry;
         }
+    }
+
+    /** Whether this login verified a legacy PIN that needs a deferred upgrade. */
+    public boolean isPinHashUpgradeNeeded() {
+        return lb != null && lb.isPinHashUpgradeNeeded();
     }
 }

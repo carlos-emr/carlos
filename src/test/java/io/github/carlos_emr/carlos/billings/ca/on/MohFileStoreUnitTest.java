@@ -1,0 +1,203 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.on;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+
+/**
+ * Pins how a Ministry return file is stored in the document directory and copied to the MOH
+ * inbox: a name holding a different file is never overwritten, a name holding the same bytes is
+ * reused, and the inbox copy reports what became of it.
+ *
+ * @since 2026-12-10
+ */
+@Tag("unit")
+@Tag("billing")
+class MohFileStoreUnitTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldStoreUnderNumberedName_whenTheDirectoryHoldsADifferentFile() throws Exception {
+        Path directory = Files.createDirectory(tempDir.resolve("documents"));
+        Files.writeString(directory.resolve("X1234.001"), "old");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "new");
+
+        String stored = MohFileStore.storeWithoutOverwriting(upload, "X1234.001", directory.toFile());
+
+        assertThat(stored).isEqualTo("X1234.001-2");
+        assertThat(directory.resolve("X1234.001")).hasContent("old");
+        assertThat(directory.resolve("X1234.001-2")).hasContent("new");
+    }
+
+    @Test
+    void shouldKeepTheName_whenTheDirectoryHoldsTheSameBytes() throws Exception {
+        Path directory = Files.createDirectory(tempDir.resolve("documents"));
+        Files.writeString(directory.resolve("X1234.001"), "same");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "same");
+
+        String stored = MohFileStore.storeWithoutOverwriting(upload, "X1234.001", directory.toFile());
+
+        assertThat(stored).isEqualTo("X1234.001");
+        try (var files = Files.list(directory)) {
+            assertThat(files).containsExactly(directory.resolve("X1234.001"));
+        }
+    }
+
+    @Test
+    void shouldReportCopied_whenTheInboxNameIsFree() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        MohFileStore.InboxCopy copy = MohFileStore.copyToInbox(upload, "X1234.001", inbox.toFile());
+
+        assertThat(copy).isEqualTo(MohFileStore.InboxCopy.COPIED);
+        assertThat(inbox.resolve("X1234.001")).hasContent("report");
+    }
+
+    @Test
+    void shouldReportNameTaken_whenTheInboxHoldsADifferentFile() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(inbox.resolve("X1234.001"), "other");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        MohFileStore.InboxCopy copy = MohFileStore.copyToInbox(upload, "X1234.001", inbox.toFile());
+
+        assertThat(copy).isEqualTo(MohFileStore.InboxCopy.NAME_TAKEN);
+        assertThat(inbox.resolve("X1234.001")).hasContent("other");
+        try (var files = Files.list(inbox)) {
+            assertThat(files).containsExactly(inbox.resolve("X1234.001"));
+        }
+    }
+
+    @Test
+    void shouldLogTheNameButNotTheContents_whenTheInboxHoldsADifferentFile() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(inbox.resolve("X1234.001"), "other");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "SYNTHETIC REPORT CONTENT");
+
+        try (LogCapture log = LogCapture.forLogger(MohFileStore.class)) {
+            assertThat(MohFileStore.copyToInbox(upload, "X1234.001", inbox.toFile()))
+                    .isEqualTo(MohFileStore.InboxCopy.NAME_TAKEN);
+
+            assertThat(log.messages()).singleElement().satisfies(message -> assertThat(message)
+                    .contains("already holds a different file named X1234.001")
+                    .doesNotContain("SYNTHETIC REPORT CONTENT"));
+        }
+    }
+
+    @Test
+    void shouldReportNameTaken_whenTheInboxHoldsADirectoryUnderTheName() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.createDirectory(inbox.resolve("X1234.001"));
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        assertThat(MohFileStore.copyToInbox(upload, "X1234.001", inbox.toFile()))
+                .isEqualTo(MohFileStore.InboxCopy.NAME_TAKEN);
+        assertThat(inbox.resolve("X1234.001")).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldReportCopied_whenTheInboxHoldsTheSameBytes() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(inbox.resolve("X1234.001"), "report");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        assertThat(MohFileStore.copyToInbox(upload, "X1234.001", inbox.toFile()))
+                .isEqualTo(MohFileStore.InboxCopy.COPIED);
+    }
+
+    @Test
+    void shouldReportFailed_whenTheInboxIsNotADirectory() throws Exception {
+        Path notADirectory = Files.writeString(tempDir.resolve("inbox"), "a regular file");
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        try (LogCapture log = LogCapture.forLogger(MohFileStore.class)) {
+            MohFileStore.InboxCopy copy = MohFileStore.copyToInbox(upload, "X1234.001", notADirectory.toFile());
+
+            assertThat(copy).isEqualTo(MohFileStore.InboxCopy.FAILED);
+            assertThat(log.messages()).singleElement().satisfies(message -> assertThat(message)
+                    .contains("Could not copy the stored upload X1234.001 to the Ministry inbox"));
+        }
+        assertThat(notADirectory).hasContent("a regular file");
+    }
+
+    @Test
+    void shouldReportFailed_whenPathValidationRefusesTheStoredName() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "report");
+
+        // A blocked final extension: PathValidationUtils refuses it before anything is written.
+        assertThat(MohFileStore.copyToInbox(upload, "X1234.jsp", inbox.toFile()))
+                .isEqualTo(MohFileStore.InboxCopy.FAILED);
+        assertThat(inbox).isEmptyDirectory();
+    }
+
+    @Test
+    void shouldKeepNumberedName_withinTheStoredFileNameWidth() {
+        String thirtyCharacters = "PA" + "x".repeat(MohFileStore.MAX_STORED_NAME_LENGTH - 2);
+
+        String numbered = MohFileStore.numberedName(thirtyCharacters, 12);
+
+        assertThat(numbered).hasSize(MohFileStore.MAX_STORED_NAME_LENGTH).endsWith("-12").startsWith("PA");
+        assertThat(MohFileStore.numberedName("X1234.001", 1)).isEqualTo("X1234.001");
+        assertThat(MohFileStore.numberedName(thirtyCharacters + "yz", 1)).isEqualTo(thirtyCharacters);
+    }
+
+    @Test
+    void shouldReuseTheSourceName_whenTheSourceIsAlreadyInTheDirectory() throws Exception {
+        Path directory = Files.createDirectory(tempDir.resolve("documents"));
+        Path stored = Files.writeString(directory.resolve("X1234.001"), "report");
+
+        assertThat(MohFileStore.storeWithoutOverwriting(stored, "X1234.001", directory.toFile()))
+                .isEqualTo("X1234.001");
+        assertThat(stored).hasContent("report");
+    }
+
+    @Test
+    void shouldRefuse_whenEveryNumberedNameIsTaken() throws Exception {
+        Path directory = Files.createDirectory(tempDir.resolve("documents"));
+        Files.writeString(directory.resolve("X1"), "other");
+        for (int number = 2; number <= 999; number++) {
+            Files.writeString(directory.resolve("X1-" + number), "other");
+        }
+        Path upload = Files.writeString(tempDir.resolve("upload.tmp"), "new");
+        File dir = directory.toFile();
+
+        assertThatThrownBy(() -> MohFileStore.storeWithoutOverwriting(upload, "X1", dir))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("No free name");
+    }
+}

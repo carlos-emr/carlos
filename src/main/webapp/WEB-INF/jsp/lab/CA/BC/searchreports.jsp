@@ -58,15 +58,24 @@
 <%
     Hl7LinkDao dao = SpringUtils.getBean(Hl7LinkDao.class);
 
-    Date start = ConversionUtils.fromDateString(Misc.check(request.getParameter("start"), ""));
-    Date end = ConversionUtils.fromDateString(Misc.check(request.getParameter("end"), ""));
+    String startParam = Misc.check(request.getParameter("start"), "").trim();
+    String endParam = Misc.check(request.getParameter("end"), "").trim();
+    Date start = ConversionUtils.fromDateString(startParam);
+    Date end = ConversionUtils.fromDateString(endParam);
 
     String provider_no = Misc.check(request.getParameter("provider_no"), "");
     String orderby = Misc.check(request.getParameter("orderby"), "pid_id");
 
     String command = Misc.check(request.getParameter("cmd_search"), "");
 
-    String url = "/lab/CA/BC/ViewSearchReports?cmd_search=search&provider_no=" + provider_no;
+    String url = request.getContextPath() + "/lab/CA/BC/ViewSearchReports?cmd_search=search&provider_no="
+            + SafeEncode.forUriComponent(provider_no);
+    if (!startParam.isEmpty()) {
+        url += "&start=" + SafeEncode.forUriComponent(startParam);
+    }
+    if (!endParam.isEmpty()) {
+        url += "&end=" + SafeEncode.forUriComponent(endParam);
+    }
 %>
 <html>
 <head>
@@ -78,8 +87,10 @@
         var labReport;
 
         function PopupLab(pid) {
-            labReport = window.opener.open('<%= request.getContextPath() %>/lab/CA/BC/ViewReport?pid=' + pid, 'LabSearchReport', 'height=500,width=900,scrollbars=1,toolbar=0,status=1,menubar=0,location=0,directories=0,resizable=1');
-            labReport.focus();
+            labReport = window.open('<%= request.getContextPath() %>/lab/CA/BC/ViewReport?pid=' + encodeURIComponent(pid), 'LabSearchReport', 'height=500,width=900,scrollbars=1,toolbar=0,status=1,menubar=0,location=0,directories=0,resizable=1');
+            if (labReport) {
+                labReport.focus();
+            }
         }
     </script>
 </head>
@@ -98,9 +109,9 @@
     </table>
     <table width="100%">
         <tr bgcolor="E6E6E6">
-            <td class="Text">Provider No</td>
-            <td class="Text">Start Date</td>
-            <td class="Text">End Date</td>
+            <td class="Text"><label for="provider_no">Provider No</label></td>
+            <td class="Text"><label for="start">Start Date</label></td>
+            <td class="Text"><label for="end">End Date</label></td>
             <td>&nbsp;</td>
         </tr>
         <tr>
@@ -121,17 +132,17 @@
 
                 <%
 
-                    for (Object[] o : dao.findReports(start, end, provider_no, orderby, command)) {
-                        String providerNo = String.valueOf(o[0]);
-                        String lastName = String.valueOf(o[1]);
-                        String firstName = String.valueOf(o[2]);
+                    for (Object[] o : dao.findProvidersWithReports()) {
+                        String providerNo = o[0] == null ? "" : String.valueOf(o[0]);
+                        String lastName = o[1] == null ? "" : String.valueOf(o[1]);
+                        String firstName = o[2] == null ? "" : String.valueOf(o[2]);
 
                         out.println("<option value='" + SafeEncode.forHtmlAttribute(providerNo) + "'" + (providerNo.equals(provider_no) ? "selected" : "") + ">" + SafeEncode.forHtml(lastName) + ", " + SafeEncode.forHtml(firstName) + "</option>");
                     }
                 %>
             </select></td>
-            <td class="Text"><input name="start" value="<carlos:encode value='<%= String.valueOf(start) %>' context="htmlAttribute"/>"/></td>
-            <td class="Text"><input name="end" value="<carlos:encode value='<%= String.valueOf(end) %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="start" name="start" value="<carlos:encode value='<%= startParam %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="end" name="end" value="<carlos:encode value='<%= endParam %>' context="htmlAttribute"/>"/></td>
             <td class="Text"><input type="submit" name="cmd_search"
                                     value="Search"/></td>
         </tr>
@@ -160,14 +171,14 @@
 
             boolean other = true;
             for (Object[] o : reports) {
-                String pid_id = String.valueOf(o[0]);
-                String patient_name = String.valueOf(o[1]);
-                String ordering_provider = String.valueOf(o[2]);
-                String result_copies_to = String.valueOf(o[3]);
-                String status = String.valueOf(o[4]);
-                String signed_on = String.valueOf(o[5]);
-                String last_name = String.valueOf(o[6]);
-                String first_name = String.valueOf(o[7]);
+                String pid_id = o[0] == null ? "" : String.valueOf(o[0]);
+                String patient_name = o[1] == null ? "" : String.valueOf(o[1]);
+                String ordering_provider = o[2] == null ? "" : String.valueOf(o[2]);
+                String result_copies_to = o[3] == null ? "" : String.valueOf(o[3]);
+                String status = o[4] == null ? null : String.valueOf(o[4]);
+                String signed_on = o[5] == null ? "" : String.valueOf(o[5]);
+                String last_name = o[6] == null ? "" : String.valueOf(o[6]);
+                String first_name = o[7] == null ? "" : String.valueOf(o[7]);
                 String date_time = o[8] == null ? "" : o[8].toString();
     %>
     <tr class="<%=(other? "LightBG" : "WhiteBG")%>">
@@ -182,8 +193,8 @@
         </td>
         <td class="Text" nowrap>
             <%
-                if (status != null) {
-                    switch (status.toCharArray()[0]) {
+                if (status != null && !status.isEmpty()) {
+                    switch (status.charAt(0)) {
                         case 'S':
                             out.print("Signed");
                             break;

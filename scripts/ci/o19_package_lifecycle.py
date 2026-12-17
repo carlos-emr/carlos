@@ -10,6 +10,7 @@ import subprocess
 from candidate_cli_package import specification, verify_package
 from evidence_errors import EvidenceError
 from installed_package_state import query
+from modsecurity_packages import install_paths as modsecurity_paths
 
 OSCAR_COMMIT = 'a7900d569d3faf741993e5e1da8c14021bbefede'
 STATE = Path('/var/lib/carlos-emr/o19-import')
@@ -72,7 +73,8 @@ def shipped_migrations(province):
     for area in ('common', province):
         paths = list((root / area).glob('V*__*.sql'))
         require(paths, 'Installed package has no ' + area + ' Flyway migrations')
-        versions.update(path.name[1:].split('__', 1)[0] for path in paths)
+        paths.extend((root / area).glob('V*__*.java'))
+        versions.update(path.name[1:].split('__', 1)[0].replace('_', '.') for path in paths)
     return versions
 
 
@@ -167,7 +169,8 @@ def qualify(context, directory, run, assertions, log_directory):
 
     version = subprocess.check_output(['dpkg-deb', '-f', target['emr']['path'], 'Version'],
                                       text=True, timeout=20).strip()
-    status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
+    status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')],
+                  *modsecurity_paths(target)],
                  'o19-package-upgrade', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'LC_ALL': 'C'},
                  check=False)
     require_drugref_deferral(status, log_directory / 'o19-package-upgrade.log')

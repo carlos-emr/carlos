@@ -54,6 +54,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -305,7 +307,10 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         cell.setPhrase(PdfFonts.phrase(hrmReport.getLegalName(), font));
         mainPage.addCell(cell);
 
-        cell.setPhrase(PdfFonts.phrase(hrmReport.getHCN() + " " + hrmReport.getHCNVersion() + " " + hrmReport.getGender(), font));
+        String details = Stream.of(hrmReport.getHCN(), hrmReport.getHCNVersion(), hrmReport.getGender())
+                .filter(value -> value != null && !value.isBlank())
+                .collect(Collectors.joining(" "));
+        cell.setPhrase(PdfFonts.phrase(details, font));
         mainPage.addCell(cell);
 
         cell.setPhrase(PdfFonts.phrase("DOB: " + hrmReport.getDateOfBirthAsString(), font));

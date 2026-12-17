@@ -204,8 +204,8 @@ completely or exceeds the request budget, no partial proposals are generated.
 
 ## Safety and lifecycle
 
-- Existing document visibility, patient, program/facility and chart/tickler read
-  permissions are rechecked. Saving additionally requires the destination's write
+- CARLOS rechecks document visibility, patient access, active program membership,
+  and chart and tickler read permissions. Saving additionally requires the destination's write
   permission. POST mutations use the application's CSRFGuard protection.
 - The session owns the patient, source, proposal kind and evidence. Forms carry
   an opaque review token and the fingerprint of the displayed comparison, not

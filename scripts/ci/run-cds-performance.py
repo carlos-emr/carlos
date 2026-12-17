@@ -924,7 +924,11 @@ STATEMENT_CLASSES = frozenset(
         "OTHER",
     }
 )
-STATEMENT_DIGEST_SQL = """SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_TEXT,256)),
+# Match the owned MariaDB server's performance_schema_digests_size. Migrations and
+# imported fixtures contribute shapes even before the first measured export.
+MAX_STATEMENT_DIGESTS = 10_000
+MAX_METRIC_OUTPUT = 2 * 1024 * 1024  # Two hashes, class and counters per row.
+STATEMENT_DIGEST_SQL = f"""SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_TEXT,256)),
  CASE
  WHEN DIGEST_TEXT LIKE '%performance_schema%' OR DIGEST_TEXT LIKE 'SHOW GLOBAL STATUS%' THEN 'OBSERVATION'
  WHEN DIGEST_TEXT LIKE '%information_schema%' OR DIGEST_TEXT LIKE 'SHOW %' THEN 'SCHEMA_CATALOGUE'
@@ -937,7 +941,7 @@ STATEMENT_DIGEST_SQL = """SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_T
  WHEN DIGEST_TEXT REGEXP '^(INSERT|UPDATE|DELETE|REPLACE) ' THEN 'NATIVE_WRITE'
  ELSE 'OTHER' END,SUM(COUNT_STAR),SUM(SUM_TIMER_WAIT)
  FROM performance_schema.events_statements_summary_by_digest WHERE COUNT_STAR>0
- GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST LIMIT 4097"""
+ GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST LIMIT {MAX_STATEMENT_DIGESTS + 1}"""
 
 
 def statement_digest_snapshot(
@@ -948,7 +952,7 @@ def statement_digest_snapshot(
     ``classes`` is the finite class set of the classifying query; the export scaling gate
     (run-cds-export-scaling.py) supplies its own, which adds a privilege-read class.
     """
-    if len(rows) > 4096:
+    if len(rows) > MAX_STATEMENT_DIGESTS:
         raise RuntimeError("statement digest inventory capacity exceeded")
     result = {}
     for row in rows:
@@ -1966,7 +1970,7 @@ def main() -> None:
                 timeout=30,
                 check=False,
             )
-            if completed.returncode or len(completed.stdout) > 1048576:
+            if completed.returncode or len(completed.stdout) > MAX_METRIC_OUTPUT:
                 matched = re.search(
                     r"ERROR\s+([0-9]+)\s+\(([A-Z0-9]{5})\)", completed.stderr
                 )

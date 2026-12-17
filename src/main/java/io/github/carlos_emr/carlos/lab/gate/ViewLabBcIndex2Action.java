@@ -57,7 +57,10 @@ public final class ViewLabBcIndex2Action extends ActionSupport {
 
         if (hasMutationTrigger) {
             try {
-                linkSelectedPatients(request, loggedInInfo.getLoggedInProviderNo());
+                linkSelectedPatients(request, loggedInInfo);
+            } catch (io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.Changed conflict) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
+                return NONE;
             } catch (IllegalArgumentException _) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a valid lab and patient");
                 return NONE;
@@ -77,21 +80,21 @@ public final class ViewLabBcIndex2Action extends ActionSupport {
                 || (request.getParameter("demo_id") != null && request.getParameter("pid") != null);
     }
 
-    private static void linkSelectedPatients(HttpServletRequest request, String providerNo) {
+    private static void linkSelectedPatients(HttpServletRequest request, LoggedInInfo actor) {
         var service = SpringUtils.getBean(PathnetPatientLinkService.class);
         var selections = new java.util.ArrayList<Selection>();
         String pid = request.getParameter("pid");
         String demographic = request.getParameter("demo_id");
         if (pid != null && !pid.isBlank() && demographic != null && !demographic.isBlank()) {
             selections.add(new Selection(
-                    parseIdentifier(pid), parseIdentifier(demographic)));
+                    parseIdentifier(pid), parseIdentifier(demographic), request.getParameter("revision_" + pid)));
         }
         String[] checked = request.getParameterValues("chk");
         if (checked != null) {
             for (String id : checked) selections.add(new Selection(
-                    parseIdentifier(id), null));
+                    parseIdentifier(id), null, request.getParameter("revision_" + id)));
         }
-        service.linkAll(selections, providerNo);
+        service.linkAll(selections, actor);
     }
 
     private static int parseIdentifier(String value) {

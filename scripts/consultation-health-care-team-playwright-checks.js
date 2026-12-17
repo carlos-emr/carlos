@@ -29,7 +29,7 @@ async function workflow(s) {
   const owned = createConsultationSubmitFixture(sql, patient);
   const specialty = marker + ' Specialty';
   const unmatched = marker + ' Unmapped role';
-  const details = {phone: '555-0100', fax: '555-0101', address: 'FAKE synthetic address', note: marker + ' annotation'};
+  const details = {phone: '613-555-0100', fax: '613-555-0101', storedPhone: '+16135550100', storedFax: '+16135550101', address: 'FAKE synthetic address', note: marker + ' annotation'};
   s.cleanup(() => {
     const failures = [];
     for (const cleanup of [() => owned.cleanup(),
@@ -51,7 +51,7 @@ async function workflow(s) {
     const id = h.insertId(sql, `INSERT INTO Contact
       (type,lastName,firstName,address,workPhone,fax,note,cpso,deleted)
       VALUES('ProfessionalContact',?,?,?,?,?,?,?,0)`, label + ' professional contact',
-    [marker, 'FAKE', memberDetails.address, memberDetails.phone, memberDetails.fax, memberDetails.note, number]);
+    [marker, 'FAKE', memberDetails.address, memberDetails.storedPhone, memberDetails.storedFax, memberDetails.note, number]);
     const memberLink = h.insertId(sql, `INSERT INTO DemographicContact
       (facilityId,creator,deleted,demographicNo,contactId,role,type,category,note,consentToContact,active)
       VALUES(0,?,0,?,?,?,2,'professional',?,?,1)`, label + ' patient HCT link',
@@ -117,7 +117,7 @@ async function workflow(s) {
   await s.step('#6202: a member without a college or billing number is listed, marked and saves', async () => {
     // Free text with quotes, a backtick and "${" also proves the team registry is emitted as
     // encoded JavaScript strings: before #6202 this note broke out of a template literal.
-    const numberless = {phone: '555-0110', fax: '555-0111', address: 'FAKE "numberless" address',
+    const numberless = {phone: '613-555-0110', fax: '613-555-0111', storedPhone: '+16135550110', storedFax: '+16135550111', address: 'FAKE "numberless" address',
       note: marker + ' dietitian `${globalThis.hctInjected = 1}` </script> note'};
     for (const number of [null, '']) {
       const member = teamMember(numberless, number, unmatched, 1, 'numberless');

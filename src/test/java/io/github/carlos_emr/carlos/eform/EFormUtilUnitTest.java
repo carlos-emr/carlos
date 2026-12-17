@@ -116,7 +116,11 @@ class EFormUtilUnitTest extends CarlosUnitTestBase {
         var role = new Secuserrole();
         role.setRoleName("intake");
         when(security.getRoles(login)).thenReturn(List.of(role));
-        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null)).hasSize(1);
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null))
+                .singleElement().satisfies(row -> assertThat(row).doesNotContainKey("replaced"));
+        form.retireForRevision(18);
+        assertThat(EFormUtil.listPatientEForms(login, EFormUtil.DATE, EFormUtil.DELETED, "42", null))
+                .singleElement().satisfies(row -> assertThat(row.get("replaced")).isEqualTo(true));
         assertThat(EFormUtil.getFormsSameFidSamePatient(login, "17", EFormUtil.DATE)).hasSize(1);
     }
 

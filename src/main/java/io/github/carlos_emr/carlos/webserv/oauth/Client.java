@@ -26,6 +26,7 @@
 package io.github.carlos_emr.carlos.webserv.oauth;
 
 public class Client {
+    private Integer id;
     private String consumerKey;
     private String secret;
     private String name;
@@ -38,6 +39,26 @@ public class Client {
         this.secret = secret;
         this.name = name;
         this.uri = uri;
+    }
+
+    /**
+     * Returns the persisted {@code ServiceClient} identifier when backed by database storage.
+     *
+     * @return Integer the persisted client row ID, or {@code null} for transient test fixtures
+     * @since 2026-11-28
+     */
+    public Integer getId() {
+        return id;
+    }
+
+    /**
+     * Records the persisted {@code ServiceClient} identifier.
+     *
+     * @param id Integer the persisted client row ID
+     * @since 2026-11-28
+     */
+    public void setId(Integer id) {
+        this.id = id;
     }
 
     public String getConsumerKey() {

@@ -17,7 +17,11 @@ def select_packages(release, tag):
     if alpha and int(alpha[1]) <= 17:
         raise ValueError("alpha1 through alpha17 use legacy or transitional renderer package sets and are unsupported")
     result = []
-    for pattern in (r"carlos-emr_[A-Za-z0-9.+~_-]+_amd64\.deb", r"carlos-emr-drugref_[A-Za-z0-9.+~_-]+_all\.deb", r"carlos-ctl_[A-Za-z0-9.+~_-]+_all\.deb"):
+    patterns = [r"carlos-emr_[A-Za-z0-9.+~_-]+_amd64\.deb", r"carlos-emr-drugref_[A-Za-z0-9.+~_-]+_all\.deb", r"carlos-ctl_[A-Za-z0-9.+~_-]+_all\.deb"]
+    if any(asset['name'].startswith(('libmodsecurity3t64_', 'libmodsecurity-dev_')) for asset in release['assets']):
+        patterns += [r"libmodsecurity3t64_[0-9][0-9a-z.+~\-]*_amd64\.deb",
+                     r"libmodsecurity-dev_[0-9][0-9a-z.+~\-]*_amd64\.deb"]
+    for pattern in patterns:
         candidates = [a for a in release["assets"] if re.fullmatch(pattern, a["name"])]
         if len(candidates) != 1:
             raise ValueError("release must contain exactly one package of each required type")
@@ -32,6 +36,8 @@ def select_packages(release, tag):
         if asset.get("browser_download_url") != expected_url or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest", "")):
             raise ValueError("release package URL or SHA-256 digest is invalid")
         result.append(asset)
+    if len(result) == 5 and result[-2]['name'].split('_')[1] != result[-1]['name'].split('_')[1]:
+        raise ValueError('release ModSecurity packages must have the same version')
     return result
 
 

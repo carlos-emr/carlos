@@ -26,7 +26,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderFacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -81,6 +80,7 @@ class CdsExportAccessServiceUnitTest {
                 .thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         Properties policy = new Properties();
+        policy.setProperty("FILTER_ON_FACILITY", "true");
         policy.setProperty("cds.export.operator.operator$.providers", "100");
         policy.setProperty("cds.export.operator.web-7.providers", "200");
         configuration = new CdsExportConfigurationService(policy);
@@ -91,7 +91,6 @@ class CdsExportAccessServiceUnitTest {
                         configuration,
                         providers,
                         accounts,
-                        mock(ProviderFacilityDao.class),
                         notes);
     }
 
@@ -253,7 +252,6 @@ class CdsExportAccessServiceUnitTest {
                 configuration,
                 providers,
                 accounts,
-                mock(ProviderFacilityDao.class),
                 notes,
                 server.manager());
     }
@@ -919,7 +917,6 @@ class CdsExportAccessServiceUnitTest {
     @Test
     void shouldApplyTheTrustedFacilityPolicy_toUnscopedImportedNotes() {
         var policy = new Properties();
-        policy.setProperty("FILTER_ON_FACILITY", "false");
         configuration = new CdsExportConfigurationService(policy);
         access =
                 new CdsExportAccessService(
@@ -927,7 +924,6 @@ class CdsExportAccessServiceUnitTest {
                         configuration,
                         providers,
                         accounts,
-                        mock(ProviderFacilityDao.class),
                         notes);
         var command = noteCommand("100");
         var actor = access.webActor(session, command);
@@ -1258,7 +1254,6 @@ class CdsExportAccessServiceUnitTest {
                         new CdsExportConfigurationService(properties),
                         providers,
                         accounts,
-                        mock(ProviderFacilityDao.class),
                         notes);
         var unix = isolated.delegatedActor("web-7", command("100"));
         var web = new CdsExportActorDto("web-7", "100", 7, null);

@@ -40,13 +40,12 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js"></script>
-        <script>
-            completeEncounterForm(window, "${carlos:forJavaScript(not empty param.demographic_no ? param.demographic_no : param.demographicNo)}", "");
-        </script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js" integrity="sha384-LtdLDkZi2yxmKObHn4SYSTjqN74hpdE0gTLnPIITIPQHvb4v4XMdF0d8Ap67OdSr"></script>
+        <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/completeEncounterPopup.js" integrity="sha384-hKDMfN58HJZcywYtFCtAxxr9TTx3+9yvPEPKKdOHV4zBXyORxZG1gsjau1Ej36bb"></script>
     </head>
     <body>
     <fmt:message key="encounter.close.msgClick1"/>
-    <a href="javascript:window.close();"><fmt:message key="encounter.close.btnHere"/></a>
+    <button type="button" id="closeEncounterPopup"
+            data-demographic-no="${carlos:forHtmlAttribute(not empty param.demographic_no ? param.demographic_no : param.demographicNo)}"><fmt:message key="encounter.close.btnHere"/></button>
     </body>
 </html>

@@ -54,12 +54,6 @@
       "finding": 189,
       "step": "the stored MCEDT password is not the text that was typed",
       "disposition": "required installed retake; blocks release readiness"
-    },
-    {
-      "check": "patient-set-repeat-save",
-      "finding": 82,
-      "step": "saving the same patient into the same set twice retains one membership",
-      "disposition": "required installed retake; blocks release readiness"
     }
   ],
   "retiredNodeTodos": [

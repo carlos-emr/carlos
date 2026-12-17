@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "101ac5c6ea3f73fd9711f5c468ed132ab5eec8d9",
+  "comparisonSha256": "edd7b37670ea8b6c87edb548f31b2e30dc66ba65f95fcf2c133e2b3848485a2f",
+  "baselineCommit": "d3ff0b8d8bbcc1c8bbdf3ebc8ec23a930a4966e6",
+  "baselineSourceTree": "101ac5c6ea3f73fd9711f5c468ed132ab5eec8d9",
+  "baselineReportSha256": "5fb913de6dc68f784e0e7c595b703a8b4aa44f464ea7628c469e0f02bcf5a2b8",
+  "baselineLane": "Focused JDK 25.0.3 and Maven 3.9.11 run on d3ff0b8d8bb. Maven compiled the production and test sources and ran the focused package build with JaCoCo 0.8.16, covering the merged release branch, eForm utility and instance operations, schedule and measurement services, DAO, H2 integration, appointment and OAuth regressions. Counts use individual Surefire testcase records. Measurements use the release plan currentMain comparison. A second Surefire selection covering eForm, attachment, template, consent and consultation tests appended JaCoCo data against the same compiled classes. The updated EFormApValuesUnitTest was recompiled with javac on the Maven classpath and rerun with Surefire against these identical production classes. The combined XML includes all selections. The test evidence uses the latest report per suite. Separate MariaDB and migration runs are excluded. Higher existing thresholds are retained.",
+  "baselineTestCounts": {
+    "tests": 3164,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "baselineTestReportsSha256": "b91871b2d7ff6a12da2cab7aa94aeb897ad43c45ef6d26e5d06214706705c986",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "d3ff0b8d8bbcc1c8bbdf3ebc8ec23a930a4966e6",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java": {
+      "lines": 91.57608695652173,
+      "instructions": 92.94685990338164,
+      "branches": 88.65030674846626,
+      "sourceBlob": "35329302742030e5c3766194556c3442a09205e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ScheduleService.java": {
+      "lines": 94.76439790575917,
+      "instructions": 94.8529411764706,
+      "branches": 87.59689922480621,
+      "sourceBlob": "276f4e0bd7b35e02c6cdd3329314e160068810cd"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

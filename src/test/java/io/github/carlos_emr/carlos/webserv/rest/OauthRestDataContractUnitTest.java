@@ -125,6 +125,7 @@ class OauthRestDataContractUnitTest extends CarlosUnitTestBase {
         // updateDemographicData gates on the record-level (int-overload) privilege check.
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "u", DEMOGRAPHIC_NO.intValue()))
                 .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(true);
         when(demoConverter.getAsDomainObject(loggedInInfo, data)).thenReturn(domain);
         when(demoConverter.getAsTransferObject(loggedInInfo, domain)).thenReturn(persisted);
 
@@ -175,6 +176,7 @@ class OauthRestDataContractUnitTest extends CarlosUnitTestBase {
         };
         injectDependency(service, "demographicManager", demographicManager);
         injectDependency(service, "demoConverter", demoConverter);
+        injectDependency(service, "updateExtras", org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicExtDao.class));
         injectDependency(service, "securityInfoManager", securityInfoManager);
         return service;
     }

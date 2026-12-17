@@ -38,21 +38,26 @@ public class PharmacyInfoConverter extends AbstractConverter<PharmacyInfo, Pharm
     public PharmacyInfo getAsDomainObject(LoggedInInfo loggedInInfo, PharmacyInfoTo1 t) throws ConversionException {
         PharmacyInfo d = new PharmacyInfo();
 
+        applyNonPhoneFields(d, t);
+        d.setPhone1(t.getPhone1());
+        d.setPhone2(t.getPhone2());
+        d.setFax(t.getFax());
+        return d;
+    }
+
+    /** Populate a locked/read row without interpreting or clearing omitted contact columns. */
+    public void applyNonPhoneFields(PharmacyInfo d, PharmacyInfoTo1 t) {
         d.setId(t.getId());
         d.setName(t.getName());
         d.setAddress(t.getAddress().getAddress());
         d.setCity(t.getAddress().getCity());
         d.setProvince(t.getAddress().getProvince());
         d.setPostalCode(t.getAddress().getPostal());
-        d.setPhone1(t.getPhone1());
-        d.setPhone2(t.getPhone2());
-        d.setFax(t.getFax());
         d.setEmail(t.getEmail());
         d.setServiceLocationIdentifier(t.getServiceLocationIdentifier());
         d.setNotes(t.getNotes());
         d.setAddDate(t.getAddDate());
         d.setStatus(t.getStatus());
-        return d;
     }
 
     @Override

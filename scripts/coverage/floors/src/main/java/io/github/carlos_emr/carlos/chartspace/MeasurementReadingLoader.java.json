@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementReadingLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 86.66666666666667,
+    "instructions": 85.94594594594595,
+    "branches": 66.66666666666667,
+    "missedLines": [
+      74,
+      75,
+      76,
+      102
+    ],
+    "missedBranchLines": [
+      89,
+      101,
+      105,
+      115,
+      119,
+      120,
+      121,
+      122,
+      127
+    ],
+    "executableLines": 30,
+    "sourceBlob": "9ecdba7d6b3388be9966f8b12a7b39710432a1b4"
+  },
+  "evidenceSha256": "02ca60f1d9b959898202ff44fac372f60955869f7cdbe55000cfd75dd5c2bb06"
+}

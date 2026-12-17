@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramReferral2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 25.84269662921348,
+    "instructions": 20.246913580246915,
+    "branches": 10.714285714285714,
+    "sourceBlob": "f14fb3142bb077f6dc3c242635a1b970f4ad86ac"
+  },
+  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+}

@@ -174,7 +174,7 @@ class EmailManagerSenderConfigurationUnitTest extends CarlosUnitTestBase {
         assertMisconfiguredSenderFailure(result);
         verifyNoInteractions(emailSenderFactory, emailConsentResolver, emailLogDao);
         verify(emailConfigDao, never()).findActiveEmailConfigById(anyInt());
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getDemographic()).isNull();
@@ -200,7 +200,7 @@ class EmailManagerSenderConfigurationUnitTest extends CarlosUnitTestBase {
         assertMisconfiguredSenderFailure(result);
         verifyNoInteractions(emailSenderFactory, emailConsentResolver, emailLogDao);
         verify(emailConfigDao).findActiveEmailConfigById(123);
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getDemographic()).isNull();
@@ -221,7 +221,7 @@ class EmailManagerSenderConfigurationUnitTest extends CarlosUnitTestBase {
         assertMisconfiguredSenderFailure(result);
         verifyNoInteractions(emailSenderFactory, emailConsentResolver, emailLogDao);
         verify(emailConfigDao, never()).findActiveEmailConfigById(anyInt());
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getEmailAttachments()).isEmpty();

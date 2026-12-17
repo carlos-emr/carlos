@@ -34,9 +34,12 @@ package io.github.carlos_emr.carlos.form.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.io.Serializable;
+import java.util.Objects;
 
 @Embeddable
 public class FormValuePK implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     // form's table name
     @Column(name = "form_name")
@@ -80,5 +83,23 @@ public class FormValuePK implements Serializable {
 
     public void setFieldName(String fieldName) {
         this.fieldName = fieldName;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof FormValuePK other)) {
+            return false;
+        }
+        return Objects.equals(formName, other.formName)
+                && Objects.equals(formId, other.formId)
+                && Objects.equals(fieldName, other.fieldName);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(formName, formId, fieldName);
     }
 }

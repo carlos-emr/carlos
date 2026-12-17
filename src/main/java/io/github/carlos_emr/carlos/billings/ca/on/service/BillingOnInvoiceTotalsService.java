@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
-import java.util.List;
 
 import org.springframework.stereotype.Service;
 
@@ -30,7 +29,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPaymentDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -61,54 +59,32 @@ public class BillingOnInvoiceTotalsService {
     }
 
     /**
-     * @return {@code total - paidTotal + refundTotal} for the invoice, or
-     *         {@code null} if the invoice doesn't resolve.
+     * The invoice's balance by the one balance rule, {@link BillingPaymentLedger#balance}:
+     * {@code total - netPaid - discounts + credits}, net of refunds, counting payments OSCAR 19's
+     * correction page recorded with zero totals, and rounded to cents. A {@code null} total
+     * counts as zero.
+     *
+     * @return the balance, or {@code null} if the invoice doesn't resolve
      */
     public BigDecimal calculateBalanceOwing(Integer invoiceNo) {
-        BillingONCHeader1 header = headerDao.find(invoiceNo);
-        if (header == null) {
+        BigDecimal balance = calculateLedgerBalance(invoiceNo);
+        if (balance == null) {
             MiscUtils.getLogger().error("Cannot find BillingONCHeader1 JPA Entity for Invoice No." + invoiceNo);
-            return null;
         }
-        List<BillingONPayment> paymentRecords = paymentDao.find3rdPartyPayRecordsByBill(header);
-        BigDecimal paidTotal = BillingONPaymentDao.calculatePaymentTotal(paymentRecords);
-        BigDecimal refundTotal = BillingONPaymentDao.calculateRefundTotal(paymentRecords);
-        return header.getTotal().subtract(paidTotal).add(refundTotal);
+        return balance;
     }
 
     /**
-     * The third-party ledger balance of the invoice, the figure the staff payments screen shows (see
-     * {@link #ledgerBalance}). Unlike {@link #calculateBalanceOwing} it counts discounts and credits,
-     * and it reads the payments through {@link BillingPaymentLedger}, so it also counts the payments
-     * OSCAR 19's correction page recorded with zero totals. It is the amount a patient may be asked
-     * to pay.
+     * The same balance for portal reconciliation, where a missing invoice is an expected outcome.
      *
-     * @return the balance, or {@code null} if the invoice doesn't resolve
+     * @return the balance in dollars, or {@code null} if the invoice no longer exists
      */
     public BigDecimal calculateLedgerBalance(Integer invoiceNo) {
         BillingONCHeader1 header = headerDao.find(invoiceNo);
         if (header == null) {
             return null;
         }
-        BillingPaymentLedger ledger = BillingPaymentLedger.of(header,
-                paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(invoiceNo));
-        return ledgerBalance(header.getTotal(), ledger);
+        return BillingPaymentLedger.of(header, paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(invoiceNo))
+                .balance(header.getTotal());
     }
-
-    /**
-     * The one definition of an invoice's third-party balance, shared by the staff payments screen and
-     * the patient-portal payment request: {@code total - paid - discounts + credits}, read from the
-     * ledger. A discount (write-off) reduces what is owed just as a payment does, so a $100 invoice
-     * with $80 paid and a $20 discount owes $0.00. Anything that asks a patient for money must use
-     * this figure, never the payment total alone.
-     *
-     * @param invoiceTotal the invoice header's total; {@code null} counts as zero
-     * @param ledger       the invoice's payments
-     * @return the balance; negative when the invoice is overpaid
-     */
-    public static BigDecimal ledgerBalance(BigDecimal invoiceTotal, BillingPaymentLedger ledger) {
-        BigDecimal total = invoiceTotal == null ? BigDecimal.ZERO : invoiceTotal;
-        return total.subtract(ledger.paid()).subtract(ledger.discounts()).add(ledger.credits());
-    }
-
 }

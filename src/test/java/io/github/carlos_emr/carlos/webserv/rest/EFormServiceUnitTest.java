@@ -25,6 +25,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.EForm;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.EFormInstanceTo1;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +47,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.nio.file.Path;
+import java.nio.file.Files;
+import java.awt.image.BufferedImage;
+import java.util.Base64;
+import javax.imageio.ImageIO;
+import java.io.ByteArrayOutputStream;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import org.junit.jupiter.api.io.TempDir;
+import io.github.carlos_emr.carlos.eform.EFormEditorResolver;
 import java.lang.reflect.Field;
 import jakarta.ws.rs.WebApplicationException;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -132,6 +144,179 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         if (oscarPropertiesMock != null) oscarPropertiesMock.close();
     }
 
+    @Test
+    void shouldFailClosed_whenPdfPagesOrConfigurationMissing(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        String html = "{\"formName\":\"test\",\"formHtml\":\"html\"}";
+        String batch = "{\"formName\":\"test\",\"formHtml\":\"html\",\"pdfPages\":{}}";
+        assertThat(service.saveWithPdfPages(html).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.saveEForm(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, batch.replace("test", "")).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, batch.replace("html", "")).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateWithPdfPages(7, html).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(service.updateEFormJson(7, batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("false", "true");
+        assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(props.getEformImageDirectory()).thenReturn(Files.createFile(dir.resolve("file")).toString());
+        assertThat(service.saveWithPdfPages(batch).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        verify(mockEFormDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRecheckStoredTemplate_whenUpdatingWithPdfPages(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-" + "3".repeat(32) + ".png";
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name)
+                .put("baseFormName", "original name")
+                .put("baseFingerprint", EFormEditorResolver.fingerprint("old"));
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
+        when(mockEFormDao.updateActiveTemplate(7, "original name", EFormEditorResolver.fingerprint("old"), "test",
+                json.get("formHtml").asText())).thenReturn(false, true, true);
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(dir.resolve(name)).doesNotExist();
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(dir.resolve(name)).isRegularFile();
+        assertThat(service.updateWithPdfPages(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        verify(mockEFormDao, never()).merge(any());
+        EForm created = buildValidEForm(41, "test", json.get("formHtml").asText());
+        when(mockEFormDao.createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(created, created);
+        RestResponse<EFormTo1> firstCreate = service.saveWithPdfPages(json.toString());
+        assertThat(firstCreate.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(firstCreate.getBody().getId()).isEqualTo(41);
+        RestResponse<EFormTo1> retryCreate = service.saveWithPdfPages(json.toString());
+        assertThat(retryCreate.getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        assertThat(retryCreate.getBody().getId()).isEqualTo(41);
+        verify(mockEFormDao, never()).persist(any(EForm.class));
+        json.remove("pdfPages");
+        json.put("baseFormName", "renamed elsewhere");
+        assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.ERROR);
+        when(mockEFormDao.updateActiveTemplate(7, "renamed elsewhere", EFormEditorResolver.fingerprint("old"), "test",
+                json.get("formHtml").asText())).thenReturn(true);
+        assertThat(service.updateEFormJson(7, json.toString()).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+        verify(mockEFormDao, never()).merge(any());
+    }
+
+    @Test
+    void shouldRollbackPdfPagesAndReportDuplicateName_whenCreateActiveTemplateConflicts(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-20261213-" + "5".repeat(32) + ".png";
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name);
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
+        when(mockEFormDao.createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true)))
+                .thenReturn(null);
+
+        RestResponse<EFormTo1> response = service.saveWithPdfPages(json.toString());
+
+        assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(response.getError().getMessage()).isEqualTo("EForm Name Already in Use");
+        assertThat(dir.resolve(name)).doesNotExist();
+    }
+
+    @Test
+    void shouldRollbackPdfPagesAndReturnError_whenPersistThrowsDataAccessException(@TempDir Path dir) throws Exception {
+        CarlosProperties props = mock(CarlosProperties.class);
+        oscarPropertiesMock.when(CarlosProperties::getInstance).thenReturn(props);
+        when(props.getProperty("eform.pdf_import.enabled", "true")).thenReturn("true");
+        when(props.getEformImageDirectory()).thenReturn(dir.toString());
+        String name = "pdf-" + "4".repeat(32) + ".png";
+        var png = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", png);
+        var json = JsonNodeFactory.instance.objectNode()
+                .put("formName", "test").put("formHtml", "${oscar_image_path}" + name);
+        var pdfPages = json.putObject("pdfPages");
+        pdfPages.putArray("names").add(name);
+        pdfPages.put("pngs", Base64.getEncoder().encodeToString(png.toByteArray()));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
+                .when(mockEFormDao).createActiveTemplate(any(EForm.class), org.mockito.ArgumentMatchers.eq(true));
+
+        RestResponse<EFormTo1> response = service.saveWithPdfPages(json.toString());
+
+        assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
+        assertThat(response.getError().getMessage()).isEqualTo("Failed to save EForm");
+        assertThat(dir.resolve(name)).doesNotExist();
+    }
+
+    @Test
+    void shouldRefuseMissingBodies_beforeStartingAnInstanceSave() {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+
+        assertThat(service.createEFormInstance(null).getError().getMessage()).isEqualTo("fid and demographicNo are required");
+        assertThat(service.reviseEFormInstance(7, null).getError().getMessage()).isEqualTo("Request body is required");
+        org.mockito.Mockito.verifyNoInteractions(instances);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldUseAnEmptyContextAndPreserveOmittedValues_whenNoServletRequestExists(boolean hasMessage) {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+        EFormInstanceTo1 input = new EFormInstanceTo1();
+        input.setFid(7);
+        input.setDemographicNo(123);
+        EFormData saved = new EFormData();
+        saved.setId(81);
+        saved.setFormId(7);
+        saved.setDemographicId(123);
+        saved.setCurrent(true);
+        when(instances.create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null)).thenReturn(saved);
+
+        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            if (hasMessage) {
+                chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage)
+                        .thenReturn(new org.apache.cxf.message.MessageImpl());
+            }
+            EFormInstanceTo1 result = service.createEFormInstance(input).getBody();
+
+            assertThat(result.getFdid()).isEqualTo(81);
+            assertThat(result.getValues()).isNull();
+            verify(instances).create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null);
+        }
+    }
+
+    @Test
+    void shouldPassExplicitConsultationRestriction_whenCreatingAnInstance() {
+        EFormInstanceService instances = mock(EFormInstanceService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "eFormInstanceService", instances);
+        EFormInstanceTo1 input = new EFormInstanceTo1();
+        input.setFid(7);
+        input.setDemographicNo(123);
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/carlos/ws/rs/eform/instance");
+        request.setContextPath("/carlos");
+        request.setAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED, false);
+        var message = new org.apache.cxf.message.MessageImpl();
+        message.put(org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST, request);
+        var grantedScopes = new java.util.HashSet<>(
+                io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        grantedScopes.remove("consultation.write");
+        when(instances.create(loggedInInfo, 7, 123, null, null, "/carlos", grantedScopes))
+                .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
+
+        try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
+            chain.when(org.apache.cxf.phase.PhaseInterceptorChain::getCurrentMessage).thenReturn(message);
+            WebApplicationException denied = assertThrows(WebApplicationException.class, () -> service.createEFormInstance(input));
+            assertThat(denied.getResponse().getStatus()).isEqualTo(403);
+        }
+    }
+
     @Nested
     class LibraryWriteAuthorization {
 
@@ -146,6 +331,8 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
             EFormTo1 dto = new EFormTo1();
             assertDenied(service.saveEForm(dto));
             assertDenied(service.saveEForm("{}"));
+            assertDenied(service.saveWithPdfPages("{}"));
+            assertDenied(service.updateWithPdfPages(1, "{}"));
             assertDenied(service.updateEForm(1, dto));
             assertDenied(service.updateEFormJson(1, "{}"));
             org.mockito.Mockito.verifyNoInteractions(mockEFormDao);
@@ -364,6 +551,16 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldReportUpdateFailure_whenTypedMergeFails() {
+            EFormTo1 to = buildValidEFormTo1("Updated Form", "<html>updated</html>");
+            to.setId(5);
+            org.mockito.Mockito.doThrow(new jakarta.persistence.PersistenceException())
+                    .when(mockEFormDao).merge(any(EForm.class));
+
+            assertThat(service.updateEForm(5, to).getError().getMessage()).isEqualTo("Failed to update EForm");
+        }
+
+        @Test
         @DisplayName("should merge and return success when path and body ids match and data is valid")
         void shouldMergeAndReturnSuccess_whenPathAndBodyIdsMatchAndDataIsValid() {
             EFormTo1 to = buildValidEFormTo1("Updated Form", "<html>updated</html>");
@@ -418,6 +615,18 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(ResponseStatus.ERROR);
             verify(mockEFormDao, never()).merge(any());
+        }
+
+        @Test
+        void shouldReportUpdateFailure_whenJsonMergeFails() {
+            EForm existing = buildValidEForm(7, "Old Name", "<html>old</html>");
+            when(mockEFormDao.findById(7)).thenReturn(existing);
+            org.mockito.Mockito.doThrow(new jakarta.persistence.PersistenceException()).when(mockEFormDao).merge(existing);
+            String json = """
+                    {"formName":"New Name","formHtml":"<html>new</html>"}
+                    """;
+
+            assertThat(service.updateEFormJson(7, json).getError().getMessage()).isEqualTo("Failed to update EForm");
         }
 
         @Test

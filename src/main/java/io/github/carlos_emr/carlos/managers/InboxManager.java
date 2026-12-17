@@ -34,6 +34,8 @@ package io.github.carlos_emr.carlos.managers;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import java.util.Collection;
 
 public interface InboxManager {
     public static final String NORMAL = "normal";
@@ -41,6 +43,13 @@ public interface InboxManager {
     public static final String ABNORMAL = "abnormal";
     public static final String LABS = "labs";
     public static final String DOCUMENTS = "documents";
+
+    String LABS_AND_DOCUMENTS = "labsAndDocuments";
+    // Continue the mixed inbox's lab query without reading the document pages again.
+    String REMAINING_LABS = "remainingLabs";
+
+    /** Unsigned hospital reports grouped across all routes for the current provider. */
+    Collection<LabResultData> getUnsignedHospitalReports(LoggedInInfo loggedInInfo);
 
     public InboxManagerResponse getInboxResults(LoggedInInfo loggedInInfo, InboxManagerQuery query);
 }

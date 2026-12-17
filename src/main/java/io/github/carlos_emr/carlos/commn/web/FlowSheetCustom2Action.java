@@ -188,11 +188,13 @@ public class FlowSheetCustom2Action extends ActionSupport {
         // Clinic and provider scope carry the placeholder "0" (or nothing), which is not a patient:
         // the unified evaluator refuses a non-canonical patient id, so those scopes ask the general
         // _demographic write question. A real patient id keeps the patient-specific check.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w",
-                patientDemographicNoOrNull(demographicNo))) {
-            throw new SecurityException("missing required sec object (_demographic)");
+        String patient = patientDemographicNoOrNull(demographicNo);
+        if (patient != null) {
+            io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                    securityInfoManager, loggedInInfo, patient, "_demographic", "w");
+        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic w)");
         }
-
         flowSheetCustomizationService.validateScopePermission(loggedInInfo, scope);
 
         return loggedInInfo;
@@ -233,6 +235,22 @@ public class FlowSheetCustom2Action extends ActionSupport {
             "Cannot " + Encode.forHtml(action) + " measurement: blocked at " + Encode.forHtml(result.getBlockingLevel()) + " level");
         setResponseAttributes(ctx);
         return true;
+    }
+
+    /**
+     * Checks every row an undo would change before changing any. Reporting a refusal, rather
+     * than skipping the row and answering success, keeps the page from claiming a hide or an
+     * override was undone while it still applies.
+     */
+    private boolean refuseAnyNotArchivable(List<FlowSheetCustomization> targets, String action, ScopeContext ctx) {
+        for (FlowSheetCustomization cust : targets) {
+            CascadeCheckResult result = flowSheetCustomizationService.checkCanArchive(
+                    cust, ctx.scope, ctx.providerNo, ctx.demographicNo);
+            if (handleCascadeBlocked(result, action, ctx.measurement, ctx)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -603,10 +621,15 @@ public class FlowSheetCustom2Action extends ActionSupport {
             customizations = flowSheetCustomizationDao.getProviderLevelCustomizations(ctx.flowsheet, ctx.providerNo);
         }
 
-        for (FlowSheetCustomization cust : customizations) {
-            if (FlowSheetCustomization.DELETE.equals(cust.getAction()) && ctx.measurement.equals(cust.getMeasurement())) {
-                flowSheetCustomizationDao.remove(cust.getId());
-            }
+        List<FlowSheetCustomization> hidden = customizations.stream()
+                .filter(cust -> FlowSheetCustomization.DELETE.equals(cust.getAction())
+                        && ctx.measurement.equals(cust.getMeasurement()))
+                .toList();
+        if (refuseAnyNotArchivable(hidden, "restore", ctx)) {
+            return ERROR;
+        }
+        for (FlowSheetCustomization cust : hidden) {
+            flowSheetCustomizationDao.remove(cust.getId());
         }
 
         setResponseAttributes(ctx);
@@ -638,15 +661,19 @@ public class FlowSheetCustom2Action extends ActionSupport {
         }
 
         // Archive UPDATE customization for this measurement
-        for (FlowSheetCustomization cust : customizations) {
-            if (FlowSheetCustomization.UPDATE.equals(cust.getAction()) &&
-                ctx.measurement.equals(cust.getMeasurement())) {
-                cust.setArchived(true);
-                cust.setArchivedDate(new Date());
-                flowSheetCustomizationDao.merge(cust);
-                logger.info("Reverted UPDATE customization {} for measurement {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    cust.getId(), LogSafe.sanitize(ctx.measurement));
-            }
+        List<FlowSheetCustomization> updates = customizations.stream()
+                .filter(cust -> FlowSheetCustomization.UPDATE.equals(cust.getAction())
+                        && ctx.measurement.equals(cust.getMeasurement()))
+                .toList();
+        if (refuseAnyNotArchivable(updates, "revert", ctx)) {
+            return ERROR;
+        }
+        for (FlowSheetCustomization cust : updates) {
+            cust.setArchived(true);
+            cust.setArchivedDate(new Date());
+            flowSheetCustomizationDao.merge(cust);
+            logger.info("Reverted UPDATE customization {} for measurement {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                cust.getId(), LogSafe.sanitize(ctx.measurement));
         }
 
         setResponseAttributes(ctx);
@@ -666,7 +693,10 @@ public class FlowSheetCustom2Action extends ActionSupport {
         if (cust != null) {
             String currentProviderNo = "clinic".equals(scope) ? "" : loggedInInfo.getLoggedInProviderNo();
 
-            // Check if trying to archive a customization from a higher scope
+            if (flowsheet == null || !flowsheet.equals(cust.getFlowsheet())) {
+                throw new SecurityException("Customization does not belong to this flowsheet");
+            }
+            // Scope and ownership are determined by the stored customization.
             CascadeCheckResult canArchive = flowSheetCustomizationService.checkCanArchive(
                 cust, scope, currentProviderNo, demographicNo);
 
@@ -679,6 +709,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
                 return ERROR;
             }
 
+            String storedScope = flowSheetCustomizationService.getScopeLevelName(cust);
+            flowSheetCustomizationService.validateScopePermission(loggedInInfo, storedScope);
+            if ("patient".equals(storedScope)) {
+                io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                        securityInfoManager, loggedInInfo, cust.getDemographicNo(), "_demographic", "w");
+            }
             cust.setArchived(true);
             cust.setArchivedDate(new Date());
             flowSheetCustomizationDao.merge(cust);

@@ -1,5 +1,7 @@
 # Layer Names — naming policy for new classes
 
+See the [CARLOS MVC standard](mvc.md) for how these roles fit together in a Struts request.
+
 **Goal:** when you reach for a new class name, the suffix tells the next reader its lifecycle and role at a glance. Mixed suffixes (`*ServiceManager`, `*LoaderService`) are forbidden — pick one.
 
 This policy was written against the Ontario billing module (`io.github.carlos_emr.carlos.billings.ca.on.*`); it applies to all new code.

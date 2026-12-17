@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -138,9 +137,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
         Security security = loggedInInfo.getLoggedInSecurity();
         if (session == null
                 || security == null
-                || security.getSecurityNo() == null
-                || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
-                || session.getAttribute(SessionConstants.CURRENT_FACILITY) == null) {
+                || security.getSecurityNo() == null) {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 

@@ -75,7 +75,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
 
-    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <%=groupName%>
+    <title><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - <carlos:encode value='<%= groupName %>' context="html"/>
     </title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" media="screen">
@@ -101,7 +101,7 @@
 
         <div class="alert alert-warning">
             <h4>Warning!</h4>
-            Measurement group <em><strong><%=groupName%>
+            Measurement group <em><strong><carlos:encode value='<%= groupName %>' context="html"/>
         </strong></em> is associated with the <em><strong><%=valueDisplay%>
         </strong></em> decision support. To remove this association please click on the remove button.
 

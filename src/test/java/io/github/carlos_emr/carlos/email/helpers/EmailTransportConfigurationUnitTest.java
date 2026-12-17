@@ -61,6 +61,13 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
         var sender = (JavaMailSenderImpl) smtp.createTLSMailSender(config);
         assertThat(sender.getHost()).isEqualTo("smtp.example.invalid");
         assertThat(sender.getPort()).isEqualTo(587);
+        assertThat(sender.getJavaMailProperties())
+                .containsEntry("mail.smtp.ssl.checkserveridentity", "true")
+                .containsEntry("mail.smtp.starttls.required", "true")
+                .containsEntry("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3")
+                .containsEntry("mail.smtp.connectiontimeout", "30000")
+                .containsEntry("mail.smtp.timeout", "60000")
+                .containsEntry("mail.smtp.writetimeout", "60000");
         assertThat(sender.getPassword()).isEqualTo("private-sentinel");
     }
 

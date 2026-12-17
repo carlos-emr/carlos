@@ -312,6 +312,11 @@
                 </c:when>
             </c:choose>
 
+            <c:if test="${requestScope.recipientCheckUnavailable}">
+                <div class="alert alert-warning" role="alert">
+                    Email was not sent. Patient addresses are temporarily unavailable. Please retry.
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders

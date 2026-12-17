@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.PMmodule.dao;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.QueueCache;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
@@ -345,18 +344,6 @@ public class ProgramProviderDAOImpl extends AbstractJpaDao implements ProgramPro
             return false;
         }
 
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<Facility> getFacilitiesInProgramDomain(String providerNo) {
-        if (providerNo == null || Long.valueOf(providerNo) == null) {
-            throw new IllegalArgumentException();
-        }
-        String sSQL = "select distinct f from Facility f, Program p, ProgramProvider pp where pp.programId = p.id and f.id = p.facilityId and pp.providerNo = ?1";
-        List results = JpqlQueryHelper.find(entityManager(), sSQL, providerNo);
-
-        return results;
     }
 
     @Transactional
