@@ -14951,6 +14951,36 @@
         "T34"
       ]
     },
+    "scripts/ci/installed_o19_manifests.py": {
+      "reason": "The Debian build and installed upgrade check verify the registered OSCAR 19 manifest headers and the digest of the published Beta 10 schema.",
+      "tests": [
+        "scripts/ci/test_installed_o19_manifests.py",
+        "scripts/debian-build.test.js"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "node-all"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
+    "debian/assets/o19-manifest/o19map_schema.beta10.json": {
+      "reason": "Keep the published Beta 10 stock policy byte-for-byte for predecessor checks. Only the current schema can serve as the format 6 destination policy.",
+      "tests": [
+        "scripts/ci/test_installed_o19_manifests.py",
+        "scripts/debian-build.test.js"
+      ],
+      "checks": [
+        "evidence-self-tests",
+        "node-all"
+      ],
+      "workstreams": [
+        "T25",
+        "T26"
+      ]
+    },
     "debian/assets/o19-manifest/o19map_schema.json": {
       "reason": "The provincial import version binds the primitive-column rules used when copying SQL NULL. Generator and integrity tests verify the shipped data and rejection of prior incompatible checkpoints.",
       "tests": [
