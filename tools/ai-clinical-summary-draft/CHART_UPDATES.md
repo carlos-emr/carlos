@@ -129,14 +129,14 @@ The source passage, suggested date and its basis remain visible for comparison.
 
 ## Enable only in an approved test environment
 
-Apply `database/mysql/migration/common/V1.0.96__reviewed_chart_update_receipts.sql`
-through the normal schema migration process first. Its version is draft and must
-be reconciled with other pending migrations before merging. Until then, test on a
-fresh, throwaway database (never one already migrated by develop). Develop is already
-past `V1.0.33`, and Flyway does not apply a lower version out of order, so such a
-database refuses to start. Existing published migrations are unchanged. The new
-receipt table stores identifiers and hashes, not clinical prose. Target tables must
-be InnoDB; writes fail closed otherwise.
+Apply `database/mysql/migration/common/V1.0.106__reviewed_chart_update_receipts.sql`
+through the normal schema migration process first. On a disposable test database
+at develop's `V1.0.104`, Flyway applies this migration followed by the reading aid
+approval migration (`V1.0.107`). Rebuild any disposable database that ran earlier
+draft versions of these migrations. Keep out-of-order migration disabled.
+
+The receipt table stores identifiers and hashes. Target tables must use InnoDB.
+Writes fail closed otherwise.
 
 In the server's properties, enable all three flags:
 

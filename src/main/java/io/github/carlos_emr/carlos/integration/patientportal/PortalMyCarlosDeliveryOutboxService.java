@@ -307,7 +307,12 @@ final class PortalMyCarlosDeliveryOutboxService {
                 PortalMyCarlosDeviceApprovalCrypto.sha256(exact));
     }
 
-    enum SendResult { WAITING, EXPIRED, REMOVED, RETRY_PENDING, FENCED, ERROR, NOT_CLAIMED, STALE }
+    /**
+     * What one send did. {@code STOPPED} is a copy fenced because the portal refused its upload with
+     * {@code sending_stopped}: the patient stopped sending after CARLOS last read the feed. It is kept apart from
+     * {@code FENCED} so the staff send can say why (see {@code PortalMyCarlosDeliveryApplicationService#sendAudited}).
+     */
+    enum SendResult { WAITING, EXPIRED, REMOVED, RETRY_PENDING, FENCED, STOPPED, ERROR, NOT_CLAIMED, STALE }
     record Lease(long rowId, String token, long version, long until, PortalMyCarlosDeliverySnapshot snapshot) {
         @Override public String toString() { return "DeliveryLease[REDACTED]"; }
     }
@@ -342,6 +347,14 @@ final class PortalMyCarlosDeliveryOutboxService {
                 state = "fenced";
                 failure = "device_removed";
                 result = SendResult.FENCED;
+            } else if ("sending_stopped".equals(code)) {
+                // The portal refused because the patient asked it to stop sending. The refusal alone fences
+                // this copy; it does not record the stop itself, which only the feed's sending_stopped event
+                // does. So a refusal that crosses the patient's later resume in flight cannot leave the
+                // patient stopped in CARLOS after the portal has resumed; a later send just asks again.
+                state = "fenced";
+                failure = "sending_stopped";
+                result = SendResult.STOPPED;
             } else if (remote.kind() == PatientPortalException.Kind.CONFLICT || remote.statusCode() == 400
                     || remote.statusCode() == 401 || remote.statusCode() == 403 || remote.statusCode() == 404 || remote.statusCode() == 413) {
                 state = "error";
@@ -416,6 +429,7 @@ final class PortalMyCarlosDeliveryOutboxService {
                 || !portal.myCarlosClinicId().equals(s.clinicId())
                 || !portal.myCarlosDeliveryTarget(s.demographicNo()).toASCIIString().equals(s.internalTarget())) throw unavailable();
         if (outbox.deviceFenced(s.clinicId(), s.device().kid())) throw unavailable();
+        if (outbox.sendingStopped(s.clinicId(), s.recipientId())) throw unavailable();
         requireOriginalLiveAndAidApproved(s);
         var binding = bindings.findByClinicPatientForUpdate(s.clinicId(), s.demographicNo()).orElseThrow(() -> unavailable());
         var device = devices.findByKidForUpdate(s.device().kid()).orElseThrow(() -> unavailable());
@@ -448,13 +462,20 @@ final class PortalMyCarlosDeliveryOutboxService {
                 PortalMyCarlosDeviceApprovalCrypto.sha256(exact), proof.jti());
     }
 
+    /**
+     * Verifies a receipt against this copy's snapshot and, for a copy already picked up, against the receipt it
+     * kept. A receipt that fails is an {@link IllegalArgumentException} or {@link IllegalStateException}; a copy
+     * CARLOS cannot read itself (its snapshot or its kept receipt) is {@link LocalCopyUnreadable} instead, so the
+     * feed is held for an operator rather than the copy marked "Needs checking" for the portal's event.
+     */
     PortalMyCarlosDeliveryReceiptVerifier.Verified checkReceipt(Row row, String exactCompact) {
-        var snapshot = load(row);
+        var snapshot = ownCopy(() -> load(row));
         var proof = PortalMyCarlosDeliveryReceiptVerifier.verify(exactCompact, snapshot.receiptBinding());
         byte[] exact = exactCompact.getBytes(StandardCharsets.US_ASCII);
         if ("picked_up".equals(row.state()) && (!PortalMyCarlosDeviceApprovalCrypto.sha256(exact).equals(row.receiptHash())
                 || !proof.jti().equals(row.receiptJti())
-                || !Arrays.equals(exact, cipher.open(context(snapshot, "receipt"), row.encryptedReceipt().copy())))) throw conflict();
+                || !Arrays.equals(exact, ownCopy(() -> cipher.open(context(snapshot, "receipt"), row.encryptedReceipt().copy())))))
+            throw conflict();
         return proof;
     }
 
@@ -510,6 +531,21 @@ final class PortalMyCarlosDeliveryOutboxService {
         ImmutableConflict() { super("myCarlos delivery immutable identity conflicts"); }
     }
     private static ImmutableConflict conflict() { return new ImmutableConflict(); }
+    /**
+     * CARLOS could not read its own copy of a delivery: a key or storage fault on this side, not anything the
+     * portal sent. Kept apart from the exceptions a bad receipt raises (see {@link #checkReceipt}).
+     */
+    static final class LocalCopyUnreadable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        LocalCopyUnreadable(RuntimeException cause) { super("myCarlos delivery copy could not be read", cause); }
+    }
+    private static <T> T ownCopy(Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (IllegalArgumentException | IllegalStateException fault) {
+            throw new LocalCopyUnreadable(fault);
+        }
+    }
     private static void standalone() {
         if (TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isSynchronizationActive())
             throw new IllegalStateException("myCarlos network work requires an independent transaction boundary");

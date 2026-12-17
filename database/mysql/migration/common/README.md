@@ -201,18 +201,19 @@ an earlier package never received the inputs. The `UPDATE` is identical to the s
 `scripts/rtl-signature-stamp.test.js`), matches nothing on a fresh schema, skips customized or
 already-patched rows, and can be rerun safely.
 
-`V1.0.96__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
-clinician-reviewed document chart updates (#4065). It was `V1.0.33` on the AI summary chain, then `V1.0.83`
-and `V1.0.88`; it is now `V1.0.96`, above develop's `common/V1.0.92` and the `V1.0.93`–`V1.0.95` files of open
-pull requests #7136, #6430 and #6548. The final number is set when it merges and must stay above the highest
-version on both develop and `release/2026.08`.
+## Clinical document summaries (V1.0.106–V1.0.107)
 
-`V1.0.97__reading_aid_approval.sql` (formerly `V1.0.84`, then `V1.0.89`) adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
+These two unpublished migrations moved from `V1.0.96` and `V1.0.97` to follow develop's
+`V1.0.104` and leave `V1.0.105` for the portal payment request (#6430).
+
+`V1.0.106__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
+clinician-reviewed document chart updates (#4065).
+
+`V1.0.107__reading_aid_approval.sql` adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
 AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
 an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
 original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
-document and summary version. The table is `restricted` for Query by Example. The final number is set when it
-merges and must stay above the highest version on both develop and `release/2026.08`.
+document and summary version. The table is `restricted` for Query by Example.
 
 ## Email footers (V1.0.79–V1.0.80)
 
@@ -246,6 +247,16 @@ These versions follow the current develop and release/2026.08 migration ranges.
   sender outbox (V1.0.85, V1.0.86) and #5410's device approval code (V1.0.87), all above develop's Ontario DHDR
   migration (on/V1.0.84). A pull request that merges after this one and still holds a number up to V1.0.88 must be
   renumbered above it.
+
+## SMS reminder deadline (V1.0.101)
+
+- `V1.0.101__sms_reminder_expiry.sql` (#884, #6172) adds `sms_transaction.expires_at`: the moment after which a queued
+  text must not be sent at all, so an appointment reminder never arrives after its appointment. The queue fails a text
+  still waiting then, and a provider move keeps the deadline. It is nullable with no default, so every existing row
+  and every text without a deadline keeps `NULL` and behaves as before. The statement is idempotent
+  (`ADD COLUMN IF NOT EXISTS`), so a re-run changes nothing.
+- Numbered above `V1.0.89`–`V1.0.100`, which open pull requests held when it was written. A pull request that merges
+  after this one and still holds a number up to V1.0.101 must be renumbered above it.
 
 ## V1.0.59.8 — Messenger chart PDFs: `messagetbl.pdfattachment` as `MEDIUMBLOB`
 
