@@ -971,15 +971,15 @@ public final class EFormRenderPdfHtmlComposer {
 
         String context = normalizeContextPath(contextPath);
         String path = uri.getRawPath();
-        if (IMAGE_RENDERING_SERVLET_PATH.equals(path) || PDF_SIGNATURE_SERVLET_PATH.equals(path)) {
-            context = "";
-        } else if (!(context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
+        // A pad originally mounted at the web root also needs the active CARLOS context.
+        if (!IMAGE_RENDERING_SERVLET_PATH.equals(path) && !PDF_SIGNATURE_SERVLET_PATH.equals(path)
+                && !(context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
                 && !(context + PDF_SIGNATURE_SERVLET_PATH).equals(path)
                 && !IMPORTED_PAD_PATH.matcher(path).matches()) {
             return null;
         }
 
-        String id = extractDigitsQueryParam(uri.getRawQuery(), DIGITAL_SIGNATURE_ID_PARAM);
+        String id = storedSignatureId(uri.getRawQuery());
         return id == null ? null : context + PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + id;
     }
 
@@ -1156,22 +1156,33 @@ public final class EFormRenderPdfHtmlComposer {
         return contextPath.endsWith("/") ? contextPath.substring(0, contextPath.length() - 1) : contextPath;
     }
 
-    /** Match the pad's single positive id. Ambiguous references must never select a different mark in print. */
-    private static String extractDigitsQueryParam(String rawQuery, String parameterName) {
-        if (rawQuery == null) {
+    /**
+     * Keep the literal id (including any leading zeros) for the render grant's exact reference
+     * check. The importer and the grant recognize plain and HTML-escaped query separators.
+     * Do not decode percent escapes into a different key or id than those readers can see.
+     */
+    private static String storedSignatureId(String rawQuery) {
+        if (rawQuery == null || rawQuery.contains("%")) {
             return null;
         }
 
         String id = null;
-        for (String pair : rawQuery.split("&")) {
+        for (String pair : rawQuery.split("&(?:amp;)?")) {
             String[] parts = pair.split("=", 2);
-            if (parameterName.equals(parts[0])) {
-                if (id != null || parts.length != 2 || !parts[1].matches("[1-9][0-9]*")) {
+            if (DIGITAL_SIGNATURE_ID_PARAM.equals(parts[0])) {
+                if (id != null || parts.length != 2 || !parts[1].matches("[0-9]+")) {
                     return null;
                 }
                 id = parts[1];
             }
         }
-        return id;
+        if (id == null) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(id) > 0 ? id : null;
+        } catch (NumberFormatException overflow) {
+            return null;
+        }
     }
 }

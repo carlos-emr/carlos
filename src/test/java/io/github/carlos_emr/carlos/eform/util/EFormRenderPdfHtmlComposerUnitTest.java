@@ -97,12 +97,21 @@ class EFormRenderPdfHtmlComposerUnitTest {
 
     @Test
     @DisplayName("should normalize a valid stored signature URL without a context path prefix")
-    void shouldNormalizeValidStoredSignatureUrl_whenRootRelative() {
+    void shouldUseActiveContext_whenSignatureWasSavedAtRoot() {
         String normalized = EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(
                 "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7",
                 "/carlos");
 
-        assertThat(normalized).isEqualTo("/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7");
+        assertThat(normalized).isEqualTo("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/carlos, /carlos", "'', /carlos", "/oscar, /carlos"})
+    @DisplayName("should keep the exact numeric spelling used by the eForm render grant")
+    void shouldKeepOriginalId_whenStoredIdHasPadding(String originalContext, String context) {
+        String url = originalContext + "/imageRenderingServlet?digitalSignatureId=0007";
+        assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(url, context))
+                .isEqualTo(context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=0007");
     }
 
     @ParameterizedTest(name = "invalid signature URL [{index}]")
@@ -760,19 +769,21 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/oscar, /carlos", "/oscar_19, /clinic", "/oscar, ''"})
+    @CsvSource({"/oscar, /carlos, &", "/oscar_19, /clinic, &", "/oscar, '', &",
+            "/oscar, /carlos, &amp;", "'', /carlos, &amp;"})
     @DisplayName("should render an imported pad signature under the active servlet context")
-    void shouldRenderImportedPadSignature(String originalContext, String context) {
+    void shouldRenderOriginalSignature_whenPadContextChanged(String originalContext, String context, String separator) {
         EForm eForm = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>"
                 + "<div id=\"signatureDisplay\"></div>");
-        String original = originalContext + "/imageRenderingServlet?source=signature_stored&digitalSignatureId=42&r=501";
+        String original = originalContext + "/imageRenderingServlet?source=signature_stored" + separator
+                + "digitalSignatureId=42" + separator + "r=501";
         EFormValue signature = eformValue("signatureValue", original);
 
         String html = EFormRenderPdfHtmlComposer.buildPdfHtml(eForm, List.of(signature), context, "carlos", null);
 
         assertThat(html)
                 .contains("src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
-                .doesNotContain(originalContext + "/", "r=501");
+                .doesNotContain("imageRenderingServlet?", "r=501");
         assertThat(signature.getVarValue()).isEqualTo(original);
     }
 
@@ -852,6 +863,13 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 "/../imageRenderingServlet?digitalSignatureId=7",
                 "/oscar/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7",
                 "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignatureId=8",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&amp;digitalSignatureId=8",
+                "/oscar/imageRenderingServlet",
+                "/oscar/imageRenderingServlet?digitalSignatureId",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignature%49d=8",
+                "/oscar/imageRenderingServlet?digitalSignatureId=%37",
+                "/oscar/imageRenderingServlet?digitalSignatureId=2147483648",
+                "/oscar/imageRenderingServlet?digitalSignatureId=000",
                 "/oscar/imageRenderingServlet?digitalSignatureId=0",
                 "/oscar/imageRenderingServlet?digitalSignatureId=7#fragment",
                 "https://evil.example/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=5",

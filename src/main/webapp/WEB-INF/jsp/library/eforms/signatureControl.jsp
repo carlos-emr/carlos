@@ -44,7 +44,8 @@
         var parsed = signatureUrl(raw, "/imageRenderingServlet");
         if (!parsed) return null;
         var id = parsed.searchParams.get("digitalSignatureId");
-        if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
+        if (!/^[0-9]+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647 ||
+            parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
         parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
         return parsed.pathname + parsed.search;
     }
@@ -56,11 +57,13 @@
         if (typeof raw !== "string") return null;
         var value = raw.trim();
         var query = value.indexOf("?");
-        if (query < 0) return null;
+        // The import and render grants match literal ids. Do not let URLSearchParams
+        // turn an encoded key or value into an extra signature reference.
+        if (query < 0 || /[%#<>"'\s]/.test(value)) return null;
         var path = value.slice(0, query);
         if (path !== signatureContext + "/imageRenderingServlet" &&
             !/^\/(?:(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)?imageRenderingServlet$/.test(path)) return null;
-        return storedSignatureUrl("/imageRenderingServlet" + value.slice(query));
+        return storedSignatureUrl("/imageRenderingServlet" + value.slice(query).replace(/&amp;/g, "&"));
     }
 
     var signatureControl = {
@@ -106,7 +109,7 @@
                 }
                 function displaySignature(url) {
                     var display = document.querySelector(element.signatureDisplay);
-                    if (!url || !display) return;
+                    if (!url || !display) return false;
                     var image = document.createElement("img");
                     image.src = url;
                     image.alt = "signature";
@@ -115,12 +118,11 @@
                         if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
                     });
                     display.replaceChildren(image);
+                    return true;
                 }
                 element.refreshImage = function (event) {
                     var url = storedSignatureUrl(event.storedImageUrl);
-                    if (!url) return;
-                    displaySignature(url);
-                    jQuery(element.signatureValue).val(url);
+                    if (displaySignature(url)) jQuery(element.signatureValue).val(url);
                 };
                 // Opening a signed form must not replace its evidence. Only a new capture changes the field.
                 displaySignature(savedPadUrl(jQuery(element.signatureValue).val()));

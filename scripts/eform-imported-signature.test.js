@@ -42,6 +42,20 @@ test('a custom OSCAR context resolves even when CARLOS is deployed at the root',
   assert.match(display.image.src, /^\/imageRenderingServlet\?source=signature_stored&digitalSignatureId=7&/);
 });
 
+test('HTML-escaped separators and a root deployment map to the same local pad', () => {
+  for (const prefix of ['', '/oscar']) {
+    const original = prefix + '/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42&amp;r=501';
+    const { display, field } = openPad(original);
+    assert.match(display.image.src, /^\/carlos\/imageRenderingServlet\?source=signature_stored&digitalSignatureId=42&r=\d+$/);
+    assert.equal(field.val(), original);
+  }
+});
+
+test('the image URL keeps a padded positive id exactly as referenced', () => {
+  const { display } = openPad('/oscar/imageRenderingServlet?digitalSignatureId=0007');
+  assert.match(display.image.src, /digitalSignatureId=0007&/);
+});
+
 test('opening an unresolved pad neither shows a different mark nor clears the saved reference', () => {
   for (const value of [
     'https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7',
@@ -49,6 +63,11 @@ test('opening an unresolved pad neither shows a different mark nor clears the sa
     '/one/two/imageRenderingServlet?digitalSignatureId=7',
     '/../imageRenderingServlet?digitalSignatureId=7',
     '/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignatureId=8',
+    '/oscar/imageRenderingServlet?digitalSignatureId=7&amp;digitalSignatureId=8',
+    '/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignature%49d=8',
+    '/oscar/imageRenderingServlet?digitalSignatureId=%37',
+    '/oscar/imageRenderingServlet?digitalSignatureId=2147483648',
+    '/oscar/imageRenderingServlet?digitalSignatureId=000',
     '/oscar/imageRenderingServlet?digitalSignatureId=0',
     '/oscar/imageRenderingServlet?digitalSignatureId=7#fragment',
     '/oscar/imageRenderingServlet?source=signature_preview&signatureRequestId=123',
