@@ -18,6 +18,9 @@
 
 package io.github.carlos_emr.carlos.eform.util;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -25,6 +28,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -211,6 +215,83 @@ class EFormRenderPdfHtmlComposerUnitTest {
         assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, eForm, List.of()))
                 .as("a literal stamp reference is already granted and checked by the static scan")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldPreserveNestedStamp_whenSubmitterHasNoStampOfTheirOwn(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("consult_sig_111111.png"), "stamp");
+        EForm form = mockEformWithHtml("<img id='StampSignature' "
+                + "src='../eform/displayImage.do?imagefile=clinic/consult_sig_111111.png'>");
+        when(form.getProviderNo()).thenReturn("999998");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("StampSignature").doesNotContain("carlos-provider-stamp-missing");
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .containsExactly("clinic/consult_sig_111111.png");
+        }
+    }
+
+    @Test
+    void shouldKeepNestedStampScripts_whenOnlyTheFlatScriptIsOptional(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("stamps.js"), "runClinic();");
+        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stamps.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic/stamps.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=missing/stamps.js'></script>");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .as("the browser must still request a missing clinic script so it reaches the content gate")
+                    .containsExactlyInAnyOrder("clinic/stamps.js", "missing/stamps.js");
+        }
+    }
+
+    @Test
+    void shouldStripOnlyExactEditorNames_whenControlsAreInSubfolders() {
+        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=clinic/editControl2.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic%2FsignatureControl.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic/mysignaturecontrol.js'></script>");
+        String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+        assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                .containsExactly("clinic/mysignaturecontrol.js");
+    }
+
+    @Test
+    void shouldCollectApKeysFromTheReferencedScriptOnly_whenScriptsShareAName(@TempDir Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve("my clinic"));
+        Files.writeString(folder.resolve("populate.js"), "cache.lookup('clinicKey');");
+        Files.writeString(root.resolve("populate.js"), "cache.lookup('otherKey');");
+        Files.writeString(root.resolve("flat.js"), "cache.lookup('flatKey');");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<script src='" + url + "my%20clinic%2Fpopulate.js'></script>"
+                + "<script src='" + url + "missing/populate.js'></script>"
+                + "<script src='" + url + "flat.js'></script>";
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
+                    .containsExactlyInAnyOrder("clinicKey", "flatKey");
+        }
+    }
+
+    @Test
+    void shouldSkipIneligibleClinicScripts_whenCollectingApKeys(@TempDir Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve("clinic"));
+        String text = "cache.lookup('skip');";
+        Files.writeString(folder.resolve("large.js"), text + " ".repeat(1_048_576));
+        Files.writeString(folder.resolve("data.json"), text);
+        Files.createSymbolicLink(folder.resolve("link.js"), Files.writeString(root.resolve("source.js"), text));
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=clinic/";
+        String html = "<script src='" + url + "large.js'></script><script src='" + url + "data.json'></script>"
+                + "<script src='" + url + "link.js'></script><script src='" + url + "../source.js'></script>";
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html)).isEmpty();
+        }
+    }
+
+    private static MockedStatic<CarlosProperties> imageDirectory(Path root) {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getEformImageDirectory()).thenReturn(root.toString());
+        MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class);
+        settings.when(CarlosProperties::getInstance).thenReturn(properties);
+        return settings;
     }
 
     @Test

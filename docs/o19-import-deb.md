@@ -25,7 +25,10 @@ An imported form can use an image, stylesheet, script or JSON file in a
 subfolder of `eform/images`. CARLOS opens the exact relative path when viewing
 and printing a form. For example, `${oscar_image_path}clinic/visit.png` needs
 `eform/images/clinic/visit.png`. A different `visit.png` in the top directory
-or in another folder cannot fill in for it.
+or in another folder cannot fill in for it. The filename is a query value, so
+`+` means a space and `%2B` means a literal plus. The folder in that query
+does not set the base URL for relative links inside a stylesheet or script.
+Check those dependencies separately in the browser and PDF.
 
 Older versions of `carlos-ctl`, including 1.5.2 and 1.5.3, may list these
 references in `documents-details.txt` as needing a template edit. Check the

@@ -295,7 +295,7 @@ public final class EFormRenderPdfHtmlComposer {
         // the render as missing its provider stamp -- blocking or warning on a letter whose stamp is
         // present and correctly referenced.
         for (String referenced : referencedImageFiles(html)) {
-            if (referenced.startsWith(SIGNATURE_STAMP_PREFIX)) {
+            if (assetLeaf(referenced).startsWith(SIGNATURE_STAMP_PREFIX)) {
                 return Set.of();
             }
         }
@@ -424,11 +424,17 @@ public final class EFormRenderPdfHtmlComposer {
         Document document = org.jsoup.Jsoup.parse(html == null ? "" : html);
         for (Element script : document.select("script[src*=" + IMAGE_VIEW_SERVLET_NAME + "]")) {
             String fileName = imageFileFromUrl(script.attr("src"));
-            if (fileName == null || "APCache.js".equals(fileName)
-                    || !fileName.matches("[A-Za-z0-9_.-]{1,255}")) {
+            if (fileName == null || "APCache.js".equals(fileName)) {
                 continue;
             }
             try {
+                if (fileName.contains("/")) {
+                    keys.addAll(referencedApCacheKeys(EFormAssetPath.readClinicScript(fileName, MAX_CLINIC_SCRIPT_BYTES)));
+                    continue;
+                }
+                if (!fileName.matches("[A-Za-z0-9_.-]{1,255}")) {
+                    continue;
+                }
                 java.io.File file = DisplayImage2Action.getImageFile(fileName);
                 if (!file.isFile() || file.length() > MAX_CLINIC_SCRIPT_BYTES) {
                     continue;
@@ -458,13 +464,21 @@ public final class EFormRenderPdfHtmlComposer {
         }
         Document document = org.jsoup.Jsoup.parse(html);
         for (Element script : document.select("script[src]")) {
-            if ("stamps.js".equalsIgnoreCase(imageFileFromUrl(script.attr("src")))
-                    || script.attr("src").toLowerCase(java.util.Locale.ROOT).endsWith("/stamps.js")) {
+            // Only the flat stamps.js checked above is optional. A clinic's own script
+            // must load or be reported by the browser, even when it shares that name.
+            String source = script.attr("src");
+            if ("stamps.js".equalsIgnoreCase(imageFileFromUrl(source))
+                    || (!source.contains("?") && source.toLowerCase(java.util.Locale.ROOT).endsWith("/stamps.js"))) {
                 script.remove();
             }
         }
         document.outputSettings().prettyPrint(false);
         return document.outerHtml();
+    }
+
+    /** Classify a decoded asset by filename. Retain the full name for grants and reads. */
+    private static String assetLeaf(String name) {
+        return name.substring(name.lastIndexOf('/') + 1);
     }
 
     /** Last path segment of a script URL, with any query/fragment and path parameters removed. */
@@ -747,7 +761,7 @@ public final class EFormRenderPdfHtmlComposer {
             // nothing counts server-side removals.
             String source = script.attr("src");
             String assetName = imageFileFromUrl(source);
-            String fileName = assetName != null ? assetName : lastPathSegment(source);
+            String fileName = assetName != null ? assetLeaf(assetName) : lastPathSegment(source);
             String candidate = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
             if (INTERACTIVE_ONLY_SCRIPTS.contains(candidate)) {
                 script.remove();

@@ -242,6 +242,18 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"clinic/stored.rtl", "clinic/index.html", "clinic/unsupported.xyz"})
+        void shouldReturnBadRequest_whenANestedAssetTypeIsUnsupported(String name) throws Exception {
+            mockRequest.setParameter("imagefile", name);
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
         @Test
         void shouldKeepTheExistingSandbox_whenServingANestedSvg() throws Exception {
             Files.writeString(Files.createDirectory(tempDir.resolve("clinic")).resolve("chart.svg"), "<svg/>");

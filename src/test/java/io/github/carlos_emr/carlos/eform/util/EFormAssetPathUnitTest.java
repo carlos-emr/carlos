@@ -42,11 +42,19 @@ class EFormAssetPathUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/root.png", "clinic//file.png", "clinic/", "clinic/../file.png", "./image.png",
-            "clinic/.other/file.png", "clinic/.image.png", "clinic/sub\\image.png", "clinic/stored.rtl",
-            "clinic/index.html", "clinic/unsupported.xyz"})
+    @ValueSource(strings = {"/root.png", "clinic//file.png", "clinic/", "clinic/image.png/", "clinic/../file.png", "./image.png",
+            "clinic/.other/file.png", "clinic/.image.png", "clinic/sub\\image.png"})
     void shouldRejectNonAssetReferences_whenAnImportedFormUsesFolders(String name) {
         assertThatThrownBy(() -> EFormAssetPath.validate(name)).isInstanceOf(FileValidationException.class);
+    }
+
+    @Test
+    void shouldKeepPlusAndSpaceNamesDistinct_whenCollectingAssetsForPrint() {
+        String html = "<img src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=clinic/a+b.png'>"
+                + "<img src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=clinic/a%2Bb.png'>";
+
+        assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                .containsExactlyInAnyOrder("clinic/a b.png", "clinic/a+b.png");
     }
 
     @Test

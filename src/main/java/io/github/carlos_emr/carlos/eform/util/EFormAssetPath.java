@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.IOException;
 import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -60,6 +62,12 @@ public final class EFormAssetPath {
         if (name == null || !name.contains("/")) {
             return PathValidationUtils.validatePathComponent(name, "imagefile");
         }
+        checkedParts(name);
+        return name;
+    }
+
+    private static String[] checkedParts(String name) {
+        // A positive limit retains empty trailing components and bounds the number allocated.
         String[] parts = name.split("/", MAX_COMPONENTS + 1);
         if (parts.length > MAX_COMPONENTS) {
             throw new FileValidationException("Too many eForm asset path components");
@@ -68,14 +76,14 @@ public final class EFormAssetPath {
             PathValidationUtils.validatePathComponent(part, "imagefile");
         }
         assetType(parts[parts.length - 1]);
-        return name;
+        return parts;
     }
 
     private static String assetType(String leaf) {
         // Editor documents have their own routes and origin policy. Keep those flat.
         return EFormAssetContentType.forFilename(leaf)
                 .filter(type -> !"text/html".equals(type))
-                .orElseThrow(() -> new FileValidationException("Unsupported nested eForm asset type"));
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));
     }
 
     /**
@@ -84,53 +92,80 @@ public final class EFormAssetPath {
      * handles, without following links or reopening a checked string path.
      */
     public static void serveNested(String name, HttpServletResponse response) throws IOException {
-        String[] parts = validate(name).split("/");
+        final String[] parts;
+        try {
+            parts = checkedParts(name);
+        } catch (IllegalArgumentException unsupported) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported eform asset type");
+            return;
+        }
         if (parts.length < 2) {
             throw new FileValidationException("Expected a nested eForm asset");
         }
-        Path root = Path.of(CarlosProperties.getInstance().getEformImageDirectory());
-        try (DirectoryStream<Path> directory = Files.newDirectoryStream(root)) {
-            if (!(directory instanceof SecureDirectoryStream<Path> secure)) {
-                throw new FileValidationException("Cannot securely open nested eForm assets");
-            }
-            serve(secure, parts, 0, response);
+        String type = assetType(parts[parts.length - 1]);
+        try {
+            withFile(parts, file -> {
+                response.setContentType(type);
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.setHeader("Content-Disposition", "inline");
+                if ("image/svg+xml".equals(type)) {
+                    response.setHeader("Content-Security-Policy", "sandbox");
+                }
+                return Channels.newInputStream(file).transferTo(response.getOutputStream());
+            });
         } catch (NoSuchFileException | NotDirectoryException missing) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
     }
 
-    private static void serve(SecureDirectoryStream<Path> directory, String[] parts, int index,
-                              HttpServletResponse response) throws IOException {
+    /** Inspect the same clinic script the PDF browser will receive, within the AP lookup limit. */
+    static String readClinicScript(String name, int maxBytes) throws IOException {
+        String[] parts = checkedParts(name);
+        if (!"text/javascript".equals(assetType(parts[parts.length - 1]))) {
+            return "";
+        }
+        return withFile(parts, file -> {
+            byte[] bytes = Channels.newInputStream(file).readNBytes(maxBytes + 1);
+            return bytes.length > maxBytes ? "" : new String(bytes, StandardCharsets.UTF_8);
+        });
+    }
+
+    @FunctionalInterface
+    private interface AssetReader<T> {
+        T read(SeekableByteChannel file) throws IOException;
+    }
+
+    private static <T> T withFile(String[] parts, AssetReader<T> reader) throws IOException {
+        Path root = Path.of(CarlosProperties.getInstance().getEformImageDirectory());
+        try (DirectoryStream<Path> directory = Files.newDirectoryStream(root)) {
+            if (!(directory instanceof SecureDirectoryStream<Path> secure)) {
+                throw new FileValidationException("Cannot securely open nested eForm assets");
+            }
+            return withFile(secure, parts, 0, reader);
+        }
+    }
+
+    private static <T> T withFile(SecureDirectoryStream<Path> directory, String[] parts, int index,
+                                  AssetReader<T> reader) throws IOException {
         Path component = Path.of(parts[index]);
         var attrs = directory.getFileAttributeView(component, BasicFileAttributeView.class,
                 LinkOption.NOFOLLOW_LINKS).readAttributes();
         if (index < parts.length - 1) {
             if (!attrs.isDirectory()) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return;
+                throw new NoSuchFileException("Expected an asset directory");
             }
             try (var child = directory.newDirectoryStream(component, LinkOption.NOFOLLOW_LINKS)) {
-                serve(child, parts, index + 1, response);
+                return withFile(child, parts, index + 1, reader);
             }
-            return;
         }
         if (!attrs.isRegularFile()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return;
+            throw new NoSuchFileException("Expected a regular asset file");
         }
         try (var file = directory.newByteChannel(component, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
             if (file.size() == 0) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return;
+                throw new NoSuchFileException("Empty asset");
             }
-            String type = assetType(parts[index]);
-            response.setContentType(type);
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader("Content-Disposition", "inline");
-            if ("image/svg+xml".equals(type)) {
-                response.setHeader("Content-Security-Policy", "sandbox");
-            }
-            Channels.newInputStream(file).transferTo(response.getOutputStream());
+            return reader.read(file);
         }
     }
 }
