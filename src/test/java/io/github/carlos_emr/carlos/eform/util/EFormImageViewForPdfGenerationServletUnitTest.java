@@ -138,6 +138,44 @@ class EFormImageViewForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldGrantOnlyTheFullNestedName_whenRenderingAnImportedForm() throws Exception {
+        Path images = Files.createTempDirectory("eform-nested-");
+        var service = EFormRenderTokenService.getInstance();
+        try (var lease = service.lease(4321, "999998");
+             MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            Files.writeString(Files.createDirectory(images.resolve("A")).resolve("site 1.css"), "body{}");
+            Files.writeString(Files.createDirectory(images.resolve("B")).resolve("site 1.css"), "other");
+            Files.writeString(images.resolve("site 1.css"), "flat");
+            CarlosProperties config = mock(CarlosProperties.class);
+            when(config.getEformImageDirectory()).thenReturn(images.toString());
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String html = "<link href='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=A%2Fsite%201.css'>";
+            service.authorizeAssets(lease.token(), EFormRenderPdfHtmlComposer.referencedImageFiles(html));
+
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormImageViewForPdfGenerationServlet");
+            request.setRemoteAddr("127.0.0.1");
+            installRendererCookie(request, lease.token());
+            for (String name : java.util.List.of("A/site 1.css", "B/site 1.css", "site 1.css")) {
+                request.setParameter("imagefile", name);
+                MockHttpServletResponse response = new MockHttpServletResponse();
+
+                new EFormImageViewForPdfGenerationServlet().doGet(request, response);
+
+                if ("A/site 1.css".equals(name)) {
+                    assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                    assertThat(response.getContentType()).isEqualTo("text/css");
+                    assertThat(response.getContentAsString()).isEqualTo("body{}");
+                } else {
+                    assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+                    assertThat(response.getContentAsByteArray()).isEmpty();
+                }
+            }
+        } finally {
+            deleteTree(images);
+        }
+    }
+
+    @Test
     @DisplayName("should reject an asset that is not referenced by the render grant")
     void shouldRejectUnreferencedAsset_withValidRenderGrant() throws Exception {
         EFormRenderTokenService.RenderToken token =

@@ -19,6 +19,24 @@ warning level is the lowest level across enabled facilities, with invalid
 levels treated as zero. Verification checks all four settings before cutover.
 Review the imported values in the report with the clinic.
 
+## eForm assets in subfolders
+
+An imported form can use an image, stylesheet, script or JSON file in a
+subfolder of `eform/images`. CARLOS opens the exact relative path when viewing
+and printing a form. For example, `${oscar_image_path}clinic/visit.png` needs
+`eform/images/clinic/visit.png`. A different `visit.png` in the top directory
+or in another folder cannot fill in for it.
+
+Older versions of `carlos-ctl`, including 1.5.2 and 1.5.3, may list these
+references in `documents-details.txt` as needing a template edit. Check the
+file against the backup, reopen a saved form and preview the PDF before
+editing anything. The warning alone does not establish that the file was
+present in the backup. Recover missing or empty files from the original
+source. Keep editor documents such as `.rtl` and HTML files at the top level.
+The subfolder reader requires a filesystem that supports secure directory
+streams, uses up to 32 path components including the filename and does not
+follow symbolic links.
+
 ## Phone and fax numbers
 
 Verify the backup before copying data.

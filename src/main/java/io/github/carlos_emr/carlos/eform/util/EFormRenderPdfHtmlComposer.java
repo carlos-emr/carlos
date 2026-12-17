@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -393,7 +392,7 @@ public final class EFormRenderPdfHtmlComposer {
                     try {
                         String decoded = URLDecoder.decode(
                                 parameter.substring(separator + 1), StandardCharsets.UTF_8);
-                        files.add(PathValidationUtils.validatePathComponent(decoded, IMAGE_FILE_PARAM));
+                        files.add(EFormAssetPath.validate(decoded));
                     } catch (IllegalArgumentException | FileValidationException ignored) {
                         // Stored forms can outlive malformed asset references. Do not abort the
                         // document, and never grant a render capability for an unsafe value.

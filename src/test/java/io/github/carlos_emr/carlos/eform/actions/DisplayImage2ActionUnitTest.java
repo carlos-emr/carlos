@@ -43,6 +43,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -182,6 +184,74 @@ class DisplayImage2ActionUnitTest extends CarlosUnitTestBase {
 
             verify(mockSecurityInfoManager, never()).hasPrivilege(eq(mockLoggedInInfo), eq("_prevention"), eq("r"), isNull());
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
+        @Test
+        void shouldReadTheExactImportedPath_whenThreeFilesShareTheSameName() throws Exception {
+            Files.writeString(tempDir.resolve("visit site.png"), "flat");
+            Files.writeString(Files.createDirectories(tempDir.resolve("A/images")).resolve("visit site.png"), "first");
+            Files.writeString(Files.createDirectories(tempDir.resolve("B/images")).resolve("visit site.png"), "second");
+            mockRequest.setParameter("imagefile", "B/images/visit site.png");
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(mockResponse.getContentType()).isEqualTo("image/png");
+            assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(mockResponse.getContentAsString()).isEqualTo("second");
+        }
+
+        @Test
+        void shouldReturnNotFound_whenOnlyTheFlatNamesakeExists() throws Exception {
+            Files.writeString(tempDir.resolve("logo.png"), "wrong");
+            mockRequest.setParameter("imagefile", "A/logo.png");
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"clinic/empty.png", "clinic/absent.png", "clinic/folder.png",
+                "alias/image.png", "clinic/link.png", "file/image.png"})
+        void shouldWithholdMissingOrIndirectAssets_whenReadingSubfolders(String name) throws Exception {
+            Path folder = Files.createDirectory(tempDir.resolve("clinic"));
+            Files.writeString(folder.resolve("image.png"), "original");
+            Files.createFile(folder.resolve("empty.png"));
+            Files.createDirectory(folder.resolve("folder.png"));
+            Files.createFile(tempDir.resolve("file"));
+            Files.createSymbolicLink(tempDir.resolve("alias"), folder);
+            Files.createSymbolicLink(folder.resolve("link.png"), folder.resolve("image.png"));
+            mockRequest.setParameter("imagefile", name);
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
+        @Test
+        void shouldRequireEformRead_whenAnImportedFileHasTheCatalogueName() {
+            mockRequest.setParameter("imagefile", "clinic/vaccine-brands.json");
+            assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+            assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+        }
+
+        @Test
+        void shouldKeepTheExistingSandbox_whenServingANestedSvg() throws Exception {
+            Files.writeString(Files.createDirectory(tempDir.resolve("clinic")).resolve("chart.svg"), "<svg/>");
+            mockRequest.setParameter("imagefile", "clinic/chart.svg");
+            when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
+                    .thenReturn(true);
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getContentType()).isEqualTo("image/svg+xml");
+            assertThat(mockResponse.getHeader("Content-Security-Policy")).isEqualTo("sandbox");
         }
 
         @Test
