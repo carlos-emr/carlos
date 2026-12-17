@@ -98,6 +98,10 @@ class PortalPaymentRequest2ActionUnitTest {
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(session);
         when(session.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST, "r", null))
+                .thenReturn(true);
+        when(security.hasPrivilege(session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST, "w", null))
+                .thenReturn(true);
         when(security.hasPrivilege(any(), anyString(), anyString(), eq("123"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
         when(resolver.resolveForPatient(any(), any(), eq(123))).thenReturn(staff);
@@ -136,13 +140,28 @@ class PortalPaymentRequest2ActionUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "DELETE", "post"})
-    void shouldRejectUnsafeMethod_beforeAccessOrRemoteCalls(String method) throws Exception {
+    void shouldRejectUnsafeMethod_afterInitialPrivilegeCheck(String method) throws Exception {
         request.setMethod(method);
 
         execute();
 
         assertThat(response.getStatus()).isEqualTo(405);
-        verifyNoInteractions(security, resolver, requests);
+        verify(security).hasPrivilege(session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST, "w", null);
+        verifyNoInteractions(resolver, requests);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldDenyAccessBeforeValidatingMethodOrPatient_whenPrivilegeIsMissing(String method) throws Exception {
+        when(security.hasPrivilege(session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST, "w", null))
+                .thenReturn(false);
+        request.setMethod(method);
+        request.removeParameter("demographicNo");
+
+        execute();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(resolver, requests, portal);
     }
 
     @ParameterizedTest
@@ -291,6 +310,17 @@ class PortalPaymentRequest2ActionUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body.get("requests")).hasSize(1);
         assertThat(body.get("requests").get(0).get("status").asText()).isEqualTo("paid");
+    }
+
+    @Test
+    void shouldShowPortalExpiryBeforeTheDueDate_withoutMutatingTheListedRequest() throws Exception {
+        request.setParameter("method", "list");
+        PortalPaymentRequest expired = row("open");
+        expired.setPortalExpiresAt(new Date(0));
+        when(requests.listForInvoice(staff, 123, 55)).thenReturn(List.of(expired));
+
+        assertThat(execute().at("/requests/0/status").asText()).isEqualTo("expired");
+        assertThat(expired.getStatus()).isEqualTo("open");
     }
 
     @Test

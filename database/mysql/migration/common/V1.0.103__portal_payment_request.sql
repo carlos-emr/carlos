@@ -12,7 +12,9 @@
 -- operation_id: random UUID, CARLOS's stable id for the send (the portal answers a repeat with the
 --               original request)
 -- amount_cents / tax_cents: whole cents read from the invoice when the request was sent
--- status: pending / open / paid / withdrawn
+-- status: pending / open / paid / withdrawn / expired / withdraw_needed / replacing / replaced
+-- portal_expires_at: the configured expiry returned by the portal on confirmation
+-- withdraw_retry_until: a missed withdrawal may race an in-flight create for up to one day
 -- portal_synced: 0 while a paid request still has to be reported to the portal
 --
 -- Idempotent: CREATE TABLE IF NOT EXISTS and INSERT IGNORE, so a re-run (the devcontainer
@@ -36,6 +38,10 @@ CREATE TABLE IF NOT EXISTS portal_payment_request (
   created_by       VARCHAR(6)  NOT NULL,
   created_at       DATETIME    NOT NULL,
   paid_at          DATETIME    DEFAULT NULL,
+  portal_expires_at DATETIME(3) DEFAULT NULL,
+  withdraw_retry_until DATETIME(3) DEFAULT NULL,
+  lastUpdateUser   VARCHAR(100) NOT NULL,
+  lastUpdateDate   DATETIME(3) NOT NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_portal_payment_request_invoice_ref (invoice_ref),
   UNIQUE KEY uq_portal_payment_request_operation (operation_id),

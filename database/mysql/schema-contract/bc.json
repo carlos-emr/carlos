@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "0bf3e9509b2ff9018585899a320c42fbe3c80520581dc722303bac9bcc1b7ed1",
+ "migration_sha256": "0b8743d3ee36c327e7e697d1b766af8b6d90cb09951463bf63c20d0367157810",
  "province": "bc",
  "schema": {
   "checks": [
@@ -173249,6 +173249,30 @@
    ],
    [
     "portal_payment_request",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    19
+   ],
+   [
+    "portal_payment_request",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    18
+   ],
+   [
+    "portal_payment_request",
     "operation_id",
     "varchar(64)",
     "NO",
@@ -173270,6 +173294,18 @@
     null,
     null,
     15
+   ],
+   [
+    "portal_payment_request",
+    "portal_expires_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    16
    ],
    [
     "portal_payment_request",
@@ -173318,6 +173354,18 @@
     null,
     null,
     7
+   ],
+   [
+    "portal_payment_request",
+    "withdraw_retry_until",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    17
    ],
    [
     "prescribe",

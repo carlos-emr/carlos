@@ -123,6 +123,7 @@
         var STATES = {
             pending: 'Not confirmed by the portal', open: 'Sent to the patient', paid: 'Paid', withdrawn: 'Withdrawn',
             expired: 'Expired (the patient can no longer pay it)',
+            withdraw_needed: 'Withdrawal needed. The patient may still see the old amount.',
             // A payment changed the balance: CARLOS withdraws the old request and sends one for the
             // new balance itself.
             replacing: 'Being replaced (balance changed)', replaced: 'Replaced (balance changed)'
@@ -136,6 +137,8 @@
         var UNCONFIRMED = 'The portal did not confirm the result, so the request may have been sent. Check the list below: ' +
             'a row marked "Not confirmed by the portal" is still waiting. Send again with the same values to confirm it, ' +
             'or Withdraw it to cancel it. Do not contact the patient until you have checked.';
+        var WITHDRAW_UNCONFIRMED = 'The portal did not confirm the withdrawal. Check the list below and retry Withdraw ' +
+            'if the request is still open. Do not send a new request.';
         var REFUSALS = {
             portal_account_inactive: 'This patient does not have an active portal account. Contact the patient directly.',
             nothing_owing: 'This invoice has nothing owing, so there is nothing to request.',
@@ -147,7 +150,7 @@
             open_request_differs: 'A different request is already open for this invoice. Withdraw it first.',
             due_date_invalid: 'The due date must be from today to one year ahead.',
             request_paid: 'This payment request has been paid and cannot be changed.',
-            request_unconfirmed: 'The portal has not confirmed this request. Retry sending it before withdrawing it.',
+            request_unconfirmed: WITHDRAW_UNCONFIRMED,
             invoice_not_found: 'The invoice was not found for this patient.',
             settlement_unavailable: 'Payment requests are off until the portal payment settlement key is set up, so that the portal ' +
                 'can be told when the invoice is paid. Ask your administrator.',
@@ -157,6 +160,17 @@
         };
 
         function say(text) { statusLine.textContent = text; }
+        function withdrawalMessage(result) {
+            if (result.json.ok) { return 'Withdrawn.'; }
+            var message = REFUSALS[result.json.reason];
+            if (message === UNCONFIRMED || result.status >= 500) { return WITHDRAW_UNCONFIRMED; }
+            return message || 'The request could not be withdrawn.';
+        }
+        function statusLabel(item) {
+            if (item.status === 'withdrawn' && item.paidAt) { return 'Paid in CARLOS, withdrawn on the portal'; }
+            if (item.status === 'paid' && item.portalSynced === false) { return 'Paid, not yet on the portal'; }
+            return STATES[item.status] || item.status;
+        }
         function money(cents) {
             var whole = Math.floor(Math.abs(cents) / 100), part = ('0' + (Math.abs(cents) % 100)).slice(-2);
             return '$' + whole + '.' + part;
@@ -196,14 +210,13 @@
                 var tr = document.createElement('tr');
                 // Paid here but not yet confirmed by the portal: the patient may still see it unpaid
                 // until the retry reports it, so staff are not told it is "Paid" everywhere.
-                cell(tr, item.status === 'paid' && item.portalSynced === false
-                    ? 'Paid, not yet on the portal' : (STATES[item.status] || item.status));
+                cell(tr, statusLabel(item));
                 cell(tr, LABELS[item.category] || item.category);
                 cell(tr, money(item.amountCents));
                 cell(tr, item.dueOn);
                 cell(tr, (item.createdAt || '').slice(0, 10));
                 var action = cell(tr, '');
-                if (mayWrite && (item.status === 'open' || item.status === 'pending')) {
+                if (mayWrite && (item.status === 'open' || item.status === 'pending' || item.status === 'withdraw_needed')) {
                     var button = document.createElement('button');
                     button.type = 'button';
                     button.textContent = 'Withdraw';
@@ -211,9 +224,9 @@
                         button.disabled = true;
                         say('Withdrawing…');
                         post({method: 'withdraw', requestId: item.id}).then(function (result) {
-                            say(result.json.ok ? 'Withdrawn.' : (REFUSALS[result.json.reason] || 'The request could not be withdrawn.'));
+                            say(withdrawalMessage(result));
                             refresh();
-                        }).catch(function () { say('The request could not be withdrawn. Try again.'); button.disabled = false; });
+                        }).catch(function () { say(WITHDRAW_UNCONFIRMED); button.disabled = false; refresh(); });
                     });
                     action.appendChild(button);
                 }
@@ -252,7 +265,9 @@
                     category: root.querySelector('[data-role="category"]').value,
                     dueOn: root.querySelector('[data-role="dueOn"]').value
                 }).then(function (result) {
-                    if (result.json.ok) {
+                    if (result.json.ok && result.json.request && result.json.request.status === 'withdrawn') {
+                        say('This request was withdrawn. No new request was sent.');
+                    } else if (result.json.ok) {
                         say(result.json.created ? 'Sent. The patient will see it in the portal.' : 'This request was already sent.');
                     } else {
                         say(REFUSALS[result.json.reason] || 'The request could not be sent. Try again, or contact the patient directly.');

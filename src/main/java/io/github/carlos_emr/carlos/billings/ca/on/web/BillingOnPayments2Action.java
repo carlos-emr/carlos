@@ -67,7 +67,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings;
 import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -662,6 +661,7 @@ public class BillingOnPayments2Action extends ActionSupport {
             if (statusChanges) {
                 inTransaction(claim, () -> billingPaymentSaveService.updateStatusOnly(billNo, status));
                 if (claim != null) claim.saved(String.valueOf(billNo));
+                settlePortalPaymentRequests(billNo);
                 ret.put("ret", 0);
             } else {
                 ret.put("ret", 1);
@@ -699,9 +699,6 @@ public class BillingOnPayments2Action extends ActionSupport {
      * the transaction and never fails the save: the payment is recorded whatever the portal does.
      */
     private void settlePortalPaymentRequests(int billNo) {
-        if (!PatientPortalSettings.isConfigured()) {
-            return;
-        }
         try {
             SpringUtils.getBean(PortalPaymentSettlementService.class).afterPaymentSaved(billNo);
         } catch (RuntimeException failed) {

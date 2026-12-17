@@ -45,7 +45,7 @@ import org.springframework.stereotype.Service;
  * Finishes what a payment save could not: closes the requests of invoices whose balance is cleared
  * and reports paid requests the portal has not confirmed. It never writes a billing payment.
  *
- * <p><b>Always on while the portal is configured</b>, every {@link #RETRY_MINUTES} minutes: a
+ * <p><b>Local reconciliation runs even without a portal connection</b>, every {@link #RETRY_MINUTES} minutes: a
  * portal outage, a full report queue or a restart after a payment save must never leave a patient
  * shown an unpaid request for a paid invoice. Reports go out as CARLOS itself, with the payment
  * settlement job key; without one, nothing can be reported (and no request is sent, see
@@ -93,10 +93,7 @@ public class PortalPaymentRetryJob {
 
     @PostConstruct
     public void start() {
-        if (!configured.getAsBoolean()) {
-            return;
-        }
-        if (requests.settlementSigner().isEmpty()) {
+        if (configured.getAsBoolean() && requests.settlementSigner().isEmpty()) {
             // Requests cannot be sent without the key either, so this only matters for rows sent
             // before the key was removed; they are closed locally and reported once a key is set.
             LOGGER.warn("Portal payment requests cannot be reported paid until the payment settlement key is set");
@@ -115,7 +112,7 @@ public class PortalPaymentRetryJob {
     void runOnce() {
         PortalJobAssertionSigner job;
         try {
-            job = requests.settlementSigner().orElse(null);
+            job = configured.getAsBoolean() ? requests.settlementSigner().orElse(null) : null;
         } catch (RuntimeException unreadable) {
             job = null;
         }
@@ -131,8 +128,11 @@ public class PortalPaymentRetryJob {
 
     void runSafely(PortalJobAssertionSigner job) {
         try {
-            if (paused()) {
+            if (Thread.currentThread().isInterrupted() || maintenance.getAsBoolean()) {
                 return;
+            }
+            if (!configured.getAsBoolean()) {
+                job = null;
             }
             // First close what a committed payment left open (the after-save step can be lost to a
             // crash, a restart or a disabled portal) and, when opted in, expire what ran past its
@@ -164,21 +164,14 @@ public class PortalPaymentRetryJob {
                 // must not monopolize the first slot on every tick. The durable row stays pending.
                 afterId = row.getId() == lastInPass ? 0 : row.getId();
                 try {
-                    if (!requests.reportSettlement(row, job)) {
-                        // The patient was never shown this payment: staff withdrew the request first,
-                        // or its create never arrived and can no longer. Nothing more can be
-                        // reported, so the row stops retrying; no ids are logged.
-                        LOGGER.warn("Portal payment settlement stopped; the request is closed at the portal or never arrived");
-                    }
+                    // A stale candidate (already reported or no longer the invoice's patient)
+                    // is skipped. A withdrawn or undelivered request closes without a payment.
+                    requests.reportSettlement(row, job);
                 } catch (PatientPortalException failure) {
                     LOGGER.warn("Portal payment settlement deferred; kind={}", failure.kind());
                     // A row may still be awaiting its remote create. Continue past that row,
                     // but avoid sending a batch to an unavailable portal or using a refused key.
-                    if (failure.kind() == PatientPortalException.Kind.TRANSPORT_FAILURE
-                            || failure.kind() == PatientPortalException.Kind.THROTTLED
-                            || failure.statusCode() >= 500 || failure.statusCode() == 401
-                            || failure.statusCode() == 403 || (failure.statusCode() == 404
-                            && !PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(failure.detail()))) {
+                    if (stopPortalCalls(failure)) {
                         return;
                     }
                 }
@@ -188,6 +181,14 @@ public class PortalPaymentRetryJob {
             LOGGER.warn("Portal payment settlement run deferred; exceptionClass={}",
                     failure.getClass().getSimpleName());
         }
+    }
+
+    static boolean stopPortalCalls(PatientPortalException failure) {
+        return failure.kind() == PatientPortalException.Kind.TRANSPORT_FAILURE
+                || failure.kind() == PatientPortalException.Kind.THROTTLED
+                || failure.statusCode() >= 500 || failure.statusCode() == 401
+                || failure.statusCode() == 403 || (failure.statusCode() == 404
+                && !PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL.equals(failure.detail()));
     }
 
     private boolean paused() {

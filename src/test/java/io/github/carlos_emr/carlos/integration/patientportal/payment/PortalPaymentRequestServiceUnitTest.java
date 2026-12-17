@@ -152,6 +152,7 @@ class PortalPaymentRequestServiceUnitTest {
         var job = mock(PortalJobAssertionSigner.class);
         when(dao.lastPaidRequestId()).thenReturn(3L);
         when(dao.paidPageAfter(0, 3, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(missing, found));
+        when(dao.findForUpdate(2L)).thenReturn(missing);
         when(dao.findForUpdate(3L)).thenReturn(found);
         when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
                 .thenThrow(PatientPortalException.ofStatus(404, "/payment-settlements",
@@ -175,10 +176,10 @@ class PortalPaymentRequestServiceUnitTest {
         boolean paidAtPortal = service.reportSettlement(withdrawn, job);
 
         assertThat(paidAtPortal).isFalse();
-        // Terminal: the row stops retrying, and stays paid locally (the money was recorded here).
+        // Terminal: the invoice was paid here, but the portal request is withdrawn.
         assertThat(withdrawn.isPortalSynced()).isTrue();
         assertThat(withdrawn.getPortalRequestId()).isEqualTo(31L);
-        assertThat(withdrawn.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(withdrawn.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
     }
 
     @Test
@@ -265,11 +266,14 @@ class PortalPaymentRequestServiceUnitTest {
         when(dao.paidPageAfter(0, 3, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(first, second));
         when(dao.paidPageAfter(2, 3, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(second));
         when(dao.paidPageAfter(0, 2, PortalPaymentRetryJob.PAGE_SIZE)).thenReturn(List.of(first));
-        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
-                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(17L, true));
         when(portal.reportPaidOperation(123, "second-op", "inv-ref", null, job))
                 .thenReturn(new PatientPortalService.PaymentSettlementReceipt(18L, true));
-        when(dao.findForUpdate(2L)).thenThrow(new IllegalStateException("FAKE unavailable")).thenReturn(first);
+        when(dao.findForUpdate(2L)).thenReturn(first);
+        // The first report reached the portal, then the local acknowledgement failed.
+        var firstReceipt = mock(PatientPortalService.PaymentSettlementReceipt.class);
+        when(firstReceipt.requestId()).thenThrow(new IllegalStateException("FAKE unavailable"));
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, job))
+                .thenReturn(firstReceipt, new PatientPortalService.PaymentSettlementReceipt(17L, true));
         when(dao.findForUpdate(3L)).thenReturn(second);
         worker.runSafely(job);
         assertThat(first.isPortalSynced()).isFalse();
@@ -301,7 +305,7 @@ class PortalPaymentRequestServiceUnitTest {
     private PatientPortalPaymentRequestDto.Creation confirmed(long portalId, boolean created) {
         PatientPortalPaymentRequestDto dto = new PatientPortalPaymentRequestDto(portalId, 123, "inv-ref",
                 "uninsured_service", "clinic_instructions", "CAD", 4500, 518, DUE, "sent", "FAKE staff",
-                CLOCK.instant(), CLOCK.instant(), null, null, null, null);
+                CLOCK.instant(), CLOCK.instant().plus(java.time.Duration.ofDays(90)), null, null, null, null);
         return new PatientPortalPaymentRequestDto.Creation(dto, created);
     }
 
@@ -745,6 +749,74 @@ class PortalPaymentRequestServiceUnitTest {
     }
 
     @Test
+    void shouldRecheckInvoiceAndLockItThroughAcknowledgement_whenReportingAPaidRow() {
+        PortalPaymentRequest paid = stored(PortalPaymentRequest.PAID);
+        when(dao.findForUpdate(2L)).thenReturn(paid);
+        when(portal.reportPaidOperation(123, "op-ref", "inv-ref", null, settlementKey))
+                .thenReturn(new PatientPortalService.PaymentSettlementReceipt(9L, true));
+
+        assertThat(service.reportSettlement(paid, settlementKey)).isTrue();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(headers, dao, portal);
+        order.verify(headers).findForUpdate(55);
+        order.verify(dao).findForUpdate(2L);
+        order.verify(portal).reportPaidOperation(123, "op-ref", "inv-ref", null, settlementKey);
+        assertThat(paid.getLastUpdateUser()).isEqualTo("-1");
+        assertThat(paid.getLastUpdateDate().toInstant()).isEqualTo(CLOCK.instant());
+        assertThat(service.reportSettlement(paid, settlementKey)).isFalse();
+        verify(portal).reportPaidOperation(123, "op-ref", "inv-ref", null, settlementKey);
+    }
+
+    @Test
+    void shouldStopRemoteReplacementsButReconcileLocally_whenThePortalTimesOut() {
+        BillingONCHeader1 header = headers.find(55);
+        when(headers.find(56)).thenReturn(header);
+        when(headers.findForUpdate(56)).thenReturn(header);
+        PortalPaymentRequest first = stored(PortalPaymentRequest.OPEN);
+        PortalPaymentRequest second = stored(PortalPaymentRequest.OPEN);
+        second.setId(3L);
+        second.setBillingNo(56);
+        when(dao.findBillingNosWithUnsettled(0, 100)).thenReturn(List.of(55, 56));
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(first));
+        when(dao.findUnsettledForUpdate(56)).thenReturn(List.of(second));
+        when(totals.calculateLedgerBalance(anyInt())).thenReturn(new BigDecimal("25.00"));
+        when(portal.withdrawPaymentOperation(anyInt(), any(), any(), any(), any()))
+                .thenThrow(PatientPortalException.ofTransportFailure("/payment", new java.io.IOException()));
+
+        service.reconcileUnsettled(0, 100, false, settlementKey);
+
+        verify(portal).withdrawPaymentOperation(anyInt(), any(), any(), any(), any());
+        assertThat(first.getStatus()).isEqualTo(PortalPaymentRequest.REPLACING);
+        assertThat(second.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAW_NEEDED);
+    }
+
+    @Test
+    void shouldRefuseStaffWithdrawalDuringReplacement_beforeCallingThePortal() {
+        PortalPaymentRequest row = stored(PortalPaymentRequest.REPLACING);
+        when(dao.find(2L)).thenReturn(row);
+
+        assertThatThrownBy(() -> service.withdraw(STAFF, 123, 55, 2L))
+                .isInstanceOfSatisfying(PortalPaymentRequestException.class, error ->
+                        assertThat(error.reason()).isEqualTo(PortalPaymentRequestException.Reason.REPLACEMENT_PENDING));
+        org.mockito.Mockito.verifyNoInteractions(portal);
+    }
+
+    @Test
+    void shouldSettleSubCentBalances_atTheSamePrecisionUsedForSending() {
+        PortalPaymentRequest open = stored(PortalPaymentRequest.OPEN);
+        when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(open));
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("0.005"));
+        assertThat(service.settleLocally(55)).isZero();
+        assertThat(service.sendRefusal(123, 55)).isEmpty();
+        when(totals.calculateLedgerBalance(55)).thenReturn(new BigDecimal("0.004"));
+        assertThat(service.sendRefusal(123, 55)).contains(PortalPaymentRequestException.Reason.NOTHING_OWING);
+        assertThatThrownBy(() -> service.send(STAFF, "999998", 123, 55, "uninsured_service", DUE))
+                .isInstanceOfSatisfying(PortalPaymentRequestException.class, error ->
+                        assertThat(error.reason()).isEqualTo(PortalPaymentRequestException.Reason.NOTHING_OWING));
+        assertThat(service.settleLocally(55)).isOne();
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+    }
+
+    @Test
     void shouldSettleOnlyWhenTheBalanceIsZeroOrLess() {
         PortalPaymentRequest open = stored("open");
         when(dao.findUnsettledForUpdate(55)).thenReturn(List.of(open));
@@ -830,7 +902,7 @@ class PortalPaymentRequestServiceUnitTest {
         assertThat(service.reportPaid(settlementKey, 55)).isZero();
 
         assertThat(paid.isPortalSynced()).isTrue();
-        assertThat(paid.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+        assertThat(paid.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
     }
 
     @Test
@@ -838,6 +910,7 @@ class PortalPaymentRequestServiceUnitTest {
         PortalPaymentRequest paid = stored("paid");
         paid.setPortalRequestId(9L);
         when(dao.findPaidNotSynced(55)).thenReturn(List.of(paid));
+        when(dao.findForUpdate(2L)).thenReturn(paid);
         when(portal.reportPaidOperation(anyInt(), any(), any(), any(), any())).thenThrow(
                 PatientPortalException.ofTransportFailure("/payment-settlements", new java.io.IOException("down")));
 

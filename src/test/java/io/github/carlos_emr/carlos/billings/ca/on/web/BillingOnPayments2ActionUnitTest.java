@@ -748,13 +748,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         });
         registerMock(io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService.class,
                 settlement);
-        try (MockedStatic<io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings> portal =
-                     mockStatic(io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings.class)) {
-            portal.when(io.github.carlos_emr.carlos.integration.patientportal.PatientPortalSettings::isConfigured)
-                    .thenReturn(true);
-
-            assertThat(send(windowSave("10.00", "4242")).getContentAsString()).isEqualTo("{\"ret\":0}");
-        }
+        assertThat(send(windowSave("10.00", "4242")).getContentAsString()).isEqualTo("{\"ret\":0}");
 
         // Once, after the payment's transaction committed, with only the invoice: no clerk identity.
         verify(settlement, times(1)).afterPaymentSaved(4242);
@@ -779,6 +773,12 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSettleOnce_whenSaveAndSettleIsSentTwiceWithNoAmounts() throws Exception {
         BillingPaymentSaveService saveService = openInvoice4242();
+        var settlement = mock(io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService.class);
+        registerMock(io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService.class, settlement);
+        when(settlement.afterPaymentSaved(4242)).thenAnswer(call -> {
+            assertThat(transactions.commits).isEqualTo(1);
+            return 1;
+        });
         MockHttpServletRequest first = windowSave("0.00", "4242");
         first.setParameter("status", BillingONCHeader1.SETTLED);
         MockHttpServletRequest repeat = resend(first, "0.00");
@@ -788,6 +788,7 @@ class BillingOnPayments2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse repeatResponse = send(repeat);
 
         verify(saveService, times(1)).updateStatusOnly(4242, BillingONCHeader1.SETTLED);
+        verify(settlement).afterPaymentSaved(4242);
         assertThat(repeatResponse.getContentAsString()).isEqualTo("{\"ret\":0}");
     }
 

@@ -117,43 +117,40 @@ public class PortalPaymentSettlementService {
      * that saves one. Needs no caller identity: the local close is the invoice's own arithmetic, and
      * the portal is told as CARLOS itself.
      *
-     * @return how many requests were closed locally; 0 when the portal is not configured or nothing
-     *     was open for the invoice
+     * @return how many requests were closed locally, even if the portal is offline
      */
     public int afterPaymentSaved(int billingNo) {
-        if (!portalConfigured.getAsBoolean()) {
-            return 0;
-        }
         try {
             int closed = requests.settleLocally(billingNo);
-            // Reported even when nothing closed now: an earlier close that the portal never confirmed
-            // goes out with this one. Without the settlement key no request was ever sent (send()
-            // refuses), so there is nothing to report and nothing is queued.
-            PortalJobAssertionSigner job = requests.settlementSigner().orElse(null);
-            if (job != null) {
-                try {
-                    reporter.execute(() -> {
-                        try {
-                            requests.reportPaid(job, billingNo);
-                        } catch (RuntimeException failed) {
-                            LOGGER.warn("Portal payment requests were not reported after a payment; exceptionClass={}",
-                                    failed.getClass().getSimpleName());
-                        }
-                        try {
-                            // A balance that changed but is not cleared: the request for the old
-                            // amount is withdrawn and one for the new balance sent, as CARLOS.
-                            requests.replaceChangedRequests(job, billingNo);
-                        } catch (RuntimeException failed) {
-                            LOGGER.warn("Portal payment requests were not replaced after a payment; exceptionClass={}",
-                                    failed.getClass().getSimpleName());
-                        }
-                    });
-                } catch (RejectedExecutionException dropped) {
-                    // Queue full or pool shut down: the report is dropped, the row stays paid and
-                    // unsynced, and the always-on retry reports it.
-                    LOGGER.warn("A portal payment report was dropped; exceptionClass={}",
-                            dropped.getClass().getSimpleName());
-                }
+            // Existing requests can outlive the connection or its key. Keep changed amounts
+            // visible as needing withdrawal even when the worker cannot contact the portal.
+            PortalJobAssertionSigner job = portalConfigured.getAsBoolean()
+                    ? requests.settlementSigner().orElse(null) : null;
+            if (job == null) {
+                requests.replaceChangedRequests(null, billingNo);
+                return closed;
+            }
+            try {
+                reporter.execute(() -> {
+                    try {
+                        requests.reportPaid(job, billingNo);
+                    } catch (RuntimeException failed) {
+                        LOGGER.warn("Portal payment requests were not reported after a payment; exceptionClass={}",
+                                failed.getClass().getSimpleName());
+                    }
+                    try {
+                        // A balance that changed but is not cleared: the request for the old
+                        // amount is withdrawn and one for the new balance sent, as CARLOS.
+                        requests.replaceChangedRequests(job, billingNo);
+                    } catch (RuntimeException failed) {
+                        LOGGER.warn("Portal payment requests were not replaced after a payment; exceptionClass={}",
+                                failed.getClass().getSimpleName());
+                    }
+                });
+            } catch (RejectedExecutionException dropped) {
+                // A full queue or shutdown leaves the durable rows for the retry.
+                LOGGER.warn("A portal payment report was dropped; exceptionClass={}",
+                        dropped.getClass().getSimpleName());
             }
             return closed;
         } catch (RuntimeException failed) {

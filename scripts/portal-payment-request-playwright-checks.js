@@ -112,6 +112,34 @@ async function run({ throwIfCancelled }) {
     await screen.getByText('the request may have been sent', {exact: false}).waitFor();
     assert.equal(await screen.getByText('The request could not be sent', {exact: false}).count(), 0);
     await screen.close();
+    for (const reason of ['transport_failure', 'malformed_response', 'portal_unconfirmed']) {
+      const methods = [];
+      screen = await panelWith('withdraw-' + reason, fields => {
+        methods.push(fields.method);
+        return fields.method === 'withdraw'
+          ? [504, {ok: false, reason}]
+          : [200, {ok: true, requests: [{id: 10, status: 'open', category: 'other', amountCents: 2000}]}];
+      });
+      await screen.getByRole('button', {name: 'Withdraw'}).click();
+      await screen.getByText('retry Withdraw', {exact: false}).waitFor();
+      assert.doesNotMatch(await screen.locator('[data-role=status]').innerText(), /send again/i);
+      assert.ok(!methods.includes('create'));
+      await screen.close();
+    }
+    screen = await panelWith('withdrawn-replay', fields => fields.method === 'create'
+      ? [200, {ok: true, created: false, request: {status: 'withdrawn'}}]
+      : [200, {ok: true, requests: []}]);
+    await screen.getByRole('button', {name: 'Send payment request'}).click();
+    await screen.getByText('No new request was sent.', {exact: false}).waitFor();
+    await screen.close();
+    screen = await panelWith('withdrawal-needed', () => [200, {ok: true, eligible: false, refusal: 'settlement_unavailable',
+      requests: [{id: 11, status: 'withdraw_needed', category: 'other', amountCents: 2000},
+        {id: 12, status: 'withdrawn', paidAt: '2026-12-01T10:00:00Z', category: 'other', amountCents: 1000}]}]);
+    await screen.getByText('The patient may still see the old amount.', {exact: false}).waitFor();
+    await screen.getByText('Paid in CARLOS, withdrawn on the portal', {exact: true}).waitFor();
+    assert.equal(await screen.getByRole('button', {name: 'Withdraw'}).count(), 1);
+    assert.equal(await screen.locator('[data-role=create]').isHidden(), true);
+    await screen.close();
     // 3. A request past its due date reads Expired, with no Withdraw.
     screen = await panelWith('expired', () => [200, {ok: true, eligible: true, liveForOtherPatient: 0, requests: [
       {id: 4, status: 'expired', category: 'other', amountCents: 2000, dueOn: '2026-11-01', createdAt: '2026-10-01T10:00:00Z'}]}]);

@@ -63,10 +63,11 @@ public class PortalPaymentRequestDao {
      */
     public List<PortalPaymentRequest> findUnsettledForUpdate(int billingNo) {
         return entityManager.createQuery("from PortalPaymentRequest where billingNo = :billingNo "
-                        + "and status in (:pending, :open, :replacing) order by id", PortalPaymentRequest.class)
+                        + "and status in (:pending, :open, :needed, :replacing) order by id", PortalPaymentRequest.class)
                 .setParameter("billingNo", billingNo)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
                 .setParameter("open", PortalPaymentRequest.OPEN)
+                .setParameter("needed", PortalPaymentRequest.WITHDRAW_NEEDED)
                 .setParameter("replacing", PortalPaymentRequest.REPLACING)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
@@ -77,11 +78,12 @@ public class PortalPaymentRequestDao {
      */
     public List<Integer> findBillingNosWithUnsettled(int afterBillingNo, int limit) {
         return entityManager.createQuery("select distinct billingNo from PortalPaymentRequest "
-                        + "where billingNo > :after and status in (:pending, :open, :replacing) order by billingNo",
+                        + "where billingNo > :after and status in (:pending, :open, :needed, :replacing) order by billingNo",
                         Integer.class)
                 .setParameter("after", afterBillingNo)
                 .setParameter("pending", PortalPaymentRequest.PENDING)
                 .setParameter("open", PortalPaymentRequest.OPEN)
+                .setParameter("needed", PortalPaymentRequest.WITHDRAW_NEEDED)
                 .setParameter("replacing", PortalPaymentRequest.REPLACING)
                 .setMaxResults(limit).getResultList();
     }

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
@@ -79,20 +80,24 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
     protected String handleRequest() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo session = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String method = request.getParameter("method");
+        String level = "list".equals(method) ? SecurityInfoManager.READ : SecurityInfoManager.WRITE;
+        if (session == null || !security.hasPrivilege(session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST,
+                level, null)) {
+            throw new SecurityException("missing required sec object (_portal.payment_request)");
+        }
         if (!"POST".equals(request.getMethod())) {
             return methodNotAllowed(response);
         }
-        LoggedInInfo session = LoggedInInfo.getLoggedInInfoFromSession(request);
         int patient = positiveInt(request.getParameter("demographicNo"));
         if (patient <= 0) {
             return badRequest(response, "a patient must be selected");
         }
         requirePatientAccess(security, session, patient);
-        String method = request.getParameter("method");
         if (!Set.of("create", "list", "withdraw").contains(method == null ? "" : method)) {
             return badRequest(response, "unsupported payment request action");
         }
-        String level = "list".equals(method) ? SecurityInfoManager.READ : SecurityInfoManager.WRITE;
         requirePatientPrivilege(security, session, PortalStaffContextResolver.OBJECT_PAYMENT_REQUEST, level, patient);
         requirePatientPrivilege(security, session, OBJECT_BILLING, level, patient);
         int billingNo = positiveInt(request.getParameter("billingNo"));
@@ -196,12 +201,10 @@ public class PortalPaymentRequest2Action extends PortalJsonAction {
     private ObjectNode requestJson(PortalPaymentRequest row) {
         ObjectNode node = newPayload();
         node.put("id", row.getId());
-        // A request past its due date is expired whatever the stored status says (the next send closes
-        // it later, and so does the 15-minute retry when expiry is turned on), so staff never read "sent"
-        // for a request the patient can no longer pay. A request being replaced keeps its own label.
+        // Listing is read-only. Reflect the portal's actual expiry even before local cleanup.
         boolean unsettled = PortalPaymentRequest.OPEN.equals(row.getStatus())
                 || PortalPaymentRequest.PENDING.equals(row.getStatus());
-        node.put("status", unsettled && row.getDueOn().isBefore(LocalDate.now())
+        node.put("status", unsettled && row.pastExpiry(Clock.systemDefaultZone())
                 ? PortalPaymentRequest.EXPIRED : row.getStatus());
         node.put("category", row.getCategory());
         node.put("amountCents", row.getAmountCents());

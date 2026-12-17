@@ -120,7 +120,7 @@ class PortalPaymentRequestScenarioUnitTest {
         /** The DAO's "unsettled": pending, open, or being replaced after the balance changed. */
         private static boolean unsettled(PortalPaymentRequest row) {
             return PortalPaymentRequest.PENDING.equals(row.getStatus()) || PortalPaymentRequest.OPEN.equals(row.getStatus())
-                    || PortalPaymentRequest.REPLACING.equals(row.getStatus());
+                    || row.needsWithdrawal();
         }
         @Override public List<PortalPaymentRequest> findPaidNotSynced(int billingNo) {
             return rows.values().stream().filter(row -> row.getBillingNo() == billingNo
@@ -174,7 +174,7 @@ class PortalPaymentRequestScenarioUnitTest {
             String state, boolean created) {
         return new PatientPortalPaymentRequestDto.Creation(new PatientPortalPaymentRequestDto(id, PATIENT, "ref",
                 "uninsured_service", "clinic_instructions", "CAD", cents, 0, due, state, "FAKE staff",
-                CLOCK.instant(), CLOCK.instant(), null, null, null, null), created);
+                CLOCK.instant(), CLOCK.instant().plus(java.time.Duration.ofDays(90)), null, null, null, null), created);
     }
 
     /** One third-party payment row with the actual values staff saved. */
@@ -366,14 +366,13 @@ class PortalPaymentRequestScenarioUnitTest {
                 // A discount lowers what is owing; a credit adds to it (shouldAddACredit_toWhatIsOwing).
                 new Case("cleared by a discount", () -> payment("60.00", "40.00", "0.00", "0.00"), PATIENT,
                         PortalPaymentRequestException.Reason.NOTHING_OWING),
-                // Owing 0.004: something is owing, but it rounds to 0 cents, below the portal's least. The
-                // ledger reads each payment in whole cents (as the staff screen does), so the fraction of a
-                // cent is in the invoice total.
+                // The invoice total can carry a fraction of a cent. A balance rounding to zero
+                // is settled, just as when the ledger rounds the payment below.
                 new Case("less than a cent owing", () -> {
                     invoice.setTotal(new BigDecimal("100.004"));
                     payment("100.00", "0.00", "0.00", "0.00");
                 }, PATIENT,
-                        PortalPaymentRequestException.Reason.AMOUNT_OUT_OF_RANGE),
+                        PortalPaymentRequestException.Reason.NOTHING_OWING),
                 // A payment saved as 99.996 is 100.00 in the ledger's whole cents, as on the staff
                 // screen: the invoice is paid off, so nothing is owing (not "less than a cent").
                 new Case("paid 99.996 on 100.00", () -> payment("99.996", "0.00", "0.00", "0.00"), PATIENT,
@@ -432,13 +431,13 @@ class PortalPaymentRequestScenarioUnitTest {
     }
 
     @Test
-    void shouldLeaveAnUnpaidRequestOpen_inTheHourlyReconciliation() {
+    void shouldFlagTheOldAmountForWithdrawal_whenOnlyLocalReconciliationIsAvailable() {
         PortalPaymentRequest open = sendRequest();
         payment("40.00", "0.00", "0.00", "0.00");
 
         service.reconcileUnsettled(0, 100, true);
 
-        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.OPEN);
+        assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAW_NEEDED);
     }
 
     @Test
@@ -523,6 +522,40 @@ class PortalPaymentRequestScenarioUnitTest {
     }
 
     // ---- expired and terminal portal states (PortalPaymentRequestService:142)
+
+    @Test
+    void shouldSkipTheFormerPatientsPaidReport_whenTheRetryReadsAnInvoiceAfterReassignment() {
+        PortalPaymentRequest former = storedRow(PortalPaymentRequest.PAID, DUE, PATIENT);
+        invoice.setDemographicNo(PATIENT + 1);
+
+        new PortalPaymentRetryJob(service, () -> true, () -> false).runOnce();
+
+        verifyNoInteractions(portal);
+        assertThat(former.isPortalSynced()).isFalse();
+    }
+
+    @Test
+    void shouldWarnAboutOverdueReplacementOnly_whenTheInvoiceChangedPatients() {
+        LocalDate yesterday = LocalDate.now(CLOCK).minusDays(1);
+        storedRow(PortalPaymentRequest.REPLACING, yesterday, PATIENT + 1);
+        storedRow(PortalPaymentRequest.OPEN, yesterday, PATIENT + 1);
+        storedRow(PortalPaymentRequest.PENDING, yesterday, PATIENT + 1);
+        assertThat(service.countOpenForOtherPatients(PATIENT, INVOICE)).isOne();
+    }
+
+    @Test
+    void shouldLeaveAReplayedWithdrawalClosed_untilStaffExplicitlySendAgain() {
+        PortalPaymentRequest old = storedRow(PortalPaymentRequest.OPEN, DUE, PATIENT);
+        old.setAmountCents(10000);
+        when(portal.createPaymentRequest(eq(PATIENT), any(), same(STAFF)))
+                .thenReturn(confirmation(7, 10000, DUE, "withdrawn", false))
+                .thenReturn(confirmation(8, 10000, DUE, "sent", true));
+
+        assertThat(sendRequest().getStatus()).isEqualTo(PortalPaymentRequest.WITHDRAWN);
+        verify(portal).createPaymentRequest(eq(PATIENT), any(), same(STAFF));
+        assertThat(dao.rows).hasSize(1);
+        assertThat(sendRequest().getPortalRequestId()).isEqualTo(8L);
+    }
 
     @Test
     void shouldIssueANewRequest_whenTheOpenOneIsPastItsDueDate() {
@@ -687,8 +720,18 @@ class PortalPaymentRequestScenarioUnitTest {
             retry.shutdown();
         }
         PortalPaymentRetryJob unconfigured = new PortalPaymentRetryJob(service, () -> false, () -> true, () -> false);
-        unconfigured.start();
-        assertThat(unconfigured.isRunning()).isFalse();
+        try {
+            unconfigured.start();
+            assertThat(unconfigured.isRunning()).isTrue();
+            PortalPaymentRequest open = sendRequest();
+            payment("100.00", "0.00", "0.00", "0.00");
+            unconfigured.runOnce();
+            assertThat(open.getStatus()).isEqualTo(PortalPaymentRequest.PAID);
+            assertThat(open.isPortalSynced()).isFalse();
+            verify(portal, never()).reportPaidOperation(eq(PATIENT), any(), any(), any(), any());
+        } finally {
+            unconfigured.shutdown();
+        }
     }
 
     @Test

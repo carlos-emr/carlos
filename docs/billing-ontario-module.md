@@ -1205,12 +1205,12 @@ Every payment save that clears an invoice closes its portal payment requests in 
 the portal: the third-party payments screen, the billing correction page's settle, and its
 third-party payment. The portal is told as CARLOS itself, with the payment settlement job key,
 never under the clerk's portal rights, so a clerk without the portal payment object settles a
-request like anyone else. While the portal is configured, a retry runs every 15 minutes: it closes
-requests whose invoice is already paid and reports any paid request the portal has not confirmed
-(portal down, report queue full, a restart). A CARLOS restart resumes from the pending settlement
-reports in `portal_payment_request`. An unavailable portal or denied credential leaves the report
-pending. A report that finds a withdrawn request acknowledges the withdrawal and leaves its portal
-status intact. Staff see such a row as "Paid, not yet on the portal" until it is confirmed.
+request like anyone else. Local reconciliation runs after each save and every 15 minutes, even
+if the portal is disabled. Background reports resume from `portal_payment_request` once the portal
+and settlement key are available. A report locks the invoice and checks its patient and Bill-To
+again before contacting the portal. Corrections to that invoice wait for the report to finish or
+time out. The payment has already committed. Staff see "Paid, not yet on the portal" while a report
+is pending and "Paid in CARLOS, withdrawn on the portal" when the portal confirms a withdrawal.
 
 A payment save that changes the balance without clearing it (a part payment, a discount, a credit)
 replaces the open request, so the patient is never asked for more, or less, than is owing. CARLOS
@@ -1225,8 +1225,19 @@ always first. A request the portal already holds as paid stays paid and is not r
 that clears the balance while a withdrawal is in flight closes the request as paid. When the new
 balance cannot be asked for through the portal (over its maximum, a payer that is no longer the
 patient, or a due date that has passed), the old request is only withdrawn and the staff screen says
-why. (Its minimum is one cent and the ledger works in whole cents, so a balance under it is a paid
-invoice.) Refunds still do not raise the ledger balance (N2), so they do not trigger a replacement.
+why. CARLOS rounds the balance to whole cents before deciding whether anything is owed. Refunds
+still do not raise the ledger balance (N2), so they do not trigger a replacement.
+
+If the settlement key is lost, a changed request is flagged for manual withdrawal. The patient
+may still see the old amount. Authorized staff can withdraw it, or restoring the key lets the next
+pass finish the withdrawal. A transport or server error stops further replacement calls for that
+pass while local reconciliation continues.
+
+If a withdrawal finds no record of an unconfirmed send, the job retries the same operation for
+one day to catch a delayed create. It never replays the staff send. A final miss closes the row
+without a replacement. The job also stops waiting once the portal can no longer accept the create.
+For confirmed requests, CARLOS uses the earlier of the due date and the expiry returned by the portal.
+Each local change records the acting staff provider or the system provider and the update time.
 
 Give `patient_portal.job.payment-settlement.private_key` and `.key_id` their own Ed25519
 credentials and register the matching public key on the portal under `payment-settlement`. Its

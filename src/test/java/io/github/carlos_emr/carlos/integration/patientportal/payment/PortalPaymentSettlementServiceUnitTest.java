@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PortalJobAssertionSigner;
@@ -55,12 +54,16 @@ class PortalPaymentSettlementServiceUnitTest {
     }
 
     @Test
-    void shouldDoNothing_whenThePortalIsNotConfigured() {
+    void shouldReconcileLocallyWithoutContactingThePortal_whenThePortalIsNotConfigured() {
         PortalPaymentSettlementService service = new PortalPaymentSettlementService(requests, () -> false, Runnable::run);
+        when(requests.settleLocally(55)).thenReturn(1);
 
-        assertThat(service.afterPaymentSaved(55)).isZero();
+        assertThat(service.afterPaymentSaved(55)).isEqualTo(1);
 
-        verifyNoInteractions(requests);
+        verify(requests).settleLocally(55);
+        verify(requests).replaceChangedRequests(null, 55);
+        verify(requests, never()).settlementSigner();
+        verify(requests, never()).reportPaid(any(), eq(55));
     }
 
     @Test

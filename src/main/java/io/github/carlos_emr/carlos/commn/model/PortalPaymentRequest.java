@@ -27,6 +27,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Date;
 
@@ -43,7 +45,7 @@ import java.util.Date;
 @Table(name = "portal_payment_request")
 public class PortalPaymentRequest extends AbstractModel<Long> {
 
-    /** Created locally; the portal has not yet confirmed it, so the patient cannot see it. */
+    /** Created locally. A lost acknowledgement can leave it visible at the portal. */
     public static final String PENDING = "pending";
     /** The portal confirmed it: the patient can read it under Messages. */
     public static final String OPEN = "open";
@@ -53,10 +55,12 @@ public class PortalPaymentRequest extends AbstractModel<Long> {
     public static final String WITHDRAWN = "withdrawn";
     /**
      * Over without being paid or withdrawn: its due date passed, or the portal reported it expired
-     * (it expires there after 90 days). The patient can no longer see or pay it, and a new request
+     * (its lifetime is configurable). The patient can no longer see or pay it, and a new request
      * may be sent for the invoice.
      */
     public static final String EXPIRED = "expired";
+    /** The amount or payer changed while automatic withdrawal was unavailable. Staff can withdraw. */
+    public static final String WITHDRAW_NEEDED = "withdraw_needed";
     /**
      * A payment saved in CARLOS changed the invoice's balance while this request still asked for the
      * old amount: CARLOS is withdrawing it at the portal (the always-on retry finishes a withdraw the
@@ -121,6 +125,33 @@ public class PortalPaymentRequest extends AbstractModel<Long> {
     @Column(name = "paid_at")
     private Date paidAt;
 
+    @Column(name = "portal_expires_at")
+    private Date portalExpiresAt;
+
+    @Column(name = "withdraw_retry_until")
+    private Date withdrawRetryUntil;
+
+    @Column(name = "lastUpdateUser", length = 100, nullable = false)
+    private String lastUpdateUser;
+
+    @Column(name = "lastUpdateDate", nullable = false)
+    private Date lastUpdateDate;
+
+    public void recordUpdate(String providerNo, Instant now) {
+        lastUpdateUser = providerNo;
+        lastUpdateDate = Date.from(now);
+    }
+
+    /** The portal supplies its actual expiry, which can come before the invoice due date. */
+    public boolean pastExpiry(Clock clock) {
+        return dueOn.isBefore(LocalDate.now(clock))
+                || (portalExpiresAt != null && !portalExpiresAt.toInstant().isAfter(clock.instant()));
+    }
+
+    public boolean needsWithdrawal() {
+        return REPLACING.equals(status) || WITHDRAW_NEEDED.equals(status);
+    }
+
     @Override
     public Long getId() {
         return id;
@@ -155,4 +186,9 @@ public class PortalPaymentRequest extends AbstractModel<Long> {
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
     public Date getPaidAt() { return paidAt; }
     public void setPaidAt(Date paidAt) { this.paidAt = paidAt; }
+    public void setPortalExpiresAt(Date portalExpiresAt) { this.portalExpiresAt = portalExpiresAt; }
+    public Date getWithdrawRetryUntil() { return withdrawRetryUntil; }
+    public void setWithdrawRetryUntil(Date withdrawRetryUntil) { this.withdrawRetryUntil = withdrawRetryUntil; }
+    public String getLastUpdateUser() { return lastUpdateUser; }
+    public Date getLastUpdateDate() { return lastUpdateDate; }
 }
