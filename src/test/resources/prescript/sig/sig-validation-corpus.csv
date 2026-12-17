@@ -224,6 +224,16 @@ intermittent_every_other_week|Take 1 tab BID every other week x 4 weeks|TABLET|2
 intermittent_alternate_weeks|Take 1 tab daily alternate weeks x 8 weeks|TABLET|25.0mg|||1|1|OD||8|W|28|CALCULABLE
 intermittent_nonwhole_cycle|Take 1 tab daily 5 days on 2 days off x 10 days|TABLET|20.0mg|||1|1|||5|D|0|MANUAL_ONLY
 intermittent_alt_week_odd_weeks|Take 1 tab daily every other week x 5 weeks|TABLET|25.0mg|||1|1|||5|W|0|MANUAL_ONLY
+intermittent_3w_on_comma_off|Take 1 tablet daily for 3 weeks on, 1 week off x 12 weeks|TABLET|10.0mg|||1|1|OD||12|W|63|CALCULABLE
+intermittent_on_without_course|Take 1 tablet daily 21 days on, 7 off|TABLET|10.0mg|||1|1|||21|D|0|MANUAL_ONLY
+intermittent_on_ends_phrase|Take 1 tablet daily x 3 weeks on.|TABLET|10.0mg|||1|1|||3|W|0|MANUAL_ONLY
+course_on_empty_stomach|Take 1 tablet daily x 7 days on an empty stomach|TABLET|10.0mg|||1|1|OD||7|D|7|CALCULABLE
+course_on_waking|Take 1 tablet daily for 2 weeks on waking|TABLET|10.0mg|||1|1|OD||2|W|14|CALCULABLE
+course_on_affected_area|Apply BID x 2 weeks on affected area|CREAM|1%|||0|0|BID||2|W|0|MANUAL_ONLY
+course_on_upper_arm|Apply 1 patch weekly x 4 weeks on the upper arm|PATCH||||1|1|Q1Week|patch|4|W|4|CALCULABLE
+course_on_then_second_step|Take 1 tablet daily x 7 days on empty stomach then 2 tablets daily x 7 days|TABLET|10.0mg|||1|1|OD||14|D|21|CALCULABLE
+course_on_waking_each_eye|Instill 1 drop in each eye BID x 7 days on waking and at bedtime|DROPS|0.5%|||1|1|BID|OU|7|D|28|CALCULABLE
+course_on_cycle_length|Take 1 tablet daily x 21 days on a 28 day cycle|TABLET|10.0mg|||1|1|OD||21|D|21|CALCULABLE
 daytime_hourly_eye|Instill 1 drop OS Q2H during daytime x 7 days|OPHTHALMIC SOLUTION||||1|1||OS|7|D|0|CLARIFY_REQUIRED
 daytime_hourly_oral|Take 1 tab Q2H during the day x 5 days|TABLET|50.0mg|||1|1|||5|D|0|MANUAL_ONLY
 daytime_hourly_only|Take 1 tab Q4H daytime only x 7 days|TABLET|50.0mg|||1|1|||7|D|0|MANUAL_ONLY
@@ -252,6 +262,12 @@ hold_vital_spo2|Take 1 tab daily x 30 days. Hold if SpO2 < 92.|TABLET|10.0mg|||1
 hold_surgery|Take 1 tab daily x 30 days; withhold for surgery.|TABLET|81.0mg|||1|1|||30|D|0|MANUAL_ONLY
 hold_skip_morning|Take 1 tab BID x 30 days; skip morning dose before lab work.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
 hold_omit_bedtime|Take 1 tab BID x 30 days; omit bedtime dose if dizzy.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_for_sbp|Take 1 tab daily x 30 days. Hold for SBP < 90|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_for_diastolic|Take 1 tab daily x 30 days. Hold for diastolic BP < 50.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_tablet_until_checked|Take 1 tab daily x 30 days. Hold tablet until INR is checked.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_placed_until_review|Take 1 tab SL daily x 30 days. Hold tablet under the tongue until seen by the doctor.|TABLET|0.3mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_drops_in_eye_if|Instill 1 drop in each eye BID x 7 days. Hold drops in both eyes if redness occurs.|DROPS|0.5%|||1|1|||7|D|0|CLARIFY_REQUIRED
+hold_after_missed_dose_sentence|Take 1 tab daily x 30 days. If you miss a dose, skip it. Hold the next dose.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
 mod_increase_to|Take 1 tab daily x 30 days; increase dose to 2 tabs if needed.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
 mod_reduce_by|Take 2 tabs daily x 30 days; reduce dose by 1 tab if dizzy.|TABLET|5.0mg|||2|2|||30|D|0|MANUAL_ONLY
 mod_double_dose|Take 1 tab daily x 30 days; double the dose if fever occurs.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
@@ -259,6 +275,8 @@ mod_halve_dose|Take 1 tab daily x 30 days; halve the dose if lightheaded.|TABLET
 mod_cut_in_half|Take 1 tab daily x 30 days; cut dose in half if side effects occur.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
 mod_extra_tab|Take 1 tab daily x 30 days; take an extra tablet before exercise.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
 mod_additional_puff|Inhale 2 puffs BID x 30 days; 1 additional puff before sports.|INHALER||||2|2|||30|D|0|MANUAL_ONLY
+mod_extra_bare|Take 1 tab daily x 30 days. Take an extra if pain persists.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+mod_extra_half_tab|Take 1 tab daily x 30 days. Take an extra half tablet at bedtime.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
 negated_do_not_skip|Take 1 tab daily x 30 days. Do not skip doses.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
 negated_dont_double|Take 1 tab daily x 30 days. Don't double the dose.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
 negated_do_not_double|Take 1 tab daily x 30 days. Do not double the dose.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
@@ -267,6 +285,16 @@ physical_inhaler_breath_hold|Inhale 2 puffs BID x 30 days. Hold breath for 10 se
 physical_sublingual_hold|Take 1 tab SL daily x 30 days. Hold under tongue until dissolved.|TABLET||||1|1|OD|SL|30|D|30|CALCULABLE
 physical_bottle_upright|Instill 1 drop OS QHS x 30 days. Hold bottle upright.|OPHTHALMIC SOLUTION||||1|1|QHS|OS|30|D|30|CALCULABLE
 physical_hold_meals|Take 1 tab daily x 30 days. Hold meals for 1 hour.|TABLET|50.0mcg|||1|1|OD||30|D|30|CALCULABLE
+physical_tablet_under_tongue|Take 1 tab SL daily x 30 days. Hold tablet under the tongue until dissolved.|TABLET|0.3mg|||1|1|OD|SL|30|D|30|CALCULABLE
+physical_tablet_until_it_dissolves|Take 1 tab SL daily x 30 days. Hold the tablet under your tongue until it dissolves.|TABLET|0.3mg|||1|1|OD|SL|30|D|30|CALCULABLE
+physical_tablet_in_mouth|Take 1 tab daily x 30 days. Hold the tablet in your mouth for 30 seconds before swallowing.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+physical_drop_in_eye|Instill 1 drop in each eye BID x 7 days. Hold the drop in the eye by closing it for 1 minute.|DROPS|0.5%|||1|1|BID|OU|7|D|28|CALCULABLE
+physical_puff_seconds|Inhale 2 puffs BID x 30 days. Hold the puff for 10 seconds.|INHALER||||2|2|BID||30|D|120|CALCULABLE
+counsel_extra_glass_of_water|Take 1 tab daily x 30 days. Take an extra glass of water.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+counsel_extra_contraception|Take 1 tab daily x 30 days. Use an extra method of contraception for 7 days.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+counsel_missed_dose_skip_it|Take 1 tab daily x 30 days. If you miss a dose, skip it and take the next dose at the usual time.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+counsel_missed_dose_passive|Take 1 tab daily x 30 days. If a dose is missed, skip the missed dose and resume the usual schedule.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+counsel_forget_to_take|Take 1 tab daily x 30 days. If you forget to take a dose, skip it.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
 #
 # ============================================================================
 # 10. Monitoring, test supplies, vehicles, limits, and dispensing counts

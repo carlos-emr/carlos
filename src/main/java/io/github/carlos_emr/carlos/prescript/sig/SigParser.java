@@ -99,7 +99,8 @@ public final class SigParser {
         String written = rawText == null ? "" : rawText;
         ParsedSig parsed = parseInternal(written, ctx, false);
 
-        if (parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
+        // A custom note keeps no quantity, so a count written in it has nothing to disagree with.
+        if (!ctx.customNote() && parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
             String recordedUnit = ctx.hasQuantityUnit() ? ctx.unitName().strip() : null;
             if (DispenseCalculator.conflictingDispenseCount(
                     written, BigDecimal.valueOf(parsed.suggestedQuantity()), recordedUnit)) {

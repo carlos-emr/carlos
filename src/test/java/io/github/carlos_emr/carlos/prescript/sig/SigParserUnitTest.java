@@ -474,4 +474,81 @@ class SigParserUnitTest {
         assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
         assertThat(parsed.suggestedQuantity()).isNull();
     }
+
+    @Test
+    @DisplayName("should not ask a custom note to reconcile a dispensing count it has no quantity for")
+    void shouldNotClarifyDispensingCount_whenContextIsCustomNote() {
+        ProductContext customNote = new ProductContext("", "", "", "", "", "", true);
+        ProductContext productCard = new ProductContext("TABLET", "10.0mg", "", "", "", "", false);
+
+        for (String sig : List.of(
+                "Take 1 tab daily x 30 days. Dispense 60 tablets",
+                "Take 1-2 tabs q4-6h prn x 5 days. Dispense 20 tablets")) {
+            ParsedSig note = parser.parse(sig, customNote);
+            assertThat(note.clarifications()).as(sig).isEmpty();
+            assertThat(note.eligibility()).as(sig).isEqualTo(QuantityEligibility.CALCULABLE);
+
+            ParsedSig card = parser.parse(sig, productCard);
+            assertThat(card.clarifications()).as(sig).anyMatch(message -> message.contains("dispensing quantity"));
+            assertThat(card.eligibility()).as(sig).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
+            assertThat(card.suggestedQuantity()).as(sig).isZero();
+        }
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}, qty {2}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet daily x 7 days on an empty stomach | OD | 7",
+            "Take 1 tablet daily for 2 weeks on waking | OD | 14",
+            "Take 1 tablet daily x 7 days on days of dialysis | OD | 7",
+            "Take 1 tablet daily x 21 days on a 28 day cycle | OD | 21",
+            "Take 1 tablet daily x 2 weeks on then stop | OD | 14",
+            "Take 1 tablet daily for 3 weeks on, 1 week off x 12 weeks | OD | 63",
+            "Take 1 tablet daily for 3 weeks on and 1 week off x 12 weeks | OD | 63",
+            "Take 1 tablet daily 21 days on / 7 days off x 12 weeks | OD | 63"
+    })
+    @DisplayName("should read on after a course as a preposition unless a cycle is written")
+    void shouldKeepSchedule_whenOnAfterCourseOpensNoCycle(String sig, String frequency, int quantity) {
+        ParsedSig parsed = parser.parse(sig, new ProductContext("TABLET", "10.0mg", "", "", "", "", false));
+
+        assertThat(parsed.frequencyCode()).isEqualTo(frequency);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.CALCULABLE);
+    }
+
+    @Test
+    @DisplayName("should withhold the quantity when an on/off cycle is written without a course it divides")
+    void shouldWithholdQuantity_whenOnOffCycleHasNoWholeCourse() {
+        for (String sig : List.of(
+                "Take 1 tablet daily 21 days on, 7 off",
+                "Take 1 tablet daily 3 weeks on with 1 week off x 12 weeks",
+                "Take 1 tablet daily x 3 weeks on.",
+                "Take 1 tablet daily x 3 weeks on",
+                "Take 1 tablet daily x 2 weeks on/off",
+                "Take 1 tablet daily x 5 days on 2 days off")) {
+            ParsedSig parsed = parser.parse(sig, new ProductContext("TABLET", "10.0mg", "", "", "", "", false));
+
+            assertThat(parsed.frequencyCode()).as(sig).isEmpty();
+            assertThat(parsed.suggestedQuantity()).as(sig).isNull();
+            assertThat(parsed.eligibility()).as(sig).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        }
+    }
+
+    @Test
+    @DisplayName("should parse a long run of on-phrases and counselling sentences within the time budget")
+    void shouldParseWithinTimeBudget_whenOnPhrasesAndCounsellingRepeat() {
+        // Each look for an "off" half, a withholding condition or a missed-dose lead reads a bounded
+        // window, so the cost stays proportional to the length. This is a budget, not a scaling proof.
+        List<String> inputs = List.of(
+                "Take 1 tab daily x 7 days " + "3 weeks on the arm ".repeat(3000),
+                "Take 1 tab daily x 7 days. If you miss a dose " + "skip it and ".repeat(5000),
+                "Take 1 tab daily x 7 days. " + "Hold the tablet under the tongue and ".repeat(2000),
+                "Take 1 tab daily x 7 days. " + "Take an extra glass of water and ".repeat(2000));
+        parser.parse("Take 1 tab daily x 7 days", ProductContext.EMPTY);
+
+        assertTimeout(Duration.ofSeconds(10), () -> {
+            for (String input : inputs) {
+                assertThat(parser.parse(input, ProductContext.EMPTY)).isNotNull();
+            }
+        });
+    }
 }

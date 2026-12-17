@@ -207,7 +207,19 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. If dizzy, hold.",
                 "Take 1 tablet daily for 7 days. Hold at bedtime if sedated.",
                 "Take 1 tablet daily for 7 days. Hold in morning before labs.",
-                "Take 1 tablet daily for 7 days. Hold until INR < 3.0."
+                "Take 1 tablet daily for 7 days. Hold until INR < 3.0.",
+                "Take 1 tablet daily for 7 days. Hold for SBP < 90.",
+                "Take 1 tablet daily for 7 days. Hold for DBP < 50.",
+                "Take 1 tablet daily for 7 days. Hold for systolic BP < 90.",
+                "Take 1 tablet daily for 7 days. Hold tablet until INR is checked.",
+                "Take 1 tablet daily for 7 days. Hold the dose in the morning.",
+                "Take 1 tablet daily for 7 days. Hold it for 2 days.",
+                "Take 1 tablet daily for 7 days. Hold the dose under 60 bpm.",
+                "Take 1 tablet daily for 7 days. Hold dose between 10 pm and 6 am.",
+                "Take 1 tablet daily for 7 days. Hold tablet under the tongue until seen by the doctor.",
+                "Take 1 tablet daily for 7 days. Hold tablets in the mouth if dizzy.",
+                "Take 1 tablet daily for 7 days. Skip it on dialysis days.",
+                "Take 1 tablet daily for 7 days. If you miss a dose, skip it. Hold the next dose."
         })
         void shouldWithholdQuantity_whenDirectionsContainHeldOrSkippedDose(String directions) {
             assertNoFrequencyOrQuantity(directions);
@@ -225,6 +237,11 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Halve the dose if side effects occur.",
                 "Take 1 tablet daily for 7 days. Take 2 tablets if pain is severe.",
                 "Take 1 tablet daily for 7 days. Take an extra tablet at bedtime if needed.",
+                "Take 1 tablet daily for 7 days. Take an extra half tablet at bedtime.",
+                "Take 1 tablet daily for 7 days. Take an extra 5 mg before exercise.",
+                "Take 1 tablet daily for 7 days. Take an extra one at bedtime.",
+                "Take 1 tablet daily for 7 days. Take an extra if pain persists.",
+                "Take 1 tablet daily for 7 days. Take an extra.",
                 "Take 1 tablet daily for 7 days, plus 1 tablet at bedtime.",
                 "Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain",
                 "Take 1 tablet daily for 7 days. Check BP daily. BP at home >100, BID",
@@ -273,7 +290,22 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet BID x 7 days. Do not hold medication without calling clinic. | BID | 14",
                 "Take 1 tablet BID x 7 days. Take with 1 glass of water. | BID | 14",
                 "Take 1 tablet BID x 7 days. Take with 250 mL of water. | BID | 14",
-                "Instill 1 drop in each eye BID x 7 days. Hold pressure on inner corner of eye for 1 minute. | BID | 28"
+                "Instill 1 drop in each eye BID x 7 days. Hold pressure on inner corner of eye for 1 minute. | BID | 28",
+                "Take 1 tablet SL daily x 30 days. Hold tablet under the tongue until dissolved. | OD | 30",
+                "Take 1 tablet SL daily x 30 days. Hold the tablet under your tongue until it dissolves. | OD | 30",
+                "Take 1 tablet SL daily x 30 days. Hold until it has dissolved. | OD | 30",
+                "Take 1 tablet daily x 30 days. Hold the tablet in your mouth for 30 seconds before swallowing. | OD | 30",
+                "Take 1 tablet daily x 30 days. Hold tablet between cheek and gum. | OD | 30",
+                "Inhale 2 puffs BID x 30 days. Hold the puff for 10 seconds. | BID | 120",
+                "Instill 1 drop in each eye BID x 7 days. Hold the drop in the eye by closing it for 1 minute. | BID | 28",
+                "Instill 1 drop in each eye BID x 7 days. Hold the drop in the eye for 1 minute after instilling. | BID | 28",
+                "Take 1 tablet daily x 30 days. Take an extra glass of water. | OD | 30",
+                "Take 1 tablet daily x 30 days. Take an extra 2 glasses of water. | OD | 30",
+                "Take 1 tablet daily x 30 days. Use an extra method of contraception for 7 days. | OD | 30",
+                "Take 1 tablet daily x 30 days. If you miss a dose, skip it and take the next dose at the usual time. | OD | 30",
+                "Take 1 tablet daily x 30 days. If a dose is missed, skip the missed dose and resume the usual schedule. | OD | 30",
+                "Take 1 tablet daily x 30 days. If you forget to take a dose, skip it. | OD | 30",
+                "Take 1 tablet daily x 30 days. Skip the missed dose if it is almost time for the next one. | OD | 30"
         })
         void shouldPreserveQuantity_forNonDoseHoldAndAdministrationAdvice(
                 String directions, String frequency, String quantity) {
@@ -319,7 +351,10 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet twice daily every other week for 4 weeks | 28 | 4 | W",
                 "Take 1 tablet PO daily 21 days on, 7 days off for 12 weeks | 63 | 12 | W",
                 "Take 1 tablet PO daily 5 days on, 2 days off for 4 weeks | 20 | 4 | W",
-                "Take 1 tablet PO daily 3 days on, 4 days off for 2 weeks | 6 | 2 | W"
+                "Take 1 tablet PO daily 3 days on, 4 days off for 2 weeks | 6 | 2 | W",
+                "Take 1 tablet daily for 3 weeks on, 1 week off x 12 weeks | 63 | 12 | W",
+                "Take 1 tablet daily for 3 weeks on 1 week off x 12 weeks | 63 | 12 | W",
+                "Take 1 tablet daily 21 days on / 7 days off x 12 weeks | 63 | 12 | W"
         })
         void shouldCountOnlyTreatmentDays_forSupportedIntermittentOralSchedules(
                 String directions, String expectedQuantity, String expectedDuration, String expectedUnit) {
@@ -363,12 +398,44 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet Q2H daytime only for 7 days",
                 "Take 1 tablet twice daily every other week for 3 weeks",
                 "Take 1 tablet PO daily 5 days on, 2 days off for 10 days",
-                "Take 1 tablet PO daily 5 days on, 2 days off"
+                "Take 1 tablet PO daily 5 days on, 2 days off",
+                "Take 1 tablet daily 21 days on, 7 off",
+                "Take 1 tablet daily 3 weeks on with 1 week off x 12 weeks",
+                "Take 1 tablet daily x 3 weeks on.",
+                "Take 1 tablet daily x 2 weeks on/off"
         })
         void shouldWithholdQuantity_forUnsupportedOralIntermittentOrDaytimeSchedules(String directions) {
             var rx = parse(directions, "10 mg", "TABLET");
             assertThat(rx.getQuantity()).isEqualTo("0");
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        /**
+         * After a course, "on" is usually a preposition. It opens an on/off cycle only when it ends
+         * its phrase or the "off" half follows, so these directions keep their schedule and supply.
+         * The two-step row has no suggestion site because a taper's first dose cannot describe the course.
+         */
+        @ParameterizedTest(name = "{0} -> {3}, qty {4}")
+        @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet daily x 7 days on an empty stomach | 10 mg | TABLET | OD | 7 | 1",
+                "Take 1 tablet daily for 2 weeks on waking | 10 mg | TABLET | OD | 14 | 1",
+                "Take 1 tablet daily x 21 days on a 28 day cycle | 10 mg | TABLET | OD | 21 | 1",
+                "Apply BID x 2 weeks on affected area | 1 % | CREAM | BID | 0 | 1",
+                "Apply BID x 2 weeks on affected area, wash off after 10 minutes | 1 % | CREAM | BID | 0 | 1",
+                "Apply 1 patch weekly x 4 weeks on the upper arm | '' | PATCH | Q1Week | 4 | 1",
+                "Apply 1 patch daily x 2 weeks on the upper arm. Take off before showering. | '' | PATCH | OD | 14 | 1",
+                "Take 1 tablet daily x 7 days on empty stomach then 2 tablets daily x 7 days | 10 mg | TABLET | OD | 21 | 0",
+                "Instill 1 drop in each eye BID x 7 days on waking and at bedtime | 0.5 % | DROPS | BID | 28 | 2"
+        })
+        void shouldKeepSchedule_whenCourseIsFollowedByOrdinaryOnPhrase(
+                String directions, String dosage, String drugForm, String expectedFrequency,
+                String expectedQuantity, int expectedSites) {
+            var rx = parse(directions, dosage, drugForm);
+            assertThat(rx.getFrequencyCode()).isEqualTo(expectedFrequency);
+            assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(expectedSites);
+            assertThat(RxUtil.eyeDirectionClarification(directions, drugForm)).isNull();
         }
 
         @ParameterizedTest(name = "{0} (form={1}) -> qty {2}, sites {3}")
@@ -395,6 +462,67 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             var rx = parse("Prendre 1 ou 2 comprimes BID x 7 days", "500 mg", "TABLET");
             assertThat(rx.getRoute()).doesNotContainIgnoringCase("OU");
             assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), "TABLET")).isNull();
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4b. Dispensing counts written in a custom note
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("dispensing counts in custom notes and on product cards")
+    class DispensingCountInCustomNote {
+
+        private static final String DISPENSING_MESSAGE = "dispensing quantity";
+
+        private static Prescription parseCustomNote(String directions) {
+            var rx = new Prescription(0, "999998", 0);
+            rx.setCustomNote(true);
+            rx.setSpecial(directions);
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getSpecial()).isEqualTo(directions);
+            return rx;
+        }
+
+        /**
+         * A custom note keeps no quantity, so a count written in it has nothing to disagree with.
+         * A violation here would block the save with no quantity field to correct.
+         */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tab daily x 30 days. Dispense 60 tablets",
+                "Take 1-2 tabs q4-6h prn x 5 days. Dispense 20 tablets",
+                "Take 1 tablet BID for 7 days (dispense 7 tablets)"
+        })
+        void shouldNotFlagDispensingCount_whenDirectionsAreCustomNote(String directions) {
+            var rx = parseCustomNote(directions);
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            // The facade discards a custom note's quantity; the entity stores that as "0".
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tab daily x 30 days. Dispense 60 tablets",
+                "Take 1-2 tabs q4-6h prn x 5 days. Dispense 20 tablets",
+                "Take 1 tablet BID for 7 days (dispense 7 tablets)"
+        })
+        void shouldFlagDispensingCount_whenSameDirectionsAreOnProductCard(String directions) {
+            var rx = parse(directions, "10 mg", "TABLET");
+            assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains(DISPENSING_MESSAGE));
+            assertThat(rx.getQuantity()).isEqualTo("0");
+        }
+
+        /** Only the dispensing-count check is skipped: a custom note still gets its other clarifications. */
+        @Test
+        void shouldKeepOtherClarifications_whenCustomNoteIsAmbiguous() {
+            var rx = new Prescription(0, "999998", 0);
+            rx.setCustomNote(true);
+            rx.setDrugForm(OPHTHALMIC_FORM);
+            rx.setSpecial("Instill 1 drop OD x 7 days. Dispense 60 drops");
+            RxUtil.instrucParser(rx);
+            assertThat(rx.getPolicyViolations()).anyMatch(message -> message.contains("OD can mean"));
+            assertThat(rx.getPolicyViolations()).noneMatch(message -> message.contains(DISPENSING_MESSAGE));
         }
     }
 
