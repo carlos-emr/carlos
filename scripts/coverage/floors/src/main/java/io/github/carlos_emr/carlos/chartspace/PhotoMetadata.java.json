@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoMetadata.java",
   "kind": "floor",
   "floor": {
-    "branches": 98.89502762430939,
+    "branches": 98.93048128342247,
     "instructions": 100.0,
     "lines": 100.0,
-    "sourceBlob": "7cd663891bccc17ff27d837ecb33f3c9d30aacc5"
+    "sourceBlob": "65a2136acd90c690eda86965aac434a46bc5a413"
   },
-  "evidenceSha256": "5ad458226b9a1772a2d29ec3f811651043e1bc0118f912adcb05dc9ef0b3ae56"
+  "evidenceSha256": "5f8148c699dd4e838abc883229c6f4cc6d67ce01471a1344f81fcd6614d086af"
 }
