@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -127,12 +129,25 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         assertThat(archived.getValue().getSeqNum()).isEqualTo("0000042");
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"abc", "2147483648"})
+    void shouldRejectInvalidMasterNumber_beforeStartingAnArchive(String masterNo) {
+        var history = new BillingHistoryDAO();
+
+        assertThatThrownBy(() -> history.createBillingHistoryArchive(masterNo))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid billing master number");
+        assertThatThrownBy(() -> history.createBillingHistoryArchive(masterNo, "0000001"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid billing master number");
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockBillingHistoryDao);
+    }
+
     @Test
     void shouldKeepIncomingSequence_whenArchivingAfterRollover() {
         var refusals = createAndRegisterMock(TeleplanC12Dao.class);
         var payments = createAndRegisterMock(TeleplanS00Dao.class);
         when(mockBillingmasterDao.findCurrentBillState("41"))
-                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "O", "27.90", "1"));
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "R", "27.90", "1"));
 
         new BillingHistoryDAO().createBillingHistoryArchive("41", "0000001");
 

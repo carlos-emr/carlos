@@ -272,6 +272,12 @@ and an eligible legacy refusal without evidence of a completed rejection
 both return HTTP 409. No payment header, detail, status change, receipt or
 history entry from that attempt commits.
 
+Local edits normally archive the greatest available sequence. When that
+sequence matches a legacy C12 with neither a receipt nor an archived
+rejection, a local edit to rejected status leaves the sequence blank.
+Reopening the claim and replaying that C12 must still return HTTP 409.
+The Invoice List continues to show the greatest sequence.
+
 Check the submission and claim history before retrying. The original staged
 file stays in the document directory. Use a fresh filename for a corrected
 upload only after confirming that it contains no posted payments. The BC

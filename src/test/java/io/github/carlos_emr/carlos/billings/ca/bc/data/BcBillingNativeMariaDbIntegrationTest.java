@@ -399,13 +399,54 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal() {
+        var legacy = refusal(MASTER, "0000043");
+        refusals.persist(legacy);
+        remittance("0000321", "20261016"); // The lower payment sequence is read last.
+        jdbc.update("UPDATE billingmaster SET billingstatus=?, paymentMethod='1' WHERE billingmaster_no=?",
+                MSPReconcile.REJECTED, MASTER);
+        String folio = String.valueOf(MASTER);
+        assertThat(new MSPReconcile().getMaxSeqNum(folio)).isEqualTo("0000043");
+        new BillingHistoryDAO().createBillingHistoryArchive(folio);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("");
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000043")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + legacy.getId())).isEmpty();
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed() {
+        refusals.persist(refusal(MASTER, "0000041"));
+        remittance("0000321", "20261016");
+        jdbc.update("UPDATE billingmaster SET billingstatus=?, paymentMethod='1' WHERE billingmaster_no=?",
+                MSPReconcile.REJECTED, MASTER);
+
+        new BillingHistoryDAO().createBillingHistoryArchive(String.valueOf(MASTER));
+        entityManager.flush();
+
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("0000042");
+    }
+
+    @Test
     void shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection() {
         var old = refusal(MASTER, "0000005");
         old.setFileName("old.txt");
         refusals.persist(old);
         jdbc.update("INSERT INTO billing_history (billingmaster_no, billingstatus, seqNum) VALUES (?,?,'0000005')",
                 MASTER, MSPReconcile.REJECTED);
+        assertThat(refusals.hasUnconfirmedRefusal(MASTER, "0000005")).isFalse();
         refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(refusals.hasUnconfirmedRefusal(MASTER, "0000005")).isFalse();
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
         assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",

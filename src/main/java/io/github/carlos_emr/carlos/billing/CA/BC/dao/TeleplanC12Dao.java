@@ -241,6 +241,20 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         entityManager.persist(receipt);
     }
 
+    /** A local edit must never supply the first evidence of an interrupted C12 rejection. */
+    public boolean hasUnconfirmedRefusal(int folio, String sequence) {
+        return !entityManager.createQuery("""
+                SELECT t.id FROM TeleplanC12 t
+                 LEFT JOIN TeleplanResponseLog r ON r.transactionNo = concat('C12:', cast(t.id as string))
+                    AND r.result = 'C12_RECORDED'
+                 WHERE t.officeFolioClaimNo = :claimNo AND t.dataSeq = :seq
+                   AND r.msgs IS NULL AND
+                """ + LOCAL_CLAIM, Integer.class)
+                .setParameter("claimNo", String.format(java.util.Locale.ROOT, "%07d", folio))
+                .setParameter("seq", sequence)
+                .setMaxResults(1).getResultList().isEmpty() && !hasArchivedRejection(folio, sequence);
+    }
+
     private boolean hasArchivedRejection(int folio, String sequence) {
         return !entityManager.createQuery("""
                 SELECT h.id FROM BillingHistory h WHERE h.billingMasterNo = :folio

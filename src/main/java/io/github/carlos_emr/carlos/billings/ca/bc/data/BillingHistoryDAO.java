@@ -38,6 +38,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -149,15 +150,21 @@ public class BillingHistoryDAO {
     }
 
     private void withCurrentBillState(String billMasterNo, String remittanceSequence, Consumer<BillHistory> archive) {
+        final int masterNo;
+        try {
+            masterNo = Integer.parseInt(billMasterNo);
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Invalid billing master number", invalid);
+        }
         if (remittanceSequence != null) {
             // C12 and S01–S04 imports already hold the claim lock in their transaction.
-            archive.accept(getCurrentBillItemState(billMasterNo, remittanceSequence));
+            archive.accept(getCurrentBillItemState(masterNo, remittanceSequence));
             return;
         }
         // Hold the same row lock from before the state and sequence reads through the history write.
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
-            var claim = SpringUtils.getBean(BillingmasterDAO.class).lockForRemittance(Integer.parseInt(billMasterNo));
-            archive.accept(claim == null ? null : getCurrentBillItemState(billMasterNo, null));
+            var claim = SpringUtils.getBean(BillingmasterDAO.class).lockForRemittance(masterNo);
+            archive.accept(claim == null ? null : getCurrentBillItemState(masterNo, null));
         });
     }
 
@@ -165,16 +172,17 @@ public class BillingHistoryDAO {
      * Returns a BillHistoryItem representing the current state of a BillingMaster record.
      * Returns null if no record exists for the supplied billingMaster number
      *
-     * @param billMasterNo String
+     * @param masterNo billing master number
      * @param remittanceSequence sequence from the current record, or null outside a remittance import
      * @return BillHistoryItem
      */
-    private BillHistory getCurrentBillItemState(String billMasterNo, String remittanceSequence) {
+    private BillHistory getCurrentBillItemState(int masterNo, String remittanceSequence) {
+        String billMasterNo = Integer.toString(masterNo);
         BillHistory history = null;
         BillingmasterDAO.BillStateRow values = SpringUtils.getBean(BillingmasterDAO.class).findCurrentBillState(billMasterNo);
         if (values != null) {
             history = new BillHistory();
-            history.setBillingMasterNo(Integer.parseInt(billMasterNo));
+            history.setBillingMasterNo(masterNo);
             history.setPractitioner_no(values.practitionerNo());
             history.setBillingtype(values.billingType());
             history.setBillingStatus(values.status());
@@ -183,7 +191,12 @@ public class BillingHistoryDAO {
             if (remittanceSequence != null) {
                 history.setSeqNum(remittanceSequence);
             } else if (!MSPReconcile.BILLTYPE_PRI.equals(history.getBillingtype())) {
-                history.setSeqNum(new MSPReconcile().getMaxSeqNum(billMasterNo));
+                String sequence = new MSPReconcile().getMaxSeqNum(billMasterNo);
+                // Legacy C12 recovery treats a matching rejected archive as proof the import completed.
+                if (!MSPReconcile.REJECTED.equals(values.status())
+                        || !SpringUtils.getBean(TeleplanC12Dao.class).hasUnconfirmedRefusal(masterNo, sequence)) {
+                    history.setSeqNum(sequence);
+                }
             }
         }
         return history;

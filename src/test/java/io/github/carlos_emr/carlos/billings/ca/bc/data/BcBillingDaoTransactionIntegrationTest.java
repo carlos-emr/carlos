@@ -109,6 +109,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         String history = "select seqNum from billing_history where billingmaster_no=?";
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             TeleplanS00 payment = new TeleplanS00();
+            payment.setS21Id(95546);
             payment.setOfficeNo(String.format(java.util.Locale.ROOT, "%07d", masterId));
             payment.setS00Type("S01");
             payment.setDataSeq("0000102");
