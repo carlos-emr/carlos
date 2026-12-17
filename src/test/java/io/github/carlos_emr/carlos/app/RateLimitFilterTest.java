@@ -313,6 +313,26 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldThrottleLoopbackOnTokenRoute_whenExemptionsAreEmptyAndForwardedAddressMatches() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("");
+            filter.init(mock(FilterConfig.class));
+            when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+            when(request.getHeader("X-Forwarded-For")).thenReturn("127.0.0.1");
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/token");
+            when(request.getServletPath()).thenReturn("/oauth2/token");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+            verify(response).setStatus(429);
+        }
+
+        @Test
         void shouldPreventCaching_whenMobileAuthorizationIsThrottled() throws Exception {
             initFilter(true, 1, 60);
             when(request.getRequestURI()).thenReturn("/carlos/oauth2/authorize");

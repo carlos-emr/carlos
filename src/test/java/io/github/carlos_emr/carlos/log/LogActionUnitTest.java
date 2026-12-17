@@ -285,6 +285,26 @@ class LogActionUnitTest {
 
     @Test
     @Tag("create")
+    void shouldKeepReadAuditsIndependentAndJoinWrites_whenRecordingMobileActivity() {
+        OscarLogDao dao = mock(OscarLogDao.class);
+        LogAction.setOscarLogDaoForTesting(dao);
+        LoggedInInfo actor = loggedInInfo();
+
+        LogAction.addLogSynchronousInNewTransaction(actor, "read", "synthetic");
+        LogAction.addLogStrictInNewTransaction(actor, "Mobile.profile", "authorized", "grant", null, null);
+        LogAction.addLogStrict("999998", "Mobile.revoke", "device", "assignment", null, null, null);
+
+        verify(dao).persistInNewTransaction(argThat((OscarLog row) ->
+                "read".equals(row.getAction()) && "synthetic".equals(row.getData())));
+        verify(dao).persistInNewTransaction(argThat((OscarLog row) ->
+                "Mobile.profile".equals(row.getAction()) && "grant".equals(row.getContentId())
+                        && "999998".equals(row.getProviderNo())));
+        verify(dao).persist(argThat((OscarLog row) ->
+                "Mobile.revoke".equals(row.getAction()) && "assignment".equals(row.getContentId())));
+    }
+
+    @Test
+    @Tag("create")
     void shouldPersistCompleteRowInTheCallingThread_fromSynchronousLoggedInInfoAudit() {
         OscarLogDao oscarLogDao = mock(OscarLogDao.class);
         LogAction.setOscarLogDaoForTesting(oscarLogDao);
