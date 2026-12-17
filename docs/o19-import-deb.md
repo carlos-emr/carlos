@@ -33,7 +33,9 @@ Check those dependencies separately in the browser and PDF.
 For provider stamps, the PDF renderer recognizes a literal file or a
 literal folder followed by the standard `consult_sig_` prefix, provider
 number and `.png`. The filename may be in a separate variable joined with
-`+` or `concat()`. The provider number comes from the saved form. If a script computes a folder
+`+` or `concat()`. The renderer also recognizes
+`concat('consult_sig_', provider, '.png')` after a literal directory. The
+provider number comes from the saved form. If a script computes a folder
 at runtime, check the preview before sending. The renderer cannot infer
 arbitrary JavaScript paths or search other folders for a substitute.
 

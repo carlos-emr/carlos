@@ -263,19 +263,39 @@ public final class EFormRenderPdfHtmlComposer {
     // Parentheses can group the URL, the prefix or the filename in a concatenation.
     // Match the literal and variable forms only. Never evaluate a form's JavaScript.
     private static final Pattern VARIABLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([\\w$]++)\\s*+=");
-    private static final Pattern STAMP_JOIN = Pattern.compile("['\"][\\s)]*+(?:\\+|\\.\\s*+concat\\s*+\\()");
-    private static final Pattern STAMP_VALUE = Pattern.compile("['\"]consult_sig_" + STAMP_JOIN.pattern());
+    private static final Pattern STAMP_JOIN = Pattern.compile("\\+|\\.\\s*+concat\\s*+\\(");
+    private static final Pattern STAMP_VALUE = Pattern.compile("(['\"])consult_sig_\\1");
+    private static final Pattern STAMP_ARGUMENTS = Pattern.compile(
+            ",\\s*+[\\w$]++\\s*+,\\s*+(['\"])\\.png\\1\\s*+\\)");
     private static final Pattern VARIABLE_NAME = Pattern.compile("[\\w$]++");
+    private static final Pattern SCRIPT_SPACING = Pattern.compile("\\s++|//[^\\r\\n]*+|/\\*(?s:.*?)\\*/");
 
-    private static int startOfOperand(String html, int offset) {
+    // Comments between operands are whitespace. Skip them only at an expected
+    // token boundary so that a slash inside a quoted asset URL is never removed.
+    private static int skipGrouping(String html, int offset, char paren) {
+        Matcher spacing = SCRIPT_SPACING.matcher(html);
         while (offset < html.length()) {
-            char ch = html.charAt(offset);
-            if (ch != '(' && !Character.isWhitespace(ch)) {
+            if (html.charAt(offset) == paren) {
+                offset++;
+            } else if (spacing.region(offset, html.length()).lookingAt()) {
+                offset = spacing.end();
+            } else {
                 break;
             }
-            offset++;
         }
         return offset;
+    }
+
+    private static boolean startsStamp(String html, int start, boolean concat) {
+        Matcher value = STAMP_VALUE.matcher(html).region(start, html.length());
+        if (!value.lookingAt()) {
+            return false;
+        }
+        int next = skipGrouping(html, value.end(), ')');
+        // A comma can continue the prefix only in a concat call with the
+        // complete provider and extension arguments, never in an assignment.
+        return STAMP_JOIN.matcher(html).region(next, html.length()).lookingAt()
+                || (concat && STAMP_ARGUMENTS.matcher(html).region(next, html.length()).lookingAt());
     }
 
     private static boolean hasLiteralStamp(Set<String> assets) {
@@ -292,16 +312,13 @@ public final class EFormRenderPdfHtmlComposer {
         // Consume each identifier once. Checking the right-hand side separately
         // keeps a non-stamp value from backtracking over the assignment.
         Matcher assignment = VARIABLE_ASSIGNMENT.matcher(html);
-        Matcher value = STAMP_VALUE.matcher(html);
         while (assignment.find()) {
-            if (value.region(startOfOperand(html, assignment.end()), html.length()).lookingAt()) {
+            if (startsStamp(html, skipGrouping(html, assignment.end(), '('), false)) {
                 variables.add(assignment.group(1));
             }
         }
         Set<String> prefixes = new HashSet<>();
         Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
-        Matcher join = STAMP_JOIN.matcher(html);
-        Matcher variable = VARIABLE_NAME.matcher(html);
         while (url.find()) {
             String name = imageFileFromUrl(url.group());
             if (name == null) {
@@ -310,15 +327,26 @@ public final class EFormRenderPdfHtmlComposer {
             String leaf = assetLeaf(name);
             if (SIGNATURE_STAMP_PREFIX.equals(leaf)) {
                 prefixes.add(name);
-            } else if (leaf.isEmpty() && join.region(url.end(), html.length()).lookingAt()) {
-                int start = startOfOperand(html, join.end());
-                if (value.region(start, html.length()).lookingAt()
-                        || (variable.region(start, html.length()).lookingAt() && variables.contains(variable.group()))) {
-                    prefixes.add(name + SIGNATURE_STAMP_PREFIX);
-                }
+            } else if (leaf.isEmpty() && joinsStamp(html, url.end(), variables)) {
+                prefixes.add(name + SIGNATURE_STAMP_PREFIX);
             }
         }
         return prefixes;
+    }
+
+    private static boolean joinsStamp(String html, int end, Set<String> variables) {
+        if (!html.startsWith("'", end) && !html.startsWith("\"", end)) {
+            return false;
+        }
+        int operator = skipGrouping(html, end + 1, ')');
+        Matcher join = STAMP_JOIN.matcher(html).region(operator, html.length());
+        if (!join.lookingAt()) {
+            return false;
+        }
+        int start = skipGrouping(html, join.end(), '(');
+        Matcher variable = VARIABLE_NAME.matcher(html).region(start, html.length());
+        return startsStamp(html, start, html.charAt(operator) == '.')
+                || (variable.lookingAt() && variables.contains(variable.group()));
     }
 
     /**

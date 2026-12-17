@@ -425,6 +425,53 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldKeepTheDirectory_whenConcatReceivesSeparateStampArguments() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String script = "<script>img.src='" + url + "dept/'.concat('consult_sig_', provider, '.png');"
+                + " icon.src='" + url + "icons/'.concat('icon_', provider, '.png');</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        String quoted = script.replace('\'', '"');
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(quoted, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + url + "dept/", form, List.of()))
+                .isEmpty();
+        for (String suffix : List.of(" + 'consult_sig_', provider, '.png'", ".concat('consult_sig_', ",
+                ".concat('consult_sig_', provider, '.jpg')", ".concat('consult_sig_', provider, '.png'")) {
+            String incomplete = literal + "<script>img.src='" + url + "dept/'" + suffix;
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(incomplete, form, List.of())).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepAnIndependentRootStamp_whenTheJoinIncludesComments() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String script = "<script>const name = 'consult_sig_' + provider + '.png';"
+                + "img.src='" + url + "' /* provider */ + name;</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        String conditional = "<script>if (other) img.src='" + url + "dept/consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(conditional + script, form, List.of()))
+                .containsExactlyInAnyOrder("dept/consult_sig_123.png", "consult_sig_123.png");
+        String alternate = script.replace("/* provider */ + name", "// provider\n .concat(/*filename*/ name)");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + alternate, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        for (String unfinished : List.of("/*", "// no join")) {
+            String broken = script.replace("/* provider */", unfinished);
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + broken, form, List.of()))
+                    .isEmpty();
+        }
+    }
+
+    @Test
     void shouldIgnoreAnIncompleteStampOperand_whenAFormEndsDuringConcatenation() {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");
