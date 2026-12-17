@@ -560,6 +560,18 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("portal payment requests read the stored GST from a third-party invoice")
+    void shouldReadGstForPortalRequests_whenTaxWasRecordedAtInvoiceCreation() {
+        Integer billingNo = parentHeader.getId();
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isZero();
+        accountRow(BillingONExtDao.KEY_GST, "13.00", oscar19Payment().getId());
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isEqualByComparingTo("13.00");
+        accountRow(BillingONExtDao.KEY_GST, "6.50", null);
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isEqualByComparingTo("6.50");
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("account reads prefer the invoice row over rows linked to OSCAR 19 payments")
     void shouldReadInvoiceRow_whenAccountKeyAlsoHasPaymentLinkedRows() {
         BillingONPayment first = oscar19Payment();

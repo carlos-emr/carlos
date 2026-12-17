@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "2d15d9c9135cf3fdb5638a7745f8f75183ca028dc537002dde90b322ac120567",
+ "migration_sha256": "c9e1520d05e14b734fe7e2bd571d7ee8309bced896dec177c9cf4e0b25130ec3",
  "province": "bc",
  "schema": {
   "checks": [
@@ -18321,6 +18321,102 @@
     2
    ],
    [
+    "clinical_chart_update_receipt",
+    "accepted_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    8
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "document_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "kind",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    5
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "proposal_key",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    1
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "provider_no",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "source_hash",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    7
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "target_id",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
     "clinical_program",
     "active",
     "tinyint(1)",
@@ -18751,6 +18847,138 @@
     "utf8mb4_general_ci",
     null,
     3
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "approval_id",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    1
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    3
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "document_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "generated_at_epoch",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    10
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "language",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    7
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "notice_version",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    6
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reviewed_at_epoch",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reviewer_provider_no",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "revised_at_epoch",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "source_sha256",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    5
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "summary_version",
+    "char(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    4
    ],
    [
     "config_Immunization",
@@ -173961,6 +174189,234 @@
     9
    ],
    [
+    "portal_payment_request",
+    "amount_cents",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    6
+   ],
+   [
+    "portal_payment_request",
+    "billing_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "portal_payment_request",
+    "category",
+    "varchar(32)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    8
+   ],
+   [
+    "portal_payment_request",
+    "created_at",
+    "datetime",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    14
+   ],
+   [
+    "portal_payment_request",
+    "created_by",
+    "varchar(6)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    13
+   ],
+   [
+    "portal_payment_request",
+    "demographic_no",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    5
+   ],
+   [
+    "portal_payment_request",
+    "due_on",
+    "date",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    9
+   ],
+   [
+    "portal_payment_request",
+    "id",
+    "bigint(20)",
+    "NO",
+    null,
+    "auto_increment",
+    null,
+    null,
+    null,
+    1
+   ],
+   [
+    "portal_payment_request",
+    "invoice_ref",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "portal_payment_request",
+    "lastUpdateDate",
+    "datetime(3)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    19
+   ],
+   [
+    "portal_payment_request",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    18
+   ],
+   [
+    "portal_payment_request",
+    "operation_id",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
+    "portal_payment_request",
+    "paid_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    15
+   ],
+   [
+    "portal_payment_request",
+    "portal_expires_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    16
+   ],
+   [
+    "portal_payment_request",
+    "portal_request_id",
+    "bigint(20)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "portal_payment_request",
+    "portal_synced",
+    "tinyint(1)",
+    "NO",
+    "0",
+    "",
+    null,
+    null,
+    null,
+    12
+   ],
+   [
+    "portal_payment_request",
+    "status",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
+   ],
+   [
+    "portal_payment_request",
+    "tax_cents",
+    "bigint(20)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "portal_payment_request",
+    "withdraw_retry_until",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    17
+   ],
+   [
     "prescribe",
     "content",
     "mediumtext",
@@ -190681,6 +191137,39 @@
     "NO"
    ],
    [
+    "clinical_chart_update_receipt",
+    "PRIMARY",
+    0,
+    1,
+    "proposal_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "chart_update_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_chart_update_receipt",
+    "chart_update_patient",
+    1,
+    2,
+    "accepted_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "clinical_program",
     "PRIMARY",
     0,
@@ -190928,6 +191417,61 @@
     0,
     2,
     "provider_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "PRIMARY",
+    0,
+    1,
+    "approval_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_document_version",
+    0,
+    1,
+    "document_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_document_version",
+    0,
+    2,
+    "summary_version",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_patient",
+    1,
+    2,
+    "reviewed_at_epoch",
     "A",
     null,
     "BTREE",
@@ -196698,6 +197242,72 @@
     "NO"
    ],
    [
+    "portal_payment_request",
+    "PRIMARY",
+    0,
+    1,
+    "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_billing",
+    1,
+    1,
+    "billing_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_billing",
+    1,
+    2,
+    "status",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "idx_portal_payment_request_demographic",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_invoice_ref",
+    0,
+    1,
+    "invoice_ref",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_operation",
+    0,
+    1,
+    "operation_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "prescribe",
     "PRIMARY",
     0,
@@ -201710,6 +202320,15 @@
     null
    ],
    [
+    "clinical_chart_update_receipt",
+    "PRIMARY",
+    1,
+    "proposal_key",
+    null,
+    null,
+    null
+   ],
+   [
     "clinical_program",
     "PRIMARY",
     1,
@@ -201795,6 +202414,33 @@
     "uk_cps_program_provider",
     2,
     "provider_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "PRIMARY",
+    1,
+    "approval_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_document_version",
+    1,
+    "document_no",
+    null,
+    null,
+    null
+   ],
+   [
+    "clinical_reading_aid_approval",
+    "reading_aid_approval_document_version",
+    2,
+    "summary_version",
     null,
     null,
     null
@@ -204576,6 +205222,33 @@
     "PRIMARY",
     1,
     "slot_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "portal_payment_request",
+    "PRIMARY",
+    1,
+    "id",
+    null,
+    null,
+    null
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_invoice_ref",
+    1,
+    "invoice_ref",
+    null,
+    null,
+    null
+   ],
+   [
+    "portal_payment_request",
+    "uq_portal_payment_request_operation",
+    1,
+    "operation_id",
     null,
     null,
     null
@@ -207435,6 +208108,12 @@
     "utf8mb4_general_ci"
    ],
    [
+    "clinical_chart_update_receipt",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
     "clinical_program",
     "InnoDB",
     "Dynamic",
@@ -207448,6 +208127,12 @@
    ],
    [
     "clinical_program_staff",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "clinical_reading_aid_approval",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"
@@ -208924,6 +209609,12 @@
    ],
    [
     "portal_booking_offer",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "portal_payment_request",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

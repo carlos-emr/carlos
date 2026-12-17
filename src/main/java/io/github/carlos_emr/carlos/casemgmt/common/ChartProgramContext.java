@@ -179,10 +179,10 @@ public final class ChartProgramContext {
      * @param request request with an optional patient and chart token
      * @param patientId positive patient identifier from the authorized record
      * @return the captured program, or null when the patient has no capture
-     * @throws SecurityException if a supplied patient or chart token names another chart
+     * @throws SecurityException if the patient is invalid or a supplied patient or chart token names another chart
      */
     public static String resolveForPatient(HttpServletRequest request, int patientId) {
-        if (patientId <= 0) throw new IllegalArgumentException("Invalid chart patient");
+        if (patientId <= 0) throw new SecurityException("Invalid chart patient context");
         String patient = Integer.toString(patientId);
         if (request.getParameterValues("demographicNo") != null || request.getParameterValues("demographic_no") != null) {
             try {

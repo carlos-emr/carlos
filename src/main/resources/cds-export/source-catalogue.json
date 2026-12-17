@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "47f3c5891559559bc963bc4d6531f26b9cfdf1b474dd1c6114d9e273ba339c67"
+      "physicalContractSha256": "f5a862fbadf3a4edd18de8ecb1846e0f0a8c7ce0f6c46f75c5cb97542a5b7c2c"
     },
     "bc": {
-      "physicalContractSha256": "e592b752657852b210ceae92cb42e423c9ba7aaee534cab624c28ea080d346c6"
+      "physicalContractSha256": "872862c692a2ddf3c9d3d36cce66843b50e140f04b268411d64d90c534ca5662"
     }
   },
   "tables": {
@@ -182,9 +182,11 @@
     "clinic": "REFERENCE",
     "clinic_location": "REFERENCE",
     "clinic_nbr": "REFERENCE",
+    "clinical_chart_update_receipt": "OPERATIONAL",
     "clinical_program": "REFERENCE",
     "clinical_program_referral": "DOCUMENT",
     "clinical_program_staff": "OPERATIONAL",
+    "clinical_reading_aid_approval": "OPERATIONAL",
     "cms_context_log": "OPERATIONAL",
     "cms_context_session": "OPERATIONAL",
     "config_Immunization": "REFERENCE",
@@ -455,6 +457,7 @@
     "phone_number_original": "OPERATIONAL",
     "pmm_log": "LISTED",
     "portal_booking_offer": "REQUIRE_EMPTY",
+    "portal_payment_request": "REQUIRE_EMPTY",
     "prescribe": "LISTED",
     "prescription": "MAPPED_SOURCE",
     "preventions": "MAPPED_SOURCE",
@@ -1181,6 +1184,9 @@
     "portal_booking_offer": [
       "demographic_no"
     ],
+    "portal_payment_request": [
+      "demographic_no"
+    ],
     "prescribe": [
       "demographic_no"
     ],
@@ -1334,7 +1340,9 @@
     "chartspace_layout": "ChartSpace layout configuration (box ids and display settings) for the clinic and per provider; no patient data, not a patient clinical occurrence.",
     "client_image": "Exported as a CARLOS data-summary Report (data summary (embedded photo)): every column of each patient row is rendered with its exact value. CDS 5.2 has no photo element; carry it in the data-summary PDF (or as a binary Report \u2014 maintainer decision).",
     "client_referral": "Exported as a CARLOS data-summary Report (data summary): every column of each patient row is rendered with its exact value. Service history with free-text clinical context (like admission notes, ruled clinical remainder); no CDS element.",
+    "clinical_chart_update_receipt": "Reviewed chart update receipt: a durable replay guard for an AI-assisted chart update a clinician accepted (a proposal key, the chart, the document, the accepting provider, the kind and id of the record it created, a source hash and a time). It holds no clinical prose: the accepted content lives in the clinician-approved target record, which exports through its own tables. A guard of this installation, not a patient clinical occurrence.",
     "clinical_program_referral": "Exported as a CARLOS data-summary Report (clinical programs): every column of each patient referral/waitlist/enrollment row (including reason, notes, and outcome_notes) is rendered with its exact value.",
+    "clinical_reading_aid_approval": "Reading aid approval: a clinician's recorded approval of one AI summary of one document, kept so a reading aid can be sent after the review session ended (an opaque approval id, the document and chart, hashes of the summary and the source, the notice version and language, the reviewing provider and Unix times). It holds no summary text and no patient message; the document stays in its own tables. Approval and delivery metadata, like patient_portal_invite_delivery, not clinical content.",
     "consultResponseDoc": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Attachment references of the parent response; listed on its Report.",
     "consultationRequestExt": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extra fields of the parent request; rendered inside its Report.",
     "consultationRequestExtArchive": "Exported as a CARLOS data-summary Report (consultation): every column of each patient row is rendered with its exact value. Extension values copied with an archived request version (consultationRequestArchiveId); rendered inside that version's Report.",
@@ -1518,6 +1526,7 @@
     "phone_number_original": "Archive of the phone and fax values the number conversion met (V1.0.59.71/72), kept so a changed value can be reviewed or restored. Each value stays exported with its own row under that table's ruling; the copies are not chart data and are not exported.",
     "pmm_log": "Removed feature: populated patient rows are listed by table and row count in the encrypted ReadMe and never exported or held. Retired audit log; OPERATIONAL would also be acceptable.",
     "portal_booking_offer": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
+    "portal_payment_request": "Develop adds this patient-linked source after the release export coverage was qualified. Hold exports containing these records until faithful clinical capture is qualified; never silently omit the source or call it operational.",
     "prescribe": "Removed feature: populated patient rows are listed by table and row count in the encrypted ReadMe and never exported or held. Pre-Rx legacy prescription text; list if populated.",
     "prescription": "Patient-owned printed script history, comments and display text are captured through PrescriptionDao. Every parent is independently inventoried as supporting NewCategory; exclusion requires review. Every nonzero drug script relation must resolve to a captured parent with the same patient. Source digital signature identifiers are retained only as non-executable context; selected signature payloads remain separately gated.",
     "professionalSpecialists": "Referral service/specialist directory, not a patient referral, consultation or clinical author record. Selected clinical relationships retain their own capture/refusal. See docs/cds-export-source-rulings.md.",

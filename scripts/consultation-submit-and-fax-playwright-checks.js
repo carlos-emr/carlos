@@ -152,6 +152,8 @@ async function workflow(s) {
     h.assert(searchResponse.status() === 200, 'The recipient search did not complete successfully');
     // Send reloads the form: finish reading the debounced search before navigating.
     await searchResponse.finished();
+    const sender = await form.locator('#senderFaxAccount').evaluate(select => new FormData(select.form).get('senderFaxNumber'));
+    h.assert(sender === null, 'The cover page must submit no sender field');
     const refusal = await h.withExpectedDialogs(form, () => clickAndAwaitReload(form, form.locator('#btnSend')));
     h.assert(refusal.length === 1 && /could not be sent/i.test(refusal[0].text) && /not configured/i.test(refusal[0].text),
       'The fax Send was not refused for the missing sender account');

@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -674,6 +675,7 @@ public class BillingOnPayments2Action extends ActionSupport {
                     return writeRejectionJson(e.getMessage());
                 }
                 if (claim != null) claim.saved(String.valueOf(billNo));
+                settlePortalPaymentRequests(billNo);
                 ret.put("ret", 0);
             } else {
                 ret.put("ret", 1);
@@ -700,9 +702,23 @@ public class BillingOnPayments2Action extends ActionSupport {
             return writeRejectionJson(e.getMessage());
         }
         if (claim != null) claim.saved(String.valueOf(billNo));
+        settlePortalPaymentRequests(billNo);
 
         ret.put("ret", 0);
         return writeJsonResponse(ret, "savePayment success JSON response");
+    }
+
+    /**
+     * Closes the invoice's patient-portal payment requests once the payment is committed. Runs after
+     * the transaction and never fails the save: the payment is recorded whatever the portal does.
+     */
+    private void settlePortalPaymentRequests(int billNo) {
+        try {
+            SpringUtils.getBean(PortalPaymentSettlementService.class).afterPaymentSaved(billNo);
+        } catch (RuntimeException failed) {
+            logger.warn("Portal payment requests were not settled after a payment; exceptionClass={}",
+                    failed.getClass().getSimpleName());
+        }
     }
 
     /**

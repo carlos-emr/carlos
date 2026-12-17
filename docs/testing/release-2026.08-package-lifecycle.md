@@ -22,6 +22,12 @@ legacy spellings. After installation it requires both canonical values and both
 originals linked to the migration run. The upgrade verifier checks the committed
 run report separately.
 
+The package retains the digest-checked Beta 10 stock policy in `o19map_schema.beta10.json`.
+The pinned 1.5.2 CLI checks the destination's seed counts before migration. A retained
+Beta 10 database may therefore fail the check for reference rows introduced later.
+Keep the resume check open until a format-6 CLI verifies the predecessor policy and
+passes the full lifecycle below.
+
 The OSCAR 19 cell starts with a stock beta10 target and the published 1.3.7 CLI.
 It builds the province-specific synthetic source from the pinned OSCAR 19 revision,
 measures the source digests, and submits an import with a lab type that exceeds

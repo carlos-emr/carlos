@@ -18,13 +18,16 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // reads: every shipped OSCAR 19 manifest parses and carries its kind's format -- a
 // malformed one fails an import at a clinic, not a build, unless it is caught
 // here. The recipe is run against a tree of manifests, good and bad.
-for (const [label, body, expected] of [
+for (const [label, body, expected, target = 'o19map_schema.json'] of [
   ['the shipped manifests', null, 0],
+  ['a modified Beta 10 policy', '{"format": 4, "kind": "o19map-schema"}', 1, 'o19map_schema.beta10.json'],
+  ['the predecessor format as the current schema', '{"format": 4, "kind": "o19map-schema"}', 1],
+  ['an unregistered manifest', '{"format": 6, "kind": "o19map-schema"}', 1, 'zz_bad.json'],
   ['an older schema format', '{"format": 5, "kind": "o19map-schema"}', 1],
   ['a newer schema format', '{"format": 7, "kind": "o19map-schema"}', 1],
-  ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1],
-  ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1],
-  ['a preflight manifest with the schema format', '{"format": 6, "kind": "o19-preflight"}', 1],
+  ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1, 'o19map_props.json'],
+  ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1, 'o19_preflight.json'],
+  ['a preflight manifest with the schema format', '{"format": 6, "kind": "o19-preflight"}', 1, 'o19_preflight.json'],
   ['an unknown kind', '{"format": 1, "kind": "unknown"}', 1],
   ['a boolean format', '{"format": true, "kind": "o19map-schema"}', 1],
   ['a manifest with no kind', '{"format": 1}', 1],
@@ -42,6 +45,9 @@ for (const [label, body, expected] of [
       for (const file of ['test-address-index.py', 'build-address-index.py']) {
         fs.copyFileSync(path.join(__dirname, '..', 'debian', file), path.join(root, 'debian', file));
       }
+      const checker = 'scripts/ci/installed_o19_manifests.py';
+      fs.mkdirSync(path.join(root, 'scripts', 'ci'), { recursive: true });
+      fs.copyFileSync(path.join(__dirname, '..', checker), path.join(root, checker));
       const shipped = path.join(__dirname, '..', 'debian', 'assets', 'o19-manifest');
       for (const name of fs.readdirSync(shipped).filter((n) => n.endsWith('.json'))) {
         fs.copyFileSync(path.join(shipped, name), path.join(dir, name));
@@ -55,7 +61,7 @@ for (const [label, body, expected] of [
       for (const name of Object.keys(stock.assets)) {
         fs.copyFileSync(path.join(sourceAssets, name), path.join(fixtureAssets, name));
       }
-      if (body !== null) fs.writeFileSync(path.join(dir, 'zz_bad.json'), body);
+      if (body !== null) fs.writeFileSync(path.join(dir, target), body);
       const result = spawnSync('sh', ['-c', recipe], {
         cwd: root,
         encoding: 'utf8',
@@ -63,7 +69,7 @@ for (const [label, body, expected] of [
       });
       assert.ifError(result.error);
       assert.equal(result.status, expected, result.stderr);
-      if (expected !== 0) assert.match(result.stderr, /zz_bad\.json/);
+      if (expected !== 0) assert.ok(result.stderr.includes(target), result.stderr);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

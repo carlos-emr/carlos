@@ -635,3 +635,12 @@ test('leaves any unexpected fax transport failure visible in the server audit', 
   const unexpected = '2026-12-05 18:00:01,001 ERROR core.FaxSender (FaxSender.java:177) - Fax send failed for fax id 924 using provider SRFAX';
   assert.equal(fixture.inspect([unexpected]).status, 1);
 });
+
+test('keeps consultation fax errors visible when an inactive sender is an ordinary refusal', t => {
+  const fixture = observedFault(t);
+  const logger = 'pageUtil.EctConsultationFormFax2Action (EctConsultationFormFax2Action.java:249) - ';
+  const refusal = '2026-12-05 18:00:01,001 INFO ' + logger + 'Consultation fax refused: selected sending account is not active';
+  assert.equal(fixture.inspect([refusal]).status, 0);
+  assert.equal(fixture.inspect([refusal.replace(' INFO ', ' ERROR ')]).status, 1);
+  assert.deepEqual(fs.readdirSync(fixture.receipts), []);
+});

@@ -1345,3 +1345,62 @@ docs that future maintainers read as the source of truth.
   transactional boundaries.
 - Keep JSPs rendering from view models, with all user-controlled values
   encoded at the rendering boundary.
+
+## Portal settlement reports
+
+Every payment save that clears an invoice closes its portal payment requests in CARLOS and tells
+the portal: the third-party payments screen, the billing correction page's settle, and its
+third-party payment. The portal is told as CARLOS itself, with the payment settlement job key,
+never under the clerk's portal rights, so a clerk without the portal payment object settles a
+request like anyone else. Local reconciliation runs after each save and every 15 minutes, even
+if the portal is disabled. Background reports resume from `portal_payment_request` once the portal
+and settlement key are available. A report locks the invoice and checks its patient and Bill-To
+again before contacting the portal. Corrections to that invoice wait for the report to finish or
+time out. The payment has already committed. Staff see "Paid, not yet on the portal" while a report
+is pending and "Paid in CARLOS, withdrawn on the portal" when the portal confirms a withdrawal.
+
+A payment save that changes the balance without clearing it (a part payment, a discount, a credit)
+replaces the open request, so the patient is never asked for more, or less, than is owing. CARLOS
+marks the request `replacing`, withdraws it at the portal as the job, and in the same transaction
+that records the withdrawal creates a request for the new balance (same category and due date,
+created by the system provider), which it then sends as the job. Staff see the old row as
+"Replaced (balance changed)" above the new one. The invoice never has two unsettled requests: a
+staff send is refused (`replacement_pending`) while a request is being replaced, and the new one is
+created only after the portal confirmed the withdrawal. If the portal is down, the request stays
+`replacing` (or the new one stays pending) and the 15-minute retry finishes it, the withdrawal
+always first. A request the portal already holds as paid stays paid and is not replaced; a payment
+that clears the balance while a withdrawal is in flight closes the request as paid. When the new
+balance cannot be asked for through the portal (over its maximum, a payer that is no longer the
+patient, or a due date that has passed), the old request is only withdrawn and the staff screen says
+why. CARLOS rounds the balance to whole cents before deciding whether anything is owed. Refunds
+raise the balance. If it exceeds the amount originally requested, CARLOS withdraws the old
+request and staff must send the new one.
+
+If the settlement key is lost, a changed request is flagged for manual withdrawal. The patient
+may still see the old amount. Authorized staff can withdraw it, or restoring the key lets the next
+pass finish the withdrawal. A transport or server error stops further replacement calls for that
+pass while local reconciliation continues.
+
+If a withdrawal finds no record of an unconfirmed send, the job retries the same operation for
+one day to catch a delayed create. It never replays the staff send. A final miss closes the row
+without a replacement. The job also stops waiting once the portal can no longer accept the create.
+For confirmed requests, CARLOS uses the earlier of the due date and the expiry returned by the portal.
+Each local change records the acting staff provider or the system provider and the update time.
+
+Give `patient_portal.job.payment-settlement.private_key` and `.key_id` their own Ed25519
+credentials and register the matching public key on the portal under `payment-settlement`. Its
+permissions are `portal.payment.report_paid`, `portal.payment.withdraw` and
+`portal.payment.request` (the last two need a portal that has the job's withdraw and create routes).
+**Without this key no payment request can be sent** (the staff screen says so): nothing could tell
+the portal later that the invoice was paid or that its balance changed. The report sends only the
+patient number, two opaque references and the previously confirmed portal request ID when known.
+Portal audit records identify the job. Staff sends and withdrawals continue to use the existing
+patient-specific authorization.
+
+`patient_portal.payment.settlement.enabled=true` no longer switches reporting on; it adds the
+expiry of past-due open requests to each retry pass.
+
+The shared synthetic hourly exchange is stored in `src/test/resources/patientportal/payment-settlement-contract.json`
+and the portal's `tests/fixtures/payment-settlement-contract.json`; the job's withdrawal in
+`payment-withdrawal-contract.json` beside each. The Phase 0 staff create and replay cases have
+independent fixtures in the two repositories.

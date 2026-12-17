@@ -219,12 +219,7 @@ override_dh_auto_test:
 	# checked here is the payload the CLI reads: every OSCAR 19 manifest this
 	# package ships must parse and carry the format the pinned CLI expects,
 	# because a malformed one fails an import at a clinic, not a build.
-	set -e; for f in debian/assets/o19-manifest/*.json; do \
-	  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); \
-	    formats={"o19map-schema":6,"o19map-props":1,"o19-preflight":2,"o19-stock-eform-assets":1}; \
-	    sys.exit(not (type(d.get("format")) is int and d["format"]==formats.get(d.get("kind"))))' "$$f" \
-	    || { echo "carlos-emr: OSCAR 19 manifest $$f is malformed (unsupported kind/format, or not JSON)" >&2; exit 1; }; \
-	done
+	set -e; python3 scripts/ci/installed_o19_manifests.py debian/assets/o19-manifest >&2
 	python3 -c 'import hashlib,json,pathlib; d=json.load(open("debian/assets/o19-manifest/stock-eform-assets.json")); root=pathlib.Path("src/main/webapp/WEB-INF/eform-assets"); assert all(hashlib.sha256((root/name).read_bytes()).hexdigest()==rule["sha256"] for name,rule in d["assets"].items())'
 	python3 -c 'import json; d=json.load(open("debian/assets/o19-manifest/stock-eform-assets.json")); expected={"BNK.png","LabDecisionSupport3_2024.js","LabEngine_2023.js","LocationsLab_Nov2020.js","blank.rtl","clinic_letter.rtl","consultation_letter.rtl","editControl2.js","editor_help.html","jquery-1.12.0.min.js","jquery-3.1.0.min.js","patient_letter.rtl","signature_pad.min.js"}; assert set(d["deployed"])==expected and len(d["deployed"])==len(expected)'
 

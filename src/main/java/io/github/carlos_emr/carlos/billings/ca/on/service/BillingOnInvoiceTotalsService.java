@@ -67,13 +67,24 @@ public class BillingOnInvoiceTotalsService {
      * @return the balance, or {@code null} if the invoice doesn't resolve
      */
     public BigDecimal calculateBalanceOwing(Integer invoiceNo) {
+        BigDecimal balance = calculateLedgerBalance(invoiceNo);
+        if (balance == null) {
+            MiscUtils.getLogger().error("Cannot find BillingONCHeader1 JPA Entity for Invoice No." + invoiceNo);
+        }
+        return balance;
+    }
+
+    /**
+     * The same balance for portal reconciliation, where a missing invoice is an expected outcome.
+     *
+     * @return the balance in dollars, or {@code null} if the invoice no longer exists
+     */
+    public BigDecimal calculateLedgerBalance(Integer invoiceNo) {
         BillingONCHeader1 header = headerDao.find(invoiceNo);
         if (header == null) {
-            MiscUtils.getLogger().error("Cannot find BillingONCHeader1 JPA Entity for Invoice No." + invoiceNo);
             return null;
         }
         return BillingPaymentLedger.of(header, paymentDao.find3rdPartyPaymentsByBillingNoWithExtItems(invoiceNo))
                 .balance(header.getTotal());
     }
-
 }
