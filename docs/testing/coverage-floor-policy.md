@@ -1386,3 +1386,16 @@ is unchanged at 96.93% lines, 98.53% instructions and 87.20% branches. No floor
 is lowered and no waiver is added. This focused measurement does not qualify
 release coverage.
 [Measured evidence](../../scripts/coverage/evidence/cddef373a4b46dca8c4b32d02819b494133e64ee019118a217227a4a40a3181d.json)
+
+The OSCAR 19 alignment of unit doses written with no method on PR #7327
+changed `DoseParser`, `SigParser`, `SigVocabulary` and a Javadoc comment in
+`ParsedSig`. They were re-measured at `7a117d7ecb` in the same focused lane and
+container: 108 Surefire reports recording 5,972 test cases (5,977 in Maven's
+console summary) with zero failures, errors or skips. The importer binds the
+four new blobs. It raises `DoseParser` to 96.76% lines, 96.45% instructions and
+88.11% branches, `SigParser` to 99.26% lines, 98.26% instructions and 92.37%
+branches, and `SigVocabulary` to 96.96% lines, 98.53% instructions and 87.60%
+branches; `ParsedSig` is unchanged at 100% lines, 87.06% instructions and
+50.00% branches. No floor is lowered and no waiver is added. This focused
+measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/97c6356e2694a9143cf2c17a6bec218dd83afc9f5f28bbe664f36ff1a1bd4f5a.json)
