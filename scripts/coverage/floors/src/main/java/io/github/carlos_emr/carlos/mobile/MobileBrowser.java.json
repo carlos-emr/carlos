@@ -3,10 +3,24 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java",
   "kind": "floor",
   "floor": {
-    "lines": 92.6829268292683,
-    "instructions": 95.16129032258064,
+    "lines": 93.02325581395348,
+    "instructions": 95.45454545454545,
     "branches": 78.125,
-    "sourceBlob": "65f9712a03de556a735b3220f878bea7464e286b"
+    "missedLines": [
+      42,
+      73,
+      75
+    ],
+    "missedBranchLines": [
+      33,
+      34,
+      48,
+      64,
+      68,
+      87
+    ],
+    "executableLines": 43,
+    "sourceBlob": "6ec01e2eea5e3d536f8049592a32fb47ceee4f8d"
   },
-  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+  "evidenceSha256": "96f691065b1c62e153d9aed9c4a8608cfe07cb2d135552efb883b2f80d7138a1"
 }
