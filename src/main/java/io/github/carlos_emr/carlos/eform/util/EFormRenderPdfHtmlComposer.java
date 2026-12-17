@@ -265,25 +265,41 @@ public final class EFormRenderPdfHtmlComposer {
     private static final Pattern VARIABLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([\\w$]++)\\s*+=");
     private static final Pattern STAMP_JOIN = Pattern.compile("\\+|\\.\\s*+concat\\s*+\\(");
     private static final Pattern STAMP_VALUE = Pattern.compile("(['\"])consult_sig_\\1");
-    private static final Pattern STAMP_ARGUMENTS = Pattern.compile(
-            ",\\s*+[\\w$]++\\s*+,\\s*+(['\"])\\.png\\1\\s*+\\)");
     private static final Pattern VARIABLE_NAME = Pattern.compile("[\\w$]++");
+    private static final List<Pattern> STAMP_ARGUMENTS = List.of(
+            Pattern.compile(","), VARIABLE_NAME, Pattern.compile(","), Pattern.compile("(['\"])\\.png\\1"),
+            Pattern.compile("\\)"));
     private static final Pattern SCRIPT_SPACING = Pattern.compile("\\s++|//[^\\r\\n]*+|/\\*(?s:.*?)\\*/");
 
     // Comments between operands are whitespace. Skip them only at an expected
     // token boundary so that a slash inside a quoted asset URL is never removed.
-    private static int skipGrouping(String html, int offset, char paren) {
+    private static int skipSpacing(String html, int offset) {
         Matcher spacing = SCRIPT_SPACING.matcher(html);
-        while (offset < html.length()) {
-            if (html.charAt(offset) == paren) {
-                offset++;
-            } else if (spacing.region(offset, html.length()).lookingAt()) {
-                offset = spacing.end();
-            } else {
-                break;
-            }
+        while (spacing.region(offset, html.length()).lookingAt()) {
+            offset = spacing.end();
         }
         return offset;
+    }
+
+    private static int skipGrouping(String html, int offset, char paren) {
+        offset = skipSpacing(html, offset);
+        while (offset < html.length() && html.charAt(offset) == paren) {
+            offset = skipSpacing(html, offset + 1);
+        }
+        return offset;
+    }
+
+    // Recognize the complete tail of concat('consult_sig_', provider, '.png').
+    // The same spacing rules apply between all tokens, including the final ')'.
+    private static boolean hasStampArguments(String html, int offset) {
+        for (Pattern token : STAMP_ARGUMENTS) {
+            Matcher match = token.matcher(html).region(skipSpacing(html, offset), html.length());
+            if (!match.lookingAt()) {
+                return false;
+            }
+            offset = match.end();
+        }
+        return true;
     }
 
     private static boolean startsStamp(String html, int start, boolean concat) {
@@ -295,7 +311,7 @@ public final class EFormRenderPdfHtmlComposer {
         // A comma can continue the prefix only in a concat call with the
         // complete provider and extension arguments, never in an assignment.
         return STAMP_JOIN.matcher(html).region(next, html.length()).lookingAt()
-                || (concat && STAMP_ARGUMENTS.matcher(html).region(next, html.length()).lookingAt());
+                || (concat && hasStampArguments(html, next));
     }
 
     private static boolean hasLiteralStamp(Set<String> assets) {

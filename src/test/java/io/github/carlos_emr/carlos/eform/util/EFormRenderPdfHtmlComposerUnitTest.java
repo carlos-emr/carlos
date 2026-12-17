@@ -441,7 +441,15 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .containsExactly("dept/consult_sig_123.png");
         assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + url + "dept/", form, List.of()))
                 .isEmpty();
+        String commented = script.replace(", provider, '.png')", ", /* user */ provider /* id */, // ext\n '.png' /* end */)");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + commented, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        String rootAndConditional = commented.replace("dept/", "")
+                + "<script>if (other) img.src='" + url + "dept/consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(rootAndConditional, form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
         for (String suffix : List.of(" + 'consult_sig_', provider, '.png'", ".concat('consult_sig_', ",
+                ".concat('consult_sig_', /* id */ provider, '.png' /* no close */",
                 ".concat('consult_sig_', provider, '.jpg')", ".concat('consult_sig_', provider, '.png'")) {
             String incomplete = literal + "<script>img.src='" + url + "dept/'" + suffix;
             assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(incomplete, form, List.of())).isEmpty();
