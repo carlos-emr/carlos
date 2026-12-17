@@ -263,8 +263,8 @@ public final class EFormRenderPdfHtmlComposer {
     // Parentheses can group the URL, the prefix or the filename in a concatenation.
     // Match the literal and variable forms only. Never evaluate a form's JavaScript.
     private static final String STAMP_PREFIX_EXPRESSION = "['\"]consult_sig_['\"][\\s)]*+\\+";
-    private static final Pattern STAMP_VARIABLE = Pattern.compile(
-            "(?<![\\w$])([\\w$]{1,128})\\s*=[\\s(]*+" + STAMP_PREFIX_EXPRESSION);
+    private static final Pattern VARIABLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([\\w$]++)\\s*+=");
+    private static final Pattern STAMP_VALUE = Pattern.compile("[\\s(]*+" + STAMP_PREFIX_EXPRESSION);
     private static final Pattern STAMP_ARGUMENT = Pattern.compile(
             "['\"][\\s)]*+\\+[\\s(]*+(?:" + STAMP_PREFIX_EXPRESSION + "|([\\w$]+))");
 
@@ -279,9 +279,14 @@ public final class EFormRenderPdfHtmlComposer {
      */
     private static Set<String> stampPrefixes(String html) {
         Set<String> variables = new HashSet<>();
-        Matcher assignment = STAMP_VARIABLE.matcher(html);
+        // Consume each identifier once. Checking the right-hand side separately
+        // keeps a non-stamp value from backtracking over the assignment.
+        Matcher assignment = VARIABLE_ASSIGNMENT.matcher(html);
+        Matcher value = STAMP_VALUE.matcher(html);
         while (assignment.find()) {
-            variables.add(assignment.group(1));
+            if (value.region(assignment.end(), html.length()).lookingAt()) {
+                variables.add(assignment.group(1));
+            }
         }
         Set<String> prefixes = new HashSet<>();
         Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);

@@ -364,7 +364,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");
         String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
-        String script = "<script>const filename = 'consult_sig_' + provider + '.png';"
+        String script = "<script>const unrelated = 'icon.png'; const filename = 'consult_sig_' + provider + '.png';"
                 + " img.src='" + url + "dept%2F' + filename;"
                 + " icon.src='" + url + "icons/' + unrelated;</script>";
         String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
