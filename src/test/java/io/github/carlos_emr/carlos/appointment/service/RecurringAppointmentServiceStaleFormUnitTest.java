@@ -30,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
 import io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice;
@@ -153,17 +155,16 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         verify(appointments, never()).merge(any());
     }
 
-    /**
-     * #5887 (review): the Email Reminder box is stored apart from the appointment. A colleague ticked it since this
-     * form was rendered unticked; the fields match, but the replay would withdraw that newer choice. Refused.
-     */
-    @Test
-    void shouldRefuseGroupUpdate_whenTheStaleFormsReminderChoiceDiffersFromTheSavedOne() {
+    /** A colleague ticked one of the two boxes after this form was rendered with both unticked. */
+    @ParameterizedTest
+    @EnumSource(ReminderChannel.class)
+    void shouldRefuseGroupUpdate_whenTheStaleFormsReminderChoiceDiffersFromTheSavedOne(ReminderChannel changed) {
         anchor.setStatus("t");
         anchor.setName("FAKE-PATIENT,Check");
         values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
         values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
-        when(reminders.isRequested(61, ReminderChannel.EMAIL)).thenReturn(true);
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+        when(reminders.isRequested(61, changed)).thenReturn(true);
 
         assertThatThrownBy(() -> service.apply(user, values, 0))
                 .isInstanceOfSatisfying(AppointmentUpdateException.class, refused ->
@@ -188,6 +189,23 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(updated).isEqualTo(1);
         verify(appointments).merge(anchor);
         verify(reminders).recordRequest(user, 61, 0, ReminderChannel.EMAIL, true);
+    }
+
+    @Test
+    void shouldReplayOnlyTheTextChoice_whenTheFormShowedOnlyTheTextBox() {
+        anchor.setStatus("t");
+        anchor.setName(values.get("keyword"));
+        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.SMS_PARAMETER, "on");
+        when(reminders.isRequested(61, ReminderChannel.SMS)).thenReturn(true);
+
+        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+
+        verify(reminders).isRequested(61, ReminderChannel.SMS);
+        verify(reminders, never()).isRequested(61, ReminderChannel.EMAIL);
+        verify(reminders).recordRequest(user, 61, 0, ReminderChannel.SMS, true);
+        verify(reminders, never()).recordRequest(eq(user), eq(61), eq(0), eq(ReminderChannel.EMAIL), anyBoolean());
     }
 
     @Test

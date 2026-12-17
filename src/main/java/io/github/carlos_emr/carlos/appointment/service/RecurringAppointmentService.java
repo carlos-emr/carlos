@@ -199,12 +199,10 @@ public class RecurringAppointmentService {
     }
 
     /**
-     * The Email Reminder box travels with the form to this page (#5887). Each appointment this action books or
-     * updates gets the box's choice, in this transaction, so a ticked box is never dropped. A form without the box
-     * (reminders off) leaves every stored choice as it is.
+     * Each appointment booked or updated in this transaction gets the choices for the reminder
+     * channels shown on the form. Hidden channels keep their stored choices.
      */
     private void recordReminderChoice(LoggedInInfo user, Map<String, String> values, Appointment appointment) {
-        // Each reminder box on the form (#884: email and text) is recorded on its own.
         for (ReminderChannel channel : ReminderChannel.values()) {
             if (AppointmentReminderChoice.isOnCopiedForm(values, channel)) {
                 reminders.recordRequest(user, appointment.getId(), appointment.getDemographicNo(), channel,
@@ -314,8 +312,8 @@ public class RecurringAppointmentService {
      * and moved the version on, the second still names the version the page was rendered from.
      * Writing the same values again cannot undo anyone's change, so it is not a conflict, and
      * answering it as one would tell the user their saved change was refused. Any other
-     * difference between the form and the stored appointment remains a conflict, the Email
-     * Reminder box included.</p>
+     * difference between the form and the stored appointment remains a conflict, including
+     * either reminder choice.</p>
      */
     private boolean alreadyStored(String operation, Appointment anchor, Appointment template,
                                   Map<String, String> values) {
@@ -328,15 +326,18 @@ public class RecurringAppointmentService {
     }
 
     /**
-     * The Email Reminder box is stored apart from the appointment (#5887), so matching fields cannot show that a
-     * stale form is a repeat of this save: a colleague may have ticked or unticked the box since, and the
-     * replay would write the old choice over the series. A form that carries the box is a repeat only when its
-     * choice is the one saved for the appointment now. A form without the box changes no choice.
+     * Reminder choices are stored separately from the appointment. Compare every channel that
+     * recordReminderChoice would write so a replay cannot undo a colleague's change.
      */
     private boolean sameReminderChoice(Appointment anchor, Map<String, String> values) {
-        return !AppointmentReminderChoice.isOnCopiedForm(values)
-                || reminders.isRequested(anchor.getId(), ReminderChannel.EMAIL)
-                == AppointmentReminderChoice.isTickedOnCopiedForm(values);
+        for (ReminderChannel channel : ReminderChannel.values()) {
+            if (AppointmentReminderChoice.isOnCopiedForm(values, channel)
+                    && reminders.isRequested(anchor.getId(), channel)
+                    != AppointmentReminderChoice.isTickedOnCopiedForm(values, channel)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean sameDetails(Appointment a, Appointment b) {
