@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Saves or resets a ChartSpace layout from the page (#4349): {@code encounter/chartspace/layout}.
@@ -146,33 +147,39 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (operation == Operation.CHECK) {
-            return writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
-        }
-        Optional<ChartSpacePreset> preset = Optional.empty();
-        if (operation == Operation.PRESET) {
-            preset = ChartSpacePreset.fromId(request.getParameter("preset"));
-            if (preset.isEmpty()) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-        }
         // The page sends the version of the layout it showed; another window may have written since.
         // Last write wins would drop that window's change without a word, so the service refuses the
         // write (409) with what is now stored, which the page shows instead.
         String basedOn = request.getParameter("basedOn");
         String submitted = request.getParameter("layout");
+        return switch (operation) {
+            case CHECK -> writeChecked(request, response, submitted, request.getParameter("preset"));
+            case PRESET -> {
+                Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(request.getParameter("preset"));
+                if (preset.isEmpty()) {
+                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                    yield NONE;
+                }
+                yield answer(response, providerNo,
+                        () -> layoutService.applyProviderPreset(providerNo, preset.get(), basedOn));
+            }
+            case SAVE_PROVIDER -> answer(response, providerNo, () -> layoutService.saveProviderLayout(providerNo,
+                    submitted, basedOn, request.getParameter("clinicBasedOn")));
+            case SAVE_CLINIC -> answer(response, providerNo,
+                    () -> layoutService.saveClinicLayout(submitted, providerNo, basedOn));
+            case RESET_PROVIDER -> answer(response, providerNo,
+                    () -> layoutService.resetProviderLayout(providerNo, basedOn));
+            case RESET_CLINIC -> answer(response, providerNo,
+                    () -> layoutService.resetClinicLayout(providerNo, basedOn));
+        };
+    }
+
+    /** Runs one guarded write and answers its outcome: 400 when refused, 409 with what is now stored, else 200. */
+    private String answer(HttpServletResponse response, String providerNo,
+                          Supplier<ChartSpaceLayoutService.Written> write) throws IOException {
         ChartSpaceLayoutService.Written written;
         try {
-            written = switch (operation) {
-                case SAVE_PROVIDER -> layoutService.saveProviderLayout(providerNo, submitted, basedOn,
-                        request.getParameter("clinicBasedOn"));
-                case SAVE_CLINIC -> layoutService.saveClinicLayout(submitted, providerNo, basedOn);
-                case PRESET -> layoutService.applyProviderPreset(providerNo, preset.get(), basedOn);
-                case RESET_PROVIDER -> layoutService.resetProviderLayout(providerNo, basedOn);
-                case RESET_CLINIC -> layoutService.resetClinicLayout(providerNo, basedOn);
-                case CHECK -> throw new IllegalStateException("answered above");
-            };
+            written = write.get();
         } catch (DataIntegrityViolationException | PersistenceException e) {
             // Two first saves of one layout at once: the unique owner key refused the second insert,
             // so this write lost the race to another window's and nothing of it was stored.

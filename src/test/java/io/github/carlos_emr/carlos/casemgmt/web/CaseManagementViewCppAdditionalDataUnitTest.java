@@ -149,6 +149,86 @@ class CaseManagementViewCppAdditionalDataUnitTest {
         }
     }
 
+    /**
+     * One copy of the formatter and how it writes a text value: the legacy action as stored, the
+     * Struts 2 action JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
+     */
+    private record Copy(String name, java.util.function.BiFunction<String, CppPreferencesUIBean, String> format,
+                        java.util.function.UnaryOperator<String> text) {
+        String apply(String issue, CppPreferencesUIBean prefs) {
+            return format.apply(issue, prefs);
+        }
+    }
+
+    private static final List<Copy> COPIES = List.of(
+            new Copy("CaseManagementViewAction",
+                    (issue, prefs) -> CaseManagementViewAction.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
+                    value -> value),
+            new Copy("CaseManagementView2Action",
+                    (issue, prefs) -> CaseManagementView2Action.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
+                    io.github.carlos_emr.carlos.utility.SafeEncode::forJavaScript));
+
+    /** Preferences with exactly the named fields on and every other field of these issues off. */
+    private static CppPreferencesUIBean only(String... fields) {
+        CppPreferencesUIBean prefs = prefs();
+        java.util.Set<String> on = java.util.Set.of(fields);
+        when(prefs.getRiskFactorsStartDate()).thenReturn(on.contains("riskStart") ? "on" : "off");
+        when(prefs.getRiskFactorsResDate()).thenReturn(on.contains("riskRes") ? "on" : "off");
+        when(prefs.getOtherMedsStartDate()).thenReturn(on.contains("medsStart") ? "on" : "off");
+        when(prefs.getOtherMedsResDate()).thenReturn(on.contains("medsRes") ? "on" : "off");
+        when(prefs.getFamilyHistoryStartDate()).thenReturn(on.contains("famStart") ? "on" : "off");
+        when(prefs.getFamilyHistoryResDate()).thenReturn(on.contains("famRes") ? "on" : "off");
+        when(prefs.getFamilyHistoryTreatment()).thenReturn(on.contains("famTreatment") ? "on" : "off");
+        when(prefs.getFamilyHistoryRelationship()).thenReturn(on.contains("famRelationship") ? "on" : "off");
+        return prefs;
+    }
+
+    @Test
+    @DisplayName("should start with a later field, without a leading separator, in both copies of the formatter")
+    void shouldOmitLeadingSeparator_whenOnlyLaterFieldChosen() {
+        for (Copy copy : COPIES) {
+            assertThat(copy.apply("RiskFactors", only("riskRes"))).as(copy.name())
+                    .isEqualTo(" (Resolution Date:2020-01-01)");
+            assertThat(copy.apply("OMeds", only("medsRes"))).as(copy.name())
+                    .isEqualTo(" (Resolution Date:2020-01-01)");
+            assertThat(copy.apply("FamHistory", only("famRes"))).as(copy.name())
+                    .isEqualTo(" (Resolution Date:2020-01-01)");
+            assertThat(copy.apply("FamHistory", only("famTreatment"))).as(copy.name())
+                    .isEqualTo(" (Treatment:" + copy.text().apply("FAKE statin") + ")");
+            assertThat(copy.apply("FamHistory", only("famRelationship"))).as(copy.name())
+                    .isEqualTo(" (Relationship:" + copy.text().apply("FAKE sibling") + ")");
+        }
+    }
+
+    @Test
+    @DisplayName("should show only the first field, unseparated, when it is the only one chosen, in both copies")
+    void shouldShowFirstFieldAlone_whenOnlyStartDateChosen() {
+        for (Copy copy : COPIES) {
+            for (String[] issue : new String[][]{{"RiskFactors", "riskStart"}, {"OMeds", "medsStart"},
+                    {"FamHistory", "famStart"}}) {
+                assertThat(copy.apply(issue[0], only(issue[1]))).as(copy.name() + " " + issue[0])
+                        .isEqualTo(" (Start Date:2015-06-01)");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should separate every chosen Family History field, skipping unchosen ones, in both copies")
+    void shouldSeparateChosenFields_forFamilyHistoryInBothCopies() {
+        for (Copy copy : COPIES) {
+            String treatment = "Treatment:" + copy.text().apply("FAKE statin");
+            String relationship = "Relationship:" + copy.text().apply("FAKE sibling");
+            assertThat(copy.apply("FamHistory", only("famStart", "famRes", "famTreatment", "famRelationship")))
+                    .as(copy.name()).isEqualTo(" (Start Date:2015-06-01 Resolution Date:2020-01-01 "
+                            + treatment + " " + relationship + ")");
+            assertThat(copy.apply("FamHistory", only("famTreatment", "famRelationship"))).as(copy.name())
+                    .isEqualTo(" (" + treatment + " " + relationship + ")");
+            assertThat(copy.apply("FamHistory", only("famStart", "famRelationship"))).as(copy.name())
+                    .isEqualTo(" (Start Date:2015-06-01 " + relationship + ")");
+            assertThat(copy.apply("FamHistory", only())).as(copy.name() + ": nothing chosen").isEmpty();
+        }
+    }
+
     @Test
     @DisplayName("should add nothing when the preferences are off")
     void shouldAddNothing_whenPreferencesOff() {

@@ -299,6 +299,20 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should cap a long tooltip before a character whose two halves straddle the cap, never splitting it")
+    void shouldCapTooltipBeforeSurrogatePair_whenCapFallsInsideIt() {
+        // The emoji's high surrogate is the last character the cap would keep: cutting there
+        // would leave half a character, which the browser shows as a replacement glyph.
+        String text = "x".repeat(CppNoteBlockLoader.MAX_HINT_LENGTH - 1) + "\uD83D\uDE00" + "y".repeat(10);
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note(text)));
+
+        String hint = load(null).items().get(0).hint();
+
+        assertThat(hint).isEqualTo("x".repeat(CppNoteBlockLoader.MAX_HINT_LENGTH - 1) + "…");
+        assertThat(hint.chars().anyMatch(c -> Character.isSurrogate((char) c))).as("no half character").isFalse();
+    }
+
+    @Test
     @DisplayName("should cap a very long first line, without splitting a character")
     void shouldCapRowText_whenFirstLineLong() {
         assertThat(CppNoteBlockLoader.firstLine("x".repeat(5000)))

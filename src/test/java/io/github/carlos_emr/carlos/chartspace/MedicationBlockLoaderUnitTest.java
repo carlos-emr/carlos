@@ -186,6 +186,31 @@ class MedicationBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should format the preference dates in the server's locale when the session carries none")
+    void shouldFormatDatesInDefaultLocale_whenSessionHasNoLocale() {
+        allowRxRead();
+        // No locale on the session (the mock answers null): the JVM default decides, so make it
+        // one whose digits no fallback to a fixed locale would give.
+        java.util.Locale previous = java.util.Locale.getDefault();
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("th-TH-u-nu-thai"));
+        try {
+            io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                    mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+            when(prefs.getMedicationStartDate()).thenReturn("on");
+            Prescription drug = drug("FAKE AMOXICILLIN 500 MG 1 TID", 60);
+            drug.setRxDate(day(2026, 3, 4));
+            stored.add(drug);
+
+            MedicationBlockDto.Item item = new MedicationBlockLoader(security, demographicNo -> stored, null,
+                    providerNo -> prefs).load(info, 2).items().get(0);
+
+            assertThat(item.dates()).isEqualTo("Start Date:\u0E52\u0E55\u0E56\u0E59-\u0E50\u0E53-\u0E50\u0E54");
+        } finally {
+            java.util.Locale.setDefault(previous);
+        }
+    }
+
+    @Test
     @DisplayName("should list the medications without dates, logging no drug text, when the preferences cannot be read")
     void shouldListMedicationsWithoutDates_whenPreferencesFail() {
         allowRxRead();

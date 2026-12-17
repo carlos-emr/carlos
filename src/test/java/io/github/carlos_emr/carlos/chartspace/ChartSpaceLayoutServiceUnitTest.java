@@ -550,6 +550,29 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should refuse a clinic write based on the version from before the clinic's preset choice changed")
+        void shouldRefuseClinicWrite_whenClinicPresetChangedSince() {
+            clinicHas("eyeCare");
+            clinicRow(CUSTOM);
+            String withEyeCare = versions().clinic();
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", withEyeCare).status())
+                    .as("the version the page showed, with the clinic's chosen preset")
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+
+            // Another administrator switches the clinic's preset; the stored layout is unchanged.
+            clinicHas("familyPractice");
+            assertThat(versions().clinic()).isNotEqualTo(withEyeCare);
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", withEyeCare).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(service.resetClinicLayout("999998", withEyeCare).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            verify(storedLayouts, never()).deleteClinic();
+            assertThat(service.resetClinicLayout("999998", versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).deleteClinic();
+        }
+
+        @Test
         void shouldProtectOnlyAffectedScope_whenStoredWidgetIsUnavailable() {
             String unavailable = """
                     {"version":2,"widgets":{"w1":{"type":"futureWidget","settings":{"future":1}}},"left":["w1"]}

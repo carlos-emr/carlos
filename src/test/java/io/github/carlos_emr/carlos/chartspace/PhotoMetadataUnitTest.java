@@ -390,4 +390,183 @@ class PhotoMetadataUnitTest {
             assertThatThrownBy(() -> strip(ImageKind.WEBP, unreadable)).isInstanceOf(MetadataNotRemovedException.class);
         }
     }
+
+    /** The orientation-only APP1 segment {@link PhotoMetadata} writes back: big-endian TIFF, one entry. */
+    private static void orientationSegment(ByteArrayOutputStream out, int orientation) {
+        segment(out, 0xe1, bytes('E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1,
+                0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0));
+    }
+
+    /** A little-endian EXIF payload whose IFD0 declares {@code declared} entries and holds one. */
+    private static byte[] littleExif(int ifdOffset, int declared, int tag, int value) {
+        return bytes('E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, ifdOffset, 0, 0, 0,
+                declared, 0, tag & 0xff, tag >> 8, 3, 0, 1, 0, 0, 0, value, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    /** As {@link #littleExif}, big-endian ("MM"). */
+    private static byte[] bigExif(int tag, int value) {
+        return bytes('E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8,
+                0, 1, tag >> 8, tag & 0xff, 0, 3, 0, 0, 0, 1, 0, value, 0, 0, 0, 0, 0, 0);
+    }
+
+    private static int orientation(byte[] payload) {
+        return PhotoMetadata.exifOrientation(payload, 0, payload.length);
+    }
+
+    @Test
+    @DisplayName("should write the rotation back just before the frame, after the table segments, keeping the first EXIF's")
+    void shouldWriteOrientationBeforeFrame_afterTableSegments() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        segment(jpeg, 0xe1, exif(6));
+        segment(jpeg, 0xe1, exif(3)); // a second EXIF block: its rotation is not the photo's
+        segment(jpeg, 0xdb, bytes(0, 1, 2)); // quantisation table
+        segment(jpeg, 0xc4, bytes(0x10, 3)); // Huffman table: 0xC4 is not a frame
+        segment(jpeg, 0xcc, bytes(0, 1)); // arithmetic conditioning: 0xCC is not a frame
+        segment(jpeg, 0xc8, bytes(0, 2)); // reserved JPG marker: 0xC8 is not a frame
+        segment(jpeg, 0xf0, ascii("FAKE-extension")); // JPEG extension, above the application range
+        segment(jpeg, 0xc0, FRAME);
+        segment(jpeg, 0xe1, exif(8)); // after the rotation was written: dropped, rotation unchanged
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
+
+        ByteArrayOutputStream expected = startOfImage();
+        segment(expected, 0xdb, bytes(0, 1, 2));
+        segment(expected, 0xc4, bytes(0x10, 3));
+        segment(expected, 0xcc, bytes(0, 1));
+        segment(expected, 0xc8, bytes(0, 2));
+        segment(expected, 0xf0, ascii("FAKE-extension"));
+        orientationSegment(expected, 6);
+        segment(expected, 0xc0, FRAME);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(out).isEqualTo(expected.toByteArray());
+        assertThat(contains(out, "FAKE-gps-location")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should write the rotation back before the scan of a JPEG with no frame segment before it")
+    void shouldWriteOrientationBeforeScan_whenNoFrameComesFirst() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        segment(jpeg, 0xe1, exif(8));
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        ByteArrayOutputStream expected = startOfImage();
+        orientationSegment(expected, 8);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(strip(ImageKind.JPEG, jpeg.toByteArray())).isEqualTo(expected.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should keep a restart marker outside a scan, and drop an Adobe-less APP14 and a too-short APP2")
+    void shouldKeepImageMarkers_whileDroppingUnrecognisedColourSegments() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        raw(jpeg, 0xff, 0xd3); // a restart marker between segments: standalone, kept
+        segment(jpeg, 0xee, ascii("FAKE-app14"));
+        segment(jpeg, 0xe2, ascii("ICC"));
+        segment(jpeg, 0xc0, FRAME);
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
+
+        ByteArrayOutputStream expected = startOfImage();
+        raw(expected, 0xff, 0xd3);
+        segment(expected, 0xc0, FRAME);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(out).isEqualTo(expected.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should refuse a JPEG at each malformed marker, segment length or scan end")
+    void shouldRefuseJpeg_forEachMalformedMarker() {
+        ByteArrayOutputStream scanEndsInFill = startOfImage();
+        segment(scanEndsInFill, 0xc0, FRAME);
+        segment(scanEndsInFill, 0xda, SCAN_HEADER);
+        raw(scanEndsInFill, 0x12, 0xff, 0xff);
+        byte[][] unreadable = {
+            bytes(0xff, 0xd8), // too short to hold a marker
+            bytes(0x00, 0xd8, 0xff, 0xd9), // no 0xFF before the start of image
+            bytes(0xff, 0xd9, 0xff, 0xd9), // starts with the end of image
+            bytes(0xff, 0xd8, 0xff, 0xfe, 0, 2), // a comment, then the file ends where a marker is due
+            bytes(0xff, 0xd8, 0xff, 0xff), // fill bytes up to the end
+            bytes(0xff, 0xd8, 0xff, 0x00, 0xff, 0xd9), // a stuffed zero outside a scan
+            bytes(0xff, 0xd8, 0xff, 0xd8, 0xff, 0xd9), // a second start of image
+            bytes(0xff, 0xd8, 0xff, 0xc0, 0), // the segment length is cut off
+            bytes(0xff, 0xd8, 0xff, 0xc0, 0, 1, 0xff, 0xd9), // a length shorter than its own field
+            scanEndsInFill.toByteArray()}; // the scan's data ends in fill bytes, with no marker
+        for (byte[] jpeg : unreadable) {
+            assertThatThrownBy(() -> strip(ImageKind.JPEG, jpeg))
+                    .as(Arrays.toString(jpeg))
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("should read the orientation only from a well-formed EXIF IFD, in either byte order")
+    void shouldReadOrientation_onlyFromWellFormedExif() {
+        assertThat(orientation(littleExif(8, 1, 0x0112, 6))).as("little-endian").isEqualTo(6);
+        assertThat(orientation(bigExif(0x0112, 8))).as("big-endian").isEqualTo(8);
+
+        byte[] valid = littleExif(8, 1, 0x0112, 6);
+        assertThat(PhotoMetadata.exifOrientation(valid, -1, valid.length)).as("negative start").isZero();
+        assertThat(PhotoMetadata.exifOrientation(valid, 0, 13)).as("shorter than a TIFF header").isZero();
+        assertThat(PhotoMetadata.exifOrientation(valid, 0, valid.length + 1)).as("past the end").isZero();
+        assertThat(orientation(ascii("http://ns.adobe.com/xap/1.0/\0FAKE"))).as("XMP, not EXIF").isZero();
+        for (String order : new String[]{"IM", "MI", "XX"}) {
+            byte[] mixed = valid.clone();
+            mixed[6] = (byte) order.charAt(0);
+            mixed[7] = (byte) order.charAt(1);
+            assertThat(orientation(mixed)).as("byte order " + order).isZero();
+        }
+        assertThat(orientation(littleExif(4, 1, 0x0112, 6))).as("IFD inside the TIFF header").isZero();
+        assertThat(orientation(littleExif(8, 0, 0x0112, 6))).as("no entries").isZero();
+        assertThat(orientation(littleExif(8, 2, 0x0100, 6))).as("a second entry past the end").isZero();
+        assertThat(orientation(littleExif(8, 1, 0x0100, 6))).as("no orientation tag").isZero();
+        assertThat(orientation(littleExif(8, 1, 0x0112, 0))).as("orientation 0").isZero();
+        assertThat(orientation(littleExif(8, 1, 0x0112, 9))).as("orientation 9").isZero();
+    }
+
+    @Test
+    @DisplayName("should refuse a PNG that is too short, has another signature or a negative chunk length")
+    void shouldRefusePng_forBadSignatureOrLength() {
+        byte[] negative = bytes(0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x80, 0, 0, 0, 'I', 'H', 'D', 'R', 1, 2, 3, 4);
+        for (byte[] png : new byte[][]{bytes(0x89, 'P', 'N'), ascii("FAKE-not-a-png"), negative}) {
+            assertThatThrownBy(() -> strip(ImageKind.PNG, png))
+                    .as(Arrays.toString(png))
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a WebP whose RIFF or WEBP tag is wrong, that is too short, or that holds no chunk")
+    void shouldRefuseWebp_forBadHeaderOrNoChunks() {
+        byte[] valid = webp(WEBP_CHUNKS, 0);
+        for (int at : new int[]{0, 1, 2, 3, 8, 9, 10, 11}) {
+            byte[] wrong = valid.clone();
+            wrong[at] = 'x';
+            assertThatThrownBy(() -> strip(ImageKind.WEBP, wrong)).as("byte " + at)
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
+        assertThatThrownBy(() -> strip(ImageKind.WEBP, Arrays.copyOf(valid, 19))).as("shorter than a header")
+                .isInstanceOf(MetadataNotRemovedException.class);
+        byte[] noChunks = new byte[20];
+        System.arraycopy(ascii("RIFF"), 0, noChunks, 0, 4);
+        noChunks[4] = 4; // the RIFF size covers "WEBP" only
+        System.arraycopy(ascii("WEBPFAKE-pad"), 0, noChunks, 8, 12);
+        assertThatThrownBy(() -> strip(ImageKind.WEBP, noChunks)).as("no chunks")
+                .isInstanceOf(MetadataNotRemovedException.class);
+    }
+
+    @Test
+    @DisplayName("should keep an empty VP8X chunk as it is, having no flags to clear")
+    void shouldKeepEmptyVp8x_withoutClearingFlags() throws Exception {
+        byte[] in = webp(new Object[][] {{"VP8X", bytes()}, {"VP8 ", ascii("FAKE-frame")}}, 0);
+
+        assertThat(strip(ImageKind.WEBP, in)).isEqualTo(in);
+    }
 }
