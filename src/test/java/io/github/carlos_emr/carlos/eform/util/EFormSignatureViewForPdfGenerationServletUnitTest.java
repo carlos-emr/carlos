@@ -25,6 +25,9 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -51,8 +54,8 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"42", "%34%32"})
+    @ParameterizedTest
+    @ValueSource(strings = {"42", "%34%32"})
     @DisplayName("should stream a signature image for a loopback render carrying a valid grant")
     void shouldStreamSignature_withValidRenderGrant(String storedId) throws Exception {
         EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(4321, "999998");
@@ -381,6 +384,59 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
         EFormValueDao dao = mock(EFormValueDao.class);
         when(dao.findByFormDataId(fdid)).thenReturn(List.of(signatureValue));
         return dao;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"missingForm, 403", "missingMetadata, 404", "otherModule, 403", "missingPatient, 403"})
+    void shouldWithholdImportedSignature_whenOwnershipCannotBeVerified(String failure, int status) throws Exception {
+        EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(4321, "999998");
+        try (LogCapture logs = LogCapture.forLogger(EFormSignatureViewForPdfGenerationServlet.class)) {
+            EFormValue pad = new EFormValue();
+            pad.setVarName("signatureValue");
+            pad.setVarValue("/oscar/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42");
+            EFormValueDao values = mock(EFormValueDao.class);
+            when(values.findByFormDataId(4321)).thenReturn(List.of(pad));
+            registerMock(EFormValueDao.class, values);
+            registerMock(EFormDataDao.class, "missingForm".equals(failure) ? mock(EFormDataDao.class)
+                    : eFormDataDaoFor(4321, "missingPatient".equals(failure) ? null : 111));
+
+            DigitalSignatureManager manager = mock(DigitalSignatureManager.class);
+            if (!"missingMetadata".equals(failure)) {
+                DigitalSignature metadata = new DigitalSignature();
+                metadata.setDemographicId(111);
+                metadata.setModuleType("otherModule".equals(failure)
+                        ? io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.CONSULTATION
+                        : io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM);
+                when(manager.getDigitalSignatureMetadata(42)).thenReturn(metadata);
+            }
+            registerMock(DigitalSignatureManager.class, manager);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormSignatureViewForPdfGenerationServlet");
+            request.setContextPath("/carlos");
+            request.setRemoteAddr("127.0.0.1");
+            request.setParameter("digitalSignatureId", "42");
+            installRendererCookie(request, token);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            new EFormSignatureViewForPdfGenerationServlet().doGet(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getContentAsByteArray()).isEmpty();
+            org.mockito.Mockito.verify(manager, org.mockito.Mockito.never()).getDigitalSignature(42);
+            assertThat(logs.messages()).noneMatch(message -> message.contains("digitalSignatureId=42"));
+        } finally {
+            EFormRenderTokenService.getInstance().invalidate(token);
+        }
+    }
+
+    @Test
+    void shouldKeepLetterReferences_whenCheckingStoredPadIds() {
+        EFormValue letter = new EFormValue();
+        letter.setVarName("Letter");
+        letter.setVarValue("<img src='/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42'>");
+        EFormValueDao dao = mock(EFormValueDao.class);
+        when(dao.findByFormDataId(4321)).thenReturn(List.of(letter));
+        registerMock(EFormValueDao.class, dao);
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isTrue();
     }
 
     @Test

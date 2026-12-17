@@ -799,6 +799,14 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldRetainExistingOmissionMarker_whenNativePadPlaceholderIsMissing() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
+        EFormValue sig = eformValue("signatureValue", "/carlos/imageRenderingServlet?digitalSignatureId=42");
+        assertThat(EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(sig), "/carlos", "carlos", null))
+                .contains("carlos-signature-unrendered").doesNotContain("carlos-required-pad");
+    }
+
+    @Test
     void shouldStopRendering_whenImportedPadPlaceholderIsMissing() {
         EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
         EFormValue sig = eformValue("signatureValue", "/oscar/imageRenderingServlet?digitalSignatureId=42");
