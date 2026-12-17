@@ -249,6 +249,18 @@ class EFormImageViewForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectRequestWithoutImagefile_beforeCheckingTheRenderGrant() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormImageViewForPdfGenerationServlet");
+        request.setRemoteAddr("127.0.0.1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new EFormImageViewForPdfGenerationServlet().doGet(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
     @DisplayName("should reject imagefile parameters containing NUL bytes as a bad request")
     void shouldRejectImagefile_withNullBytes() throws Exception {
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
