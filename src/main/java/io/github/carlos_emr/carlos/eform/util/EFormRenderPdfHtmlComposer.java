@@ -257,11 +257,46 @@ public final class EFormRenderPdfHtmlComposer {
 
     /** Prefix legacy signature-stamp scripts concatenate a provider number onto. */
     private static final String SIGNATURE_STAMP_PREFIX = "consult_sig_";
-    private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+\\.png", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SEPARATE_STAMP_PREFIX = Pattern.compile("['\"]consult_sig_['\"]\\s*\\+");
+    // Keep literal files such as consult_sig_.png and older non-PNG stamps. A bare
+    // consult_sig_ URL, on the other hand, is an unfinished JavaScript expression.
+    private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern STAMP_VARIABLE = Pattern.compile(
+            "(?<![\\w$])([\\w$]{1,128})\\s*=\\s*['\"]consult_sig_['\"]\\s*\\+");
+    private static final Pattern STAMP_ARGUMENT = Pattern.compile(
+            "['\"]\\s*\\+\\s*(?:['\"]consult_sig_['\"]\\s*\\+|([\\w$]+))");
 
     private static boolean hasLiteralStamp(Set<String> assets) {
         return assets.stream().map(EFormRenderPdfHtmlComposer::assetLeaf).anyMatch(LITERAL_STAMP.asMatchPredicate());
+    }
+
+    /**
+     * Recognize both a stamp prefix in the URL and a literal directory followed by
+     * a separately assembled filename. Bind the latter to its variable so a different
+     * image lookup in the same form cannot grant a stamp in an unrelated directory.
+     */
+    private static Set<String> stampPrefixes(String html) {
+        Set<String> variables = new HashSet<>();
+        Matcher assignment = STAMP_VARIABLE.matcher(html);
+        while (assignment.find()) {
+            variables.add(assignment.group(1));
+        }
+        Set<String> prefixes = new HashSet<>();
+        Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
+        Matcher argument = STAMP_ARGUMENT.matcher(html);
+        while (url.find()) {
+            String name = imageFileFromUrl(url.group());
+            if (name == null) {
+                continue;
+            }
+            String leaf = assetLeaf(name);
+            if (SIGNATURE_STAMP_PREFIX.equals(leaf)) {
+                prefixes.add(name);
+            } else if (leaf.isEmpty() && argument.region(url.end(), html.length()).lookingAt()
+                    && (argument.group(1) == null || variables.contains(argument.group(1)))) {
+                prefixes.add(name + SIGNATURE_STAMP_PREFIX);
+            }
+        }
+        return prefixes;
     }
 
     /**
@@ -293,20 +328,7 @@ public final class EFormRenderPdfHtmlComposer {
         if (html == null || !html.contains(SIGNATURE_STAMP_PREFIX)) {
             return Set.of();
         }
-        // Inspect the unfinished URLs before type validation. A script builds the PNG
-        // name at runtime, and a separate literal stamp must not suppress that request.
-        Set<String> prefixes = new HashSet<>();
-        Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
-        while (url.find()) {
-            String name = imageFileFromUrl(url.group());
-            if (name != null && SIGNATURE_STAMP_PREFIX.equals(assetLeaf(name))) {
-                prefixes.add(name);
-            }
-        }
-        // Some legacy scripts concatenate the filename separately from the URL.
-        if (SEPARATE_STAMP_PREFIX.matcher(html).find()) {
-            prefixes.add(SIGNATURE_STAMP_PREFIX);
-        }
+        Set<String> prefixes = stampPrefixes(html);
         if (prefixes.isEmpty()) {
             // A letter can be submitted by someone other than the provider whose
             // stamp it carries. The literal alone never implies the submitter’s stamp.

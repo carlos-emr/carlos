@@ -360,6 +360,48 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldKeepTheStampDirectory_whenTheFilenameIsBuiltSeparately() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String script = "<script>const filename = 'consult_sig_' + provider + '.png';"
+                + " img.src='" + url + "dept%2F' + filename;"
+                + " icon.src='" + url + "icons/' + unrelated;</script>";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                script.replace("dept%2F", "dept/../"), form, List.of())).isEmpty();
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                script + "<script>other.src='" + url + "' + filename;</script>", form, List.of()))
+                .containsExactlyInAnyOrder("dept/consult_sig_123.png", "consult_sig_123.png");
+    }
+
+    @Test
+    void shouldGrantOnlyTheReferencedDirectory_whenTheStampPrefixIsConcatenatedInline() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='" + url + "unused/'><script>img.src='" + url
+                + "dept/' + 'consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldKeepLiteralStamp_whenThereIsNoProviderBetweenPrefixAndExtension() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        for (String file : List.of("consult_sig_.png", "consult_sig_original.jpg", "dept/consult_sig_.png")) {
+            String html = "<img id='StampSignature' src='" + url + file + "'>";
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of())).isEmpty();
+        }
+    }
+
+    @Test
     void shouldNotSubstituteFlatStamp_whenAssembledPathIsInvalid() {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");
