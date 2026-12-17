@@ -14,6 +14,7 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
@@ -273,8 +274,8 @@ public final class EFormRenderPdfHtmlComposer {
      * <p>The provider number is taken from the form's own stored {@code current_user_id} value (an
      * {@code oscarDB} field the server populated at save time), falling back to the eForm's provider.
      * It is never read from the rendered page: the grant must not be widened by anything the
-     * clinic-authored document can influence. Exactly one filename is added, and only when the
-     * document shows intent to display a stamp. A stamp that is not on file does not 404: the element
+     * clinic-authored document can influence. Only the exact provider filename in each referenced
+     * directory is added. A stamp that is not on file does not 404: the element
      * the script targets is removed instead, so the condition is reported as itself
      * ({@code providerStampMissing}, blocking) rather than as an anonymous failed resource.</p>
      */
@@ -294,10 +295,24 @@ public final class EFormRenderPdfHtmlComposer {
         // else. The existence check would then test the submitter's file, find it absent, and mark
         // the render as missing its provider stamp -- blocking or warning on a letter whose stamp is
         // present and correctly referenced.
-        for (String referenced : referencedImageFiles(html)) {
-            if (assetLeaf(referenced).startsWith(SIGNATURE_STAMP_PREFIX)) {
-                return Set.of();
+        // Inspect the unfinished URLs before type validation. A script builds the PNG
+        // name at runtime, and a separate literal stamp must not suppress that request.
+        Set<String> prefixes = new HashSet<>();
+        Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
+        while (url.find()) {
+            String name = imageFileFromUrl(url.group());
+            if (name != null && SIGNATURE_STAMP_PREFIX.equals(assetLeaf(name))) {
+                prefixes.add(name);
             }
+        }
+        if (prefixes.isEmpty()) {
+            for (String referenced : referencedImageFiles(html)) {
+                if (assetLeaf(referenced).startsWith(SIGNATURE_STAMP_PREFIX)) {
+                    return Set.of();
+                }
+            }
+            // Some legacy scripts concatenate the filename separately from the URL.
+            prefixes.add(SIGNATURE_STAMP_PREFIX);
         }
         String providerNumber = null;
         if (eFormValues != null) {
@@ -322,7 +337,15 @@ public final class EFormRenderPdfHtmlComposer {
                 return Set.of();
             }
         }
-        return Set.of(SIGNATURE_STAMP_PREFIX + trimmed + ".png");
+        Set<String> stamps = new HashSet<>();
+        for (String prefix : prefixes) {
+            try {
+                stamps.add(EFormAssetPath.validate(prefix + trimmed + ".png"));
+            } catch (FileValidationException ignored) {
+                // An invalid directory can never select the root provider stamp.
+            }
+        }
+        return Set.copyOf(stamps);
     }
 
     /**
@@ -348,6 +371,12 @@ public final class EFormRenderPdfHtmlComposer {
         Set<String> present = new HashSet<>();
         for (String fileName : fileNames) {
             try {
+                if (fileName.contains("/")) {
+                    if (EFormAssetPath.isPresent(fileName)) {
+                        present.add(fileName);
+                    }
+                    continue;
+                }
                 // length() > 0, not merely isFile(): this decides whether the provider signature
                 // stamp EXISTS, and a zero-byte stamp file counted as present means
                 // markProviderStampMissing is never called — so providerStampMissing, a BLOCKING
@@ -474,6 +503,22 @@ public final class EFormRenderPdfHtmlComposer {
         }
         document.outputSettings().prettyPrint(false);
         return document.outerHtml();
+    }
+
+    // EFormAssetDeployer manages only the root editControl2.js. A clinic script with
+    // the same name can populate clinical fields. Strip a copy only on a content match.
+    private static boolean isManagedEditorCopy(String name) {
+        if (!name.endsWith("/editControl2.js")) {
+            return false;
+        }
+        try {
+            String script = EFormAssetPath.readClinicScript(name, MAX_CLINIC_SCRIPT_BYTES);
+            return !script.isEmpty()
+                    && script.equals(EFormAssetPath.readClinicScript("editControl2.js", MAX_CLINIC_SCRIPT_BYTES));
+        } catch (IOException | FileValidationException ignored) {
+            // Keep missing references visible to the completeness gate.
+            return false;
+        }
     }
 
     /** Classify a decoded asset by filename. Retain the full name for grants and reads. */
@@ -760,8 +805,16 @@ public final class EFormRenderPdfHtmlComposer {
             // also deleted a clinic's own /library/clinic/mysignaturecontrol.js — silently, since
             // nothing counts server-side removals.
             String source = script.attr("src");
-            String assetName = imageFileFromUrl(source);
-            String fileName = assetName != null ? assetLeaf(assetName) : lastPathSegment(source);
+            String assetName = imageFileFromUrl(EFormAssetReferences.foldMarkerLeadingSlash(source)
+                    .replace(IMAGE_PATH_MARKER, "?imagefile=")
+                    .replace(IMAGE_PATH_MARKER_URLENCODED, "?imagefile="));
+            if (assetName != null && assetName.contains("/")) {
+                if (isManagedEditorCopy(assetName)) {
+                    script.remove();
+                }
+                continue;
+            }
+            String fileName = assetName != null ? assetName : lastPathSegment(source);
             String candidate = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
             if (INTERACTIVE_ONLY_SCRIPTS.contains(candidate)) {
                 script.remove();

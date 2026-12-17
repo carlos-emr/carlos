@@ -259,13 +259,67 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
-    void shouldStripOnlyExactEditorNames_whenControlsAreInSubfolders() {
-        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=clinic/editControl2.js'></script>"
+    void shouldStripOnlyManagedEditorCopies_whenAClinicScriptHasTheSameName(@TempDir Path root) throws IOException {
+        Path editor = Files.writeString(root.resolve("editControl2.js"), "function Start(){ runEditor(); }");
+        Files.copy(editor, Files.createDirectory(root.resolve("stock")).resolve("editControl2.js"));
+        Path clinic = Files.createDirectory(root.resolve("clinic"));
+        Files.writeString(clinic.resolve("editControl2.js"), "cache.lookup('clinicField');");
+        Files.writeString(clinic.resolve("signatureControl.js"), "fillFields();");
+        Files.writeString(Files.createDirectory(root.resolve("large")).resolve("editControl2.js"), " ".repeat(1_048_577));
+        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stock/editControl2.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic/editControl2.js'></script>"
                 + "<script src='../eform/displayImage.do?imagefile=clinic%2FsignatureControl.js'></script>"
-                + "<script src='../eform/displayImage.do?imagefile=clinic/mysignaturecontrol.js'></script>");
-        String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
-        assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
-                .containsExactly("clinic/mysignaturecontrol.js");
+                + "<script src='${oscar_image_path}clinic/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}large/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}missing/editControl2.js'></script>");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .containsExactlyInAnyOrder("clinic/editControl2.js", "clinic/signatureControl.js",
+                            "large/editControl2.js", "missing/editControl2.js");
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
+                    .containsExactly("clinicField");
+        }
+    }
+
+    @Test
+    void shouldPreserveDirectoryForAssembledStamp_evenWhenOnlyAnotherCopyExists(@TempDir Path root) throws IOException {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<script>img.src='/carlos/EFormImageViewForPdfGenerationServlet"
+                + "?imagefile=my%20clinic%2Fconsult_sig_' + ProviderNumber + '.png';</script>";
+        var stamps = EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of());
+        assertThat(stamps).containsExactly("my clinic/consult_sig_123.png");
+        Files.writeString(root.resolve("consult_sig_123.png"), "other");
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.existingImageFiles(stamps)).isEmpty();
+            Files.writeString(Files.createDirectory(root.resolve("my clinic")).resolve("consult_sig_123.png"), "stamp");
+            assertThat(EFormRenderPdfHtmlComposer.existingImageFiles(stamps)).isEqualTo(stamps);
+        }
+    }
+
+    @Test
+    void shouldGrantAssembledStamp_whenAnotherStampIsReferencedLiterally() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String prefix = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='/carlos/EFormImageViewForPdfGenerationServlet?other=1'>"
+                + "<img src='" + prefix + "clinic/consult_sig_456.png'>"
+                + "<script>img.src='" + prefix + "consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                html.replace("imagefile=consult_sig_", "imagefile=dept/consult_sig_"), form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldNotSubstituteFlatStamp_whenAssembledPathIsInvalid() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<script>img.src='/carlos/EFormImageViewForPdfGenerationServlet"
+                + "?imagefile=dept/../consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of())).isEmpty();
     }
 
     @Test

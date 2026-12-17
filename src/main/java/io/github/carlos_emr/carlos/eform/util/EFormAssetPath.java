@@ -118,6 +118,15 @@ public final class EFormAssetPath {
         }
     }
 
+    /** Test a runtime stamp by opening the exact file that the browser would request. */
+    static boolean isPresent(String name) throws IOException {
+        try {
+            return withFile(checkedParts(name), file -> true);
+        } catch (NoSuchFileException | NotDirectoryException missing) {
+            return false;
+        }
+    }
+
     /** Inspect the same clinic script the PDF browser will receive, within the AP lookup limit. */
     static String readClinicScript(String name, int maxBytes) throws IOException {
         String[] parts = checkedParts(name);
