@@ -43,7 +43,10 @@ public final class PortalDelivery2Action extends PortalJsonAction {
         // page and answers "unavailable" to the page's calls, rather than a configuration error.
         staffState = PortalMyCarlosReadiness.staffState(PortalMyCarlosReadiness.Level.SENDER);
         available = staffState.kind() == PortalMyCarlosReadiness.Kind.ENABLED || staffState.kind() == PortalMyCarlosReadiness.Kind.DEMO;
-        try { deliveryId = page ? pageDeliveryId(request.getParameter("deliveryId")) : request.getParameter("deliveryId"); }
+        // A page or a read names the operation id a send will use: the one supplied, checked, or a
+        // new one. The document page's dialog has no page URL to keep it in, so it takes the id
+        // from its first read.
+        try { deliveryId = read ? pageDeliveryId(request.getParameter("deliveryId")) : request.getParameter("deliveryId"); }
         catch (IllegalArgumentException malformed) { return badRequest(response, getText("mycarlos.delivery.changed")); }
         if (!available) return page ? SUCCESS : unavailable(response);
         var service = SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class);
@@ -53,6 +56,7 @@ public final class PortalDelivery2Action extends PortalJsonAction {
             else state = service.refresh(info, patient, document, portalService());
             if (page) return SUCCESS;
             var json = newPayload().put("ok", true).put("title", state.title()).put("serviceDate", state.serviceDate());
+            if (read) json.put("deliveryId", deliveryId);
             if (state.nextCursor() == null) json.putNull("nextCursor"); else
             json.put("nextCursor", state.nextCursor());
             if (state.syncStatus() == null) json.putNull("syncStatus"); else

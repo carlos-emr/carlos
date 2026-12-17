@@ -234,6 +234,16 @@ These versions follow the current develop and release/2026.08 migration ranges.
   migration (on/V1.0.84). A pull request that merges after this one and still holds a number up to V1.0.88 must be
   renumbered above it.
 
+## SMS reminder deadline (V1.0.101)
+
+- `V1.0.101__sms_reminder_expiry.sql` (#884, #6172) adds `sms_transaction.expires_at`: the moment after which a queued
+  text must not be sent at all, so an appointment reminder never arrives after its appointment. The queue fails a text
+  still waiting then, and a provider move keeps the deadline. It is nullable with no default, so every existing row
+  and every text without a deadline keeps `NULL` and behaves as before. The statement is idempotent
+  (`ADD COLUMN IF NOT EXISTS`), so a re-run changes nothing.
+- Numbered above `V1.0.89`–`V1.0.100`, which open pull requests held when it was written. A pull request that merges
+  after this one and still holds a number up to V1.0.101 must be renumbered above it.
+
 ## V1.0.59.8 — Messenger chart PDFs: `messagetbl.pdfattachment` as `MEDIUMBLOB`
 
 The Messenger keeps the text of the chart PDFs it attaches (each as base64) in `messagetbl.pdfattachment`,

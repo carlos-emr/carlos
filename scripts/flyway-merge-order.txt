@@ -161,4 +161,5 @@ bc/V1.0.59.70__seed_bc_billing_reference_data.sql forward-merge
 common/V1.0.87__mycarlos_device_approval_code.sql
 common/V1.0.88__appointment_reminder.sql
 common/V1.0.92__portal_booking_offer_visit_mode.sql
-common/V1.0.95__mycarlos_sending_stopped_events.sql
+common/V1.0.101__sms_reminder_expiry.sql
+common/V1.0.104__mycarlos_sending_stopped_events.sql
