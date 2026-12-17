@@ -73,7 +73,7 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1))
                     .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    // 566 before V1.0.94, which adds 9 `_portal.payment_request` rows (one per role:
+                    // 566 before V1.0.103, which adds 9 `_portal.payment_request` rows (one per role:
                     // admin, receptionist, doctor, locum, psychiatrist, nurse, Nurse Manager, RN,
                     // RPN). V1.0.92 (booking visit mode) adds none.
                     .isEqualTo(575);

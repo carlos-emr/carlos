@@ -48,6 +48,27 @@ class PortalMyCarlosAuditTrailUnitTest {
     }
 
     @Test
+    void shouldWriteItsOwnEntry_whenADeviceIsAReenrolmentAndNotAFirstApproval() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "accepted", "999998"));
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 13, 6001, "reenrolled", "999998"));
+            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceReenrolled", "13", null, "6001", null));
+            logging.verifyNoMoreInteractions();
+        }
+        assertThat(PortalMyCarlosAuditTrail.DEVICE_REENROLLED).isNotEqualTo(PortalMyCarlosAuditTrail.DEVICE_APPROVED);
+    }
+
+    @Test
+    void shouldRecordTheSystemProvider_whenAReenrolmentWasAcceptedByEmailedCode() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 14, 6002, "reenrolled", null));
+            logging.verify(() -> LogAction.addLog("-1", LogConst.ADD, "mycarlosDeviceReenrolled", "14", null, "6002", null));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void shouldWriteADeleteEntryWithTheStaffMember_whenADeviceIsRemoved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998"));

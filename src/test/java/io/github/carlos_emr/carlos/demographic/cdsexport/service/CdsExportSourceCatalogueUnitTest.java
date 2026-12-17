@@ -55,7 +55,7 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        // 553 rulings and 500/515 per profile: one more table than develop, portal_payment_request (V1.0.94).
+        // 553 rulings and 500/515 per profile: one more table than develop, portal_payment_request (V1.0.103).
         assertThat(catalogue.tables()).hasSize(553);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
