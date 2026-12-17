@@ -409,6 +409,22 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldRetainBothStampDirectories_whenJoiningFilenamesWithConcat() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String body = "<img src='" + url + "staff/consult_sig_456.png'>"
+                + "<script>var name = 'consult_sig_'.concat(provider, '.png');"
+                + " img.src='" + url + "'.concat(name); other.src='" + url + "dept/'.concat(name);"
+                + " icon.src='" + url + "icons/'.concat(unrelated);</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(body, form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                body.replace(".concat(provider, '.png')", " + provider + '.png'"), form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
+    }
+
+    @Test
     void shouldKeepLiteralStamp_whenThereIsNoProviderBetweenPrefixAndExtension() {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");
