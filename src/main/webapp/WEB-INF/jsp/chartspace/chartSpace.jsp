@@ -240,7 +240,9 @@
 <fmt:message key="chartspace.edit.saved" var="csEdit_saved"/>
 <fmt:message key="chartspace.edit.saveFailed" var="csEdit_saveFailed"/>
 <fmt:message key="chartspace.edit.changedElsewhere" var="csEdit_changedElsewhere"/>
+<fmt:message key="chartspace.edit.changedElsewhereDraft" var="csEdit_changedElsewhereDraft"/>
 <fmt:message key="chartspace.edit.clinicChangedElsewhere" var="csEdit_clinicChangedElsewhere"/>
+<fmt:message key="chartspace.edit.clinicResetChangedElsewhere" var="csEdit_clinicResetChangedElsewhere"/>
 <fmt:message key="chartspace.edit.clinicSaved" var="csEdit_clinicSaved"/>
 <fmt:message key="chartspace.edit.resetDone" var="csEdit_resetDone"/>
 <fmt:message key="chartspace.edit.edited" var="csEdit_edited"/>
@@ -554,7 +556,7 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-Kly5tFFF9rgFj687j9Yw/26uNxBq8Fx3Xhyo+heIhN002YpOPaNFWnONpizoJETb"
+     data-editor-integrity="sha384-Fm+bnt3CS7RItgtpTBNafrWZcwkuebc+xGu/w5gZOupqmfvkjG0wJLVvcioYAJFA"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
@@ -731,7 +733,9 @@
     <span data-label="edit.saved"><carlos:encode value="${csEdit_saved}"/></span>
     <span data-label="edit.saveFailed"><carlos:encode value="${csEdit_saveFailed}"/></span>
     <span data-label="edit.changedElsewhere"><carlos:encode value="${csEdit_changedElsewhere}"/></span>
+    <span data-label="edit.changedElsewhereDraft"><carlos:encode value="${csEdit_changedElsewhereDraft}"/></span>
     <span data-label="edit.clinicChangedElsewhere"><carlos:encode value="${csEdit_clinicChangedElsewhere}"/></span>
+    <span data-label="edit.clinicResetChangedElsewhere"><carlos:encode value="${csEdit_clinicResetChangedElsewhere}"/></span>
     <span data-label="edit.clinicSaved"><carlos:encode value="${csEdit_clinicSaved}"/></span>
     <span data-label="edit.resetDone"><carlos:encode value="${csEdit_resetDone}"/></span>
     <span data-label="edit.edited"><carlos:encode value="${csEdit_edited}"/></span>

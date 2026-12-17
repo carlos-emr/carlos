@@ -188,6 +188,51 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should cap long free-text details separately, keeping the dates in the row text of a long multi-line note")
+    void shouldCapFreeTextDetails_keepingDatesInRowText() {
+        when(roles.canReadIssueNotes(info, "MedHistory", 2)).thenReturn(true);
+        io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean prefs =
+                mock(io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean.class);
+        when(prefs.getEnable()).thenReturn("on");
+        when(prefs.getMedHxStartDate()).thenReturn("on");
+        when(prefs.getMedHxResDate()).thenReturn("on");
+        when(prefs.getMedHxProcedureDate()).thenReturn("");
+        when(prefs.getMedHxTreatment()).thenReturn("on");
+        CaseManagementNote history = note("y".repeat(5000) + "\nsecond line");
+        history.setId(41L);
+        io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt treatment =
+                new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt();
+        treatment.setNoteId(41L);
+        treatment.setKeyVal("Treatment");
+        treatment.setValue("FAKE treatment " + "z".repeat(100_000));
+        when(notes.getExtByNote(41L)).thenReturn(List.of(dateExt(41L, "Start Date", "2015-06-01"),
+                dateExt(41L, "Resolution Date", "2020-01-01"), treatment));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(history));
+
+        RowBlockDto.Row row = new CppNoteBlockLoader("medHistory", "MedHistory", notes, roles, providerNo -> prefs)
+                .load(new ChartSpaceBlockContext(info, 2, null)).items().get(0);
+
+        String firstLine = "y".repeat(CppNoteBlockLoader.MAX_ROW_LENGTH) + " …";
+        assertThat(row.title()).startsWith(firstLine + " (Start Date:2015-06-01 Resolution Date:2020-01-01 Treatment:FAKE treatment z")
+                .endsWith("z…)")
+                .hasSize(firstLine.length() + CppNoteBlockLoader.MAX_DETAILS_LENGTH);
+        assertThat(row.hint()).hasSize(CppNoteBlockLoader.MAX_HINT_LENGTH + 1);
+    }
+
+    @Test
+    @DisplayName("should keep short details whole and cut long ones without splitting a character")
+    void shouldCapDetails_withoutSplittingCharacter() {
+        assertThat(CppNoteBlockLoader.capDetails(" (Start Date:2015-06-01)")).isEqualTo(" (Start Date:2015-06-01)");
+        String exact = "d".repeat(CppNoteBlockLoader.MAX_DETAILS_LENGTH);
+        assertThat(CppNoteBlockLoader.capDetails(exact)).isSameAs(exact);
+        // The emoji's high surrogate is the last character the cut would keep.
+        String emoji = "d".repeat(CppNoteBlockLoader.MAX_DETAILS_LENGTH - 3) + "\uD83D\uDE00" + "d".repeat(10);
+        String capped = CppNoteBlockLoader.capDetails(emoji);
+        assertThat(capped).isEqualTo("d".repeat(CppNoteBlockLoader.MAX_DETAILS_LENGTH - 3) + "…)");
+        assertThat(capped.chars().anyMatch(c -> Character.isSurrogate((char) c))).as("no half character").isFalse();
+    }
+
+    @Test
     @DisplayName("should skip a blank note even when the preferences give it details")
     void shouldSkipBlankNote_whenOnlyDetailsWouldShow() {
         CaseManagementNote blank = note("  \n ");

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.chartspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -33,6 +35,8 @@ import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.MetadataN
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
 
 /**
  * Unit tests for {@link PhotoMetadata}: a photo is filed without where, when and on what it was
@@ -99,6 +103,17 @@ class PhotoMetadataUnitTest {
                 'F', 'A', 'K', 'E', '-', 'g', 'p', 's', '-', 'l', 'o', 'c', 'a', 't', 'i', 'o', 'n');
     }
 
+    /** A JFIF APP0 payload: identifier, version 1.01, no units, 1:1 density, then the thumbnail size. */
+    private static byte[] jfif(int thumbnailWidth, int thumbnailHeight) {
+        return bytes('J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, thumbnailWidth, thumbnailHeight);
+    }
+
+    private static byte[] concat(byte[] first, byte[] second) {
+        byte[] out = Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, out, first.length, second.length);
+        return out;
+    }
+
     private static boolean contains(byte[] haystack, String needle) {
         return new String(haystack, StandardCharsets.ISO_8859_1).contains(needle);
     }
@@ -120,7 +135,7 @@ class PhotoMetadataUnitTest {
     @DisplayName("should drop a JPEG's EXIF (GPS included), XMP, IPTC and comments, keeping only its rotation, frame and scan")
     void shouldStripJpegMetadata_keepingOrientation() throws Exception {
         ByteArrayOutputStream jpeg = startOfImage();
-        segment(jpeg, 0xe0, ascii("JFIF\0FAKE"));
+        segment(jpeg, 0xe0, jfif(0, 0));
         segment(jpeg, 0xe1, exif(6));
         segment(jpeg, 0xe1, ascii("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>FAKE-place</x:xmpmeta>"));
         segment(jpeg, 0xed, ascii("Photoshop 3.0\0FAKE-IPTC"));
@@ -568,5 +583,83 @@ class PhotoMetadataUnitTest {
         byte[] in = webp(new Object[][] {{"VP8X", bytes()}, {"VP8 ", ascii("FAKE-frame")}}, 0);
 
         assertThat(strip(ImageKind.WEBP, in)).isEqualTo(in);
+    }
+
+    @Test
+    @DisplayName("should cut a JFIF APP0 to its fixed fields, dropping its thumbnail and any extra payload")
+    void shouldCutJfifToFixedFields_whenApp0CarriesThumbnailAndExtraPayload() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        // A 2x1 RGB thumbnail (6 bytes), then payload no JFIF field accounts for.
+        segment(jpeg, 0xe0, concat(jfif(2, 1), ascii("FAKE-tFAKE-app0-payload")));
+        segment(jpeg, 0xc0, FRAME);
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
+
+        assertThat(contains(out, "FAKE")).as("thumbnail and extra payload gone").isFalse();
+        ByteArrayOutputStream expected = startOfImage();
+        segment(expected, 0xe0, jfif(0, 0)); // length 16, thumbnail 0x0
+        segment(expected, 0xc0, FRAME);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(out).isEqualTo(expected.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should drop an APP0 without the JFIF identifier, such as JFXX, and a JFIF APP0 too short for its fields")
+    void shouldDropApp0_withoutCompleteJfifHeader() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        segment(jpeg, 0xe0, ascii("JFXX\0\u0013FAKE-jfxx-thumbnail"));
+        segment(jpeg, 0xe0, ascii("JFIF\0FAKE"));
+        segment(jpeg, 0xe0, ascii("FAKE-vendor-app0"));
+        segment(jpeg, 0xc0, FRAME);
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
+
+        ByteArrayOutputStream expected = startOfImage();
+        segment(expected, 0xc0, FRAME);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(out).isEqualTo(expected.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should leave a real JFIF photo decodable, with the same pixels, after its APP0 thumbnail is dropped")
+    void shouldKeepJfifPhotoDecodable_afterApp0IsCut() throws Exception {
+        BufferedImage image = new BufferedImage(16, 8, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 8; y++) {
+                image.setRGB(x, y, (x * 16) << 16 | (y * 32) << 8 | 0x40);
+            }
+        }
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, "jpg", written)).isTrue();
+        byte[] plain = written.toByteArray();
+        assertThat(plain[3] & 0xff).as("ImageIO writes JFIF first").isEqualTo(0xe0);
+        int app0Length = ((plain[4] & 0xff) << 8) | (plain[5] & 0xff);
+        // Replace its APP0 with one carrying a 1x1 thumbnail (3 bytes) the photo never shows.
+        ByteArrayOutputStream withThumbnail = startOfImage();
+        segment(withThumbnail, 0xe0, concat(jfif(1, 1), ascii("FAK")));
+        withThumbnail.write(plain, 4 + app0Length, plain.length - 4 - app0Length);
+        byte[] in = withThumbnail.toByteArray();
+
+        byte[] out = strip(ImageKind.JPEG, in);
+
+        assertThat(contains(out, "FAK")).isFalse();
+        assertThat(out[3] & 0xff).as("JFIF kept").isEqualTo(0xe0);
+        assertThat(((out[4] & 0xff) << 8) | (out[5] & 0xff)).as("APP0 length rewritten").isEqualTo(16);
+        BufferedImage before = ImageIO.read(new ByteArrayInputStream(in));
+        BufferedImage after = ImageIO.read(new ByteArrayInputStream(out));
+        assertThat(after).isNotNull();
+        assertThat(after.getWidth()).isEqualTo(16);
+        assertThat(after.getHeight()).isEqualTo(8);
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 8; y++) {
+                assertThat(after.getRGB(x, y)).isEqualTo(before.getRGB(x, y));
+            }
+        }
     }
 }

@@ -24,17 +24,21 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -80,6 +84,14 @@ public class ChartSpaceLayoutAction extends ActionSupport {
     public static final String SPRING_BEAN_NAME = "chartSpaceLayoutAction";
 
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    /** MariaDB/MySQL {@code ER_DUP_ENTRY}: an insert refused by a unique key. */
+    private static final int MYSQL_DUPLICATE_ENTRY = 1062;
+
+    /** The SQL standard's unique-violation state, as H2 reports it. */
+    private static final String SQLSTATE_UNIQUE_VIOLATION = "23505";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceLayoutService layoutService;
@@ -174,13 +186,24 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         };
     }
 
-    /** Runs one guarded write and answers its outcome: 400 when refused, 409 with what is now stored, else 200. */
+    /**
+     * Runs one guarded write and answers its outcome: 400 when refused, 409 with what is now stored
+     * when the write was stale or lost a first-save race, 500 when storage failed otherwise, else 200.
+     */
     private String answer(HttpServletResponse response, String providerNo,
                           Supplier<ChartSpaceLayoutService.Written> write) throws IOException {
         ChartSpaceLayoutService.Written written;
         try {
             written = write.get();
         } catch (DataIntegrityViolationException | PersistenceException e) {
+            if (!isDuplicateKey(e)) {
+                // Any other storage failure does not show that another window wrote: answering 409
+                // would make the page drop its draft for the stored layout. A plain error keeps the
+                // draft, so the provider can retry. Logged by type only; the message could carry the layout.
+                LOGGER.warn("ChartSpace layout write failed in storage: {}", e.getClass().getSimpleName());
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                return NONE;
+            }
             // Two first saves of one layout at once: the unique owner key refused the second insert,
             // so this write lost the race to another window's and nothing of it was stored.
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -198,6 +221,30 @@ public class ChartSpaceLayoutAction extends ActionSupport {
             }
             case STORED -> writeResolved(response, written.now(), false);
         };
+    }
+
+    /**
+     * Whether a failed write was refused by a unique key: the only storage failure a guarded write
+     * can meet because another window wrote first. The guarded writes insert only when their locked
+     * read found no row, and the layout table's only unique key besides its generated id is the
+     * owner key, so a duplicate means another window's first save of that layout won. Spring's
+     * {@link DuplicateKeyException}, MariaDB/MySQL's duplicate-entry code or the SQL standard's
+     * unique-violation state anywhere in the causes proves it; nothing else does (a check
+     * constraint, a lost connection or a lock timeout share the integrity or persistence types).
+     */
+    static boolean isDuplicateKey(Throwable failure) {
+        // Bounded: a cause chain can be made to loop.
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
+            if (cause instanceof DuplicateKeyException) {
+                return true;
+            }
+            if (cause instanceof SQLException sql && (sql.getErrorCode() == MYSQL_DUPLICATE_ENTRY
+                    || SQLSTATE_UNIQUE_VIOLATION.equals(sql.getSQLState()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The layout and its versions come from one read, so an older layout never gets a newer version. */

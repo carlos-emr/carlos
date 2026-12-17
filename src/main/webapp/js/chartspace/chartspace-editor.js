@@ -234,9 +234,13 @@
     // A save at the latest revision was refused because another window saved first: leaving (Done,
     // another sample) waits once, so the provider sees that message rather than lose the change unseen.
     var conflicted = false;
+    // Whether that refusal left a newer draft on the page (not the stored layout): Done then says so.
+    var draftConflicted = false;
     // The same for the clinic default: a clinic save or reset refused because another administrator
     // changed it first. Leaving waits once so its own message is seen.
     var clinicConflicted = false;
+    // Whether that refused clinic write was a reset, which Done's message then names.
+    var clinicConflictedReset = false;
     // An automatic chart-only check cannot retry an explicit persistent write.
     var writeFailed = { provider: false, clinic: false };
     var keeping = 0;
@@ -447,6 +451,7 @@
       pending = false;
       saveFailed = false;
       conflicted = false;
+      draftConflicted = false;
       revision++;
     }
 
@@ -543,6 +548,7 @@
       revision++;
       dirty = true;
       conflicted = false;
+      draftConflicted = false;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
@@ -564,14 +570,15 @@
           // Once: the page now shows the other window's layout, and leaving again keeps it.
           conflicted = false;
           var refused = new Error('layout changed in another window');
-          refused.conflict = 'provider';
+          refused.conflict = draftConflicted ? 'draft' : 'provider';
+          draftConflicted = false;
           throw refused;
         }
         if (clinicConflicted) {
           // Once, as above: the clinic default this administrator asked for was not saved.
           clinicConflicted = false;
           var clinicRefused = new Error('clinic layout changed in another window');
-          clinicRefused.conflict = 'clinic';
+          clinicRefused.conflict = clinicConflictedReset ? 'clinicReset' : 'clinic';
           throw clinicRefused;
         }
         if (dirty || saveFailed || failedReplacement === revision || writeFailed.provider || writeFailed.clinic) {
@@ -597,6 +604,10 @@
     // (its versions): at first the template's own, freshly loaded.
     var savedLayout = options.layout || {};
     var savedAnswer = null;
+    // Settles once every Save from a chart has been answered and its answer handled, a refusal's
+    // included: Discard waits for this, not only for the request, since a refusal's handler is what
+    // makes the layout now stored the one Discard goes back to.
+    var keptHandled = Promise.resolve();
     if (options.savedLayoutVersions && typeof options.savedLayoutVersions === 'object') {
       savedAnswer = { layout: savedLayout, source: options.layoutSource,
         version: options.savedLayoutVersions.provider, clinicVersion: options.savedLayoutVersions.clinic };
@@ -638,7 +649,7 @@
         say(t.saving);
         var kept = JSON.stringify(page.layout());
         keeping++;
-        queue(function () {
+        var handled = queue(function () {
           return post(saveParams('provider', kept));
         }, 'provider', 'provider').then(function (answer) {
           setSaved(answer);
@@ -661,9 +672,11 @@
               // on the version it was made from (that version is not taken), so Save sends it with
               // that version and is refused again rather than replace the other window's layout
               // unseen; Discard goes back to the layout now stored. Said now, and once more on Done.
+              // Not the stored layout on show: say that this draft is unsaved, and how to see that one.
               setSaved(error.conflict);
               conflicted = true;
-              say(t.changedElsewhere);
+              draftConflicted = true;
+              say(t.changedElsewhereDraft);
             }
             return;
           }
@@ -672,6 +685,12 @@
           }
         }).finally(function () {
           keeping--;
+        });
+        var before = keptHandled;
+        keptHandled = before.then(function () {
+          return handled;
+        }).catch(function () {
+          // A handler that failed has nothing more to change; Discard still goes on.
         });
       });
     }
@@ -687,15 +706,20 @@
               adopt(savedAnswer, null, true);
             }
             tellChart(savedLayout, true);
-            say(t.discarded);
+            // A Save refused while Discard waited: what is restored is the other window's layout.
+            draftConflicted = false;
+            say(conflicted ? t.changedElsewhere : t.discarded);
             showHere(savedLayout);
           }
         }
-        // Discard cancels the preview, but cannot undo a provider write already sent. The queue
-        // settles inflight whether that write succeeded or failed, so it never rejects: restore runs
-        // once it has, and nothing waits on the result.
+        // Discard cancels the preview, but cannot undo a provider write already sent. It waits for
+        // that write and for its answer's handler, a refusal's too (setSaved), so what it restores
+        // is the layout now stored. Neither wait rejects (the queue settles inflight either way, and
+        // keptHandled catches), so restore runs once both are done, and nothing waits on the result.
         if (keeping) {
-          void inflight.then(restore);
+          void inflight.then(function () {
+            return keptHandled;
+          }).then(restore);
         } else {
           restore();
         }
@@ -751,6 +775,8 @@
         queue(function () {
           return post(versioned({ method: 'reset', scope: 'clinic' }));
         }, 'clinic', 'clinic').then(function (answer) {
+          // Reset as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+          clinicConflicted = false;
           adopt(answer, 'clinic', false);
           if (forChart) {
             // The provider's saved layout, which Discard goes back to: the clinic's new one when
@@ -783,7 +809,7 @@
           showHere(answer.layout);
         }).catch(function (error) {
           if (error && error.conflict) {
-            clinicChangedElsewhere(error);
+            clinicChangedElsewhere(error, true);
             return;
           }
           if (mine === revision) {
@@ -863,14 +889,19 @@
      * The refused write's own answer brings the clinic's version now stored, so a new "Save as clinic
      * default", confirmed again, replaces that layout knowingly; a write only cancelled takes nothing,
      * since it was never refused itself and its confirmation was given for the older clinic layout.
-     * Done and another sample patient then stop once for the message.
+     * Done and another sample patient then stop once for the message. A refused reset asks the
+     * administrator to review the clinic layout now stored and reset again, not to save one.
+     *
+     * @param {Error} error the refusal
+     * @param {boolean} [reset] whether the refused write was a clinic reset
      */
-    function clinicChangedElsewhere(error) {
+    function clinicChangedElsewhere(error, reset) {
       writeFailed.clinic = false;
       if (!error.cancelled) {
         adopt(error.conflict, 'clinic', false);
         clinicConflicted = true;
-        say(t.clinicChangedElsewhere);
+        clinicConflictedReset = !!reset;
+        say(reset ? t.clinicResetChangedElsewhere : t.clinicChangedElsewhere);
       }
     }
 
@@ -885,6 +916,8 @@
         queue(function () {
           return post(saveParams('clinic', snapshot));
         }, 'clinic', 'clinic').then(function (answer) {
+          // Saved as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+          clinicConflicted = false;
           adopt(answer, 'clinic', false);
           say(t.clinicSaved);
         }).catch(function (error) {
@@ -2405,6 +2438,12 @@
     function leaveRefusal(error) {
       if (error && error.conflict === 'clinic') {
         return t.clinicChangedElsewhere;
+      }
+      if (error && error.conflict === 'clinicReset') {
+        return t.clinicResetChangedElsewhere;
+      }
+      if (error && error.conflict === 'draft') {
+        return t.changedElsewhereDraft;
       }
       return error && error.conflict ? t.changedElsewhere : t.saveFailed;
     }

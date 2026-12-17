@@ -50,9 +50,10 @@ import java.util.Set;
  */
 final class PhotoMetadata {
 
-    // JPEG segments kept: JFIF (APP0), an ICC colour profile (APP2) and the Adobe colour transform
-    // (APP14). Every other application segment (EXIF and XMP in APP1, IPTC in APP13, vendor and
-    // multi-picture blocks) and every comment is left out, wherever it appears in the file.
+    // JPEG segments kept: JFIF (APP0, cut down to its fixed fields), an ICC colour profile (APP2)
+    // and the Adobe colour transform (APP14). Every other application segment (EXIF and XMP in
+    // APP1, IPTC in APP13, a JFXX or other non-JFIF APP0, vendor and multi-picture blocks) and every
+    // comment is left out, wherever it appears in the file.
     private static final int APP0 = 0xE0;
     private static final int APP1 = 0xE1;
     private static final int APP2 = 0xE2;
@@ -64,6 +65,10 @@ final class PhotoMetadata {
     private static final int START_OF_SCAN = 0xDA;
     private static final int TEM = 0x01;
     private static final int ORIENTATION_TAG = 0x0112;
+    private static final byte[] JFIF = "JFIF\0".getBytes(StandardCharsets.US_ASCII);
+    // The JFIF identifier and its fixed fields: version (2), units (1), X and Y density (2 each),
+    // thumbnail width and height (1 each). Anything after them is a thumbnail or vendor payload.
+    private static final int JFIF_FIXED_LENGTH = 14;
     private static final byte[] ICC_PROFILE = "ICC_PROFILE\0".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] ADOBE = "Adobe".getBytes(StandardCharsets.US_ASCII);
     // PNG chunks left out: EXIF, the text chunks (author, place, software...) and the time.
@@ -162,9 +167,13 @@ final class PhotoMetadata {
                     writeOrientation(out, orientation);
                     orientationWritten = true;
                 }
-                out.write(0xff);
-                out.write(marker);
-                out.write(in, at, length);
+                if (marker == APP0) {
+                    writeJfif(out, in, at + 2);
+                } else {
+                    out.write(0xff);
+                    out.write(marker);
+                    out.write(in, at, length);
+                }
             }
             at += length;
             if (marker == START_OF_SCAN) {
@@ -211,8 +220,8 @@ final class PhotoMetadata {
     }
 
     /**
-     * Whether a segment is metadata to leave out: every application segment but JFIF, an ICC
-     * profile and the Adobe colour transform, and every comment.
+     * Whether a segment is metadata to leave out: every application segment but JFIF (with at least
+     * its fixed fields), an ICC profile and the Adobe colour transform, and every comment.
      */
     private static boolean isDroppedSegment(int marker, byte[] in, int payload, int length) {
         if (marker == COMMENT) {
@@ -222,11 +231,27 @@ final class PhotoMetadata {
             return false;
         }
         return switch (marker) {
-            case APP0 -> false;
+            case APP0 -> length < JFIF_FIXED_LENGTH || !startsWith(in, payload, length, JFIF);
             case APP2 -> !startsWith(in, payload, length, ICC_PROFILE);
             case APP14 -> !startsWith(in, payload, length, ADOBE);
             default -> true;
         };
+    }
+
+    /**
+     * A JFIF APP0 segment holding only the identifier and the fixed fields of the one at
+     * {@code payload}, with no thumbnail: its dimensions are written as 0 and any payload after the
+     * fixed fields (a thumbnail, or data hidden there) is left out. The length is rewritten to match.
+     */
+    private static void writeJfif(ByteArrayOutputStream out, byte[] in, int payload) {
+        int length = JFIF_FIXED_LENGTH + 2;
+        out.write(0xff);
+        out.write(APP0);
+        out.write(length >> 8);
+        out.write(length & 0xff);
+        out.write(in, payload, JFIF_FIXED_LENGTH - 2); // identifier, version, units, densities
+        out.write(0); // thumbnail width
+        out.write(0); // thumbnail height
     }
 
     private static boolean startsWith(byte[] in, int at, int length, byte[] prefix) {

@@ -144,7 +144,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
             if (text.isEmpty()) {
                 continue;
             }
-            String extra = details.get(i);
+            String extra = capDetails(details.get(i));
             // The details follow the first line, so a long or multi-line note still shows them.
             String hint = cap(text + extra);
             rows.add(new RowBlockDto.Row(firstLine(text) + extra, "", "", hint, "", List.of()));
@@ -181,6 +181,27 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
                     LogSafe.sanitize(blockId), failure.getClass().getSimpleName());
             return none;
         }
+    }
+
+    /**
+     * Longest preference details, in characters. They follow the row's first line, which has its own
+     * cap, so a row's text stays short whatever the note. Dates come first in the details, before
+     * free text such as a treatment or relationship, so a cut here keeps them.
+     */
+    static final int MAX_DETAILS_LENGTH = 300;
+
+    /**
+     * {@code details}, at most {@link #MAX_DETAILS_LENGTH} characters: a longer one is cut, never
+     * between the two halves of a character, and closed with "…)" so it still reads as the
+     * parenthesised details.
+     */
+    static String capDetails(String details) {
+        if (details.length() <= MAX_DETAILS_LENGTH) {
+            return details;
+        }
+        int keep = MAX_DETAILS_LENGTH - 2; // room for "…)"
+        int cut = Character.isHighSurrogate(details.charAt(keep - 1)) ? keep - 1 : keep;
+        return details.substring(0, cut) + "…)";
     }
 
     /** {@code text}, at most {@link #MAX_HINT_LENGTH} characters, with "…" when more follows. */

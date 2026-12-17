@@ -135,7 +135,9 @@ function attach({ template, buttons = [], opener, extra, versions, storage } = {
     options: { widgetCatalogue: { latestResult: { label: 'Latest result', single: false }, photos: { label: 'Photo', single: true } },
       canSaveClinic: true, contextPath: '/carlos', layoutVersions: versions,
       i18n: { edit: { saving: 'Saving', saved: 'Saved', saveFailed: 'Not saved', changedElsewhere: 'Changed elsewhere',
-        clinicChangedElsewhere: 'Clinic changed elsewhere', editingOn: 'Editing' } }, layout: START, template },
+        clinicChangedElsewhere: 'Clinic changed elsewhere', changedElsewhereDraft: 'Draft not saved',
+        clinicResetChangedElsewhere: 'Clinic reset refused', discarded: 'Discarded', clinicSaved: 'Clinic saved',
+        clinicResetDone: 'Clinic reset', editingOn: 'Editing' } }, layout: START, template },
     cards: {},
     regions: { top },
     drawer: null,
@@ -970,7 +972,7 @@ test('from a chart, a Save refused while the provider went on editing warns, and
   const elsewhere = { version: 2, left: ['allergies'], sizes: { topRows: 4 } };
   page.requests[0].resolve(ANSWER({ layout: elsewhere, version: 'v9', clinicVersion: 'c1', status: 409 }));
   await settle();
-  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+  assert.equal(page.$('cs-layout-status').textContent, 'Draft not saved', 'the draft shown is unsaved, not the stored layout');
   assert.equal(page.layout().sizes.topRows, 11, 'the newer draft stays on the page');
   page.$('cs-layout-keep').dispatch('click');
   await settle();
@@ -991,7 +993,7 @@ test('from a chart, a draft left after a refused Save keeps Done from leaving on
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.deepEqual(page.closed, []);
-  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+  assert.equal(page.$('cs-layout-status').textContent, 'Draft not saved');
 });
 
 test('from a chart, the chart is told the versions each layout it is given stands on', async () => {
@@ -1068,4 +1070,100 @@ test('a save refused because another window saved first shows that layout and se
   await page.tick();
   assert.equal(page.sent(1).basedOn, 'v9', 'a new change is based on the layout now shown');
   assert.equal(JSON.parse(page.sent(1).layout).sizes.topRows, 5);
+});
+
+test('from a chart, Discard pressed while a Save is on its way restores the layout now stored when that Save is refused', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  page.$('cs-layout-discard').dispatch('click');
+  assert.deepEqual(page.told, [], 'Discard waits for the Save on its way');
+  const elsewhere = { version: 2, left: ['allergies'], sizes: { topRows: 4 } };
+  page.requests[0].resolve(ANSWER({ layout: elsewhere, version: 'v9', clinicVersion: 'c1', status: 409 }));
+  await settle();
+  assert.deepEqual(page.told, [{ layout: elsewhere, saved: true }], 'the chart shows the other window\'s layout, not the older one');
+  assert.deepEqual(page.layout(), elsewhere);
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere', 'the stored layout is the one shown');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'save');
+  assert.equal(page.sent(1).basedOn, 'v9', 'a Save after Discard stands on the stored version');
+});
+
+test('from a chart, Discard after a successful Save goes back to that Save\'s layout', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  const saved = JSON.parse(page.sent(0).layout);
+  page.$('cs-layout-discard').dispatch('click');
+  page.requests[0].resolve(ANSWER({ layout: saved, version: 'v2', clinicVersion: 'c1' }));
+  await settle();
+  assert.deepEqual(page.told.at(-1), { layout: saved, saved: true });
+  assert.equal(page.$('cs-layout-status').textContent, 'Discarded');
+});
+
+test('a clinic reset refused because another administrator changed the clinic layout asks to review it and reset again', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic reset refused');
+  page.$('cs-layout-status').textContent = '';
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [], 'Done stops once');
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic reset refused', 'and names the reset again');
+});
+
+test('a clinic save that succeeds after a clinic refusal lets Done leave at once', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic changed elsewhere');
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).basedOn, 'c9');
+  page.requests[1].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c10' }));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.closed.length, 1, 'the refusal was resolved by the save');
+});
+
+test('a clinic reset that succeeds after a clinic refusal lets Done leave at once', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
+  await settle();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).basedOn, 'c9');
+  page.requests[1].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: '' }));
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.closed.length, 1, 'the refusal was resolved by the reset');
+});
+
+test('a provider save that fails in storage, not as a conflict, keeps the draft for a retry', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  const draft = JSON.parse(page.sent(0).layout);
+  page.requests[0].resolve({ ok: false, status: 500, headers: { get: () => 'text/html' } });
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Not saved');
+  assert.deepEqual(page.layout(), draft, 'the draft stays on the page');
+  assert.deepEqual(page.told, [], 'and the chart is not given a stored layout');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.deepEqual(JSON.parse(page.sent(1).layout), draft, 'sent again');
+  assert.equal(page.sent(1).basedOn, 'v1');
 });

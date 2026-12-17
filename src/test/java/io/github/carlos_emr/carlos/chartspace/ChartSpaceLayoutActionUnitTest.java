@@ -264,8 +264,10 @@ class ChartSpaceLayoutActionUnitTest {
         request.setParameter("basedOn", "");
         var duplicate = new org.springframework.dao.DuplicateKeyException("uq_chartspace_layout_owner");
         when(layoutService.saveProviderLayout(anyString(), anyString(), any(), any())).thenThrow(duplicate);
+        // As Hibernate reports MariaDB's refusal untranslated: ER_DUP_ENTRY under a persistence exception.
         when(layoutService.saveClinicLayout(anyString(), anyString(), any())).thenThrow(
-                new jakarta.persistence.PersistenceException("duplicate"));
+                new jakarta.persistence.PersistenceException("could not execute statement",
+                        new java.sql.SQLIntegrityConstraintViolationException("Duplicate entry", "23000", 1062)));
 
         action.execute();
 
@@ -273,6 +275,49 @@ class ChartSpaceLayoutActionUnitTest {
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("conflict").asBoolean()).isTrue();
         assertThat(body.get("version").asText()).as("what is stored now, read in one snapshot").isEqualTo("p-now");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"provider", "clinic"})
+    @DisplayName("should answer a plain error, not 409, when a guarded write fails in storage for any reason but a duplicate key")
+    void shouldAnswer500_whenStorageFailsWithoutDuplicateKey(String scope) throws Exception {
+        grant("_pref");
+        grant("_admin");
+        ask("save", scope);
+        request.setParameter("basedOn", "");
+        // A check constraint shares MariaDB's integrity state but is no race; a lock timeout is a
+        // persistence failure with no outcome known. Neither shows that another window wrote.
+        when(layoutService.saveProviderLayout(anyString(), anyString(), any(), any())).thenThrow(
+                new org.springframework.dao.DataIntegrityViolationException("FAKE layout check",
+                        new java.sql.SQLIntegrityConstraintViolationException("CONSTRAINT failed", "23000", 4025)));
+        when(layoutService.saveClinicLayout(anyString(), anyString(), any())).thenThrow(
+                new jakarta.persistence.PersistenceException("FAKE lock wait timeout"));
+
+        try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ChartSpaceLayoutAction.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(response.getContentType()).as("no layout answer for the page to adopt").isNull();
+            verify(layoutService, never()).resolve(anyString());
+            assertThat(log.messages()).singleElement().asString().doesNotContain("FAKE");
+        }
+    }
+
+    @Test
+    @DisplayName("should take only a duplicate key, anywhere in the causes, as a lost first-save race")
+    void shouldRecogniseDuplicateKey_onlyFromUniqueViolations() {
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(
+                new org.springframework.dao.DuplicateKeyException("dup"))).isTrue();
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(new jakarta.persistence.PersistenceException("x",
+                new RuntimeException(new java.sql.SQLException("h2 unique", "23505"))))).isTrue();
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(new jakarta.persistence.PersistenceException("x",
+                new java.sql.SQLException("dup", "23000", 1062)))).isTrue();
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(new jakarta.persistence.PersistenceException("x",
+                new java.sql.SQLException("fk", "23000", 1452)))).isFalse();
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(
+                new org.springframework.dao.DataIntegrityViolationException("x"))).isFalse();
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(new jakarta.persistence.PersistenceException("x"))).isFalse();
     }
 
     @Test
