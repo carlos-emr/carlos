@@ -321,6 +321,21 @@ class ChartSpaceLayoutActionUnitTest {
     }
 
     @Test
+    @DisplayName("should stop reading causes after a bounded depth, so a looping or very deep chain cannot hang the request")
+    void shouldStopAtBoundedDepth_whenCauseChainIsVeryDeep() {
+        Throwable chain = new org.springframework.dao.DuplicateKeyException("dup, too deep to be read");
+        for (int i = 0; i < 40; i++) {
+            chain = new RuntimeException(chain);
+        }
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(chain)).isFalse();
+
+        RuntimeException first = new RuntimeException("first");
+        RuntimeException second = new RuntimeException("second", first);
+        first.initCause(second); // a loop: first -> second -> first
+        assertThat(ChartSpaceLayoutAction.isDuplicateKey(first)).isFalse();
+    }
+
+    @Test
     @DisplayName("should check a clinic save against the clinic's version, as the administrator")
     void shouldGuardClinicSave_withTheClinicVersion() throws Exception {
         grant("_admin");
