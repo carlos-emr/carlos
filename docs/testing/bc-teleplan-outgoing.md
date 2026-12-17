@@ -276,7 +276,13 @@ Local edits normally archive the greatest available sequence. When that
 sequence matches a legacy C12 with neither a receipt nor an archived
 rejection, a local edit to rejected status leaves the sequence blank.
 Reopening the claim and replaying that C12 must still return HTTP 409.
-The Invoice List continues to show the greatest sequence.
+The check still applies if the payee or practitioner changes and a
+payment on the same folio supplies that sequence. The Invoice List
+continues to show the greatest sequence.
+
+Reprocessing locks the invoice before its claim. The edit, any adjustment
+and the history row commit together for each line. If archiving fails,
+the claim and invoice must retain their previous values.
 
 Check the submission and claim history before retrying. The original staged
 file stays in the document directory. Use a fresh filename for a corrected

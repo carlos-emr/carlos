@@ -1020,28 +1020,20 @@ public class MSPReconcile {
         updateBillingStatusHlp2(billingMasterNo, stat);
     }
 
-    /**
-     * Updates the status of a the specified bill and adjusts the state of
-     * of associated bill parameters including: bill type, payment method
-     * e.g if the status of the bill is changed to 'A'(billpatient)
-     * the corresponding billingtype is changed to 'Pri' to reflect this update
-     *
-     * @param billingNo String
-     * @param stat      String
-     */
-    public void updateBillingStatus(String billingNo, String stat, String billingMasterNo) {
-        updateBillingStatusHlp2(billingMasterNo, stat);
+    /** Apply a reprocess status to the invoice and claim locked by the caller. */
+    public void updateBillingStatus(Billing invoice, String stat, Billingmaster claim) {
+        claim.setBillingstatus(stat);
         String paymentMethod = MSPReconcile.PAYTYPE_ELECTRONIC;
         if (MSPReconcile.BILLPATIENT.equals(stat) || MSPReconcile.PAIDPRIVATE.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_PRI);
+            invoice.setBillingtype(BILLTYPE_PRI);
             paymentMethod = MSPReconcile.PAYTYPE_NA;
         } else if (MSPReconcile.WCB.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_WCB);
+            invoice.setBillingtype(BILLTYPE_WCB);
         } else if (MSPReconcile.NOTSUBMITTED.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_MSP);
+            invoice.setBillingtype(BILLTYPE_MSP);
         }
 
-        updatePaymentMethodHlp(billingMasterNo, paymentMethod);
+        claim.setPaymentMethod(Integer.parseInt(paymentMethod));
     }
 
     //Only updates only the billingmaster status

@@ -69,6 +69,8 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * BC invoice list, single-bill adjust page and their saves ({@code billing/CA/BC/reprocessBill}).
@@ -168,18 +170,36 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
 
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
+            int result = saveLine(frm);
+            if (result == HttpServletResponse.SC_NOT_FOUND) {
+                response.sendError(result);
+                return NONE;
+            }
+            if (result == HttpServletResponse.SC_BAD_REQUEST) {
+                response.sendError(result, "Select a physician with billing and practitioner numbers.");
+                return NONE;
+            }
+            request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
+            if (SUBMIT_REPROCESS_AND_RESUBMIT.equals(frm.getSubmit())) {
+                request.setAttribute("close", "true");
+            }
+        }
+        return massEdit ? "save" : "success";
+    }
+
+    /** Keep each edited line, its invoice and the history snapshot in one transaction. */
+    private int saveLine(BillingReProcessBill2Form frm) {
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
             String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
             String billingmasterNo = frm.getBillingmasterNo();
             logger.debug("RETRIEVING Using {}", LogSafe.sanitize(billingmasterNo));
             StoredBill stored = storedBill(billingmasterNo);
             if (stored == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
+                return HttpServletResponse.SC_NOT_FOUND;
             }
             Billingmaster billingmaster = stored.billingmaster();
             Billing bill = stored.bill();
             String demographicNo = stored.demographicNo();
-            String invoiceNo = stored.billNumber();
             DemographicData demoD = new DemographicData();
             Demographic demo = demoD.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
 
@@ -209,8 +229,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             String practitionerNo = preservePhysician ? billingmaster.getPractitionerNo() : billform.getPracNo(providerNo);
             if (!preservePhysician && (billingGroupNo == null || billingGroupNo.isBlank()
                     || practitionerNo == null || practitionerNo.isBlank())) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a physician with billing and practitioner numbers.");
-                return NONE;
+                return HttpServletResponse.SC_BAD_REQUEST;
             }
 
     //d
@@ -276,7 +295,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             String messageNotes = frm.getMessageNotes();
             String billRegion = CarlosProperties.getInstance().getProperty("billregion");
             String submit = frm.getSubmit();
-            String secondSQL = null;
+            boolean updateInvoiceStatus = false;
 
             // If its a ICBC Bill and the status does not need to change, mark the billingStatus as ICBC NO SUB
             billingStatus = StringUtils.isNullOrEmpty(billingStatus) && billingType.equals(MSPReconcile.BILLTYPE_ICBC) ? "I" : billingStatus;
@@ -285,7 +304,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
                     billingStatus = "O";
                 }
 
-                secondSQL = "update billing set status = '" + billingStatus + "' where billing_no ='" + invoiceNo + "'";
+                updateInvoiceStatus = true;
             } else if (submit.equals(SUBMIT_SETTLE)) {
                 billingStatus = "S";
             } else if (submit.equals(SUBMIT_REVERT_TO_PWE)) {
@@ -338,7 +357,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
              *
              */
 
-            String persistedBillType = this.getPersistedBillType(billingmasterNo);
+            String persistedBillType = billingmaster.getBillingstatus();
             if (persistedBillType != null) {
                 if (!persistedBillType.equals(billingStatus)) {
                     //if the bill status was changed to "Bill Patient
@@ -351,10 +370,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
                         //code with the letter 'A' prepended. The current db design should really
                         //have a 'fees' associative table
                         //get the private fee data if it exists
-                        String[] privateCodeRecord = getServiceCodePrice(billingServiceCode, true);
-                        if (privateCodeRecord != null && privateCodeRecord.length == 1) {
+                        privateFee = getPrivateCodePrice(billingServiceCode);
+                        if (privateFee != null) {
                             billingServiceCode = "A" + billingServiceCode;
-                            privateFee = privateCodeRecord[0];
                             privateGstPercent = gstPercentFor(billingServiceCode, serviceDate);
 
                         }
@@ -428,17 +446,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 MiscUtils.getLogger().warn("warning", e);
             }
             bill.setProviderNo(providerNo);
-            logger.debug("WHAT IS BILL <ASTER {}", LogSafe.sanitize(String.valueOf(billingmaster.getBillingmasterNo())));
-            billingmasterDAO.update(billingmaster);
-            billingmasterDAO.update(bill);
-
-            logger.debug("type 2 {}", LogSafe.sanitize(bill.getBillingtype()));
-            logger.debug("WHAT IS BILL <ASTER2 {}", LogSafe.sanitize(String.valueOf(billingmaster.getBillingmasterNo())));
-
-
-            if (!StringUtils.isNullOrEmpty(billingStatus)) {  //What if billing status is null?? the status just doesn't get updated but everything else does??'
-                //Why does this get called??  update billing type based on the billing status.  I guess this is effective when you switch this to bill on
-                msp.updateBillingStatus(invoiceNo, billingStatus, billingmasterNo);
+            // The legacy DAO update methods commit independently. Edit the locked entities directly.
+            if (!StringUtils.isNullOrEmpty(billingStatus)) {
+                msp.updateBillingStatus(bill, billingStatus, billingmaster);
             }
             BillingHistoryDAO dao = new BillingHistoryDAO();
             //If the adjustment amount field isn't empty, create an archive of the adjustment
@@ -449,19 +459,12 @@ public class BillingReProcessBill2Action extends ActionSupport {
                     dblAdj = dblAdj * -1.0;
                 }
                 dao.createBillingHistoryArchive(frm.getBillingmasterNo(), dblAdj, MSPReconcile.PAYTYPE_IA);
-                msp.settleIfBalanced(frm.getBillingmasterNo());
+                msp.settleIfBalanced(billingmasterNo, billingmaster::setBillingstatus);
             } else {
                 dao.createBillingHistoryArchive(billingmasterNo);
             }
-            if (secondSQL != null) {
-                // If its an No Sub ICBC billing, it needs to be set to set back to status "O"
-                billingStatus = billingStatus.equals("I") ? "O" : billingStatus;
-                Billing b = billingDao.find(Integer.parseInt(invoiceNo));
-                if (b != null) {
-                    b.setStatus(billingStatus);
-                    billingDao.merge(b);
-                }
-
+            if (updateInvoiceStatus) {
+                bill.setStatus("I".equals(billingStatus) ? "O" : billingStatus);
             }
 
             if (correspondenceCode.equals("N") || correspondenceCode.equals("B")) {
@@ -475,14 +478,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
                     n.addNote(billingmasterNo, LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), messageNotes);
                 }
             }
-
-
-            request.setAttribute("billingmaster_no", billingmasterNo);
-            if (submit.equals(SUBMIT_REPROCESS_AND_RESUBMIT)) {
-                request.setAttribute("close", "true");
-            }
-        }
-        return massEdit ? "save" : "success";
+            return HttpServletResponse.SC_OK;
+        });
     }
 
     /** The bill being saved, with the patient and invoice number it is stored under. */
@@ -496,9 +493,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
      * @return the bill, or {@code null} when no BC bill has that number
      */
     StoredBill storedBill(String number) {
-        Billingmaster billingmaster = billingmasterDAO.getBillingMasterByBillingMasterNo(number);
-        Billing bill = billingmaster == null ? null : billingmasterDAO.getBilling(billingmaster.getBillingNo());
-        if (bill == null) {
+        Billingmaster target = billingmasterDAO.getBillingMasterByBillingMasterNo(number);
+        if (target == null) {
+            return null;
+        }
+        // Match export and WorkSafeBC lock order. Recheck membership after waiting for the locks.
+        Billing bill = billingDao.findForUpdate(target.getBillingNo());
+        Billingmaster billingmaster = billingmasterDAO.lockForRemittance(target.getBillingmasterNo());
+        if (bill == null || billingmaster == null || billingmaster.getBillingNo() != target.getBillingNo()) {
             return null;
         }
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
@@ -629,15 +631,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 .getCurrentPercent() : null;
     }
 
-    private String[] getServiceCodePrice(String billingServiceCode, boolean usePrefix) {
-        String prepend = usePrefix ? "A" : "";
-        String price = LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
-                .findFirstPrice(prepend + billingServiceCode));
-        return price == null ? null : new String[]{price};
-    }
-
-    private String getPersistedBillType(String billingmasterNo) {
-        return LegacyReadResult.orNull(() -> SpringUtils.getBean(BillingmasterDAO.class).findBillStatus(billingmasterNo));
+    private String getPrivateCodePrice(String billingServiceCode) {
+        return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
+                .findFirstPrice("A" + billingServiceCode));
     }
 
     /**

@@ -424,6 +424,35 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence() {
+        var legacy = refusal(MASTER, "0000042");
+        refusals.persist(legacy);
+        remittance("0000321", "20261016");
+        remittance("0000221", "20261017");
+        jdbc.update("UPDATE teleplanS00 SET t_dataseq='0000041' WHERE t_officeno=? AND t_payment='20261017'",
+                String.valueOf(MASTER));
+        jdbc.update("UPDATE billingmaster SET payee_no='88888', practitioner_no='99999', "
+                + "billingstatus='R', paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String folio = String.valueOf(MASTER);
+        assertThat(refusals.findByLocalClaimNo(folio)).isEmpty();
+        assertThat(new MSPReconcile().getMaxSeqNum(folio)).isEqualTo("0000042");
+
+        new BillingHistoryDAO().createBillingHistoryArchive(folio);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("");
+        jdbc.update("UPDATE billingmaster SET payee_no='81234', practitioner_no='91234', billingstatus='O' "
+                + "WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000042")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + legacy.getId())).isEmpty();
+    }
+
+    @Test
     void shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed() {
         refusals.persist(refusal(MASTER, "0000041"));
         remittance("0000321", "20261016");

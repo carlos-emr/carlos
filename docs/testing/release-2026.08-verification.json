@@ -1981,6 +1981,10 @@
               "container": ""
             },
             {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
               "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
               "container": ""
             },
@@ -6042,8 +6046,8 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 53,
-        "BcBillingDaoTransactionIntegrationTest": 6,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,
