@@ -804,7 +804,10 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
     static final String CHECK_REQUIRED_SIGNATURES_JS = """
             function(required) {
               const root = document.documentElement;
-              const pending = new Set(required);
+              // The server has validated one positive integer per URL. Compare record
+              // IDs for screen-only duplicates, but verify the exact URL of each print copy.
+              const recordId = src => Number(new URL(src, location.href).searchParams.get('digitalSignatureId'));
+              const pending = new Set(required.map(recordId));
               const images = [];
               for (const [index, src] of required.entries()) {
                 const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
@@ -816,11 +819,17 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                     !img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
                   return false;
                 }
+                // checkVisibility checks CSS opacity, but a filter can independently
+                // erase the entire subtree. Chromium computes opacity(0%) as opacity(0).
+                for (let node = img; node; node = node.parentElement) {
+                  const style = getComputedStyle(node);
+                  if (style.display !== 'contents' && style.filter.split(' ').includes('opacity(0)')) return false;
+                }
                 const box = img.getBoundingClientRect();
                 if (box.width <= 0 || box.height <= 0 || box.right + window.scrollX <= 0 || box.bottom + window.scrollY <= 0) {
                   return false;
                 }
-                pending.delete(src);
+                pending.delete(recordId(src));
                 images.push(img);
               }
               if (pending.size) return false;

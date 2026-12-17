@@ -154,6 +154,7 @@ function check(images, required = [src]) {
   };
   return vm.runInNewContext('(' + verify + ')(required)', {
     document, URL, location, required, IntersectionObserver, setTimeout, clearTimeout,
+    getComputedStyle: el => ({ filter: 'none', display: 'block', ...el.style }),
     window: { scrollX: 0, scrollY: 0 },
   });
 }
@@ -183,4 +184,24 @@ test('a screen-only letter image requires a printable copy of the same signature
   assert.equal(await check([screen]), false);
   assert.equal(await check([screen, screen], [src, src]), false);
   assert.equal(await check([screen, loaded], [src + '1', src]), false);
+});
+
+test('an opacity filter on the image or its parent cannot erase a required signature', async () => {
+  const hidden = { style: { filter: 'opacity(0)' } };
+  assert.equal(await check([{ ...loaded, ...hidden }]), false);
+  assert.equal(await check([{ ...loaded, parentElement: hidden }]), false);
+  const styled = filter => ({ ...loaded, parentElement: { style: { filter } } });
+  assert.equal(await check([styled('grayscale(0.1) opacity(0)')]), false);
+  assert.equal(await check([styled('grayscale(0.1)')]), true);
+  assert.equal(await check([styled('opacity(0.5)')]), true);
+});
+
+test('a hidden duplicate can use a padded ID but its print copy must load the exact expected URL', async () => {
+  const padded = src.replace('=42', '=0042');
+  const screen = { ...loaded, closest: () => true };
+  assert.equal(await check([screen, loaded], [padded, src]), true);
+  assert.equal(await check([screen, loaded], [src, padded]), false);
+  const printed = { ...loaded, currentSrc: new URL(padded, location).href };
+  assert.equal(await check([screen, printed], [src, padded]), true);
+  assert.equal(await check([screen, printed], [src + '1', padded]), false);
 });
