@@ -131,7 +131,6 @@ const location = new URL('https://clinic.example/carlos/render');
 const src = '/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42';
 const loaded = {
   complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href,
-  closest: () => null,
   checkVisibility: options => options.opacityProperty && options.visibilityProperty,
   getBoundingClientRect: () => ({ width: 200, height: 60, left: 36, top: 80, right: 236, bottom: 140 }),
   intersectionRect: { width: 200, height: 60 },
@@ -154,7 +153,7 @@ function check(images, required = [src]) {
   };
   return vm.runInNewContext('(' + verify + ')(required)', {
     document, URL, location, required, IntersectionObserver, setTimeout, clearTimeout,
-    getComputedStyle: el => ({ filter: 'none', display: 'block', ...el.style }),
+    getComputedStyle: el => ({ filter: 'none', maskImage: 'none', display: 'block', ...el.style }),
     window: { scrollX: 0, scrollY: 0 },
   });
 }
@@ -198,10 +197,28 @@ test('an opacity filter on the image or its parent cannot erase a required signa
 
 test('a hidden duplicate can use a padded ID but its print copy must load the exact expected URL', async () => {
   const padded = src.replace('=42', '=0042');
-  const screen = { ...loaded, closest: () => true };
+  const screen = { ...loaded, closest: () => true, checkVisibility: () => false };
   assert.equal(await check([screen, loaded], [padded, src]), true);
   assert.equal(await check([screen, loaded], [src, padded]), false);
   const printed = { ...loaded, currentSrc: new URL(padded, location).href };
   assert.equal(await check([screen, printed], [src, padded]), true);
   assert.equal(await check([screen, printed], [src + '1', padded]), false);
+});
+
+test('an SVG filter or CSS mask cannot silently remove the printed mark', async () => {
+  for (const style of [
+    { filter: 'url("#erase")' },
+    { filter: 'grayscale(0.1) url("https://clinic.example/carlos/render#erase")' },
+    { maskImage: 'linear-gradient(transparent, transparent)' },
+  ]) {
+    assert.equal(await check([{ ...loaded, style }]), false);
+    assert.equal(await check([{ ...loaded, parentElement: { style } }]), false);
+  }
+});
+
+test('a print stylesheet can hide a duplicate only if the same mark prints elsewhere', async () => {
+  const hidden = { ...loaded, checkVisibility: () => false };
+  assert.equal(await check([hidden, loaded], [src, src]), true);
+  assert.equal(await check([hidden, loaded], [src + '1', src]), false);
+  assert.equal(await check([hidden]), false);
 });

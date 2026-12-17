@@ -812,18 +812,22 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
               for (const [index, src] of required.entries()) {
                 const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
                 if (!img) return false;
-                // A letter may include a screen-only duplicate. The exact same mark
-                // must still have a verified print copy, even if every copy is hidden.
-                if (img.closest('.DoNotPrint')) continue;
-                if (!img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href ||
-                    !img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+                // Print CSS can hide a screen copy with any selector. A hidden
+                // copy never clears the requirement for this record.
+                if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+                  continue;
+                }
+                if (!img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
                   return false;
                 }
-                // checkVisibility checks CSS opacity, but a filter can independently
-                // erase the entire subtree. Chromium computes opacity(0%) as opacity(0).
+                // Neither checkVisibility nor geometric intersection measures
+                // alpha after a mask or an arbitrary SVG filter. Fail closed
+                // for those effects on a signature or one of its containers.
                 for (let node = img; node; node = node.parentElement) {
                   const style = getComputedStyle(node);
-                  if (style.display !== 'contents' && style.filter.split(' ').includes('opacity(0)')) return false;
+                  if (style.display === 'contents') continue;
+                  if (style.maskImage !== 'none' || style.filter.includes('url(') ||
+                      style.filter.split(' ').includes('opacity(0)')) return false;
                 }
                 const box = img.getBoundingClientRect();
                 if (box.width <= 0 || box.height <= 0 || box.right + window.scrollX <= 0 || box.bottom + window.scrollY <= 0) {
@@ -1269,7 +1273,12 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             PageGeometry geometry = readPageGeometry(js.executeScript(COMPUTE_PAGE_GEOMETRY_JS));
             var grant = EFormRenderTokenService.getInstance().peek(renderLease.token());
             List<String> requiredSignatures = grant == null ? null : grant.requiredSignatures();
-            // Do this before any offer to approve incomplete content, then recheck the final CSS.
+            // Apply page clipping before any offer to approve other omissions.
+            // Check again with scripts stopped immediately before printing.
+            List<PageSize> pageSizes = geometry.pages();
+            if (!pageSizes.isEmpty()) {
+                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
+            }
             verifyRequiredSignatures(js, requiredSignatures, false);
             // Emitted HERE, immediately after the scan and before any branch below can throw.
             // The withheld case is the one that most needs this, and it exits through
@@ -1339,10 +1348,6 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 // preview path additionally surfaces it to the clinician (see lastCompletenessReport).
                 logger.warn("Browser eForm renderer produced advisory-only issues: fdid={} advisories={} [{}]",
                         fdid, completeness.advisoryIssueCount(), completeness.describe(false));
-            }
-            List<PageSize> pageSizes = geometry.pages();
-            if (!pageSizes.isEmpty()) {
-                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
             }
             if (geometry.excludedCount() > 0) {
                 // Authored in-flow content outside the pageN divs was excluded from the printed PDF
