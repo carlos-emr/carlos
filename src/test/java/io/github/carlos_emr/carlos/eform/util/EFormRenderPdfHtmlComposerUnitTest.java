@@ -425,6 +425,16 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldIgnoreAnIncompleteStampOperand_whenAFormEndsDuringConcatenation() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String truncated = "<img src='" + url + "staff/consult_sig_456.png'>"
+                + "<script>img.src='" + url + "dept/' + (";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(truncated, form, List.of())).isEmpty();
+    }
+
+    @Test
     void shouldKeepLiteralStamp_whenThereIsNoProviderBetweenPrefixAndExtension() {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");

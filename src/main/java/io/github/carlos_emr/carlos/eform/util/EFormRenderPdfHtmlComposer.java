@@ -262,12 +262,21 @@ public final class EFormRenderPdfHtmlComposer {
     private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+", Pattern.CASE_INSENSITIVE);
     // Parentheses can group the URL, the prefix or the filename in a concatenation.
     // Match the literal and variable forms only. Never evaluate a form's JavaScript.
-    private static final String STAMP_JOIN = "[\\s)]*+(?:\\+|\\.\\s*+concat\\s*+\\()";
-    private static final String STAMP_PREFIX_EXPRESSION = "['\"]consult_sig_['\"]" + STAMP_JOIN;
     private static final Pattern VARIABLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([\\w$]++)\\s*+=");
-    private static final Pattern STAMP_VALUE = Pattern.compile("[\\s(]*+" + STAMP_PREFIX_EXPRESSION);
-    private static final Pattern STAMP_ARGUMENT = Pattern.compile(
-            "['\"]" + STAMP_JOIN + "[\\s(]*+(?:" + STAMP_PREFIX_EXPRESSION + "|([\\w$]+))");
+    private static final Pattern STAMP_JOIN = Pattern.compile("['\"][\\s)]*+(?:\\+|\\.\\s*+concat\\s*+\\()");
+    private static final Pattern STAMP_VALUE = Pattern.compile("['\"]consult_sig_" + STAMP_JOIN.pattern());
+    private static final Pattern VARIABLE_NAME = Pattern.compile("[\\w$]++");
+
+    private static int startOfOperand(String html, int offset) {
+        while (offset < html.length()) {
+            char ch = html.charAt(offset);
+            if (ch != '(' && !Character.isWhitespace(ch)) {
+                break;
+            }
+            offset++;
+        }
+        return offset;
+    }
 
     private static boolean hasLiteralStamp(Set<String> assets) {
         return assets.stream().map(EFormRenderPdfHtmlComposer::assetLeaf).anyMatch(LITERAL_STAMP.asMatchPredicate());
@@ -285,13 +294,14 @@ public final class EFormRenderPdfHtmlComposer {
         Matcher assignment = VARIABLE_ASSIGNMENT.matcher(html);
         Matcher value = STAMP_VALUE.matcher(html);
         while (assignment.find()) {
-            if (value.region(assignment.end(), html.length()).lookingAt()) {
+            if (value.region(startOfOperand(html, assignment.end()), html.length()).lookingAt()) {
                 variables.add(assignment.group(1));
             }
         }
         Set<String> prefixes = new HashSet<>();
         Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
-        Matcher argument = STAMP_ARGUMENT.matcher(html);
+        Matcher join = STAMP_JOIN.matcher(html);
+        Matcher variable = VARIABLE_NAME.matcher(html);
         while (url.find()) {
             String name = imageFileFromUrl(url.group());
             if (name == null) {
@@ -300,9 +310,12 @@ public final class EFormRenderPdfHtmlComposer {
             String leaf = assetLeaf(name);
             if (SIGNATURE_STAMP_PREFIX.equals(leaf)) {
                 prefixes.add(name);
-            } else if (leaf.isEmpty() && argument.region(url.end(), html.length()).lookingAt()
-                    && (argument.group(1) == null || variables.contains(argument.group(1)))) {
-                prefixes.add(name + SIGNATURE_STAMP_PREFIX);
+            } else if (leaf.isEmpty() && join.region(url.end(), html.length()).lookingAt()) {
+                int start = startOfOperand(html, join.end());
+                if (value.region(start, html.length()).lookingAt()
+                        || (variable.region(start, html.length()).lookingAt() && variables.contains(variable.group()))) {
+                    prefixes.add(name + SIGNATURE_STAMP_PREFIX);
+                }
             }
         }
         return prefixes;
