@@ -1364,3 +1364,13 @@ binds the new blob; its floor is unchanged at 99.36% lines, 99.28% instructions
 and 94.18% branches. No floor is lowered and no waiver is added. This focused
 measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/fd9114d33d1138608d77b44c877a3bb780b8cb7743bacfab3cf0fbbd01664dbe.json)
+
+The OSCAR 19 unit-dose alignment on PR #7327 removed units and IU from the
+counted measures in `SigVocabulary`. It was re-measured at `82e43d4eab` in the
+same focused lane, on OpenJDK 25.0.5.1 in an Ubuntu 24.04 container: 108
+Surefire reports recording 5,831 test cases (5,836 in Maven's console summary)
+with zero failures, errors or skips. The importer binds the new blob; its floor
+is unchanged at 96.93% lines, 98.53% instructions and 87.20% branches. No floor
+is lowered and no waiver is added. This focused measurement does not qualify
+release coverage.
+[Measured evidence](../../scripts/coverage/evidence/cddef373a4b46dca8c4b32d02819b494133e64ee019118a217227a4a40a3181d.json)
