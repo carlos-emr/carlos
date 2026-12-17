@@ -96,6 +96,23 @@ class EFormBrowserPdfServiceUnitTest {
     }
 
     @Test
+    void shouldFreezePageBeforeFinalPrintCheck_onlyForRequiredSignatures() throws PDFGenerationException {
+        RenderBrowser browser = mock(RenderBrowser.class);
+        List<String> expected = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
+        when(browser.executeScript(EFormBrowserPdfService.CHECK_REQUIRED_SIGNATURES_JS, expected))
+                .thenReturn(true, false);
+
+        EFormBrowserPdfService.freezeAndVerifySignatures(browser, List.of());
+        org.mockito.Mockito.verifyNoInteractions(browser);
+        EFormBrowserPdfService.freezeAndVerifySignatures(browser, expected);
+        var order = org.mockito.Mockito.inOrder(browser);
+        order.verify(browser).executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
+        order.verify(browser).executeScript(EFormBrowserPdfService.CHECK_REQUIRED_SIGNATURES_JS, expected);
+        assertThatThrownBy(() -> EFormBrowserPdfService.freezeAndVerifySignatures(browser, expected))
+                .isInstanceOf(PDFGenerationException.class);
+    }
+
+    @Test
     void shouldAbortBeforeStartingBrowser_whenRenderThreadIsInterrupted() {
         int permits = EFormBrowserPdfService.RENDER_SLOTS.availablePermits();
         Thread.currentThread().interrupt();

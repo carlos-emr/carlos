@@ -806,9 +806,27 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
               if (!img || !img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
                 return false;
               }
-              const box = img.getBoundingClientRect();
-              return box.width > 0 && box.height > 0 && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0
-                  && img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true});
+              if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+                return false;
+              }
+              // checkVisibility does not account for overflow clipping. Intersect the print
+              // boxes, never the screen viewport (a letter can span several printed pages).
+              let {left, top, right, bottom} = img.getBoundingClientRect();
+              left = Math.max(left, -window.scrollX);
+              top = Math.max(top, -window.scrollY);
+              for (let node = img.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                const box = node.getBoundingClientRect();
+                if (style.overflowX !== 'visible') {
+                  left = Math.max(left, box.left);
+                  right = Math.min(right, box.right);
+                }
+                if (style.overflowY !== 'visible') {
+                  top = Math.max(top, box.top);
+                  bottom = Math.min(bottom, box.bottom);
+                }
+              }
+              return right > left && bottom > top;
             });
             """;
 
@@ -816,6 +834,16 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         if (required == null || (!required.isEmpty()
                 && !Boolean.TRUE.equals(browser.executeScript(CHECK_REQUIRED_SIGNATURES_JS, required)))) {
             throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
+        }
+    }
+
+    static void freezeAndVerifySignatures(RenderBrowser browser, List<String> required) throws PDFGenerationException {
+        if (!required.isEmpty()) {
+            // This browser is discarded after printing. Freeze author scripts before the
+            // final WebDriver inspection so a beforeprint handler cannot remove the mark
+            // between verification and Chromium's capture. Other eForms keep their handlers.
+            browser.executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
+            verifyRequiredSignatures(browser, required);
         }
     }
 
@@ -1296,7 +1324,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
-            verifyRequiredSignatures(js, requiredSignatures);
+            freezeAndVerifySignatures(js, requiredSignatures);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 

@@ -49,7 +49,7 @@
             if (original) {
                 var local = letterSignature(original);
                 if (local && local === that.attr("src")) {
-                    that.attr("src", original);
+                    this.setAttribute("src", original);
                 }
                 that.removeAttr("data-carlos-original-signature");
                 return;

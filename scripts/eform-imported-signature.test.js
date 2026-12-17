@@ -92,6 +92,7 @@ test('a letter displays the local image and only restores an unchanged signature
   const attrs = { src: original };
   const img = {
     attr(key, next) { if (next === undefined) return attrs[key]; attrs[key] = next; },
+    setAttribute(key, value) { attrs[key] = value; },
     removeAttr(key) { delete attrs[key]; },
   };
   const images = { each(callback) { callback.call(img); } };
@@ -122,14 +123,14 @@ test('print layout requires each expected signature even if the form has removed
   const loaded = {
     complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href,
     checkVisibility: options => options.opacityProperty && options.visibilityProperty,
-    getBoundingClientRect: () => ({ width: 200, height: 60, right: 236, bottom: 140 }),
+    getBoundingClientRect: () => ({ width: 200, height: 60, left: 36, top: 80, right: 236, bottom: 140 }),
   };
   function check(images, expected = [src]) {
     const document = {
       querySelector: selector => images[Number(/data-carlos-required-signature="(\d+)"/.exec(selector)[1])],
     };
     return vm.runInNewContext('(function(){' + script + '})(expected)', {
-      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 },
+      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 }, getComputedStyle: el => el.style,
     });
   }
   assert.equal(check([loaded]), true);
@@ -138,6 +139,19 @@ test('print layout requires each expected signature even if the form has removed
   assert.equal(check([loaded, second], [src, src + '1']), true);
   assert.equal(check([loaded, loaded], [src, src + '1']), false);
   assert.equal(check([loaded], [src, src + '1']), false);
+  const parent = {
+    style: { overflowX: 'visible', overflowY: 'hidden' },
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 260, bottom: 1 }),
+  };
+  assert.equal(check([{ ...loaded, parentElement: parent }]), false);
+  const outer = { ...parent, style: { overflowX: 'clip', overflowY: 'visible' },
+    getBoundingClientRect: () => ({ left: 240, top: 0, right: 310, bottom: 200 }) };
+  assert.equal(check([{ ...loaded, parentElement: { ...parent, parentElement: outer,
+    style: { overflowX: 'visible', overflowY: 'visible' } } }]), false);
+  const laterPage = { ...loaded, getBoundingClientRect: () => (
+    { width: 200, height: 60, left: 36, top: 1280, right: 236, bottom: 1340 }) };
+  assert.equal(check([{ ...laterPage, parentElement: { ...parent,
+    getBoundingClientRect: () => ({ left: 0, top: 1200, right: 300, bottom: 1400 }) } }]), true);
   for (const image of [null, { ...loaded, complete: false }, { ...loaded, naturalWidth: 0 },
     { ...loaded, currentSrc: loaded.currentSrc + '1' }, { ...loaded, checkVisibility: () => false },
     { ...loaded, getBoundingClientRect: () => ({ width: 0, height: 0, right: 0, bottom: 0 }) }]) {
