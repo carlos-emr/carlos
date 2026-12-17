@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "1446fa4d5cdb422b5ddce41d92dca498a255fa45d2887e6c40f6cd3670b73681",
+ "migration_sha256": "67d71e939d08e486c7c513e9d724f5578bce864c15a8698ef3de42611a07e74e",
  "province": "bc",
  "schema": {
   "checks": [
@@ -179725,7 +179725,7 @@
     "utf8mb4",
     "utf8mb4_general_ci",
     null,
-    35
+    36
    ],
    [
     "sms_transaction",
@@ -179809,7 +179809,7 @@
     null,
     null,
     null,
-    32
+    33
    ],
    [
     "sms_transaction",
@@ -179861,6 +179861,18 @@
    ],
    [
     "sms_transaction",
+    "expires_at",
+    "datetime",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    30
+   ],
+   [
+    "sms_transaction",
     "from_phone_number",
     "varchar(32)",
     "YES",
@@ -179893,7 +179905,7 @@
     null,
     null,
     null,
-    30
+    31
    ],
    [
     "sms_transaction",
@@ -179965,7 +179977,7 @@
     null,
     null,
     null,
-    34
+    35
    ],
    [
     "sms_transaction",
@@ -180013,7 +180025,7 @@
     null,
     null,
     null,
-    33
+    34
    ],
    [
     "sms_transaction",
@@ -180061,7 +180073,7 @@
     null,
     null,
     null,
-    31
+    32
    ],
    [
     "sms_transaction",

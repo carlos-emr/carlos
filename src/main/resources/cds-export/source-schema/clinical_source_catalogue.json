@@ -3,7 +3,7 @@
     {
       "charset": "ascii",
       "collation": "ascii_bin",
-      "expression": "883dc39fbb2c5a00d2de9e926586ddf1fefe51f2df37f9915fcb8d194b886c74",
+      "expression": "ed2d71405ce4b810198834e45734a85357d49bea166d8807ffd5cb038abfdc49",
       "name": "catalogueSha256",
       "nullable": "NO",
       "type": "char(64)"

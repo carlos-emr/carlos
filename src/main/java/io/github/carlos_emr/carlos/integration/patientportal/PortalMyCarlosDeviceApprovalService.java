@@ -124,8 +124,15 @@ final class PortalMyCarlosDeviceApprovalService {
         @Override public String toString() { return "ApprovalConfiguration[REDACTED]";
         }
     }
-    record Decision(PortalMyCarlosAcceptedDevice device, boolean historical) {
+    /**
+     * An approval's outcome. {@code reenrolled} is true only for a fresh acceptance that replaced a patient's
+     * devices on their existing binding (no predecessor, not the binding's first key); never for a replay.
+     */
+    record Decision(PortalMyCarlosAcceptedDevice device, boolean historical, boolean reenrolled) {
         Decision { Objects.requireNonNull(device);
+        }
+        Decision(PortalMyCarlosAcceptedDevice device, boolean historical) {
+            this(device, historical, false);
         }
         @Override public String toString() { return "ApprovalDecision[REDACTED]";
         }
@@ -137,9 +144,10 @@ final class PortalMyCarlosDeviceApprovalService {
         }
     }
     /**
-     * An acceptance or removal recorded in the decision's transaction. {@code provider} identifies the staff
-     * member when one is involved. For staff removals {@code detail} records the identity check as
-     * {@code identity=<check>}. It never contains a key or free text.
+     * A decision recorded in its own transaction. The operation is "accepted", "reenrolled" (a new first
+     * device on the existing binding) or "removed". The provider identifies the staff member, if any.
+     * For staff removals, detail records the identity check as {@code identity=<check>}. It never contains
+     * a key or free text.
      */
     record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider, String detail) {
         Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {
@@ -255,24 +263,6 @@ final class PortalMyCarlosDeviceApprovalService {
         if (result.version() != challenge.predecessorVersion()) throw refuse("stale_predecessor");
         return result;
     }
-    /**
-     * Whether the binding still has a device that is not removed, read under the device rows' locks. History is never
-     * deleted, so it is read a page at a time. A binding whose every device is removed (a lost or replaced phone, removed
-     * by staff) lets staff approve a fresh first device for the same patient on the same binding.
-     */
-    private boolean anyCurrent(PortalMyCarlosPatientBinding binding) {
-        long after = 0;
-        while (true) {
-            var page = devices.historyForUpdate(binding.id(), after, 51);
-            for (var row : page) {
-                if (row.bindingId() != binding.id()) throw refuse("binding_changed");
-                if (row.current()) return true;
-            }
-            if (page.size() < 51) return false;
-            after = page.getLast().id();
-        }
-    }
-
     /** The latest time one of the binding's devices was removed, or null when none ever was; read a page at a time. */
     private Instant latestRemoval(PortalMyCarlosPatientBinding binding) {
         Instant latest = null;
@@ -293,10 +283,9 @@ final class PortalMyCarlosDeviceApprovalService {
     }
 
     /**
-     * @param byCode whether the first device on a new binding is to be approved with an emailed clinic
-     *        code (kind {@code code}, mycarlos#141). After all devices are removed, staff approve the
-     *        next device. A re-link with a predecessor is {@code accepted_device} either way, and
-     *        an existing challenge is returned unchanged
+     * @param byCode whether a device with no predecessor uses an emailed clinic code. For re-enrolment
+     *        the clinic also requires staff approval by default. A re-link with a predecessor always uses
+     *        {@code accepted_device}, and an existing challenge is returned unchanged.
      */
     PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent, boolean byCode) {
         standalone();
@@ -329,24 +318,24 @@ final class PortalMyCarlosDeviceApprovalService {
             var pending = challenges.findOpenForPatientForUpdate(cfg.clinic, patient);
             String predecessorKid = intent.claims().text("predecessor_device_key_id");
             PortalMyCarlosAcceptedDevice predecessor = null;
-            String kind;
+            boolean reenrolment = false;
             if (bound.isEmpty()) {
                 if (predecessorKid != null) throw refuse("predecessor_not_accepted");
                 if (bindings.findByClinicRecipientForUpdate(cfg.clinic, recipient).isPresent()) throw refuse("binding_changed");
-                kind = byCode ? "code" : "staff_first";
             } else {
                 binding(cfg, bound.get(), patient, recipient);
                 if (predecessorKid == null) {
-                    // No device of the patient vouches for this one. While one is current, only it can (a replacement);
-                    // once every one is removed, staff approve the new device as a first device on the same binding.
-                    if (anyCurrent(bound.get())) throw refuse("staff_required");
-                    kind = "staff_first";
-                } else {
-                    predecessor = devices.findByKidForUpdate(predecessorKid).orElseThrow(() -> refuse("predecessor_not_accepted"));
-                    if (predecessor.bindingId() != bound.get().id()) throw refuse("predecessor_not_accepted");
-                    if (!predecessor.current()) throw refuse("predecessor_removed");
-                    kind = "accepted_device";
+                    // A patient with no device left that can receive asks for a new one (re-enrolment,
+                    // #6475 item 7.4): the same first-device approval, on the binding they already have.
+                    // A patient who still has one is sent to succession from it, or to staff.
+                    if (!noUsableDevice(cfg, bound.get())) throw refuse("staff_required");
+                    reenrolment = true;
                 }
+            }
+            if (bound.isPresent() && predecessorKid != null) {
+                predecessor = devices.findByKidForUpdate(predecessorKid).orElseThrow(() -> refuse("predecessor_not_accepted"));
+                if (predecessor.bindingId() != bound.get().id()) throw refuse("predecessor_not_accepted");
+                if (!predecessor.current()) throw refuse("predecessor_removed");
             }
             if (devices.findByKidForUpdate(intent.candidate().kid()).isPresent()) throw refuse("approval_conflict");
             source.requireTrustedSource(patient);
@@ -358,8 +347,8 @@ final class PortalMyCarlosDeviceApprovalService {
             var keys = catalogue(inventory, cfg);
             SigningIdentity identity = activeSigner(keys);
             Long predecessorVersion = predecessor == null ? null : predecessor.version();
-            var context = List.of("challenge", cfg.hash(), exactIntent, patient, predecessor == null ? "" : predecessor, kind,
-                    identity, inventory.orElseThrow().generation(), inventory.orElseThrow().toStoredJson());
+            var context = List.of("challenge", cfg.hash(), exactIntent, patient, predecessor == null ? "" : predecessor, byCode,
+                    reenrolment, identity, inventory.orElseThrow().generation(), inventory.orElseThrow().toStoredJson());
             Bytes nextId = memo.challenge(context, challengeIds);
             if (challenges.findByChallengeForUpdate(nextId).isPresent()
                     || outbox.findMessageForUpdate(nextId, "challenge").isPresent()) throw refuse("approval_conflict");
@@ -378,6 +367,7 @@ final class PortalMyCarlosDeviceApprovalService {
                 }
             }
             if (live >= 3) throw refuse("approval_unavailable");
+            String kind = predecessor != null ? "accepted_device" : byCode ? "code" : "staff_first";
             Material material = memo.material(context, () -> {
                 Bytes id = nextId;
                 long expiry = Math.min(now.getEpochSecond() > Long.MAX_VALUE - 600 ? Long.MAX_VALUE : now.getEpochSecond() + 600, intent.claims().epoch("exp"));
@@ -437,30 +427,17 @@ final class PortalMyCarlosDeviceApprovalService {
             String fingerprint = HexFormat.of().formatHex(PortalMyCarlosDeviceApprovalCodec.exact32(row.candidateKid()));
             if (!fingerprint.equals(exactFingerprint)) throw new SecurityException("full device fingerprint confirmation required");
             if (row.consumedAt() != null) return historical(cfg, patient, row, bound, candidate, null, priorDecision);
-            if (bound.isPresent()) {
-                // A fresh first device on an existing binding: only for a challenge made on that binding (so after every
-                // earlier device was removed), and only while none is current. A first-device challenge made before the
-                // binding existed, or before the binding's latest removal, is still refused: the patient asks again.
-                // The second check matters when a device was approved and removed again while this challenge stayed
-                // open (made after an earlier removal, before that approval): it is older than the removal staff or
-                // the patient just made. Times are whole seconds, so a challenge from the removal's own second passes.
-                binding(cfg, bound.get(), patient, row.recipientId());
-                if (!"staff_first".equals(row.kind()) || row.bindingId() == null
-                        || row.bindingId() != bound.get().id() || anyCurrent(bound.get())) throw refuse("staff_required");
-                Instant lastRemoval = latestRemoval(bound.get());
-                if (lastRemoval != null && row.issuedAt().isBefore(lastRemoval)) throw refuse("staff_required");
-            }
+            var reused = reenrolmentBinding(cfg, patient, row, bound);
             if (priorDecision.isPresent()) throw refuse("approval_conflict");
             if (row.cancelledAt() != null) throw refuse("challenge_cancelled");
-            if (candidate.isPresent()) throw refuse("binding_changed");
-            if (recipientBinding.isPresent() && (bound.isEmpty() || recipientBinding.get().id() != bound.get().id())) throw refuse("binding_changed");
+            if (candidate.isPresent() || sameBindingMissing(reused, recipientBinding)) throw refuse("binding_changed");
             var keys = catalogue(inventory, cfg);
             SigningIdentity identity = activeSigner(keys);
             Instant now = now();
             verifyNew(row, keys, null, cfg, now);
             Material acceptance = acceptance(row, null, actor, cfg, inventory.orElseThrow(), identity, keys, now, memo);
-            var target = bound.isPresent() ? bound.get() : bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient,
-                    row.recipientId(), cfg.publicBase, cfg.internalOrigin, cfg.hash(), row.candidateKid(), now, 0));
+            var target = reused != null ? reused : bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient, row.recipientId(),
+                    cfg.publicBase, cfg.internalOrigin, cfg.hash(), row.candidateKid(), now, 0));
             return commitAcceptance(row, target, null, actor, acceptance, cfg, now);
         });
     }
@@ -492,18 +469,20 @@ final class PortalMyCarlosDeviceApprovalService {
             requireEqual(cfg.hash(), current().hash());
             if (!"code".equals(row.kind()) || !codeMatched.test(row)) throw refuse("staff_required");
             if (row.consumedAt() != null) return historical(cfg, patient, row, bound, candidate, null, priorDecision);
-            if (bound.isPresent()) throw refuse("staff_required");
+            var reused = reenrolmentBinding(cfg, patient, row, bound);
+            // Belt and braces for a code stored as "code" before code-only re-enrolment was switched off.
+            if (reused != null && !PortalMyCarlosReenrolmentLimit.codeOnlyAllowed()) throw refuse("staff_required");
             if (priorDecision.isPresent()) throw refuse("approval_conflict");
             if (row.cancelledAt() != null) throw refuse("challenge_cancelled");
-            if (candidate.isPresent() || recipientBinding.isPresent()) throw refuse("binding_changed");
+            if (candidate.isPresent() || sameBindingMissing(reused, recipientBinding)) throw refuse("binding_changed");
             var keys = catalogue(inventory, cfg);
             SigningIdentity identity = activeSigner(keys);
             Instant now = now();
             verifyNew(row, keys, null, cfg, now);
             Material acceptance = acceptance(row, null, null, cfg, inventory.orElseThrow(), identity, keys, now, memo);
-            var newBinding = bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient, row.recipientId(),
+            var target = reused != null ? reused : bindings.insert(new PortalMyCarlosPatientBinding(0, cfg.clinic, patient, row.recipientId(),
                     cfg.publicBase, cfg.internalOrigin, cfg.hash(), row.candidateKid(), now, 0));
-            return commitAcceptance(row, newBinding, null, null, acceptance, cfg, now);
+            return commitAcceptance(row, target, null, null, acceptance, cfg, now);
         });
     }
 
@@ -673,9 +652,51 @@ final class PortalMyCarlosDeviceApprovalService {
                 acceptance.compact(), Checks.hash(acceptance.compact()), acceptance.at(), null, null, null, null, 0));
         enqueue(row, "decision", json("challenge_id", PortalMyCarlosDeviceApprovalCodec.base64(row.challengeId().copy()),
                 "status", "accepted", "acceptance", acceptance.compact(), "reason", null), cfg, now);
-        auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "accepted",
+        // A device that is not the binding's first and has no predecessor was approved as a re-enrolment.
+        boolean reenrolled = approval == null && !binding.rootKid().equals(row.candidateKid());
+        auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), reenrolled ? "reenrolled" : "accepted",
                 actor == null ? null : actor.provider()));
-        return new Decision(device, false);
+        return new Decision(device, false, reenrolled);
+    }
+
+    /**
+     * Whether none of the binding's devices can still receive: each is removed in CARLOS, or fenced
+     * (the patient removed it in the portal, so the delivery sync stopped sends to it while CARLOS
+     * still holds it as current). Run inside the approval transaction, with the rows locked.
+     */
+    private boolean noUsableDevice(Current cfg, PortalMyCarlosPatientBinding binding) {
+        var delivery = new PortalMyCarlosDeliveryOutboxDao(factory);
+        // With every device removed this FOR UPDATE locks no rows: two phones accepted at once are kept apart only by
+        // the caller's lock on the binding row (findByClinicPatientForUpdate), so the second sees the first's device.
+        for (String kid : new PortalMyCarlosReenrolmentDao(factory).currentKeyIdsForUpdate(binding.id())) {
+            if (!delivery.deviceFenced(cfg.clinic, kid)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * The binding a first-device approval (staff or code) is accepted on: null when the patient has none
+     * yet (a new binding is made), or the patient's own binding for a re-enrolment, which needs a
+     * challenge that was made for it and still no device that can receive.
+     */
+    private PortalMyCarlosPatientBinding reenrolmentBinding(Current cfg, int patient, PortalMyCarlosDeviceApprovalChallenge row,
+            Optional<PortalMyCarlosPatientBinding> bound) {
+        if (bound.isEmpty()) return null;
+        var binding = bound.get();
+        binding(cfg, binding, patient, row.recipientId());
+        if (row.bindingId() == null || row.bindingId() != binding.id()) throw refuse("staff_required");
+        if (!noUsableDevice(cfg, binding)) throw refuse("staff_required");
+        // Another device may have been approved and removed while this challenge stayed open.
+        // Both staff and code approvals need a fresh request. Timestamps have whole-second precision.
+        Instant lastRemoval = latestRemoval(binding);
+        if (lastRemoval != null && row.issuedAt().isBefore(lastRemoval)) throw refuse("staff_required");
+        return binding;
+    }
+
+    /** Whether the binding the request's recipient names is not the one being accepted on (a new binding must find none). */
+    private static boolean sameBindingMissing(PortalMyCarlosPatientBinding reused, Optional<PortalMyCarlosPatientBinding> recipientBinding) {
+        if (reused == null) return recipientBinding.isPresent();
+        return recipientBinding.isEmpty() || recipientBinding.get().id() != reused.id();
     }
     private Decision historical(Current cfg, int patient, PortalMyCarlosDeviceApprovalChallenge challenge,
             Optional<PortalMyCarlosPatientBinding> bound, Optional<PortalMyCarlosAcceptedDevice> candidate, String approval,
@@ -687,11 +708,18 @@ final class PortalMyCarlosDeviceApprovalService {
         requireEqual(accepted.kid(), challenge.candidateKid());
         requireEqual(accepted.x25519(), challenge.candidateX());
         requireEqual(accepted.ed25519(), challenge.candidateEd());
-        if (challenge.kind().equals("code")) requireEqual(binding.rootKid(), accepted.kid());
-        if (challenge.kind().equals("staff_first") && !binding.rootKid().equals(accepted.kid())) {
-            // A fresh first device on an existing binding: the binding's root device was removed before it was accepted.
+        // A first device is the binding's root key. Any other device approved without a predecessor is a
+        // re-enrolment: accepted on the existing binding, after it was made, by a challenge made for it.
+        if (!challenge.kind().equals("accepted_device") && !binding.rootKid().equals(accepted.kid())) {
+            if (challenge.predecessorId() != null || accepted.acceptedAt().isBefore(binding.createdAt())) throw refuse("binding_changed");
             var root = devices.findByKidForUpdate(binding.rootKid()).orElseThrow(() -> refuse("invalid_proof"));
-            if (root.bindingId() != binding.id() || root.current() || root.removedAt().isAfter(accepted.acceptedAt())) throw refuse("invalid_proof");
+            if (root.bindingId() != binding.id()) throw refuse("invalid_proof");
+            // Older delivery syncs fenced a portal removal without updating the accepted-device row.
+            // Such a root could still be marked current, or have been marked removed after re-enrolment.
+            boolean removedBefore = !root.current() && !root.removedAt().isAfter(accepted.acceptedAt());
+            if (!removedBefore && !new PortalMyCarlosDeliveryOutboxDao(factory).deviceFenced(cfg.clinic, root.kid())) {
+                throw refuse("invalid_proof");
+            }
         }
         requireEqual(accepted.challengeId(), challenge.challengeId());
         requireEqual(accepted.kind(), challenge.kind());
