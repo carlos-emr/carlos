@@ -1364,3 +1364,15 @@ binds the new blob; its floor is unchanged at 99.36% lines, 99.28% instructions
 and 94.18% branches. No floor is lowered and no waiver is added. This focused
 measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/fd9114d33d1138608d77b44c877a3bb780b8cb7743bacfab3cf0fbbd01664dbe.json)
+
+The second review of PR #7327 changed `SigClauseSplitter`, `ScheduleParser` and
+`SigParser`. They were re-measured at `e2f3f706e0` in the same focused lane and
+container: 108 Surefire reports recording 5,915 test cases (5,920 in Maven's
+console summary) with zero failures, errors or skips. The importer binds the
+three new blobs. It raises `SigClauseSplitter` to 99.42% lines, 99.73%
+instructions and 93.61% branches, and `SigParser` to 97.97% instructions and
+91.07% branches with lines unchanged at 99.14%; `ScheduleParser` is unchanged
+at 99.36% lines, 99.28% instructions and 94.18% branches. No floor is lowered
+and no waiver is added. This focused measurement does not qualify release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/d875ae841e8a19129db98fe9668ee0933c5a9d73056c95d46fbfae039c82dc6e.json)
