@@ -322,6 +322,7 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
             return null;
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_rx", "r");
         LogAction.addLogSynchronous(loggedInInfo, "PrescriptionManager.getLongtermDrugs",
                 "Demographic: " + demographicId);
         return drugDao.findLongTermDrugsByDemographic(demographicId);

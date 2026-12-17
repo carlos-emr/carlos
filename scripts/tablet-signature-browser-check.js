@@ -10,11 +10,15 @@ const { chromium } = require('playwright');
 
 const web = path.resolve(__dirname, '../src/main/webapp');
 const key = '0123456789abcdef0123456789abcdef';
-// Render only the JavaScript body of the JSP-backed library, as an enabled installation
-// serves it. Its only scriptlet output is the context path; the real JSP is also compiled.
+// Render the enabled signature library at the root context. The locale, bundle and
+// message tags with a var attribute set server-side values without emitting text.
 const control = fs.readFileSync(path.join(web, 'WEB-INF/jsp/library/eforms/signatureControl.jsp'), 'utf8')
-  .replace(/<%= request.getContextPath\(\) %>/g, '')
-  .replace(/<%[\s\S]*?%>/g, '');
+  .replace(/<%[\s\S]*?%>/g, '')
+  .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
+  .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
+  .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', 'Saved signature cannot be shown.')
+  .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', 'New signature could not be added.');
+assert.doesNotMatch(control, /<%|<fmt:|\$\{/, 'Unrendered server expression in the signature library fixture');
 
 (async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'],

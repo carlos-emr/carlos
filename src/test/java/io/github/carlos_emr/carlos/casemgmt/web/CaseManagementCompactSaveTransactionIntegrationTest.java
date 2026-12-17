@@ -189,6 +189,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ReflectionTestUtils.setField(target, "hashAuditDao", hashes);
         programs = mock(ProgramManager.class);
         admissions = mock(AdmissionManager.class);
+        target.setAdmissionManager(admissions);
         ProgramProvider originRole = membership(701L, "Origin nurse");
         ProgramProvider storedRole = membership(801L, "Stored doctor");
         when(programs.getProgramProvider("999998", "7")).thenReturn(originRole);

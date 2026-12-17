@@ -497,6 +497,18 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
     @DisplayName("Get Long-Term Drugs")
     @Tag("read")
     class LongTermDrugsTests {
+        @Test
+        void shouldRefuseLongTermDrugs_whenPatientOrPrescriptionAccessIsDenied() {
+            String patient = String.valueOf(TEST_DEMO_NO);
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_rx", "r", patient)).thenReturn(false, true);
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(false);
+            for (int i = 0; i < 2; i++) {
+                org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
+                        () -> prescriptionManager.getLongTermDrugs(mockLoggedInInfo, TEST_DEMO_NO));
+            }
+            verify(mockDrugDao, never()).findLongTermDrugsByDemographic(anyInt());
+        }
+
 
         @Test
         @DisplayName("should return long-term drugs when access granted")
