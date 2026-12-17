@@ -51,9 +51,10 @@ import static org.mockito.Mockito.when;
 @Tag("eform")
 class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBase {
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"42", "%34%32"})
     @DisplayName("should stream a signature image for a loopback render carrying a valid grant")
-    void shouldStreamSignature_withValidRenderGrant() throws Exception {
+    void shouldStreamSignature_withValidRenderGrant(String storedId) throws Exception {
         EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(4321, "999998");
         try {
             byte[] imageBytes = new byte[] {5, 4, 3, 2, 1};
@@ -68,7 +69,7 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
             registerMock(DigitalSignatureManager.class, manager);
             // The grant's eForm (fdid 4321) references signature 42 AND the signature belongs to
             // the same patient (111), so the fetch is authorized.
-            registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, "42"));
+            registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, storedId));
             registerMock(EFormDataDao.class, eFormDataDaoFor(4321, 111));
 
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormSignatureViewForPdfGenerationServlet");
@@ -380,6 +381,13 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
         EFormValueDao dao = mock(EFormValueDao.class);
         when(dao.findByFormDataId(fdid)).thenReturn(List.of(signatureValue));
         return dao;
+    }
+
+    @Test
+    void shouldDenyBothImages_whenPadContainsEncodedDuplicate() {
+        registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, "42&digitalSignature%49d=43"));
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isFalse();
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "43", "/carlos")).isFalse();
     }
 
     @Test

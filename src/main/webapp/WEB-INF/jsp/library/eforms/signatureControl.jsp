@@ -57,9 +57,7 @@
         if (typeof raw !== "string") return null;
         var value = raw.trim();
         var query = value.indexOf("?");
-        // The import and render grants match literal ids. Do not let URLSearchParams
-        // turn an encoded key or value into an extra signature reference.
-        if (query < 0 || /[%#<>"'\s]/.test(value)) return null;
+        if (query < 0 || /[#<>"'\s]|%(?![0-9a-f]{2})/i.test(value)) return null;
         var path = value.slice(0, query);
         if (path !== signatureContext + "/imageRenderingServlet" &&
             !/^\/(?:(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)?imageRenderingServlet$/.test(path)) return null;

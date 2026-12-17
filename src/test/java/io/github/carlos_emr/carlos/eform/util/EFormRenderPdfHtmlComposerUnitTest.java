@@ -114,6 +114,16 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .isEqualTo(context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=0007");
     }
 
+    @ParameterizedTest
+    @CsvSource({"/carlos/imageRenderingServlet?digitalSignature%49d=%34%32",
+            "/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42",
+            "/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+            "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42"})
+    void shouldUseLocalPdfServlet_whenStoredSignatureIsEncodedOrAlreadyMapped(String reference) {
+        assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(reference, "/carlos"))
+                .isEqualTo("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
+    }
+
     @ParameterizedTest(name = "invalid signature URL [{index}]")
     @MethodSource("invalidSignatureUrls")
     @DisplayName("should reject invalid signature URLs")
@@ -783,8 +793,17 @@ class EFormRenderPdfHtmlComposerUnitTest {
 
         assertThat(html)
                 .contains("src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
+                .contains("id=\"carlos-required-pad\"", "data-src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
                 .doesNotContain("imageRenderingServlet?", "r=501");
         assertThat(signature.getVarValue()).isEqualTo(original);
+    }
+
+    @Test
+    void shouldStopRendering_whenImportedPadPlaceholderIsMissing() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
+        EFormValue sig = eformValue("signatureValue", "/oscar/imageRenderingServlet?digitalSignatureId=42");
+        assertThatThrownBy(() -> EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(sig), "/carlos", "carlos", null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("placeholder");
     }
 
     @Test
@@ -867,7 +886,8 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 "/oscar/imageRenderingServlet",
                 "/oscar/imageRenderingServlet?digitalSignatureId",
                 "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignature%49d=8",
-                "/oscar/imageRenderingServlet?digitalSignatureId=%37",
+                "/oscar/imageRenderingServlet?digitalSignatureId=%3A",
+                "/oscar/imageRenderingServlet?digitalSignatureId=%3",
                 "/oscar/imageRenderingServlet?digitalSignatureId=2147483648",
                 "/oscar/imageRenderingServlet?digitalSignatureId=000",
                 "/oscar/imageRenderingServlet?digitalSignatureId=0",

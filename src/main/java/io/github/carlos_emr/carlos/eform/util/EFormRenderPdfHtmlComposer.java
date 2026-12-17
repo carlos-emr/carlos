@@ -888,9 +888,9 @@ public final class EFormRenderPdfHtmlComposer {
      * @throws IllegalStateException if a non-blank stored signature cannot be placed in the form HTML
      */
     // MODIFICATION_AFTER_VALIDATION: the regex match on the form HTML only extracts signature-pad
-    // geometry; the security validation is on the signature URL (normalizePdfSignatureUrl returns
+    // geometry; the security validation is on the signature URL (resolvePdfSignature returns
     // null → throw), and buildSignatureImageMarkup HTML-attribute-encodes it before insertion.
-    @SuppressFBWarnings(value = "MODIFICATION_AFTER_VALIDATION", justification = "the html.replace only substitutes a fixed placeholder div; the signature URL is validated by normalizePdfSignatureUrl and encoded by buildSignatureImageMarkup before insertion")
+    @SuppressFBWarnings(value = "MODIFICATION_AFTER_VALIDATION", justification = "the html.replace only substitutes a fixed placeholder div; the signature URL is validated by resolvePdfSignature and encoded by buildSignatureImageMarkup before insertion")
     private static void applySignatureHtml(EForm eForm, List<EFormValue> eFormValues, String contextPath) {
         for (EFormValue value : eFormValues) {
             if (!"signatureValue".equals(value.getVarName())) {
@@ -910,15 +910,24 @@ public final class EFormRenderPdfHtmlComposer {
                 logger.error("eForm PDF render failed: signed form's geometry (signatureControl.initialize) not found; fdid logged by caller");
                 throw new IllegalStateException("Signed eForm cannot be rendered: signature placement not found in form HTML");
             }
-            String sign = normalizePdfSignatureUrl(storedSignature, contextPath);
+            PdfSignature sign = resolvePdfSignature(storedSignature, contextPath);
             if (sign == null) {
                 logger.error("eForm PDF render failed: stored signature URL rejected by normalization");
                 throw new IllegalStateException("Signed eForm cannot be rendered: stored signature URL is invalid");
             }
             String left = matcher.group(4), top = matcher.group(3), width = matcher.group(2), height = matcher.group(1);
             String spliced = html.replace("<div id=\"signatureDisplay\"></div>",
-                    buildSignatureImageMarkup(sign, left, top, width, height));
-            if (spliced.equals(html)) {
+                    buildSignatureImageMarkup(sign.url(), left, top, width, height));
+            if (sign.remapped()) {
+                // These references previously stopped composition outright. A clinician's approval
+                // for incomplete content must never turn a failed mapping into unsigned output.
+                if (spliced.equals(html)) {
+                    throw new IllegalStateException("Signed eForm cannot be rendered: signature placeholder missing");
+                }
+                // Keep the expectation independent of the image so removal by form scripts is detected.
+                eForm.setFormHtml(spliced + "<div id=\"carlos-required-pad\" hidden data-src=\""
+                        + SafeEncode.forHtmlAttribute(sign.url()) + "\"></div>");
+            } else if (spliced.equals(html)) {
                 // Mark a signed form whose signature placeholder is unavailable so post-layout
                 // completeness reporting requires exact clinician approval.
                 logger.error("eForm PDF: signed form's signature placeholder was altered/removed; "
@@ -949,6 +958,14 @@ public final class EFormRenderPdfHtmlComposer {
      * HTML-attribute encoding).</p>
      */
     public static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
+        PdfSignature signature = resolvePdfSignature(rawUrl, contextPath);
+        return signature == null ? null : signature.url();
+    }
+
+    /** The save action, composer and form-bound image grant must agree on the same single id. */
+    record PdfSignature(String id, String url, boolean remapped) {}
+
+    static PdfSignature resolvePdfSignature(String rawUrl, String contextPath) {
         if (rawUrl == null) {
             return null;
         }
@@ -971,16 +988,20 @@ public final class EFormRenderPdfHtmlComposer {
 
         String context = normalizeContextPath(contextPath);
         String path = uri.getRawPath();
-        // A pad originally mounted at the web root also needs the active CARLOS context.
-        if (!IMAGE_RENDERING_SERVLET_PATH.equals(path) && !PDF_SIGNATURE_SERVLET_PATH.equals(path)
-                && !(context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
-                && !(context + PDF_SIGNATURE_SERVLET_PATH).equals(path)
+        boolean current = (context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
+                || (context + PDF_SIGNATURE_SERVLET_PATH).equals(path);
+        if (!current && !IMAGE_RENDERING_SERVLET_PATH.equals(path) && !PDF_SIGNATURE_SERVLET_PATH.equals(path)
                 && !IMPORTED_PAD_PATH.matcher(path).matches()) {
             return null;
         }
 
-        String id = storedSignatureId(uri.getRawQuery());
-        return id == null ? null : context + PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + id;
+        String query = uri.getRawQuery();
+        String id = storedSignatureId(query);
+        if (id == null) {
+            return null;
+        }
+        String url = context + PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + id;
+        return new PdfSignature(id, url, !current || query.contains("&amp;") || query.contains("%"));
     }
 
     /** Builds the positioned signature {@code <img>}, HTML-attribute-encoding the (already validated) URL. */
@@ -1157,23 +1178,25 @@ public final class EFormRenderPdfHtmlComposer {
     }
 
     /**
-     * Keep the literal id (including any leading zeros) for the render grant's exact reference
-     * check. The importer and the grant recognize plain and HTML-escaped query separators.
-     * Do not decode percent escapes into a different key or id than those readers can see.
+     * Decode the individual query fields once, like the editor's URLSearchParams. Splitting first
+     * prevents escaped delimiters from creating fields. Keep padding for exact grant comparisons.
      */
     private static String storedSignatureId(String rawQuery) {
-        if (rawQuery == null || rawQuery.contains("%")) {
+        if (rawQuery == null) {
             return null;
         }
 
         String id = null;
         for (String pair : rawQuery.split("&(?:amp;)?")) {
             String[] parts = pair.split("=", 2);
-            if (DIGITAL_SIGNATURE_ID_PARAM.equals(parts[0])) {
-                if (id != null || parts.length != 2 || !parts[1].matches("[0-9]+")) {
+            if (DIGITAL_SIGNATURE_ID_PARAM.equals(URLDecoder.decode(parts[0], StandardCharsets.UTF_8))) {
+                if (id != null || parts.length != 2) {
                     return null;
                 }
-                id = parts[1];
+                id = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+                if (!id.matches("[0-9]+")) {
+                    return null;
+                }
             }
         }
         if (id == null) {

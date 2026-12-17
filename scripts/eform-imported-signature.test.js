@@ -56,6 +56,13 @@ test('the image URL keeps a padded positive id exactly as referenced', () => {
   assert.match(display.image.src, /digitalSignatureId=0007&/);
 });
 
+test('decoding a single encoded id preserves the stored reference', () => {
+  const original = '/carlos/imageRenderingServlet?digitalSignature%49d=%34%32';
+  const { display, field } = openPad(original);
+  assert.match(display.image.src, /digitalSignatureId=42&/);
+  assert.equal(field.val(), original);
+});
+
 test('opening an unresolved pad neither shows a different mark nor clears the saved reference', () => {
   for (const value of [
     'https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7',
@@ -65,7 +72,7 @@ test('opening an unresolved pad neither shows a different mark nor clears the sa
     '/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignatureId=8',
     '/oscar/imageRenderingServlet?digitalSignatureId=7&amp;digitalSignatureId=8',
     '/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignature%49d=8',
-    '/oscar/imageRenderingServlet?digitalSignatureId=%37',
+    '/oscar/imageRenderingServlet?digitalSignatureId=%3',
     '/oscar/imageRenderingServlet?digitalSignatureId=2147483648',
     '/oscar/imageRenderingServlet?digitalSignatureId=000',
     '/oscar/imageRenderingServlet?digitalSignatureId=0',
@@ -75,5 +82,33 @@ test('opening an unresolved pad neither shows a different mark nor clears the sa
     const { display, field } = openPad(value);
     assert.equal(display.image, undefined, value);
     assert.equal(field.val(), value);
+  }
+});
+
+test('the PDF renderer requires the mapped image before considering an incomplete-output approval', () => {
+  const java = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
+  // Exercise the actual check run by WebDriver after the images settle.
+  const lines = java.split('\n');
+  const start = lines.findIndex(line => line.includes('const signatureImage = document.querySelector'));
+  const end = lines.findIndex(line => line.includes('if (signatureImage && signatureImage.complete'));
+  assert.ok(start > 0 && end > start);
+  const script = lines.slice(start, end).filter(line => line.trim().startsWith('+'))
+    .map(line => JSON.parse(line.slice(line.indexOf('"')))).join('');
+  const location = new URL('https://clinic.example/carlos/render');
+  const src = '/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42';
+  const loaded = { complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href };
+  function check(image, marker = { dataset: { src } }) {
+    const document = {
+      querySelector: selector => selector === '#signatureDisplay img' ? image : null,
+      getElementById: id => id === 'carlos-required-pad' ? marker : null,
+    };
+    vm.runInNewContext(script, { document, URL, location });
+  }
+  check(loaded);
+  check(null, null); // Unsigned form.
+  for (const image of [null, { ...loaded, complete: false }, { ...loaded, naturalWidth: 0 },
+    { ...loaded, currentSrc: loaded.currentSrc + '1' }]) {
+    assert.throws(() => check(image), /Required imported eForm signature unavailable/);
   }
 });

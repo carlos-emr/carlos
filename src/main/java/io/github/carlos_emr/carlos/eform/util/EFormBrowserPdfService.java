@@ -744,6 +744,13 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // signed too), independent of the page-div marking above.
             + "let signatureBroken = false;\n"
             + "const signatureImage = document.querySelector('#signatureDisplay img');\n"
+            // A mapped OSCAR pad must be present and loaded from the authorized local URL.
+            // Stop before the incomplete-content approval path if that exact image is unavailable.
+            + "const requiredPad = document.getElementById('carlos-required-pad');\n"
+            + "if (requiredPad && (!signatureImage || !signatureImage.complete || !signatureImage.naturalWidth\n"
+            + "    || signatureImage.currentSrc !== new URL(requiredPad.dataset.src, location.href).href)) {\n"
+            + "  throw new Error('Required imported eForm signature unavailable');\n"
+            + "}\n"
             + "if (signatureImage && signatureImage.complete && signatureImage.naturalWidth === 0) {\n"
             + "  signatureBroken = true;\n"
             + "}\n"

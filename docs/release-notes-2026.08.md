@@ -54,8 +54,8 @@ one row of a custom prevention selection, so check compatibility before rollback
   With this fix, CARLOS uses the signature ID in a local path such as
   `/oscar/imageRenderingServlet` to display and print the original imported
   image. You do not need to re-sign the form or connect to the old server.
-  If the image is missing or its ownership cannot be verified, check the
-  original record before sending the form.
+  If CARLOS cannot verify or load a mapped signature, PDF generation stops.
+  Check the original record before sending the form.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
