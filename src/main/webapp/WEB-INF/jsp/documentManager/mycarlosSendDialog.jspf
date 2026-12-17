@@ -47,6 +47,7 @@
     </header>
     <p><fmt:message key="mycarlos.delivery.description"/></p>
     <div class="delivery-message" data-mycarlos-part="message" role="status" aria-live="polite"></div>
+    <p data-mycarlos-part="sending-line" role="status" hidden></p>
     <form id="mycarlos-send-form-${carlos:forHtmlAttribute(mycarlosSendDoc)}" data-mycarlos-part="form" method="post" action="${carlos:forHtmlAttribute(mycarlosSendCtx)}/demographic/PortalDelivery">
         <input type="hidden" name="CSRF-TOKEN" value="" form="mycarlos-send-form-${carlos:forHtmlAttribute(mycarlosSendDoc)}">
         <label for="mycarlos-send-device-${carlos:forHtmlAttribute(mycarlosSendDoc)}"><fmt:message key="mycarlos.delivery.device"/></label>
@@ -83,5 +84,9 @@
         <span data-copy="busy"><fmt:message key="mycarlos.delivery.busy"/></span>
         <span data-copy="sending"><fmt:message key="mycarlos.delivery.sending"/></span>
         <span data-copy="sent"><fmt:message key="mycarlos.delivery.sent"/></span>
+        <%-- Templates: the script puts the date where {0} is. --%>
+        <span data-copy="stoppedPortal"><fmt:message key="mycarlos.delivery.sendingStopped.portal"><fmt:param value="{0}"/></fmt:message></span>
+        <span data-copy="stoppedApp"><fmt:message key="mycarlos.delivery.sendingStopped.app"><fmt:param value="{0}"/></fmt:message></span>
+        <span data-copy="resumed"><fmt:message key="mycarlos.delivery.sendingResumed"><fmt:param value="{0}"/></fmt:message></span>
     </div>
 </dialog>

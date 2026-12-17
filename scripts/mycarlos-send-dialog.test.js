@@ -72,6 +72,29 @@ test('opens as a modal dialog, reads once, takes the minted id and moves focus t
     assert.equal(view.window.history.replaced.length, 0, 'the document page URL is never rewritten');
 });
 
+test('the dialog shows a patient stop on open and waits for a resume before allowing Send', async () => {
+    const view = page();
+    const {parts} = view.dialogs['44'];
+    view.openers['44'].click(); await tick();
+    view.calls[0].resolve(state([delivery(21, 'staged')], {
+        deliveryId: MINTED, sending: {stopped: true, by: 'patient', at: '2026-12-02'}
+    })); await tick();
+    assert.equal(parts['sending-line'].hidden, false);
+    assert.equal(parts['sending-line'].textContent, 'stoppedPortal 2026-12-02');
+    assert.equal(parts.send.disabled, true);
+    assert.equal(parts.history.querySelector('[data-retry]').disabled, true);
+    assert.equal(parts.check.disabled, false);
+
+    parts.check.click(); await tick();
+    view.calls[1].resolve(state([delivery(21, 'fenced')], {
+        sending: {stopped: false, by: 'device', at: '2026-12-03'}
+    })); await tick();
+    assert.equal(parts['sending-line'].textContent, 'resumed 2026-12-03');
+    assert.equal(parts.send.disabled, false);
+    assert.equal(parts.history.querySelector('[data-retry]'), null, 'fenced copies stay fenced');
+    assert.equal(view.calls.length, 2, 'resuming never sends a copy automatically');
+});
+
 test('Close and Esc wait while a send runs, until its result shows', async () => {
     const view = page();
     const {root, parts} = view.dialogs['44'];
