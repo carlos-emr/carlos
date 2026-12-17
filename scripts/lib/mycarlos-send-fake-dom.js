@@ -98,6 +98,7 @@ function sendRoot(document, {dialog = false, data = {}, rows = [], devices = [],
     const parts = {};
     const add = (parent, tag, part) => { const element = new Element(document, tag, part); parent.append(element); parts[part] = element; return element; };
     add(root, 'p', 'document-title'); add(root, 'span', 'service-date'); add(root, 'div', 'message');
+    add(root, 'p', 'sending-line').hidden = true;
     const form = add(root, 'form', 'form');
     const input = new Element(document, 'input'); input.name = 'CSRF-TOKEN'; input.value = token; form.append(input);
     const select = add(form, 'select', 'device');
@@ -115,6 +116,12 @@ function sendRoot(document, {dialog = false, data = {}, rows = [], devices = [],
     if (dialog) add(root, 'button', 'close');
     const copy = add(root, 'div', 'copy');
     COPIES.forEach(key => { const span = new Element(document, 'span'); span.dataset.copy = key; span.textContent = key; copy.append(span); });
+    for (const key of ['stoppedApp', 'stoppedPortal', 'resumed']) {
+        const span = new Element(document, 'span');
+        span.dataset.copy = key;
+        span.textContent = key + ' {0}';
+        copy.append(span);
+    }
     STATUSES.forEach(key => { const span = new Element(document, 'span'); span.dataset.status = key; span.textContent = key; copy.append(span); });
     return {root, parts};
 }
