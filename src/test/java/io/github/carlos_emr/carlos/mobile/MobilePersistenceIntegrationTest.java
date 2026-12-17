@@ -740,6 +740,7 @@ class MobilePersistenceIntegrationTest {
         var login = new Security();
         login.setId(17);
         login.setProviderNo("720001");
+        login.setForcePasswordReset(false);
         login.setUsingMfa(true);
         login.setMfaSecret("synthetic");
         var provider = new Provider();
@@ -754,6 +755,9 @@ class MobilePersistenceIntegrationTest {
             when(logins.find(17)).thenReturn(null);
             assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
             when(logins.find(17)).thenReturn(login);
+            login.setUsingMfa(false);
+            assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
+            login.setUsingMfa(true);
             provider.setStatus("0");
             assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
             provider.setStatus("1");
