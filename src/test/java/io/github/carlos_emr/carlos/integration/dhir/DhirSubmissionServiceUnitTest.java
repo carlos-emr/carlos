@@ -41,6 +41,14 @@ class DhirSubmissionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(configured.backend().getPath()).isEqualTo("/api/test");
     }
 
+    @Test
+    void shouldPreserveCaseAndEscapes_whenEncodingTheRegistryUrl() {
+        var configured = DhirSubmissionService.Endpoints.configured(HOST,
+                "https://example.invalid/Clinique/Québec%2FEst?site=École", "12");
+        assertThat(configured.registryUrl())
+                .isEqualTo("https://example.invalid/Clinique/Qu%C3%A9bec%2FEst?site=%C3%89cole");
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {200, 302, 503, 422})
     @SuppressWarnings("unchecked")

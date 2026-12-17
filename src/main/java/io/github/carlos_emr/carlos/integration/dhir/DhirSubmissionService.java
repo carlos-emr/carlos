@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.dhir;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.fhir.api.DHIR;
 import org.hl7.fhir.dstu3.model.Bundle;
 
@@ -67,6 +68,14 @@ class DhirSubmissionService {
             }
             return uri;
         }
+
+        // FindSecBugs IMPROPER_UNICODE: serialize the configured HTTPS registry after host validation.
+        // URI.toASCIIString percent-encodes non-ASCII text without case folding the destination.
+        @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+                justification = "Serialize the validated HTTPS registry as an ASCII URI without case folding")
+        String registryUrl() {
+            return registry.toASCIIString();
+        }
     }
 
     HttpClient client(Duration timeout) {
@@ -81,7 +90,7 @@ class DhirSubmissionService {
             if (email.chars().anyMatch(Character::isISOControl) || token.chars().anyMatch(Character::isISOControl)) {
                 throw new IllegalArgumentException("Invalid OneID headers");
             }
-            byte[] body = DHIR.encodeSubmission(bundle, endpoints.registry().toASCIIString(), requestId)
+            byte[] body = DHIR.encodeSubmission(bundle, endpoints.registryUrl(), requestId)
                     .getBytes(StandardCharsets.UTF_8);
             timeout = Duration.ofMillis(endpoints.timeoutMillis());
             request = HttpRequest.newBuilder(endpoints.backend())

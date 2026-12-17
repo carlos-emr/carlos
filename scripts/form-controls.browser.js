@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
+const {singleInlineScript} = require('./lib/jsp-inline-script');
 
 const web = file => path.join(__dirname, '../src/main/webapp', file);
 const read = file => fs.readFileSync(web(file), 'utf8');
@@ -108,8 +109,7 @@ test('Tickler Enter adds text locally and Save submits both complete lists', asy
 });
 
 test('saving a Tickler suggestion lets shared scripts load before the popup closes', async t => {
-  const openingTag = '<script type="text/javascript" language="javascript">';
-  const script = fragment(jsp('common/closenreload'), openingTag, '</script>').slice(openingTag.length);
+  const script = singleInlineScript(jsp('common/closenreload'));
   const popupHtml = `<script>
     window.events = [];
     window.opener = {
