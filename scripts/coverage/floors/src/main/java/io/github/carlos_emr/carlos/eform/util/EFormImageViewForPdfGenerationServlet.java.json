@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 14,
+    "sourceBlob": "080ca4f81186cc3f236a9f205831a82c52757f6b"
+  },
+  "evidenceSha256": "b13ceed53fb0ae7a21405442f5b9a2cf2a281aa9e96d88dd5fcd6309dff65b11"
+}

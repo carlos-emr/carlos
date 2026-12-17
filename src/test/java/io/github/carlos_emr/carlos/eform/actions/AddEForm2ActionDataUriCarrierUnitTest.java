@@ -237,6 +237,29 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseDuplicateSignatures_beforeSavingAnyFields() {
+        mockRequest.setParameter("signatureValue", new String[] {
+                "/oscar/imageRenderingServlet?digitalSignatureId=7", "/oscar/imageRenderingServlet?digitalSignatureId=8"});
+        refusingAction().execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
+    }
+
+    @Test
+    void shouldOmitEmptySignatureRow_whenFormIsUnsigned() {
+        mockRequest.setParameter("signatureValue", "");
+        new AddEForm2Action().execute();
+        assertThat(storedFields().get(0)).doesNotContain("signatureValue");
+    }
+
+    @Test
+    void shouldIgnoreAbsentSignature_whenPadSubmitsNoValues() {
+        mockRequest.setParameter("signatureValue", new String[0]);
+        new AddEForm2Action().execute();
+        assertThat(storedFields().get(0)).doesNotContain("signatureValue");
+    }
+
+    @Test
     void shouldKeepLocalPadUrl_whenSavingSignedForm() {
         String url = "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
         mockRequest.setParameter("signatureValue", url);

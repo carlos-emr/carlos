@@ -41,6 +41,7 @@ import java.util.Locale;
 
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
+import io.github.carlos_emr.carlos.eform.util.EFormAssetPath;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -147,6 +148,11 @@ public class DisplayImage2Action extends ActionSupport {
             }
         } else if (!hasEformRead) {
             throw new SecurityException("missing required sec object (_eform)");
+        }
+
+        if (fileName.contains("/")) {
+            EFormAssetPath.serveNested(fileName, response);
+            return NONE;
         }
 
         // editControl2.js is MANAGED (EFormAssetDeployer replaces it on every startup when the on-disk

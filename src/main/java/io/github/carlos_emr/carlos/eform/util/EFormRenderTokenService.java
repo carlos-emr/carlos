@@ -29,6 +29,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -295,6 +296,18 @@ final class EFormRenderTokenService {
         private final Set<String> allowedStaticPaths = ConcurrentHashMap.newKeySet();
         private final Set<String> allowedApKeys = ConcurrentHashMap.newKeySet();
         private volatile String sessionValue;
+
+        // Published by the composer before the browser receives any markup. Page scripts may
+        // change that markup, so only the server-side copy decides which marks must print.
+        private volatile List<String> requiredSignatures;
+
+        void setRequiredSignatures(List<String> urls) {
+            requiredSignatures = List.copyOf(urls);
+        }
+
+        List<String> requiredSignatures() {
+            return requiredSignatures;
+        }
 
         private RenderGrant(int fdid, String providerNo) {
             this.fdid = fdid;

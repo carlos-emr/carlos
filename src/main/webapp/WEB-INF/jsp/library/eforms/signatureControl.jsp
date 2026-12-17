@@ -40,13 +40,29 @@
         }
     }
 
-    function storedSignatureUrl(raw) {
+    function storedSignatureUrl(raw, stable) {
         var parsed = signatureUrl(raw, "/imageRenderingServlet");
         if (!parsed) return null;
         var id = parsed.searchParams.get("digitalSignatureId");
-        if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
-        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
+        if (!/^[0-9]+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647 ||
+            parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
+        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id});
+        if (!stable) parsed.searchParams.set("r", Date.now());
         return parsed.pathname + parsed.search;
+    }
+
+    // A saved pad or letter can carry an OSCAR 19 deployment path. Match it before URL
+    // resolution (which collapses dot segments), then rebuild under our own context.
+    // Keep this in sync with EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl.
+    function savedSignatureUrl(raw, stable) {
+        if (typeof raw !== "string") return null;
+        var value = raw.trim();
+        var query = value.indexOf("?");
+        if (query < 0 || /[#<>"'\s]|%(?![0-9a-f]{2})/i.test(value)) return null;
+        var path = value.slice(0, query);
+        if (path !== signatureContext + "/imageRenderingServlet" &&
+            !/^\/(?:(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)?imageRenderingServlet$/.test(path)) return null;
+        return storedSignatureUrl("/imageRenderingServlet" + value.slice(query).replace(/&amp;/g, "&"), stable);
     }
 
     var signatureControl = {
@@ -90,10 +106,9 @@
                     jQuery(element.signatureDisplay).css("position", "absolute");
                     jQuery(element.signatureDisplay).css("bottom", options.bottom);
                 }
-                element.refreshImage = function (event) {
-                    var url = storedSignatureUrl(event.storedImageUrl);
+                function displaySignature(url) {
                     var display = document.querySelector(element.signatureDisplay);
-                    if (!url || !display) return;
+                    if (!url || !display) return false;
                     var image = document.createElement("img");
                     image.src = url;
                     image.alt = "signature";
@@ -102,9 +117,14 @@
                         if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
                     });
                     display.replaceChildren(image);
-                    jQuery(element.signatureValue).val(url);
+                    return true;
+                }
+                element.refreshImage = function (event) {
+                    var url = storedSignatureUrl(event.storedImageUrl);
+                    if (displaySignature(url)) jQuery(element.signatureValue).val(url);
                 };
-                element.refreshImage({storedImageUrl: jQuery(element.signatureValue).val()});
+                // Opening a signed form must not replace its evidence. Only a new capture changes the field.
+                displaySignature(savedSignatureUrl(jQuery(element.signatureValue).val()));
             } else {
                 if (options.sigHTML == null) {
                     alert("Error, missing url for tabletSignature.jsp");

@@ -48,7 +48,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ({@code _prevention} READ is an accepted alternative for {@code vaccine-brands.json} only), or a
  * live render-scoped grant minted by {@link EFormRenderTokenService} after the caller's
  * {@code _eform} check. Render grants authorize only assets referenced by the bound eForm HTML.
- * Filenames are validated as single path components against the eForm image directory, and content
+ * Asset names are validated component by component against the eForm image directory, and content
  * types come from the shared
  * {@link EFormAssetContentType} allowlist. No PHI is served by this servlet.</p>
  */
@@ -106,6 +106,10 @@ public final class EFormImageViewForPdfGenerationServlet extends HttpServlet {
                         grant.fdid());
             }
 
+            if (fileName.contains("/")) {
+                EFormAssetPath.serveNested(fileName, response);
+                return;
+            }
             File file = DisplayImage2Action.getImageFile(fileName);
             // length() == 0, not just exists(): a zero-byte file would otherwise stream as a 200 with
             // an empty body, and the render gate scores purely on status (isLoaded is 200..299). An
@@ -179,9 +183,14 @@ public final class EFormImageViewForPdfGenerationServlet extends HttpServlet {
 
     private static String validateRequestedFileName(String fileName) {
         try {
+            if (fileName != null && fileName.contains("/")) {
+                return EFormAssetPath.validate(fileName);
+            }
+            // This servlet opens flat files itself. Keep the single-component
+            // check here, alongside the existing containment check in getImageFile.
             return PathValidationUtils.validatePathComponent(fileName, "imagefile");
         } catch (FileValidationException e) {
-            // validatePathComponent signals malformed/blank/traversal input with a
+            // Both validators signal malformed/blank/traversal input with a
             // FileValidationException (a SecurityException). Translate it to IllegalArgumentException so
             // doGet answers 400 (client error) instead of the 403 the SecurityException handler would
             // emit — a bad imagefile is a bad request, not an authorization failure.

@@ -18,6 +18,9 @@
 
 package io.github.carlos_emr.carlos.eform.util;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -25,7 +28,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import org.mockito.MockedStatic;
@@ -96,12 +101,31 @@ class EFormRenderPdfHtmlComposerUnitTest {
 
     @Test
     @DisplayName("should normalize a valid stored signature URL without a context path prefix")
-    void shouldNormalizeValidStoredSignatureUrl_whenRootRelative() {
+    void shouldUseActiveContext_whenSignatureWasSavedAtRoot() {
         String normalized = EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(
                 "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7",
                 "/carlos");
 
-        assertThat(normalized).isEqualTo("/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7");
+        assertThat(normalized).isEqualTo("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/carlos, /carlos", "'', /carlos", "/oscar, /carlos"})
+    @DisplayName("should keep the exact numeric spelling used by the eForm render grant")
+    void shouldKeepOriginalId_whenStoredIdHasPadding(String originalContext, String context) {
+        String url = originalContext + "/imageRenderingServlet?digitalSignatureId=0007";
+        assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(url, context))
+                .isEqualTo(context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=0007");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/carlos/imageRenderingServlet?digitalSignature%49d=%34%32",
+            "/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42",
+            "/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+            "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42"})
+    void shouldUseLocalPdfServlet_whenStoredSignatureIsEncodedOrAlreadyMapped(String reference) {
+        assertThat(EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(reference, "/carlos"))
+                .isEqualTo("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
     }
 
     @ParameterizedTest(name = "invalid signature URL [{index}]")
@@ -121,7 +145,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 "1",
                 "2",
                 "3",
-                "4");
+                "4", -1);
 
         assertThat(markup).contains("src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42&amp;foo=bar\"");
     }
@@ -211,6 +235,344 @@ class EFormRenderPdfHtmlComposerUnitTest {
         assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, eForm, List.of()))
                 .as("a literal stamp reference is already granted and checked by the static scan")
                 .isEmpty();
+    }
+
+    @Test
+    void shouldPreserveNestedStamp_whenSubmitterHasNoStampOfTheirOwn(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("consult_sig_111111.png"), "stamp");
+        EForm form = mockEformWithHtml("<img id='StampSignature' "
+                + "src='../eform/displayImage.do?imagefile=clinic/consult_sig_111111.png'>");
+        when(form.getProviderNo()).thenReturn("999998");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("StampSignature").doesNotContain("carlos-provider-stamp-missing");
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .containsExactly("clinic/consult_sig_111111.png");
+        }
+    }
+
+    @Test
+    void shouldSynthesizeProviderStamp_whenOnlyTheDirectorySharesTheStampPrefix() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<img src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=consult_sig_files/logo.png'>"
+                + "<script>x = 'consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+    }
+
+    @Test
+    void shouldKeepNestedStampScripts_whenOnlyTheFlatScriptIsOptional(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("stamps.js"), "runClinic();");
+        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stamps.js'></script>"
+                + "<script src='/carlos/library/stamps.js'></script>"
+                + "<script src='/carlos/library/other.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic/stamps.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=missing/stamps.js'></script>");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("/library/other.js").doesNotContain("/library/stamps.js");
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .as("the browser must still request a missing clinic script so it reaches the content gate")
+                    .containsExactlyInAnyOrder("clinic/stamps.js", "missing/stamps.js");
+        }
+    }
+
+    @Test
+    void shouldStripOnlyManagedEditorCopies_whenAClinicScriptHasTheSameName(@TempDir Path root) throws IOException {
+        Path editor = Files.writeString(root.resolve("editControl2.js"), "function Start(){ runEditor(); }");
+        Files.copy(editor, Files.createDirectory(root.resolve("stock")).resolve("editControl2.js"));
+        Path clinic = Files.createDirectory(root.resolve("clinic"));
+        Files.writeString(clinic.resolve("editControl2.js"), "cache.lookup('clinicField');");
+        Files.writeString(clinic.resolve("signatureControl.js"), "fillFields();");
+        Path remote = Files.createDirectory(root.resolve("site [2]"));
+        Files.writeString(remote.resolve("editControl2.js"), "cache.lookup('visitDate');");
+        Files.writeString(Files.createDirectory(root.resolve("large")).resolve("editControl2.js"), " ".repeat(1_048_577));
+        EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stock/editControl2.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic/editControl2.js'></script>"
+                + "<script src='../eform/displayImage.do?imagefile=clinic%2FsignatureControl.js'></script>"
+                + "<script src='${oscar_image_path}clinic/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}site [2]/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}large/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}missing/editControl2.js'></script>");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
+                    .containsExactlyInAnyOrder("clinic/editControl2.js", "clinic/signatureControl.js",
+                            "site [2]/editControl2.js", "large/editControl2.js", "missing/editControl2.js");
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
+                    .containsExactlyInAnyOrder("clinicField", "visitDate");
+        }
+    }
+
+    @Test
+    void shouldPreserveDirectoryForAssembledStamp_whenOnlyAnotherCopyExists(@TempDir Path root) throws IOException {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<script>img.src='/carlos/EFormImageViewForPdfGenerationServlet"
+                + "?imagefile=my%20clinic%2Fconsult_sig_' + ProviderNumber + '.png';</script>";
+        var stamps = EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of());
+        assertThat(stamps).containsExactly("my clinic/consult_sig_123.png");
+        Files.writeString(root.resolve("consult_sig_123.png"), "other");
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.existingImageFiles(stamps)).isEmpty();
+            Files.writeString(Files.createDirectory(root.resolve("my clinic")).resolve("consult_sig_123.png"), "stamp");
+            assertThat(EFormRenderPdfHtmlComposer.existingImageFiles(stamps)).isEqualTo(stamps);
+        }
+    }
+
+    @Test
+    void shouldGrantAssembledStamp_whenAnotherStampIsReferencedLiterally() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String prefix = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='/carlos/EFormImageViewForPdfGenerationServlet?other=1'>"
+                + "<img src='" + prefix + "clinic/consult_sig_456.png'>"
+                + "<script>img.src='" + prefix + "consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                html.replace("imagefile=consult_sig_", "imagefile=dept/consult_sig_"), form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldRetainLiteralStamp_whenAnUnusedBranchNamesAMissingProviderStamp(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("consult_sig_456.png"), "stamp");
+        String literal = "<img id='StampSignature' src='../eform/displayImage.do?imagefile=clinic/consult_sig_456.png'>";
+        for (String directory : List.of("", "other/")) {
+            EForm form = mockEformWithHtml(literal + "<script>if (useOther) { img.src='../eform/displayImage.do?imagefile="
+                    + directory + "consult_sig_' + ProviderNumber + '.png'; }</script>");
+            when(form.getProviderNo()).thenReturn("123");
+            try (var ignored = imageDirectory(root)) {
+                String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+                assertThat(html).contains("StampSignature", "imagefile=clinic/consult_sig_456.png")
+                        .doesNotContain("carlos-provider-stamp-missing");
+            }
+        }
+    }
+
+    @Test
+    void shouldReportMissingProviderStamp_whenOnlyTheUnfinishedUrlIsPresent(@TempDir Path root) throws IOException {
+        String template = "<img id='StampSignature'><script>"
+                + "img.src='../eform/displayImage.do?imagefile=consult_sig_' + ProviderNumber + '.png';</script>";
+        EForm form = mockEformWithHtml(template);
+        when(form.getProviderNo()).thenReturn("123");
+        try (var ignored = imageDirectory(root)) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("carlos-provider-stamp-missing").doesNotContain("StampSignature");
+            Files.writeString(root.resolve("consult_sig_123.png"), "stamp");
+            form.setFormHtml(template);
+            String present = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(present).contains("StampSignature").doesNotContain("carlos-provider-stamp-missing");
+        }
+    }
+
+    @Test
+    void shouldGrantSplitFilename_whenANestedLiteralIsAlsoAvailable() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String prefix = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='" + prefix + "clinic/consult_sig_456.png'>"
+                + "<script>var name='consult_sig_' + ProviderNumber + '.png'; img.src='" + prefix + "' + name;</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+    }
+
+    @Test
+    void shouldKeepTheStampDirectory_whenTheFilenameIsBuiltSeparately() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String script = "<script>const unrelated = 'icon.png'; const filename = 'consult_sig_' + provider + '.png';"
+                + " img.src='" + url + "dept%2F' + filename;"
+                + " icon.src='" + url + "icons/' + unrelated;</script>";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                script.replace("dept%2F", "dept/../"), form, List.of())).isEmpty();
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                script + "<script>other.src='" + url + "' + filename;</script>", form, List.of()))
+                .containsExactlyInAnyOrder("dept/consult_sig_123.png", "consult_sig_123.png");
+    }
+
+    @Test
+    void shouldGrantOnlyTheReferencedDirectory_whenTheStampPrefixIsConcatenatedInline() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<img src='" + url + "unused/'><script>img.src='" + url
+                + "dept/' + 'consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldKeepTheStampDirectory_whenAStampExpressionIsGrouped() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String declaration = "var filename = ('consult_sig_' + provider + '.png');";
+        for (String operand : List.of("(filename)", "(( filename ))",
+                "('consult_sig_' + provider + '.png')", "('consult_sig_') + provider + '.png'")) {
+            String script = "<script>" + declaration + "img.src='" + url + "dept/' + " + operand
+                    + "; icon.src='" + url + "icons/' + (unrelated);</script>";
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                    .containsExactly("dept/consult_sig_123.png");
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                    .containsExactly("dept/consult_sig_123.png");
+        }
+    }
+
+    @Test
+    void shouldRetainBothStampDirectories_whenJoiningFilenamesWithConcat() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String body = "<img src='" + url + "staff/consult_sig_456.png'>"
+                + "<script>var name = 'consult_sig_'.concat(provider, '.png');"
+                + " img.src='" + url + "'.concat(name); other.src='" + url + "dept/'.concat(name);"
+                + " icon.src='" + url + "icons/'.concat(unrelated);</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(body, form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(
+                body.replace(".concat(provider, '.png')", " + provider + '.png'"), form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
+    }
+
+    @Test
+    void shouldKeepTheDirectory_whenConcatReceivesSeparateStampArguments() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String script = "<script>img.src='" + url + "dept/'.concat('consult_sig_', provider, '.png');"
+                + " icon.src='" + url + "icons/'.concat('icon_', provider, '.png');</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        String quoted = script.replace('\'', '"');
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(quoted, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + url + "dept/", form, List.of()))
+                .isEmpty();
+        String commented = script.replace(", provider, '.png')", ", /* user */ provider /* id */, // ext\n '.png' /* end */)");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + commented, form, List.of()))
+                .containsExactly("dept/consult_sig_123.png");
+        String rootAndConditional = commented.replace("dept/", "")
+                + "<script>if (other) img.src='" + url + "dept/consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(rootAndConditional, form, List.of()))
+                .containsExactlyInAnyOrder("consult_sig_123.png", "dept/consult_sig_123.png");
+        for (String suffix : List.of(" + 'consult_sig_', provider, '.png'", ".concat('consult_sig_', ",
+                ".concat('consult_sig_', /* id */ provider, '.png' /* no close */",
+                ".concat('consult_sig_', provider, '.jpg')", ".concat('consult_sig_', provider, '.png'")) {
+            String incomplete = literal + "<script>img.src='" + url + "dept/'" + suffix;
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(incomplete, form, List.of())).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepAnIndependentRootStamp_whenTheJoinIncludesComments() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String script = "<script>const name = 'consult_sig_' + provider + '.png';"
+                + "img.src='" + url + "' /* provider */ + name;</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        String conditional = "<script>if (other) img.src='" + url + "dept/consult_sig_' + provider + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(conditional + script, form, List.of()))
+                .containsExactlyInAnyOrder("dept/consult_sig_123.png", "consult_sig_123.png");
+        String alternate = script.replace("/* provider */ + name", "// provider\n .concat(/*filename*/ name)");
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + alternate, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+        for (String unfinished : List.of("/*", "// no join")) {
+            String broken = script.replace("/* provider */", unfinished);
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + broken, form, List.of()))
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void shouldIgnoreAnIncompleteStampOperand_whenAFormEndsDuringConcatenation() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String truncated = "<img src='" + url + "staff/consult_sig_456.png'>"
+                + "<script>img.src='" + url + "dept/' + (";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(truncated, form, List.of())).isEmpty();
+    }
+
+    @Test
+    void shouldKeepLiteralStamp_whenThereIsNoProviderBetweenPrefixAndExtension() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        for (String file : List.of("consult_sig_.png", "consult_sig_original.jpg", "dept/consult_sig_.png")) {
+            String html = "<img id='StampSignature' src='" + url + file + "'>";
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of())).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldNotSubstituteFlatStamp_whenAssembledPathIsInvalid() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<script>img.src='/carlos/EFormImageViewForPdfGenerationServlet"
+                + "?imagefile=dept/../consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of())).isEmpty();
+    }
+
+    @Test
+    void shouldCollectApKeysFromTheReferencedScriptOnly_whenScriptsShareAName(@TempDir Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve("my clinic"));
+        Files.writeString(folder.resolve("populate.js"), "cache.lookup('clinicKey');");
+        Files.writeString(folder.resolve("fields.js"), "cache.lookup('siteKey');");
+        Files.writeString(root.resolve("populate.js"), "cache.lookup('otherKey');");
+        Files.writeString(root.resolve("flat.js"), "cache.lookup('flatKey');");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String html = "<script src='" + url + "my%20clinic%2Fpopulate.js'></script>"
+                + "<script src='  " + url + "my%20clinic/fields.js  '></script>"
+                + "<script src='" + url + "missing/populate.js'></script>"
+                + "<script src='" + url + "flat.js'></script>";
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
+                    .containsExactlyInAnyOrder("clinicKey", "siteKey", "flatKey");
+        }
+    }
+
+    @Test
+    void shouldSkipIneligibleClinicScripts_whenCollectingApKeys(@TempDir Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve("clinic"));
+        String text = "cache.lookup('skip');";
+        Files.writeString(folder.resolve("large.js"), text + " ".repeat(1_048_576));
+        Files.writeString(folder.resolve("data.json"), text);
+        Files.writeString(root.resolve("APCache.js"), text);
+        Files.writeString(root.resolve("legacy flat.js"), text);
+        Files.createSymbolicLink(folder.resolve("link.js"), Files.writeString(root.resolve("source.js"), text));
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=clinic/";
+        String html = "<script src='/carlos/EFormImageViewForPdfGenerationServlet'></script>"
+                + "<script src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=APCache.js'></script>"
+                + "<script src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=legacy%20flat.js'></script>"
+                + "<script src='" + url + "large.js'></script><script src='" + url + "data.json'></script>"
+                + "<script src='" + url + "link.js'></script><script src='" + url + "../source.js'></script>";
+        try (var ignored = imageDirectory(root)) {
+            assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html)).isEmpty();
+        }
+    }
+
+    private static MockedStatic<CarlosProperties> imageDirectory(Path root) {
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getEformImageDirectory()).thenReturn(root.toString());
+        MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class);
+        settings.when(CarlosProperties::getInstance).thenReturn(properties);
+        return settings;
     }
 
     @Test
@@ -324,7 +686,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
     @Test
     @DisplayName("should strip interaction hooks from a decoded letter")
     void shouldStripInteractionHooks_whenHardeningStoredLetter() {
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<p>Keep this</p><img src=\"bg.png\" onerror=\"steal()\">"
                 + "<a href=\"javascript:steal()\">link</a>"
                 + "<a href=\"JaVaScript:&#09;steal()\">obfuscated</a>");
@@ -341,7 +703,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
         // The filter decides on attacker-influenced markup, so it must fold exactly the way an HTML
         // parser does — over ASCII only. Full Unicode lowering can map non-ASCII code points onto
         // ASCII letters, which would make the filter and the browser disagree about the same input.
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<a href=\"JAVASCRIPT:steal()\">upper</a>"
                 + "<a href=\"jAvAsCrIpT:steal()\">mixed</a>"
                 + "<a href=\"  java\tscript:steal()\">whitespace split</a>"
@@ -353,7 +715,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .doesNotContainIgnoringCase("onload");
         // The Kelvin sign lowercases to ASCII "k" under full Unicode folding but is NOT an ASCII
         // "k" to a browser, so this href is inert and must survive as authored content.
-        assertThat(EFormRenderPdfHtmlComposer.hardenLetterHtml("<a href=\"Keep.html\">keep</a>"))
+        assertThat(EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(), "<a href=\"Keep.html\">keep</a>"))
                 .contains("Keep.html");
     }
 
@@ -362,7 +724,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
     void shouldKeepStructureAndScripts_whenHardeningStoredLetter() {
         // Scripts stay: applySignatureHtml reads the signature geometry out of the letter's own
         // signatureControl.initialize(...) call, and clinic letters carry image-path fixups inline.
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<div style=\"text-align:center\"><font color=\"#ff0000\" size=\"3\">Red</font></div>"
                 + "<table border=\"1\"><tr><td colspan=\"2\">cell</td></tr></table>"
                 + "<img src=\"../eform/displayImage?imagefile=sig.png\">"
@@ -758,6 +1120,96 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .doesNotContain("<div id=\"signatureDisplay\"></div>");
     }
 
+    @ParameterizedTest
+    @CsvSource({"/oscar, /carlos, &", "/oscar_19, /clinic, &", "/oscar, '', &",
+            "/oscar, /carlos, &amp;", "'', /carlos, &amp;"})
+    @DisplayName("should render an imported pad signature under the active servlet context")
+    void shouldRenderOriginalSignature_whenPadContextChanged(String originalContext, String context, String separator) {
+        EForm eForm = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>"
+                + "<div id=\"signatureDisplay\"></div>");
+        String original = originalContext + "/imageRenderingServlet?source=signature_stored" + separator
+                + "digitalSignatureId=42" + separator + "r=501";
+        EFormValue signature = eformValue("signatureValue", original);
+
+        String html = composeCheckingRequiredSignatures(eForm, List.of(signature), context,
+                List.of(context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42"));
+
+        assertThat(html)
+                .contains("src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
+                .contains("data-carlos-required-signature=\"0\"")
+                .doesNotContain("imageRenderingServlet?", "r=501");
+        assertThat(signature.getVarValue()).isEqualTo(original);
+    }
+
+    private static String composeCheckingRequiredSignatures(EForm form, List<EFormValue> values,
+                                                             String context, List<String> expected) {
+        var grants = EFormRenderTokenService.getInstance();
+        try (var lease = grants.lease(4321, "999998")) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, values, context, "carlos", lease.token());
+            assertThat(grants.peek(lease.token()).requiredSignatures()).isEqualTo(expected);
+            return html;
+        }
+    }
+
+    @Test
+    void shouldKeepNativeApproval_whenOnlyUnrelatedFieldsAreEncoded() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>"
+                + "<div id=\"signatureDisplay\"></div>");
+        EFormValue pad = eformValue("signatureValue",
+                "/carlos/imageRenderingServlet?r=a%20b&digitalSignatureId=42&amp;other=123");
+        assertThat(composeCheckingRequiredSignatures(form, List.of(pad), "/carlos", List.of()))
+                .contains("digitalSignatureId=42").doesNotContain("data-carlos-required-signature");
+    }
+
+    @Test
+    void shouldMapEachEmbeddedSignature_whenReopeningAnImportedRichTextLetter() {
+        String original = "&lt;p&gt;Keep /imageRenderingServlet in the text&lt;/p&gt;"
+                + "&lt;img width=&quot;200&quot; src=&quot;/oscar/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=42&quot;&gt;"
+                + "&lt;img src=&quot;/oscar_19/imageRenderingServlet?digitalSignatureId=007&quot;&gt;"
+                + "&lt;img src=&quot;/carlos/imageRenderingServlet?source=clinic_logo&quot;&gt;";
+        EFormValue letter = eformValue("Letter", original);
+
+        String html = composeCheckingRequiredSignatures(mockEformWithHtml(""), List.of(letter), "/clinic",
+                List.of("/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+                        "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=007"));
+
+        var doc = org.jsoup.Jsoup.parse(html);
+        assertThat(doc.select("img").eachAttr("src")).containsExactly(
+                "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+                "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=007",
+                "/carlos/imageRenderingServlet?source=clinic_logo");
+        assertThat(doc.select("img").eachAttr("data-carlos-required-signature")).containsExactly("0", "1");
+        assertThat(doc.selectFirst("img").attr("width")).isEqualTo("200");
+        assertThat(doc.text()).contains("Keep /imageRenderingServlet in the text");
+        assertThat(letter.getVarValue()).isEqualTo(original);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"source=signature_stored&amp;digitalSignatureId=42&amp;digitalSignatureId=43",
+            "digitalSignatureId=42&amp;digitalSignatureId=43"})
+    void shouldStopRendering_whenAnEmbeddedSignatureIsAmbiguous(String query) {
+        EFormValue letter = eformValue("Letter", "<img src='/oscar/imageRenderingServlet?" + query + "'>");
+        EForm form = mockEformWithHtml("");
+        assertThatThrownBy(() -> EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(letter), "/carlos", "carlos", null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("letter signature");
+    }
+
+    @Test
+    void shouldRetainExistingOmissionMarker_whenNativePadPlaceholderIsMissing() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
+        EFormValue sig = eformValue("signatureValue", "/carlos/imageRenderingServlet?digitalSignatureId=42");
+        assertThat(EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(sig), "/carlos", "carlos", null))
+                .contains("carlos-signature-unrendered").doesNotContain("data-carlos-required-signature");
+    }
+
+    @Test
+    void shouldStopRendering_whenImportedPadPlaceholderIsMissing() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
+        EFormValue sig = eformValue("signatureValue", "/oscar/imageRenderingServlet?digitalSignatureId=42");
+        assertThatThrownBy(() -> EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(sig), "/carlos", "carlos", null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("placeholder");
+    }
+
     @Test
     @DisplayName("should fail the render when a stored signature URL cannot be normalized")
     void shouldThrow_whenStoredSignatureUrlInvalid() {
@@ -828,6 +1280,22 @@ class EFormRenderPdfHtmlComposerUnitTest {
     private static Stream<String> invalidSignatureUrls() {
         return Stream.of(
                 "javascript:alert(1)",
+                "//oscar/imageRenderingServlet?digitalSignatureId=7",
+                "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
+                "/one/two/imageRenderingServlet?digitalSignatureId=7",
+                "/../imageRenderingServlet?digitalSignatureId=7",
+                "/oscar/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=7",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignatureId=8",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&amp;digitalSignatureId=8",
+                "/oscar/imageRenderingServlet",
+                "/oscar/imageRenderingServlet?digitalSignatureId",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7&digitalSignature%49d=8",
+                "/oscar/imageRenderingServlet?digitalSignatureId=%3A",
+                "/oscar/imageRenderingServlet?digitalSignatureId=%3",
+                "/oscar/imageRenderingServlet?digitalSignatureId=2147483648",
+                "/oscar/imageRenderingServlet?digitalSignatureId=000",
+                "/oscar/imageRenderingServlet?digitalSignatureId=0",
+                "/oscar/imageRenderingServlet?digitalSignatureId=7#fragment",
                 "https://evil.example/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=5",
                 "/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=12\" onerror=\"alert(1)",
                 "/carlos/imageRenderingServlet?source=signature_preview&signatureRequestId=temp123"

@@ -14,6 +14,7 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
@@ -42,7 +43,6 @@ import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -68,8 +68,15 @@ public final class EFormRenderPdfHtmlComposer {
     private static final Logger logger = MiscUtils.getLogger();
 
     private static final String IMAGE_RENDERING_SERVLET_PATH = "/imageRenderingServlet";
+    // OSCAR 19 stored its deployment context in the signature URL. Only accept a single literal
+    // context segment, never a host, a dot segment or another deployment's PDF endpoint.
+    private static final Pattern IMPORTED_SIGNATURE_PATH =
+            Pattern.compile("/(?!\\.{1,2}/)[A-Za-z0-9._~-]+" + IMAGE_RENDERING_SERVLET_PATH);
     private static final String SIGNATURE_VIEW_SERVLET_NAME = "EFormSignatureViewForPdfGenerationServlet";
     private static final String PDF_SIGNATURE_SERVLET_PATH = "/" + SIGNATURE_VIEW_SERVLET_NAME;
+    // Before mapping, a literal id was recognized after a raw '?' or '&'. Encoding in
+    // unrelated parameters must not change a native form's existing approval policy.
+    private static final Pattern LITERAL_SIGNATURE_ID = Pattern.compile("(?:^|&)digitalSignatureId=[0-9]+(?:&|$)");
     private static final String DIGITAL_SIGNATURE_ID_PARAM = "digitalSignatureId";
     private static final String IMAGE_FILE_PARAM = "imagefile";
     private static final String IMAGE_VIEW_SERVLET_NAME = "EFormImageViewForPdfGenerationServlet";
@@ -169,7 +176,8 @@ public final class EFormRenderPdfHtmlComposer {
      *         signature cannot be spliced into it
      */
     static String buildPdfHtml(EForm eForm, List<EFormValue> eFormValues, String contextPath, String projectHome, EFormRenderTokenService.RenderToken renderToken) {
-        applyLetterHtml(eForm, eFormValues);
+        List<String> requiredSignatures = new ArrayList<>();
+        applyLetterHtml(eForm, eFormValues, contextPath, requiredSignatures);
         if (eForm.getFormHtml() == null) {
             throw new IllegalStateException("eForm render failed: no stored form HTML for the requested fdid");
         }
@@ -179,7 +187,7 @@ public final class EFormRenderPdfHtmlComposer {
         eForm.setContextPath(contextPath);
         eForm.enableRenderNormalization();
         eForm.setFdid(eForm.getFdid());
-        applySignatureHtml(eForm, eFormValues, contextPath);
+        applySignatureHtml(eForm, eFormValues, contextPath, requiredSignatures);
         applyRendererViewProfile(eForm, contextPath, eForm.getFdid());
 
         String html = eForm.getFormHtml();
@@ -222,6 +230,9 @@ public final class EFormRenderPdfHtmlComposer {
                 renderToken == null ? null : EFormRenderTokenService.getInstance().peek(renderToken);
         html = LegacyMeasurementHistory.embed(html, eForm,
                 renderGrant != null && renderGrant.allowsMeasurementHistory());
+        if (renderGrant != null) {
+            renderGrant.setRequiredSignatures(requiredSignatures);
+        }
         Set<String> authorizedAssets = new HashSet<>(referencedImageFiles(html));
         Set<String> stampFiles = runtimeSignatureStampFiles(html, eForm, eFormValues);
         // Grant the stamp only when it exists. An absent one would 404 and land in the report as an
@@ -229,7 +240,10 @@ public final class EFormRenderPdfHtmlComposer {
         // approval page say what is actually missing.
         Set<String> presentStamps = existingImageFiles(stampFiles);
         authorizedAssets.addAll(presentStamps);
-        if (!stampFiles.isEmpty() && presentStamps.isEmpty()) {
+        // A letter can keep a saved stamp and a conditional script for an alternative.
+        // Do not erase the saved mark based on an unused branch. If the page actually
+        // requests the missing alternative, the browser's resource gate reports it.
+        if (!stampFiles.isEmpty() && presentStamps.isEmpty() && !hasLiteralStamp(authorizedAssets)) {
             html = markProviderStampMissing(html);
         }
         EFormRenderTokenService.getInstance().authorizeAssets(renderToken, authorizedAssets);
@@ -254,6 +268,113 @@ public final class EFormRenderPdfHtmlComposer {
 
     /** Prefix legacy signature-stamp scripts concatenate a provider number onto. */
     private static final String SIGNATURE_STAMP_PREFIX = "consult_sig_";
+    // Keep literal files such as consult_sig_.png and older non-PNG stamps. A bare
+    // consult_sig_ URL, on the other hand, is an unfinished JavaScript expression.
+    private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+", Pattern.CASE_INSENSITIVE);
+    // Parentheses can group the URL, the prefix or the filename in a concatenation.
+    // Match the literal and variable forms only. Never evaluate a form's JavaScript.
+    private static final Pattern VARIABLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([\\w$]++)\\s*+=");
+    private static final Pattern STAMP_JOIN = Pattern.compile("\\+|\\.\\s*+concat\\s*+\\(");
+    private static final Pattern STAMP_VALUE = Pattern.compile("(['\"])consult_sig_\\1");
+    private static final Pattern VARIABLE_NAME = Pattern.compile("[\\w$]++");
+    private static final List<Pattern> STAMP_ARGUMENTS = List.of(
+            Pattern.compile(","), VARIABLE_NAME, Pattern.compile(","), Pattern.compile("(['\"])\\.png\\1"),
+            Pattern.compile("\\)"));
+    private static final Pattern SCRIPT_SPACING = Pattern.compile("\\s++|//[^\\r\\n]*+|/\\*(?s:.*?)\\*/");
+
+    // Comments between operands are whitespace. Skip them only at an expected
+    // token boundary so that a slash inside a quoted asset URL is never removed.
+    private static int skipSpacing(String html, int offset) {
+        Matcher spacing = SCRIPT_SPACING.matcher(html);
+        while (spacing.region(offset, html.length()).lookingAt()) {
+            offset = spacing.end();
+        }
+        return offset;
+    }
+
+    private static int skipGrouping(String html, int offset, char paren) {
+        offset = skipSpacing(html, offset);
+        while (offset < html.length() && html.charAt(offset) == paren) {
+            offset = skipSpacing(html, offset + 1);
+        }
+        return offset;
+    }
+
+    // Recognize the complete tail of concat('consult_sig_', provider, '.png').
+    // The same spacing rules apply between all tokens, including the final ')'.
+    private static boolean hasStampArguments(String html, int offset) {
+        for (Pattern token : STAMP_ARGUMENTS) {
+            Matcher match = token.matcher(html).region(skipSpacing(html, offset), html.length());
+            if (!match.lookingAt()) {
+                return false;
+            }
+            offset = match.end();
+        }
+        return true;
+    }
+
+    private static boolean startsStamp(String html, int start, boolean concat) {
+        Matcher value = STAMP_VALUE.matcher(html).region(start, html.length());
+        if (!value.lookingAt()) {
+            return false;
+        }
+        int next = skipGrouping(html, value.end(), ')');
+        // A comma can continue the prefix only in a concat call with the
+        // complete provider and extension arguments, never in an assignment.
+        return STAMP_JOIN.matcher(html).region(next, html.length()).lookingAt()
+                || (concat && hasStampArguments(html, next));
+    }
+
+    private static boolean hasLiteralStamp(Set<String> assets) {
+        return assets.stream().map(EFormRenderPdfHtmlComposer::assetLeaf).anyMatch(LITERAL_STAMP.asMatchPredicate());
+    }
+
+    /**
+     * Recognize both a stamp prefix in the URL and a literal directory followed by
+     * a separately assembled filename. Bind the latter to its variable so a different
+     * image lookup in the same form cannot grant a stamp in an unrelated directory.
+     */
+    private static Set<String> stampPrefixes(String html) {
+        Set<String> variables = new HashSet<>();
+        // Consume each identifier once. Checking the right-hand side separately
+        // keeps a non-stamp value from backtracking over the assignment.
+        Matcher assignment = VARIABLE_ASSIGNMENT.matcher(html);
+        while (assignment.find()) {
+            if (startsStamp(html, skipGrouping(html, assignment.end(), '('), false)) {
+                variables.add(assignment.group(1));
+            }
+        }
+        Set<String> prefixes = new HashSet<>();
+        Matcher url = IMAGE_ASSET_URL_PATTERN.matcher(html);
+        while (url.find()) {
+            String name = imageFileFromUrl(url.group());
+            if (name == null) {
+                continue;
+            }
+            String leaf = assetLeaf(name);
+            if (SIGNATURE_STAMP_PREFIX.equals(leaf)) {
+                prefixes.add(name);
+            } else if (leaf.isEmpty() && joinsStamp(html, url.end(), variables)) {
+                prefixes.add(name + SIGNATURE_STAMP_PREFIX);
+            }
+        }
+        return prefixes;
+    }
+
+    private static boolean joinsStamp(String html, int end, Set<String> variables) {
+        if (!html.startsWith("'", end) && !html.startsWith("\"", end)) {
+            return false;
+        }
+        int operator = skipGrouping(html, end + 1, ')');
+        Matcher join = STAMP_JOIN.matcher(html).region(operator, html.length());
+        if (!join.lookingAt()) {
+            return false;
+        }
+        int start = skipGrouping(html, join.end(), '(');
+        Matcher variable = VARIABLE_NAME.matcher(html).region(start, html.length());
+        return startsStamp(html, start, html.charAt(operator) == '.')
+                || (variable.lookingAt() && variables.contains(variable.group()));
+    }
 
     /**
      * The provider signature stamp a form will request at runtime, when it references one.
@@ -274,31 +395,24 @@ public final class EFormRenderPdfHtmlComposer {
      * <p>The provider number is taken from the form's own stored {@code current_user_id} value (an
      * {@code oscarDB} field the server populated at save time), falling back to the eForm's provider.
      * It is never read from the rendered page: the grant must not be widened by anything the
-     * clinic-authored document can influence. Exactly one filename is added, and only when the
-     * document shows intent to display a stamp. A stamp that is not on file does not 404: the element
-     * the script targets is removed instead, so the condition is reported as itself
-     * ({@code providerStampMissing}, blocking) rather than as an anonymous failed resource.</p>
+     * clinic-authored document can influence. Only the exact provider filename in each referenced
+     * directory is added. If the runtime stamp is the sole source and missing, the composer
+     * reports {@code providerStampMissing}. When a literal stamp is also present, the
+     * browser determines which assets the script actually requests.</p>
      */
     static Set<String> runtimeSignatureStampFiles(
             String html, EForm eForm, List<EFormValue> eFormValues) {
         if (html == null || !html.contains(SIGNATURE_STAMP_PREFIX)) {
             return Set.of();
         }
-        // A document that already references a consult_sig_*.png as a literal image URL needs no
-        // synthesis: referencedImageFiles() has that exact filename, so it is granted and its
-        // existence is judged on the file the page will actually request.
-        //
-        // Synthesizing anyway is wrong, not merely redundant. This method derives the filename from
-        // the SUBMITTING provider, and the Rich Text Letter can legitimately carry another
-        // provider's stamp: a non-billing user (resident, nurse, clerical) signs with the patient's
-        // MRP signature, so the letter stores consult_sig_<mrp>.png while the submitter is someone
-        // else. The existence check would then test the submitter's file, find it absent, and mark
-        // the render as missing its provider stamp -- blocking or warning on a letter whose stamp is
-        // present and correctly referenced.
-        for (String referenced : referencedImageFiles(html)) {
-            if (referenced.startsWith(SIGNATURE_STAMP_PREFIX)) {
+        Set<String> prefixes = stampPrefixes(html);
+        if (prefixes.isEmpty()) {
+            // A letter can be submitted by someone other than the provider whose
+            // stamp it carries. The literal alone never implies the submitter’s stamp.
+            if (hasLiteralStamp(referencedImageFiles(html))) {
                 return Set.of();
             }
+            prefixes.add(SIGNATURE_STAMP_PREFIX);
         }
         String providerNumber = null;
         if (eFormValues != null) {
@@ -323,7 +437,15 @@ public final class EFormRenderPdfHtmlComposer {
                 return Set.of();
             }
         }
-        return Set.of(SIGNATURE_STAMP_PREFIX + trimmed + ".png");
+        Set<String> stamps = new HashSet<>();
+        for (String prefix : prefixes) {
+            try {
+                stamps.add(EFormAssetPath.validate(prefix + trimmed + ".png"));
+            } catch (FileValidationException ignored) {
+                // An invalid directory can never select the root provider stamp.
+            }
+        }
+        return Set.copyOf(stamps);
     }
 
     /**
@@ -349,6 +471,12 @@ public final class EFormRenderPdfHtmlComposer {
         Set<String> present = new HashSet<>();
         for (String fileName : fileNames) {
             try {
+                if (fileName.contains("/")) {
+                    if (EFormAssetPath.isPresent(fileName)) {
+                        present.add(fileName);
+                    }
+                    continue;
+                }
                 // length() > 0, not merely isFile(): this decides whether the provider signature
                 // stamp EXISTS, and a zero-byte stamp file counted as present means
                 // markProviderStampMissing is never called — so providerStampMissing, a BLOCKING
@@ -393,7 +521,7 @@ public final class EFormRenderPdfHtmlComposer {
                     try {
                         String decoded = URLDecoder.decode(
                                 parameter.substring(separator + 1), StandardCharsets.UTF_8);
-                        files.add(PathValidationUtils.validatePathComponent(decoded, IMAGE_FILE_PARAM));
+                        files.add(EFormAssetPath.validate(decoded));
                     } catch (IllegalArgumentException | FileValidationException ignored) {
                         // Stored forms can outlive malformed asset references. Do not abort the
                         // document, and never grant a render capability for an unsafe value.
@@ -425,11 +553,17 @@ public final class EFormRenderPdfHtmlComposer {
         Document document = org.jsoup.Jsoup.parse(html == null ? "" : html);
         for (Element script : document.select("script[src*=" + IMAGE_VIEW_SERVLET_NAME + "]")) {
             String fileName = imageFileFromUrl(script.attr("src"));
-            if (fileName == null || "APCache.js".equals(fileName)
-                    || !fileName.matches("[A-Za-z0-9_.-]{1,255}")) {
+            if (fileName == null || "APCache.js".equals(fileName)) {
                 continue;
             }
             try {
+                if (fileName.contains("/")) {
+                    keys.addAll(referencedApCacheKeys(EFormAssetPath.readClinicScript(fileName, MAX_CLINIC_SCRIPT_BYTES)));
+                    continue;
+                }
+                if (!fileName.matches("[A-Za-z0-9_.-]{1,255}")) {
+                    continue;
+                }
                 java.io.File file = DisplayImage2Action.getImageFile(fileName);
                 if (!file.isFile() || file.length() > MAX_CLINIC_SCRIPT_BYTES) {
                     continue;
@@ -459,13 +593,37 @@ public final class EFormRenderPdfHtmlComposer {
         }
         Document document = org.jsoup.Jsoup.parse(html);
         for (Element script : document.select("script[src]")) {
-            if ("stamps.js".equalsIgnoreCase(imageFileFromUrl(script.attr("src")))
-                    || script.attr("src").toLowerCase(java.util.Locale.ROOT).endsWith("/stamps.js")) {
+            // Only the flat stamps.js checked above is optional. A clinic's own script
+            // must load or be reported by the browser, even when it shares that name.
+            String source = script.attr("src");
+            if ("stamps.js".equalsIgnoreCase(imageFileFromUrl(source))
+                    || (!source.contains("?") && source.toLowerCase(java.util.Locale.ROOT).endsWith("/stamps.js"))) {
                 script.remove();
             }
         }
         document.outputSettings().prettyPrint(false);
         return document.outerHtml();
+    }
+
+    // EFormAssetDeployer manages only the root editControl2.js. A clinic script with
+    // the same name can populate clinical fields. Strip a copy only on a content match.
+    private static boolean isManagedEditorCopy(String name) {
+        if (!name.endsWith("/editControl2.js")) {
+            return false;
+        }
+        try {
+            String script = EFormAssetPath.readClinicScript(name, MAX_CLINIC_SCRIPT_BYTES);
+            return !script.isEmpty()
+                    && script.equals(EFormAssetPath.readClinicScript("editControl2.js", MAX_CLINIC_SCRIPT_BYTES));
+        } catch (IOException | FileValidationException ignored) {
+            // Keep missing references visible to the completeness gate.
+            return false;
+        }
+    }
+
+    /** Classify a decoded asset by filename. Retain the full name for grants and reads. */
+    private static String assetLeaf(String name) {
+        return name.substring(name.lastIndexOf('/') + 1);
     }
 
     /** Last path segment of a script URL, with any query/fragment and path parameters removed. */
@@ -495,7 +653,7 @@ public final class EFormRenderPdfHtmlComposer {
             return null;
         }
         try {
-            URI uri = new URI(rawUrl.replace("&amp;", "&"));
+            URI uri = new URI(rawUrl.trim().replace("&amp;", "&"));
             String query = uri.getRawQuery();
             if (query == null) {
                 return null;
@@ -513,13 +671,13 @@ public final class EFormRenderPdfHtmlComposer {
     }
 
     /** Replaces the form body with stored {@code Letter} content and remaps its signature path. */
-    private static void applyLetterHtml(EForm eForm, List<EFormValue> eFormValues) {
+    private static void applyLetterHtml(EForm eForm, List<EFormValue> eFormValues, String contextPath,
+                                              List<String> requiredSignatures) {
         for (EFormValue value : eFormValues) {
             if (!"Letter".equals(value.getVarName())) {
                 continue;
             }
-            String html = hardenLetterHtml(decodeStoredLetter(value.getVarValue()));
-            html = html.replace(IMAGE_RENDERING_SERVLET_PATH, PDF_SIGNATURE_SERVLET_PATH);
+            String html = hardenLetterHtml(contextPath, requiredSignatures, decodeStoredLetter(value.getVarValue()));
             eForm.setFormHtml(wrapLetterHtmlForPrint(html));
             return;
         }
@@ -619,7 +777,7 @@ public final class EFormRenderPdfHtmlComposer {
      * Its {@code connect-src} admits only the APCache endpoint, off-origin egress is blocked at the
      * network layer, and any non-GET request fails the render gate.</p>
      */
-    static String hardenLetterHtml(String letterHtml) {
+    static String hardenLetterHtml(String contextPath, List<String> requiredSignatures, String letterHtml) {
         if (letterHtml == null || letterHtml.isBlank()) {
             return "";
         }
@@ -643,7 +801,36 @@ public final class EFormRenderPdfHtmlComposer {
                 }
             }
         }
+        // A letter can contain several independent signatures and no signatureValue field.
+        // Resolve only actual images. A URL in the prose or in a script is not a signature.
+        for (Element image : document.select("img[src]")) {
+            String source = image.attr("src");
+            PdfSignature signature = resolvePdfSignature(source, contextPath);
+            if (signature != null) {
+                image.attr("src", signature.url()).removeAttr("srcset")
+                        .attr("data-carlos-required-signature", Integer.toString(requiredSignatures.size()));
+                requiredSignatures.add(signature.url());
+            } else if (source.contains(IMAGE_RENDERING_SERVLET_PATH + "?")
+                    && (source.contains("signature_stored") || source.contains(DIGITAL_SIGNATURE_ID_PARAM))) {
+                throw new IllegalStateException("Signed eForm cannot be rendered: invalid letter signature");
+            }
+        }
         return document.body().html();
+    }
+
+    /**
+     * The editor escapes the URL inside the image and then escapes the whole letter for its
+     * textarea. Decode each layer once, exactly as for rendering, before comparing the id.
+     */
+    static boolean letterReferencesSignature(String stored, String contextPath, String id) {
+        Document document = org.jsoup.Jsoup.parseBodyFragment(decodeStoredLetter(stored));
+        for (Element image : document.select("img[src]")) {
+            PdfSignature signature = resolvePdfSignature(image.attr("src"), contextPath);
+            if (signature != null && id.equals(signature.id())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -747,7 +934,18 @@ public final class EFormRenderPdfHtmlComposer {
             // also deleted a clinic's own /library/clinic/mysignaturecontrol.js — silently, since
             // nothing counts server-side removals.
             String source = script.attr("src");
-            String assetName = imageFileFromUrl(source);
+            // The editor sweep runs before marker expansion. Apply the same filename
+            // encoding used for the final URL so a space cannot hide the clinic folder.
+            String reference = EFormAssetReferences.foldMarkerLeadingSlash(source.trim())
+                    .replace(IMAGE_PATH_MARKER, "?imagefile=")
+                    .replace(IMAGE_PATH_MARKER_URLENCODED, "?imagefile=");
+            String assetName = imageFileFromUrl(encodeUrlHostileFileNameCharacters(reference, "?imagefile="));
+            if (assetName != null && assetName.contains("/")) {
+                if (isManagedEditorCopy(assetName)) {
+                    script.remove();
+                }
+                continue;
+            }
             String fileName = assetName != null ? assetName : lastPathSegment(source);
             String candidate = fileName == null ? "" : fileName.toLowerCase(java.util.Locale.ROOT);
             if (INTERACTIVE_ONLY_SCRIPTS.contains(candidate)) {
@@ -884,10 +1082,11 @@ public final class EFormRenderPdfHtmlComposer {
      * @throws IllegalStateException if a non-blank stored signature cannot be placed in the form HTML
      */
     // MODIFICATION_AFTER_VALIDATION: the regex match on the form HTML only extracts signature-pad
-    // geometry; the security validation is on the signature URL (normalizePdfSignatureUrl returns
+    // geometry; the security validation is on the signature URL (resolvePdfSignature returns
     // null → throw), and buildSignatureImageMarkup HTML-attribute-encodes it before insertion.
-    @SuppressFBWarnings(value = "MODIFICATION_AFTER_VALIDATION", justification = "the html.replace only substitutes a fixed placeholder div; the signature URL is validated by normalizePdfSignatureUrl and encoded by buildSignatureImageMarkup before insertion")
-    private static void applySignatureHtml(EForm eForm, List<EFormValue> eFormValues, String contextPath) {
+    @SuppressFBWarnings(value = "MODIFICATION_AFTER_VALIDATION", justification = "the html.replace only substitutes a fixed placeholder div; the signature URL is validated by resolvePdfSignature and encoded by buildSignatureImageMarkup before insertion")
+    private static void applySignatureHtml(EForm eForm, List<EFormValue> eFormValues, String contextPath,
+                                              List<String> requiredSignatures) {
         for (EFormValue value : eFormValues) {
             if (!"signatureValue".equals(value.getVarName())) {
                 continue;
@@ -906,15 +1105,24 @@ public final class EFormRenderPdfHtmlComposer {
                 logger.error("eForm PDF render failed: signed form's geometry (signatureControl.initialize) not found; fdid logged by caller");
                 throw new IllegalStateException("Signed eForm cannot be rendered: signature placement not found in form HTML");
             }
-            String sign = normalizePdfSignatureUrl(storedSignature, contextPath);
+            PdfSignature sign = resolvePdfSignature(storedSignature, contextPath);
             if (sign == null) {
                 logger.error("eForm PDF render failed: stored signature URL rejected by normalization");
                 throw new IllegalStateException("Signed eForm cannot be rendered: stored signature URL is invalid");
             }
             String left = matcher.group(4), top = matcher.group(3), width = matcher.group(2), height = matcher.group(1);
             String spliced = html.replace("<div id=\"signatureDisplay\"></div>",
-                    buildSignatureImageMarkup(sign, left, top, width, height));
-            if (spliced.equals(html)) {
+                    buildSignatureImageMarkup(sign.url(), left, top, width, height,
+                            sign.remapped() ? requiredSignatures.size() : -1));
+            if (sign.remapped()) {
+                // These references previously stopped composition outright. A clinician's approval
+                // for incomplete content must never turn a failed mapping into unsigned output.
+                if (spliced.equals(html)) {
+                    throw new IllegalStateException("Signed eForm cannot be rendered: signature placeholder missing");
+                }
+                requiredSignatures.add(sign.url());
+                eForm.setFormHtml(spliced);
+            } else if (spliced.equals(html)) {
                 // Mark a signed form whose signature placeholder is unavailable so post-layout
                 // completeness reporting requires exact clinician approval.
                 logger.error("eForm PDF: signed form's signature placeholder was altered/removed; "
@@ -939,24 +1147,32 @@ public final class EFormRenderPdfHtmlComposer {
      * {@code EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=...} URL with a numeric id.
      *
      * <p>Security boundary: returns null unless the input is a purely local, root-relative reference
-     * to that servlet with a numeric id. Any scheme, host, authority, fragment, opaque form,
+     * to the image or PDF servlet with one positive id. Any scheme, host, authority, fragment, opaque form,
      * HTML-attribute metacharacter, or non-numeric id is rejected — so a non-null result is always
      * safe to place in an {@code src} attribute (after {@link #buildSignatureImageMarkup} applies
      * HTML-attribute encoding).</p>
      */
     public static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
+        PdfSignature signature = resolvePdfSignature(rawUrl, contextPath);
+        return signature == null ? null : signature.url();
+    }
+
+    /** The save action, composer and form-bound image grant must agree on the same single id. */
+    record PdfSignature(String id, String url, boolean remapped) {}
+
+    static PdfSignature resolvePdfSignature(String rawUrl, String contextPath) {
         if (rawUrl == null) {
             return null;
         }
 
-        String rewritten = rawUrl.trim().replace(IMAGE_RENDERING_SERVLET_PATH, PDF_SIGNATURE_SERVLET_PATH);
-        if (rewritten.isEmpty() || containsUnsafeHtmlAttributeCharacters(rewritten)) {
+        String reference = rawUrl.trim();
+        if (!reference.startsWith("/") || reference.startsWith("//") || containsUnsafeHtmlAttributeCharacters(reference)) {
             return null;
         }
 
         final URI uri;
         try {
-            uri = new URI(rewritten);
+            uri = new URI(reference);
         } catch (URISyntaxException e) {
             return null;
         }
@@ -965,30 +1181,31 @@ public final class EFormRenderPdfHtmlComposer {
             return null;
         }
 
-        String normalizedContextPath = normalizeContextPath(contextPath);
-        String uriPath = uri.getPath();
-        String contextScopedPath = normalizedContextPath + PDF_SIGNATURE_SERVLET_PATH;
-
-        if (!PDF_SIGNATURE_SERVLET_PATH.equals(uriPath) && !contextScopedPath.equals(uriPath)) {
+        String context = normalizeContextPath(contextPath);
+        String path = uri.getRawPath();
+        boolean current = (context + IMAGE_RENDERING_SERVLET_PATH).equals(path)
+                || (context + PDF_SIGNATURE_SERVLET_PATH).equals(path);
+        if (!current && !IMAGE_RENDERING_SERVLET_PATH.equals(path) && !PDF_SIGNATURE_SERVLET_PATH.equals(path)
+                && !IMPORTED_SIGNATURE_PATH.matcher(path).matches()) {
             return null;
         }
 
-        String digitalSignatureId = extractDigitsQueryParam(uri.getRawQuery(), DIGITAL_SIGNATURE_ID_PARAM);
-        if (digitalSignatureId == null) {
+        String query = uri.getRawQuery();
+        String id = storedSignatureId(query);
+        if (id == null) {
             return null;
         }
-
-        if (contextScopedPath.equals(uriPath)) {
-            return contextScopedPath + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + digitalSignatureId;
-        }
-        return PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + digitalSignatureId;
+        String url = context + PDF_SIGNATURE_SERVLET_PATH + "?" + DIGITAL_SIGNATURE_ID_PARAM + "=" + id;
+        return new PdfSignature(id, url, !current || !LITERAL_SIGNATURE_ID.matcher(query).find());
     }
 
     /** Builds the positioned signature {@code <img>}, HTML-attribute-encoding the (already validated) URL. */
-    static String buildSignatureImageMarkup(String signatureUrl, String left, String top, String width, String height) {
+    static String buildSignatureImageMarkup(String signatureUrl, String left, String top, String width, String height,
+                                            int requiredIndex) {
+        String required = requiredIndex < 0 ? "" : " data-carlos-required-signature=\"" + requiredIndex + "\"";
         return String.format(
-                "<div id=\"signatureDisplay\"><img src=\"%s\" style=\"position:absolute;left:%s;top:%s;width:%s;height:%s;\" /> </div>",
-                SafeEncode.forHtmlAttribute(signatureUrl), left, top, width, height);
+                "<div id=\"signatureDisplay\"><img src=\"%s\"%s style=\"position:absolute;left:%s;top:%s;width:%s;height:%s;\" /> </div>",
+                SafeEncode.forHtmlAttribute(signatureUrl), required, left, top, width, height);
     }
 
     private static boolean containsUnsafeHtmlAttributeCharacters(String value) {
@@ -1158,22 +1375,34 @@ public final class EFormRenderPdfHtmlComposer {
     }
 
     /**
-     * Returns the first digit-only value of {@code parameterName} in the raw query string, or null.
-     * The digit-only constraint keeps a metacharacter out of the id that is spliced back into the
-     * canonicalized signature URL.
+     * Decode the individual query fields once, like the editor's URLSearchParams. Splitting first
+     * prevents escaped delimiters from creating fields. Keep padding for exact grant comparisons.
      */
-    private static String extractDigitsQueryParam(String rawQuery, String parameterName) {
-        if (rawQuery == null || rawQuery.isBlank()) {
+    private static String storedSignatureId(String rawQuery) {
+        if (rawQuery == null) {
             return null;
         }
 
-        for (String pair : rawQuery.split("&")) {
+        String id = null;
+        for (String pair : rawQuery.split("&(?:amp;)?")) {
             String[] parts = pair.split("=", 2);
-            if (parts.length == 2 && parameterName.equals(parts[0]) && parts[1].matches("\\d+")) {
-                return parts[1];
+            if (DIGITAL_SIGNATURE_ID_PARAM.equals(URLDecoder.decode(parts[0], StandardCharsets.UTF_8))) {
+                if (id != null || parts.length != 2) {
+                    return null;
+                }
+                id = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+                if (!id.matches("[0-9]+")) {
+                    return null;
+                }
             }
         }
-
-        return null;
+        if (id == null) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(id) > 0 ? id : null;
+        } catch (NumberFormatException overflow) {
+            return null;
+        }
     }
 }
