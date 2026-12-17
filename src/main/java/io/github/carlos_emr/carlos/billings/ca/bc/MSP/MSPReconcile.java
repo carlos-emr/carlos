@@ -459,13 +459,11 @@ public class MSPReconcile {
     }
 
     public String getMaxSeqNum(String billingMasterNo) {
-        String maxNum = "";
-        ArrayList<String> seqNums = getSequenceNumbers(billingMasterNo);
-        if (!seqNums.isEmpty()) {
-            Arrays.sort(seqNums.toArray());
-            maxNum = seqNums.get(seqNums.size() - 1);
-        }
-        return maxNum;
+        // Teleplan sequences are zero-padded. Legacy S00 table rows can lack a sequence.
+        return getSequenceNumbers(billingMasterNo).stream()
+                .filter(sequence -> sequence != null && !sequence.isBlank())
+                .max(Comparator.naturalOrder())
+                .orElse("");
     }
 
     public ArrayList<String> getSequenceNumbers(String billingNo) {
@@ -539,13 +537,7 @@ public class MSPReconcile {
             b.providerLastName = "" + o[21];
             b.quantity = "" + o[22];
 
-            Object[] seqNumsArray = getSequenceNumbers(b.billMasterNo).toArray();
-            Arrays.sort(seqNumsArray);
-            //Assign the geatest sequence number to this field
-            b.seqNum = "";
-            if (seqNumsArray.length > 0) {
-                b.seqNum = seqNumsArray[seqNumsArray.length - 1].toString();
-            }
+            b.seqNum = getMaxSeqNum(b.billMasterNo);
             billSearch.justBillingMaster.add(b.billMasterNo);
             billSearch.list.add(b);
             billSearch.count++;

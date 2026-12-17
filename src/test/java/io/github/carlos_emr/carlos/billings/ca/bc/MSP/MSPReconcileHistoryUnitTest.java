@@ -84,6 +84,25 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         doReturn(provider).when(reconcile).getProvider(anyString(), anyInt());
     }
 
+    @Test
+    void shouldReturnGreatestSequence_regardlessOfLookupOrder() {
+        doReturn(new ArrayList<>(List.of("0000102", "0000101")),
+                new ArrayList<>(List.of("0000101", "0000102"))).when(reconcile).getSequenceNumbers("41");
+
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+    }
+
+    @Test
+    void shouldIgnoreMissingSequences_whenReadingLegacyRemittances() {
+        doReturn(new ArrayList<String>(), new ArrayList<>(List.of("0000101")),
+                new ArrayList<>(Arrays.asList(null, "0000102", ""))).when(reconcile).getSequenceNumbers("41");
+
+        assertThat(reconcile.getMaxSeqNum("41")).isEmpty();
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000101");
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldApplyTheSameSettlementRules_toLockedAndStandaloneClaims(boolean privateBill) {

@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -91,7 +92,10 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41"))
                 .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "O", "27.90", "1"));
         var refusals = createAndRegisterMock(TeleplanC12Dao.class);
-        createAndRegisterMock(TeleplanS00Dao.class);
+        var payments = createAndRegisterMock(TeleplanS00Dao.class);
+        var payment = new TeleplanS00();
+        payment.setDataSeq("0000041");
+        org.mockito.Mockito.when(payments.findByOfficeNumber("0000041")).thenReturn(List.of(payment));
         var refusal = new TeleplanC12();
         refusal.setDataSeq("0000042");
         org.mockito.Mockito.when(refusals.findByLocalClaimNo("0000041")).thenReturn(List.of(refusal));
@@ -101,6 +105,18 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
         var archived = ArgumentCaptor.forClass(BillingHistory.class);
         verify(mockBillingHistoryDao).persist(archived.capture());
         assertThat(archived.getValue().getSeqNum()).isEqualTo("0000042");
+    }
+
+    @Test
+    void shouldKeepIncomingSequence_whenArchivingAfterRollover() {
+        org.mockito.Mockito.when(mockBillingmasterDao.findCurrentBillState("41"))
+                .thenReturn(new BillingmasterDAO.BillStateRow("999998", "MSP", "O", "27.90", "1"));
+
+        new BillingHistoryDAO().createBillingHistoryArchive("41", "0000001");
+
+        var archived = ArgumentCaptor.forClass(BillingHistory.class);
+        verify(mockBillingHistoryDao).persist(archived.capture());
+        assertThat(archived.getValue().getSeqNum()).isEqualTo("0000001");
     }
 
     @Test
