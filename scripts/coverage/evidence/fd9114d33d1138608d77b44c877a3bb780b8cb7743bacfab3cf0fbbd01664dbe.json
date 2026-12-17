@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ee6d01539df3295e1bf0aa8729ff07bb3c2c55ca",
+  "comparisonSha256": "c333a472b4bcf3fb556f1676a62825f9579d83eee1760d95e99a543558f35a0d",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "d264fee439af9d812074768876629934fc45ce6a",
+  "baselineSourceTree": "ee6d01539df3295e1bf0aa8729ff07bb3c2c55ca",
+  "baselineReportSha256": "8664b9f73d40c31eb9691adf651d13018106a20fccdd85f2c7ff91e57a6b1a8c",
+  "baselineLane": "Focused run for the SonarCloud java:S5866 follow-up of #7327 (ScheduleParser.java), local and not in CI, on commit d264fee439 (release/2026.08 merged in): 108 Surefire XML reports recording 5816 test cases (Maven's console summary counts 5821): every prescript *UnitTest class plus CdsExportMedicationMapperUnitTest, CdsExportNativeMedicationMapperUnitTest, FrmCustomedPDFServletUnitTest, RxManagerUnitTest, RxWebServiceUnitTest and MedicationDetailsUnitTest; mvn -o -B -ntp -Dgroups= test jacoco:report -Dtest=<those classes>, OpenJDK 25.0.5.1 and Maven 3.9.12 in an Ubuntu 26.04 container, JaCoCo 0.8.16, no tag filter. This is a FOCUSED run, not the complete release lane: only the row of ScheduleParser.java is measured from its jacoco.xml with the checker's own measure(). baselineTestCounts is the total of this run's Surefire XML reports. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 5816,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "97f5beab5cccc5d32c28631c15982b8e706746ee9d0e5d1127f1bcdbf506295f",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "d264fee439af9d812074768876629934fc45ce6a",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleParser.java": {
+      "lines": 99.36102236421725,
+      "instructions": 99.28256070640177,
+      "branches": 94.18282548476455,
+      "missedLines": [
+        315,
+        547
+      ],
+      "missedBranchLines": [
+        168,
+        169,
+        192,
+        210,
+        275,
+        301,
+        314,
+        404,
+        410,
+        413,
+        432,
+        434,
+        438,
+        473,
+        530,
+        546,
+        592,
+        593,
+        597,
+        606
+      ],
+      "executableLines": 313,
+      "sourceBlob": "0bdfc7bd0b2a8c9c7f37a932be39487682b8bd7d"
+    }
+  }
+}

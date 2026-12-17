@@ -1,0 +1,665 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Single-pass, strictly linear {@code O(n)} lexical scanner for free-text prescription directions.
+ *
+ * <p>Resolves lexical ambiguities once at scan time while preserving exact source offsets:
+ * <ul>
+ *   <li>Mixed numbers ({@code 1 1/2}, {@code 1 and 1/2}, {@code one and a half}, {@code 2½}) emit
+ *       a single {@link SigToken.Kind#MIXED_NUMBER} with improper-fraction normalization.</li>
+ *   <li>{@code per os} emits {@link SigToken.Kind#ROUTE_CODE} ({@code PO}) rather than an
+ *       ophthalmic {@code OS} site.</li>
+ *   <li>French numeric {@code 1 ou 2} emits {@link SigToken.Kind#CONNECTOR} ({@code or}) rather
+ *       than an ophthalmic {@code OU} site.</li>
+ *   <li>{@code 4 hr} emits {@link SigToken.Kind#TIME_UNIT}, whereas {@code HR} without a preceding
+ *       number emits {@link SigToken.Kind#MEASUREMENT}.</li>
+ *   <li>Dotted clinical abbreviations ({@code p.o.}, {@code b.i.d.}, {@code o.u.}, {@code tab.})
+ *       consume their own dots so downstream clause splitting never splits inside them.</li>
+ * </ul>
+ *
+ * @since 2026-12-15
+ */
+public final class SigLexer {
+
+    /** Shared stateless default lexer instance. */
+    public static final SigLexer DEFAULT = new SigLexer();
+
+    private static final Map<String, String> WORD_NUMBERS = Map.ofEntries(
+            Map.entry("zero", "0"), Map.entry("one", "1"), Map.entry("two", "2"), Map.entry("three", "3"),
+            Map.entry("four", "4"), Map.entry("five", "5"), Map.entry("six", "6"), Map.entry("seven", "7"),
+            Map.entry("eight", "8"), Map.entry("nine", "9"), Map.entry("ten", "10"));
+
+    private static final Set<String> FREQUENCY_WORDS = Set.of(
+            "od", "bid", "tid", "qid", "qam", "qpm", "qhs", "daily", "weekly", "monthly");
+
+    private static final Set<String> ROUTE_CODES = Set.of(
+            "po", "sl", "im", "sc", "patch", "inh", "supp");
+
+    private static final Set<String> EYE_SITE_CODES = Set.of("os", "ou");
+
+    private static final Set<String> TIME_UNITS = Set.of(
+            "h", "hr", "hrs", "hour", "hours", "min", "mins", "minute", "minutes",
+            "sec", "secs", "second", "seconds", "d", "day", "days",
+            "w", "wk", "wks", "week", "weeks", "m", "mo", "mos", "month", "months");
+
+    private static final Set<String> MEASUREMENT_WORDS = Set.of(
+            "bp", "sbp", "dbp", "inr", "spo2", "bg", "pulse", "glucose", "temperature");
+
+    private static final Set<String> DOSE_UNITS = Set.of(
+            "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
+            "pill", "pills", "puff", "puffs", "spray", "sprays", "drop", "drops", "gtt", "gtts",
+            "patch", "patches", "supp", "supps", "suppository", "suppositories",
+            "sachet", "sachets", "packet", "packets", "lozenge", "lozenges",
+            "vial", "vials", "amp", "amps", "ampoule", "ampoules", "inhalation", "inhalations",
+            "ml", "unit", "units", "mg", "mgs", "milligram", "milligrams",
+            "mcg", "mcgs", "\u00b5g", "\u03bcg", "ug", "microgram", "micrograms",
+            "g", "gm", "gms", "gram", "grams", "iu", "meq", "milliequivalent", "milliequivalents",
+            "mmol", "millimole", "millimoles");
+
+    private static final Set<String> METHOD_VERBS = Set.of(
+            "take", "apply", "rub", "instill", "inhale", "insert", "use", "inject", "give");
+
+    private static final Set<String> CONNECTORS = Set.of(
+            "then", "and", "or", "to", "for", "per", "x");
+
+    private static final Set<String> DOTTED_DOSE_ABBREVS = Set.of("tab", "tabs", "cap", "caps");
+
+    private static final Map<String, DottedAbbrev> DOTTED_ABBREVS = Map.ofEntries(
+            Map.entry("p.o.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "PO")),
+            Map.entry("p.o", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "PO")),
+            Map.entry("s.l.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "SL")),
+            Map.entry("s.l", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "SL")),
+            Map.entry("i.m.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "IM")),
+            Map.entry("i.m", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "IM")),
+            Map.entry("s.c.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "SC")),
+            Map.entry("s.c", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "SC")),
+            Map.entry("top.", new DottedAbbrev(SigToken.Kind.ROUTE_CODE, "TOP.")),
+            Map.entry("b.i.d.", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "BID")),
+            Map.entry("b.i.d", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "BID")),
+            Map.entry("t.i.d.", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "TID")),
+            Map.entry("t.i.d", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "TID")),
+            Map.entry("q.i.d.", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "QID")),
+            Map.entry("q.i.d", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "QID")),
+            Map.entry("o.d.", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "OD")),
+            Map.entry("o.d", new DottedAbbrev(SigToken.Kind.FREQUENCY_CODE, "OD")),
+            Map.entry("o.s.", new DottedAbbrev(SigToken.Kind.EYE_SITE, "OS")),
+            Map.entry("o.s", new DottedAbbrev(SigToken.Kind.EYE_SITE, "OS")),
+            Map.entry("o.u.", new DottedAbbrev(SigToken.Kind.EYE_SITE, "OU")),
+            Map.entry("o.u", new DottedAbbrev(SigToken.Kind.EYE_SITE, "OU")),
+            Map.entry("p.r.n.", new DottedAbbrev(SigToken.Kind.WORD, "prn")),
+            Map.entry("p.r.n", new DottedAbbrev(SigToken.Kind.WORD, "prn")),
+            Map.entry("a.m.", new DottedAbbrev(SigToken.Kind.WORD, "am")),
+            Map.entry("p.m.", new DottedAbbrev(SigToken.Kind.WORD, "pm")));
+
+    private record DottedAbbrev(SigToken.Kind kind, String normalized) {}
+
+    /** Length of the longest spelling in {@link #DOTTED_ABBREVS} ({@code b.i.d.}); bounds the abbreviation probe. */
+    private static final int LONGEST_DOTTED_ABBREV =
+            DOTTED_ABBREVS.keySet().stream().mapToInt(String::length).max().orElse(0);
+
+    /**
+     * Tokenizes {@code input} in a single left-to-right pass.
+     *
+     * @param input String raw prescription directions, possibly {@code null}
+     * @return List&lt;SigToken&gt; immutable list of typed tokens with source spans
+     */
+    public List<SigToken> tokenize(String input) {
+        if (input == null || input.isEmpty()) {
+            return List.of();
+        }
+        List<SigToken> tokens = new ArrayList<>();
+        int length = input.length();
+        int i = 0;
+        while (i < length) {
+            char ch = input.charAt(i);
+            if (ch == '\r' || ch == '\n') {
+                int end = (ch == '\r' && i + 1 < length && input.charAt(i + 1) == '\n') ? i + 2 : i + 1;
+                tokens.add(new SigToken(SigToken.Kind.PUNCTUATION, input.substring(i, end), "\n", i, end));
+                i = end;
+            } else if (Character.isWhitespace(ch)) {
+                i++;
+            } else if (isVulgarFraction(ch)) {
+                tokens.add(new SigToken(SigToken.Kind.FRACTION, String.valueOf(ch), vulgarFractionValue(ch), i, i + 1));
+                i++;
+            } else if (ch == '\u00d7') {
+                tokens.add(new SigToken(SigToken.Kind.CONNECTOR, "\u00d7", "x", i, i + 1));
+                i++;
+            } else if (isComparisonStart(ch)) {
+                i = scanComparison(input, i, tokens);
+            } else if (isDigit(ch) || (ch == '.' && i + 1 < length && isDigit(input.charAt(i + 1)))) {
+                i = scanNumber(input, i, tokens);
+            } else if (isWordStart(ch)) {
+                i = scanWord(input, i, tokens);
+            } else {
+                String sym = normalizePunctuation(ch);
+                tokens.add(new SigToken(SigToken.Kind.PUNCTUATION, String.valueOf(ch), sym, i, i + 1));
+                i++;
+            }
+        }
+        return List.copyOf(tokens);
+    }
+
+    private int scanComparison(String input, int start, List<SigToken> tokens) {
+        char ch = input.charAt(start);
+        int end = start + 1;
+        if ((ch == '<' || ch == '>') && end < input.length() && input.charAt(end) == '=') {
+            end++;
+        }
+        String raw = input.substring(start, end);
+        String norm = switch (raw) {
+            case "\u2264" -> "<=";
+            case "\u2265" -> ">=";
+            default -> raw;
+        };
+        tokens.add(new SigToken(SigToken.Kind.COMPARISON, raw, norm, start, end));
+        return end;
+    }
+
+    private int scanNumber(String input, int start, List<SigToken> tokens) {
+        int length = input.length();
+        int i = start;
+        boolean hasDot = false;
+        while (i < length && isDigit(input.charAt(i))) {
+            i++;
+        }
+        if (i < length && input.charAt(i) == '.' && i + 1 < length && isDigit(input.charAt(i + 1))) {
+            hasDot = true;
+            i++;
+            while (i < length && isDigit(input.charAt(i))) {
+                i++;
+            }
+        }
+        // Check for fraction literal (e.g. 1/2, 3/7, 140/90)
+        if (!hasDot && i + 1 < length && input.charAt(i) == '/' && isDigit(input.charAt(i + 1))) {
+            int denStart = i + 1;
+            int denEnd = denStart;
+            while (denEnd < length && isDigit(input.charAt(denEnd))) {
+                denEnd++;
+            }
+            String frac = input.substring(start, denEnd);
+            tokens.add(new SigToken(SigToken.Kind.FRACTION, frac, frac, start, denEnd));
+            return denEnd;
+        }
+        String numText = input.substring(start, i);
+        // Check for mixed number immediately following an integer (1½, 1 1/2, 1 and 1/2, 1 and a half)
+        if (!hasDot && i > start) {
+            int mixedEnd = tryScanMixedFraction(input, start, numText, i, tokens);
+            if (mixedEnd > i) {
+                return mixedEnd;
+            }
+        }
+        String norm = numText.startsWith(".") ? "0" + numText : numText;
+        tokens.add(new SigToken(SigToken.Kind.NUMBER, numText, norm, start, i));
+        return i;
+    }
+
+    private int tryScanMixedFraction(String input, int start, String wholeDigits, int afterWhole, List<SigToken> tokens) {
+        int length = input.length();
+        // Attached vulgar fraction: 1½, 2¼
+        if (afterWhole < length && isVulgarFraction(input.charAt(afterWhole))) {
+            String frac = vulgarFractionValue(input.charAt(afterWhole));
+            String improper = combineMixed(wholeDigits, frac);
+            if (improper != null) {
+                int end = afterWhole + 1;
+                tokens.add(new SigToken(SigToken.Kind.MIXED_NUMBER, input.substring(start, end), improper, start, end));
+                return end;
+            }
+        }
+        int pos = skipHorizontalSpaces(input, afterWhole);
+        if (pos == afterWhole || pos >= length) {
+            return afterWhole;
+        }
+        boolean sawAnd = false;
+        if (matchesWordAt(input, pos, "and")) {
+            sawAnd = true;
+            pos = skipHorizontalSpaces(input, pos + 3);
+            if (pos >= length) {
+                return afterWhole;
+            }
+        }
+        // "1 and a half" / "1 and one half" / "1 and half"
+        if (sawAnd) {
+            int halfPos = pos;
+            if (matchesWordAt(input, halfPos, "a")) {
+                halfPos = skipHorizontalSpaces(input, halfPos + 1);
+            } else if (matchesWordAt(input, halfPos, "one")) {
+                halfPos = skipHorizontalSpaces(input, halfPos + 3);
+            }
+            if (matchesWordAt(input, halfPos, "half")) {
+                int end = halfPos + 4;
+                String improper = combineMixed(wholeDigits, "1/2");
+                if (improper != null) {
+                    tokens.add(new SigToken(SigToken.Kind.MIXED_NUMBER, input.substring(start, end), improper, start, end));
+                    return end;
+                }
+            }
+        }
+        // Vulgar fraction after space or "and": "1 ½", "1 and ½"
+        if (pos < length && isVulgarFraction(input.charAt(pos))) {
+            String improper = combineMixed(wholeDigits, vulgarFractionValue(input.charAt(pos)));
+            if (improper != null) {
+                int end = pos + 1;
+                tokens.add(new SigToken(SigToken.Kind.MIXED_NUMBER, input.substring(start, end), improper, start, end));
+                return end;
+            }
+        }
+        // ASCII proper fraction after space or "and": "1 1/2", "1 and 1/2"
+        if (pos < length && isDigit(input.charAt(pos))) {
+            int fracEnd = scanProperFractionEnd(input, pos);
+            if (fracEnd > pos) {
+                String improper = combineMixed(wholeDigits, input.substring(pos, fracEnd));
+                if (improper != null) {
+                    tokens.add(new SigToken(SigToken.Kind.MIXED_NUMBER, input.substring(start, fracEnd), improper, start, fracEnd));
+                    return fracEnd;
+                }
+            }
+        }
+        return afterWhole;
+    }
+
+    private int scanWord(String input, int start, List<SigToken> tokens) {
+        // 1. Try dotted clinical abbreviation first (p.o., b.i.d., o.u., o.d., top., a.m., p.m.)
+        int dottedEnd = tryScanDottedAbbrev(input, start, tokens);
+        if (dottedEnd > start) {
+            return dottedEnd;
+        }
+        // 2. Try Q-interval frequency code (Q4H, Q4-6H, Q1-2H, Q3-4H, Q1Week, Q2Week, Q1Month, Q3Month)
+        int qCodeEnd = tryScanQCode(input, start, tokens);
+        if (qCodeEnd > start) {
+            return qCodeEnd;
+        }
+        // 3. Try short slash abbreviations (d/c, f/u) and SpO2 / O2
+        int specialEnd = tryScanSpecialAlnum(input, start, tokens);
+        if (specialEnd > start) {
+            return specialEnd;
+        }
+        // 4. Scan alphabetic word (with optional internal apostrophe like don't / can't)
+        int end = scanWordEnd(input, start);
+        String raw = input.substring(start, end);
+        String lower = raw.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+
+        // 5. Consume trailing period on dosing abbreviations (tab., tabs., cap., caps.)
+        if (DOTTED_DOSE_ABBREVS.contains(lower) && end < input.length() && input.charAt(end) == '.'
+                && (end + 1 >= input.length() || !Character.isLetterOrDigit(input.charAt(end + 1)))) {
+            int withDot = end + 1;
+            tokens.add(new SigToken(SigToken.Kind.DOSE_UNIT, input.substring(start, withDot), lower, start, withDot));
+            return withDot;
+        }
+
+        // 6. Check multi-word lexical phrases
+        int multiEnd = tryScanMultiWordPhrase(input, start, end, lower, tokens);
+        if (multiEnd > end) {
+            return multiEnd;
+        }
+
+        // 7. Check word-number mixed fraction ("one and a half", "two and 1/2")
+        String wordNum = WORD_NUMBERS.get(lower);
+        if (wordNum != null) {
+            int mixedEnd = tryScanMixedFraction(input, start, wordNum, end, tokens);
+            if (mixedEnd > end) {
+                return mixedEnd;
+            }
+            tokens.add(new SigToken(SigToken.Kind.WORD_NUMBER, raw, wordNum, start, end));
+            return end;
+        }
+
+        // 8. Context-sensitive disambiguation: French "1 ou 2" vs ophthalmic "OU". Only the lowercase
+        // spelling is decided here; whether "1 OU 2" is the alternative depends on the product and the
+        // rest of the direction, which EyeSiteResolver.resolveNumericAlternatives settles before parsing.
+        if ("ou".equals(lower) && raw.equals("ou") && previousIsNumeric(tokens) && nextIsNumeric(input, end)) {
+            tokens.add(new SigToken(SigToken.Kind.CONNECTOR, raw, "or", start, end));
+            return end;
+        }
+
+        // 9. Context-sensitive disambiguation: "4 hr" (TIME_UNIT) vs "HR" (MEASUREMENT)
+        if ("hr".equals(lower)) {
+            SigToken.Kind kind = previousIsNumeric(tokens) ? SigToken.Kind.TIME_UNIT : SigToken.Kind.MEASUREMENT;
+            tokens.add(new SigToken(kind, raw, kind == SigToken.Kind.TIME_UNIT ? "hr" : "HR", start, end));
+            return end;
+        }
+
+        tokens.add(classifyWord(raw, lower, start, end));
+        return end;
+    }
+
+    private int tryScanDottedAbbrev(String input, int start, List<SigToken> tokens) {
+        int length = input.length();
+        // Match sequences like p.o., b.i.d., t.i.d., q.i.d., o.d., o.s., o.u., p.r.n., s.l., i.m., s.c., top., a.m., p.m.
+        // A run of letters and single dots is an abbreviation only when the whole run is one, so the
+        // probe stops one character past the longest spelling: a long unrecognized run such as
+        // "a.b.c.d.e.f.g" is then rejected in constant time at each of its words, not rescanned to its end.
+        int limit = Math.min(length, start + LONGEST_DOTTED_ABBREV + 1);
+        int i = start;
+        int dotCount = 0;
+        while (i < limit) {
+            char c = input.charAt(i);
+            if (Character.isLetter(c)) {
+                i++;
+            } else if (c == '.' && i > start && input.charAt(i - 1) != '.') {
+                dotCount++;
+                i++;
+            } else {
+                break;
+            }
+        }
+        if (dotCount == 0 || i - start > LONGEST_DOTTED_ABBREV) {
+            return start;
+        }
+        String candidate = input.substring(start, i).toLowerCase(Locale.ROOT);
+        DottedAbbrev abbrev = DOTTED_ABBREVS.get(candidate);
+        if (abbrev != null && (i >= length || !Character.isLetterOrDigit(input.charAt(i)))) {
+            tokens.add(new SigToken(abbrev.kind(), input.substring(start, i), abbrev.normalized(), start, i));
+            return i;
+        }
+        return start;
+    }
+
+    private int tryScanQCode(String input, int start, List<SigToken> tokens) {
+        int length = input.length();
+        char first = input.charAt(start);
+        if (first != 'q' && first != 'Q') {
+            return start;
+        }
+        int i = start + 1;
+        if (i >= length || !isDigit(input.charAt(i))) {
+            return start;
+        }
+        int numStart = i;
+        while (i < length && isDigit(input.charAt(i))) {
+            i++;
+        }
+        if (i < length && input.charAt(i) == '-' && i + 1 < length && isDigit(input.charAt(i + 1))) {
+            i++;
+            while (i < length && isDigit(input.charAt(i))) {
+                i++;
+            }
+        }
+        int suffixStart = i;
+        while (i < length && Character.isLetter(input.charAt(i))) {
+            i++;
+        }
+        if (suffixStart == i || (i < length && isDigit(input.charAt(i)))) {
+            return start;
+        }
+        String rangePart = input.substring(numStart, suffixStart);
+        String suffix = input.substring(suffixStart, i).toLowerCase(Locale.ROOT);
+        String code = canonicalQCode(rangePart, suffix);
+        if (code == null) {
+            return start;
+        }
+        tokens.add(new SigToken(SigToken.Kind.FREQUENCY_CODE, input.substring(start, i), code, start, i));
+        return i;
+    }
+
+    private static String canonicalQCode(String rangePart, String suffix) {
+        if ("h".equals(suffix)) {
+            return switch (rangePart) {
+                case "1", "2", "1-2", "3-4", "4", "4-6", "6", "8", "12" -> "Q" + rangePart + "H";
+                default -> null;
+            };
+        }
+        if ("week".equals(suffix) && ("1".equals(rangePart) || "2".equals(rangePart))) {
+            return "Q" + rangePart + "Week";
+        }
+        if ("month".equals(suffix) && ("1".equals(rangePart) || "3".equals(rangePart))) {
+            return "Q" + rangePart + "Month";
+        }
+        return null;
+    }
+
+    private int tryScanSpecialAlnum(String input, int start, List<SigToken> tokens) {
+        int length = input.length();
+        // SpO2
+        if (start + 4 <= length && input.regionMatches(true, start, "spo2", 0, 4)
+                && (start + 4 == length || !Character.isLetterOrDigit(input.charAt(start + 4)))) {
+            tokens.add(new SigToken(SigToken.Kind.MEASUREMENT, input.substring(start, start + 4), "SpO2", start, start + 4));
+            return start + 4;
+        }
+        // O2 sat / O2 sats
+        if (start + 2 <= length && input.regionMatches(true, start, "o2", 0, 2)
+                && (start + 2 == length || Character.isWhitespace(input.charAt(start + 2)))) {
+            int next = skipHorizontalSpaces(input, start + 2);
+            if (matchesWordAt(input, next, "sats")) {
+                int end = next + 4;
+                tokens.add(new SigToken(SigToken.Kind.MEASUREMENT, input.substring(start, end), "O2 sats", start, end));
+                return end;
+            }
+            if (matchesWordAt(input, next, "sat")) {
+                int end = next + 3;
+                tokens.add(new SigToken(SigToken.Kind.MEASUREMENT, input.substring(start, end), "O2 sat", start, end));
+                return end;
+            }
+        }
+        // d/c and f/u
+        if (start + 3 <= length && input.charAt(start + 1) == '/'
+                && (start + 3 == length || !Character.isLetterOrDigit(input.charAt(start + 3)))) {
+            String tri = input.substring(start, start + 3).toLowerCase(Locale.ROOT);
+            if ("d/c".equals(tri) || "f/u".equals(tri)) {
+                tokens.add(new SigToken(SigToken.Kind.WORD, input.substring(start, start + 3), tri, start, start + 3));
+                return start + 3;
+            }
+        }
+        return start;
+    }
+
+    private int tryScanMultiWordPhrase(String input, int start, int firstEnd, String lower, List<SigToken> tokens) {
+        int next = skipHorizontalSpaces(input, firstEnd);
+        if (next == firstEnd || next >= input.length()) {
+            return firstEnd;
+        }
+        if ("per".equals(lower) && matchesWordAt(input, next, "os")) {
+            int end = next + 2;
+            tokens.add(new SigToken(SigToken.Kind.ROUTE_CODE, input.substring(start, end), "PO", start, end));
+            return end;
+        }
+        if ("followed".equals(lower) && matchesWordAt(input, next, "by")) {
+            int end = next + 2;
+            tokens.add(new SigToken(SigToken.Kind.CONNECTOR, input.substring(start, end), "followed by", start, end));
+            return end;
+        }
+        if ("heart".equals(lower) && matchesWordAt(input, next, "rate")) {
+            int end = next + 4;
+            tokens.add(new SigToken(SigToken.Kind.MEASUREMENT, input.substring(start, end), "heart rate", start, end));
+            return end;
+        }
+        if ("blood".equals(lower)) {
+            for (String second : List.of("pressure", "glucose", "sugars", "sugar", "work", "tests", "test")) {
+                if (matchesWordAt(input, next, second)) {
+                    int end = next + second.length();
+                    tokens.add(new SigToken(SigToken.Kind.MEASUREMENT, input.substring(start, end), "blood " + second, start, end));
+                    return end;
+                }
+            }
+        }
+        if ("international".equals(lower)) {
+            for (String second : List.of("units", "unit")) {
+                if (matchesWordAt(input, next, second)) {
+                    int end = next + second.length();
+                    tokens.add(new SigToken(SigToken.Kind.DOSE_UNIT, input.substring(start, end), "international " + second, start, end));
+                    return end;
+                }
+            }
+        }
+        if ("rub".equals(lower) && matchesWordAt(input, next, "well")) {
+            int third = skipHorizontalSpaces(input, next + 4);
+            if (matchesWordAt(input, third, "in")) {
+                int end = third + 2;
+                tokens.add(new SigToken(SigToken.Kind.METHOD_VERB, input.substring(start, end), "rub well in", start, end));
+                return end;
+            }
+        }
+        return firstEnd;
+    }
+
+    private static SigToken classifyWord(String raw, String lower, int start, int end) {
+        if (FREQUENCY_WORDS.contains(lower)) {
+            return new SigToken(SigToken.Kind.FREQUENCY_CODE, raw, lower.toUpperCase(Locale.ROOT), start, end);
+        }
+        if (EYE_SITE_CODES.contains(lower)) {
+            return new SigToken(SigToken.Kind.EYE_SITE, raw, lower.toUpperCase(Locale.ROOT), start, end);
+        }
+        if (ROUTE_CODES.contains(lower)) {
+            return new SigToken(SigToken.Kind.ROUTE_CODE, raw, lower.toUpperCase(Locale.ROOT), start, end);
+        }
+        if (MEASUREMENT_WORDS.contains(lower)) {
+            return new SigToken(SigToken.Kind.MEASUREMENT, raw, lower, start, end);
+        }
+        if (METHOD_VERBS.contains(lower)) {
+            return new SigToken(SigToken.Kind.METHOD_VERB, raw, lower, start, end);
+        }
+        if (DOSE_UNITS.contains(lower)) {
+            return new SigToken(SigToken.Kind.DOSE_UNIT, raw, lower, start, end);
+        }
+        if (TIME_UNITS.contains(lower)) {
+            return new SigToken(SigToken.Kind.TIME_UNIT, raw, lower, start, end);
+        }
+        if (CONNECTORS.contains(lower)) {
+            return new SigToken(SigToken.Kind.CONNECTOR, raw, lower, start, end);
+        }
+        return new SigToken(SigToken.Kind.WORD, raw, lower, start, end);
+    }
+
+    private static int scanWordEnd(String input, int start) {
+        int length = input.length();
+        int i = start;
+        while (i < length) {
+            char c = input.charAt(i);
+            if (Character.isLetter(c)) {
+                i++;
+            } else if ((c == '\'' || c == '\u2019') && i > start && i + 1 < length && Character.isLetter(input.charAt(i + 1))) {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i;
+    }
+
+    private static int scanProperFractionEnd(String input, int start) {
+        int length = input.length();
+        int i = start;
+        while (i < length && isDigit(input.charAt(i))) {
+            i++;
+        }
+        if (i == start || i >= length || input.charAt(i) != '/') {
+            return start;
+        }
+        int denStart = i + 1;
+        int denEnd = denStart;
+        while (denEnd < length && isDigit(input.charAt(denEnd))) {
+            denEnd++;
+        }
+        if (denEnd == denStart) {
+            return start;
+        }
+        return denEnd;
+    }
+
+    private static String combineMixed(String wholeDigits, String fraction) {
+        int slash = fraction.indexOf('/');
+        if (slash <= 0) {
+            return null;
+        }
+        BigInteger num = new BigInteger(fraction.substring(0, slash));
+        BigInteger den = new BigInteger(fraction.substring(slash + 1));
+        if (num.signum() <= 0 || num.compareTo(den) >= 0) {
+            return null;
+        }
+        BigInteger improper = new BigInteger(wholeDigits).multiply(den).add(num);
+        return improper + "/" + den;
+    }
+
+    private static boolean previousIsNumeric(List<SigToken> tokens) {
+        return !tokens.isEmpty() && tokens.get(tokens.size() - 1).isNumeric();
+    }
+
+    private static boolean nextIsNumeric(String input, int pos) {
+        int next = skipHorizontalSpaces(input, pos);
+        if (next >= input.length()) {
+            return false;
+        }
+        char c = input.charAt(next);
+        if (isDigit(c) || isVulgarFraction(c)) {
+            return true;
+        }
+        if (c == '.') {
+            return next + 1 < input.length() && isDigit(input.charAt(next + 1));
+        }
+        return isWordStart(c)
+                && WORD_NUMBERS.containsKey(input.substring(next, scanWordEnd(input, next)).toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean matchesWordAt(String input, int start, String word) {
+        int end = start + word.length();
+        return end <= input.length()
+                && input.regionMatches(true, start, word, 0, word.length())
+                && (end == input.length() || !Character.isLetterOrDigit(input.charAt(end)));
+    }
+
+    private static int skipHorizontalSpaces(String input, int start) {
+        int i = start;
+        while (i < input.length() && (input.charAt(i) == ' ' || input.charAt(i) == '\t')) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isWordStart(char c) {
+        return Character.isLetter(c);
+    }
+
+    private static boolean isVulgarFraction(char c) {
+        return c == '\u00bd' || c == '\u00bc' || c == '\u00be';
+    }
+
+    private static String vulgarFractionValue(char c) {
+        return switch (c) {
+            case '\u00bd' -> "1/2";
+            case '\u00bc' -> "1/4";
+            default -> "3/4";
+        };
+    }
+
+    private static boolean isComparisonStart(char c) {
+        return c == '<' || c == '>' || c == '=' || c == '\u2264' || c == '\u2265';
+    }
+
+    private static String normalizePunctuation(char c) {
+        return switch (c) {
+            case '\u2013', '\u2014' -> "-";
+            default -> String.valueOf(c);
+        };
+    }
+}

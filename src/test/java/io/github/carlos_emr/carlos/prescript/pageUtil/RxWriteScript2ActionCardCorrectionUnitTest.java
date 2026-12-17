@@ -372,7 +372,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
             "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14 | Q6H",
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 21 | ''",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H"})
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H",
+            "Take 1 tablet once only, use test strips for glucose daily for 7 days | 1 | ''",
+            "Take 1 tablet daily for 7 days. Hold for two days. | 5 | ''",
+            "Take 1 tablet daily for 7 days. BP at home >100, take 2 tablets. | 10 | ''"})
     void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
             String directions, String quantity, String frequency) throws Exception {
         card.setQuantity(quantity);
@@ -405,6 +408,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 2 drops (split between both eyes) twice daily for 7 days | 28",
             "Instill 2 drops for both eyes in total twice daily for 7 days | 28",
             "Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks | 80",
+            "Instill 1 drop in each eye twice daily every other week for 4 weeks | 56",
+            "Instill 1 drop OU twice daily for 5 days on, 2 days off for 4 weeks | 80",
             "Instill 1 drop OD twice daily x7 days (14 drops total) | 14",
             "Instill 1 drop in each eye twice daily for 7 days, then stop. Recheck in 2 weeks. | 28"})
     void shouldSaveTheCalculatedDropCount_whenAnEyeCourseIsComplete(String directions, String drops) throws Exception {
@@ -423,6 +428,31 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("instructions_1", directions);
         saveStagedQuantity(drops);
         assertThat(card.getQuantity()).isEqualTo(drops);
+        assertThat(card.getSpecial()).contains(directions);
+    }
+
+    @Test
+    void shouldSaveBothEyesDropCount_whenCustomDrugHasBlankDrugForm() throws Exception {
+        // The shared fixture stages a catalogue product; a custom drug has a custom name and no brand.
+        card.setCustomName("SYNTHETIC CUSTOM DROPS");
+        card.setBrandName(null);
+        card.setDrugForm("");
+        assertThat(card.isCustom()).isTrue();
+        String directions = "1 OU BID x 7 days";
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", directions);
+
+        action.updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("calQuantity").asText()).isEqualTo("28");
+        assertThat(card.getQuantity()).isEqualTo("28");
+        request.setParameter("calculationAck_1", json.path("calculationSequence").asText());
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity("28");
+        assertThat(card.getQuantity()).isEqualTo("28");
         assertThat(card.getSpecial()).contains(directions);
     }
 
@@ -493,7 +523,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 3 drops: 1 in each eye BID x 7 days",
             "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
             "Instill 2 drops - 2 in each eye BID x 7 days",
-            "1 drop OD BID x 7 days then 1 drop every other day x 4 days"})
+            "1 drop OD BID x 7 days then 1 drop every other day x 4 days",
+            "Instill 1 drop in each eye every 2 hours during the day for 7 days",
+            "Instill 1 drop in each eye twice daily every other week for 3 weeks",
+            "Instill 1 drop OU twice daily for 5 days on, 2 days off for 10 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");

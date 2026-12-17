@@ -96,7 +96,12 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         action = new RxWriteScript2Action();
     }
 
-    /** The parser AJAX response and staged prescription must agree on the dose, quantity and original instructions. */
+    /**
+     * The parser AJAX response and staged prescription must agree on the dose, quantity and original
+     * instructions. An amount typed in units or IU with no Take, Apply or Rub well in answers a zero
+     * dose and {@code calQuantity} "0", which the Rx page reads as "keep the entered quantity", as
+     * OSCAR 19 answered it.
+     */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "1000 mg po tid x 7 days | 1 | 21",
@@ -105,14 +110,18 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "Apply 2 g BID x 7 days | 2 | 28",
         "Rub well in 2g BID x 7 days | 2 | 28",
         "2g TOP. BID x 7 days | 2 | 28",
-        "20 IU SC BID x 7 days | 20 | 280",
+        "20 IU SC BID x 7 days | 0 | 0",
+        "Take 20 IU SC BID x 7 days | 20 | 280",
+        "12 units SC QHS x 30 days | 0 | 0",
+        "Inject 12 units QHS x 30 days | 0 | 0",
+        "10 units SC QHS x 7 days then 12 units SC QHS x 7 days | 0 | 0",
         "20 mEq IV daily x 3 days | 20 | 60",
-        "20IU IM BID x 7 days | 20 | 280",
-        "20 IU qhs x 30 days | 20 | 600",
-        "20IU IV qhs x 30 days | 20 | 600",
+        "20IU IM BID x 7 days | 0 | 0",
+        "20 IU qhs x 30 days | 0 | 0",
+        "20IU IV qhs x 30 days | 0 | 0",
         "20IU sl qhs x 7 days | 1 | 7",
-        "20 IU per dose PO BID x 7 days | 20 | 280",
-        "20IU/dose SL BID x 7 days | 20 | 280",
+        "20 IU per dose PO BID x 7 days | 0 | 0",
+        "20IU/dose SL BID x 7 days | 0 | 0",
         "Take 17 g per dose PO daily x 7 days | 17 | 119",
         "Take 17g/dose PO daily x 7 days | 17 | 119",
         "500 mg per dose PO BID x 7 days | 1 | 14",
@@ -129,7 +138,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "1000 mg PO 2 tablets TID x 7 days | 2 | 42",
         "Take 1 sachet in 125 mL BID x 7 days | 1 | 14",
         "Take 0.5mL po OD x 7 days | 0.5 | 4",
-        "0.5IU SC OD x 7 days | 0.5 | 4",
+        "0.5IU SC OD x 7 days | 0 | 0",
         "1000 mg po 2 tid x 7 days | 2 | 42",
         "1000 mg (2 tabs) po tid x 7 days | 2 | 42",
         "Take 1 1/2 TID x 10 days | 1.5 | 45",

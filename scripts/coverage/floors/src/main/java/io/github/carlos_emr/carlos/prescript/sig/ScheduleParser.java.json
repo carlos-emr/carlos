@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.36102236421725,
+    "instructions": 99.28256070640177,
+    "branches": 94.18282548476455,
+    "missedLines": [
+      324,
+      556
+    ],
+    "missedBranchLines": [
+      177,
+      178,
+      201,
+      219,
+      284,
+      310,
+      323,
+      413,
+      419,
+      422,
+      441,
+      443,
+      447,
+      482,
+      539,
+      555,
+      601,
+      602,
+      606,
+      615
+    ],
+    "executableLines": 313,
+    "sourceBlob": "234947c266f9ed171a429fb62d5b7bee028361e7"
+  },
+  "evidenceSha256": "d875ae841e8a19129db98fe9668ee0933c5a9d73056c95d46fbfae039c82dc6e"
+}

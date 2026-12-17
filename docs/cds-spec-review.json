@@ -4347,7 +4347,10 @@
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
     "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
     "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
-    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged."
+    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
+    "2026-12-15 RxUtil review (#7233, #7223) hardens instruction parsing to linear time, decomposes dose-hold, dose-modification, conditional-threshold, test-supply and intermittent-course helpers, clarifies daytime-restricted hourly schedules and treats blank-form OU consistently with ophthalmic forms. These changes affect free-text direction parsing and quantity suggestions during prescribing; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
+    "2026-12-15 RxUtil SIG parser extraction (#7233, #7223) moves free-text direction parsing, clause classification, ophthalmic site resolution, schedule/duration parsing and exact dispense arithmetic into io.github.carlos_emr.carlos.prescript.sig (SigLexer, SigClauseSplitter, DoseParser, EyeSiteResolver, ScheduleParser, SigParser, DispenseCalculator) behind RxUtil's existing facade. CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged.",
+    "2026-12-16 RxUtil review resolution (#7327) documents the typed contract of quantitySuggestionSites, eyeDirectionClarification, instrucParser and isStringToNumber in JavaDoc, and builds the three unchanged legacy dispensing-footer patterns in one annotated method; RxUtil reads and writes the same fields as before. The prescript.sig parser behind the facade withholds malformed mixed fractions, reads spaced dose ranges and spelled-out international units, keeps a frequency when a parenthesis restates the strength in product units, and reads numeric French ou as an alternative. These changes affect free-text direction parsing and quantity suggestions during prescribing; CDS medication import/export mappings, schema pins and recorded prescription fields are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "aba5e610d774d19fe4f87e3025539f9b1eb235303bf6d6ac66f598812171c352",
@@ -4484,7 +4487,7 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d0d06bc25fa27e7cdf62dee72a38fe2acfefaab558924458ca25ac9fd30a34ea",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cb0d0a0d50e46c5fdf8f6c1211d6c431b44c47885c3603a2a1654f511d4b8df7",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java": "18dbe99e0f2c58dc921511572aff8ec8a149b421e73e1a590b945265213fdd83",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "7c8dee6042a79a24f1d9f741dd15569c2f6fdc790852c57def03003b14b7e031",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "6545e36fab86b307f29a2d845ac36939997458b71921072ca52a83ab0e833910",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "18b51f8d5979549d64bb99860bb7de63abb38026f94ee0ddd9a753332bbe92c5",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": "da7ad200a746a1f51936754dfb337a4a3ef1761b2cbd673c98ca820961bd4637",
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RxWebService.java": "edc0093af9ea17f41f2615aa8a4abfd159bfae459382a41f292ecbc40426c8ac",

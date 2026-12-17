@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ParsedSig.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 87.05501618122977,
+    "branches": 50.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      188,
+      189,
+      190,
+      191,
+      192,
+      193,
+      194,
+      213
+    ],
+    "executableLines": 37,
+    "sourceBlob": "814b31212078f5a37b9fa59024164e93c1fb3e03"
+  },
+  "evidenceSha256": "97c6356e2694a9143cf2c17a6bec218dd83afc9f5f28bbe664f36ff1a1bd4f5a"
+}

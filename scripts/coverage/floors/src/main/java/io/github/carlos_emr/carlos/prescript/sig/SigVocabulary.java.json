@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigVocabulary.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.95652173913044,
+    "instructions": 98.53300733496333,
+    "branches": 87.6,
+    "missedLines": [
+      271,
+      275,
+      283,
+      287,
+      298,
+      302,
+      310
+    ],
+    "missedBranchLines": [
+      254,
+      258,
+      266,
+      270,
+      274,
+      282,
+      286,
+      293,
+      297,
+      301,
+      305,
+      309,
+      326,
+      380,
+      402,
+      456,
+      502,
+      505,
+      506,
+      531,
+      539,
+      563,
+      580
+    ],
+    "executableLines": 230,
+    "sourceBlob": "f191216283ed156a5d5210c559feafe6e8c78115"
+  },
+  "evidenceSha256": "97c6356e2694a9143cf2c17a6bec218dd83afc9f5f28bbe664f36ff1a1bd4f5a"
+}

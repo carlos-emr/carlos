@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.34710743801652,
+    "instructions": 98.7864077669903,
+    "branches": 84.89208633093526,
+    "missedLines": [
+      283,
+      317
+    ],
+    "missedBranchLines": [
+      90,
+      124,
+      136,
+      182,
+      201,
+      202,
+      210,
+      223,
+      233,
+      251,
+      261,
+      262,
+      277,
+      282,
+      316,
+      351,
+      358
+    ],
+    "executableLines": 121,
+    "sourceBlob": "bceb08dda2e8f5c507b5482b05b3002573ba456f"
+  },
+  "evidenceSha256": "8f08f5af7df15afc1cd6a6e33b7e2d4d69d73115fed66bcb774352ca13a29b7f"
+}
