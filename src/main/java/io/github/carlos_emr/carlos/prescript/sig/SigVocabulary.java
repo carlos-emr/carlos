@@ -224,10 +224,14 @@ final class SigVocabulary {
 
     static final Pattern INSTILL_METHOD = Pattern.compile("\\binstill(?![a-z])", Pattern.CASE_INSENSITIVE);
 
+    // These verbs open a dose only where a counted administration follows ("use within 30 days"
+    // does not). Units and IU are left out on purpose: "Inject 12 units QHS" is how insulin and
+    // heparin are written, the product is dispensed in mL, pens or vials, and OSCAR 19 read neither
+    // a dose nor a quantity from such a direction, so the prescriber enters the quantity.
     static final Pattern COUNTED_METHOD_PATTERN = Pattern.compile(
             "\\b(?:inhale|insert|use|inject)\\b(?=\\s++" + COUNT
                     + "(?:" + RANGE_SEPARATOR.pattern() + COUNT + ")?\\s*+(?:puffs?|inhalations?|suppositories|suppository"
-                    + "|(?:" + TEST_SUPPLY_MODIFIER_TEXT + "\\s++)*+strips?|lancets?|sprays?|vials?|amp(?:oule)?s?|sachets?|packets?|patches?|units?|iu|ml|mc?g)\\b)",
+                    + "|(?:" + TEST_SUPPLY_MODIFIER_TEXT + "\\s++)*+strips?|lancets?|sprays?|vials?|amp(?:oule)?s?|sachets?|packets?|patches?|ml|mc?g)\\b)",
             Pattern.CASE_INSENSITIVE);
 
     static final Pattern[] METHOD_PATTERNS = {

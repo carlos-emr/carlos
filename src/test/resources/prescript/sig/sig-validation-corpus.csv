@@ -101,7 +101,10 @@ strength_metered_inhaler_act|Inhale 200 mcg BID x 30 days|AEROSOL|100.0mcg/act||
 strength_metered_nasal_spray|100 mcg daily x 30 days|NASAL SPRAY|50.0mcg/spray|||2|2|OD||30|D|60|CALCULABLE
 strength_vit_d_iu_oral|Take 2000 IU PO daily x 30 days|TABLET|1000.0unit|||2|2|OD|PO|30|D|60|CALCULABLE
 strength_insulin_iu_no_route|20 IU QHS x 30 days|SOLUTION|100.0unit/ml|||20|20|QHS||30|D|600|CALCULABLE
-strength_insulin_inject_units|Inject 12 units QHS x 30 days|SOLUTION|100.0unit/ml|||12|12|QHS||30|D|360|CALCULABLE
+# An injected dose in units or IU is left to the prescriber, as in OSCAR 19: no dose, no quantity.
+strength_insulin_inject_units|Inject 12 units QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS||30|D|0|MANUAL_ONLY
+strength_insulin_inject_iu|Inject 12 IU SC daily x 30 days|SOLUTION|100.0unit/ml|||0|0|OD|SC|30|D|0|MANUAL_ONLY
+strength_insulin_use_units|Use 12 units SC QHS x 30 days|SOLUTION|100.0unit/ml|||0|0|QHS|SC|30|D|0|MANUAL_ONLY
 strength_kcl_oral_meq|Take 40 mEq PO daily x 30 days|TABLET|20.0meq|||2|2|OD|PO|30|D|60|CALCULABLE
 strength_kcl_iv_meq|20 mEq IV daily x 3 days|SOLUTION||||20|20|OD||3|D|60|CALCULABLE
 strength_topical_grams_cream|Apply 2 g topically BID x 14 days|CREAM|10.0mg/1.0g|||2|2|BID||14|D|56|CALCULABLE
@@ -124,7 +127,10 @@ highalert_warfarin_inr_hold|Take 1 tablet PO daily x 30 days. Hold if INR > 3.5.
 highalert_warfarin_inr_range_aside|Take 1 tablet PO daily (INR 2.0-3.0 twice weekly) x 30 days|TABLET|5.0mg|||1|1|OD|PO|30|D|30|CALCULABLE
 highalert_bisphosphonate_timing|Take 30 min before breakfast 1 tablet PO once weekly x 4 weeks|TABLET|70.0mg|||1|1|Q1Week|PO|4|W|4|CALCULABLE
 highalert_bisphosphonate_post_timing|Take 1 tablet PO once weekly x 4 weeks, stay upright for 30 minutes|TABLET|70.0mg|||1|1|Q1Week|PO|4|W|4|CALCULABLE
-highalert_insulin_sliding_scale|Inject 10 units SC QHS x 30 days; if glucose > 14 give 4 units|SOLUTION|100.0unit/ml|||10|10|||30|D|0|MANUAL_ONLY
+highalert_insulin_sliding_scale|Inject 10 units SC QHS x 30 days; if glucose > 14 give 4 units|SOLUTION|100.0unit/ml|||0|0|||30|D|0|MANUAL_ONLY
+highalert_insulin_inject_mealtime|Inject 10 units SC TID with meals x 30 days|SOLUTION|100.0unit/ml|||0|0|TID|SC|30|D|0|MANUAL_ONLY
+highalert_insulin_inject_range|Inject 4-6 units SC TID x 30 days|SOLUTION|100.0unit/ml|||0|0|TID|SC|30|D|0|MANUAL_ONLY
+highalert_heparin_inject_units|Inject 5000 units SC BID x 10 days|SOLUTION|5000.0unit/ml|||0|0|BID|SC|10|D|0|MANUAL_ONLY
 highalert_biologic_q2week|Inject 1 vial SC every 2 weeks x 12 weeks|INJECTION||||1|1|Q2Week|SC|12|W|6|CALCULABLE
 highalert_ntg_sl_repeat_manual|Take 1 tablet SL every 5 minutes PRN chest pain|TABLET|0.4mg|||1|1||SL|0||0|MANUAL_ONLY
 highalert_opioid_ceiling_ok|Take 1 tablet PO Q6H PRN max 4 tablets daily x 5 days|TABLET|5.0mg|||1|1|Q6H|PO|5|D|20|CALCULABLE
@@ -275,7 +281,8 @@ monitoring_aside_bp|Take 1 tab BID (check BP sitting twice daily) x 14 days|TABL
 monitoring_leading_note|Check BP daily, take 1 tab BID x 14 days|TABLET|5.0mg|||1|1|BID||14|D|28|CALCULABLE
 monitoring_trailing_followup|Take 1 tab daily x 30 days; follow up in 2 weeks|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
 monitoring_trailing_discard|Instill 1 drop OS BID x 14 days. Discard after 28 days.|OPHTHALMIC SOLUTION||||1|1|BID|OS|14|D|28|CALCULABLE
-monitoring_trailing_refrigerate|Inject 10 units SC QHS x 30 days. Keep refrigerated.|SOLUTION||||10|10|QHS|SC|30|D|300|CALCULABLE
+monitoring_trailing_refrigerate|Inject 1 vial SC once weekly x 4 weeks. Keep refrigerated.|INJECTION||||1|1|Q1Week|SC|4|W|4|CALCULABLE
+monitoring_trailing_refrigerate_units|Inject 10 units SC QHS x 30 days. Keep refrigerated.|SOLUTION||||0|0|QHS|SC|30|D|0|MANUAL_ONLY
 monitoring_indication_bp|Take 1 tab for high blood pressure daily x 30 days|TABLET|5.0mg|||1|1|OD||30|D|30|CALCULABLE
 monitoring_lab_order_excluded|Take 1 tab x 30 days; go for blood work weekly|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
 test_supply_attached_comma_strip|Take 1 tab daily x 30 days, use 1 blood glucose test strip QID|TABLET|500.0mg|||1|1|OD||30|D|30|CALCULABLE

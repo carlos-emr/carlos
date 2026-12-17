@@ -39,6 +39,8 @@ A clock window restricts an interval. “Every 2 hours from 8 AM to 8 PM” cann
 
 The dose reader treats “1 to 2” and “1/2 to 1 1/2” as ranges, including the fraction in the upper bound. A range followed by a time unit such as minutes describes timing. For a daily limit below the computed maximum, the parser withholds the quantity and the editor disables automatic recalculation. For example, “Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours” retains a manually entered quantity of 14. “Do not take more than 2 tablets per day” has the same effect. A monitoring or dispensing note before the limit does not cancel it. A limit the parser cannot fully interpret also requires a manual quantity. Recognized schedules with exclusions, two different daily doses, or alternate course lengths also require manual review.
 
+An injected dose written in units or IU, such as “Inject 12 units QHS x 30 days”, is not read as a dose and gets no quantity suggestion. Insulin and heparin are dispensed in mL, pens or vials, so a total of units is not a dispense quantity. OSCAR 19 read the route, frequency and duration of such directions and left the dose fields and the quantity to the prescriber; CARLOS does the same, and an earlier manual quantity is preserved. A counted package or a volume after the verb (“Inject 1 vial”, “Inject 0.5 mL”) is still calculated. A unit amount written without a verb (“20 IU QHS x 30 days”) is still read as the dose and multiplied.
+
 The route alone does not determine the multiplier. `dispensingSites` uses the written dose allocation. For a four-week course at twice weekly, the following inputs all describe 16 drops.
 
 | Written amount | Stored dose | Multiplier | Arithmetic |

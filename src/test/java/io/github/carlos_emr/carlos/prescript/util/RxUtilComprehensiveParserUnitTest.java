@@ -436,7 +436,6 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Inhale 2 puffs by mouth twice daily for 30 days | BID | 2 | 2 | 120",
                 "Inhale 1-2 puffs every 4 hours as needed for wheezing for 10 days | Q4H | 1 | 2 | 120",
                 "Use 1 vial via nebulizer every 6 hours as needed for shortness of breath for 5 days | Q6H | 1 | 1 | 20",
-                "Inject 40 units subcut twice daily for 30 days | BID | 40 | 40 | 2400",
                 "Apply 2 g topically twice daily to affected area for 14 days | BID | 2 | 2 | 56",
                 "Insert 1 suppository rectally QHS for 7 days | QHS | 1 | 1 | 7",
                 "Instill 2 drops into both eyes twice daily for 14 days | BID | 2 | 2 | 112",
@@ -454,6 +453,50 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
             assertThat(rx.getTakeMin()).as(directions).isEqualTo(min);
             assertThat(rx.getTakeMax()).as(directions).isEqualTo(max);
+            assertThat(rx.getQuantity()).as(directions).isEqualTo(quantity);
+        }
+
+        /**
+         * An injected dose written in units or IU (insulin, heparin) is dispensed in mL, pens or
+         * vials, so a total of units is not a dispense quantity. OSCAR 19 read the frequency, route
+         * and duration of such a direction and left the dose and the quantity to the prescriber.
+         */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "Inject 40 units subcut twice daily for 30 days |  | BID | 30",
+                "Inject 12 units QHS x 30 days |  | QHS | 30",
+                "Inject 10 units SC TID with meals x 30 days | SC | TID | 30",
+                "Inject 4-6 units SC TID x 30 days | SC | TID | 30",
+                "Inject 12 IU SC daily x 30 days | SC | OD | 30",
+                "Inject 5000 units SC BID x 10 days | SC | BID | 10",
+                "Use 12 units SC QHS x 30 days | SC | QHS | 30"
+        })
+        void shouldLeaveDoseAndQuantityToPrescriber_forInjectedUnitDoses(
+                String directions, String route, String frequency, String duration) {
+            var rx = parse(directions, "100.0unit/ml", "SOLUTION");
+            assertThat(rx.getMethod()).as(directions).isEmpty();
+            assertThat(rx.getTakeMin()).as(directions).isZero();
+            assertThat(rx.getTakeMax()).as(directions).isZero();
+            assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
+            assertThat(rx.getPolicyViolations()).as(directions).isEmpty();
+            assertThat(rx.getRoute()).as(directions).isEqualTo(route == null ? "" : route);
+            assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
+            assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
+        }
+
+        /** Counted injectable packages and volumes are still calculated; only unit doses are not. */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+                "Inject 1 vial SC every 2 weeks x 12 weeks | Q2Week | 1 | 6",
+                "Inject 1 ampoule IM monthly x 3 months | Q1Month | 1 | 3",
+                "Inject 0.5 mL IM weekly x 4 weeks | Q1Week | 0.5 | 2"
+        })
+        void shouldStillCalculateQuantity_forCountedInjectablePackagesAndVolumes(
+                String directions, String frequency, float dose, String quantity) {
+            var rx = parse(directions);
+            assertThat(rx.getMethod()).as(directions).isEqualToIgnoringCase("Inject");
+            assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
+            assertThat(rx.getTakeMax()).as(directions).isEqualTo(dose);
             assertThat(rx.getQuantity()).as(directions).isEqualTo(quantity);
         }
 
