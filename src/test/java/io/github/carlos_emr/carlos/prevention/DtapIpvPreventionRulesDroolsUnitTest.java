@@ -50,7 +50,8 @@ class DtapIpvPreventionRulesDroolsUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"6,1,Second", "9,2,Third", "22,3,Fourth", "60,4,Fifth", "180,4,Fifth"})
+    // No teen (14-16 year) case: the teen dose is the Tdap, not a DTaP-IPV (#5048, see TdPreventionRulesDroolsUnitTest).
+    @CsvSource({"6,1,Second", "9,2,Third", "22,3,Fourth", "60,4,Fifth"})
     void shouldDeferUntilFollowUpAndShowOneCorrectDose_whenNextDateIsSetOrAbsent(
             int ageMonths, int completed, String ordinal) {
         var today = LocalDate.now();
