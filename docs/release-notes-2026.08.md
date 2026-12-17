@@ -1392,6 +1392,33 @@ preseeded true, so a port conflict leaves the installation **NOT ready**.
 Interactive configuration asks again whenever it finds a conflict. Free the
 ports and run `sudo carlos-ctl finish-install`; see [installation](install-deb.md).
 
+A `/etc/carlos-emr/carlos.properties` that is a link to a managed file (configuration
+management, a shared volume) stays a link through the configure and the boot-time
+provisioner. `carlos-ctl` (through 1.5.1) writes each setting by replacing the file with a
+new one that keeps only its owner, group and mode, which turned the link into a regular file
+that later edits of the managed file never reached. The package now runs the `carlos-ctl`
+commands it calls that write settings through `carlos-emr-properties-keeper`: `init-config`
+and `db-users` in the configure (the `db-users` of the `carlos-emr-drugref` package's configure
+too), and `finish-install --boot` in `carlos-emr-provision.service`.
+The keeper records what `carlos.properties` was, writes the new settings into that original
+file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
+other hard links, ACLs and extended attributes. The file takes the mode and owner `carlos-ctl`
+set, so `init-config` still repairs a `carlos.properties` whose permissions drifted, including a
+managed link's target (`0640 root:carlos`). Where that mode or owner is refused (a mount that
+rejects `chmod`), nothing is copied: `carlos.properties` stays the file `carlos-ctl` wrote and
+a warning says so (for a link, how to restore it). If the command or the keeper is stopped
+part-way, the next configure or boot finishes the job. If the managed file (or another hard
+link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
+regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
+that restores the link, and for a regular file the original is kept as
+`carlos.properties.keeper-conflict` (`carlos.properties.keeper-conflict-2`, and so on, while an
+earlier one is still there, so an unmerged one is never replaced). The one-time chart access
+defaults are appended in place to `carlos.properties`, or to the file its link names, so that file
+keeps its inode too. A `carlos-ctl init-config` or `carlos-ctl db-users` you
+run yourself, or another `carlos-ctl` command that runs them, still replaces the file: run it
+as `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the
+link.
+
 ### XML, SOAP and PDF consumers
 
 The JAXB/provider migration changes XML serialization and generated WSDL/XSD
