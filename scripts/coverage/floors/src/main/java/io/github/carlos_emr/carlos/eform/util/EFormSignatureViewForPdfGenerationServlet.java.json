@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 27,
+    "sourceBlob": "ba379239c3f7a1a728a6fcc69c08fe0fd51a2ba9"
+  },
+  "evidenceSha256": "8dde262217803d9f9104e22ec1897e4ba6f6d68cb86737d37ea147e81c8f0d41"
+}

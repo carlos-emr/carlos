@@ -141,6 +141,8 @@ class RendererLoopbackOriginUnitTest {
     void shouldFallBackToProjectHome_whenNoServletContextIsKnown() {
         assertThat(EFormBrowserPdfService.buildRequestlessBaseUrl(18080, null, "/carlos/"))
                 .isEqualTo("http://127.0.0.1:18080/carlos");
+        assertThat(EFormBrowserPdfService.buildRequestlessBaseUrl(18080, null, null))
+                .isEqualTo("http://127.0.0.1:18080");
         assertThat(EFormBrowserPdfService.buildRequestlessBaseUrl(80, "", null))
                 .isEqualTo("http://127.0.0.1");
         assertThat(EFormBrowserPdfService.buildRequestlessBaseUrl(
