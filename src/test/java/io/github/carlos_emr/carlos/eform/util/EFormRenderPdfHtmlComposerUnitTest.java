@@ -265,20 +265,23 @@ class EFormRenderPdfHtmlComposerUnitTest {
         Path clinic = Files.createDirectory(root.resolve("clinic"));
         Files.writeString(clinic.resolve("editControl2.js"), "cache.lookup('clinicField');");
         Files.writeString(clinic.resolve("signatureControl.js"), "fillFields();");
+        Path remote = Files.createDirectory(root.resolve("site [2]"));
+        Files.writeString(remote.resolve("editControl2.js"), "cache.lookup('visitDate');");
         Files.writeString(Files.createDirectory(root.resolve("large")).resolve("editControl2.js"), " ".repeat(1_048_577));
         EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stock/editControl2.js'></script>"
                 + "<script src='../eform/displayImage.do?imagefile=clinic/editControl2.js'></script>"
                 + "<script src='../eform/displayImage.do?imagefile=clinic%2FsignatureControl.js'></script>"
                 + "<script src='${oscar_image_path}clinic/editControl2.js'></script>"
+                + "<script src='${oscar_image_path}site [2]/editControl2.js'></script>"
                 + "<script src='${oscar_image_path}large/editControl2.js'></script>"
                 + "<script src='${oscar_image_path}missing/editControl2.js'></script>");
         try (var ignored = imageDirectory(root)) {
             String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
             assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
                     .containsExactlyInAnyOrder("clinic/editControl2.js", "clinic/signatureControl.js",
-                            "large/editControl2.js", "missing/editControl2.js");
+                            "site [2]/editControl2.js", "large/editControl2.js", "missing/editControl2.js");
             assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
-                    .containsExactly("clinicField");
+                    .containsExactlyInAnyOrder("clinicField", "visitDate");
         }
     }
 
@@ -326,15 +329,17 @@ class EFormRenderPdfHtmlComposerUnitTest {
     void shouldCollectApKeysFromTheReferencedScriptOnly_whenScriptsShareAName(@TempDir Path root) throws IOException {
         Path folder = Files.createDirectory(root.resolve("my clinic"));
         Files.writeString(folder.resolve("populate.js"), "cache.lookup('clinicKey');");
+        Files.writeString(folder.resolve("fields.js"), "cache.lookup('siteKey');");
         Files.writeString(root.resolve("populate.js"), "cache.lookup('otherKey');");
         Files.writeString(root.resolve("flat.js"), "cache.lookup('flatKey');");
         String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
         String html = "<script src='" + url + "my%20clinic%2Fpopulate.js'></script>"
+                + "<script src='  " + url + "my%20clinic/fields.js  '></script>"
                 + "<script src='" + url + "missing/populate.js'></script>"
                 + "<script src='" + url + "flat.js'></script>";
         try (var ignored = imageDirectory(root)) {
             assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html))
-                    .containsExactlyInAnyOrder("clinicKey", "flatKey");
+                    .containsExactlyInAnyOrder("clinicKey", "siteKey", "flatKey");
         }
     }
 

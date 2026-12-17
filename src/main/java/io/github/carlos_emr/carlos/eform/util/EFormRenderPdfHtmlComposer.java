@@ -553,7 +553,7 @@ public final class EFormRenderPdfHtmlComposer {
             return null;
         }
         try {
-            URI uri = new URI(rawUrl.replace("&amp;", "&"));
+            URI uri = new URI(rawUrl.trim().replace("&amp;", "&"));
             String query = uri.getRawQuery();
             if (query == null) {
                 return null;
@@ -805,9 +805,12 @@ public final class EFormRenderPdfHtmlComposer {
             // also deleted a clinic's own /library/clinic/mysignaturecontrol.js — silently, since
             // nothing counts server-side removals.
             String source = script.attr("src");
-            String assetName = imageFileFromUrl(EFormAssetReferences.foldMarkerLeadingSlash(source)
+            // The editor sweep runs before marker expansion. Apply the same filename
+            // encoding used for the final URL so a space cannot hide the clinic folder.
+            String reference = EFormAssetReferences.foldMarkerLeadingSlash(source.trim())
                     .replace(IMAGE_PATH_MARKER, "?imagefile=")
-                    .replace(IMAGE_PATH_MARKER_URLENCODED, "?imagefile="));
+                    .replace(IMAGE_PATH_MARKER_URLENCODED, "?imagefile=");
+            String assetName = imageFileFromUrl(encodeUrlHostileFileNameCharacters(reference, "?imagefile="));
             if (assetName != null && assetName.contains("/")) {
                 if (isManagedEditorCopy(assetName)) {
                     script.remove();
