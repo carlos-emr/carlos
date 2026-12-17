@@ -46,6 +46,37 @@ class DemographicLabelTemplateUnitTest {
             }
         }
     }
+
+    @Test
+    void shouldPrintDoctorOnlyWithAName_onTheDefaultPdfLabel() throws Exception {
+        try (InputStream template = getClass().getResourceAsStream("/oscar/oscarDemographic/label.xml")) {
+            JasperReport report = JasperCompileManager.compileReport(template);
+            Map<String, Object> row = new HashMap<>();
+            for (JRField field : report.getFields()) row.put(field.getName(), "");
+            row.put("first_name", "Anne");
+            row.put("last_name", "FAKE");
+            row.put("year_of_birth", "2000");
+            row.put("phone", "+14165550100");
+            for (String doctor : new String[]{null, "", "  ", "Smith, Jo"}) {
+                row.put("doc_name", doctor);
+                JasperPrint print = JasperFillManager.fillReport(report, new HashMap<>(),
+                        new JRMapCollectionDataSource(List.of(row)));
+                try (PdfReader reader = new PdfReader(JasperExportManager.exportReportToPdf(print))) {
+                    assertThat(reader.getNumberOfPages()).isEqualTo(1);
+                    assertThat(reader.getPageSize(1).getWidth()).isEqualTo(350f);
+                    assertThat(reader.getPageSize(1).getHeight()).isEqualTo(75f);
+                    String text = new PdfTextExtractor(reader).getTextFromPage(1);
+                    assertThat(text).contains("FAKE", "Anne", "DOB:", "2000", "416-555-0100").doesNotContain("null");
+                    if (doctor == null || doctor.isBlank()) {
+                        assertThat(text).doesNotContain("Dr.");
+                    } else {
+                        assertThat(text).contains("Dr. Smith, Jo");
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void shouldRenderBlankAge_whenBirthDateFieldsAreEmpty() throws Exception {
         try (InputStream template = getClass().getResourceAsStream("/oscar/oscarDemographic/Chartlabel.xml")) {

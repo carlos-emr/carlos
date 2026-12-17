@@ -12,7 +12,7 @@
 			IFNULL(d.email,'') AS email,
 			d.year_of_birth, d.month_of_birth, d.date_of_birth,
 			IFNULL(d.hin,'') AS hin, IFNULL(d.ver,'') AS ver, d.sex,
-			CONCAT(p.last_name, ', ' ,p.first_name) AS doc_name
+			NULLIF(CONCAT_WS(', ', NULLIF(TRIM(p.last_name), ''), NULLIF(TRIM(p.first_name), '')), '') AS doc_name
 			from demographic d left outer join provider p on d.provider_no = p.provider_no
 			where demographic_no =$P{demo}]]>
 	</query>
@@ -39,7 +39,7 @@
 			<expression><![CDATA[$F{last_name} + "," + $F{first_name} + " " + ($F{middle_name} == null ? "" : $F{middle_name}) + "   " + "CHART#:" + $F{chart_no}]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="15" width="330" height="17">
-			<expression><![CDATA["HIN:" + $F{hin} + $F{ver} + "  SEX:" + $F{sex} + "  DOB:" +$F{date_of_birth} + "/" + $F{month_of_birth} + "/" + $F{year_of_birth} + "  Dr. " + $F{doc_name}]]></expression>
+			<expression><![CDATA["HIN:" + $F{hin} + $F{ver} + "  SEX:" + $F{sex} + "  DOB:" +$F{date_of_birth} + "/" + $F{month_of_birth} + "/" + $F{year_of_birth} + ($F{doc_name} == null || $F{doc_name}.isBlank() ? "" : "  Dr. " + $F{doc_name})]]></expression>
 		</element>
 		<element fontName="DejaVu Sans" kind="textField" positionType="Float" mode="Opaque" x="17" y="28" width="330" height="17">
 			<expression><![CDATA[$F{address} + " " + $F{city} + ", " + $F{province} + ". " + $F{postal}]]></expression>
