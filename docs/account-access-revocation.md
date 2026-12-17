@@ -42,6 +42,13 @@ then failed, a retry would find no row and the grants would outlive the login. W
 transaction a failure leaves the row, its secret and its grants in place, and the administrator
 can retry. `AccountAccessRevocationTransactionIntegrationTest` pins this on real transactions.
 
+A provider status change is the exception: `ProviderRecordPhoneForm.save` runs the revocation
+inside its own transaction, so sessions and the liveness cache are expired once before the
+commit, while other requests still read the old status and can cache it for 30 seconds.
+`revokeProvider` therefore registers a second pass that runs after the commit. A deactivation
+repeats the epoch marks, MFA challenge eviction and session invalidation, then evicts liveness;
+a reactivation only evicts liveness, so a stale "inactive" answer does not lock the provider out.
+
 `resetMfaAndRevoke` takes the row lock and refuses (returns `false`, answered as HTTP 409) when
 the login changed since the page read it: a different credential version or stored MFA secret.
 First-time enrollment goes through `SecurityManager#enrollMfaSecretIfUnregistered`, which refuses

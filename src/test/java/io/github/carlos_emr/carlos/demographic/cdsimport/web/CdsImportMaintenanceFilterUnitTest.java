@@ -231,7 +231,10 @@ class CdsImportMaintenanceFilterUnitTest {
                     "/form/importUpload",
                     "/form/cdsImportStatus",
                     "/form/cdsImportDiagnostic",
-                    "/WEB-INF/jsp/demographic/demographicImport.jsp"
+                    "/WEB-INF/jsp/demographic/demographicImport.jsp",
+                    // The mobile staff filter ends a staged sign-in itself; see MobileStaff#consent.
+                    "/oauth2/consent",
+                    "/WEB-INF/jsp/mobile/denied.jsp"
                 }) {
             var request = new MockHttpServletRequest("GET", path);
             var response = new MockHttpServletResponse();
@@ -241,6 +244,9 @@ class CdsImportMaintenanceFilterUnitTest {
         }
         assertThat(CdsImportMaintenanceFilter.allowed("/css/../demographic/view")).isFalse();
         assertThat(CdsImportMaintenanceFilter.allowed("/css/%2e%2e/demographic/view")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/oauth2/consent/extra")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/admin/mobile")).isFalse();
+        assertThat(CdsImportMaintenanceFilter.allowed("/WEB-INF/jsp/mobile/consent.jsp")).isFalse();
     }
 
     @Test

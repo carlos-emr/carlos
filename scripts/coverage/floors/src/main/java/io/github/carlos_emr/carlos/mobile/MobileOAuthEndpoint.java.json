@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.18181818181819,
+    "instructions": 91.20654396728017,
+    "branches": 79.41176470588235,
+    "sourceBlob": "682de9c181374824211b9a1002b9496494435eb5"
+  },
+  "evidenceSha256": "28b5fbb1b8e33bf53b6c0fdd0bc94fe0423dff06182bedfee3fa5de9e5d16956"
+}

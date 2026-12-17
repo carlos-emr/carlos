@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.managers.AppManager;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -852,6 +853,51 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should start the MFA challenge on a new session when the sign-in arrives without one")
+    void shouldStartMfaChallengeOnNewSession_whenSignInArrivesWithoutOne() throws Exception {
+        String password = VALID_PASSWORD;
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        security.setUsingMfa(true);
+        // A direct POST with no cookie: there is no session to rotate or to carry state from.
+        request.getSession().invalidate();
+        assertThat(request.getSession(false)).isNull();
+
+        request.setParameter("forcedpasswordchange", "false");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(providerDao.getProvider("999998")).thenReturn(activeProvider());
+        when(mfaManager.isMfaRegistrationRequired(security.getId())).thenReturn(false);
+
+        try (MockedStatic<MfaManager> mfaManagerStatic = mockStatic(MfaManager.class);
+             MockedConstruction<LoginCheckLogin> loginChecks = mockConstruction(LoginCheckLogin.class,
+                (mock, context) -> {
+                    when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
+                            .thenReturn(new String[]{"999998", "Test", "Provider", "", "doctor", "0"});
+                    when(mock.getSecurity()).thenReturn(security);
+                    when(mock.isBlock(anyString(), anyString())).thenReturn(false);
+                })) {
+            mfaManagerStatic.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action action = newAction(null, null, null);
+            action.setUsername(USERNAME);
+            action.setPassword(password);
+            action.setPin("2026");
+
+            String result = action.execute();
+
+            assertThat(result).isEqualTo("mfaHandler");
+            assertThat(loginChecks.constructed()).hasSize(1);
+            assertThat(request.getSession(false)).isNotNull();
+            assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
+                    .isEqualTo(Boolean.TRUE);
+            assertThat(request.getSession(false).getAttribute(PENDING_MFA_PROVIDER_NO_ATTR)).isEqualTo("999998");
+            Object challengeToken = request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR);
+            assertThat(challengeToken).isInstanceOf(String.class);
+            pendingMfaTokens.add((String) challengeToken);
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("should redirect to login failure when MFA session is missing")
     void shouldRedirectToLoginFailure_whenMfaSessionIsMissing() throws Exception {
         Login2Action action = newAction(null, null, null);
@@ -1042,6 +1088,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         String token = currentPendingMfaToken();
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
@@ -1057,6 +1106,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             String result = action.execute();
 
             assertThat(result).isEqualTo("mfaHandler");
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(mobileAttempt);
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR))
                     .isEqualTo(Boolean.TRUE);
             assertThat(request.getSession(false).getAttribute(PENDING_MFA_ATTEMPTS_ATTR)).isEqualTo(1);
@@ -1076,6 +1126,9 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         Security security = forcedResetSecurity();
         security.setForcePasswordReset(Boolean.FALSE);
         stagePendingMfa(security);
+        var mobileAttempt = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(mobileAttempt));
+        request.setParameter("mobileRequest", mobileAttempt.id());
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
 
         try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("654321")) {
@@ -1089,6 +1142,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("error");
             assertPendingMfaCleared();
+            assertThat(MobileBrowser.pending(request.getSession(false))).isEmpty();
             logActionMock.verify(() -> LogAction.addLog("999998", "login", "mfa_locked", "mfa",
                     request.getRemoteAddr()));
             assertThat(LoginList.getLoginListInstance().get(LOOPBACK_ADDRESS)).isNull();
@@ -1456,6 +1510,26 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession(false).getAttribute(Login2Action.PENDING_MFA_AUTH_ATTR)).isNull();
             assertThat(request.getSession(false).getAttribute("user")).isEqualTo("999998");
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
+        }
+    }
+
+    @Test
+    void shouldResumeOnlyTheInitiatingMobileConsent_whenStaffMfaSucceeds() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setForcePasswordReset(Boolean.FALSE);
+        stagePendingMfa(security);
+        stubSuccessfulProviderLogin();
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        var first = new MobileBrowser.Attempt("a".repeat(43), Long.MAX_VALUE);
+        var other = new MobileBrowser.Attempt("b".repeat(43), Long.MAX_VALUE);
+        MobileBrowser.restore(request.getSession(), List.of(first, other));
+        request.setParameter("mobileRequest", first.id());
+        try (MockedConstruction<TotpGenerator> ignored = mockTotpReturning("123456")) {
+            Login2Action action = newAction(null, null, null);
+            submitMfaCode(action, "123456");
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/oauth2/consent?request=" + first.id());
+            assertThat(MobileBrowser.pending(request.getSession(false))).containsExactly(first, other);
         }
     }
 

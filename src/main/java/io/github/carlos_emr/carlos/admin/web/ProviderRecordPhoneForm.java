@@ -154,6 +154,16 @@ public final class ProviderRecordPhoneForm {
 
     /** The caller binds the ordinary fields and chooses a provider identifier before calling this method. */
     public void save() {
+        save(null);
+    }
+
+    /**
+     * Persists the provider record, archive history, phone originals, and an optional post-save
+     * action (such as access revocation on deactivation) within one Spring transaction.
+     *
+     * @param postSave Runnable optional action to execute inside the same transaction, or {@code null}
+     */
+    public void save(Runnable postSave) {
         if (result.refused() || provider == null) {
             throw new IllegalStateException("A checked provider is required");
         }
@@ -176,6 +186,9 @@ public final class ProviderRecordPhoneForm {
                 providers.updateProvider(provider);
             }
             saveOriginals();
+            if (postSave != null) {
+                postSave.run();
+            }
         });
     }
 

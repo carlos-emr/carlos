@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileResourceEndpoint.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.04109589041096,
+    "instructions": 86.89024390243902,
+    "branches": 75.0,
+    "sourceBlob": "d250954151afd2ba7ea84aacfb2405c12ebe3c19"
+  },
+  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+}
