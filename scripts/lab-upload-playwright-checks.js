@@ -66,7 +66,7 @@ const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {createRoutingLockFixture} = require('./lib/lab-routing-fixture');
-const { PROVIDER_LINKING_RULES_LOCK } = require('./lib/document-fixture-allocation');
+const { REPORT_LOCK_FILTER } = require('./lib/document-fixture-allocation');
 const { serverLogFromEnvironment, verifyStorageFailureLog } = require('./lib/server-log');
 const { startFaultObservation } = require('./lib/installed-fault-events');
 
@@ -232,16 +232,9 @@ function removeArchivedUploads(stamp, {requireArchive = true} = {}) {
   h.assert(ownFiles().length === 0, 'The archived synthetic lab uploads were not all removed');
 }
 
-/*
- * The routing locks present before this check uploads anything: report ids, all positive. The
- * application also keeps ONE row that is no report, ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK
- * (Integer.MIN_VALUE), its clinic-wide coordination row; it exists from the first time the provider
- * linking rules are saved (provider-linking-rules does that) and stays. The snapshot leaves out
- * exactly that key, as lib/document-fixture-allocation.js does; any other key that is not a positive
- * id still fails the check.
- */
-const INITIAL_ROUTING_LOCKS_QUERY = 'SELECT lab_no FROM providerLabRoutingLock'
-  + ` WHERE BINARY CAST(lab_no AS CHAR) <> '${PROVIDER_LINKING_RULES_LOCK}' ORDER BY lab_no`;
+// Snapshot pre-existing report locks only. The document allocator excludes the
+// same three coordination keys. Every returned row must still be a positive ID.
+const INITIAL_ROUTING_LOCKS_QUERY = `SELECT lab_no FROM providerLabRoutingLock WHERE ${REPORT_LOCK_FILTER} ORDER BY lab_no`;
 function initialRoutingLocks(sql) {
   return sql.rows(INITIAL_ROUTING_LOCKS_QUERY).map(row => {
     h.assert(row.length === 1 && /^[1-9]\d*$/.test(row[0]), 'Invalid initial routing lock snapshot');
