@@ -115,9 +115,15 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         return note;
     }
 
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager security;
+
     @BeforeEach
     void setUp() {
         notes = createAndRegisterMock(CaseManagementManager.class);
+        security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
+        org.mockito.Mockito.lenient().when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(true);
         createAndRegisterMock(AllergyDao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(ProgramManager2.class);
@@ -327,5 +333,33 @@ class CaseManagementPrintMessengerNotesUnitTest extends CarlosUnitTestBase {
         assertThat(printed.notes()).containsExactly(current);
         // The CPP sections keep the program filter: the refused latest rows are not printed there either.
         assertThat(printed.cpp().get("SocHistory")).isEmpty();
+    }
+
+    @Test
+    void shouldSupplyAnEmptyListToThePdfRendererForDeniedSections() throws Exception {
+        MockHttpServletRequest chart = new MockHttpServletRequest();
+        chart.setParameter("demographicNo", Integer.toString(PATIENT));
+        ChartProgramContext.remember(chart, PROGRAM);
+        when(security.hasPrivilege(login, "_newCasemgmt.otherMeds", "r", String.valueOf(PATIENT))).thenReturn(false);
+        MockHttpServletRequest messenger = new MockHttpServletRequest("POST", "/messenger/Doc2PDF");
+        messenger.setSession(chart.getSession());
+        Printed printed = printAllNotesWithCpp(messengerPrint(), parameterless(messenger));
+        assertThat(printed.cpp()).containsOnlyKeys("OMeds", "SocHistory", "MedHistory", "Concerns",
+                "Reminders", "FamHistory", "RiskFactors");
+        assertThat(printed.cpp().get("OMeds")).isNotNull().isEmpty();
+        assertThat(printed.cpp().get("SocHistory")).contains(cppShown);
+    }
+
+    @Test
+    void shouldOnlyRunRequestedRegisteredExtensionsAndTheBuiltInSectionOnce() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("extPrintMeasurements", "true");
+        request.setParameter("extPrintExample", "true");
+        request.setParameter("extPrintUnregistered", "true");
+        request.setParameter("extPrintAlias", "true");
+        var registered = java.util.Map.of("Measurements", "extPrintMeasurements", "Example", "extPrintExample",
+                "Alias", "otherBean", "Omitted", "extPrintOmitted");
+        assertThat(CaseManagementPrint.selectedPrintExtensions(request, registered))
+                .containsExactly("extPrintMeasurements", "extPrintExample");
     }
 }

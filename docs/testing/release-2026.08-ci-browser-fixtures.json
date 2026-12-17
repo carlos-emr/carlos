@@ -97,7 +97,7 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "f86558f6dc1b5ac48edd0a1449d456f33a91bfa32252e64011a1e0f264c3173c",
+      "sourceSha256": "d7af4329c73ee3e8eeac934ba078b5f13c7e8b5e7881b3aa9eeef8c2c3826e94",
       "minimumAssertions": 43
     },
     {

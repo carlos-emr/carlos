@@ -52,6 +52,9 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         manager = mock(CaseManagementManager.class);
         action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+                new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         security = mock(SecurityInfoManager.class);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("101"))).thenReturn(true);
@@ -294,6 +297,6 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("demoName")).isEqualTo("Owned patient");
         assertThat(note.getDemographic_no()).isEqualTo("101");
         assertThat(note.getProgram_no()).isEqualTo("8");
-        if (!"7".equals(program)) verify(manager, never()).filterNotes(any(), anyString(), anyCollection(), anyString());
+        verify(manager).filterNotes(user, "4249", List.of(note), program);
     }
 }

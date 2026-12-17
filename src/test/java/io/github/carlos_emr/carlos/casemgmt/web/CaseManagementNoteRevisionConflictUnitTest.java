@@ -97,6 +97,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", security);
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         action.caseManagementMgr = manager;
@@ -675,6 +676,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo("Unsaved draft");
         verify(manager, times(2)).hasAccessRight("note-read-only", "access", "999998", "101", "7");
+        verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
         verifyNoMoreInteractions(manager);
     }
 
@@ -925,6 +927,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original");
         if (readOnly) {
+            verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
             verifyNoMoreInteractions(manager);
             verifyNoInteractions(locks);
             assertThat(form.getIssueCheckList()).isEmpty();

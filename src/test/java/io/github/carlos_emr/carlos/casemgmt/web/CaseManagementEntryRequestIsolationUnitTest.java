@@ -221,6 +221,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"save", "submitChangeDiagnosis"})
     void shouldPrepareRequestOwnedBillingAfterSaveOrDiagnosisDispatchReturnsView(String method) throws Exception {
         List<MockHttpServletRequest> completedRequests = new ArrayList<>();
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        when(manager.isClientInProgramDomain("999998", "202")).thenReturn(true);
         try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             for (String patient : new String[]{"101", "202"}) {
@@ -250,6 +252,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if (method.equals("save")) {
             verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "7");
             verify(manager).hasAccessRight("note-read-only", "access", "999998", "202", "7");
+            verify(manager).isClientInProgramDomain("999998", "101");
+            verify(manager).isClientInProgramDomain("999998", "202");
             verifyNoMoreInteractions(manager);
         } else {
             verifyNoInteractions(manager);
@@ -413,7 +417,10 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         form.trackDraft(42);
         form.setRestoredDraftPending(true);
         if (!"no-editor".equals(state)) session.setAttribute(ChartProgramContext.formKey(request, "101"), form);
-        if (!"no-id".equals(state)) request.setParameter("encounterDraftId", "42");
+        if (!"no-id".equals(state)) {
+            request.setParameter("encounterDraftId", "42");
+            when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        }
         if ("failed".equals(state)) {
             doThrow(new IllegalStateException("discard failed")).when(manager).discardTmpSave("999998", "101", "0", 42);
         }
@@ -431,6 +438,31 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if ("discarded".equals(state)) assertThat(form.selectedDraftId()).isNull();
         else assertThat(form.selectedDraftId()).isEqualTo("replaced".equals(state) ? 43 : 42);
         assertThat(form.isRestoredDraftPending()).isEqualTo(!"discarded".equals(state));
+    }
+
+    @Test
+    void shouldKeepTheDraft_whenCancellingOutsideThePatientProgramDomain() {
+        var request = request("101");
+        ChartProgramContext.remember(request, "0");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter("encounterDraftId", "42");
+        var entry = action(request);
+        entry.setDemographicNo("101");
+        var form = new CaseManagementEntryFormBean();
+        form.trackDraft(42);
+        form.setRestoredDraftPending(true);
+        String key = ChartProgramContext.formKey(request, "101");
+        session.setAttribute(key, form);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(false);
+
+        assertThat(entry.cancel()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+
+        assertThat(entry.response.getStatus()).isEqualTo(403);
+        verify(manager).isClientInProgramDomain("999998", "101");
+        verifyNoMoreInteractions(manager);
+        assertThat(session.getAttribute(key)).isSameAs(form);
+        assertThat(form.selectedDraftId()).isEqualTo(42);
+        assertThat(form.isRestoredDraftPending()).isTrue();
     }
 
     private record EditedNote(CaseManagementNote note, MockHttpServletRequest request) { }
@@ -754,7 +786,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
-        when(manager.filterNotes(login, "999998", List.of(original), expectedProgram)).thenReturn(List.of(original));
+        when(manager.filterNotes(login, "999998", List.of(original), captured ? expectedProgram : null)).thenReturn(List.of(original));
 
         try (var props = mockStatic(CarlosProperties.class);
              var _ = mockConstruction(CaseManagementView2Action.class)) {

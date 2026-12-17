@@ -80,19 +80,14 @@ public class MeasurementPrint implements ExtPrint {
      */
     @Override
     public void printExt(CaseManagementPrintPdf engine, HttpServletRequest request) throws IOException, DocumentException {
-        logger.info("measurement print!!!!");
         MeasurementDao measurementsDao = SpringUtils.getBean(MeasurementDao.class);
         String startDate = request.getParameter("pStartDate");
         String endDate = request.getParameter("pEndDate");
         String demographicNo = request.getParameter("demographicNo");
 
-        logger.info("startDate = {}", LogSafe.sanitize(startDate)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        logger.info("endDate = {}", LogSafe.sanitize(endDate)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        logger.info("demographicNo = {}", LogSafe.sanitize(demographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-
         List<Measurement> measurements = null;
 
-        if (startDate.equals("") && endDate.equals("")) {
+        if ((startDate == null || startDate.isBlank()) && (endDate == null || endDate.isBlank())) {
             measurements = measurementsDao.findByDemographicId(Integer.parseInt(demographicNo));
         } else {
             try {
@@ -101,7 +96,8 @@ public class MeasurementPrint implements ExtPrint {
                 Date dEndDate = formatter.parse(endDate);
                 measurements = measurementsDao.findByDemographicIdObservedDate(Integer.parseInt(demographicNo), dStartDate, dEndDate);
             } catch (Exception e) {
-                logger.error(e);
+                logger.error("Unable to print measurements: {}", LogSafe.exceptionTrace(e));
+                throw new IOException("Unable to print measurements");
             }
 
         }

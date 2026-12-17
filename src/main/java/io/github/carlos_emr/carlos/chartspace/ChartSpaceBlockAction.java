@@ -206,6 +206,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
             return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.NO_ACCESS, List.of())));
         }
 
+        if (loader.get() instanceof CppNoteBlockLoader) {
+            validator.requireNotesInProgramDomain(validated);
+        }
+
         // The chart's program, as the legacy chart window would use it: the program captured for this
         // patient in this session, else the provider's default available program. Read only; this
         // never issues a chart context or widens what the program filter lets through.

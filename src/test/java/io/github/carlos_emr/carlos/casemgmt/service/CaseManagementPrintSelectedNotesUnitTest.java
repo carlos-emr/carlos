@@ -153,6 +153,8 @@ class CaseManagementPrintSelectedNotesUnitTest extends CarlosUnitTestBase {
             new MeasurementPrint().printExt(printer, scoped);
         };
         // Register the actual extension boundary; the real MeasurementPrint must query only PATIENT.
+        var security = createAndRegisterMock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_measurement", "r", String.valueOf(PATIENT))).thenReturn(true);
         springUtilsMock.when(() -> SpringUtils.getBean("extPrintMeasurements")).thenReturn(extension);
         try (var configuration = mockStatic(CarlosProperties.class);
              var pdfs = mockConstruction(CaseManagementPrintPdf.class, (printer, _) -> {

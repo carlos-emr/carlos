@@ -276,6 +276,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             // provider's default, as noteSave does, never the posted programId.
             program = new EctProgram(request.getSession()).getProgram(login.getLoggedInProviderNo());
         }
+        if (!caseManagementMgr.isClientInProgramDomain(login.getLoggedInProviderNo(), patient)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
         if (!requireProgramNoteWriteAccess(login, patient, program)) return false;
         request.setAttribute(AUTHORIZED_NOTE_PROGRAM, program);
         request.setAttribute("casemgmt_DemoNo", patient);
@@ -915,9 +919,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))
                 || !caseManagementMgr.isClientInProgramDomain(login.getLoggedInProviderNo(), patient)
-                || ((program != null && !"0".equals(program) || CarlosProperties.getInstance().isFacilityFilteringEnabled())
-                    && caseManagementMgr.filterNotes(login,
-                    login.getLoggedInProviderNo(), List.of(note), program).isEmpty())) {
+                || caseManagementMgr.filterNotes(login,
+                    login.getLoggedInProviderNo(), List.of(note), program).isEmpty()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
@@ -2535,7 +2538,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return null;
         }
-        if (!newNote && program != null && !"0".equals(program) && caseManagementMgr.filterNotes(
+        if (!newNote && caseManagementMgr.filterNotes(
                 loggedInInfo, providerNo, List.of(source), program).isEmpty()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
@@ -3704,7 +3707,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return null;
         }
         String programId = ChartProgramContext.resolve(request);
-        if (!linkedGroupNote && programId != null && !programId.isEmpty() && !"0".equals(programId)) {
+        if (!linkedGroupNote) {
             // Match the chart's role/program/facility filter. Reject the whole expansion if any
             // row is hidden: a visible row's cumulative text may contain that earlier revision.
             List<CaseManagementNote> visible = caseManagementMgr.filterNotes(loggedInInfo,
@@ -3817,8 +3820,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         List<CaseManagementNote> temp = caseManagementMgr.getIssueHistory(issueIds, demono);
         if (temp == null || temp.stream().anyMatch(note -> note == null
                 || !demono.equals(note.getDemographic_no()))) return refuseNoteHistory();
-        if (program != null && !"0".equals(program)
-                && caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), temp, program).size() != temp.size()) {
+        if (caseManagementMgr.filterNotes(login, login.getLoggedInProviderNo(), temp, program).size() != temp.size()) {
             return refuseNoteHistory();
         }
 
@@ -4106,7 +4108,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             selectedIds.add(selectedId);
         }
         List<CaseManagementNote> selectedNotes = new ArrayList<>();
-        String program = ChartProgramContext.resolve(request);
+        String program = ChartProgramContext.resolveForPrint(request, login);
         for (Long id : selectedIds) {
             CaseManagementNote note = caseManagementMgr.getNote(id.toString());
             if (note == null || !authorizeEditorNoteReference(login, patient, program, note)) {
@@ -4145,6 +4147,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     public String print() throws Exception {
         String patient = requirePrintReadAccess(request);
         if (patient == null) return NONE;
+        String printProvider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        if (!caseManagementMgr.isClientInProgramDomain(printProvider, patient)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
+        }
         Date now = new Date();
         String headerDate = CachedDateFormats.format(now, HEADER_PATTERN);
 
@@ -4281,7 +4288,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
         PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "r");
         PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "r");
-        ChartProgramContext.resolve(printRequest);
+        ChartProgramContext.resolveForPrint(printRequest, login);
         return patient;
     }
 
