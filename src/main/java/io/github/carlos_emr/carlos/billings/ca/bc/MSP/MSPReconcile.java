@@ -458,8 +458,12 @@ public class MSPReconcile {
         }
     }
 
+    /**
+     * Greatest available zero-padded sequence for the Invoice List and local archives.
+     * Sequence numbers alone cannot order submissions across rollover. Imports use the
+     * incoming value directly. Legacy S00 rows can lack a sequence.
+     */
     public String getMaxSeqNum(String billingMasterNo) {
-        // Teleplan sequences are zero-padded. Legacy S00 table rows can lack a sequence.
         return getSequenceNumbers(billingMasterNo).stream()
                 .filter(sequence -> sequence != null && !sequence.isBlank())
                 .max(Comparator.naturalOrder())

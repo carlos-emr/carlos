@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.function.Consumer;
+
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
@@ -136,12 +140,25 @@ public class BillingHistoryDAO {
 
     /** Record the incoming Teleplan sequence verbatim, including leading zeros and rollover. */
     public void createBillingHistoryArchive(String billMasterNo, String remittanceSequence) {
-        BillHistory item = getCurrentBillItemState(billMasterNo, remittanceSequence);
-        if (item != null) {
+        withCurrentBillState(billMasterNo, remittanceSequence, item -> {
+            if (item == null) {
+                throw new IllegalStateException("Archive Not Created for Billing Master Number - " + billMasterNo);
+            }
             createBillingHistoryArchive(item);
-        } else {
-            throw new RuntimeException("Archive Not Created for Billing Master Number - " + billMasterNo);
+        });
+    }
+
+    private void withCurrentBillState(String billMasterNo, String remittanceSequence, Consumer<BillHistory> archive) {
+        if (remittanceSequence != null) {
+            // C12 and S01–S04 imports already hold the claim lock in their transaction.
+            archive.accept(getCurrentBillItemState(billMasterNo, remittanceSequence));
+            return;
         }
+        // Hold the same row lock from before the state and sequence reads through the history write.
+        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            var claim = SpringUtils.getBean(BillingmasterDAO.class).lockForRemittance(Integer.parseInt(billMasterNo));
+            archive.accept(claim == null ? null : getCurrentBillItemState(billMasterNo, null));
+        });
     }
 
     /**
@@ -204,13 +221,14 @@ public class BillingHistoryDAO {
      * @throws IllegalStateException if the line disappeared before the archive write
      */
     public void createBillingHistoryArchive(String billingMasterNo, double amount, String paymentType) {
-        BillHistory item = this.getCurrentBillItemState(billingMasterNo, null);
-        if (item == null) {
-            // A normal return allows settlement and confirms the payment to the caller.
-            throw new MissingBillingLineException();
-        }
-        item.setAmountReceived(amount);
-        item.setPaymentTypeId(paymentType);
-        createBillingHistoryArchive(item);
+        withCurrentBillState(billingMasterNo, null, item -> {
+            if (item == null) {
+                // A normal return allows settlement and confirms the payment to the caller.
+                throw new MissingBillingLineException();
+            }
+            item.setAmountReceived(amount);
+            item.setPaymentTypeId(paymentType);
+            createBillingHistoryArchive(item);
+        });
     }
 }

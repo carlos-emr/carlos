@@ -96,11 +96,27 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldIgnoreMissingSequences_whenReadingLegacyRemittances() {
         doReturn(new ArrayList<String>(), new ArrayList<>(List.of("0000101")),
+                new ArrayList<>(Arrays.asList(null, "", "  ")),
                 new ArrayList<>(Arrays.asList(null, "0000102", ""))).when(reconcile).getSequenceNumbers("41");
 
         assertThat(reconcile.getMaxSeqNum("41")).isEmpty();
         assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000101");
+        assertThat(reconcile.getMaxSeqNum("41")).isEmpty();
         assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+    }
+
+    @Test
+    void shouldShowGreatestSequenceOnInvoiceList_whenSomeRemittanceRowsAreMissingSequences() {
+        Object[] row = new Object[23];
+        row[19] = 41;
+        when(invoices.findByManyThings("O", "ALL", "", "", null, false, false, false, false))
+                .thenReturn(List.<Object[]>of(row));
+        doReturn(new ArrayList<>(Arrays.asList("0000102", null, "0000101"))).when(reconcile).getSequenceNumbers("41");
+
+        var bills = reconcile.getBills("O", "ALL", "", "");
+
+        assertThat(bills.list).singleElement().isInstanceOfSatisfying(MSPReconcile.Bill.class,
+                bill -> assertThat(bill.seqNum).isEqualTo("0000102"));
     }
 
     @ParameterizedTest

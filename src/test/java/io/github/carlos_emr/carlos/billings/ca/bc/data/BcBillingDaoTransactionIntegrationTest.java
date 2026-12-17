@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -100,6 +101,44 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             assertThat(diagnosis.firstCode()).isEqualTo("250");
             assertThat(diagnosis.serviceDate()).isEqualTo("20261101");
         });
+    }
+
+    @Test
+    void shouldHoldClaimUntilTransactionEnds_whenArchivingALocalPayment() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        String history = "select seqNum from billing_history where billingmaster_no=?";
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            TeleplanS00 payment = new TeleplanS00();
+            payment.setOfficeNo(String.format(java.util.Locale.ROOT, "%07d", masterId));
+            payment.setS00Type("S01");
+            payment.setDataSeq("0000102");
+            entityManager.persist(payment);
+            entityManager.flush();
+
+            new BillingHistoryDAO().createBillingHistoryArchive(String.valueOf(masterId), 12.50, "3");
+            entityManager.flush();
+            assertThat(jdbc.queryForList(history, String.class, masterId)).containsExactly("0000102");
+            assertThat(otherConnectionCanLockClaim()).isFalse();
+            status.setRollbackOnly();
+        });
+        assertThat(otherConnectionCanLockClaim()).isTrue();
+        assertThat(jdbc.queryForList(history, String.class, masterId)).isEmpty();
+    }
+
+    private boolean otherConnectionCanLockClaim() {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "select billingmaster_no from billingmaster where billingmaster_no=? for update skip locked")) {
+            connection.setAutoCommit(false);
+            statement.setInt(1, masterId);
+            try (var rows = statement.executeQuery()) {
+                return rows.next();
+            } finally {
+                connection.rollback();
+            }
+        } catch (java.sql.SQLException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     @Test
