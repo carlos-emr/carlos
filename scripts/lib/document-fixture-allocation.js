@@ -15,10 +15,15 @@
 const assert = require('node:assert/strict');
 
 const MAX_DOCUMENT_ID = 2147483647;
-// ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK (Integer.MIN_VALUE) is
-// a global coordination lock, never a document identity. Keep the exception
-// scoped to this exact table/column/value; every other negative key still fails.
-const PROVIDER_LINKING_RULES_LOCK = '-2147483648';
+// Only providerLabRoutingLock.lab_no reserves these clinic-wide coordination keys.
+// Keep the binary comparison so malformed or unfamiliar IDs still fail validation.
+const ROUTING_COORDINATION_KEYS = Object.freeze([
+  '-2147483648', // ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK
+  '-2147483647', // PreventionManagerImpl.STOP_SIGN_LOCK
+  '-2147483646', // UserPropertyDAOImpl.MCEDT_ACCOUNT_LOCK
+]);
+const REPORT_LOCK_FILTER = `BINARY CAST(lab_no AS CHAR) NOT IN ('${ROUTING_COORDINATION_KEYS.join("', '")}')`;
+
 function identifier(value) {
   assert(typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value), 'Unfamiliar document reference identifier');
   return '`' + value + '`';
@@ -60,9 +65,8 @@ function planDocumentFixtureId(sql) {
   add('document', 'document_no');
   add('providerLabRouting', 'lab_no', "lab_type='DOC'");
   add('patientLabRouting', 'lab_no', "lab_type='DOC'");
-  // There is no lab_type discriminator. Reserve every real identity, excluding
-  // only the application's global sentinel before both validation and unsigned MAX.
-  add('providerLabRoutingLock', 'lab_no', `BINARY CAST(lab_no AS CHAR) <> '${PROVIDER_LINKING_RULES_LOCK}'`);
+  // Apply the same scope to validation and the unsigned maximum.
+  add('providerLabRoutingLock', 'lab_no', REPORT_LOCK_FILTER);
   add('casemgmt_note_link', 'table_id', 'table_name=5');
   let maximumReference = 0;
   const references = [];
@@ -90,4 +94,4 @@ function assertSplitFixtureId(sourceId, splitId) {
     'Split reused an identity at or below the reserved source range');
 }
 
-module.exports = {MAX_DOCUMENT_ID, PROVIDER_LINKING_RULES_LOCK, documentReferenceColumns, planDocumentFixtureId, assertSplitFixtureId};
+module.exports = {MAX_DOCUMENT_ID, ROUTING_COORDINATION_KEYS, REPORT_LOCK_FILTER, documentReferenceColumns, planDocumentFixtureId, assertSplitFixtureId};

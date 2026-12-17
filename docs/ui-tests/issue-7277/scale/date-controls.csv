@@ -1,0 +1,10 @@
+suite,id,scope,result,metric,expected,observed,detail
+"next-day","gap-sheet-741000-tail","diab2-tail","pass","exact visible ID set and no archived DOM entries","match","match","2026-02-22 through 2026-03-25 / 18 expected"
+"next-day","gap-sheet-741000-limit","diab2-limit","pass","exact visible ID set and no archived DOM entries","match","match","last 3 through 2026-09-11 / 9 expected"
+"next-day","gap-sheet-741000-print","diab2-print","pass","exact visible ID set and no archived DOM entries","match","match","A1C 2026-02-22 to 2026-03-15, BP last 5, LDL all / 59 expected"
+"next-day","gap-sheet-741002-tail","chf-tail","pass","exact visible ID set and no archived DOM entries","match","match","2026-02-22 through 2026-03-25 / 12 expected"
+"next-day","gap-sheet-741002-limit","chf-limit","pass","exact visible ID set and no archived DOM entries","match","match","last 3 through 2026-09-11 / 6 expected"
+"next-day","gap-sheet-741002-print","chf-print","pass","exact visible ID set and no archived DOM entries","match","match","EGFR 2026-02-22 to 2026-03-15, SCR last 5 / 9 expected"
+"next-day","gap-sheet-741004-tail","diab2-tail","pass","exact visible ID set and no archived DOM entries","match","match","2025-12-22 through 2026-02-09 / 21 expected"
+"next-day","gap-sheet-741004-limit","diab2-limit","pass","exact visible ID set and no archived DOM entries","match","match","last 3 through 2026-08-26 / 9 expected"
+"next-day","gap-sheet-741004-print","diab2-print","pass","exact visible ID set and no archived DOM entries","match","match","A1C last 6, BP all, LDL 2025-12-22 to 2026-01-28 / 62 expected"
