@@ -69,6 +69,17 @@ import static org.mockito.Mockito.when;
 class EFormBrowserPdfServiceUnitTest {
 
     @Test
+    void shouldStopBeforeQueuingSignatureOutput_whenTheSavedFormHasDisappeared() {
+        var missingForm = mock(EFormBrowserPdfService.SavedEformReads.class);
+        Runnable waiting = mock(Runnable.class);
+
+        assertThatThrownBy(() -> new EFormBrowserPdfService().renderSavedEformPdf(
+                null, 4321, null, missingForm, waiting))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("eForm was not found");
+        org.mockito.Mockito.verifyNoInteractions(waiting);
+    }
+
+    @Test
     void shouldBlockRelease_whenAPrintSignatureOrItsExpectationIsUnavailable() throws PDFGenerationException {
         RenderBrowser browser = mock(RenderBrowser.class);
         List<String> signatures = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
