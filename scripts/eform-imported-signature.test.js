@@ -110,6 +110,10 @@ test('a letter displays the local image and only restores an unchanged signature
   const encoded = attrs.src;
   assert.equal(images.convertImagePaths(encoded), local);
   assert.equal(images.restoreImagePaths(local), encoded);
+  // Retain existing escapes exactly once while encoding other query characters.
+  attrs.src = original + '&ref=ab|cd%2Fef%252F';
+  assert.equal(images.convertImagePaths(attrs.src), local);
+  assert.equal(images.restoreImagePaths(local), original + '&ref=ab%7Ccd%2Fef%252F');
   attrs.src = original;
   images.convertImagePaths(original);
   attrs.src = 'replacement.png';
@@ -119,69 +123,64 @@ test('a letter displays the local image and only restores an unchanged signature
   assert.equal(images.convertImagePaths(attrs.src), 'https://example.invalid' + original);
 });
 
-test('print layout requires each expected signature even if the form has removed the entire pad', () => {
-  const java = fs.readFileSync(path.join(__dirname,
-    '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
-  const script = /CHECK_REQUIRED_SIGNATURES_JS = """([\s\S]*?)""";/.exec(java)[1];
-  const location = new URL('https://clinic.example/carlos/render');
-  const src = '/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42';
-  const loaded = {
-    complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href,
-    checkVisibility: options => options.opacityProperty && options.visibilityProperty,
-    getBoundingClientRect: () => ({ width: 200, height: 60, left: 36, top: 80, right: 236, bottom: 140 }),
-  };
-  function check(images, expected = [src]) {
-    const document = {
-      querySelector: selector => images[Number(/data-carlos-required-signature="(\d+)"/.exec(selector)[1])],
-    };
-    return vm.runInNewContext('(function(){' + script + '})(expected)', {
-      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 },
-    });
+// Run the exact function passed to Chromium in a context separate from form scripts.
+const renderer = fs.readFileSync(path.join(__dirname,
+  '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
+const verify = /CHECK_REQUIRED_SIGNATURES_JS = """([\s\S]*?)""";/.exec(renderer)[1];
+const location = new URL('https://clinic.example/carlos/render');
+const src = '/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42';
+const loaded = {
+  complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href,
+  closest: () => null,
+  checkVisibility: options => options.opacityProperty && options.visibilityProperty,
+  getBoundingClientRect: () => ({ width: 200, height: 60, left: 36, top: 80, right: 236, bottom: 140 }),
+  intersectionRect: { width: 200, height: 60 },
+};
+
+function check(images, required = [src]) {
+  const nodes = [];
+  class IntersectionObserver {
+    constructor(callback, options) {
+      this.callback = callback;
+      assert.equal(options.rootMargin, '0px 900px 3100px 0px');
+      queueMicrotask(() => this.callback(nodes));
+    }
+    observe(image) { nodes.push(image); }
+    disconnect() {}
   }
-  assert.equal(check([loaded]), true);
-  assert.equal(check([], []), true);
+  const document = {
+    documentElement: { scrollWidth: 900, scrollHeight: 3100 },
+    querySelector: selector => images[Number(/signature="(\d+)"/.exec(selector)[1])],
+  };
+  return vm.runInNewContext('(' + verify + ')(required)', {
+    document, URL, location, required, IntersectionObserver, setTimeout, clearTimeout,
+    window: { scrollX: 0, scrollY: 0 },
+  });
+}
+
+test('print layout requires each expected signature even if a form removes the entire pad', async () => {
+  assert.equal(await check([loaded]), true);
   const second = { ...loaded, currentSrc: loaded.currentSrc + '1' };
-  assert.equal(check([loaded, second], [src, src + '1']), true);
-  assert.equal(check([loaded, loaded], [src, src + '1']), false);
-  assert.equal(check([loaded], [src, src + '1']), false);
+  assert.equal(await check([loaded, second], [src, src + '1']), true);
+  assert.equal(await check([loaded, loaded], [src, src + '1']), false);
+  assert.equal(await check([loaded], [src, src + '1']), false);
   for (const image of [null, { ...loaded, complete: false }, { ...loaded, naturalWidth: 0 },
     { ...loaded, currentSrc: loaded.currentSrc + '1' }, { ...loaded, checkVisibility: () => false },
     { ...loaded, getBoundingClientRect: () => ({ width: 0, height: 0, right: 0, bottom: 0 }) }]) {
-    assert.equal(check([image]), false);
+    assert.equal(await check([image]), false);
   }
 });
 
-test('print clipping uses the browser intersection for all signatures across the full document', () => {
-  const java = fs.readFileSync(path.join(__dirname,
-    '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
-  const script = /CHECK_SIGNATURE_CLIPPING_JS = """([\s\S]*?)""";/.exec(java)[1];
-  function check(areas) {
-    let result;
-    const nodes = [];
-    class IntersectionObserver {
-      constructor(callback, options) {
-        this.callback = callback;
-        assert.equal(options.rootMargin, '0px 900px 3100px 0px');
-      }
-      observe(image) {
-        nodes.push({ intersectionRect: image });
-        if (nodes.length === areas.length) this.callback(nodes);
-      }
-      disconnect() {}
-    }
-    const document = {
-      documentElement: { scrollWidth: 900, scrollHeight: 3100 },
-      querySelector: selector => areas[Number(/signature="(\d+)"/.exec(selector)[1])],
-    };
-    vm.runInNewContext('(function(){' + script + '})(count, done)', {
-      document, IntersectionObserver, count: areas.length, done: ok => { result = ok; },
-      window: { scrollX: 0, scrollY: 0 },
-    });
-    return result;
+test('print clipping uses the browser intersection for all signatures across the full document', async () => {
+  for (const intersectionRect of [{ width: 0, height: 60 }, { width: 200, height: 0 }]) {
+    assert.equal(await check([loaded, { ...loaded, intersectionRect }], [src, src]), false);
   }
-  const visible = { width: 200, height: 60 };
-  assert.equal(check([visible, visible]), true);
-  assert.equal(check([visible, null]), false);
-  assert.equal(check([visible, { width: 0, height: 60 }]), false);
-  assert.equal(check([{ width: 200, height: 0 }]), false);
+});
+
+test('a screen-only letter image requires a printable copy of the same signature', async () => {
+  const screen = { ...loaded, closest: selector => selector === '.DoNotPrint', checkVisibility: () => false };
+  assert.equal(await check([screen, loaded], [src, src]), true);
+  assert.equal(await check([screen]), false);
+  assert.equal(await check([screen, screen], [src, src]), false);
+  assert.equal(await check([screen, loaded], [src + '1', src]), false);
 });

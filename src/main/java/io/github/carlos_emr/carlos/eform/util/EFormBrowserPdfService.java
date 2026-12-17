@@ -798,41 +798,45 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  providerStampMissing: providerStampMissing,\n"
             + "};";
 
-    // Runs with print media emulated. The server supplies the expected list independently of
-    // the page, so deleting both a signature and its surrounding markup cannot waive the check.
+    // The grant, not the page, supplies the expected sources. Chromium applies the
+    // actual clipping chain, including positioned images and display:contents. Extend
+    // the observer root to later pages while retaining clips imposed by ancestors.
     static final String CHECK_REQUIRED_SIGNATURES_JS = """
-            return arguments[0].every((src, index) => {
-              const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
-              if (!img || !img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
-                return false;
+            function(required) {
+              const root = document.documentElement;
+              const pending = new Set(required);
+              const images = [];
+              for (const [index, src] of required.entries()) {
+                const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
+                if (!img) return false;
+                // A letter may include a screen-only duplicate. The exact same mark
+                // must still have a verified print copy, even if every copy is hidden.
+                if (img.closest('.DoNotPrint')) continue;
+                if (!img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href ||
+                    !img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+                  return false;
+                }
+                const box = img.getBoundingClientRect();
+                if (box.width <= 0 || box.height <= 0 || box.right + window.scrollX <= 0 || box.bottom + window.scrollY <= 0) {
+                  return false;
+                }
+                pending.delete(src);
+                images.push(img);
               }
-              if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
-                return false;
-              }
-              const box = img.getBoundingClientRect();
-              return box.width > 0 && box.height > 0 && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0;
-            });
-            """;
-
-    // Let Chromium apply the actual clipping chain. An overflow ancestor may generate
-    // no box (display:contents) or be outside the containing block of a positioned image.
-    // Extend the observer root to include later printed pages, but retain ancestor clips.
-    static final String CHECK_SIGNATURE_CLIPPING_JS = """
-            const count = arguments[0], done = arguments[arguments.length - 1];
-            const root = document.documentElement;
-            const observer = new IntersectionObserver(entries => {
-              observer.disconnect();
-              done(entries.length === count && entries.every(entry =>
-                  entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0));
-            }, {rootMargin: window.scrollY + 'px ' + root.scrollWidth + 'px ' + root.scrollHeight + 'px ' + window.scrollX + 'px'});
-            for (let i = 0; i < count; i++) {
-              const image = document.querySelector('img[data-carlos-required-signature="' + i + '"]');
-              if (!image) {
-                observer.disconnect();
-                done(false);
-                return;
-              }
-              observer.observe(image);
+              if (pending.size) return false;
+              return new Promise(resolve => {
+                const finish = ok => {
+                  observer.disconnect();
+                  clearTimeout(timeout);
+                  resolve(ok);
+                };
+                const observer = new IntersectionObserver(entries => {
+                  finish(entries.length === images.length && entries.every(entry =>
+                      entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0));
+                }, {rootMargin: window.scrollY + 'px ' + root.scrollWidth + 'px ' + root.scrollHeight + 'px ' + window.scrollX + 'px'});
+                const timeout = setTimeout(() => finish(false), 3000);
+                images.forEach(image => observer.observe(image));
+              });
             }
             """;
 
@@ -844,16 +848,26 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         if (required.isEmpty()) {
             return;
         }
-        // IntersectionObserver needs a live event loop. Once it has reported, freeze
-        // author scripts in this disposable browser before the final WebDriver check
-        // so a beforeprint handler cannot remove the mark between verification and capture.
-        if (!Boolean.TRUE.equals(browser.executeAsyncScript(CHECK_SIGNATURE_CLIPPING_JS, required.size()))) {
-            throw new PDFGenerationException("A required eForm signature has no visible area in the print layout.");
-        }
+        // Stop author timers and beforeprint handlers before observing the final layout.
+        // A separate Chromium world sees the same DOM and can still receive the observer
+        // callback while scripts in the page are disabled. The browser is single-use.
         if (finalLayout) {
             browser.executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
         }
-        if (!Boolean.TRUE.equals(browser.executeScript(CHECK_REQUIRED_SIGNATURES_JS, required))) {
+        JsonNode tree = OBJECT_MAPPER.valueToTree(browser.executeCdpCommand("Page.getFrameTree", Map.of()));
+        String frameId = tree.at("/frameTree/frame/id").asText("");
+        if (frameId.isBlank()) {
+            throw new PDFGenerationException("The eForm print frame is unavailable.");
+        }
+        Object context = browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", frameId))
+                .get("executionContextId");
+        if (!(context instanceof Number)) {
+            throw new PDFGenerationException("The eForm signature check is unavailable.");
+        }
+        Map<String, Object> response = browser.executeCdpCommand("Runtime.callFunctionOn", Map.of(
+                "executionContextId", context, "functionDeclaration", CHECK_REQUIRED_SIGNATURES_JS,
+                "arguments", List.of(Map.of("value", required)), "awaitPromise", true, "returnByValue", true));
+        if (!(response.get("result") instanceof Map<?, ?> result) || !Boolean.TRUE.equals(result.get("value"))) {
             throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
         }
     }

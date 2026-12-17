@@ -57,7 +57,8 @@ one row of a custom prevention selection, so check compatibility before rollback
   image. You do not need to re-sign the form or connect to the old server.
   PDF generation stops if a mapped pad signature or an embedded letter
   signature fails to load or is hidden in the print layout. This also applies
-  to letter signatures saved in CARLOS. Review the original before sending.
+  to letter signatures saved in CARLOS. A screen-only duplicate is allowed
+  when the same signature is visible in print. Review the original before sending.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 

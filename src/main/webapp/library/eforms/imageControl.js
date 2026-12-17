@@ -53,7 +53,9 @@
                     // Keep the original OSCAR context, encoded identifier and parameter order.
                     var reference = new URL(original, window.location.href);
                     if (reference.origin === window.location.origin) {
-                        this.setAttribute("src", reference.pathname + reference.search);
+                        // Encode the URI once, retaining existing percent escapes verbatim.
+                        var encoded = encodeURI(reference.pathname + reference.search);
+                        this.setAttribute("src", encoded.replace(/%25([0-9a-f]{2})/gi, "%$1"));
                     }
                 }
                 that.removeAttr("data-carlos-original-signature");
