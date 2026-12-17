@@ -21,7 +21,7 @@ function fragment(source, start, end) {
 let browser;
 before(async () => { browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH}); });
 after(async () => { await browser?.close(); });
-async function fixture(t, html, closeScript) {
+async function fixture(t, html) {
   const page = await browser.newPage({serviceWorkers: 'block'});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -33,9 +33,6 @@ async function fixture(t, html, closeScript) {
   const url = 'https://forms.example.test/fixture';
   await page.route('**/*', route => {
     const request = route.request();
-    if (closeScript && request.resourceType() === 'script' && request.url() === 'https://forms.example.test/close.js') {
-      return route.fulfill({contentType: 'application/javascript', body: closeScript});
-    }
     return request.url() === url && request.isNavigationRequest()
       ? route.fulfill({contentType: 'text/html', body: html})
       : route.abort();
@@ -122,8 +119,12 @@ test('saving a Tickler suggestion lets shared scripts load before the popup clos
   <script src="/close.js"></script>
   <script>events.push('shared');</script>`;
   for (const parent of ['', 'tickler']) {
+    const page = await fixture(t, '');
     const closeScript = script.replace(/<carlos:encode [^>]+\/>/, parent);
-    const page = await fixture(t, popupHtml, closeScript);
+    await page.route('https://forms.example.test/close.js', route => route.request().resourceType() === 'script'
+      ? route.fulfill({contentType: 'application/javascript', body: closeScript})
+      : route.abort());
+    await page.setContent(popupHtml);
     assert.deepEqual(await page.evaluate(() => window.events), ['shared', parent || 'reload', 'focus', 'close']);
   }
 });
