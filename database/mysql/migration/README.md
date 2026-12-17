@@ -131,6 +131,8 @@ migration/
            V1.0.92__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.85
            V1.0.101__sms_reminder_expiry.sql  # a text's send deadline (#884)
            V1.0.104__mycarlos_sending_stopped_events.sql  # myCARLOS patient stop/resume delivery events
+           V1.0.106__reviewed_chart_update_receipts.sql  # AI chart update receipts
+           V1.0.107__reading_aid_approval.sql  # AI reading aid approvals
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -158,10 +160,10 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.104` (`common/V1.0.104`,
-myCARLOS stop/resume events, above the SMS reminder deadline in `common/V1.0.101`).
-The next free number for ANY location — shared or province — is `V1.0.105`.
-`V1.0.89`–`V1.0.91`, `V1.0.93`–`V1.0.100` and `V1.0.102`–`V1.0.103` were left to pull
+`V1.0.3` onward is a forward delta. The highest version in use is `V1.0.107` (reading aid approvals),
+after `common/V1.0.106` (chart update receipts) and `common/V1.0.104` (myCARLOS stop/resume events).
+The next free number for ANY location — shared or province — is `V1.0.108`.
+`V1.0.89`–`V1.0.91`, `V1.0.93`–`V1.0.100`, `V1.0.102`–`V1.0.103` and `V1.0.105` were left to pull
 requests open at the time of numbering. Open draft pull requests #4136 and #4487 were numbered `V1.0.60` and `V1.0.61` before
 this line reached `V1.0.78`; they must be renumbered above the high-water mark when they merge.
 The 2026.08.0-beta11 forward merge brought the release line's `common/V1.0.59.63`, `on/V1.0.59.64`,
@@ -203,7 +205,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.104` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.107` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the

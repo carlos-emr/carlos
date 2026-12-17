@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.4.0",
-    "version": "1.4.0",
-    "name": "carlos-ctl_1.4.0_all.deb",
-    "bytes": 426338,
-    "sha256": "1f4cb997d8d55f0b4dd3078e4ce5bd516b7e215f28522bcad45fc21399c530b0",
+    "tag": "1.4.1",
+    "version": "1.4.1",
+    "name": "carlos-ctl_1.4.1_all.deb",
+    "bytes": 427650,
+    "sha256": "6e747d748fe76ab358a20a0e0a8359ec4a93b43b16c8c9c6925f1a8910a8a8ed",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "19ab3f987024afd0abcbb979c222763e413836ba"
+    "sourceCommit": "3a4334e14aa16017dd9b007d5d282cd0058257fb"
   },
   "candidateCliEvidence": {
-    "scope": "Three independent dpkg-buildpackage builds of carlos-ctl 19ab3f987024afd0abcbb979c222763e413836ba in the Ubuntu 26.04 image pinned by CI produced byte-identical 1.4.0 packages, one with the companion build's package set and two with the release build's. Each build ran 2,285 tests with 247 prerequisite skips and passed lintian --fail-on error. The same procedure rebuilt the previous 1.3.9 candidate (4dd81079b63ff892dda18638e3569de3a8769d66) to its recorded digest. CARLOS verifies these exact bytes when rebuilding the candidate and when attaching the published CLI to its release."
+    "scope": "Companion PR 52 CI run 48929053773, Debian job 150486542855, built this 1.4.1 candidate. The downloaded ZIP matched GitHub artifact 16596853386 and its digest. The package identity and installed recovery modules match the signed source. The installed Beta 10 resume qualification is a separate check."
   }
 }

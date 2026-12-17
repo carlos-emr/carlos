@@ -5334,7 +5334,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned synthetic patient plus one appointment row (marker in name) at a free slot inside the provider's schedule hours today; on weekend runs the schedule.week_view_weekends property is snapshotted, enabled and restored. On those runs this check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "One seeded appointment through the day, week, month, Flip View and zoom views, the W+ multiplier, Alt+T and the 2W, 4W, 3M and 6M buttons. A step on today's day view, before Flip View opens, reads the visually hidden label of the provider's Flip View radio (appointmentprovideradminday.jsp:1743): it must be the schedule.scheduleflipview.title message, \" — \" (U+2014) and the provider name the column's zoom link prints, with no mojibake and no literal &#8212; (#6305 writes the dash as that entity, which a page Jasper reads as ISO-8859-1 keeps). That step has not yet run against a package."
+      "notes": "One seeded appointment through the day, week, month, Flip View and zoom views, the W+ multiplier, Alt+T and the 2W, 4W, 3M and 6M buttons. The seeded provider's visible Availability link must identify its provider, date and return target. The check follows that link, checks the booked slot and returns to the day sheet."
     },
     {
       "name": "schedule-month-week-links",
@@ -19358,6 +19358,28 @@
         "all"
       ],
       "timeoutSec": 120
+    },
+    {
+      "name": "portal-booking-prompt-rendered",
+      "script": "scripts/portal-booking-prompt-rendered-playwright-checks.js",
+      "tiers": [
+        "standalone"
+      ],
+      "assertsDatabase": false,
+      "provinces": [
+        "all"
+      ],
+      "timeoutSec": 120,
+      "manual": true,
+      "env": [
+        "CARLOS_PORTAL_PROMPT_RENDER_DIR",
+        "CHROME_PATH"
+      ],
+      "envSet": {
+        "PORTAL_OFF_REQUESTS": "0"
+      },
+      "fixtures": "Export CARLOS_PORTAL_PROMPT_RENDER_DIR pointing to a fresh directory. Run mvn -Dgroups= -Dtest=PortalBookingPromptJspIntegrationTest test to capture portal-off.html and portal-enabled.html through Jasper.",
+      "notes": "Run the two synthetic renders in local Chromium with node scripts/run-playwright-suite.js --only portal-booking-prompt-rendered. It intercepts requests locally and expects zero disabled requests and one enabled panel POST. CHROME_PATH is optional. PORTAL_OFF_REQUESTS=1 is only for direct invocation against the historical negative control."
     },
     {
       "name": "report-typed-queries",

@@ -6,15 +6,21 @@ package io.github.carlos_emr.carlos.clinical.summary;
 
 import io.github.carlos_emr.CarlosProperties;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -79,6 +85,79 @@ class ClinicalSummaryExtractionBudgetUnitTest {
     }
 
     @Test
+    void shouldCaptureChangedPlainText_whenBytesChangeWithoutNewFileStat(@TempDir Path root) throws Exception {
+        Path note = root.resolve("FAKE-chart-review.txt");
+        Files.writeString(note, "FAKE chart source A.");
+        var modified = Files.getLastModifiedTime(note);
+        var size = Files.size(note);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(root.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var first = ClinicalSummaryTextExtractor.captureDocument(note.getFileName().toString(), "text/plain");
+            assertThat(first.extract().complete()).isTrue();
+            assertThat(first.extract().text()).isEqualTo("FAKE chart source A.");
+            Files.writeString(note, "FAKE chart source B.");
+            Files.setLastModifiedTime(note, modified);
+            assertThat(Files.size(note)).isEqualTo(size);
+            assertThat(Files.getLastModifiedTime(note)).isEqualTo(modified);
+            var changed = ClinicalSummaryTextExtractor.captureDocument(note.getFileName().toString(), "text/plain");
+            assertThat(changed.extract().complete()).isTrue();
+            assertThat(changed.extract().text()).isEqualTo("FAKE chart source B.");
+            assertThat(changed.originalSha256()).isNotEqualTo(first.originalSha256());
+            assertThat(changed.originalSha256()).isEqualTo(HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(note))));
+        }
+    }
+
+    @Test
+    void shouldCaptureSameTextButDifferentOriginal_whenPdfChangesWithoutNewFileStat(@TempDir Path root) throws Exception {
+        Path note = root.resolve("FAKE-chart-review.pdf");
+        byte[] pdfBytes;
+        try (var pdf = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var page = new PDPage();
+            pdf.addPage(page);
+            try (var stream = new PDPageContentStream(pdf, page)) {
+                stream.beginText();
+                stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                stream.newLineAtOffset(72, 720);
+                stream.showText("FAKE chart review text.");
+                stream.endText();
+            }
+            pdf.save(output);
+            output.writeBytes("\n% FAKE version A\n".getBytes(StandardCharsets.US_ASCII));
+            pdfBytes = output.toByteArray();
+        }
+        Files.write(note, pdfBytes);
+        var modified = Files.getLastModifiedTime(note);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("DOCUMENT_DIR")).thenReturn(root.toString());
+        try (MockedStatic<CarlosProperties> settings = mockStatic(CarlosProperties.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var first = ClinicalSummaryTextExtractor.captureDocument(note.getFileName().toString(), "application/pdf");
+            // A PDF can have readable text while still requiring visual review of the original.
+            assertThat(first.extract().complete()).isFalse();
+            assertThat(first.extract().reason()).contains("Images, handwriting");
+            assertThat(first.extract().text()).contains("FAKE chart review text.");
+            assertThat(first.originalSha256()).isEqualTo(HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(pdfBytes)));
+            assertThat(ClinicalSummaryTextExtractor.captureDocument(note.getFileName().toString(), "application/pdf"))
+                    .isEqualTo(first);
+
+            pdfBytes[pdfBytes.length - 2] = 'B';
+            Files.write(note, pdfBytes);
+            Files.setLastModifiedTime(note, modified);
+            assertThat(Files.size(note)).isEqualTo(pdfBytes.length);
+            assertThat(Files.getLastModifiedTime(note)).isEqualTo(modified);
+            var changed = ClinicalSummaryTextExtractor.captureDocument(note.getFileName().toString(), "application/pdf");
+            assertThat(changed.extract()).isEqualTo(first.extract());
+            assertThat(changed.originalSha256()).isNotEqualTo(first.originalSha256());
+            assertThat(changed.originalSha256()).isEqualTo(HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(pdfBytes)));
+        }
+    }
+
+    @Test
     void shouldRefuseALargeFileWithoutReadingItOrSpendingTheBudget(@TempDir Path root) throws Exception {
         Path documents = Files.createDirectory(root.resolve("documents"));
         Path large = documents.resolve("budget-large.txt");
@@ -92,7 +171,7 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             var budget = new ExtractionBudget(1, 1_000_000_000L, Duration.ofMinutes(1));
             var result = ClinicalSummaryTextExtractor.document("budget-large.txt", "text/plain", budget);
             assertThat(result.text()).isEmpty();
-            assertThat(result.reason()).contains("size limit");
+            assertThat(result.reason()).isEqualTo("This file is too large for the AI to read; open the original.");
             // Nothing was reserved, so the one allowed document is still available.
             assertThat(budget.tryStart(1)).isTrue();
         }
@@ -113,7 +192,7 @@ class ClinicalSummaryExtractionBudgetUnitTest {
             var result = ClinicalSummaryTextExtractor.document("budget-long.pdf", "application/pdf", ExtractionBudget.display());
             assertThat(result.text()).isEmpty();
             assertThat(result.complete()).isFalse();
-            assertThat(result.reason()).contains("more pages than the overview reads");
+            assertThat(result.reason()).contains("more pages than the AI reads");
         }
     }
 

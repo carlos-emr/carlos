@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from candidate_cli_package import specification, verify_package
 from evidence_errors import EvidenceError
 from installed_package_state import query
 
@@ -116,8 +117,8 @@ def require_drugref_deferral(returncode, log_path):
         'APT did not stop solely at the DrugRef import ownership guard')
 
 
-def require_candidate_packages(version, drugref_state):
-    expected = {'carlos-ctl': ('1.4.0', 'installed'), 'carlos-emr': (version, 'installed'),
+def require_candidate_packages(version, drugref_state, *, cli_version):
+    expected = {'carlos-ctl': (cli_version, 'installed'), 'carlos-emr': (version, 'installed'),
                 'carlos-emr-drugref': (version, drugref_state)}
     rows = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${Version}\t${Status}\n',
                                     *expected], text=True, timeout=20).splitlines()
@@ -146,6 +147,9 @@ def fixture_resume_flags(command, findings, document_details):
 def qualify(context, directory, run, assertions, log_directory):
     province = context['profile'].lower()
     require(context['baseline']['tag'] == '2026.08.0-beta10', 'OSCAR 19 recovery requires published beta10')
+    target = context['target']
+    cli = specification()
+    verify_package(target['ctl']['path'], cli)
     old = contract_digest(SCHEMA / (province + '.json'))
     old_migrations = shipped_migrations(province)
     command = source_inputs(directory, province, run)
@@ -161,14 +165,13 @@ def qualify(context, directory, run, assertions, log_directory):
             'Beta10 ledger or data differs from the expected untouched target')
     assertions['pre-copy-refusal'] = True
 
-    target = context['target']
     version = subprocess.check_output(['dpkg-deb', '-f', target['emr']['path'], 'Version'],
                                       text=True, timeout=20).strip()
     status = run(['apt-get', 'install', '-y', '--no-remove', *[target[n]['path'] for n in ('ctl', 'emr', 'drugref')]],
                  'o19-package-upgrade', environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive', 'LC_ALL': 'C'},
                  check=False)
     require_drugref_deferral(status, log_directory / 'o19-package-upgrade.log')
-    require_candidate_packages(version, 'half-configured')
+    require_candidate_packages(version, 'half-configured', cli_version=cli['version'])
     new = contract_digest(SCHEMA / (province + '.json'))
     require(new != old and ledger() == before and query(history) == previous_versions
             and query(staging) == [CANARY] and not query(live)
@@ -198,7 +201,7 @@ def qualify(context, directory, run, assertions, log_directory):
     assertions['resumed-import-verified'] = True
     run(['dpkg', '--configure', 'carlos-emr-drugref'], 'o19-configure-drugref',
         environment={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
-    require_candidate_packages(version, 'installed')
+    require_candidate_packages(version, 'installed', cli_version=cli['version'])
     require(not subprocess.check_output(['dpkg', '--audit'], text=True, timeout=30).strip(),
             'Package configuration is still incomplete after the import')
     assertions['drugref-configured-after-resume'] = True

@@ -52,6 +52,41 @@ class EChartLayoutRegressionTest {
     }
 
     @Test
+    @DisplayName("should load the chart-update dialog and assets only when the feature is enabled")
+    void shouldLoadChartUpdateAssets_onlyWhenFeatureEnabled() throws IOException {
+        String layout = Files.readString(NEW_ENCOUNTER_LAYOUT, StandardCharsets.UTF_8);
+
+        // The header is a separate <jsp:include>, so the layout reads the shared flag itself.
+        assertThat(layout).contains("io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled()");
+        for (String asset : new String[] {"/css/ai-chart-updates-navigation.css",
+                "<%@ include file=\"/WEB-INF/jspf/chart-update-workflow-dialog.jspf\" %>",
+                "/js/ai-chart-updates-modal.js"}) {
+            int at = layout.indexOf(asset);
+            assertThat(at).as(asset).isPositive().isEqualTo(layout.lastIndexOf(asset));
+            int guard = layout.lastIndexOf("<c:if test=\"${chartUpdatesEnabled}\">", at);
+            assertThat(guard).as("%s must sit inside the chartUpdatesEnabled guard", asset).isPositive();
+            assertThat(layout.indexOf("</c:if>", guard)).as("%s must sit inside the chartUpdatesEnabled guard", asset)
+                    .isGreaterThan(at);
+        }
+    }
+
+    @Test
+    @DisplayName("should version chart-update assets with one shared page clock, without raw scriptlet output")
+    void shouldVersionChartUpdateAssets_withOneSharedPageClock() throws IOException {
+        String layout = Files.readString(NEW_ENCOUNTER_LAYOUT, StandardCharsets.UTF_8);
+
+        // The JSP raw-output baseline only goes down (JspOutputEncodingPolicyUnitTest), so these two assets take
+        // their cache-busting number from one java.util.Date bean through EL rather than from a raw
+        // <%= System.currentTimeMillis() %> each; the number still changes on every request.
+        assertThat(layout)
+                .contains("<jsp:useBean id=\"aiAssetClock\" class=\"java.util.Date\"/>")
+                .contains("/css/ai-chart-updates-navigation.css?v=${aiAssetClock.time}\"")
+                .contains("/js/ai-chart-updates-modal.js?v=${aiAssetClock.time}\"")
+                .doesNotContain("ai-chart-updates-navigation.css?v=<%=")
+                .doesNotContain("ai-chart-updates-modal.js?v=<%=");
+    }
+
+    @Test
     @DisplayName("should load shared scripts unconditionally for the notes fragment")
     void shouldLoadSharedScriptsUnconditionally_forNotesFragment() throws IOException {
         String jsp = Files.readString(CHART_NOTES, StandardCharsets.UTF_8);
