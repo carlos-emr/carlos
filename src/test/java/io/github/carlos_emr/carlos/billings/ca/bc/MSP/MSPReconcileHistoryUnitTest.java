@@ -37,16 +37,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.mockito.ArgumentCaptor;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.BillRow;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.PaymentRow;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.PrivatePaymentRow;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -84,10 +87,78 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         doReturn(provider).when(reconcile).getProvider(anyString(), anyInt());
     }
 
+    @Test
+    void shouldReturnGreatestSequence_regardlessOfLookupOrder() {
+        doReturn(new ArrayList<>(List.of("0000102", "0000101")),
+                new ArrayList<>(List.of("0000101", "0000102"))).when(reconcile).getSequenceNumbers("41");
+
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+    }
+
+    @Test
+    void shouldIgnoreMissingSequences_whenReadingLegacyRemittances() {
+        doReturn(new ArrayList<String>(), new ArrayList<>(List.of("0000101")),
+                new ArrayList<>(Arrays.asList(null, "", "  ")),
+                new ArrayList<>(Arrays.asList(null, "0000102", ""))).when(reconcile).getSequenceNumbers("41");
+
+        assertThat(reconcile.getMaxSeqNum("41")).isEmpty();
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000101");
+        assertThat(reconcile.getMaxSeqNum("41")).isEmpty();
+        assertThat(reconcile.getMaxSeqNum("41")).isEqualTo("0000102");
+    }
+
+    @Test
+    void shouldShowGreatestSequenceOnInvoiceList_whenSomeRemittanceRowsAreMissingSequences() {
+        Object[] row = new Object[23];
+        row[19] = 41;
+        when(invoices.findByManyThings("O", "ALL", "", "", null, false, false, false, false))
+                .thenReturn(List.<Object[]>of(row));
+        var refusal = new TeleplanC12();
+        refusal.setDataSeq("0000102");
+        refusal.setExp1("AA");
+        refusal.setExp2("");
+        var refusals = createAndRegisterMock(TeleplanC12Dao.class);
+        when(refusals.findByLocalClaimNo("0000041")).thenReturn(List.of(refusal));
+        var payment = new TeleplanS00();
+        payment.setDataSeq("0000101");
+        payment.setExp1("BB");
+        payment.setExp2("");
+        when(teleplanDao.findByOfficeNumber("0000041")).thenReturn(List.of(new TeleplanS00(), payment));
+
+        var bills = reconcile.getBills("O", "ALL", "", "");
+
+        assertThat(bills.list).singleElement().isInstanceOfSatisfying(MSPReconcile.Bill.class,
+                bill -> assertThat(bill.seqNum).isEqualTo("0000102"));
+        // The adjustment page must still identify each explanation by its own sequence.
+        assertThat(reconcile.getAllC12Records("41")).singleElement().asString().startsWith("0000102&nbsp;&nbsp;AA");
+        assertThat(reconcile.getAllS00Records("41")).singleElement().asString().startsWith("0000101&nbsp;&nbsp;BB");
+    }
+
+    @Test
+    void shouldArchiveOnlyTheIncomingSequence_whenAnOpenClaimIsSettledAfterRollover() {
+        var claim = new Billingmaster();
+        claim.setBillingstatus(MSPReconcile.SUBMITTED);
+        when(billingmasterDao.lockForRemittance(41)).thenReturn(claim);
+        when(billingmasterDao.findCurrentBillState("41")).thenReturn(
+                new BillingmasterDAO.BillStateRow("999998", "MSP", MSPReconcile.SETTLED, "27.90", "1"));
+
+        reconcile.applyRemittanceStatus(MSPReconcile.SETTLED, "41", "0000001");
+        assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
+        reconcile.applyRemittanceStatus(MSPReconcile.REFUSED, "41", "9999999");
+        reconcile.applyRemittanceStatus(MSPReconcile.REFUSED, "42", "0000002");
+
+        assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
+        var archived = ArgumentCaptor.forClass(BillingHistory.class);
+        verify(historyDao).persist(archived.capture());
+        assertThat(archived.getValue().getSeqNum()).isEqualTo("0000001");
+        verifyNoInteractions(teleplanDao);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldApplyTheSameSettlementRules_toLockedAndStandaloneClaims(boolean privateBill) {
-        var claim = new io.github.carlos_emr.carlos.entities.Billingmaster();
+        var claim = new Billingmaster();
         var invoice = new io.github.carlos_emr.carlos.commn.model.Billing();
         invoice.setBillingtype(privateBill ? MSPReconcile.BILLTYPE_PRI : "WCB");
         claim.setBillAmount("25.00");

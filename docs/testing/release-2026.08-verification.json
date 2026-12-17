@@ -1977,6 +1977,18 @@
               "container": ""
             },
             {
+              "name": "shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
+              "container": ""
+            },
+            {
               "name": "shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection",
               "container": ""
             },
@@ -6034,8 +6046,8 @@
       "requiredFamilies": {
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 51,
-        "BcBillingDaoTransactionIntegrationTest": 4,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,

@@ -69,6 +69,8 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * BC invoice list, single-bill adjust page and their saves ({@code billing/CA/BC/reprocessBill}).
@@ -168,321 +170,241 @@ public class BillingReProcessBill2Action extends ActionSupport {
         }
 
         for (BillingReProcessBill2Form frm : billingReProcessBillFormList) {
-            String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
-            String billingmasterNo = frm.getBillingmasterNo();
-            logger.debug("RETRIEVING Using {}", LogSafe.sanitize(billingmasterNo));
-            StoredBill stored = storedBill(billingmasterNo);
-            if (stored == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            int result = saveLine(frm);
+            if (result == HttpServletResponse.SC_NOT_FOUND) {
+                response.sendError(result);
                 return NONE;
             }
-            Billingmaster billingmaster = stored.billingmaster();
-            Billing bill = stored.bill();
-            String demographicNo = stored.demographicNo();
-            String invoiceNo = stored.billNumber();
-            DemographicData demoD = new DemographicData();
-            Demographic demo = demoD.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
-
-
-            String billingType = bill.getBillingtype();
-            logger.debug("type {}", LogSafe.sanitize(billingType));
-
-
-            BillingFormData billform = new BillingFormData();
-
-            ///
-            String providerNo = frm.getProviderNo(); //f
-            boolean preservePhysician = providerNo == null || providerNo.isBlank() || providerNo.equals(bill.getProviderNo());
-            if (preservePhysician) providerNo = bill.getProviderNo();
-            String demographicFirstName = demo.getFirstName(); //d
-            String demographicLastName = demo.getLastName(); //d
-
-            if (demographicLastName.length() < 2) {
-                demographicLastName += "   ";
-            }
-            if (demographicFirstName.length() < 1) {
-                demographicFirstName += "   ";
-            }
-
-            String name_verify = demographicFirstName.substring(0, 1) + " " + demographicLastName.substring(0, 2); //d
-            String billingGroupNo = preservePhysician ? billingmaster.getPayeeNo() : billform.getGroupNo(providerNo);
-            String practitionerNo = preservePhysician ? billingmaster.getPractitionerNo() : billform.getPracNo(providerNo);
-            if (!preservePhysician && (billingGroupNo == null || billingGroupNo.isBlank()
-                    || practitionerNo == null || practitionerNo.isBlank())) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a physician with billing and practitioner numbers.");
+            if (result == HttpServletResponse.SC_BAD_REQUEST) {
+                response.sendError(result, "Select a physician with billing and practitioner numbers.");
                 return NONE;
             }
-
-    //d
-    String hcNo = Objects.nonNull(demo.getHin()) ?
-            demo.getHin().trim() + (Objects.nonNull(demo.getVer()) ? demo.getVer().trim() : "")
-            : "";
-    String dependentNo = frm.getDependentNo(); //f
-
-            String visitLocation = frm.getLocationVisit(); //f
-            String clarificationCode = visitLocation.substring(0, 2); //f
-            String anatomicalArea = frm.getAnatomicalArea(); //f
-            String afterHour = frm.getAfterHours(); //f
-            String newProgram = frm.getNewProgram(); //f
-            String billingUnit = frm.getBillingUnit(); ///f
-
-            String billingServiceCode = frm.getService_code(); //f
-            String privateFee = null;
-            BigDecimal privateGstPercent = null;
-            String payment_mode = frm.getPaymentMode(); //f
-            String serviceDate = frm.getServiceDate(); //f
-            String serviceToDate = frm.getServiceToDay(); //f
-            String submissionCode = frm.getSubmissionCode(); //f
-            String exSubmissionCode = ""; //f
-            String dxCode1 = frm.getDx1(); //f
-            String dxCode2 = frm.getDx2(); //f
-            String dxCode3 = frm.getDx3(); //f
-            String dxExpansion = ""; //f
-            String serviceLocation = frm.getServiceLocation();
-            String referralFlag1 = frm.getReferalPracCD1(); //f
-            String referralNo1 = frm.getReferalPrac1(); //f
-            String referralFlag2 = frm.getReferalPracCD2(); //f
-            String referralNo2 = frm.getReferalPrac2(); //f
-            String timeCall = frm.getTimeCallRec(); //f
-            String serviceStartTime = frm.getStartTime(); //f
-            String serviceEndTime = frm.getFinishTime(); //f
-            String birthDate = DemographicData.getDob(demo); //d
-            String correspondenceCode = frm.getCorrespondenceCode(); //f
-            String claimComment = frm.getShortComment(); //f
-            String icbcClaimNo = frm.getIcbcClaim();
-
-            String billingStatus = frm.getStatus(); //f
-
-            String facilityNum = frm.getFacilityNum();
-            String facilitySubNum = frm.getFacilitySubNum();
-
-            String originalMSPNumber = Misc.forwardZero("", 20);
-
-            String oinInsurerCode = frm.getInsurerCode(); //f
-            String oinRegistrationNo = demo.getHin() + demo.getVer(); //d
-            String oinBirthdate = DemographicData.getDob(demo); //d
-            String oinFirstName = demo.getFirstName(); //d
-            String oinSecondName = ""; //d
-            String oinSurname = demo.getLastName(); //d
-            String oinSexCode = demo.getSex(); //d
-            String oinAddress = demo.getAddress(); //d
-            String oinAddress2 = demo.getCity(); //d
-            String oinAddress3 = ""; //d
-            String oinAddress4 = ""; //d
-            String oinPostalcode = demo.getPostal(); //d
-
-            String hcType = demo.getHcType(); //d
-
-            String messageNotes = frm.getMessageNotes();
-            String billRegion = CarlosProperties.getInstance().getProperty("billregion");
-            String submit = frm.getSubmit();
-            String secondSQL = null;
-
-            // If its a ICBC Bill and the status does not need to change, mark the billingStatus as ICBC NO SUB
-            billingStatus = StringUtils.isNullOrEmpty(billingStatus) && billingType.equals(MSPReconcile.BILLTYPE_ICBC) ? "I" : billingStatus;
-            if ((submit.equals(SUBMIT_RESUBMIT) || submit.equals(SUBMIT_REPROCESS_AND_RESUBMIT)) || billingStatus.equals("O")) {
-                if (!"W".equals(billingStatus) && !"I".equals(billingStatus)) {
-                    billingStatus = "O";
-                }
-
-                secondSQL = "update billing set status = '" + billingStatus + "' where billing_no ='" + invoiceNo + "'";
-            } else if (submit.equals(SUBMIT_SETTLE)) {
-                billingStatus = "S";
-            } else if (submit.equals(SUBMIT_REVERT_TO_PWE)) {
-                // Set to PWE
-                billingStatus = "E";
-            }
-
-            if (hcType.equals(billRegion)) { //if its bc go on
-                //oinInsurerCode = "";
-                oinRegistrationNo = "";
-                oinBirthdate = "";
-                oinFirstName = "";
-                oinSecondName = "";
-                oinSurname = "";
-                oinSexCode = "";
-                oinAddress = "";
-                oinAddress2 = "";
-                oinAddress3 = "";
-                oinAddress4 = "";
-                oinPostalcode = "";
-
-            } else { //other provinces
-                oinInsurerCode = hcType;
-                hcNo = "000000000";
-                name_verify = "0000";
-            }
-
-            if (submissionCode.equals("E")) {
-                String seqNum = frm.getDebitRequestSeqNum();
-                String dateRecieved = frm.getDebitRequestDate();
-                try {
-                    if (dateRecieved == null || dateRecieved.trim().isEmpty()) {
-                        throw new NumberFormatException("missing debit request date");
-                    }
-                    dateRecieved = dateRecieved.trim();
-                    Integer.parseInt(dateRecieved);
-                } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException(
-                            "BC debit request date is malformed ["
-                                    + LogSafe.sanitizeForDisplay(dateRecieved) + "]",
-                            e);
-                }
-
-                originalMSPNumber = constructOriginalMSPNumber(dataCenterId, seqNum, dateRecieved);
-            }
-            /**
-             * Check the bill type, if it has been changed by the user
-             * we need to ensure that the correct fee code is associated
-             * e.g. If bill is changed from MSP to Private, the correct private fee must be retrieved
-             *
-             */
-
-            String persistedBillType = this.getPersistedBillType(billingmasterNo);
-            if (persistedBillType != null) {
-                if (!persistedBillType.equals(billingStatus)) {
-                    //if the bill status was changed to "Bill Patient
-                    //And the persisted bill status is anything but private
-                    if (MSPReconcile.BILLPATIENT.equals(billingStatus) &&
-                            !MSPReconcile.PAIDPRIVATE.equals(persistedBillType)) {
-                        //get the correct the Private code representation
-                        //and correct code amount if applicable
-                        //yes, this is lame. Private codes are simply the standard msp
-                        //code with the letter 'A' prepended. The current db design should really
-                        //have a 'fees' associative table
-                        //get the private fee data if it exists
-                        String[] privateCodeRecord = getServiceCodePrice(billingServiceCode, true);
-                        if (privateCodeRecord != null && privateCodeRecord.length == 1) {
-                            billingServiceCode = "A" + billingServiceCode;
-                            privateFee = privateCodeRecord[0];
-                            privateGstPercent = gstPercentFor(billingServiceCode, serviceDate);
-
-                        }
-                    }
-                }
-            } else {
-                throw new RuntimeException("BILLING BC - " + new java.util.Date().toString() + " - billingmaster_no " + billingmasterNo + " doesnt't seem to have a type");
-            }
-
-            String billingServicePrice = feeAmount(payment_mode, privateFee, billingUnit, privateGstPercent,
-                    request.getParameter("billingAmount"), frm.getBillingAmount());
-            if (!preservePhysician) bill.setProviderOhipNo(practitionerNo);
-            bill.setBillingDate(MyDateFormat.getSysDate(serviceDate));
-            billingmaster.setDatacenter(dataCenterId);
-            //TODO
-            billingmaster.setPayeeNo(billingGroupNo);
-            billingmaster.setPractitionerNo(practitionerNo);
-            billingmaster.setPhn(hcNo);
-            billingmaster.setNameVerify(name_verify);
-            billingmaster.setDependentNum(dependentNo);
-            billingmaster.setBillingUnit(billingUnit);
-            billingmaster.setClarificationCode(clarificationCode);
-            billingmaster.setAnatomicalArea(anatomicalArea);
-            billingmaster.setAfterHour(afterHour);
-            billingmaster.setNewProgram(newProgram);
-            billingmaster.setBillingCode(billingServiceCode);
-            billingmaster.setBillAmount(billingServicePrice);
-            billingmaster.setPaymentMode(payment_mode);
-            billingmaster.setServiceDate(convertDate8Char(serviceDate));
-            billingmaster.setServiceToDay(serviceToDate);
-            billingmaster.setSubmissionCode(submissionCode);
-            billingmaster.setExtendedSubmissionCode(exSubmissionCode);
-            billingmaster.setDxCode1(dxCode1);
-            billingmaster.setDxCode2(dxCode2);
-            billingmaster.setDxCode3(dxCode3);
-            billingmaster.setDxExpansion(dxExpansion);
-            billingmaster.setServiceLocation(serviceLocation);
-            billingmaster.setReferralFlag1(referralFlag1);
-            billingmaster.setReferralNo1(referralNo1);
-            billingmaster.setReferralFlag2(referralFlag2);
-            billingmaster.setReferralNo2(referralNo2);
-            billingmaster.setTimeCall(timeCall);
-            billingmaster.setServiceStartTime(serviceStartTime);
-            billingmaster.setServiceEndTime(serviceEndTime);
-            billingmaster.setBirthDate(birthDate);
-            billingmaster.setCorrespondenceCode(correspondenceCode);
-            billingmaster.setClaimComment(claimComment);
-            billingmaster.setOriginalClaim(originalMSPNumber);
-            billingmaster.setFacilityNo(facilityNum);
-            billingmaster.setFacilitySubNo(facilitySubNum);
-            billingmaster.setIcbcClaimNo(icbcClaimNo);
-
-            billingmaster.setOinInsurerCode(oinInsurerCode);
-            billingmaster.setOinRegistrationNo(oinRegistrationNo);
-            billingmaster.setOinBirthdate(oinBirthdate);
-            billingmaster.setOinFirstName(oinFirstName);
-            billingmaster.setOinSecondName(oinSecondName);
-            billingmaster.setOinSurname(oinSurname);
-            billingmaster.setOinSexCode(oinSexCode);
-            billingmaster.setOinAddress(oinAddress);
-            billingmaster.setOinAddress2(oinAddress2);
-            billingmaster.setOinAddress3(oinAddress3);
-            billingmaster.setOinAddress4(oinAddress4);
-            billingmaster.setOinPostalcode(oinPostalcode);
-            try {
-                String wcbId = request.getParameter("WCBid");
-                if (wcbId != null && wcbId.length() > 0) {
-                    billingmaster.setWcbId(Integer.parseInt(wcbId));
-                }
-            } catch (Exception e) {
-                MiscUtils.getLogger().warn("warning", e);
-            }
-            bill.setProviderNo(providerNo);
-            logger.debug("WHAT IS BILL <ASTER {}", LogSafe.sanitize(String.valueOf(billingmaster.getBillingmasterNo())));
-            billingmasterDAO.update(billingmaster);
-            billingmasterDAO.update(bill);
-
-            logger.debug("type 2 {}", LogSafe.sanitize(bill.getBillingtype()));
-            logger.debug("WHAT IS BILL <ASTER2 {}", LogSafe.sanitize(String.valueOf(billingmaster.getBillingmasterNo())));
-
-
-            if (!StringUtils.isNullOrEmpty(billingStatus)) {  //What if billing status is null?? the status just doesn't get updated but everything else does??'
-                //Why does this get called??  update billing type based on the billing status.  I guess this is effective when you switch this to bill on
-                msp.updateBillingStatus(invoiceNo, billingStatus, billingmasterNo);
-            }
-            BillingHistoryDAO dao = new BillingHistoryDAO();
-            //If the adjustment amount field isn't empty, create an archive of the adjustment
-            if (frm.getAdjAmount() != null && !"".equals(frm.getAdjAmount())) {
-                double dblAdj = Math.abs(Double.valueOf(frm.getAdjAmount()).doubleValue());
-                //if 1 this adjustment is a debit
-                if ("1".equals(frm.getAdjType())) {
-                    dblAdj = dblAdj * -1.0;
-                }
-                dao.createBillingHistoryArchive(frm.getBillingmasterNo(), dblAdj, MSPReconcile.PAYTYPE_IA);
-                msp.settleIfBalanced(frm.getBillingmasterNo());
-            } else {
-                dao.createBillingHistoryArchive(billingmasterNo);
-            }
-            if (secondSQL != null) {
-                // If its an No Sub ICBC billing, it needs to be set to set back to status "O"
-                billingStatus = billingStatus.equals("I") ? "O" : billingStatus;
-                Billing b = billingDao.find(Integer.parseInt(invoiceNo));
-                if (b != null) {
-                    b.setStatus(billingStatus);
-                    billingDao.merge(b);
-                }
-
-            }
-
-            if (correspondenceCode.equals("N") || correspondenceCode.equals("B")) {
-                MSPBillingNote n = new MSPBillingNote();
-                n.addNote(billingmasterNo, LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), frm.getNotes());
-            }
-
-            if (messageNotes != null) {
-                BillingNote n = new BillingNote();
-                if (n.hasNote(billingmasterNo) || !messageNotes.trim().equals("")) {
-                    n.addNote(billingmasterNo, LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), messageNotes);
-                }
-            }
-
-
-            request.setAttribute("billingmaster_no", billingmasterNo);
-            if (submit.equals(SUBMIT_REPROCESS_AND_RESUBMIT)) {
+            request.setAttribute("billingmaster_no", frm.getBillingmasterNo());
+            if (SUBMIT_REPROCESS_AND_RESUBMIT.equals(frm.getSubmit())) {
                 request.setAttribute("close", "true");
             }
         }
         return massEdit ? "save" : "success";
+    }
+
+    /** Commit the locked claim, invoice and history together, one line at a time. */
+    private int saveLine(BillingReProcessBill2Form form) {
+        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
+            StoredBill stored = storedBill(form.getBillingmasterNo());
+            if (stored == null) {
+                return HttpServletResponse.SC_NOT_FOUND;
+            }
+            Billingmaster claim = stored.billingmaster();
+            Billing invoice = stored.bill();
+            LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+            Demographic patient = new DemographicData().getDemographic(user, stored.demographicNo());
+            if (!applyPhysician(form.getProviderNo(), invoice, claim)) {
+                return HttpServletResponse.SC_BAD_REQUEST;
+            }
+
+            LineStatus change = requestedStatus(form, invoice.getBillingtype());
+            applyPatient(patient, form.getInsurerCode(), claim);
+            applyService(form, claim);
+            applyFee(form, change.claim(), claim);
+            invoice.setBillingDate(MyDateFormat.getSysDate(form.getServiceDate()));
+
+            // The legacy DAO updates commit independently. Keep all writes on the locked entities.
+            if (!StringUtils.isNullOrEmpty(change.claim())) {
+                msp.updateBillingStatus(invoice, change.claim(), claim);
+            }
+            archiveLine(form, claim);
+            if (change.invoice() != null) {
+                invoice.setStatus(change.invoice());
+            }
+            saveNotes(form, user);
+            return HttpServletResponse.SC_OK;
+        });
+    }
+
+    /** Retain the original payee and practitioner unless a different physician was selected. */
+    private static boolean applyPhysician(String selected, Billing invoice, Billingmaster claim) {
+        if (selected == null || selected.isBlank() || selected.equals(invoice.getProviderNo())) {
+            return true;
+        }
+        BillingFormData providers = new BillingFormData();
+        String payee = providers.getGroupNo(selected);
+        String practitioner = providers.getPracNo(selected);
+        if (payee == null || payee.isBlank() || practitioner == null || practitioner.isBlank()) {
+            return false;
+        }
+        invoice.setProviderNo(selected);
+        invoice.setProviderOhipNo(practitioner);
+        claim.setPayeeNo(payee);
+        claim.setPractitionerNo(practitioner);
+        return true;
+    }
+
+    /** A null invoice status leaves the header unchanged. */
+    private record LineStatus(String claim, String invoice) { }
+
+    private static LineStatus requestedStatus(BillingReProcessBill2Form form, String type) {
+        String status = form.getStatus();
+        if (StringUtils.isNullOrEmpty(status) && MSPReconcile.BILLTYPE_ICBC.equals(type)) {
+            status = "I";
+        }
+        String button = form.getSubmit();
+        if (SUBMIT_RESUBMIT.equals(button) || SUBMIT_REPROCESS_AND_RESUBMIT.equals(button)
+                || MSPReconcile.NOTSUBMITTED.equals(status)) {
+            if (!MSPReconcile.WCB.equals(status) && !"I".equals(status)) {
+                status = MSPReconcile.NOTSUBMITTED;
+            }
+            return new LineStatus(status, "I".equals(status) ? MSPReconcile.NOTSUBMITTED : status);
+        }
+        if (SUBMIT_SETTLE.equals(button)) {
+            return new LineStatus(MSPReconcile.SETTLED, null);
+        }
+        if (SUBMIT_REVERT_TO_PWE.equals(button)) {
+            return new LineStatus(MSPReconcile.PAIDWITHEXP, null);
+        }
+        return new LineStatus(status, null);
+    }
+
+    private static void applyPatient(Demographic patient, String insurer, Billingmaster claim) {
+        String dob = DemographicData.getDob(patient);
+        claim.setBirthDate(dob);
+        boolean local = patient.getHcType().equals(CarlosProperties.getInstance().getProperty("billregion"));
+        if (local) {
+            String hin = patient.getHin();
+            claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
+            String first = Objects.toString(patient.getFirstName(), "") + " ";
+            String last = Objects.toString(patient.getLastName(), "") + "  ";
+            claim.setNameVerify(first.substring(0, 1) + " " + last.substring(0, 2));
+        } else {
+            claim.setPhn("000000000");
+            claim.setNameVerify("0000");
+        }
+        claim.setOinInsurerCode(local ? insurer : patient.getHcType());
+        claim.setOinRegistrationNo(local ? "" : Objects.toString(patient.getHin(), "") + Objects.toString(patient.getVer(), ""));
+        claim.setOinBirthdate(local ? "" : dob);
+        claim.setOinFirstName(local ? "" : patient.getFirstName());
+        claim.setOinSecondName("");
+        claim.setOinSurname(local ? "" : patient.getLastName());
+        claim.setOinSexCode(local ? "" : patient.getSex());
+        claim.setOinAddress(local ? "" : patient.getAddress());
+        claim.setOinAddress2(local ? "" : patient.getCity());
+        claim.setOinAddress3("");
+        claim.setOinAddress4("");
+        claim.setOinPostalcode(local ? "" : patient.getPostal());
+    }
+
+    private void applyService(BillingReProcessBill2Form form, Billingmaster claim) {
+        String centre = CarlosProperties.getInstance().getProperty("dataCenterId");
+        claim.setDatacenter(centre);
+        claim.setDependentNum(form.getDependentNo());
+        claim.setBillingUnit(form.getBillingUnit());
+        claim.setClarificationCode(form.getLocationVisit().substring(0, 2));
+        claim.setAnatomicalArea(form.getAnatomicalArea());
+        claim.setAfterHour(form.getAfterHours());
+        claim.setNewProgram(form.getNewProgram());
+        claim.setPaymentMode(form.getPaymentMode());
+        claim.setServiceDate(convertDate8Char(form.getServiceDate()));
+        claim.setServiceToDay(form.getServiceToDay());
+        claim.setSubmissionCode(form.getSubmissionCode());
+        claim.setExtendedSubmissionCode("");
+        claim.setDxCode1(form.getDx1());
+        claim.setDxCode2(form.getDx2());
+        claim.setDxCode3(form.getDx3());
+        claim.setDxExpansion("");
+        claim.setServiceLocation(form.getServiceLocation());
+        claim.setReferralFlag1(form.getReferalPracCD1());
+        claim.setReferralNo1(form.getReferalPrac1());
+        claim.setReferralFlag2(form.getReferalPracCD2());
+        claim.setReferralNo2(form.getReferalPrac2());
+        claim.setTimeCall(form.getTimeCallRec());
+        claim.setServiceStartTime(form.getStartTime());
+        claim.setServiceEndTime(form.getFinishTime());
+        claim.setCorrespondenceCode(form.getCorrespondenceCode());
+        claim.setClaimComment(form.getShortComment());
+        claim.setOriginalClaim(originalClaim(form, centre));
+        claim.setFacilityNo(form.getFacilityNum());
+        claim.setFacilitySubNo(form.getFacilitySubNum());
+        claim.setIcbcClaimNo(form.getIcbcClaim());
+
+        String wcbId = request.getParameter("WCBid");
+        if (wcbId != null && !wcbId.isEmpty()) {
+            try {
+                claim.setWcbId(Integer.parseInt(wcbId));
+            } catch (NumberFormatException invalid) {
+                logger.warn("Ignoring an invalid WorkSafeBC form number during billing correction");
+            }
+        }
+    }
+
+    private String originalClaim(BillingReProcessBill2Form form, String centre) {
+        if (!"E".equals(form.getSubmissionCode())) {
+            return Misc.forwardZero("", 20);
+        }
+        String date = Objects.toString(form.getDebitRequestDate(), "").trim();
+        try {
+            Integer.parseInt(date);
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("BC debit request date is malformed ["
+                    + LogSafe.sanitizeForDisplay(date) + "]", invalid);
+        }
+        return constructOriginalMSPNumber(centre, form.getDebitRequestSeqNum(), date);
+    }
+
+    /** Only a transition to Bill Patient can replace the submitted fee with a private fee. */
+    private void applyFee(BillingReProcessBill2Form form, String status, Billingmaster claim) {
+        String previous = claim.getBillingstatus().trim();
+        String code = form.getService_code();
+        String privateFee = null;
+        BigDecimal gst = null;
+        if (MSPReconcile.BILLPATIENT.equals(status) && !status.equals(previous)
+                && !MSPReconcile.PAIDPRIVATE.equals(previous)) {
+            privateFee = getPrivateCodePrice(code);
+            if (privateFee != null) {
+                code = "A" + code;
+                gst = gstPercentFor(code, form.getServiceDate());
+            }
+        }
+        claim.setBillingCode(code);
+        claim.setBillAmount(feeAmount(form.getPaymentMode(), privateFee, form.getBillingUnit(), gst,
+                request.getParameter("billingAmount"), form.getBillingAmount()));
+    }
+
+    private void archiveLine(BillingReProcessBill2Form form, Billingmaster claim) {
+        BillingHistoryDAO history = new BillingHistoryDAO();
+        String number = form.getBillingmasterNo();
+        String adjustment = form.getAdjAmount();
+        if (adjustment == null || adjustment.isEmpty()) {
+            history.createBillingHistoryArchive(number);
+            return;
+        }
+        double amount;
+        try {
+            amount = Math.abs(Double.parseDouble(adjustment));
+        } catch (NumberFormatException invalid) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment", invalid);
+        }
+        if (!Double.isFinite(amount)) {
+            throw new IllegalArgumentException("Invalid BC billing adjustment");
+        }
+        if ("1".equals(form.getAdjType())) {
+            amount = -amount;
+        }
+        history.createBillingHistoryArchive(number, amount, MSPReconcile.PAYTYPE_IA);
+        msp.settleIfBalanced(number, claim::setBillingstatus);
+    }
+
+    private static void saveNotes(BillingReProcessBill2Form form, LoggedInInfo user) {
+        String number = form.getBillingmasterNo();
+        String correspondence = form.getCorrespondenceCode();
+        if ("N".equals(correspondence) || "B".equals(correspondence)) {
+            new MSPBillingNote().addNote(number, user.getLoggedInProviderNo(), form.getNotes());
+        }
+        String message = form.getMessageNotes();
+        if (message != null) {
+            BillingNote notes = new BillingNote();
+            if (notes.hasNote(number) || !message.trim().isEmpty()) {
+                notes.addNote(number, user.getLoggedInProviderNo(), message);
+            }
+        }
     }
 
     /** The bill being saved, with the patient and invoice number it is stored under. */
@@ -496,9 +418,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
      * @return the bill, or {@code null} when no BC bill has that number
      */
     StoredBill storedBill(String number) {
-        Billingmaster billingmaster = billingmasterDAO.getBillingMasterByBillingMasterNo(number);
-        Billing bill = billingmaster == null ? null : billingmasterDAO.getBilling(billingmaster.getBillingNo());
-        if (bill == null) {
+        Billingmaster target = billingmasterDAO.getBillingMasterByBillingMasterNo(number);
+        if (target == null) {
+            return null;
+        }
+        // Match export and WorkSafeBC lock order. Recheck membership after waiting for the locks.
+        Billing bill = billingDao.findForUpdate(target.getBillingNo());
+        Billingmaster billingmaster = billingmasterDAO.lockForRemittance(target.getBillingmasterNo());
+        if (bill == null || billingmaster == null || billingmaster.getBillingNo() != target.getBillingNo()) {
             return null;
         }
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
@@ -629,15 +556,9 @@ public class BillingReProcessBill2Action extends ActionSupport {
                 .getCurrentPercent() : null;
     }
 
-    private String[] getServiceCodePrice(String billingServiceCode, boolean usePrefix) {
-        String prepend = usePrefix ? "A" : "";
-        String price = LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
-                .findFirstPrice(prepend + billingServiceCode));
-        return price == null ? null : new String[]{price};
-    }
-
-    private String getPersistedBillType(String billingmasterNo) {
-        return LegacyReadResult.orNull(() -> SpringUtils.getBean(BillingmasterDAO.class).findBillStatus(billingmasterNo));
+    private String getPrivateCodePrice(String billingServiceCode) {
+        return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
+                .findFirstPrice("A" + billingServiceCode));
     }
 
     /**
