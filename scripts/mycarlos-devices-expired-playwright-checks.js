@@ -19,7 +19,7 @@ const root = path.join(__dirname, '..');
 
 const unescape = value => value.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 const english = Object.fromEntries(fs.readFileSync(path.join(root, 'src/main/resources/oscarResources_en.properties'), 'utf8')
-  .split('\n').filter(line => /^(mycarlos\.approval\.|demographic\.portal\.refresh=)/.test(line)).map(line => {
+  .split('\n').filter(line => /^(mycarlos\.approval\.|mycarlos\.delivery\.sending|demographic\.portal\.refresh=)/.test(line)).map(line => {
     const split = line.indexOf('='); return [line.slice(0, split), unescape(line.slice(split + 1).trim())];
   }));
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'); // nosemgrep: javascript.audit.detect-replaceall-sanitization.detect-replaceall-sanitization -- Test-only: escapes this repo's own English label file into a synthetic fixture page; no user input reaches it.
@@ -35,7 +35,8 @@ function markup() {
     `<li data-key="${escape(label)}">${escape(english[`mycarlos.approval.${label}`] ?? '')}</li>`).join('');
   html = html.replace(/<c:forTokens[\s\S]*?<\/c:forTokens>/, list)
     .replace(/<\/?c:if[^>]*>/g, '')
-    .replace(/<fmt:message key="([^"]+)"\/>/g, (_, key) => escape(english[key] ?? ''))
+    // The sending labels keep {0} for the panel to fill with the patient's date.
+    .replace(/<fmt:message key="([^"]+)"(?:\/>|><fmt:param value="\{0\}"\/><\/fmt:message>)/g, (_, key) => escape(english[key] ?? ''))
     .replace(/data-patient="[^"]*"/, 'data-patient="123"')
     .replace(/data-endpoint="[^"]*"/, 'data-endpoint="/demographic/portalDeviceApproval"')
     .replace(/data-write="[^"]*"/, 'data-write="true"');
@@ -54,6 +55,8 @@ const CASES = {
   expiredOnly: { refusedRequests: ['challenge_expired', 'challenge_expired'], pending: [row(1, OLD, true)], devices: [] },
   expiredNothingListed: { refusedRequests: ['challenge_expired'], pending: [], devices: [] },
   pendingOnly: { refusedRequests: [], pending: [row(2, VALID, false)], devices: [] },
+  stoppedAndPaused: { refusedRequests: [], pending: [row(2, VALID, false)], devices: [],
+    sending: { stopped: true, by: 'device', at: '2026-11-10' }, clinicCodesPaused: true },
   // Portal's order puts the expired request first; the one staff can approve must still come first.
   both: { refusedRequests: ['challenge_expired', 'challenge_expired'], pending: [row(1, OLD, true), row(2, VALID, false)], devices: [] },
   otherRefusal: { refusedRequests: ['challenge_expired', 'publication_pending'], pending: [row(2, VALID, false)], devices: [] },
@@ -155,6 +158,14 @@ async function checkPanel(browser, url, calls, setCase, throwIfCancelled) {
   assert.equal(await entries.nth(0).locator('pre').textContent(), VALID);
   assert.equal(await entries.nth(0).locator('form').count(), 1);
   console.log('PASS only a pending request: no status text, the approve form is shown');
+
+  await refresh('stoppedAndPaused');
+  assert.deepEqual(await page.locator('#mycarlos-devices-list > p').allTextContents(), [
+    english['mycarlos.delivery.sendingStopped.app'].replace('{0}', '2026-11-10'),
+    english['mycarlos.approval.codes.paused'],
+  ]);
+  assert.equal(await entries.locator('form').count(), 1);
+  console.log('PASS patient stop and clinic code pause both appear above the staff approval form');
 
   await refresh('both');
   assert.equal(await status.textContent(), '', 'nothing about expiry above a request staff can approve');

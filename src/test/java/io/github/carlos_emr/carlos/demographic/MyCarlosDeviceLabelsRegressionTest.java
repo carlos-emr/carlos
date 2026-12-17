@@ -68,6 +68,17 @@ class MyCarlosDeviceLabelsRegressionTest {
         return new TreeSet<>(Arrays.asList(list.group(1).split(",")));
     }
 
+    /** The patient's "stop sending" lines, listed one by one with the Send dialog's own message keys. */
+    private static final Pattern SENDING_LABEL = Pattern.compile(
+            "<li data-key=\"(sending\\.[a-zA-Z]+)\"><fmt:message key=\"(mycarlos\\.delivery\\.[a-zA-Z.]+)\"><fmt:param value=\"\\{0}\"/></fmt:message></li>");
+
+    private static java.util.Map<String, String> sendingLabels() throws IOException {
+        Matcher match = SENDING_LABEL.matcher(Files.readString(JSP, StandardCharsets.UTF_8));
+        java.util.Map<String, String> keys = new java.util.TreeMap<>();
+        while (match.find()) keys.put(match.group(1), match.group(2));
+        return keys;
+    }
+
     private static Set<String> scriptLabels() throws IOException {
         String script = Files.readString(SCRIPT, StandardCharsets.UTF_8);
         Set<String> keys = new TreeSet<>();
@@ -89,9 +100,23 @@ class MyCarlosDeviceLabelsRegressionTest {
     @Test
     @DisplayName("should list every label the script uses, the earlier-expired notice included")
     void shouldListEveryScriptLabel_inTheJsp() throws IOException {
-        Set<String> listed = listedLabels();
+        Set<String> listed = new TreeSet<>(listedLabels());
+        listed.addAll(sendingLabels().keySet());
         assertThat(scriptLabels()).contains("none", "status.expired", "status.earlierExpired", "status.unavailable");
         assertThat(listed).containsAll(scriptLabels());
+    }
+
+    @Test
+    @DisplayName("should show the patient's stop-sending line with the Send dialog's translated text")
+    void shouldTranslateEverySendingLine_inAllFiveBundles() throws IOException {
+        var sending = sendingLabels();
+        assertThat(sending).containsOnlyKeys("sending.stoppedPortal", "sending.stoppedApp", "sending.resumed");
+        for (String locale : LOCALES) {
+            Properties texts = bundle(locale);
+            for (String key : sending.values()) {
+                assertThat(texts.getProperty(key)).as(locale + " " + key).isNotBlank().contains("{0}");
+            }
+        }
     }
 
     @Test

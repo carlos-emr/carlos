@@ -145,6 +145,7 @@ migration/
            V1.0.88__appointment_reminder.sql  # appointment email reminders (#5887)
            V1.0.92__portal_booking_offer_visit_mode.sql  # portal offered-time visit mode (#3850), was V1.0.85
            V1.0.101__sms_reminder_expiry.sql  # a text's send deadline (#884)
+           V1.0.104__mycarlos_sending_stopped_events.sql  # myCARLOS patient stop/resume delivery events
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -173,9 +174,10 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest version on `develop` is `common/V1.0.101`
-(the SMS reminder deadline). Use `V1.0.102` or higher for new migrations in any location.
-Versions `V1.0.89`–`V1.0.91` and `V1.0.93`–`V1.0.100` were left for open pull requests.
+`V1.0.3` onward is a forward delta. The highest version on `develop` is `common/V1.0.104`
+(myCarlos stop and resume events), following the SMS reminder deadline in `common/V1.0.101`.
+Use `V1.0.105` or higher for new migrations in any location. Versions `V1.0.89`–`V1.0.91`,
+`V1.0.93`–`V1.0.100` and `V1.0.102`–`V1.0.103` were left for open pull requests.
 Renumber pending migrations below the current maximum, including those in #4136 and #4487,
 before merging them into `develop`.
 
@@ -271,7 +273,7 @@ renumbered or not merged. Apply the present migrations in version order;
 do not enable `outOfOrder` to fill gaps. The version line is global:
 the shared `common/` line is in EVERY database's path, and on an **already-migrated database**
 Flyway (no `outOfOrder`) never applies a new migration numbered below the highest it has already
-run — `V1.0.101` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
+run — `V1.0.104` on both BC and Ontario. A hypothetical new `bc/V1.0.11` would
 apply fine on a fresh install (version order places it before `common/V1.0.81`) but would silently
 never run on existing BC databases and would fail `flyway validate` there — so never number a new
 migration at or below the global high-water mark, even if that number was only ever used under the
@@ -292,7 +294,7 @@ applied `V1.0.86`, so it refuses them too and needs the same rebuild.
 
 The 2026.08 back-merge adds the release migrations from `V1.0.59.71` through
 `V1.0.59.84`. A pre-merge `develop` database that already applied higher
-versions, including `V1.0.101`, also needs the rebuild below.
+versions, including `V1.0.101` or `V1.0.104`, also needs the rebuild below.
 
 When updating an existing install from the pre-merge `develop` snapshot
 (`736076a522c`), rebuild its database from the combined chain. Those Ontario

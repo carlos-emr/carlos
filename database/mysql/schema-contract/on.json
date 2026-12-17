@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "5cca020266a39fa7ce93900382b946e2ac309623caded6bf60fc124badfc72a4",
+ "migration_sha256": "cc6f0aebfe2ad9e86ab0fa0f625ed42cd7f5545123b72fd73b9f053848165749",
  "province": "on",
  "schema": {
   "checks": [
@@ -62,7 +62,7 @@
    [
     "mycarlos_delivery_event",
     "chk_mycarlos_event_kind",
-    "`kind` in ('picked_up','expired','removed','device_removed','anchor')"
+    "`kind` in ('picked_up','expired','removed','device_removed','anchor','sending_stopped','sending_resumed')"
    ],
    [
     "mycarlos_delivery_event",
