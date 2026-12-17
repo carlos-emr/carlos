@@ -798,6 +798,93 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  providerStampMissing: providerStampMissing,\n"
             + "};";
 
+    // The grant, not the page, supplies the expected sources. Chromium applies the
+    // actual clipping chain, including positioned images and display:contents. Extend
+    // the observer root to later pages while retaining clips imposed by ancestors.
+    static final String CHECK_REQUIRED_SIGNATURES_JS = """
+            function(required) {
+              const root = document.documentElement;
+              // The server has validated one positive integer per URL. Compare record
+              // IDs for screen-only duplicates, but verify the exact URL of each print copy.
+              const recordId = src => Number(new URL(src, location.href).searchParams.get('digitalSignatureId'));
+              const pending = new Set(required.map(recordId));
+              const images = [];
+              for (const [index, src] of required.entries()) {
+                const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
+                if (!img) return false;
+                // Print CSS can hide a screen copy with any selector. A hidden
+                // copy never clears the requirement for this record.
+                if (!img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
+                  continue;
+                }
+                if (!img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
+                  return false;
+                }
+                // Neither checkVisibility nor geometric intersection measures
+                // alpha after a mask or an arbitrary SVG filter. Fail closed
+                // for those effects on a signature or one of its containers.
+                for (let node = img; node; node = node.parentElement) {
+                  const style = getComputedStyle(node);
+                  if (style.display === 'contents') continue;
+                  if (style.maskImage !== 'none' || style.filter.includes('url(') ||
+                      style.filter.split(' ').includes('opacity(0)')) return false;
+                }
+                const box = img.getBoundingClientRect();
+                if (box.width <= 0 || box.height <= 0 || box.right + window.scrollX <= 0 || box.bottom + window.scrollY <= 0) {
+                  return false;
+                }
+                pending.delete(recordId(src));
+                images.push(img);
+              }
+              if (pending.size) return false;
+              return new Promise(resolve => {
+                const finish = ok => {
+                  observer.disconnect();
+                  clearTimeout(timeout);
+                  resolve(ok);
+                };
+                const observer = new IntersectionObserver(entries => {
+                  finish(entries.length === images.length && entries.every(entry =>
+                      entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0));
+                }, {rootMargin: window.scrollY + 'px ' + root.scrollWidth + 'px ' + root.scrollHeight + 'px ' + window.scrollX + 'px'});
+                const timeout = setTimeout(() => finish(false), 3000);
+                images.forEach(image => observer.observe(image));
+              });
+            }
+            """;
+
+    static void verifyRequiredSignatures(RenderBrowser browser, List<String> required, boolean finalLayout)
+            throws PDFGenerationException {
+        if (required == null) {
+            throw new PDFGenerationException("Required eForm signature information is unavailable.");
+        }
+        if (required.isEmpty()) {
+            return;
+        }
+        // Stop author timers and beforeprint handlers before observing the final layout.
+        // A separate Chromium world sees the same DOM and can still receive the observer
+        // callback while scripts in the page are disabled. The browser is single-use.
+        if (finalLayout) {
+            browser.executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
+        }
+        JsonNode tree = OBJECT_MAPPER.valueToTree(browser.executeCdpCommand("Page.getFrameTree", Map.of()));
+        String frameId = tree.at("/frameTree/frame/id").asText("");
+        if (frameId.isBlank()) {
+            throw new PDFGenerationException("The eForm print frame is unavailable.");
+        }
+        Object context = browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", frameId))
+                .get("executionContextId");
+        if (!(context instanceof Number)) {
+            throw new PDFGenerationException("The eForm signature check is unavailable.");
+        }
+        Map<String, Object> response = browser.executeCdpCommand("Runtime.callFunctionOn", Map.of(
+                "executionContextId", context, "functionDeclaration", CHECK_REQUIRED_SIGNATURES_JS,
+                "arguments", List.of(Map.of("value", required)), "awaitPromise", true, "returnByValue", true));
+        if (!(response.get("result") instanceof Map<?, ?> result) || !Boolean.TRUE.equals(result.get("value"))) {
+            throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
+        }
+    }
+
     /**
      * Applies the JVM-computed {@code @page} sizing CSS (argument 0) into a dedicated style element,
      * so Chromium's {@code Page.printToPDF} with {@code preferCSSPageSize:true} sizes each printed
@@ -1184,6 +1271,15 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // form (the Rich Text Letter) authored no pageN divs, so we inject no @page size and let the
             // form's own @page rules or Chromium's default paper drive natural pagination.
             PageGeometry geometry = readPageGeometry(js.executeScript(COMPUTE_PAGE_GEOMETRY_JS));
+            var grant = EFormRenderTokenService.getInstance().peek(renderLease.token());
+            List<String> requiredSignatures = grant == null ? null : grant.requiredSignatures();
+            // Apply page clipping before any offer to approve other omissions.
+            // Check again with scripts stopped immediately before printing.
+            List<PageSize> pageSizes = geometry.pages();
+            if (!pageSizes.isEmpty()) {
+                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
+            }
+            verifyRequiredSignatures(js, requiredSignatures, false);
             // Emitted HERE, immediately after the scan and before any branch below can throw.
             // The withheld case is the one that most needs this, and it exits through
             // EformContentUnavailableException a few lines down — logging it later would make the
@@ -1253,10 +1349,6 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 logger.warn("Browser eForm renderer produced advisory-only issues: fdid={} advisories={} [{}]",
                         fdid, completeness.advisoryIssueCount(), completeness.describe(false));
             }
-            List<PageSize> pageSizes = geometry.pages();
-            if (!pageSizes.isEmpty()) {
-                js.executeScript(INJECT_PAGE_SIZE_CSS_JS, buildPageSizeCss(pageSizes));
-            }
             if (geometry.excludedCount() > 0) {
                 // Authored in-flow content outside the pageN divs was excluded from the printed PDF
                 // (legacy region-capture parity — interstitial flow content would shift every later
@@ -1271,6 +1363,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
+            verifyRequiredSignatures(js, requiredSignatures, true);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 

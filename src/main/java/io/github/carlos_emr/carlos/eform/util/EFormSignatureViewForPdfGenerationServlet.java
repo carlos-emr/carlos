@@ -114,7 +114,7 @@ public final class EFormSignatureViewForPdfGenerationServlet extends HttpServlet
             // retrieve a signature that eForm actually references. Without this, a valid render token
             // (or any local process holding one) could enumerate arbitrary signature ids and pull an
             // unrelated patient's signature image into the generated PDF.
-            if (!isSignatureReferencedByEform(grant.fdid(), signatureIdParam)) {
+            if (!isSignatureReferencedByEform(grant.fdid(), signatureIdParam, request.getContextPath())) {
                 logger.warn("Rejected signature fetch for a digitalSignatureId not referenced by the render's eForm");
                 response.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
@@ -216,7 +216,7 @@ public final class EFormSignatureViewForPdfGenerationServlet extends HttpServlet
      * unrelated signature. The comparison is on the numeric string so an unbounded stored id cannot
      * throw while parsing.
      */
-    static boolean isSignatureReferencedByEform(int fdid, String signatureId) {
+    static boolean isSignatureReferencedByEform(int fdid, String signatureId, String contextPath) {
         EFormValueDao eFormValueDao = SpringUtils.getBean(EFormValueDao.class);
         List<EFormValue> storedValues = eFormValueDao.findByFormDataId(fdid);
         if (storedValues == null) {
@@ -227,6 +227,21 @@ public final class EFormSignatureViewForPdfGenerationServlet extends HttpServlet
         for (EFormValue value : storedValues) {
             String stored = value.getVarValue();
             if (stored == null) {
+                continue;
+            }
+            if ("signatureValue".equals(value.getVarName())) {
+                // A pad is a single reference. Reuse the composer's parser so an encoded id
+                // grants only the requested image, and duplicate ids grant neither.
+                var pad = EFormRenderPdfHtmlComposer.resolvePdfSignature(stored, contextPath);
+                if (pad != null && signatureId.equals(pad.id())) {
+                    return true;
+                }
+                continue;
+            }
+            if ("Letter".equals(value.getVarName())) {
+                if (EFormRenderPdfHtmlComposer.letterReferencesSignature(stored, contextPath, signatureId)) {
+                    return true;
+                }
                 continue;
             }
             Matcher matcher = DIGITAL_SIGNATURE_ID_REFERENCE.matcher(stored);

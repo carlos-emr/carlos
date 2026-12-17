@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer;
 import io.github.carlos_emr.carlos.eform.util.EFormSavedRenderResponse;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -228,29 +229,9 @@ public class AddEForm2Action extends ActionSupport {
         return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
     }
 
-    /**
-     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
-     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
-     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
-     * the signature ownership lookup) checks it again before using it.
-     */
-    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
-            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
-
-    /**
-     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
-     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
-     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
-     */
+    /** Save accepts the same local pad references the PDF renderer can resolve after an import. */
     static boolean isLocalSignatureReference(String value, String contextPath) {
-        if (value == null) return false;
-        if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
-                .normalizePdfSignatureUrl(value, contextPath) != null) {
-            return true;
-        }
-        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
-        return otherContext.matches() && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
-                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
+        return EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(value, contextPath) != null;
     }
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.

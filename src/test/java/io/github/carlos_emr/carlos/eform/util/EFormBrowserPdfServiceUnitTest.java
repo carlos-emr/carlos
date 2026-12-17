@@ -69,6 +69,68 @@ import static org.mockito.Mockito.when;
 class EFormBrowserPdfServiceUnitTest {
 
     @Test
+    void shouldStopBeforeQueuingSignatureOutput_whenTheSavedFormHasDisappeared() {
+        var missingForm = mock(EFormBrowserPdfService.SavedEformReads.class);
+        Runnable waiting = mock(Runnable.class);
+
+        assertThatThrownBy(() -> new EFormBrowserPdfService().renderSavedEformPdf(
+                null, 4321, null, missingForm, waiting))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("eForm was not found");
+        org.mockito.Mockito.verifyNoInteractions(waiting);
+    }
+
+    @Test
+    void shouldBlockRelease_whenAPrintSignatureOrItsExpectationIsUnavailable() throws PDFGenerationException {
+        RenderBrowser browser = mock(RenderBrowser.class);
+        List<String> signatures = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
+        EFormBrowserPdfService.verifyRequiredSignatures(browser, List.of(), true);
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, null, false))
+                .isInstanceOf(PDFGenerationException.class);
+        org.mockito.Mockito.verifyNoInteractions(browser);
+
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("frame");
+        when(browser.executeCdpCommand("Page.getFrameTree", Map.of()))
+                .thenReturn(Map.of("frameTree", Map.of("frame", Map.of("id", "root"))));
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("check");
+        when(browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root")))
+                .thenReturn(Map.of("executionContextId", 12L));
+        when(browser.executeCdpCommand(eq("Runtime.callFunctionOn"), anyMap()))
+                .thenReturn(Map.of(), Map.of("result", Map.of("value", false)), Map.of("result", Map.of("value", true)));
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("print layout");
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("print layout");
+        EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures, false);
+        org.mockito.Mockito.verify(browser, org.mockito.Mockito.never())
+                .executeCdpCommand(eq("Emulation.setScriptExecutionDisabled"), anyMap());
+    }
+
+    @Test
+    void shouldFreezePageBeforeObservingClipping_whenVerifyingFinalSignatures() throws PDFGenerationException {
+        RenderBrowser browser = mock(RenderBrowser.class);
+        List<String> expected = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
+        when(browser.executeCdpCommand("Page.getFrameTree", Map.of()))
+                .thenReturn(Map.of("frameTree", Map.of("frame", Map.of("id", "root"))));
+        when(browser.executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root")))
+                .thenReturn(Map.of("executionContextId", 12L));
+        when(browser.executeCdpCommand(eq("Runtime.callFunctionOn"), anyMap()))
+                .thenReturn(Map.of("result", Map.of("value", true)), Map.of("result", Map.of("value", false)));
+
+        EFormBrowserPdfService.verifyRequiredSignatures(browser, expected, true);
+        var order = org.mockito.Mockito.inOrder(browser);
+        order.verify(browser).executeCdpCommand("Emulation.setScriptExecutionDisabled", Map.of("value", true));
+        order.verify(browser).executeCdpCommand("Page.getFrameTree", Map.of());
+        order.verify(browser).executeCdpCommand("Page.createIsolatedWorld", Map.of("frameId", "root"));
+        order.verify(browser).executeCdpCommand("Runtime.callFunctionOn", Map.of(
+                "executionContextId", 12L, "functionDeclaration", EFormBrowserPdfService.CHECK_REQUIRED_SIGNATURES_JS,
+                "arguments", List.of(Map.of("value", expected)), "awaitPromise", true, "returnByValue", true));
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, expected, true))
+                .isInstanceOf(PDFGenerationException.class);
+    }
+
+    @Test
     void shouldAbortBeforeStartingBrowser_whenRenderThreadIsInterrupted() {
         int permits = EFormBrowserPdfService.RENDER_SLOTS.availablePermits();
         Thread.currentThread().interrupt();
