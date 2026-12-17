@@ -457,6 +457,19 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
     }
 
     @Test
+    void shouldKeepExistingReferenceChecks_whenTheFieldIsNeitherALetterNorAPad() {
+        EFormValue field = new EFormValue();
+        field.setVarName("customField");
+        field.setVarValue("/carlos/imageRenderingServlet?digitalSignatureId=42");
+        EFormValueDao dao = mock(EFormValueDao.class);
+        when(dao.findByFormDataId(4321)).thenReturn(List.of(field));
+        registerMock(EFormValueDao.class, dao);
+
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isTrue();
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "43", "/carlos")).isFalse();
+    }
+
+    @Test
     void shouldDenyBothImages_whenPadContainsEncodedDuplicate() {
         registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, "42&digitalSignature%49d=43"));
         assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isFalse();

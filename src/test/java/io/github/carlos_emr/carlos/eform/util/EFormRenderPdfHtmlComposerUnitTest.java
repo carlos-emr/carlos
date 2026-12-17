@@ -842,10 +842,11 @@ class EFormRenderPdfHtmlComposerUnitTest {
         assertThat(letter.getVarValue()).isEqualTo(original);
     }
 
-    @Test
-    void shouldStopRendering_whenAnEmbeddedSignatureIsAmbiguous() {
-        EFormValue letter = eformValue("Letter", "<img src='/oscar/imageRenderingServlet?source=signature_stored"
-                + "&amp;digitalSignatureId=42&amp;digitalSignatureId=43'>");
+    @ParameterizedTest
+    @CsvSource({"source=signature_stored&amp;digitalSignatureId=42&amp;digitalSignatureId=43",
+            "digitalSignatureId=42&amp;digitalSignatureId=43"})
+    void shouldStopRendering_whenAnEmbeddedSignatureIsAmbiguous(String query) {
+        EFormValue letter = eformValue("Letter", "<img src='/oscar/imageRenderingServlet?" + query + "'>");
         EForm form = mockEformWithHtml("");
         assertThatThrownBy(() -> EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(letter), "/carlos", "carlos", null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("letter signature");
