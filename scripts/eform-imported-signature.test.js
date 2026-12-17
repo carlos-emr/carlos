@@ -24,7 +24,7 @@ function openPad(value, signatureContext = '/carlos') {
   };
   vm.runInNewContext(jsp.slice(jsp.indexOf('function signatureUrl('), jsp.lastIndexOf('<%')), context);
   context.signatureControl.initialize({ eform: true, demographicNo: '1', width: 200, height: 60 });
-  return { window, display, field };
+  return { window, display, field, context };
 }
 
 test('an imported OSCAR pad displays the local original and keeps the saved reference until re-signing', () => {
@@ -85,30 +85,62 @@ test('opening an unresolved pad neither shows a different mark nor clears the sa
   }
 });
 
-test('the PDF renderer requires the mapped image before considering an incomplete-output approval', () => {
+test('a letter displays the local image and only restores an unchanged signature on save', () => {
+  const { context } = openPad('');
+  const control = fs.readFileSync(path.join(__dirname, '../src/main/webapp/library/eforms/imageControl.js'), 'utf8');
+  const original = '/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=42&r=304';
+  const attrs = { src: original };
+  const img = {
+    attr(key, next) { if (next === undefined) return attrs[key]; attrs[key] = next; },
+    removeAttr(key) { delete attrs[key]; },
+  };
+  const images = { each(callback) { callback.call(img); } };
+  const node = { append() { return this; }, find() { return images; }, html() { return attrs.src; } };
+  const $ = element => element === img ? img : node;
+  $.fn = images;
+  context.jQuery = $;
+  context.document.implementation = { createHTMLDocument() { return {}; } };
+  vm.runInNewContext(control, context);
+  const local = '/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=42';
+  assert.equal(images.convertImagePaths(original), local);
+  assert.equal(images.restoreImagePaths(local), original);
+  assert.deepEqual(attrs, { src: original });
+  images.convertImagePaths(original);
+  attrs.src = 'replacement.png';
+  assert.equal(images.restoreImagePaths(attrs.src), 'replacement.png');
+  assert.deepEqual(attrs, { src: 'replacement.png' });
+  attrs.src = 'https://example.invalid' + original;
+  assert.equal(images.convertImagePaths(attrs.src), 'https://example.invalid' + original);
+});
+
+test('print layout requires each expected signature even if the form has removed the entire pad', () => {
   const java = fs.readFileSync(path.join(__dirname,
     '../src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java'), 'utf8');
-  // Exercise the actual check run by WebDriver after the images settle.
-  const lines = java.split('\n');
-  const start = lines.findIndex(line => line.includes('const signatureImage = document.querySelector'));
-  const end = lines.findIndex(line => line.includes('if (signatureImage && signatureImage.complete'));
-  assert.ok(start > 0 && end > start);
-  const script = lines.slice(start, end).filter(line => line.trim().startsWith('+'))
-    .map(line => JSON.parse(line.slice(line.indexOf('"')))).join('');
+  const script = /CHECK_REQUIRED_SIGNATURES_JS = """([\s\S]*?)""";/.exec(java)[1];
   const location = new URL('https://clinic.example/carlos/render');
   const src = '/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42';
-  const loaded = { complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href };
-  function check(image, marker = { dataset: { src } }) {
+  const loaded = {
+    complete: true, naturalWidth: 200, currentSrc: new URL(src, location).href,
+    checkVisibility: options => options.opacityProperty && options.visibilityProperty,
+    getBoundingClientRect: () => ({ width: 200, height: 60, right: 236, bottom: 140 }),
+  };
+  function check(images, expected = [src]) {
     const document = {
-      querySelector: selector => selector === '#signatureDisplay img' ? image : null,
-      getElementById: id => id === 'carlos-required-pad' ? marker : null,
+      querySelector: selector => images[Number(/data-carlos-required-signature="(\d+)"/.exec(selector)[1])],
     };
-    vm.runInNewContext(script, { document, URL, location });
+    return vm.runInNewContext('(function(){' + script + '})(expected)', {
+      document, URL, location, expected, window: { scrollX: 0, scrollY: 0 },
+    });
   }
-  check(loaded);
-  check(null, null); // Unsigned form.
+  assert.equal(check([loaded]), true);
+  assert.equal(check([], []), true);
+  const second = { ...loaded, currentSrc: loaded.currentSrc + '1' };
+  assert.equal(check([loaded, second], [src, src + '1']), true);
+  assert.equal(check([loaded, loaded], [src, src + '1']), false);
+  assert.equal(check([loaded], [src, src + '1']), false);
   for (const image of [null, { ...loaded, complete: false }, { ...loaded, naturalWidth: 0 },
-    { ...loaded, currentSrc: loaded.currentSrc + '1' }]) {
-    assert.throws(() => check(image), /Required imported eForm signature unavailable/);
+    { ...loaded, currentSrc: loaded.currentSrc + '1' }, { ...loaded, checkVisibility: () => false },
+    { ...loaded, getBoundingClientRect: () => ({ width: 0, height: 0, right: 0, bottom: 0 }) }]) {
+    assert.equal(check([image]), false);
   }
 });

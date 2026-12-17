@@ -69,6 +69,22 @@ import static org.mockito.Mockito.when;
 class EFormBrowserPdfServiceUnitTest {
 
     @Test
+    void shouldBlockRelease_whenAPrintSignatureOrItsExpectationIsUnavailable() throws PDFGenerationException {
+        RenderBrowser browser = mock(RenderBrowser.class);
+        List<String> signatures = List.of("/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42");
+        when(browser.executeScript(EFormBrowserPdfService.CHECK_REQUIRED_SIGNATURES_JS, signatures))
+                .thenReturn(true, false, null);
+        EFormBrowserPdfService.verifyRequiredSignatures(browser, List.of());
+        EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures);
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures))
+                .isInstanceOf(PDFGenerationException.class);
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, signatures))
+                .isInstanceOf(PDFGenerationException.class);
+        assertThatThrownBy(() -> EFormBrowserPdfService.verifyRequiredSignatures(browser, null))
+                .isInstanceOf(PDFGenerationException.class);
+    }
+
+    @Test
     void shouldAbortBeforeStartingBrowser_whenRenderThreadIsInterrupted() {
         int permits = EFormBrowserPdfService.RENDER_SLOTS.availablePermits();
         Thread.currentThread().interrupt();

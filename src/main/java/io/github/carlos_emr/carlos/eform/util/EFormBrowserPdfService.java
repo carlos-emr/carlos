@@ -744,13 +744,6 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // signed too), independent of the page-div marking above.
             + "let signatureBroken = false;\n"
             + "const signatureImage = document.querySelector('#signatureDisplay img');\n"
-            // A mapped OSCAR pad must be present and loaded from the authorized local URL.
-            // Stop before the incomplete-content approval path if that exact image is unavailable.
-            + "const requiredPad = document.getElementById('carlos-required-pad');\n"
-            + "if (requiredPad && (!signatureImage || !signatureImage.complete || !signatureImage.naturalWidth\n"
-            + "    || signatureImage.currentSrc !== new URL(requiredPad.dataset.src, location.href).href)) {\n"
-            + "  throw new Error('Required imported eForm signature unavailable');\n"
-            + "}\n"
             + "if (signatureImage && signatureImage.complete && signatureImage.naturalWidth === 0) {\n"
             + "  signatureBroken = true;\n"
             + "}\n"
@@ -804,6 +797,27 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  labDecisionSupportStubbed: labDecisionSupportStubbed,\n"
             + "  providerStampMissing: providerStampMissing,\n"
             + "};";
+
+    // Runs with print media emulated. The server supplies the expected list independently of
+    // the page, so deleting both a signature and its surrounding markup cannot waive the check.
+    static final String CHECK_REQUIRED_SIGNATURES_JS = """
+            return arguments[0].every((src, index) => {
+              const img = document.querySelector('img[data-carlos-required-signature="' + index + '"]');
+              if (!img || !img.complete || !img.naturalWidth || img.currentSrc !== new URL(src, location.href).href) {
+                return false;
+              }
+              const box = img.getBoundingClientRect();
+              return box.width > 0 && box.height > 0 && box.right + window.scrollX > 0 && box.bottom + window.scrollY > 0
+                  && img.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true});
+            });
+            """;
+
+    static void verifyRequiredSignatures(RenderBrowser browser, List<String> required) throws PDFGenerationException {
+        if (required == null || (!required.isEmpty()
+                && !Boolean.TRUE.equals(browser.executeScript(CHECK_REQUIRED_SIGNATURES_JS, required)))) {
+            throw new PDFGenerationException("A required eForm signature is unavailable in the print layout.");
+        }
+    }
 
     /**
      * Applies the JVM-computed {@code @page} sizing CSS (argument 0) into a dedicated style element,
@@ -1191,6 +1205,10 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // form (the Rich Text Letter) authored no pageN divs, so we inject no @page size and let the
             // form's own @page rules or Chromium's default paper drive natural pagination.
             PageGeometry geometry = readPageGeometry(js.executeScript(COMPUTE_PAGE_GEOMETRY_JS));
+            var grant = EFormRenderTokenService.getInstance().peek(renderLease.token());
+            List<String> requiredSignatures = grant == null ? null : grant.requiredSignatures();
+            // Do this before any offer to approve incomplete content, then recheck the final CSS.
+            verifyRequiredSignatures(js, requiredSignatures);
             // Emitted HERE, immediately after the scan and before any branch below can throw.
             // The withheld case is the one that most needs this, and it exits through
             // EformContentUnavailableException a few lines down — logging it later would make the
@@ -1278,6 +1296,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);
             long gatesFinishedNanos = System.nanoTime();
 
+            verifyRequiredSignatures(js, requiredSignatures);
             printToPdf(driver, outputPdfPath, deadlineNanos);
             long printedNanos = System.nanoTime();
 

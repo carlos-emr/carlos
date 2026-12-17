@@ -141,7 +141,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 "1",
                 "2",
                 "3",
-                "4");
+                "4", -1);
 
         assertThat(markup).contains("src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42&amp;foo=bar\"");
     }
@@ -344,7 +344,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
     @Test
     @DisplayName("should strip interaction hooks from a decoded letter")
     void shouldStripInteractionHooks_whenHardeningStoredLetter() {
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<p>Keep this</p><img src=\"bg.png\" onerror=\"steal()\">"
                 + "<a href=\"javascript:steal()\">link</a>"
                 + "<a href=\"JaVaScript:&#09;steal()\">obfuscated</a>");
@@ -361,7 +361,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
         // The filter decides on attacker-influenced markup, so it must fold exactly the way an HTML
         // parser does — over ASCII only. Full Unicode lowering can map non-ASCII code points onto
         // ASCII letters, which would make the filter and the browser disagree about the same input.
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<a href=\"JAVASCRIPT:steal()\">upper</a>"
                 + "<a href=\"jAvAsCrIpT:steal()\">mixed</a>"
                 + "<a href=\"  java\tscript:steal()\">whitespace split</a>"
@@ -373,7 +373,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 .doesNotContainIgnoringCase("onload");
         // The Kelvin sign lowercases to ASCII "k" under full Unicode folding but is NOT an ASCII
         // "k" to a browser, so this href is inert and must survive as authored content.
-        assertThat(EFormRenderPdfHtmlComposer.hardenLetterHtml("<a href=\"Keep.html\">keep</a>"))
+        assertThat(EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(), "<a href=\"Keep.html\">keep</a>"))
                 .contains("Keep.html");
     }
 
@@ -382,7 +382,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
     void shouldKeepStructureAndScripts_whenHardeningStoredLetter() {
         // Scripts stay: applySignatureHtml reads the signature geometry out of the letter's own
         // signatureControl.initialize(...) call, and clinic letters carry image-path fixups inline.
-        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml(
+        String hardened = EFormRenderPdfHtmlComposer.hardenLetterHtml("/carlos", new java.util.ArrayList<>(),
                 "<div style=\"text-align:center\"><font color=\"#ff0000\" size=\"3\">Red</font></div>"
                 + "<table border=\"1\"><tr><td colspan=\"2\">cell</td></tr></table>"
                 + "<img src=\"../eform/displayImage?imagefile=sig.png\">"
@@ -789,13 +789,66 @@ class EFormRenderPdfHtmlComposerUnitTest {
                 + "digitalSignatureId=42" + separator + "r=501";
         EFormValue signature = eformValue("signatureValue", original);
 
-        String html = EFormRenderPdfHtmlComposer.buildPdfHtml(eForm, List.of(signature), context, "carlos", null);
+        String html = composeCheckingRequiredSignatures(eForm, List.of(signature), context,
+                List.of(context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42"));
 
         assertThat(html)
                 .contains("src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
-                .contains("id=\"carlos-required-pad\"", "data-src=\"" + context + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42\"")
+                .contains("data-carlos-required-signature=\"0\"")
                 .doesNotContain("imageRenderingServlet?", "r=501");
         assertThat(signature.getVarValue()).isEqualTo(original);
+    }
+
+    private static String composeCheckingRequiredSignatures(EForm form, List<EFormValue> values,
+                                                             String context, List<String> expected) {
+        var grants = EFormRenderTokenService.getInstance();
+        try (var lease = grants.lease(4321, "999998")) {
+            String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, values, context, "carlos", lease.token());
+            assertThat(grants.peek(lease.token()).requiredSignatures()).isEqualTo(expected);
+            return html;
+        }
+    }
+
+    @Test
+    void shouldKeepNativeApproval_whenOnlyUnrelatedFieldsAreEncoded() {
+        EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>"
+                + "<div id=\"signatureDisplay\"></div>");
+        EFormValue pad = eformValue("signatureValue",
+                "/carlos/imageRenderingServlet?r=a%20b&digitalSignatureId=42&amp;other=123");
+        assertThat(composeCheckingRequiredSignatures(form, List.of(pad), "/carlos", List.of()))
+                .contains("digitalSignatureId=42").doesNotContain("data-carlos-required-signature");
+    }
+
+    @Test
+    void shouldMapEachEmbeddedSignature_whenReopeningAnImportedRichTextLetter() {
+        String original = "&lt;p&gt;Keep /imageRenderingServlet in the text&lt;/p&gt;"
+                + "&lt;img width=&quot;200&quot; src=&quot;/oscar/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=42&quot;&gt;"
+                + "&lt;img src=&quot;/oscar_19/imageRenderingServlet?digitalSignatureId=007&quot;&gt;"
+                + "&lt;img src=&quot;/carlos/imageRenderingServlet?source=clinic_logo&quot;&gt;";
+        EFormValue letter = eformValue("Letter", original);
+
+        String html = composeCheckingRequiredSignatures(mockEformWithHtml(""), List.of(letter), "/clinic",
+                List.of("/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+                        "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=007"));
+
+        var doc = org.jsoup.Jsoup.parse(html);
+        assertThat(doc.select("img").eachAttr("src")).containsExactly(
+                "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=42",
+                "/clinic/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=007",
+                "/carlos/imageRenderingServlet?source=clinic_logo");
+        assertThat(doc.select("img").eachAttr("data-carlos-required-signature")).containsExactly("0", "1");
+        assertThat(doc.selectFirst("img").attr("width")).isEqualTo("200");
+        assertThat(doc.text()).contains("Keep /imageRenderingServlet in the text");
+        assertThat(letter.getVarValue()).isEqualTo(original);
+    }
+
+    @Test
+    void shouldStopRendering_whenAnEmbeddedSignatureIsAmbiguous() {
+        EFormValue letter = eformValue("Letter", "<img src='/oscar/imageRenderingServlet?source=signature_stored"
+                + "&amp;digitalSignatureId=42&amp;digitalSignatureId=43'>");
+        EForm form = mockEformWithHtml("");
+        assertThatThrownBy(() -> EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(letter), "/carlos", "carlos", null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("letter signature");
     }
 
     @Test
@@ -803,7 +856,7 @@ class EFormRenderPdfHtmlComposerUnitTest {
         EForm form = mockEformWithHtml("<script>signatureControl.initialize({eform:true, height:40, width:120, top:10, left:20})</script>");
         EFormValue sig = eformValue("signatureValue", "/carlos/imageRenderingServlet?digitalSignatureId=42");
         assertThat(EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(sig), "/carlos", "carlos", null))
-                .contains("carlos-signature-unrendered").doesNotContain("carlos-required-pad");
+                .contains("carlos-signature-unrendered").doesNotContain("data-carlos-required-signature");
     }
 
     @Test

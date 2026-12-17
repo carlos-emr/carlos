@@ -440,6 +440,23 @@ class EFormSignatureViewForPdfGenerationServletUnitTest extends CarlosUnitTestBa
     }
 
     @Test
+    void shouldAuthorizeOnlyReferencedImages_whenLetterEscapesItsMarkupAndItsQuery() {
+        EFormValue letter = new EFormValue();
+        letter.setVarName("Letter");
+        letter.setVarValue("&lt;p&gt;old ?digitalSignatureId=64&lt;/p&gt;"
+                + "&lt;img src=&quot;/oscar/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=42&quot;&gt;"
+                + "&lt;img src=&quot;/oscar_19/imageRenderingServlet?digitalSignature%49d=%37&quot;&gt;"
+                + "&lt;img src=&quot;https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=51&quot;&gt;");
+        EFormValueDao dao = mock(EFormValueDao.class);
+        when(dao.findByFormDataId(4321)).thenReturn(List.of(letter));
+        registerMock(EFormValueDao.class, dao);
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isTrue();
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "7", "/carlos")).isTrue();
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "64", "/carlos")).isFalse();
+        assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "51", "/carlos")).isFalse();
+    }
+
+    @Test
     void shouldDenyBothImages_whenPadContainsEncodedDuplicate() {
         registerMock(EFormValueDao.class, eFormValueDaoReferencing(4321, "42&digitalSignature%49d=43"));
         assertThat(EFormSignatureViewForPdfGenerationServlet.isSignatureReferencedByEform(4321, "42", "/carlos")).isFalse();

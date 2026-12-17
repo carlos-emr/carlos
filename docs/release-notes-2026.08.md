@@ -50,12 +50,14 @@ one row of a custom prevention selection, so check compatibility before rollback
   CARLOS until that pending entry is reconciled with the registry. This release
   has no screen for that step.
 - **Signed eForms imported from OSCAR 19.** Beta 11 could save an old signature
-  pad reference but leave the signature area blank when the form was reopened.
+  reference but leave the signature area blank when a form or Rich Text Letter
+  was reopened.
   With this fix, CARLOS uses the signature ID in a local path such as
   `/oscar/imageRenderingServlet` to display and print the original imported
   image. You do not need to re-sign the form or connect to the old server.
-  If CARLOS cannot verify or load a mapped signature, PDF generation stops.
-  Check the original record before sending the form.
+  PDF generation stops if a mapped pad signature or an embedded letter
+  signature fails to load or is hidden in the print layout. This also applies
+  to letter signatures saved in CARLOS. Review the original before sending.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 

@@ -238,6 +238,12 @@ public final class EFormSignatureViewForPdfGenerationServlet extends HttpServlet
                 }
                 continue;
             }
+            if ("Letter".equals(value.getVarName())) {
+                if (EFormRenderPdfHtmlComposer.letterReferencesSignature(stored, contextPath, signatureId)) {
+                    return true;
+                }
+                continue;
+            }
             Matcher matcher = DIGITAL_SIGNATURE_ID_REFERENCE.matcher(stored);
             while (matcher.find()) {
                 if (signatureId.equals(matcher.group(1))) {
