@@ -377,18 +377,18 @@ public class MobileGrantsService {
 
     /**
      * Final authorization boundary after the read and its independent audit.
-     * A fresh committed read checks the same grant, device, facility membership and active client epoch without
-     * holding a lock across the read, audit delivery or response I/O.
+     * Recheck the grant, device, client epoch and live staff eligibility without holding
+     * a lock across the read, audit delivery or response I/O.
      */
     public void confirmRead(Access access) {
         var grant = access.grant();
         var current = dao.token(MobileProof.digest(grant.token()));
         long now = Instant.now().getEpochSecond();
         if (current == null || !current.active() || current.expiry() <= now
-                || current.device().expiry() <= now || !grant.id().equals(current.id())
-                || dao.assignedFacility(current.device().provider(), current.device().facility()) == null) {
+                || current.device().expiry() <= now || !grant.id().equals(current.id())) {
             throw new MobileError(401, "invalid_token");
         }
+        identity.resolve(current.device(), access.actor().getIp());
     }
 
     private static void audit(LoggedInInfo actor, String action, MobileDao.Flow flow) {

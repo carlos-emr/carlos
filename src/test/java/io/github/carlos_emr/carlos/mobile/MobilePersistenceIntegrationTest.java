@@ -4,9 +4,14 @@
  */
 package io.github.carlos_emr.carlos.mobile;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.MfaManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.MariaDbTestUrl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -724,17 +729,48 @@ class MobilePersistenceIntegrationTest {
         assertThat(dao.lockDevice(second)).isNull();
     }
 
+    /** Keep the grant valid while changing each source of eligibility after authentication. */
+    private static void exerciseProfileEligibility(TransactionTemplate tx, MobileDao dao, JdbcTemplate sql,
+                                                   MobileGrantsService.Access reading) {
+        var logins = mock(SecurityDao.class);
+        var providers = mock(ProviderDao.class);
+        var identity = new MobileIdentity(logins, providers, dao, mock(SecurityInfoManager.class),
+                mock(UserAdminTargetValidator.class));
+        var grants = new MobileGrantsService(dao, identity, mock(MobileAdministrationService.class), null);
+        var login = new Security();
+        login.setId(17);
+        login.setProviderNo("720001");
+        login.setUsingMfa(true);
+        login.setMfaSecret("synthetic");
+        var provider = new Provider();
+        provider.setProviderNo("720001");
+        provider.setStatus("1");
+        when(logins.find(17)).thenReturn(login);
+        when(providers.getProvider("720001")).thenReturn(provider);
+        try (var mfa = mockStatic(MfaManager.class)) {
+            mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Runnable confirm = () -> tx.executeWithoutResult(status -> grants.confirmRead(reading));
+            confirm.run();
+            when(logins.find(17)).thenReturn(null);
+            assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
+            when(logins.find(17)).thenReturn(login);
+            provider.setStatus("0");
+            assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
+            provider.setStatus("1");
+            sql.update("DELETE FROM provider_facility WHERE provider_no = '720001' AND facility_id = 3");
+            assertThat(assertThrows(MobileError.class, confirm::run).status).isEqualTo(401);
+            sql.update("INSERT INTO provider_facility VALUES ('720001', 3)");
+            confirm.run();
+        }
+    }
+
     private static void exerciseClientAndDeviceWithdrawal(TransactionTemplate tx, MobileGrantsService service,
             MobileSettings.Config config, LoggedInInfo staff, String key, MobileAdministrationService admin,
             Map<String, String> request, MobileDao dao, JdbcTemplate sql) throws Exception {
         var fixture = new GrantFixture(tx, service, config, staff, key);
         String attempt = tx.execute(status -> service.start(config, request, staff.getIp()));
         var reading = fixture.access(fixture.issue(fixture.approve()));
-        tx.executeWithoutResult(status -> service.confirmRead(reading));
-        sql.update("DELETE FROM provider_facility WHERE provider_no = '720001' AND facility_id = 3");
-        assertThat(assertThrows(MobileError.class, () ->
-                tx.executeWithoutResult(status -> service.confirmRead(reading))).status).isEqualTo(401);
-        sql.update("INSERT INTO provider_facility VALUES ('720001', 3)");
+        exerciseProfileEligibility(tx, dao, sql, reading);
         String assignment = admin.dashboard(staff, "/carlos").rows().getFirst().assignment();
         raceWithdrawal(tx, admin, staff, "device", assignment, () -> {
             tx.execute(status -> service.decide(attempt, config, staff, true));
