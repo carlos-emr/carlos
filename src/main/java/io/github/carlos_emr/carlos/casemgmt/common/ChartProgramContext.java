@@ -160,8 +160,31 @@ public final class ChartProgramContext {
             if (current != null) throw new SecurityException("Invalid chart patient context");
             return null;
         }
-        HttpSession session = request.getSession(false);
-        if (current != null) return captured(session, current).program();
+        return resolveCaptured(request.getSession(false), current, patient);
+    }
+
+    /** Resolves a program for a patient already identified by an authorized server-side record. */
+    public static String resolveForPatient(HttpServletRequest request, int patient) {
+        if (patient <= 0) throw new SecurityException("Invalid chart patient context");
+        String patientId = Integer.toString(patient);
+        if (request.getParameterValues("demographicNo") != null || request.getParameterValues("demographic_no") != null) {
+            try {
+                if (!patientId.equals(EncounterPatientContext.requireDemographicNo(request))) {
+                    throw new SecurityException("Chart patient context mismatch");
+                }
+            } catch (IllegalArgumentException invalidPatient) {
+                throw new SecurityException("Invalid chart patient context");
+            }
+        }
+        return resolveCaptured(request.getSession(false), token(request), patientId);
+    }
+
+    private static String resolveCaptured(HttpSession session, String current, String patient) {
+        if (current != null) {
+            CapturedProgram context = captured(session, current);
+            if (!patient.equals(context.patient())) throw new SecurityException("Chart patient context mismatch");
+            return context.program();
+        }
         Object value = session == null ? null : session.getAttribute(PREFIX + patient);
         return value instanceof String program ? program : null;
     }

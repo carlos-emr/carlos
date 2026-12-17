@@ -56,6 +56,7 @@
  * only the files its own jobs name.
  */
 const h = require('./lib/playwright-harness');
+const { startFaultObservation } = require('./lib/installed-fault-events');
 const { requirePoppler, pdfTextBuffer } = require('./lib/export-content-helpers');
 const { clickAndAwaitReload } = require('./lib/playwright-ui');
 const {
@@ -205,10 +206,14 @@ async function workflow(s) {
       h.assert(cover.selected !== senders.A.number,
         'The cover page replaced the deactivated sender with another account');
       h.assert(cover.selected === '', `The cover page selected ${JSON.stringify(cover.selected)} for a sender that is no longer active`);
+      const sender = await edit.locator('#senderFaxAccount').evaluate(select => new FormData(select.form).get('senderFaxNumber'));
+      h.assert(sender === '', 'The cover page must submit an empty sender');
+      const confirmRefusal = startFaultObservation('consultation-no-sender');
       const refused = await h.withExpectedDialogs(edit, () => clickAndAwaitReload(edit, edit.locator('#btnSend'), { label: 'Send' }));
       h.assert(refused.length === 1 && /could not be sent/i.test(refused[0].text) && /not configured/i.test(refused[0].text),
         `Send with no available sender raised ${JSON.stringify(refused)}, not the refusal`);
       h.assert(jobs.rows().length === before, 'Send queued a fax from another sender');
+      if (confirmRefusal) await confirmRefusal(sender);
       await edit.close();
     } finally {
       sql.execute(`UPDATE fax_config SET active=1 WHERE id=${senders.B.id} AND accountName=${q(senders.B.name)}`);

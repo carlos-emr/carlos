@@ -6,7 +6,7 @@ from evidence_errors import EvidenceError
 
 BASELINE_TAGS = {'main': '2026.08.0-beta6', 'historical': '2026.08.0-beta5',
                  'previous': '2026.08.0-beta8', 'beta10': '2026.08.0-beta10'}
-CANDIDATE_CLI_FLOOR = '1.3.9'
+CANDIDATE_CLI_FLOOR = '1.4.1'
 PACKAGE_PREFIXES = ('carlos-emr_', 'carlos-emr-drugref_', 'carlos-ctl_')
 
 

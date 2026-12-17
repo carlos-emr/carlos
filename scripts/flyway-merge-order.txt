@@ -163,4 +163,6 @@ common/V1.0.88__appointment_reminder.sql
 common/V1.0.92__portal_booking_offer_visit_mode.sql
 common/V1.0.101__sms_reminder_expiry.sql
 common/V1.0.104__mycarlos_sending_stopped_events.sql
-common/V1.0.105__portal_payment_request.sql
+common/V1.0.106__reviewed_chart_update_receipts.sql
+common/V1.0.107__reading_aid_approval.sql
+common/V1.0.108__portal_payment_request.sql
