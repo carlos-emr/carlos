@@ -232,13 +232,26 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldSynthesizeProviderStamp_whenOnlyTheDirectorySharesTheStampPrefix() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String html = "<img src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=consult_sig_files/logo.png'>"
+                + "<script>x = 'consult_sig_' + ProviderNumber + '.png';</script>";
+        assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(html, form, List.of()))
+                .containsExactly("consult_sig_123.png");
+    }
+
+    @Test
     void shouldKeepNestedStampScripts_whenOnlyTheFlatScriptIsOptional(@TempDir Path root) throws IOException {
         Files.writeString(Files.createDirectory(root.resolve("clinic")).resolve("stamps.js"), "runClinic();");
         EForm form = mockEformWithHtml("<script src='../eform/displayImage.do?imagefile=stamps.js'></script>"
+                + "<script src='/carlos/library/stamps.js'></script>"
+                + "<script src='/carlos/library/other.js'></script>"
                 + "<script src='../eform/displayImage.do?imagefile=clinic/stamps.js'></script>"
                 + "<script src='../eform/displayImage.do?imagefile=missing/stamps.js'></script>");
         try (var ignored = imageDirectory(root)) {
             String html = EFormRenderPdfHtmlComposer.buildPdfHtml(form, List.of(), "/carlos", "carlos", null);
+            assertThat(html).contains("/library/other.js").doesNotContain("/library/stamps.js");
             assertThat(EFormRenderPdfHtmlComposer.referencedImageFiles(html))
                     .as("the browser must still request a missing clinic script so it reaches the content gate")
                     .containsExactlyInAnyOrder("clinic/stamps.js", "missing/stamps.js");
@@ -277,9 +290,14 @@ class EFormRenderPdfHtmlComposerUnitTest {
         String text = "cache.lookup('skip');";
         Files.writeString(folder.resolve("large.js"), text + " ".repeat(1_048_576));
         Files.writeString(folder.resolve("data.json"), text);
+        Files.writeString(root.resolve("APCache.js"), text);
+        Files.writeString(root.resolve("legacy flat.js"), text);
         Files.createSymbolicLink(folder.resolve("link.js"), Files.writeString(root.resolve("source.js"), text));
         String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=clinic/";
-        String html = "<script src='" + url + "large.js'></script><script src='" + url + "data.json'></script>"
+        String html = "<script src='/carlos/EFormImageViewForPdfGenerationServlet'></script>"
+                + "<script src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=APCache.js'></script>"
+                + "<script src='/carlos/EFormImageViewForPdfGenerationServlet?imagefile=legacy%20flat.js'></script>"
+                + "<script src='" + url + "large.js'></script><script src='" + url + "data.json'></script>"
                 + "<script src='" + url + "link.js'></script><script src='" + url + "../source.js'></script>";
         try (var ignored = imageDirectory(root)) {
             assertThat(EFormRenderPdfHtmlComposer.referencedClinicScriptApCacheKeys(html)).isEmpty();
