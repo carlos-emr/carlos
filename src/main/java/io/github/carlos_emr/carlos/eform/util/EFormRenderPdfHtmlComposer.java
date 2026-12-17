@@ -260,10 +260,13 @@ public final class EFormRenderPdfHtmlComposer {
     // Keep literal files such as consult_sig_.png and older non-PNG stamps. A bare
     // consult_sig_ URL, on the other hand, is an unfinished JavaScript expression.
     private static final Pattern LITERAL_STAMP = Pattern.compile("consult_sig_.+", Pattern.CASE_INSENSITIVE);
+    // Parentheses can group the URL, the prefix or the filename in a concatenation.
+    // Match the literal and variable forms only. Never evaluate a form's JavaScript.
+    private static final String STAMP_PREFIX_EXPRESSION = "['\"]consult_sig_['\"][\\s)]*+\\+";
     private static final Pattern STAMP_VARIABLE = Pattern.compile(
-            "(?<![\\w$])([\\w$]{1,128})\\s*=\\s*['\"]consult_sig_['\"]\\s*\\+");
+            "(?<![\\w$])([\\w$]{1,128})\\s*=[\\s(]*+" + STAMP_PREFIX_EXPRESSION);
     private static final Pattern STAMP_ARGUMENT = Pattern.compile(
-            "['\"]\\s*\\+\\s*(?:['\"]consult_sig_['\"]\\s*\\+|([\\w$]+))");
+            "['\"][\\s)]*+\\+[\\s(]*+(?:" + STAMP_PREFIX_EXPRESSION + "|([\\w$]+))");
 
     private static boolean hasLiteralStamp(Set<String> assets) {
         return assets.stream().map(EFormRenderPdfHtmlComposer::assetLeaf).anyMatch(LITERAL_STAMP.asMatchPredicate());

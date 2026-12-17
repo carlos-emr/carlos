@@ -391,6 +391,24 @@ class EFormRenderPdfHtmlComposerUnitTest {
     }
 
     @Test
+    void shouldKeepTheStampDirectory_whenAStampExpressionIsGrouped() {
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn("123");
+        String url = "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=";
+        String literal = "<img src='" + url + "staff/consult_sig_456.png'>";
+        String declaration = "var filename = ('consult_sig_' + provider + '.png');";
+        for (String operand : List.of("(filename)", "(( filename ))",
+                "('consult_sig_' + provider + '.png')", "('consult_sig_') + provider + '.png'")) {
+            String script = "<script>" + declaration + "img.src='" + url + "dept/' + " + operand
+                    + "; icon.src='" + url + "icons/' + (unrelated);</script>";
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(literal + script, form, List.of()))
+                    .containsExactly("dept/consult_sig_123.png");
+            assertThat(EFormRenderPdfHtmlComposer.runtimeSignatureStampFiles(script, form, List.of()))
+                    .containsExactly("dept/consult_sig_123.png");
+        }
+    }
+
+    @Test
     void shouldKeepLiteralStamp_whenThereIsNoProviderBetweenPrefixAndExtension() {
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn("123");

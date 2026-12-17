@@ -30,6 +30,13 @@ or in another folder cannot fill in for it. The filename is a query value, so
 does not set the base URL for relative links inside a stylesheet or script.
 Check those dependencies separately in the browser and PDF.
 
+For provider stamps, the PDF renderer recognizes a literal file or a
+literal folder followed by the standard `consult_sig_` prefix, provider
+number and `.png`. The filename may be in a separate variable. The
+provider number comes from the saved form. If a script computes a folder
+at runtime, check the preview before sending. The renderer cannot infer
+arbitrary JavaScript paths or search other folders for a substitute.
+
 Older versions of `carlos-ctl`, including 1.5.2 and 1.5.3, may list these
 references in `documents-details.txt` as needing a template edit. Check the
 file against the backup, reopen a saved form and preview the PDF before
