@@ -62,6 +62,17 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRequireSignIn_whenMfaBelongsToAnotherLogin() {
+        var request = new MockHttpServletRequest();
+        var login = new Security();
+        login.setId(18);
+        request.getSession().setAttribute(SessionConstants.LOGGED_IN_SECURITY, login);
+        MobileBrowser.recordMfa(request.getSession(), 17);
+        String id = MobileProof.random();
+        assertThat(MobileBrowser.stage(request, id, Instant.now().getEpochSecond())).isEqualTo("/?mobileRequest=" + id);
+    }
+
+    @Test
     void shouldKeepConcurrentReferencesDistinct_whenTheWebsiteRotatesSessions() {
         var request = new MockHttpServletRequest();
         long now = Instant.now().getEpochSecond();
@@ -375,7 +386,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExposeCsrfWriteFlagAndNegotiatedErrorMessage_whenHandlingStaffRequests() throws Exception {
+    void shouldLeaveCsrfInjectionToGuardAndExposeWriteFlagAndNegotiatedErrorMessage_whenHandlingStaffRequests() throws Exception {
         var props = new Properties();
         props.setProperty("mobile.enabled", "true");
         props.setProperty("mobile.clientId", "clinic-pilot");
