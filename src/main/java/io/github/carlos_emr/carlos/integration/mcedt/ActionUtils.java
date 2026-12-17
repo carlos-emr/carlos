@@ -48,7 +48,7 @@ import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
 public class ActionUtils {
 
     /** An EDT resource id as the selection forms post it: ASCII digits and nothing else. */
-    private static final Pattern RESOURCE_ID = Pattern.compile("[0-9]+");
+    private static final Pattern RESOURCE_ID = Pattern.compile("\\d+");
 
     static Detail getDetails(HttpServletRequest request) {
         Detail result = (Detail) request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);

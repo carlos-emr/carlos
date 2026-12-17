@@ -147,8 +147,9 @@ class McedtResourceIdUnitTest {
         ActionProxy proxy = mock(ActionProxy.class);
         when(proxy.getConfig()).thenReturn(config);
         ActionInvocation invocation = mock(ActionInvocation.class);
+        ValueStack stack = mock(ValueStack.class);
         when(invocation.getProxy()).thenReturn(proxy);
-        when(invocation.getStack()).thenReturn(mock(ValueStack.class));
+        when(invocation.getStack()).thenReturn(stack);
         when(invocation.invoke()).thenAnswer(call -> {
             ActionUtils.getResourceIds(request);
             return "success";
