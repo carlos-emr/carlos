@@ -22,6 +22,7 @@ import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -38,6 +39,7 @@ import java.util.Properties;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -349,6 +351,33 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         new MobileProtocol(settings, registration).doFilter(wrongMethod, methodRes, (a, b) -> fail());
         assertThat(methodRes.getStatus()).isEqualTo(405);
         assertThat(methodRes.getHeader("Allow")).isEqualTo("GET");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "response_mode, fragment, invalid_request",
+            "code_challenge_method, plain, invalid_request",
+            "code_challenge, short, invalid_request",
+            "dpop_jkt, short, invalid_request",
+            "scope, unknown, invalid_scope",
+            "scope, profile.read profile.read, invalid_scope"
+    })
+    void shouldRejectInvalidAuthorizationParameters_beforeLockingADevice(String key, String value, String error) {
+        var config = new MobileSettings.Config(MobileSettings.CLIENT, "https://clinic.example",
+                "https://app.example/return", true);
+        var dao = mock(MobileDao.class);
+        when(dao.client(config.clientId())).thenReturn(new MobileDao.Client(config.clientId(), config.issuer(),
+                config.redirect(), config.audience(), String.join(" ", MobileSettings.SCOPES),
+                true, 1L, MobileDao.STATE_ACTIVE, config.configDigest()));
+        var service = new MobileGrantsService(dao, mock(MobileIdentity.class), mock(MobileAdministrationService.class), null);
+        var params = new java.util.HashMap<>(Map.of("client_id", config.clientId(), "redirect_uri", config.redirect(),
+                "response_type", "code", "state", MobileProof.random(), "scope", "profile.read",
+                "code_challenge_method", "S256", "code_challenge", MobileProof.random(), "dpop_jkt", MobileProof.random()));
+        params.put(key, value);
+
+        assertThat(assertThrows(MobileError.class, () -> service.start(config, params, "127.0.0.1")).code)
+                .isEqualTo(error);
+        verify(dao, never()).lockDevice(anyString(), anyString());
     }
 
     @Test

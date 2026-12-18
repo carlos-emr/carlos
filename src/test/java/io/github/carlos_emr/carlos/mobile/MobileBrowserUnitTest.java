@@ -61,11 +61,13 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession(false)).isNull();
     }
 
-    @Test
-    void shouldRequireSignIn_whenMfaBelongsToAnotherLogin() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(ints = 18)
+    void shouldRequireSignIn_whenLoginIsMissingOrMfaBelongsToAnotherLogin(Integer loginId) {
         var request = new MockHttpServletRequest();
         var login = new Security();
-        login.setId(18);
+        login.setId(loginId);
         request.getSession().setAttribute(SessionConstants.LOGGED_IN_SECURITY, login);
         MobileBrowser.recordMfa(request.getSession(), 17);
         String id = MobileProof.random();
@@ -420,9 +422,14 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
             var post = new MockHttpServletRequest("POST", "/admin/mobile");
             post.addHeader("Accept-Language", "de-DE, fr;q=0.9");
             post.setPreferredLocales(List.of(Locale.GERMANY, Locale.FRENCH));
-            post.setParameter("CSRF-TOKEN", "csrf-master-token");
             post.setParameter("operation", "client");
             LoggedInInfo.setLoggedInInfoIntoSession(post.getSession(true), staff);
+            var missingToken = new MockHttpServletResponse();
+            new MobileStaff(settings, null, admin).doFilter(post, missingToken, (a, b) -> { });
+            assertThat(missingToken.getStatus()).isEqualTo(403);
+            verify(admin, never()).revoke(any(), any(), any());
+
+            post.setParameter("CSRF-TOKEN", "csrf-master-token");
             Mockito.doThrow(new MobileError(400, "invalid_assignment"))
                     .when(admin).revoke(staff, "client", "clinic-pilot");
             var postRes = new MockHttpServletResponse();
