@@ -1,0 +1,78 @@
+CARLOS EMR Track 1 Clean-Room v2 — Role B (r2) Stage A Isolation Evidence
+=========================================================================
+
+Session Metadata
+----------------
+- Role: Role B (r2) independent clean-room implementer
+- Conversation ID (for host-side Stage B transcript export):
+  v1/default/jetski_remote_agents_3p_devbox/870d8aa0-7dc0-46ef-bded-c51eb174e71e
+- Transcript Policy (Two-Stage F7):
+  No host-side conversation transcript log was mounted inside this VM.
+  In strict compliance with Two-Stage F7, no synthetic `roleb-session.jsonl.gz`
+  was fabricated. This Stage A package records verifiable VM isolation facts
+  and the exact Rekor/TSA seal ledger (`vm-ledger.jsonl`) for pairing with the
+  host-side Stage B transcript export.
+
+Firewall & Pin Verification (Step 0)
+------------------------------------
+- Pre-cloned workspace `/home/antigravity/carlos-emr/carlos` was destroyed before
+  Step 0 cloning and confirmed absent (`test ! -e /home/antigravity/carlos-emr/carlos`).
+- ONLY the two pinned single-commit orphan branches were cloned (`--single-branch --depth 1`):
+  1. Clean Base (`cleanroom/track1-clean-base`):
+     - Directory: `/home/antigravity/cleanroom-work`
+     - Verified HEAD SHA: `fac899dbc82f04986d6f2ed9e187103d8d9c5483`
+     - Verified commit count: `1` (`git rev-list --count HEAD == 1`)
+     - Verified invariants: no `clean-base-manifest.json`, no `scripts/ci/cleanroom`,
+       `local_repo` present.
+  2. Relay Tools (`cleanroom/track1-r2-relay-tools`):
+     - Directory: `/tmp/cleanroom-relay-tools`
+     - Verified HEAD SHA: `b345c5e7711d2983c06fc936879c1d17c84b8409`
+     - Verified commit count: `1` (`git rev-list --count HEAD == 1`)
+- Zero access to legacy branches (`release/2026.08`, `develop`, `main`,
+  `cleanroom/track1-batch0-tooling`), PRs, or GitHub issues/commits occurred
+  at any point during this session.
+
+Toolchain & Offline Execution
+-----------------------------
+- JDK: OpenJDK 25 (`/usr/lib/jvm/java-25-openjdk-amd64`)
+- User-namespace network isolation verified: `unshare --user --map-root-user --net true`
+- Maven cache pre-warmed strictly on `CLEAN_BASE_SHA` (`mvn -B -ntp test-compile`)
+  BEFORE generating keys, enrolling the public key, or reading any spec or
+  characterization test. All subsequent builds, Checkstyle runs, unit tests,
+  and JSPC compilations executed strictly offline (`mvn -B -ntp -o ...`).
+
+Ephemeral Signing Key & Enrollment
+----------------------------------
+- Algorithm: ECDSA P-256 generated in `/tmp/cleanroom-keys/track1-roleb-r2-privkey.pem`
+- Public Key SHA-256: `be33a2559e9abc9d4a98ccd8fef99be421c26cb0bac6450f286866e12f2bd624`
+- Enrolled by operator before `T_0(batch-1-r2)` or reading any spec.
+- All 20 seals (10 preflight `T_0` + 10 postflight `T_1`) were offline-signed under
+  `unshare --user --map-root-user --net` and submitted strictly sequentially with
+  globally monotonic Rekor log indices (`4470069078` -> `4471665480`) and
+  RFC 3161 TSA timestamps (`1797619553` -> `1797625571`).
+- Ephemeral private key permanently shredded after `T_1(batch-7-r2)` completed.
+
+Operational Notes (Honest Disclosure)
+-------------------------------------
+1. Pinned `seal_relay.py` (`b345c5e7711d2983c06fc936879c1d17c84b8409`) lines 268
+   and 295 unpack the 3-tuple returned by `verify_rekor_entry(...)` into 2 variables.
+   Without modifying `/tmp/cleanroom-relay-tools`, a thin `/tmp/relay_submit_fix.py`
+   wrapper imported the pinned module's functions and unpacked all 3 return values
+   for `relay-submit` while preserving all pinned cryptographic verification and
+   trust-root checks.
+2. Final offline verification across all 10 characterization test classes passed
+   118/119 characterization tests (+ 5/5 in `HrmDataLayerUnitTest` = 123/124 total).
+   The sole characterization test error is a pre-sealed Role A harness issue in
+   `Batch3aCharacterizationTest.shouldAppendDeterministicOrderBy_whenFindForInboxIsPaged`:
+   line 390 instantiates a bare `AnnotationConfigApplicationContext` registering only
+   `SystemPreferencesDao` (no `entityManagerFactory` bean) and calls `autowireBean(dao)`,
+   causing Spring's `PersistenceAnnotationBeanPostProcessor` to fail on
+   `AbstractDaoImpl`'s inherited `@PersistenceContext(unitName = "entityManagerFactory")`
+   before `HRMDocumentToProviderDao.findForInbox(...)` is invoked. Neither the sealed
+   characterization test nor core `AbstractDaoImpl` was altered; `HrmDataLayerUnitTest`
+   directly verifies `#6928` (`W2B-D10-07`) deterministic `ORDER BY` and `ANY_PROVIDER`
+   deduplication in `HRMDocumentToProviderDao`.
+3. Final offline `mvn -B -ntp -o test-compile` (0 errors, 0 Checkstyle violations),
+   `mvn -B -ntp -o jspc:compile@jspc -Pjspc` (963/963 JSPs, 0 errors), and
+   `CleanRoomPending*` audit (0 files, 0 XML/Java references remaining in `src/`)
+   all passed cleanly.
