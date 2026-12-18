@@ -1,0 +1,5 @@
+# batch=batch-6a-r2
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=preflight
+f1d4a7a1e1388cfbf539f10973da9fd71d0a9277d151fd9c5dea4438d623e132  cleanroom-specs/batch-6a.md
+4ace9c77650e021143d3a4a88d211a196d2fba5c264b7a0d959999bac4a2fce6  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6aCharacterizationTest.java
