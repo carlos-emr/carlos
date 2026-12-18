@@ -68,6 +68,25 @@ class CVCMappingDaoUnitTest {
     }
 
     @Test
+    @DisplayName("should return no mapping for missing or unknown prevention codes")
+    void shouldReturnNoMapping_whenCodeIsAbsent() {
+        CVCMappingDao dao = dao(List.of("Unknown"));
+        assertThat(dao.findByOscarName(null)).isNull();
+        assertThat(dao.findByOscarName("Unknown")).isNull();
+        assertThat(dao.findMultipleByOscarName(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should preserve the agreed mapping when both names have the same code and preference")
+    void shouldReturnConsistentMapping_whenBothNamesAgree() {
+        CVCMapping flu = mapping("Flu", "123", true);
+        CVCMapping current = mapping("Inf", "123", true);
+        CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, current);
+        assertThat(dao.findByOscarName("Inf")).isSameAs(flu);
+        assertThat(dao.findByOscarName("Flu")).isSameAs(flu);
+    }
+
+    @Test
     @DisplayName("should expose both options without choosing a conflicting code or preference")
     void shouldRequireDisambiguation_whenStoredNamesDisagree() {
         CVCMapping flu = mapping("Flu", "123", true);

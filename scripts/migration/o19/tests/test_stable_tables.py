@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock as mock
 import uuid
 
 from carlos_ctl import o19etl, o19import, o19map_schema, o19roles
