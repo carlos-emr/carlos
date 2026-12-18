@@ -88,6 +88,7 @@ function attach({ template, buttons = [], opener, extra, versions, storage } = {
   const requests = [];
   const timers = [];
   const told = [];
+  const clinicTold = [];
   const closed = [];
   const reloaded = [];
   const win = {
@@ -119,6 +120,8 @@ function attach({ template, buttons = [], opener, extra, versions, storage } = {
       }
       told.push(message);
     };
+    // As on a chart: the clinic version its next editor is based on, after this one's clinic write.
+    chart.adoptClinicVersion = (version) => clinicTold.push(version);
   }
   global.window = win;
   delete require.cache[require.resolve(EDITOR_PATH)];
@@ -153,6 +156,7 @@ function attach({ template, buttons = [], opener, extra, versions, storage } = {
     doc,
     requests,
     told,
+    clinicTold,
     closed,
     reloaded,
     shown,
@@ -1166,4 +1170,131 @@ test('a provider save that fails in storage, not as a conflict, keeps the draft 
   await settle();
   assert.deepEqual(JSON.parse(page.sent(1).layout), draft, 'sent again');
   assert.equal(page.sent(1).basedOn, 'v1');
+});
+
+test('from a chart, a clinic save hands the chart the clinic version it stored, so its next editor is not refused', async () => {
+  // An administrator who follows the clinic default (no layout of their own) saves it from a chart.
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' } });
+  page.change();
+  await page.tick();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).scope, 'clinic');
+  assert.equal(page.sent(1).basedOn, 'c0');
+  page.requests[1].resolve(ANSWER({ layout: JSON.parse(page.sent(1).layout), version: '', clinicVersion: 'c1', source: 'CLINIC' }));
+  await settle();
+  assert.deepEqual(page.clinicTold, ['c1'], 'the chart\'s next editor stands on the clinic layout just stored');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).clinicBasedOn, 'c1', 'and so does a Save from this one');
+});
+
+test('from a chart, Discard after a clinic save goes back to the layout that save left the provider with', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' }, recordVersions: true });
+  page.change();
+  await page.tick();
+  const draft = JSON.parse(page.sent(0).layout);
+  page.requests[0].resolve(OK(draft));
+  await settle();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[1].resolve(ANSWER({ layout: draft, version: '', clinicVersion: 'c1', source: 'CLINIC' }));
+  await settle();
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  assert.deepEqual(page.told.at(-1), { layout: draft, saved: true, versions: { provider: '', clinic: 'c1' } },
+    'the clinic layout now inherited, with its version: not the one it replaced');
+});
+
+test('from a chart showing a layout for it alone, a clinic reset hands the chart the reset\'s clinic version', async () => {
+  const page = chartEditor({ temporary: true, versions: { provider: '', clinic: 'c0' } });
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).basedOn, 'c0');
+  page.requests[0].resolve(ANSWER({ layout: { version: 2, right: ['allergies'], sizes: { topRows: 8 } }, version: '',
+    clinicVersion: 'c1', source: 'CLINIC' }));
+  await settle();
+  assert.deepEqual(page.told, [], 'the chart keeps its layout');
+  assert.deepEqual(page.clinicTold, ['c1'], 'based on the clinic layout this administrator reset');
+});
+
+test('a clinic save refused for another administrator\'s change leaves a draft based on the clinic layout it came from', async () => {
+  // The administrator follows clinic default c0 and has a draft for this chart; another administrator
+  // replaces the default (c9) first. A personal Save of the draft must still be checked against c0.
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' } });
+  page.change();
+  await page.tick();
+  page.requests[0].resolve(OK(JSON.parse(page.sent(0).layout)));
+  await settle();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[1].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic changed elsewhere');
+  assert.deepEqual(page.clinicTold, [], 'nothing this administrator stored');
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).scope, 'provider');
+  assert.equal(page.sent(2).clinicBasedOn, 'c0', 'refused by the server, not stored as if made from c9');
+});
+
+test('a clinic save confirmed again after a refusal is based on the clinic layout the refusal brought', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' } });
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).basedOn, 'c9');
+  page.requests[1].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c10', source: 'CLINIC' }));
+  await settle();
+  page.$('cs-layout-keep').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).clinicBasedOn, 'c10', 'stored by this administrator: the draft now stands on it');
+});
+
+/** A save whose answer is lost, then a newer change whose save is refused with storedLayout. */
+async function lostThenRefused(storedFrom) {
+  const page = attach({ versions: { provider: 'v1', clinic: 'c1' } });
+  page.change();
+  await page.tick();
+  const first = JSON.parse(page.sent(0).layout);
+  page.requests[0].resolve(Promise.reject(new Error('connection reset')));
+  await settle();
+  page.change();
+  await page.tick();
+  page.requests[1].resolve(ANSWER({ layout: storedFrom(first), version: 'v2', clinicVersion: 'c1', status: 409 }));
+  await settle();
+  return { page, first };
+}
+
+// The server stores its own form of a layout: here, with a default it filled in.
+const SERVER_FORM = (layout) => Object.assign({}, layout, { sizes: Object.assign({ leftWidth: 20 }, layout.sizes) });
+
+test('a save whose lost answer hides that the server stored its own form of the layout is still recognised as this page\'s', async () => {
+  const { page, first } = await lostThenRefused(SERVER_FORM);
+  assert.equal(page.sent(2).method, 'check', 'the server is asked what the unanswered layout became, storing nothing');
+  assert.deepEqual(JSON.parse(page.sent(2).layout), first);
+  page.requests[2].resolve(OK(SERVER_FORM(first)));
+  await settle();
+  assert.equal(page.sent(3).method, 'save', 'sent again');
+  assert.equal(page.sent(3).basedOn, 'v2', 'based on the save that was stored after all');
+  assert.equal(JSON.parse(page.sent(3).layout).sizes.topRows, 12, 'with the newer edit');
+  assert.equal(page.layout().sizes.topRows, 12, 'which the page still shows');
+  assert.notEqual(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+});
+
+test('a refusal is still another window\'s when the lost save\'s own form differs, or cannot be asked for', async () => {
+  for (const answerCheck of [(first) => OK(SERVER_FORM(Object.assign({}, first, { right: [] }))), () => REFUSED]) {
+    const { page, first } = await lostThenRefused(SERVER_FORM);
+    assert.equal(page.sent(2).method, 'check');
+    page.requests[2].resolve(answerCheck(first));
+    await settle();
+    assert.equal(page.requests.length, 3, 'nothing sent over the stored layout');
+    assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+    assert.deepEqual(page.layout(), SERVER_FORM(first), 'the stored layout is shown');
+  }
 });

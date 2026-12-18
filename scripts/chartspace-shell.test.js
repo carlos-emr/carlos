@@ -827,6 +827,32 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
   assert.equal(storage.getItem(TEMPORARY_KEY), null, 'unreadable: ignored');
 });
 
+test('a chart takes the clinic version its editor stored, keeping its layout and an unknown basis unknown', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c0' } },
+    { sessionStorage: storage }, (doc) => {
+      make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+      make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true });
+    });
+  const cs = shell.window.ChartSpace;
+  cs.adoptClinicVersion('c1');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' });
+  assert.deepEqual(JSON.parse(cs.chartLayout()), OWN, 'the layout shown is unchanged');
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'nothing kept for a saved layout');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  cs.adoptClinicVersion('c2');
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c2' },
+    'a layout for this chart alone keeps the new basis through a reload');
+  assert.deepEqual(JSON.parse(cs.chartLayout()), MOVED);
+
+  cs.applyLayout(JSON.stringify(MOVED), false);
+  cs.adoptClinicVersion('c3');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), {}, 'a basis the chart does not know stays unknown');
+  cs.adoptClinicVersion(undefined);
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, {});
+});
+
 test('a chart offers a reload when the template editor gives a widget id to another widget', async () => {
   const stub = (id) => ({
     id,

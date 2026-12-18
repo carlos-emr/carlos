@@ -1569,6 +1569,23 @@
         return !temporary;
       };
       cs.applyLayout = applyLayout;
+      // After the editor's own clinic save or reset: the clinic version that layout now stands on,
+      // which the next editor opened from here sends. The layout itself stays as it is, and so does
+      // a basis this chart does not know (it stays unknown: its saves are refused as stale).
+      cs.adoptClinicVersion = function (version) {
+        var known = validVersions(layoutVersions);
+        if (typeof version !== 'string' || !known) {
+          return;
+        }
+        layoutVersions = { provider: known.provider, clinic: version };
+        if (temporary) {
+          var kept = readTemporary();
+          if (kept && kept.demographicNo === String(options.demographicNo || '')) {
+            kept.versions = layoutVersions;
+            writeTemporary(kept);
+          }
+        }
+      };
     } else if (options.canEdit) {
       startEditor(editorPage);
     }
