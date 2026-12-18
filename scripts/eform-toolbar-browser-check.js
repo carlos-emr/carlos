@@ -29,6 +29,7 @@ const newFormMarkup = {
 };
 const fixture = (owned = false, withList = false, newFormVariant = '', subjectVariant = '') => `<!doctype html><html><head>
 <script src="/library/jquery/jquery-3.7.1.min.js"></script>
+<script src="/share/javascript/carlosPhoneInput.js"></script>
 <script>jQuery(function(){ document.getElementById('otherFaxInput').value='416-555-0123'; });</script>
 <script src="/library/eforms/faxControl.js"></script>
 <script src="/library/eforms/faxControl.js"></script>
@@ -113,8 +114,8 @@ const server = http.createServer((req, res) => {
     // Signature pads (#3552): a canvas pad writes canvas.toDataURL() into an author-named hidden
     // field, a jSignature-style field holds base30 strokes and a mirrored pad repeats the PNG. The
     // save must post each as carlos-data-uri:<nonce>:<n> with the values under carlos-data-uri and
-    // the nonce under carlos-data-uri-nonce, so the WAF exempts one known argument; SVG, ordinary
-    // fields and typed text that reads like a reference post unchanged. Returns the PNG.
+    // the nonce under carlos-data-uri-nonce, so the WAF exempts one known argument; SVG and typed
+    // references post unchanged, while clinical prose uses its own carrier. Returns the PNG.
     const JSIGNATURE = 'data:image/jsignature;base30,3E13Z5Y5_1O24Z66';
     const SVG = 'data:image/svg+xml;base64,PHN2Zz4=';
     async function addSignaturePads(writeOnSubmit = false) {
@@ -146,6 +147,15 @@ const server = http.createServer((req, res) => {
         return png;
       }, {jsignature: JSIGNATURE, svg: SVG, writeOnSubmit});
     }
+    function assertCarriedProse(request, reference, expected, label) {
+      const nonces = request.getAll('carlos-eform-prose-nonce');
+      assert.equal(nonces.length, 1, label);
+      assert.match(nonces[0], /^[0-9a-f]{32}$/, label);
+      const values = request.getAll('carlos-eform-prose');
+      const index = values.indexOf(expected);
+      assert.ok(index >= 0, label);
+      assert.equal(reference, `carlos-eform-prose:${nonces[0]}:${index}`, label);
+    }
     function assertCarriedSignatures(request, png, label) {
       assert.match(png, /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, `${label}: canvas wrote a PNG data URI`);
       const nonces = request.getAll('carlos-data-uri-nonce');
@@ -156,7 +166,7 @@ const server = http.createServer((req, res) => {
       assert.equal(request.get('StoreSignature1'), ref(1), label);
       assert.equal(request.get('MirrorSignature'), ref(0), label);
       assert.deepEqual(request.getAll('carlos-data-uri'), [png, JSIGNATURE], label);
-      assert.equal(request.get('clinicalNote'), 'Routine follow up.', label);
+      assertCarriedProse(request, request.get('clinicalNote'), 'Routine follow up.', label);
       assert.equal(request.get('typedNote'), 'carlos-data-uri:0', `${label}: typed text is never a reference`);
       assert.equal(request.get('svgDrawing'), SVG, `${label}: SVG is never carried`);
       for (const [name, value] of request.entries()) {
@@ -334,6 +344,43 @@ const server = http.createServer((req, res) => {
     // An absolutely positioned page can grow without resizing its containing form.
     await page.evaluate(() => { document.getElementById('lastPage').style.height = '800px'; });
     await page.waitForFunction(() => document.getElementById('toolbarWrapper').getBoundingClientRect().top >= document.getElementById('lastPage').getBoundingClientRect().bottom);
+    await open();
+    await page.locator('#remote_eform_subject').fill('Unsaved revision');
+    await page.evaluate(() => {
+      window.needToConfirm = true;
+      window.printCalls = 0;
+      window.formPrint = window.print = () => { window.printCalls++; };
+    });
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.locator('#remoteFaxNumber').fill('555-0101');
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.evaluate(() => remotePrint());
+    assert.equal(await page.evaluate(() => window.printCalls), 0);
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('#remoteFaxNumber').isVisible(), true);
+    assert.equal(await page.locator('#remoteFaxNumber').getAttribute('aria-invalid'), 'true');
+    // The production toolbar is outside the form. A refused fax must not reserve the
+    // form's submission token or leave workflow inputs on a later, corrected plain Save.
+    await open();
+    await page.evaluate(() => {
+      const token = document.createElement('input');
+      token.name = 'carlosEformSubmission';
+      document.forms[0].append(token);
+    });
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.locator('#remoteFaxNumber').fill('555-0101');
+    await page.locator('#remoteFaxButton').click();
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('[data-carlos-workflow-flag]').count(), 0);
+    assert.equal(await page.evaluate(() => window.__carlosEformSubmissionGuard.isSubmitting(document.forms[0])), false);
+    await page.locator('#remoteSubmitButton').click();
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('#remoteSubmitButton').isEnabled(), true);
+    await page.locator('#remoteFaxNumber').fill('(604) 555-0101 x22');
+    await page.locator('#remoteSubmitButton').click();
+    await page.waitForURL('**/eform/addEForm');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].has('faxEForm'), false);
     // A typed number still wins if a customized toolbar has no recipient name field.
     await open();
     await page.locator('#remoteFaxOptions summary').click();
@@ -1006,7 +1053,7 @@ const server = http.createServer((req, res) => {
     await page.waitForURL('**/eform/addEForm');
     assert.equal(requests.length, 1);
     assert.match(requests[0].getAll('SharedPad')[0], /^carlos-data-uri:[0-9a-f]{32}:0$/, 'legacy repeated name: signature first');
-    assert.equal(requests[0].getAll('SharedPad')[1], 'typed second', 'legacy repeated name: typed value second');
+    assertCarriedProse(requests[0], requests[0].getAll('SharedPad')[1], 'typed second', 'legacy repeated name: typed value second');
     await open();
     otherRequests = [];
     const legacyElsewherePng = await addSignaturePads();

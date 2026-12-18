@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -67,6 +68,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class EctConsultationFormRequestUtil {
 
+    public String editVersion;
+    public String directoryConsultantName = "";
+    public String appointmentNo;
     public String patientName;
     public String patientFirstName;
     public String patientLastName;
@@ -243,6 +247,10 @@ public class EctConsultationFormRequestUtil {
     }
 
     public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id) {
+        return estRequestFromId(loggedInInfo, id, false);
+    }
+
+    public boolean estRequestFromId(LoggedInInfo loggedInInfo, String id, boolean editing) {
 
         final int requestId;
         try {
@@ -250,15 +258,28 @@ public class EctConsultationFormRequestUtil {
         } catch (NumberFormatException e) {
             return false;
         }
-        if (requestId <= 0) {
-            return false;
-        }
+        if (requestId <= 0) return false;
         ConsultationRequest cr = consultationRequestDao.findWithAssociations(requestId);
+        List<ConsultationRequestExt> extras = cr == null ? List.of() : consultationRequestExtDao.getConsultationRequestExts(cr.getId());
+        if (editing && cr != null) {
+            editVersion = ConsultationEditVersion.of(cr, extras, SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao.class).findByRequestId(cr.getId()));
+        }
+        return loadStoredRequest(loggedInInfo, id, cr, extras);
+    }
+
+    boolean loadStoredRequest(LoggedInInfo loggedInInfo, String id, ConsultationRequest cr, List<ConsultationRequestExt> extras) {
         boolean verdict = cr != null;
-		
         Map<String, String> extensions = new HashMap<>();
         if (cr != null) {
-            for (ConsultationRequestExt ext : consultationRequestExtDao.getConsultationRequestExts(cr.getId())) {
+            // The consultant's phone, fax and address the form shows for a saved request: those of
+            // the directory specialist the request names. Looking them up by the request's own id
+            // (as OSCAR 19 did) showed, and armed Fax with, an unrelated specialist's number when the
+            // request's specialist was gone (#6933). With no specialist they stay empty.
+            if (cr.getProfessionalSpecialist() != null) {
+                directoryConsultantName = cr.getProfessionalSpecialist().getFormattedTitle();
+            }
+            for (ConsultationRequestExt ext : extras) {
                 if (!extensions.containsKey(ext.getKey())) extensions.put(ext.getKey(), ext.getValue());
             }
 			fdid = cr.getFdid();
@@ -317,9 +338,17 @@ public class EctConsultationFormRequestUtil {
 			sendTo = StringUtils.noNull(cr.getSendTo());
 			status = StringUtils.noNull(cr.getStatus());
 			setAppointmentInstructions( cr.getAppointmentInstructions() );
-			setAppointmentInstructionsLabel( cr.getAppointmentInstructionsLabel() );
+			String instructionLabel = cr.getAppointmentInstructionsLabel();
+			if ((instructionLabel == null || instructionLabel.isEmpty())
+					&& cr.getAppointmentInstructions() != null
+					&& !cr.getAppointmentInstructions().isEmpty()) {
+				instructionLabel = ConsultationPreviewOverlay.appointmentInstructionLabelResolver(loggedInInfo)
+						.apply(cr.getAppointmentInstructions());
+			}
+			setAppointmentInstructionsLabel( instructionLabel );
 			letterheadName = cr.getLetterheadName();
 			letterheadTitle = extensions.get("letterheadTitle");
+            appointmentNo = extensions.get("appNo");
 			letterheadAddress = cr.getLetterheadAddress();
 			letterheadPhone = cr.getLetterheadPhone();
 			letterheadFax = cr.getLetterheadFax();
@@ -376,7 +405,7 @@ public class EctConsultationFormRequestUtil {
 			isEReferral = extensions.get(ConsultationRequestExtKey.EREFERRAL_REF.getKey()) != null;
         }
 
-        getFaxLogs(Integer.toString(requestId));
+        getFaxLogs(id);
 
         return verdict;
     }
@@ -419,46 +448,21 @@ public class EctConsultationFormRequestUtil {
     }
 
     private void getFaxLogs(String requestId) {
-
+        String specialistFax = FaxDestination.baseComparisonKey(
+                professionalSpecialist == null ? null : professionalSpecialist.getFaxNumber());
         for (ConsultationFaxRow faxJob : faxClientLogDao.findConsultationFaxRows(Integer.parseInt(requestId))) {
-            FaxRecipient faxRecipient = null;
-            String specialistFax = "";
-
-            if (this.professionalSpecialist != null) {
-                specialistFax = this.professionalSpecialist.getFaxNumber();
-            }
-
-            // overcome those silly default nulls in the database.
-            if (specialistFax == null) {
-                specialistFax = "";
-            }
-
-            if (!specialistFax.isEmpty()) {
-                specialistFax = specialistFax.trim().replaceAll("\\D", "");
-            }
-
-            if (faxJob != null) {
-                faxRecipient = new FaxRecipient();
-                faxRecipient.setFax(faxJob.destination());
-                faxRecipient.setName(faxJob.recipient());
-                faxRecipient.setStatus(faxJob.status());
-                faxRecipient.setSent(faxJob.sent());
-
-
-            }
-
-
-            // isolate the main specialist fax log
-            if (faxRecipient != null && specialistFax.equals(faxRecipient.getFax())) {
-                setSpecialistFaxLog(faxRecipient);
-            }
-
-            // set the copy-to fax logs
-            else if (faxRecipient != null) {
-                getCopyToFaxLog().add(faxRecipient);
+            if (faxJob == null) continue;
+            FaxRecipient recipient = new FaxRecipient();
+            recipient.setFax(faxJob.destination());
+            recipient.setName(faxJob.recipient());
+            recipient.setStatus(faxJob.status());
+            recipient.setSent(faxJob.sent());
+            if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getRawFax()))) {
+                setSpecialistFaxLog(recipient);
+            } else {
+                getCopyToFaxLog().add(recipient);
             }
         }
-
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

@@ -107,7 +107,7 @@
         }
 
         function init() {
-            <c:if test="${batchModel.rowsAvailable}">
+            <c:if test="${batchModel.selectableRowsAvailable}">
             Calendar.setup({
                 inputField: "BillDate",
                 ifFormat: "%Y-%m-%d",
@@ -194,7 +194,9 @@
         <button class="btn float-end" type='button' name='print' value='Print' onClick='window.print()'><i
                 class="fa-solid fa-print"></i> Print
         </button>
+        <c:if test="${batchModel.selectableRowsAvailable}">
         <br/><input type="checkbox" onclick="selectAll();"><br/><br/>
+        </c:if>
 
         <table class="table table-striped table-hover table-sm">
             <thead>
@@ -215,7 +217,10 @@
             <tr class="${__row.refused ? 'table-warning' : ''}">
                 <td><input type="checkbox"
                            name="bill"
-                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}>
+                           value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}${__row.removedSelectionNumber gt 0 ? ' disabled' : ''}>
+                    <c:if test="${__row.removedSelectionNumber gt 0}">
+                    <fmt:message key="billing.batchbilling.submittedRow"><fmt:param value="${__row.removedSelectionNumber}"/></fmt:message>
+                    </c:if>
                     <c:if test="${__row.refused and not empty batchModel.refusedRowLabelKey}">
                     <span class="badge text-bg-warning batch-billing-refused"><fmt:message key="${batchModel.refusedRowLabelKey}"/></span>
                     </c:if>
@@ -234,6 +239,7 @@
             </tr>
             </c:forEach>
 
+            <c:if test="${batchModel.selectableRowsAvailable}">
             <tr>
                 <td colspan="7">
                     <div class="col-md-3">
@@ -254,6 +260,7 @@
                     </div>
                 </td>
             </tr>
+            </c:if>
 
             </tbody>
         </table>
@@ -285,7 +292,9 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        <c:if test="${batchModel.selectableRowsAvailable}">
         flatpickr('#BillDate', {dateFormat: "Y-m-d", allowInput: true});
+        </c:if>
         // Guard for standalone loads where the EMR-chrome resizeIframe
         // wrapper isn't on parent.parent — see billingONCorrection.jsp
         // for the same pattern.

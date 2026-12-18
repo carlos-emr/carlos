@@ -100,7 +100,12 @@ public class PatientPortalService implements Closeable {
             "unlock secret is temporarily unavailable", "invite preparation conflicts",
             "invite preparation unavailable", "invite delivery conflicts",
             "another invite delivery is being prepared", "invite delivery is not committed",
-            "booking prompt not found", PatientPortalService.CHOICE_NOT_PENDING_DETAIL,
+            "booking prompt not found", PatientPortalService.PAYMENT_REQUEST_NOT_FOUND_DETAIL,
+            PatientPortalService.PAYMENT_REQUEST_OPERATION_CONFLICT_DETAIL,
+            PatientPortalService.PAYMENT_REQUEST_PAST_DUE_DETAIL,
+            PatientPortalService.PAYMENT_REQUEST_STATE_CONFLICT_DETAIL,
+            PatientPortalService.PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL,
+            "payment request is invalid", PatientPortalService.CHOICE_NOT_PENDING_DETAIL,
             PatientPortalService.CHOICE_WITHDRAWN_DETAIL, PatientPortalService.CHOICE_EXPIRED_DETAIL,
             PatientPortalService.CHOICE_RESULT_CONFLICT_DETAIL,
             "key_missing", "key_revoked", "key_changed",
@@ -117,6 +122,30 @@ public class PatientPortalService implements Closeable {
     public static final String CHOICE_EXPIRED_DETAIL = "booking choice expired";
     public static final String CHOICE_RESULT_CONFLICT_DETAIL = "booking choice already has a different result";
     private static final String NOT_AN_ARRAY = "portal returned a non-array invite listing";
+
+    /**
+     * The portal's details for a payment request (carlos-portal README, {@code portal.payment.manage}).
+     * The text is part of the contract; none of it carries a request's content.
+     */
+    public static final String PAYMENT_REQUEST_NOT_FOUND_DETAIL = "payment request not found";
+    public static final String PAYMENT_REQUEST_PAST_DUE_DETAIL = "payment operation absent after its due date";
+    public static final String PAYMENT_REQUEST_OPERATION_CONFLICT_DETAIL =
+            "operation id or invoice reference was used for a different payment request";
+    public static final String PAYMENT_REQUEST_STATE_CONFLICT_DETAIL =
+            "payment request is in a state this cannot apply to";
+    /**
+     * The portal's {@code 409} for a settlement-job replacement that does not match the request it
+     * replaces (asks more, other terms, or that request already has its replacement). The refusal is
+     * lasting: CARLOS closes the unsent replacement on it, as on the uniform not-found.
+     */
+    public static final String PAYMENT_REQUEST_REPLACEMENT_MISMATCH_DETAIL =
+            "the replacement does not match the request it replaces";
+    private static final String PAYMENT_REQUESTS_PATH = "/internal/carlos/patients/%d/payment-requests";
+    private static final String PAYMENT_WITHDRAW_PATH = "/internal/carlos/payment-requests/%d/withdraw";
+    private static final String SETTLEMENT_PATH = "/internal/carlos/patients/%d/payment-settlements";
+    private static final String PAYMENT_PAID_PATH = "/internal/carlos/payment-requests/%d/paid";
+    private static final String JOB_WITHDRAW_PATH = "/internal/carlos/patients/%d/payment-withdrawals";
+    private static final String JOB_PAYMENT_REQUESTS_PATH = "/internal/carlos/patients/%d/system-payment-requests";
 
     private static final String BOOKING_PROMPTS_PATH = "/internal/carlos/patients/%d/booking-prompts";
     private static final String BOOKING_ELIGIBILITY_PATH = "/internal/carlos/patients/%d/booking-eligibility";
@@ -517,6 +546,226 @@ public class PatientPortalService implements Closeable {
             }
             return prompt;
         }, promptId);
+    }
+
+    /**
+     * Sends a payment request. Stable operation IDs make a repeat return the original request, and
+     * the confirmation must echo every value sent: the portal never changes an amount.
+     *
+     * @throws PatientPortalException {@code 404} with {@link PatientPortalException#isAccountAbsent()}
+     *     when the patient has no portal account (nothing was stored), or a {@code 409} when the
+     *     operation id or invoice reference belongs to a different request
+     */
+    public PatientPortalPaymentRequestDto.Creation createPaymentRequest(
+            int demographicNo, PatientPortalPaymentRequestRequest request,
+            PatientPortalStaffContext staff) {
+        return paymentOperation(demographicNo, request, null, staffCaller(staff), PAYMENT_REQUESTS_PATH, false);
+    }
+
+    /**
+     * The request a settlement-job create replaces: the one the job withdrew, by the references its
+     * withdraw named and the portal's id from the withdraw's answer.
+     */
+    public record ReplacedRequest(String operationId, String invoiceRef, long requestId) {
+        public ReplacedRequest {
+            Objects.requireNonNull(operationId, "operationId");
+            Objects.requireNonNull(invoiceRef, "invoiceRef");
+            if (requestId <= 0) {
+                throw new IllegalArgumentException("requestId must be positive");
+            }
+        }
+    }
+
+    /**
+     * Creates a request as the payment settlement job, not as a person: the request for an invoice's
+     * new balance after a payment saved in CARLOS changed it. The same contract and answers as
+     * {@link #createPaymentRequest}; a repeat of the operation returns the same request.
+     *
+     * <p>The portal takes nothing else from this key (Ben, 15 Dec 2026): the create must name, in
+     * {@code replaces}, the request the job withdrew, for the same patient and invoice reference,
+     * and ask no more than it did, in its category and by no later a due date. Anything else is a
+     * 404 with {@link #PAYMENT_REQUEST_NOT_FOUND_DETAIL} (the named request did not match) or a 409.
+     */
+    public PatientPortalPaymentRequestDto.Creation createPaymentRequestAsJob(int demographicNo,
+            PatientPortalPaymentRequestRequest request, ReplacedRequest replaces, PortalJobAssertionSigner job) {
+        return paymentOperation(demographicNo, request, Objects.requireNonNull(replaces, "replaces"),
+                settlementCaller(job, PortalJob.PERMISSION_REQUEST_PAYMENT), JOB_PAYMENT_REQUESTS_PATH, false);
+    }
+
+    /** Looks up an exact operation without creating a patient-visible request. */
+    public PatientPortalPaymentRequestDto lookupPaymentOperation(int demographicNo,
+            PatientPortalPaymentRequestRequest request, PatientPortalStaffContext staff) {
+        return paymentOperation(demographicNo, request, null, staffCaller(staff), PAYMENT_REQUESTS_PATH, true)
+                .request();
+    }
+
+    private PatientPortalPaymentRequestDto.Creation paymentOperation(int demographicNo,
+            PatientPortalPaymentRequestRequest request, ReplacedRequest replaces, Caller caller, String path,
+            boolean lookupOnly) {
+        ObjectNode body = objectMapper.createObjectNode();
+        if (lookupOnly) {
+            body.put("lookup_only", true);
+        }
+        body.put("operation_id", request.operationId());
+        body.put("invoice_ref", request.invoiceRef());
+        body.put("category", request.category());
+        body.put("payment_method", PatientPortalPaymentRequestRequest.PAYMENT_METHOD);
+        body.put("currency", PatientPortalPaymentRequestRequest.CURRENCY);
+        body.put("amount_cents", request.amountCents());
+        body.put("tax_cents", request.taxCents());
+        body.put("due_on", request.dueOn().toString());
+        if (replaces != null) {
+            ObjectNode replaced = body.putObject("replaces");
+            replaced.put("operation_id", replaces.operationId());
+            replaced.put("invoice_ref", replaces.invoiceRef());
+            replaced.put("request_id", replaces.requestId());
+        }
+        Parsed parsed = send(POST, path, body.toString(), caller, demographicNo);
+        try {
+            validateScope(parsed.payload(), path, new Object[]{demographicNo});
+            PatientPortalPaymentRequestDto confirmed = PatientPortalPaymentRequestDto.fromJson(parsed.payload());
+            boolean created = PortalJson.requiredBool(parsed.payload(), "created");
+            if (parsed.statusCode() != CREATED
+                    || confirmed.demographicNo() != demographicNo
+                    || created && (lookupOnly || !"sent".equals(confirmed.state()))
+                    || !request.invoiceRef().equals(confirmed.invoiceRef())
+                    || !request.category().equals(confirmed.category())
+                    || request.amountCents() != confirmed.amountCents()
+                    || request.taxCents() != confirmed.taxCents()
+                    || !request.dueOn().equals(confirmed.dueOn())) {
+                throw new PortalContractException("portal did not confirm the requested payment request");
+            }
+            return new PatientPortalPaymentRequestDto.Creation(confirmed, created);
+        } catch (PortalContractException exception) {
+            throw PatientPortalException.ofMalformedResponse(
+                    parsed.statusCode(), templateOf(path), exception);
+        }
+    }
+
+    /** Latest 100 payment requests of the patient; an omitted ID cannot authorize a later change. */
+    public List<PatientPortalPaymentRequestDto> listPaymentRequests(
+            int demographicNo, PatientPortalStaffContext staff) {
+        return fetch(GET, PAYMENT_REQUESTS_PATH, null, OK, staff, payload -> {
+            if (!payload.isArray()) {
+                throw new PortalContractException("portal returned a non-array payment request listing");
+            }
+            List<PatientPortalPaymentRequestDto> requests = new ArrayList<>();
+            for (JsonNode node : payload) {
+                PatientPortalPaymentRequestDto request = PatientPortalPaymentRequestDto.fromJson(node);
+                if (request.demographicNo() != demographicNo) {
+                    throw new PortalContractException("portal returned another patient's payment request");
+                }
+                requests.add(request);
+            }
+            return List.copyOf(requests);
+        }, demographicNo);
+    }
+
+    /** Withdraws a request that has not been paid; a repeat is a no-op. The caller verifies the ID first. */
+    public PatientPortalPaymentRequestDto withdrawPaymentRequest(
+            int demographicNo, long requestId, PatientPortalStaffContext staff) {
+        return fetch(POST, PAYMENT_WITHDRAW_PATH, null, OK, staff, payload -> {
+            PatientPortalPaymentRequestDto request = PatientPortalPaymentRequestDto.fromJson(payload);
+            if (request.id() != requestId || request.demographicNo() != demographicNo
+                    || !"withdrawn".equals(request.state())) {
+                throw new PortalContractException("portal did not confirm the selected payment request withdrawal");
+            }
+            return request;
+        }, requestId);
+    }
+
+    /**
+     * Tells the portal CARLOS recorded the payment, so the patient sees "Payment received". A repeat
+     * is a no-op. The portal refuses (409) a request that was withdrawn.
+     */
+    public PatientPortalPaymentRequestDto markPaymentRequestPaid(
+            int demographicNo, long requestId, PatientPortalStaffContext staff) {
+        return fetch(POST, PAYMENT_PAID_PATH, null, OK, staff, payload -> {
+            PatientPortalPaymentRequestDto request = PatientPortalPaymentRequestDto.fromJson(payload);
+            if (request.id() != requestId || request.demographicNo() != demographicNo
+                    || !"paid".equals(request.state())) {
+                throw new PortalContractException("portal did not confirm the payment");
+            }
+            return request;
+        }, requestId);
+    }
+
+    /**
+     * The portal's acknowledgement of a settlement report. {@code paid} is false when the portal
+     * answered 200 with state {@code withdrawn}: it changed nothing, so the patient is not shown a
+     * payment and the report must not be counted as one.
+     */
+    public record PaymentSettlementReceipt(long requestId, boolean paid) {}
+
+    /**
+     * Report an existing paid operation as the settlement job. A missing request stays pending.
+     * Read {@link PaymentSettlementReceipt#paid()}: a withdrawn request also answers 200.
+     */
+    public PaymentSettlementReceipt reportPaidOperation(int demographicNo, String operationId, String invoiceRef,
+            Long requestId, PortalJobAssertionSigner job) {
+        ObjectNode body = operationReferences(operationId, invoiceRef, requestId);
+        Caller caller = settlementCaller(job, PortalJob.PERMISSION_REPORT_PAID);
+        return fetch(POST, SETTLEMENT_PATH, body.toString(), OK, caller, payload -> {
+            long confirmedId = PortalJson.positiveLong(payload, "request_id");
+            if (PortalJson.positiveInt(payload, "demographic_no") != demographicNo
+                    || !operationId.equals(PortalJson.requiredText(payload, "operation_id"))
+                    || !invoiceRef.equals(PortalJson.requiredText(payload, "invoice_ref"))
+                    || (requestId != null && confirmedId != requestId)
+                    || !Set.of("paid", "withdrawn").contains(PortalJson.requiredText(payload, "state"))) {
+                throw new PortalContractException("portal did not acknowledge this settlement");
+            }
+            return new PaymentSettlementReceipt(confirmedId, "paid".equals(PortalJson.requiredText(payload, "state")));
+        }, demographicNo);
+    }
+
+    /**
+     * The portal's answer to a job withdraw. {@code paid} is true when the request was already paid
+     * there: nothing was withdrawn, and no replacement may be sent.
+     */
+    public record PaymentWithdrawalReceipt(long requestId, boolean paid) {}
+
+    /**
+     * Withdraws, as the settlement job, the request an operation created: the request for an
+     * invoice's old amount, once a payment saved in CARLOS changed its balance. A repeat is a no-op.
+     * A paid request stays paid and is answered with {@link PaymentWithdrawalReceipt#paid()}. A
+     * request the portal does not hold under these references is a 404 with
+     * {@link #PAYMENT_REQUEST_NOT_FOUND_DETAIL}.
+     */
+    public PaymentWithdrawalReceipt withdrawPaymentOperation(int demographicNo, String operationId, String invoiceRef,
+            Long requestId, PortalJobAssertionSigner job) {
+        ObjectNode body = operationReferences(operationId, invoiceRef, requestId);
+        Caller caller = settlementCaller(job, PortalJob.PERMISSION_WITHDRAW_OPERATION);
+        return fetch(POST, JOB_WITHDRAW_PATH, body.toString(), OK, caller, payload -> {
+            long confirmedId = PortalJson.positiveLong(payload, "request_id");
+            String state = PortalJson.requiredText(payload, "state");
+            if (PortalJson.positiveInt(payload, "demographic_no") != demographicNo
+                    || !operationId.equals(PortalJson.requiredText(payload, "operation_id"))
+                    || !invoiceRef.equals(PortalJson.requiredText(payload, "invoice_ref"))
+                    || (requestId != null && confirmedId != requestId)
+                    || !Set.of("paid", "withdrawn").contains(state)) {
+                throw new PortalContractException("portal did not acknowledge this withdrawal");
+            }
+            return new PaymentWithdrawalReceipt(confirmedId, "paid".equals(state));
+        }, demographicNo);
+    }
+
+    private ObjectNode operationReferences(String operationId, String invoiceRef, Long requestId) {
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("operation_id", operationId);
+        body.put("invoice_ref", invoiceRef);
+        if (requestId != null) {
+            body.put("request_id", requestId.longValue());
+        }
+        return body;
+    }
+
+    /** Signs as the payment settlement job, claiming one of its permissions. */
+    private Caller settlementCaller(PortalJobAssertionSigner job, String permission) {
+        if (job == null || job.job() != PortalJob.PAYMENT_SETTLEMENT) {
+            throw new PortalRequestPreparationException("settlements require the payment-settlement signer");
+        }
+        return (request, method, uri, bytes) -> request.setHeader(JOB_ASSERTION_HEADER,
+                job.sign(permission, settings.clinicId(), method, uri, bytes));
     }
 
     /** Lists the patient's latest 100 invites, newest first as the portal orders them. */
@@ -1244,7 +1493,7 @@ public class PatientPortalService implements Closeable {
             var object = PortalMyCarlosDeliveryCodec.object(body.getBytes(StandardCharsets.UTF_8), 4096);
             PortalMyCarlosDeliveryCodec.fields(object, Set.of("code"));
             String code = PortalMyCarlosDeliveryCodec.text(object, "code");
-            return Set.of("device_removed", "delivery_conflict", "cursor_too_old", "invalid_cursor",
+            return Set.of("device_removed", "sending_stopped", "delivery_conflict", "cursor_too_old", "invalid_cursor",
                     "invalid_delivery", "mailbox_quota_exceeded", "invalid_approval",
                     "approval_conflict", "approval_expired", "approval_unavailable", "approval_not_found").contains(code) ? code : null;
         } catch (IllegalArgumentException failure) {
@@ -1293,7 +1542,8 @@ public class PatientPortalService implements Closeable {
             case PortalJob.PERMISSION_DELIVERY_UPLOAD -> POST.equals(method) && path != null
                     && path.matches("/internal/carlos/patients/[1-9][0-9]{0,9}/mycarlos/deliveries");
             case PortalJob.PERMISSION_DELIVERY_EVENTS_READ -> GET.equals(method) && path != null
-                    && path.matches(root + "delivery-events\\?after=" + cursor + "&limit=(?:[1-9]|[1-4][0-9]|50)");
+                    // kinds=v2 asks for the binding-level kinds (PortalMyCarlosDeliveryClient.fetchEvents).
+                    && path.matches(root + "delivery-events\\?after=" + cursor + "&limit=(?:[1-9]|[1-4][0-9]|50)(?:&kinds=v2)?");
             case PortalJob.PERMISSION_DELIVERY_EVENTS_ACK -> POST.equals(method) && (root + "delivery-events/ack").equals(path);
             default -> false;
         };

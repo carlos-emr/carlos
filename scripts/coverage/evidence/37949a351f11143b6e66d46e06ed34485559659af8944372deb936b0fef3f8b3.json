@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "95ae28883780b0b033a6d7ad3f451e12cdd54bf5",
+  "comparisonSha256": "fd343985d774646c07dde5afb99cc7eaea0ae329952a26268aedf896ea75901a",
+  "baselineCommit": "e7ab5ad719f37568647c25965d174b08d123004b",
+  "baselineSourceTree": "95ae28883780b0b033a6d7ad3f451e12cdd54bf5",
+  "baselineReportSha256": "dc4dbf6b440edec77f47ceddfca9baacf55749330e8a4474dce945ac2834ca43",
+  "baselineLane": "Local JaCoCo run at e7ab5ad719, the merge of main (01e8cfd61d) into the Rourke eForm branch (OpenJDK 25): mvn test jacoco:report -Dtest.forkCount=1 with the 16 test classes main's LoginFilter evidence names, plus EFormLegacyPrototypeAliasUnitTest and LegacyPageRedirectFilterUnitTest. Re-measures LoginFilter.java, which both sides changed in separate entries and git merged; no zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 569,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.app.CanonicalContextDestinationUnitTest",
+    "io.github.carlos_emr.carlos.app.CarlosCsrfGuardFilterMultipartIntegrationTest",
+    "io.github.carlos_emr.carlos.app.LegacyPageRedirectFilterUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.eform.data.EFormLegacyPrototypeAliasUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.login.LoginJspMigrationRegressionTest",
+    "io.github.carlos_emr.carlos.sec.LoginFilterUnitTest",
+    "io.github.carlos_emr.carlos.sec.MalformedRequestParametersTomcatIntegrationTest",
+    "io.github.carlos_emr.carlos.status.action.SessionHeartbeat2ActionUnitTest",
+    "io.github.carlos_emr.carlos.utility.PasswordPolicyUnitTest",
+    "io.github.carlos_emr.carlos.utility.RequestBoundaryFilterOrderIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.UserActivityFilterUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlRequestBoundaryOrderUnitTest",
+    "io.github.carlos_emr.carlos.utility.WebXmlSecurityConfigUnitTest",
+    "io.github.carlos_emr.carlos.webserv.oauth.util.OAuthAuthorizeHardeningIntegrationTest"
+  ],
+  "baselineTestReportsSha256": "bc721590b6dc2155db851aa9789f72c1a75b458017f4bf871a994286f3a6e4d7",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "adbfa915b80950bf7c92a6048966f3b50f86d467"
+    }
+  }
+}

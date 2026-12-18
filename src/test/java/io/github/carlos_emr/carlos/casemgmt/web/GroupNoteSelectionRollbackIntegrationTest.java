@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -30,9 +29,9 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -108,10 +107,10 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
                 }).when(observed).findLinksByNoteId(anyInt());
             }
             var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");
-            request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");request.setParameter("group_client_id","203");
+            request.setParameter("noteId",source.getId().toString());request.setParameter("group_client_id","203");
             ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
             var login=mock(LoggedInInfo.class);when(login.getLoggedInProviderNo()).thenReturn("999998");
-            var facility=new Facility();facility.setEnableGroupNotes(true);when(login.getCurrentFacility()).thenReturn(facility);
+            var sysPrefs=mock(SystemPreferencesDao.class);when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
             var form=new CaseManagementEntryFormBean();form.setCaseNote(source);
             String key=ChartProgramContext.formKey(request,"1");request.getSession().setAttribute(key,form);
@@ -122,25 +121,23 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
             var manager=mock(CaseManagementManager.class);when(manager.isClientInProgramDomain(eq("999998"),anyString())).thenReturn(true);
             when(manager.getNote(source.getId().toString())).thenReturn(source);
             when(manager.filterNotes(eq(login),eq("999998"),anyCollection(),eq("7"))).thenReturn(List.of(source));
-            var admissions=mock(AdmissionManager.class);var admitted=mock(Admission.class);when(admitted.getClientId()).thenReturn(203);
-            when(admissions.getCurrentAdmissionsByProgramId("7")).thenReturn(List.of(admitted));
             var demographics=mock(DemographicDao.class);var recipient=new Demographic();recipient.setDemographicNo(203);recipient.setLastName("Synthetic replacement");
+            when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
             when(demographics.getDemographic("203")).thenReturn(recipient);
             var response=new MockHttpServletResponse();
             try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class);MockedStatic<ServletActionContext> servlet=mockStatic(ServletActionContext.class)) {
                 beans.when(()->SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
                 beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-                beans.when(()->SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
                 beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
+                beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                 servlet.when(ServletActionContext::getRequest).thenReturn(request);servlet.when(ServletActionContext::getResponse).thenReturn(response);
                 Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
-                Object oldAdmissions=ReflectionTestUtils.getField(GroupNoteAction.class,"admissionManager");
                 Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
                 try {
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",observed);
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",admissions);
+
                     ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
                     if(interleave)assertThatThrownBy(()->new GroupNoteSelect2Action().save()).isInstanceOf(SecurityException.class)
                             .hasMessage("Existing group recipient is not writable");
@@ -148,7 +145,7 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
                             .hasMessage("Owned group replacement rollback probe");
                 } finally {
                     ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);
-                    ReflectionTestUtils.setField(GroupNoteAction.class,"admissionManager",oldAdmissions);
+
                     ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
                 }
             }

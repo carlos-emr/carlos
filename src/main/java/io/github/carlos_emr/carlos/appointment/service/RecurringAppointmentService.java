@@ -7,11 +7,13 @@ import io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel;
 import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.sql.Date;
 import java.sql.Time;
@@ -40,15 +42,17 @@ public class RecurringAppointmentService {
     private final AppointmentArchiveDao archives;
     private final SecurityInfoManager security;
     private final AppointmentLocationResolver locations;
+    private final ScheduleDateDao scheduleDates;
     private final AppointmentReminderService reminders;
 
     public RecurringAppointmentService(OscarAppointmentDao appointments, AppointmentArchiveDao archives,
-                                       SecurityInfoManager security, AppointmentLocationResolver locations,
-                                       AppointmentReminderService reminders) {
+                                       SecurityInfoManager security, ScheduleDateDao scheduleDates,
+                                       AppointmentLocationResolver locations, AppointmentReminderService reminders) {
+        this.locations = locations;
         this.appointments = appointments;
         this.archives = archives;
         this.security = security;
-        this.locations = locations;
+        this.scheduleDates = scheduleDates;
         this.reminders = reminders;
     }
 
@@ -61,17 +65,25 @@ public class RecurringAppointmentService {
     @Transactional
     public int apply(LoggedInInfo user, Map<String, String> values, int programId) {
         String requestedId = values.get("appointment_no");
+        boolean deleting = "Group Delete".equals(values.get("groupappt"));
         boolean editsExisting = !"Add Group Appointment".equals(values.get("groupappt"))
                 || (requestedId != null && !requestedId.isBlank());
         if (user == null || !security.hasPrivilege(user, "_appointment", "w", null)
-                || (editsExisting && !security.hasPrivilege(user, "_appointment", "u", null))) {
-            throw new SecurityException("missing required appointment privileges");
+                || (editsExisting && !deleting && !security.hasPrivilege(user, "_appointment", "u", null))) {
+            throw new SecurityException("missing required sec object (_appointment w/u)");
         }
         String operation = values.getOrDefault("groupappt", "");
         if (!Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete").contains(operation)) {
             throw new IllegalArgumentException("Choose a recurring appointment action.");
         }
+        if (deleting && !security.hasPrivilege(user, "_appointment", "d", null)) {
+            throw new SecurityException("missing required sec object (_appointment d)");
+        }
+        String right = deleting ? "d" : "w";
         Appointment template = template(values, programId, user.getLoggedInProviderNo());
+        if (operation.equals("Group Update") || operation.equals("Add Group Appointment")) {
+            AppointmentPatientAccess.require(user, security, template.getDemographicNo(), "w");
+        }
         LocalDate start = Date.valueOf(values.get("appointment_date")).toLocalDate();
         LocalDate end;
         try {
@@ -85,6 +97,9 @@ public class RecurringAppointmentService {
         String unit = values.getOrDefault("everyUnit", "");
         RecurrenceDates.validateRange(start, end, interval, unit);
         List<LocalDate> dates = adding ? RecurrenceDates.between(start, end, interval, unit) : List.of();
+        // SOAP locks the provider before the day's appointments. Follow the same order
+        // before locking the anchor or its series, since persist also locks the provider.
+        if (adding) scheduleDates.lockProviderForScheduleChange(template.getProviderNo());
         String id = values.get("appointment_no");
         Appointment anchor = id == null || id.isBlank() ? null
                 : appointments.findForUpdate(number(id, "appointment number"));
@@ -94,6 +109,7 @@ public class RecurringAppointmentService {
         // These fields have no controls in the standard edit form. Absence is
         // not a request to erase existing scheduling/billing metadata.
         if (anchor != null) {
+            AppointmentPatientAccess.require(user, security, anchor.getDemographicNo(), right);
             if (!values.containsKey("style")) template.setStyle(anchor.getStyle());
             if (!values.containsKey("billing")) template.setBilling(anchor.getBilling());
         }
@@ -132,6 +148,10 @@ public class RecurringAppointmentService {
                 : appointments.findRecurringSeries(anchor, Date.valueOf(end));
         if (existing.size() > 366) {
             throw new IllegalArgumentException("This range exceeds 366 appointments. Choose an earlier end date.");
+        }
+        // Check the complete selection before the first archive, write or deletion.
+        for (Appointment occurrence : existing) {
+            AppointmentPatientAccess.require(user, security, occurrence.getDemographicNo(), right);
         }
         Set<LocalDate> existingDates = existing.stream()
                 .map(a -> new Date(a.getAppointmentDate().getTime()).toLocalDate())
@@ -179,12 +199,10 @@ public class RecurringAppointmentService {
     }
 
     /**
-     * The Email Reminder box travels with the form to this page (#5887). Each appointment this action books or
-     * updates gets the box's choice, in this transaction, so a ticked box is never dropped. A form without the box
-     * (reminders off) leaves every stored choice as it is.
+     * Each appointment booked or updated in this transaction gets the choices for the reminder
+     * channels shown on the form. Hidden channels keep their stored choices.
      */
     private void recordReminderChoice(LoggedInInfo user, Map<String, String> values, Appointment appointment) {
-        // Each reminder box on the form (#884: email and text) is recorded on its own.
         for (ReminderChannel channel : ReminderChannel.values()) {
             if (AppointmentReminderChoice.isOnCopiedForm(values, channel)) {
                 reminders.recordRequest(user, appointment.getId(), appointment.getDemographicNo(), channel,
@@ -294,8 +312,8 @@ public class RecurringAppointmentService {
      * and moved the version on, the second still names the version the page was rendered from.
      * Writing the same values again cannot undo anyone's change, so it is not a conflict, and
      * answering it as one would tell the user their saved change was refused. Any other
-     * difference between the form and the stored appointment remains a conflict, the Email
-     * Reminder box included.</p>
+     * difference between the form and the stored appointment remains a conflict, including
+     * either reminder choice.</p>
      */
     private boolean alreadyStored(String operation, Appointment anchor, Appointment template,
                                   Map<String, String> values) {
@@ -308,15 +326,18 @@ public class RecurringAppointmentService {
     }
 
     /**
-     * The Email Reminder box is stored apart from the appointment (#5887), so matching fields cannot show that a
-     * stale form is a repeat of this save: a colleague may have ticked or unticked the box since, and the
-     * replay would write the old choice over the series. A form that carries the box is a repeat only when its
-     * choice is the one saved for the appointment now. A form without the box changes no choice.
+     * Reminder choices are stored separately from the appointment. Compare every channel that
+     * recordReminderChoice would write so a replay cannot undo a colleague's change.
      */
     private boolean sameReminderChoice(Appointment anchor, Map<String, String> values) {
-        return !AppointmentReminderChoice.isOnCopiedForm(values)
-                || reminders.isRequested(anchor.getId(), ReminderChannel.EMAIL)
-                == AppointmentReminderChoice.isTickedOnCopiedForm(values);
+        for (ReminderChannel channel : ReminderChannel.values()) {
+            if (AppointmentReminderChoice.isOnCopiedForm(values, channel)
+                    && reminders.isRequested(anchor.getId(), channel)
+                    != AppointmentReminderChoice.isTickedOnCopiedForm(values, channel)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean sameDetails(Appointment a, Appointment b) {

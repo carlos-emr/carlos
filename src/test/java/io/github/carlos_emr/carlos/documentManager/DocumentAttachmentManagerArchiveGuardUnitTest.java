@@ -112,6 +112,7 @@ class DocumentAttachmentManagerArchiveGuardUnitTest extends CarlosUnitTestBase {
                 .thenReturn(consultation);
         EFormData eForm = new EFormData();
         eForm.setDemographicId(DEMOGRAPHIC_NO);
+        eForm.setCurrent(true);
         lenient().when(createAndRegisterMock(EFormDataDao.class).lockForAttachmentSync(PARENT_ID)).thenReturn(eForm);
         AttachmentSelectionAccess selectionAccess = createAndRegisterMock(AttachmentSelectionAccess.class);
         lenient().when(selectionAccess.validate(eq(loggedInInfo), any(), eq(DEMOGRAPHIC_NO), any(), any()))

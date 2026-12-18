@@ -4,17 +4,18 @@
  * Per-provider eChart display settings (Preferences > eChart) and the OSCAR 19 header bar.
  *
  * WHY THIS ONE EXISTS. An alpha tester moving from OSCAR 19 asked for its configurable eChart header,
- * shown the way OSCAR 19 showed it, with the choices made by each provider rather than the clinic:
+ * shown the way OSCAR 19 showed it, with the choices made by each provider rather than the clinic.
+ * The defaults (lib/echart-display-preferences.js, as EchartDisplayPreference has them):
  *
- *   Display eChart Timer                         Yes (default)
- *   File Documents in Folders by Document Type   Yes
+ *   Display eChart Timer                         Yes
+ *   File Documents in Folders by Document Type   No
  *   Display Date of Birth (yyyy-mm-dd)           Yes
  *   Display Cell Phone Number if Available       Yes
  *   Display Health Insurance Number (HIN)        Yes
  *   Display Patient Email Address if Available   Yes
  *   Display Family Doctor                        Yes
  *   Display Referring Doctor                     No
- *   Display OCEAN UI                             No
+ *   Display OCEAN UI                             Yes (the clinic's switch still decides)
  *
  * This check drives that end to end the way a provider does: it opens Preferences from the schedule,
  * reads the eChart section's defaults, opens the chart and asserts what each default shows, flips
@@ -27,9 +28,10 @@
  *
  * OWNED STATE. The FAKE-PW patient (runWorkflow) gets a HIN, phones, an email, a Referral Doctor, a
  * Family Doctor contact and two documents of different types; all are removed with it. The test
- * login's own eChart display rows are snapshotted first and restored exactly (ids included) in
- * cleanup, so a run leaves the provider's choices as it found them. Because those rows belong to the
- * shared test login, the check must not run beside another chart check.
+ * login's preference rows are snapshotted first and restored exactly (ids included) in cleanup:
+ * Save All writes every field of the Preferences form, not only the eChart section, so all of the
+ * login's rows are restored, and a run leaves the provider's choices as it found them. Because those
+ * rows belong to the shared test login, the check must not run beside another chart check.
  *
  * NO PATIENT DATA IN THE OUTPUT: the patient is synthetic and messages quote only fixture values.
  *
@@ -43,7 +45,7 @@ const ui = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows } = require('./lib/echart-display-preferences');
+const { ECHART_DISPLAY_SETTINGS, providerEchartDisplayRows, providerPropertyRows } = require('./lib/echart-display-preferences');
 
 const TIMEOUT = 30000;
 const PATIENT = Object.freeze({
@@ -117,6 +119,10 @@ async function workflow(s) {
   const { sql, patient, provider, recorder } = s;
   const owner = h.sqlString(provider);
 
+  // Save All writes every field of the Preferences form, not only the eChart section, so every
+  // preference row of the shared login is put back as well (lib/echart-display-preferences.js).
+  const allRows = providerPropertyRows(sql, provider);
+  s.cleanup(() => allRows.restore());
   const rows = providerEchartDisplayRows(sql, provider);
   s.cleanup(() => rows.restore());
 
@@ -193,28 +199,24 @@ async function workflow(s) {
       && await page.locator('#header-top-row a[href^="tel:"]').count() === 0,
     'The header phone is a tel: link although click-to-dial is off by default');
     h.assert(await text(page, '#patient-email') === PATIENT.email, 'The header does not show the email address');
-    // The calculators moved from the header to the drop-down beside the notes' Filter button (#7012).
-    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 0, 'The header still offers a calculators link');
-    h.assert(await page.locator('#chartCalculatorsToggle').count() === 1, 'The notes toolbar has no Calculators drop-down');
+    // The calculators are a menu beside Filter in the note panel (ChartNotes.jsp), no longer a header link.
+    await page.locator('#chartCalculatorsToggle').waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
+    h.assert(await page.locator('#chartCalculatorsToggle').count() === 1, 'The note panel must offer exactly one calculators menu');
+    h.assert(await page.locator('#header a[href*="ViewCalculators"]').count() === 0, 'The header still carries a calculators link');
     h.assert(await page.locator('#aTimer').count() === 1, 'The note panel has no timer with the timer on');
     h.assert(await page.locator('#fDoc').count() === 1, 'The left column has no Family Doctor panel');
     h.assert((await text(page, '#fDoc')).includes(familyDoctorName), 'The Family Doctor panel does not name the family doctor contact');
     h.assert(await page.locator('#leftNavBar > div').first().getAttribute('id') === 'fDoc', 'The Family Doctor panel is not first in the left column');
     h.assert(await page.locator('#rDoc').count() === 0, 'The Referring Doctor panel shows although it is off by default');
-    const folders = await page.locator('#docs button.nav-folder-toggle').allInnerTexts();
-    h.assert(JSON.stringify(folders.map((folder) => folder.trim())) === JSON.stringify(['consult (1)', 'lab (1)']),
-      `The Documents panel did not file the documents by type: ${JSON.stringify(folders)}`);
-    const consult = page.locator('#docs button.nav-folder-toggle').first();
-    const listId = await consult.getAttribute('aria-controls');
-    h.assert(!await page.locator(`[id="${listId}"]`).isVisible(), 'A document folder starts open');
-    await consult.click();
-    h.assert(await consult.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${listId}"]`).isVisible(),
-      'Clicking a folder does not open it');
-    h.assert((await text(page, `[id="${listId}"]`)).includes(`${s.marker} consult`), 'The consult folder does not hold the consult document');
+    // Filing documents in folders by type is off by default: one flat list.
+    h.assert(await page.locator('#docs button.nav-folder-toggle').count() === 0, 'The Documents panel files by type although it is off by default');
+    h.assert((await text(page, '#docs')).includes(`${s.marker} consult`), 'The Documents panel does not list the documents');
     if (s.config.screenshotDir) {
       await page.locator('#leftNavBar').screenshot({ path: h.buildArtifactPath(s.config.screenshotDir, 'echart-display-defaults-left-column') });
     }
-    h.assert(await page.locator('#ocean_placeholder').count() === 0, 'The Ocean placeholder renders although Ocean is off by default');
+    // Display OCEAN UI is on by default, so the clinic's switch alone decides.
+    h.assert(await page.locator('#ocean_placeholder').count() === (clinicAllowsOcean ? 1 : 0),
+      `The Ocean placeholder does not follow the clinic switch (${clinicAllowsOcean ? 'on' : 'off'}) with the provider's default on`);
 
     // A patient who consented to email for care gets a mailto link, its "@" left literal.
     sql.execute(`UPDATE demographic SET consentToUseEmailForCare=1 WHERE demographic_no=${patient}`);
@@ -260,10 +262,36 @@ async function workflow(s) {
     h.assert(await page.locator('#fDoc').count() === 0, 'The Family Doctor panel still shows with it turned off');
     h.assert(await page.locator('#rDoc').count() === 1, 'The left column has no Referring Doctor panel with it turned on');
     h.assert((await text(page, '#rDoc')).includes(PATIENT.referralDoctor), 'The Referring Doctor panel does not name the referral doctor');
-    h.assert(await page.locator('#docs button.nav-folder-toggle').count() === 0, 'The Documents panel still files by type with it turned off');
-    h.assert((await text(page, '#docs')).includes(`${s.marker} consult`), 'The Documents panel no longer lists the documents');
-    h.assert(await page.locator('#ocean_placeholder').count() === (clinicAllowsOcean ? 1 : 0),
-      `The Ocean placeholder does not follow the provider's choice (clinic switch ${clinicAllowsOcean ? 'on' : 'off'})`);
+    const folders = await page.locator('#docs button.nav-folder-toggle').allInnerTexts();
+    h.assert(JSON.stringify(folders.map((folder) => folder.trim())) === JSON.stringify(['consult (1)', 'lab (1)']),
+      `The Documents panel did not file the documents by type with it turned on: ${JSON.stringify(folders)}`);
+    const consult = page.locator('#docs button.nav-folder-toggle').first();
+    const listId = await consult.getAttribute('aria-controls');
+    h.assert(!await page.locator(`[id="${listId}"]`).isVisible(), 'A document folder starts open');
+    await consult.click();
+    h.assert(await consult.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${listId}"]`).isVisible(),
+      'Clicking a folder does not open it');
+    h.assert((await text(page, `[id="${listId}"]`)).includes(`${s.marker} consult`), 'The consult folder does not hold the consult document');
+    const lab = page.locator('#docs button.nav-folder-toggle').nth(1);
+    const labListId = await lab.getAttribute('aria-controls');
+    h.assert(!await page.locator(`[id="${labListId}"]`).isVisible(), 'Opening one folder opened the other too');
+    await lab.click();
+    h.assert(await lab.getAttribute('aria-expanded') === 'true' && await page.locator(`[id="${labListId}"]`).isVisible(),
+      'Clicking the lab folder does not open it');
+    h.assert((await text(page, `[id="${labListId}"]`)).includes(`${s.marker} lab`), 'The lab folder does not hold the lab document');
+    h.assert(await page.locator('#ocean_placeholder').count() === 0, 'The Ocean placeholder renders although this provider turned it off');
+  });
+
+  await s.step('with ChartSpace chosen, a plain chart open goes to ChartSpace and its link back does not', async () => {
+    const entry = `${s.config.baseUrl}/encounter/IncomingEncounter?demographicNo=${patient}&providerNo=${provider}&reason=FAKE%20visit`;
+    const plain = await s.context.request.get(entry, { maxRedirects: 0, failOnStatusCode: false });
+    const location = plain.headers().location || '';
+    h.assert(plain.status() === 302 && location.includes(`/encounter/chartspace?demographicNo=${patient}`),
+      `A chart open with ChartSpace chosen answered ${plain.status()} ${location}, expected a redirect to ChartSpace`);
+    h.assert(location.includes('reason=FAKE+visit'), 'The redirect to ChartSpace dropped the encounter reason');
+    const legacy = await s.context.request.get(`${entry}&chartView=legacy`, { maxRedirects: 0, failOnStatusCode: false });
+    h.assert(!(legacy.headers().location || '').includes('/encounter/chartspace'),
+      'chartView=legacy was still redirected to ChartSpace');
   });
 
   await s.step('reopening Preferences shows the saved choices', async () => {

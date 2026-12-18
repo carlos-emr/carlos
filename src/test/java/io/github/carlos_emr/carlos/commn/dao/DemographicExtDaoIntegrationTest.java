@@ -87,6 +87,21 @@ public class DemographicExtDaoIntegrationTest extends CarlosTestBase {
         return ext;
     }
 
+    @Test
+    void shouldFormatOnlyContactKeys_whenReadingReportValues() {
+        String stored = "+14165550100;ext=02";
+        createExt(DEMO_1, "demo_cell", stored);
+        createExt(DEMO_1, "phoneComment", stored);
+        createExt(DEMO_1, "hPhoneExt", "022");
+        entityManager.flush();
+        assertThat(demographicExtDao.findReportValues("demo_cell", List.of(DEMO_1), true).getFirst().value())
+                .isEqualTo("416-555-0100 ext. 02");
+        assertThat(demographicExtDao.findReportValues("phoneComment", List.of(DEMO_1), false).getFirst().value())
+                .isEqualTo(stored);
+        assertThat(demographicExtDao.findReportValues("hPhoneExt", List.of(DEMO_1), false).getFirst().value())
+                .isEqualTo("022");
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {

@@ -45,6 +45,12 @@ public class DHIRSubmissionLogDaoImpl extends AbstractDaoImpl<DHIRSubmissionLog>
         super(DHIRSubmissionLog.class);
     }
 
+    @Override
+    public io.github.carlos_emr.carlos.commn.model.Prevention lockPrevention(int preventionId) {
+        return entityManager.find(io.github.carlos_emr.carlos.commn.model.Prevention.class,
+                preventionId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<DHIRSubmissionLog> findAll() {

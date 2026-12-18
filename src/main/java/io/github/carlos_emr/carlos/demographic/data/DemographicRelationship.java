@@ -163,7 +163,9 @@ public class DemographicRelationship {
 
     public List<Map<String, Object>> getDemographicRelationshipsWithNamePhone(LoggedInInfo loggedInInfo, String demographic_no, Integer facilityId) {
         RelationshipsDao dao = SpringUtils.getBean(RelationshipsDao.class);
-        List<Relationships> rs = dao.findActiveByDemographicNumberAndFacility(ConversionUtils.fromIntString(demographic_no), facilityId);
+        List<Relationships> rs = facilityId != null
+                ? dao.findActiveByDemographicNumberAndFacility(ConversionUtils.fromIntString(demographic_no), facilityId)
+                : dao.findActiveByDemographicNumber(ConversionUtils.fromIntString(demographic_no));
 
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
         for (Relationships r : rs) {

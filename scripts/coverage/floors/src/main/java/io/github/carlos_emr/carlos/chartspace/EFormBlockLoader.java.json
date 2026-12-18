@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/EFormBlockLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 84.375,
+    "instructions": 84.02366863905326,
+    "branches": 77.27272727272727,
+    "sourceBlob": "302dddb82b6692af6e2da879de26c6b584de1471"
+  },
+  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+}

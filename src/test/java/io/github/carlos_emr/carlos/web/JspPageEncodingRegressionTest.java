@@ -90,6 +90,8 @@ class JspPageEncodingRegressionTest {
     private static Stream<Arguments> scriptLabels() {
         return Stream.of(
                 arguments("rx/SearchDrug3.jsp", "target.textContent = 'Checking drug status…';"),
+                arguments("billing/CA/ON/billingONPortalPaymentRequest.jsp", "say('Sending…');"),
+                arguments("billing/CA/ON/billingONPortalPaymentRequest.jsp", "say('Withdrawing…');"),
                 arguments("encounter/oscarMeasurements/HealthTrackerPage.jspf", "+ ' — Date: ' +"));
     }
 

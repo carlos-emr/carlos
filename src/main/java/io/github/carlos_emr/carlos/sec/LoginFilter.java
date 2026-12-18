@@ -28,6 +28,7 @@
  */
 
 package io.github.carlos_emr.carlos.sec;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -222,6 +222,11 @@ public class LoginFilter implements Filter {
             "/share/calendar/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            // Not /share/javascript/prototype-compat.js: legacy eForms that load
+            // ../share/javascript/prototype.js are aliased to it by EForm in a static <script src>,
+            // which the session-less browser-PDF renderer's per-render grant already covers
+            // (EFormRendererRequestAuthorization.authorizeReferencedStaticResources). Unlike
+            // flatpickr above, nothing injects it at run time, so it needs no global exemption.
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -266,29 +271,6 @@ public class LoginFilter implements Filter {
 		"/oneId/backchannelLogout"
     };
 
-    private static final String[] PENDING_FACILITY_SELECTION_URLS = {
-            "/select_facility",
-            LOGOUT_PATH,
-            "/logoutPage",
-            "/images/Oscar.ico",
-            "/images/Logo.png",
-            "/images/favicon.ico",
-            "/images/OSCAR-LOGO.gif",
-            "/images/carlos-logo.png",
-            "/library/bootstrap/",
-            "/library/jquery/",
-            "/library/flatpickr/",
-            "/share/css/",
-            "/share/calendar/",
-            "/share/javascript/carlos-ajax.js",
-            "/share/javascript/Oscar.js",
-            "/css/fontawesome-all.min.css",
-            "/css/Roboto.css",
-            "/css/font/Roboto",
-            "/csrfguard",
-            "/status/SessionHeartbeat"
-    };
-
     /**
      * URLs exempt from inactivity timeout timer reset.
      *
@@ -315,6 +297,7 @@ public class LoginFilter implements Filter {
             "/share/css/",
             "/share/javascript/carlos-ajax.js",
             "/share/javascript/Oscar.js",
+            "/share/javascript/prototype-compat.js",
             "/login",
             "/logoutPage",
             LOGOUT_PATH,
@@ -336,8 +319,6 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/provider/providercontrol",
             "/provider/ViewTabAlertsRefresh",
-            "/SystemMessage",
-            "/FacilityMessage",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
@@ -615,15 +596,6 @@ public class LoginFilter implements Filter {
             }
         }
 
-        if (requiresFacilitySelection(session) && !isFacilitySelectionAllowed(requestURI, contextPath)) {
-            logger.warn("Rejected authenticated route before facility selection: uri={}, user={}",
-                    LogSafe.sanitizeUri(httpRequest.getRequestURI()),
-                    LogSafe.sanitize(String.valueOf(session.getAttribute("user"))));
-            httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/select_facility"));
-            return;
-        }
-
-
         // Continue filter chain processing
         logger.debug("LoginFilter chainning");
         chain.doFilter(request, response);
@@ -880,18 +852,6 @@ public class LoginFilter implements Filter {
         }
         logger.warn("Rejecting authenticated session without security code");
         return LivenessStatus.DEAD;
-    }
-
-    private boolean requiresFacilitySelection(HttpSession session) {
-        return session != null
-                && hasAuthenticatedUser(session)
-                && Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION));
-    }
-
-    private boolean isFacilitySelectionAllowed(String requestURI, String contextPath) {
-        // Everything the facility chooser loads (the sign-in frame's stylesheet, fonts and logo)
-        // is on this list; nothing else is reachable until a facility is chosen.
-        return inListOfExemptions(normalizeUri(requestURI), contextPath, PENDING_FACILITY_SELECTION_URLS);
     }
 
     /**

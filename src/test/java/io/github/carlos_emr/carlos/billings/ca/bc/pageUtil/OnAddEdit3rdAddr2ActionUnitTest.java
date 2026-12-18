@@ -79,6 +79,8 @@ class OnAddEdit3rdAddr2ActionUnitTest {
             request = new MockHttpServletRequest(method, "/billing/CA/BC/OnAddEdit3rdAddr");
             servletContext.when(ServletActionContext::getRequest).thenReturn(request);
             servletContext.when(ServletActionContext::getResponse).thenReturn(response);
+            var billing = io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService.class;
+            springUtils.when(() -> SpringUtils.getBean(billing)).thenReturn(mock(billing));
             springUtils.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
             loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);

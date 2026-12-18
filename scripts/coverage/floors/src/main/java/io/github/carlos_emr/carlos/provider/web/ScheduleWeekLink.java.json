@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleWeekLink.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 97.10144927536231,
+    "branches": 91.66666666666667,
+    "missedLines": [],
+    "missedBranchLines": [
+      186
+    ],
+    "executableLines": 10,
+    "sourceBlob": "4851cc4714eef5484fd07155d325cb0a37660d4d"
+  },
+  "evidenceSha256": "51b87908912c3ee157ecbfa20e9bd086db8a86bae0990805255d8893a0ac34dd"
+}

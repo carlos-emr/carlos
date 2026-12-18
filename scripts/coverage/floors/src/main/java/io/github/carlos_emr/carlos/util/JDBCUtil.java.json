@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 93.33333333333333,
+    "missedLines": [],
+    "missedBranchLines": [
+      102,
+      185,
+      203
+    ],
+    "executableLines": 36,
+    "sourceBlob": "f284ff2d1a9c7cd9c67bb5117ba606aeeadd895e"
+  },
+  "evidenceSha256": "2b8543f8762aa74f40f1607f082917377e1d2af714a0d81718eb41aed7387648"
+}

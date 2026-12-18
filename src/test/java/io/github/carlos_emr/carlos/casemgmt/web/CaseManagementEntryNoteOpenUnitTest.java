@@ -740,7 +740,7 @@ class CaseManagementEntryNoteOpenUnitTest extends CarlosUnitTestBase {
                 CaseManagementTmpSave draft = new CaseManagementTmpSave();
                 draft.setNoteId(5003);
                 draft.setNote("FAKE draft text");
-                when(manager.restoreTmpSave(eq(PROVIDER), eq(PATIENT), any())).thenReturn(draft);
+                when(manager.getTmpSave(eq(PROVIDER), eq(PATIENT), any())).thenReturn(draft);
                 when(manager.getNote("5003")).thenReturn(note(5003L, "FAKE earlier history"));
             }
         }

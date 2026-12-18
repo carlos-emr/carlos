@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/model/FormValuePK.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 92.72727272727273,
+    "branches": 60.0,
+    "sourceBlob": "9927b918ccb8215c5750ad2d01a1082274fbf1c8"
+  },
+  "evidenceSha256": "12dc438db69e508dfc8936c283ee18b4f23ea1ec5d5a1304c42ae1bc835627ee"
+}

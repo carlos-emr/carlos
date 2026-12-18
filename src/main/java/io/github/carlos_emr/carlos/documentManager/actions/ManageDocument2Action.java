@@ -88,6 +88,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
@@ -355,16 +356,28 @@ public class ManageDocument2Action extends ActionSupport {
         if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
         String sourceId = documentId;
         String requestedPatient = destination;
+        String filedPatient = singleMetadataParameter("filedPatient");
+        if (filedPatient != null && !"0".equals(filedPatient)
+                && !IncomingDocumentCapacityResponse.positiveId(filedPatient)) {
+            throw new SecurityException("Invalid source chart");
+        }
         return metadataTransaction(() -> {
             Document document = documentDao.findForPageMutation(Integer.parseInt(sourceId));
             if (document == null) throw new SecurityException("Document is not available");
             // Recheck after waiting for another metadata/page operation's row lock.
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
             CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
+            if (filedPatient != null) {
+                String current = primary != null && primary.isDemographicDocument()
+                        ? String.valueOf(primary.getId().getModuleId()) : "0";
+                if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
+                    throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
+                }
+            }
             String patient = authorizedMetadataPatient(info, primary, requestedPatient);
             String[] providers = validatedMetadataProviders();
             // No audit, metadata, routing or note write precedes all authorization checks.
-            LogAction.addLog(info.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, sourceId, request.getRemoteAddr(), patient);
+            LogAction.addLogStrict(info, LogConst.UPDATE, LogConst.CON_DOCUMENT, sourceId, patient, "Document metadata updated");
             if (providers.length > 0) {
                 for (String provider : new LinkedHashSet<>(Arrays.asList(providers))) {
                     providerInboxRoutingDAO.addToProviderInboxStrict(provider, Integer.parseInt(sourceId), LabResultData.DOCUMENT);
@@ -378,7 +391,7 @@ public class ManageDocument2Action extends ActionSupport {
             Date observation = UtilDateUtilities.StringToDate(request.getParameter("observationDate"));
             if (observation != null) document.setObservationdate(observation);
             documentDao.merge(document);
-            if (patient != null) routeMetadataPatient(sourceId, document, primary, patient);
+            if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));
             return new MetadataUpdate(sourceId, patient);
         });
     }
@@ -393,7 +406,16 @@ public class ManageDocument2Action extends ActionSupport {
             }
             return null;
         }
-        if (patient != null) IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, patient);
+        if (patient != null) {
+            IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, patient);
+            int destination = Integer.parseInt(patient);
+            // Merges take this same patient-row lock before retiring the chart. Inactive charts
+            // remain selectable when the viewer's active-only filter is cleared.
+            if (!SpringUtils.getBean(DemographicDao.class).lockForMerge(destination)
+                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+                throw new IllegalArgumentException("The selected patient chart is no longer available");
+            }
+        }
         return patient;
     }
 
@@ -406,29 +428,52 @@ public class ManageDocument2Action extends ActionSupport {
         return providers;
     }
 
-    private void routeMetadataPatient(String sourceId, Document document, CtlDocument primary, String patient) {
+    private void routeMetadataPatient(LoggedInInfo info, Document document, CtlDocument primary, int target) {
+        int documentId = document.getDocumentNo();
+        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(documentId, "demographic");
+        Set<Integer> owners = new HashSet<>();
+        for (CtlDocument link : links) owners.add(link.getId().getModuleId());
+        boolean newAssignment = !owners.contains(target);
+        if (newAssignment && owners.stream().filter(id -> id != null && id > 0).count() > 1) {
+            // The form has no source selector for an explicitly shared document.
+            throw new IllegalArgumentException("Select a single source chart before moving this document");
+        }
+        Set<Integer> formerPatients = new TreeSet<>();
+        if (newAssignment) {
+            CtlDocument replacement = new CtlDocument();
+            replacement.setId(new CtlDocumentPK("demographic", target, documentId));
+            replacement.setStatus(primary == null ? "A" : primary.getStatus());
+            ctlDocumentDao.persist(replacement);
+            for (CtlDocument old : links) {
+                Integer owner = old.getId().getModuleId();
+                if (owner != null && owner > 0) formerPatients.add(owner);
+                if (!ctlDocumentDao.remove(old.getId())) throw new IllegalStateException("Document ownership changed");
+            }
+            owners.clear();
+            owners.add(target);
+        }
+
         PatientLabRoutingDao routes = SpringUtils.getBean(PatientLabRoutingDao.class);
-        int target = Integer.parseInt(patient);
-        // DOC is the routing discriminator; docType is only the clinical classification.
-        // The document lock makes this check/insert atomic across these two entry points.
-        boolean routed = routes.findByLabNoAndLabType(Integer.parseInt(sourceId), "DOC").stream()
-                .anyMatch(route -> Objects.equals(route.getDemographicNo(), target));
-        if (!routed) {
+        Set<Integer> routed = new HashSet<>();
+        for (PatientLabRouting route : routes.findByLabNoAndLabTypeForUpdate(documentId, "DOC")) {
+            Integer owner = route.getDemographicNo();
+            if (owners.contains(owner) && routed.add(owner)) continue;
+            if (owner != null && owner > 0 && !owners.contains(owner)) {
+                IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, owner.toString());
+                formerPatients.add(owner);
+            }
+            routes.remove(route);
+        }
+        if (!routed.contains(target)) {
             PatientLabRouting route = new PatientLabRouting();
-            route.setDemographicNo(target); route.setLabNo(Integer.parseInt(sourceId)); route.setLabType("DOC");
+            route.setDemographicNo(target);
+            route.setLabNo(documentId);
+            route.setLabType("DOC");
             routes.persist(route);
         }
-        if (primary != null && primary.isDemographicDocument() && !Objects.equals(primary.getId().getModuleId(), target)) {
-            boolean linked = ctlDocumentDao.findByDocumentNoAndModule(Integer.parseInt(sourceId), "demographic").stream()
-                    .anyMatch(link -> Objects.equals(link.getId().getModuleId(), target));
-            if (!linked) {
-                CtlDocument replacement = new CtlDocument();
-                replacement.setId(new CtlDocumentPK("demographic", target, Integer.parseInt(sourceId)));
-                replacement.setStatus(primary.getStatus());
-                ctlDocumentDao.persist(replacement);
-            }
-            ctlDocumentDao.remove(primary.getId());
-            saveDocNote(request, document.getDocdesc(), patient, sourceId);
+        if (newAssignment || !formerPatients.isEmpty()) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class)
+                    .record(info, document, formerPatients, target, newAssignment);
         }
     }
 
@@ -481,7 +526,8 @@ public class ManageDocument2Action extends ActionSupport {
     private void writeMetadataFailure(RuntimeException failure, String documentId) {
         boolean accepted = failure instanceof MetadataWriteFailure write && write.accepted;
         Throwable cause = failure instanceof MetadataWriteFailure ? failure.getCause() : failure;
-        int status = accepted ? 500 : cause instanceof SecurityException ? 403 : cause instanceof IllegalArgumentException ? 400 : 500;
+        int status = accepted ? 500 : cause instanceof SecurityException ? 403
+                : cause instanceof jakarta.persistence.OptimisticLockException ? 409 : cause instanceof IllegalArgumentException ? 400 : 500;
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
         if (cause instanceof DescriptionTooLongException) {
@@ -1240,7 +1286,9 @@ public class ManageDocument2Action extends ActionSupport {
      * the appropriate content type. Supports both file-system-stored documents and
      * legacy HTML documents stored in the docxml database field.
      *
-     * @throws Exception if the document file does not exist and no docxml fallback is available
+     * Returns HTTP 404 when the file is missing and no stored HTML fallback exists.
+     *
+     * @throws Exception if the document cannot otherwise be read
      * @throws SecurityException if the user lacks _edoc read privilege
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
@@ -1282,13 +1330,15 @@ public class ManageDocument2Action extends ActionSupport {
                 CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", DOCUMENT_DIR), "DOCUMENT_DIR");
         Path file = PathValidationUtils.validateExistingPath(new File(documentDirectory, filename), documentDirectory).toPath();
 
-        if (Files.exists(file)) {
+        try {
             contentBytes = Files.readAllBytes(file);
-        } else {
-            if (docxml == null || docxml.trim().equals("")) {
-                // No stored HTML fallback is available, so fail before any response bytes are written.
-                log.warn("Local document file is missing for eDoc: documentId={}", LogSafe.sanitizeObject(d.getId()));
-                throw new IllegalStateException("Local document file is missing");
+        } catch (NoSuchFileException missing) {
+            if (docxml == null || docxml.isBlank()) {
+                log.warn("Local document file is missing for eDoc. documentId={}",
+                        LogSafe.sanitizeObject(d.getId()));
+                response.sendError(HttpServletResponse.SC_NOT_FOUND,
+                        "The original document file is missing. Contact an administrator to restore it.");
+                return;
             }
         }
 

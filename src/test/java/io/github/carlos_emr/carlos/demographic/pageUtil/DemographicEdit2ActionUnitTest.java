@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -82,7 +83,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("web")
 @Tag("demographic")
-class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
+class DemographicEdit2ActionTest extends CarlosWebTestBase {
 
     private static final String TEST_PROVIDER = "999998";
     private DemographicEdit2Action action;
@@ -91,7 +92,7 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
     private DemographicDao mockDemographicDao;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
@@ -103,8 +104,7 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicEdit2Action(mockSecurityInfoManager);
-
+        action = new DemographicEdit2Action(mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
     }
 
     @Nested
@@ -462,7 +462,7 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(DemographicExtArchiveDao.class, mockExtArchiveDao);
             replaceSpringUtilsBean(AdmissionManager.class, mockAdmissionManager);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(CaseManagementManager.class, mockCaseManagementManager);
             replaceSpringUtilsBean(ProgramManager2.class, mockProgramManager2);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);
@@ -506,6 +506,26 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
+        void shouldOpenRecordUsingDefaultWindow_whenEncounterPreferenceIsUnavailable() throws Exception {
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("preference unavailable"));
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isFalse();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"YES", "no"})
+        void shouldRenderTheCurrentEncounterPreference(String preference) throws Exception {
+            UserProperty property = new UserProperty();
+            property.setValue(preference);
+            when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.SUCCESS);
+            MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
+            assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
+        }
+
+        @Test
         @DisplayName("should return SUCCESS when valid demographic record exists")
         void shouldReturnSuccess_whenDemographicExists() throws Exception {
             String result = executeAction(action);
@@ -514,9 +534,28 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
+        @DisplayName("should refuse a chart with cyclic merge links without rendering the form")
+        void shouldReturnConflict_whenThereIsNoPrimaryChart() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
+                    .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
+            action = new DemographicEdit2Action(mockSecurityInfoManager, pages);
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+            assertThat(mockResponse.getStatus()).isEqualTo(409);
+            assertThat(mockRequest.getAttribute("masterRecord")).isNull();
+        }
+
+        @Test
         @DisplayName("should set demographic and demographic_no request attributes on success")
         void shouldSetKeyRequestAttributes_onSuccess() throws Exception {
+            var pages = mock(MasterRecordViewModelAssembler.class);
+            var model = mock(MasterRecordViewModel.class);
+            when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
+            replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
+            action = new DemographicEdit2Action(mockSecurityInfoManager, null);
             executeAction(action);
+
+            assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
 
             assertThat(mockRequest.getAttribute("demographic")).isEqualTo(testDemographic);
             assertThat(mockRequest.getAttribute("demographic_no")).isEqualTo(DEMO_NO);
@@ -580,21 +619,10 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
             when(mockWaitingListAvailability.hasCurrentLists()).thenReturn(true);
             when(mockWaitingListAvailability.findSelectableLists(preference)).thenReturn(List.of(physio));
 
-            io.github.carlos_emr.CarlosProperties properties = io.github.carlos_emr.CarlosProperties.getInstance();
-            String previous = properties.getProperty(WaitingListAvailabilityService.FEATURE_PROPERTY);
-            try {
-                properties.setProperty(WaitingListAvailabilityService.FEATURE_PROPERTY, "true");
-                executeAction(action);
+            executeAction(action);
 
-                assertThat(mockRequest.getAttribute("waitingListLinkVisible")).isEqualTo(Boolean.TRUE);
-                assertThat(mockRequest.getAttribute("selectableWaitingLists")).isEqualTo(List.of(physio));
-                assertThat(mockRequest.getAttribute(PatientNavModel.REQUEST_ATTRIBUTE))
-                        .isInstanceOfSatisfying(PatientNavModel.class, nav -> assertThat(nav.isWaitingListShown()).isTrue());
-                verify(mockWaitingListAvailability).hasCurrentLists();
-            } finally {
-                if (previous == null) properties.remove(WaitingListAvailabilityService.FEATURE_PROPERTY);
-                else properties.setProperty(WaitingListAvailabilityService.FEATURE_PROPERTY, previous);
-            }
+            assertThat(mockRequest.getAttribute("waitingListLinkVisible")).isEqualTo(Boolean.TRUE);
+            assertThat(mockRequest.getAttribute("selectableWaitingLists")).isEqualTo(List.of(physio));
         }
 
         @Test
@@ -616,20 +644,6 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
 
             // billregion=ON is set in the test carlos.properties
             assertThat(mockRequest.getAttribute("prov")).isEqualTo("ON");
-        }
-
-        @Test
-        @DisplayName("should give the record its patient navigation")
-        void shouldSetPatientNavigation_onSuccess() throws Exception {
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute(PatientNavModel.REQUEST_ATTRIBUTE))
-                    .isInstanceOfSatisfying(PatientNavModel.class, nav -> {
-                        assertThat(nav.getDemographicNo()).isEqualTo(12345);
-                        assertThat(nav.isOnPortalPage()).isFalse();
-                        assertThat(nav.isOntarioBilling()).isTrue();
-                        assertThat(nav.getRecordUrl()).endsWith("/demographic/DemographicEdit?demographic_no=12345");
-                    });
         }
 
         @Test
@@ -696,6 +710,23 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
+        void rejectedPhoneRetainsOriginalVersionForConcurrentEditDetection() throws Exception {
+            String submitted = "a".repeat(64);
+            addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
+            assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
+        }
+
+        @Test
+        void rejectedPhoneWithoutSubmittedVersionUsesTheLoadedVersion() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("demographicEditVersion").toString()).matches("[0-9a-f]{64}");
+        }
+
+        @Test
         @DisplayName("should resolve current program name when CURRENT_PROGRAM_ID is in session")
         void shouldResolveCurrentProgramName_whenProgramIdInSession() throws Exception {
             setSessionAttribute(SessionConstants.CURRENT_PROGRAM_ID, "42");
@@ -742,48 +773,6 @@ class DemographicEdit2ActionUnitTest extends CarlosWebTestBase {
             verify(mockPatientConsentManager).getActiveConsentTypes();
             verify(mockPatientConsentManager).getAllConsentsByDemographic(
                     any(LoggedInInfo.class), eq(12345));
-        }
-
-        @Test
-        @DisplayName("should name the consent types whose consent change the save refused")
-        void shouldSetConsentNotSavedNames_whenSaveRefusedConsent() throws Exception {
-            io.github.carlos_emr.carlos.commn.model.ConsentType email =
-                    new io.github.carlos_emr.carlos.commn.model.ConsentType();
-            email.setId(7);
-            email.setType("email_consent");
-            email.setName("Email <b>consent</b>");
-            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(List.of(email));
-            addRequestParameter("consentNotSaved", "7,99");
-
-            executeAction(action);
-
-            // The name is stored raw and encoded by the page; an id the page does not show is dropped.
-            assertThat(mockRequest.getAttribute("consentNotSavedNames"))
-                    .isEqualTo(List.of("Email <b>consent</b>"));
-        }
-
-        @Test
-        @DisplayName("should ignore a consentNotSaved value that is not digits and commas")
-        void shouldNotSetConsentNotSavedNames_whenParameterIsMalformed() throws Exception {
-            io.github.carlos_emr.carlos.commn.model.ConsentType email =
-                    new io.github.carlos_emr.carlos.commn.model.ConsentType();
-            email.setId(7);
-            email.setType("email_consent");
-            email.setName("Email consent");
-            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(List.of(email));
-            addRequestParameter("consentNotSaved", "7<script>");
-
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute("consentNotSavedNames")).isNull();
-        }
-
-        @Test
-        @DisplayName("should set no warning on an ordinary page load")
-        void shouldNotSetConsentNotSavedNames_whenParameterIsAbsent() throws Exception {
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute("consentNotSavedNames")).isNull();
         }
 
         @Test

@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -57,8 +58,8 @@ public class dxResearchUpdate2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private static final PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final transient PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
+    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -74,7 +75,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
 
         String status = request.getParameter("status");
         String did = request.getParameter("did");
-        String demographicNo = request.getParameter("demographicNo");
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         String providerNo = request.getParameter("providerNo");
         String startDate = request.getParameter("startdate");
 
@@ -82,7 +83,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid did parameter");
             return NONE;
         }
-        if (demographicNo == null || !demographicNo.matches("\\d+")) {
+        if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid demographicNo parameter");
             return NONE;
         }
@@ -94,30 +95,34 @@ public class dxResearchUpdate2Action extends ActionSupport {
         int demographicNoInt = Integer.parseInt(demographicNo);
         int providerNoInt = Integer.parseInt(providerNo);
 
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, "_dxresearch", "u");
+        DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
+        Dxresearch research = dao.find(ConversionUtils.fromIntString(did));
+        if (research == null || !Integer.valueOf(demographicNoInt).equals(research.getDemographicNo())) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
         partialDateDao.setPartialDate(startDate, PartialDate.DXRESEARCH, Integer.valueOf(did), PartialDate.DXRESEARCH_STARTDATE);
         startDate = partialDateDao.getFullDate(startDate);
 
+        if (status != null && (status.equals("C") || status.equals("D"))) {
+            research.setStatus(status.charAt(0));
+        }
+        if (startDate != null) {
+            if (research.getStatus() == 'A') {
+                try {
+                    SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+                    research.setStartDate(fmt.parse(startDate));
+                } catch (ParseException e) {
 
-        DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
-        Dxresearch research = dao.find(ConversionUtils.fromIntString(did));
-        if (research != null) {
-            if (status != null && (status.equals("C") || status.equals("D"))) {
-                research.setStatus(status.charAt(0));
-            }
-            if (startDate != null) {
-                if (research.getStatus() == 'A') {
-                    try {
-                        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
-                        research.setStartDate(fmt.parse(startDate));
-                    } catch (ParseException e) {
-
-                    }
                 }
             }
-            research.setUpdateDate(new Date());
-
-            dao.merge(research);
         }
+        research.setUpdateDate(new Date());
+
+        dao.merge(research);
+
 
         StringBuffer forward = new StringBuffer(request.getContextPath() + "/oscarResearch/dxresearch/setupDxResearch");
         forward.append("?demographicNo=").append(URLEncoder.encode(Integer.toString(demographicNoInt), StandardCharsets.UTF_8));
@@ -125,7 +130,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
         forward.append("&quickList=");
 
         String ip = request.getRemoteAddr();
-        String contentId = (research != null) ? String.valueOf(research.getId()) : did;
+        String contentId = String.valueOf(research.getId());
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", contentId, ip, "");
 
 

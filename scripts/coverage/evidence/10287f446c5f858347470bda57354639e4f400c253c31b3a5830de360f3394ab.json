@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "152b083f4c2243acb2d028804cbf51940ee5ae38",
+  "comparisonSha256": "eafe601e181cd56ff724cc608530cf4252dbdd86eaabd000daaa32bf99f3d147",
+  "baselineCommit": "95742f27e0e388a6553a98b709771f96fbebae84",
+  "baselineSourceTree": "152b083f4c2243acb2d028804cbf51940ee5ae38",
+  "baselineReportSha256": "eeb38d73a85116e174d17ecadd93bfab389dac03ff3d55a19b354e7612f7aaae",
+  "baselineLane": "Focused eForm regression run on JDK 25 with Maven Surefire and JaCoCo 0.8.16. Compiled changed sources with javac on the Maven test classpath and ran Maven test with incremental compilation disabled. The selection covered EFormDaoIntegrationTest, EFormGroupDaoIntegrationTest, EFormDataDaoIntegrationTest, EFormPdfPagesUnitTest, DelImage2ActionUnitTest, EFormService*Test, EFormInstance*Test, EFormEditorResolverUnitTest, VisualEFormEditorDefaultEditRegressionTest, EFormExportZipImageImportTest, EFormImagePublicationLockUnitTest, EFormImagePublicationOwnershipUnitTest, EFormLibraryMutatorAuthorizationUnitTest, EFormImageReplacementMetadataUnitTest and RestPrivilegeGuardContractUnitTest. Counts use Surefire testcase records. Changed lines are measured against the reviewed release base.",
+  "baselineTestCounts": {
+    "tests": 564,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "d5dba9fa2ac9b84d485d71b72f94d6f59e8a078b602af062606c96336f641b99",
+  "baselineTestReportsDigestMethod": "SHA-256 over TEST-*.xml reports, one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "95742f27e0e388a6553a98b709771f96fbebae84",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "67de3ed6ca706f067990e19ee13ad92593090727"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 99.51690821256038,
+      "branches": 96.66666666666667,
+      "sourceBlob": "af3d1541c649bbfa60cd4a093b9cdf89faf035ae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DelImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1010d777f0e8bd9df387a4c338139fb46102f953"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

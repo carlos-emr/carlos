@@ -288,7 +288,7 @@ public class EmailSend2Action extends ActionSupport {
         request.setAttribute(EMAIL_REFUSAL, sendResult.getRefusal().name());
         if (isEmailSuccessful && context.deleteEFormAfterEmail() && StringUtils.filled(context.fdid())) {
             try {
-                eformDataManager.removeEFormData(loggedInInfo, context.fdid());
+                eformDataManager.removeEFormData(loggedInInfo, Integer.parseInt(context.fdid()), Integer.parseInt(context.demographicId()));
             } catch (RuntimeException cleanupFailure) {
                 logger.error("Email accepted but eForm cleanup failed for emailLogId={}",
                         emailLog.getId(), cleanupFailure);

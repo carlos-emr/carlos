@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Copyright (C) 2026 CARLOS Contributors */
 package io.github.carlos_emr.carlos.managers;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
@@ -90,10 +91,10 @@ class EmailManagerOutboxUnitTest extends CarlosUnitTestBase {
         assertThat(result.isTransportAccepted()).isFalse();
 
         ArgumentCaptor<EmailLog> outbox = ArgumentCaptor.forClass(EmailLog.class);
-        verify(emailLogDao).persist(outbox.capture());
+        verify(emailLogDao).persistForCurrentRecipients(outbox.capture());
         assertThat(outbox.getValue().getStatus()).isEqualTo(EmailLog.EmailStatus.PENDING);
-        verify(emailLogDao, never()).transitionEmailStatus(
-                nullable(Integer.class), any(EmailLog.EmailStatus.class), any(EmailLog.EmailStatus.class),
-                nullable(String.class), any(Date.class));
+        assertThat(outbox.getValue().getErrorMessage()).isEqualTo("Email transport did not confirm whether the message was accepted.");
+        verify(emailLogDao).merge(outbox.getValue());
+        verifyNoMoreInteractions(emailLogDao);
     }
 }

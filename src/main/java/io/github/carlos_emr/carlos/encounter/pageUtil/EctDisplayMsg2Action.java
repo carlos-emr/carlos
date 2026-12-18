@@ -111,7 +111,8 @@ public class EctDisplayMsg2Action extends EctDisplayAction {
                 url = "popupPage(600,900,'" + hash + "','" + request.getContextPath() + "/messenger/ViewMessage?from=encounter&boxType=0&messageID=" + msgId
                         + "&demographic_no=" + demographicNo + "'); return false;";
                 item.setURL(url);
-                item.setTitle(StringUtils.maxLenString(msgSubject, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
+                // The navbar prints titles as HTML; a subject is typed by whoever sent the message (#7107).
+                item.setTitle(SafeEncode.forHtmlContent(StringUtils.maxLenString(msgSubject, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
                 item.setLinkTitle(msgSubject + " " + msgDate);
                 Dao.addItem(item);
             }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicExtensionScript.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "cca83d679b57eac68bbade611f50aaa48b7359b3"
+  },
+  "evidenceSha256": "dce00e60e60076614a0724d6daddb0694e11299f5c7bfda7904552e61ac3ffd4"
+}

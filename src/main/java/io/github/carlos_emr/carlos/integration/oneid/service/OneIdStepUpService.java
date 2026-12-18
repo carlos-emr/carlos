@@ -219,9 +219,7 @@ public class OneIdStepUpService {
         HttpSession session = request.getSession(false);
         String deploymentId = config.getDeploymentIdAsString();
         if (session == null
-                || session.getAttribute("user") == null
-                || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
-                || session.getAttribute(SessionConstants.CURRENT_FACILITY) == null) {
+                || session.getAttribute("user") == null) {
             quarantineRejectedTokens(deploymentId, null, config, profile, tokens);
             String ref = auditService.record(deploymentId, "ONEID_STEPUP_DENIED", "DENIED",
                     "SESSION_NOT_READY", null, null, null, remoteIp, null,

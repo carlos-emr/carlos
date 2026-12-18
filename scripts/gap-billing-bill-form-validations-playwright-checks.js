@@ -96,6 +96,17 @@ async function workflow(s) {
       form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible', timeout: 30000 });
+    // The SLI code survives a trip to review and Back to Edit instead of reverting to Not applicable.
+    await form.locator('input[name="serviceCode0"]').fill('A007A');
+    await form.locator('select[name="xml_slicode"]').selectOption('HOP');
+    await g.nextToReview(form);
+    await Promise.all([
+      form.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/billing/CA/ON/BillingONSave'), { timeout: 30000 }),
+      form.locator('form[name="titlesearch"] input[value="Back to Edit"]').click(),
+    ]);
+    await form.locator('select[name="xml_slicode"]').waitFor({ state: 'visible', timeout: 30000 });
+    h.assert(await form.locator('select[name="xml_slicode"]').inputValue() === 'HOP',
+      'Back to Edit dropped the chosen SLI code');
     await form.locator('input[name="serviceCode0"]').fill('A007A');
     await form.locator('input[name="serviceCode1"]').fill('A007A');
     await g.nextToReview(form);

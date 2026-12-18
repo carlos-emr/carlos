@@ -372,6 +372,11 @@ public class Flowsheet2Action extends ActionSupport {
         return fsuc;
     }
 
+    static void applyBounds(ValidationRule rule, Validations validation) {
+        rule.setMaxValue(validation.getMaxValue() == null ? "" : validation.getMaxValue().toString());
+        rule.setMinValue(validation.getMinValue() == null ? "" : validation.getMinValue().toString());
+    }
+
     private void addMeasurement(FlowSheetUserCreated fsuc, MeasurementType measurementType) {
         FlowsheetDocument fd = null;
         Flowsheet flowsheet = null;
@@ -410,8 +415,7 @@ public class Flowsheet2Action extends ActionSupport {
                 if (v != null) {
                     ValidationRule vr = m.addNewValidationRule();
                     vr.setName(v.getName());
-                    vr.setMaxValue(v.getMaxValue() != null ? v.getMaxValue().toString() : "");
-                    vr.setMinValue(v.getMaxValue() != null ? v.getMinValue().toString() : "");
+                    applyBounds(vr, v);
                     vr.setIsDate(v.isDate() != null && v.isDate() ? "1" : "");
                     vr.setIsNumeric(v.isNumeric() != null && v.isNumeric() ? "1" : "");
                     vr.setRegularExp(StringUtils.trimToEmpty(v.getRegularExp()));

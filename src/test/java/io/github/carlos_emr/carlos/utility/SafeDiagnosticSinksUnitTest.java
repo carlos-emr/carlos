@@ -234,7 +234,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
                         assertThat(failure.getMessage()).doesNotContain(PRIVATE);
                         assertThat(failure.getCause()).isNull();
                     });
-            verify(manager).replaceTmpSave("999998", "23", "7", "0", PRIVATE);
+            verify(manager).replaceTmpSave("999998", "23", "0", "0", PRIVATE);
             assertThat(logs.messages()).anyMatch(message -> message.contains("AutoSave failed"))
                     .allSatisfy(message -> assertThat(message).doesNotContain(PRIVATE));
             assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
@@ -246,7 +246,7 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
     private NotesService noteService(CaseManagementManager manager, jakarta.servlet.http.HttpSession session) {
         var provider = new Provider();
         provider.setProviderNo("999998");
-        var info = new LoggedInInfo(session, null, provider, null, Locale.CANADA);
+        var info = new LoggedInInfo(session, provider, null, Locale.CANADA);
         var service = new NotesService() {
             @Override protected LoggedInInfo getLoggedInInfo() { return info; }
             @Override protected Locale getLocale() { return Locale.CANADA; }
@@ -265,9 +265,11 @@ class SafeDiagnosticSinksUnitTest extends CarlosUnitTestBase {
         var ticklers = mock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         when(ticklers.getTicklerDemographicNo(info,31)).thenReturn(23);
         injectDependency(service,"noteTicklerManager",ticklers);
-        var ticklerRows = mock(io.github.carlos_emr.carlos.commn.dao.TicklerDao.class);
-        when(ticklerRows.findByTicklerNoDemo(31, 23)).thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.Tickler()));
-        injectDependency(service, "ticklerDao", ticklerRows);
+        var tickler = new io.github.carlos_emr.carlos.commn.model.Tickler();
+        tickler.setDemographicNo(23);
+        var ticklerDao = mock(io.github.carlos_emr.carlos.commn.dao.TicklerDao.class);
+        when(ticklerDao.findForUpdate(31)).thenReturn(tickler);
+        injectDependency(service, "ticklerDao", ticklerDao);
         var program = new ProgramProvider();
         program.setProgramId(7L);
         program.setRoleId(1L);

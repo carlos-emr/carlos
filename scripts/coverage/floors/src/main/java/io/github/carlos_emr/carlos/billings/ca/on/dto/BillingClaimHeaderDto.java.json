@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/BillingClaimHeaderDto.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "5526cc6f7ce7772b655f434cf90e3832f523f9bc"
+  },
+  "evidenceSha256": "f77c02b64df386175e3b8536854bb4146897aea28f7736975b2f02baa8e8eb20"
+}

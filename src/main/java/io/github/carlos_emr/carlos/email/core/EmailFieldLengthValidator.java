@@ -94,10 +94,23 @@ public final class EmailFieldLengthValidator {
      * @return an unmodifiable list of violations, empty when every field fits
      */
     public static List<Violation> validate(EmailData emailData) {
+        return validate(emailData, false);
+    }
+
+    /** Portal delivery generates its password after the message has passed validation. */
+    public static List<Violation> validate(EmailData emailData, boolean portalPassword) {
         List<Violation> violations = new ArrayList<>();
         checkChars(violations, "email.compose.msg.subjectTooLong", emailData.getSubject(), MAX_SUBJECT_CHARS);
         checkBytes(violations, "email.compose.msg.bodyTooLong", emailData.getBody());
         checkBytes(violations, "email.compose.msg.encryptedMessageTooLong", emailData.getEncryptedMessage());
+        if (emailData.getIsEncrypted() && !portalPassword) {
+            String password = emailData.getPassword() == null ? "" : emailData.getPassword().strip();
+            int length = (int) password.codePoints()
+                    .filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)).count();
+            if (length < 5) {
+                violations.add(new Violation("email.compose.msg.passwordMinLength", length, 5));
+            }
+        }
         checkChars(violations, "email.compose.msg.passwordTooLong", emailData.getPassword(), MAX_PASSWORD_CHARS);
         checkChars(violations, "email.compose.msg.clueTooLong", emailData.getPasswordClue(), MAX_PASSWORD_CLUE_CHARS);
         checkBytes(violations, "email.compose.msg.internalCommentTooLong", emailData.getInternalComment());
@@ -128,7 +141,7 @@ public final class EmailFieldLengthValidator {
     }
 
     /**
-     * One over-length field. Carries only the message key and sizes, never the field content, so
+     * One field outside its allowed length range. Carries only the message key and sizes, never the field content, so
      * it is safe to log or render. A class with getters (rather than a record) keeps it readable
      * from JSP EL.
      */

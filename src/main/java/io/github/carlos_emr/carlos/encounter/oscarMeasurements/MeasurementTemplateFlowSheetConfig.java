@@ -381,7 +381,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * Enables a flowsheet by updating its database record and reloading all configurations.
      *
      * <p>If a database record exists for the flowsheet, its enabled flag is set to {@code true}.
-     * If no record exists, a new one is created as an external, disabled flowsheet -- this
+     * If no record exists, a new one is created as an enabled external flowsheet. This
      * establishes the database tracking record for future enable/disable toggling.</p>
      *
      * @param name String the internal name of the flowsheet to enable
@@ -396,7 +396,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             // Create a new tracking record for this externally-defined flowsheet
             fs = new Flowsheet();
             fs.setCreatedDate(new Date());
-            fs.setEnabled(false);
+            fs.setEnabled(true);
             fs.setExternal(true);
             fs.setName(name);
             flowsheetDao.persist(fs);

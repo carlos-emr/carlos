@@ -32,6 +32,15 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.utility.DateRange;
 
 public interface BillingDao extends AbstractDao<Billing> {
+    /**
+     * Loads an invoice header and holds a write lock on its row until the surrounding transaction
+     * completes, so a read-check-write of one invoice cannot interleave with another.
+     *
+     * @param billingNo the invoice number
+     * @return the invoice, or null when there is none
+     */
+    Billing findForUpdate(int billingNo);
+
     List<Billing> findActive(int billingNo);
 
     List<Billing> findByBillingType(String type);

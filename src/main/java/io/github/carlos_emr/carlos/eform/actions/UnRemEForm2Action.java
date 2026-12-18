@@ -33,8 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -51,8 +50,8 @@ public class UnRemEForm2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public String execute() {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
         // Restoring an eForm is a write; its two list pages post it (carlosPostForm).
@@ -66,12 +65,16 @@ public class UnRemEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        String fdid = request.getParameter("fdid");
-        if (!(fdid == null)) {
-            EFormDataDao eFormDataDao = (EFormDataDao) SpringUtils.getBean(EFormDataDao.class);
-            EFormData eFormData = eFormDataDao.find(Integer.parseInt(fdid));
-            eFormData.setCurrent(true);
-            eFormDataDao.merge(eFormData);
+        int fdid = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("fdid"));
+        if (fdid <= 0) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        try {
+            SpringUtils.getBean(EFormInstanceService.class).restore(loggedInInfo, fdid);
+        } catch (EFormInstanceService.EFormInstanceException e) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
         }
 
         return SUCCESS;

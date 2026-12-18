@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "736d54ba7999a32e20e7fa8f01ca94b35a731834",
+  "comparisonSha256": "4d75a30490b89c5a1aceaf2461e138b4a57978b252ec50017ffc5161154981ba",
+  "baselineCommit": "0c386a0aed16fe98bde2809e5b220833ef6d3953",
+  "baselineSourceTree": "736d54ba7999a32e20e7fa8f01ca94b35a731834",
+  "baselineReportSha256": "55fd73dcb6f43be356e9d31e3b16ae634827b484de3f2308ea6a5b39987dd4da",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 for PR #7243. 167 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decision/AnnualReviewConfig.java": {
+      "lines": 97.8021978021978,
+      "instructions": 99.16666666666667,
+      "branches": 93.13725490196079,
+      "missedLines": [
+        140,
+        160
+      ],
+      "missedBranchLines": [
+        101,
+        106,
+        133,
+        159,
+        188,
+        191
+      ],
+      "executableLines": 91,
+      "sourceBlob": "988c2237c7cbca5d1d321ef50e65257d78ed2565"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerRisk.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 4,
+      "sourceBlob": "1f3e710dc93ad780002294eefb77411c64495d89"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decision/DesAnnualReviewPlannerRiskHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 19,
+      "sourceBlob": "a0de6339fea35e99176b1f2577c60fff16c0f11b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 98.75,
+      "instructions": 99.73333333333333,
+      "branches": 90.0,
+      "missedLines": [
+        430
+      ],
+      "missedBranchLines": [
+        429,
+        452,
+        494,
+        495
+      ],
+      "executableLines": 80,
+      "sourceBlob": "127b57f3af8ddaef1546872e78890b5214edd6f0"
+    }
+  }
+}

@@ -43,7 +43,7 @@ Build-Depends:
  curl,
  unzip,
 # override_dh_auto_test parses every shipped OSCAR 19 manifest with python3
- python3:any
+ python3:any (>= 3.11)
 Standards-Version: 4.7.0
 Homepage: https://github.com/carlos-emr/carlos
 Vcs-Git: https://github.com/carlos-emr/carlos.git
@@ -70,6 +70,9 @@ Depends:
  tzdata,
  nginx (>= 1.25.1),
  libnginx-mod-http-modsecurity,
+# Ubuntu 26.04's 3.0.14 cannot satisfy the two multipart fixes in #7178.
+# The release ships a native backport until Ubuntu supplies a fixed version.
+ libmodsecurity3t64 (>= 3.0.17),
  modsecurity-crs,
  openssl,
  ca-certificates,
@@ -121,7 +124,13 @@ Depends:
 # 1.3.7 reads the format-4 schema and format-2 preflight manifests used to
 # preserve clinic appointment statuses, lab mappings and diagnosis codes.
 # 1.3.9 recognizes the Beta 10 to Beta 11 pre-copy billing schema transition.
- carlos-ctl (>= 1.3.9),
+# 1.5.0 verifies the mixed SQL/Java migration set and runs the phone
+# conversion after an OSCAR 19 copy or demo load, before verification.
+# 1.5.1 also reads the format-5 OSCAR 19 manifest and verifies the CARLOS
+# program index and access settings when importing.
+# 1.5.2 reads the format-6 manifest and verifies clinic settings after
+# the OSCAR 19 import replaces the installed Facility rows.
+ carlos-ctl (>= 1.5.2),
  debconf (>= 0.5) | debconf-2.0,
 # --- eForm renderer (vendored Chromium under /usr/lib/carlos-emr/chromium) ---
 # Chromium's direct DT_NEEDED set, minus what the Essential/base system already

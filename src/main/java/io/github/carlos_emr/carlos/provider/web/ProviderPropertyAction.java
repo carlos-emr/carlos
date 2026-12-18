@@ -25,6 +25,7 @@
 
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.util.List;
 import jakarta.persistence.PersistenceException;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -77,6 +78,9 @@ public class ProviderPropertyAction {
      */
     public static final String FULL_FORM_PARAMETER = "fullPreferenceForm";
 
+    /** The ChartSpace layout choice the Preferences page was drawn with, posted beside the select. */
+    static final String CHARTSPACE_LAYOUT_SHOWN = "chartspace_layout_shown";
+
     /**
      * A field only the full Preferences form posts, and always posts (a select). A Preferences page
      * opened before the upgrade that added {@link #FULL_FORM_PARAMETER} has no marker but carries
@@ -95,6 +99,22 @@ public class ProviderPropertyAction {
     public static boolean isFullPreferenceForm(HttpServletRequest request) {
         String marker = request.getParameter(FULL_FORM_PARAMETER);
         return "1".equals(marker) || (marker == null && request.getParameter(FULL_FORM_ONLY_FIELD) != null);
+    }
+
+    /** Used by the JSP before the ProviderPreference entity or session settings are changed. */
+    public static ProviderPhoneProperties fullFormPhones(HttpServletRequest request, String provider) {
+        String attribute = ProviderPhoneProperties.class.getName() + ".fullForm";
+        var alreadyChecked = (ProviderPhoneProperties) request.getAttribute(attribute);
+        if (alreadyChecked != null) return alreadyChecked;
+        UserPropertyDAO dao = SpringUtils.getBean(UserPropertyDAO.class);
+        var phones = new ProviderPhoneProperties(dao, provider);
+        if (isFullPreferenceForm(request)) {
+            for (String key : List.of("rxPhone", "faxnumber", "appointmentCardPhone", "appointmentCardFax")) {
+                phones.add(key, key, request.getParameter(key), null);
+            }
+        }
+        request.setAttribute(attribute, phones);
+        return phones;
     }
 
     /**
@@ -143,6 +163,15 @@ public class ProviderPropertyAction {
         io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.validate(
                 request.getParameter("consultation_time_period_warning"));
 
+        var phones = fullFormPhones(request, providerNo);
+        var checkedPhones = phones.check();
+        if (checkedPhones.refused()) {
+            request.setAttribute("phoneFormErrors", checkedPhones.errors());
+            return;
+        }
+
+        phones.save(checkedPhones);
+
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
 
@@ -180,16 +209,27 @@ public class ProviderPropertyAction {
         saveScheduleNavigationMode(request, propertyDAO, providerNo);
         saveIfPresent(request, propertyDAO, providerNo, "quickChartSize", "quickChartSize");
 
-        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one)
+        // eChart display settings (Yes/No radios; an absent or malformed value leaves the stored one).
+        // This is the only writer of the Documents grouping preference: a blank or malformed value
+        // leaves it as stored rather than clearing it.
         SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);
+        // ChartSpace layout (#4349): a preset id, or blank for the clinic default; an unknown id is ignored.
+        // Saved only when the provider changed the choice on this page: a different choice deletes their
+        // customised layout, and the template editor (another window) may have chosen and customised a
+        // layout since this page was drawn. A page from before this field saves as it always did.
+        String chosenLayout = request.getParameter(
+                io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.PROVIDER_PROPERTY);
+        String shownLayout = request.getParameter(CHARTSPACE_LAYOUT_SHOWN);
+        if (shownLayout == null || !shownLayout.equals(chosenLayout)) {
+            SpringUtils.getBean(io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService.class)
+                    .saveProviderChoice(providerNo, chosenLayout);
+        }
 
         // Contact info (use saveAllowEmpty so users can clear previously set values)
         saveAllowEmpty(request, propertyDAO, providerNo, "rxAddress", "rxAddress");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxCity", "rxCity");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxProvince", "rxProvince");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxPostal", "rxPostal");
-        saveAllowEmpty(request, propertyDAO, providerNo, "rxPhone", "rxPhone");
-        saveAllowEmpty(request, propertyDAO, providerNo, "faxnumber", "faxnumber");
 
         // Provider colour is managed exclusively via setProviderColour / ProviderColourUpdater,
         // which writes to the property table under "ProviderColour" via PropertyDao.
@@ -205,8 +245,6 @@ public class ProviderPropertyAction {
 
         // Appointment card
         saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardName", "appointmentCardName");
-        saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardPhone", "appointmentCardPhone");
-        saveAllowEmpty(request, propertyDAO, providerNo, "appointmentCardFax", "appointmentCardFax");
 
         // Prevention
         saveBooleanCheckbox(request, propertyDAO, providerNo, UserProperty.PREVENTION_SSO_WARNING, "prevention_sso_warning");

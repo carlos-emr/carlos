@@ -56,6 +56,8 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
+import static org.mockito.ArgumentMatchers.anyInt;
 
 /**
  * Unit tests for {@link AddThirdPartyPayment2Action} — the POST-only
@@ -88,6 +90,9 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
 
     @Mock
     private BillingCorrectionService mockService;
+
+    @Mock
+    private PortalPaymentSettlementService mockPortalSettlement;
 
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
@@ -126,7 +131,47 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
 
     private AddThirdPartyPayment2Action newAction() {
         return new AddThirdPartyPayment2Action(
-                mockSecurityInfoManager, mockAssembler, mockService, transactions);
+                mockSecurityInfoManager, mockAssembler, mockService, transactions, mockPortalSettlement);
+    }
+
+    @Test
+    void shouldSettleThePortalPaymentRequests_afterThePaymentCommits() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("success");
+        int[] commitsWhenSettled = {-1};
+        when(mockPortalSettlement.afterPaymentSaved(4242)).thenAnswer(invocation -> {
+            commitsWhenSettled[0] = transactions.commits;
+            return 1;
+        });
+
+        assertThat(newAction().execute()).isEqualTo("success");
+
+        // Settled once, and only after the payment's transaction committed.
+        verify(mockPortalSettlement, times(1)).afterPaymentSaved(4242);
+        assertThat(commitsWhenSettled[0]).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheRecordedPayment_whenThePortalSettleFails() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenReturn("success");
+        when(mockPortalSettlement.afterPaymentSaved(4242)).thenThrow(new IllegalStateException("portal down"));
+
+        assertThat(newAction().execute()).isEqualTo("success");
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotSettle_whenThePaymentIsRejected() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
+                .thenThrow(new BillingValidationException("3rd party payment rejected: amount is missing"));
+
+        assertThatThrownBy(() -> newAction().execute()).isInstanceOf(BillingValidationException.class);
+
+        verify(mockPortalSettlement, never()).afterPaymentSaved(anyInt());
     }
 
     /** A payment form for invoice 4242 carrying a token issued for {@code boundTo}. */
@@ -151,6 +196,10 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDelegateToService_whenAuthorisedPost() {
         paymentFormFor("4242");
+        when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenAnswer(call -> {
+            assertThat(transactions.commits).isEqualTo(1);
+            return BillingOnCorrectionViewModel.builder().build();
+        });
         when(mockService.addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class)))
                 .thenReturn("success");
 
@@ -173,6 +222,7 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
         String repeat = newAction().execute();
 
         // The repeat ends on the same page and records nothing more.
+        verify(mockPortalSettlement).afterPaymentSaved(4242);
         assertThat(repeat).isEqualTo("success");
         assertThat(mockRequest.getAttribute("correctionModel")).isNotNull();
         verify(mockService, times(1)).addThirdPartyPayment(any(LoggedInInfo.class), any(HttpServletRequest.class));
@@ -210,6 +260,7 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
 
         AddThirdPartyPayment2Action first = newAction();
         assertThatThrownBy(first::execute).isInstanceOf(BillingValidationException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockAssembler);
         resend();
         String retry = newAction().execute();
 
@@ -253,5 +304,20 @@ class AddThirdPartyPayment2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockService, never()).addThirdPartyPayment(any(), any());
+    }
+
+    @Test
+    void shouldConfirmOnceAndKeepTheClaim_whenReloadFailsAfterCommit() {
+        paymentFormFor("4242");
+        when(mockService.addThirdPartyPayment(mockLoggedInInfo, mockRequest)).thenReturn("success");
+        when(mockAssembler.assemble(any(HttpServletRequest.class), eq(mockLoggedInInfo)))
+                .thenThrow(new IllegalStateException("read unavailable"));
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);
+        resend();
+        assertThat(newAction().execute()).isEqualTo("correctionSaved");
+        assertThat(transactions.commits).isOne();
+        verify(mockService, times(1)).addThirdPartyPayment(eq(mockLoggedInInfo), any(HttpServletRequest.class));
     }
 }

@@ -93,69 +93,86 @@
     boolean close = false;
 
     FormsDao dao = SpringUtils.getBean(FormsDao.class);
+    boolean isOntario = CarlosProperties.getInstance().isOntarioBillingRegion();
     if (linkReqId == null || linkReqId.length() == 0) {
         if (reqId != null && reqId.length() > 0) {
             existingLink = linkDao.find(Integer.parseInt(reqId));
             reqDateLink = LabRequestReportLink.getRequestDate(reqId);
         }
-        for (Object[] f : dao.findIdFormCreatedAndPatientNameFromFormLabReq07(demographicNo)) {
-            Integer id = (Integer) f[0];
-            Date frmCreated = (Date) f[1];
-            String name = (String) f[2];
+        if (isOntario) {
+            for (Object[] f : dao.findIdFormCreatedAndPatientNameFromFormLabReq07(demographicNo)) {
+                Integer id = (Integer) f[0];
+                Date frmCreated = (Date) f[1];
+                String name = (String) f[2];
 
-            req_id.add("form:formLabReq07:" + id);
-            patientName.add(name);
-            formCreated.add(UtilDateUtilities.DateToString(frmCreated, "yyyy-MM-dd"));
-            formDisplayName.add("Lab Req 2007");
-            formName.add("formLabReq07");
-            formType.add(1);
-        }
+                req_id.add("form:formLabReq07:" + id);
+                patientName.add(name);
+                formCreated.add(UtilDateUtilities.DateToString(frmCreated, "yyyy-MM-dd"));
+                formDisplayName.add("Lab Req 2007");
+                formName.add("formLabReq07");
+                formType.add(1);
+            }
 
-        for (Object[] f : dao.findIdFormCreatedAndPatientNameFromFormLabReq10(demographicNo)) {
-            Integer id = (Integer) f[0];
-            Date frmCreated = (Date) f[1];
-            String name = (String) f[2];
+            for (Object[] f : dao.findIdFormCreatedAndPatientNameFromFormLabReq10(demographicNo)) {
+                Integer id = (Integer) f[0];
+                Date frmCreated = (Date) f[1];
+                String name = (String) f[2];
 
-            req_id.add("form:formLabReq10:" + id);
-            patientName.add(name);
-            formCreated.add(UtilDateUtilities.DateToString(frmCreated, "yyyy-MM-dd"));
-            formDisplayName.add("Lab Req 2010");
-            formName.add("formLabReq10");
-            formType.add(1);
+                req_id.add("form:formLabReq10:" + id);
+                patientName.add(name);
+                formCreated.add(UtilDateUtilities.DateToString(frmCreated, "yyyy-MM-dd"));
+                formDisplayName.add("Lab Req 2010");
+                formName.add("formLabReq10");
+                formType.add(1);
+            }
         }
 
         String eformGroupName = CarlosProperties.getInstance().getProperty("lab_req_eform_group", "");
 
         if (!StringUtils.isEmpty(eformGroupName)) {
-            for (EFormGroup eformGroupItem : eformGroupDao.getByGroupName(eformGroupName)) {
-                int formId = eformGroupItem.getFormId();
-                if (formId > 0) {
-                    EForm eform = eformDao.find(formId);
+            boolean demoParamSupplied = demographicNo != null;
+            Integer parsedDemoNo = null;
+            if (demoParamSupplied && !demographicNo.trim().isEmpty()) {
+                try {
+                    parsedDemoNo = Integer.valueOf(demographicNo.trim());
+                } catch (NumberFormatException ignored) {
+                    parsedDemoNo = null;
+                }
+            }
+            if (!demoParamSupplied || parsedDemoNo != null) {
+                for (EFormGroup eformGroupItem : eformGroupDao.getByGroupName(eformGroupName)) {
+                    int formId = eformGroupItem.getFormId();
+                    if (formId > 0) {
+                        EForm eform = eformDao.find(formId);
+                        String eformDisplay = eform != null ? eform.getFormName() : String.valueOf(formId);
 
+                        if (parsedDemoNo != null) {
+                            for (EFormData eformData : eformDataDao.findByDemographicIdAndFormId(parsedDemoNo, formId)) {
+                                req_id.add("eform:" + formId + ":" + eformData.getId());
+                                Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
+                                patientName.add(d != null ? d.getFormattedName() : "");
+                                formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
+                                formDisplayName.add(eformDisplay);
+                                formName.add(String.valueOf(formId));
+                                formType.add(2);
+                            }
+                        } else {
+                            for (Integer fdid : eformDataDao.findAllFdidByFormId(formId)) {
+                                EFormData eformData = eformDataDao.find(fdid);
+                                if (eformData == null) {
+                                    continue;
+                                }
+                                req_id.add("eform:" + formId + ":" + eformData.getId());
+                                Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
+                                patientName.add(d != null ? d.getFormattedName() : "");
+                                formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
+                                formDisplayName.add(eformDisplay);
+                                formName.add(String.valueOf(formId));
+                                formType.add(2);
+                            }
+                        }
 
-                    if (demographicNo != null) {
-                        for (EFormData eformData : eformDataDao.findByDemographicIdAndFormId(Integer.parseInt(demographicNo), formId)) {
-                            req_id.add("eform:" + formId + ":" + eformData.getId());
-                            Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
-                            patientName.add(d.getFormattedName());
-                            formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
-                            formDisplayName.add(eform.getFormName());
-                            formName.add(String.valueOf(formId));
-                            formType.add(2);
-                        }
-                    } else {
-                        for (Integer fdid : eformDataDao.findAllFdidByFormId(formId)) {
-                            EFormData eformData = eformDataDao.find(fdid);
-                            req_id.add("eform:" + formId + ":" + eformData.getId());
-                            Demographic d = demographicDao.getDemographicById(eformData.getDemographicId());
-                            patientName.add(d.getFormattedName());
-                            formCreated.add(UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd"));
-                            formDisplayName.add(eform.getFormName());
-                            formName.add(String.valueOf(formId));
-                            formType.add(2);
-                        }
                     }
-
                 }
             }
         }
@@ -165,40 +182,43 @@
 
         if (linkReqId.equals("-1")) {
             LabRequestReportLink.delete(table, Long.valueOf(rptId));
+            close = true;
         } else {
             String parts[] = linkReqId.split(":");
 
-            if (parts[0].equals("form")) {
-                String req_date = "";
-                if (parts[0].equals("form") && parts[1].equals("formLabReq07")) {
-                    for (Object o : dao.findFormCreatedFromFormLabReq07ById(ConversionUtils.fromIntString(parts[2]))) {
-                        req_date = UtilDateUtilities.DateToString((Date) o, "yyyy-MM-dd");
+            if (parts.length >= 3 && parts[0].equals("form")) {
+                if (isOntario) {
+                    java.util.List<Object> dates = java.util.Collections.emptyList();
+                    if (parts[1].equals("formLabReq07")) {
+                        dates = dao.findFormCreatedFromFormLabReq07ById(ConversionUtils.fromIntString(parts[2]));
+                    } else if (parts[1].equals("formLabReq10")) {
+                        dates = dao.findFormCreatedFromFormLabReq10ById(ConversionUtils.fromIntString(parts[2]));
                     }
-                } else if (parts[0].equals("form") && parts[1].equals("formLabReq10")) {
-                    for (Object o : dao.findFormCreatedFromFormLabReq10ById(ConversionUtils.fromIntString(parts[2]))) {
-                        req_date = UtilDateUtilities.DateToString((Date) o, "yyyy-MM-dd");
+                    if (!dates.isEmpty()) {
+                        String req_date = UtilDateUtilities.DateToString((Date) dates.get(0), "yyyy-MM-dd");
+                        Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
+                        if (id == null) {
+                            LabRequestReportLink.save(parts[1], Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
+                        } else {
+                            LabRequestReportLink.update(id, parts[1], Long.valueOf(parts[2]), req_date);
+                        }
+                        close = true;
                     }
                 }
-                Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
-                if (id == null) { //new report
-                    LabRequestReportLink.save(parts[1], Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
-                } else {
-                    LabRequestReportLink.update(id, parts[1], Long.valueOf(parts[2]), req_date);
-                }
-            } else if (parts[0].equals("eform")) {
+            } else if (parts.length >= 3 && parts[0].equals("eform")) {
                 EFormData eformData = eformDataDao.find(Integer.parseInt(parts[2]));
-                String req_date = UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd");
-                Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
-                if (id == null) { //new report
-                    LabRequestReportLink.save("eform_data", Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
-                } else {
-                    LabRequestReportLink.update(id, "eform_data", Long.valueOf(parts[2]), req_date);
+                if (eformData != null) {
+                    String req_date = UtilDateUtilities.DateToString(eformData.getFormDate(), "yyyy-MM-dd");
+                    Long id = LabRequestReportLink.getIdByReport(table, Long.valueOf(rptId));
+                    if (id == null) { //new report
+                        LabRequestReportLink.save("eform_data", Long.valueOf(parts[2]), req_date, table, Long.valueOf(rptId));
+                    } else {
+                        LabRequestReportLink.update(id, "eform_data", Long.valueOf(parts[2]), req_date);
+                    }
+                    close = true;
                 }
             }
-
         }
-        close = true;
-        //response.sendRedirect(request.getContextPath() + "/close.html");
     }
 %>
 
@@ -217,6 +237,11 @@
 </head>
 <body <%=(close) ? "onLoad=\"closeItUp()\" " : "" %>>
 
+<% if (!close && linkReqId != null && !linkReqId.isEmpty()) { %>
+    <p role="alert">The selected requisition is no longer available. No changes were saved.
+        Close this window and reopen the picker to refresh the list.</p>
+    <button type="button" onclick="window.close();">Close</button>
+<% } else { %>
 <form action="<%=request.getContextPath()%>/lab/ViewLinkReq" method="post">
     <input type="hidden" name="table" value="<carlos:encode value='<%= table != null ? table : "" %>' context="htmlAttribute"/>"/>
     <input type="hidden" name="rptid" value="<carlos:encode value='<%= rptId != null ? rptId : "" %>' context="htmlAttribute"/>"/>
@@ -233,8 +258,9 @@
                 if (existingLink != null) {
                     if ("eform_data".equals(existingLink.getRequestTable())) {
                         EFormData eformData = eformDataDao.find(existingLink.getRequestId());
-                        matchingId = "eform:" + eformData.getFormId() + ":" + existingLink.getRequestId();
-
+                        if (eformData != null) {
+                            matchingId = "eform:" + eformData.getFormId() + ":" + existingLink.getRequestId();
+                        }
                     } else {
                         matchingId = "form:" + existingLink.getRequestTable() + ":" + existingLink.getRequestId();
                     }
@@ -251,6 +277,7 @@
         <input type="submit" value="Link"/>
         <input type="button" value="Cancel" onclick="window.close();"/>
 </form>
+<% } %>
 
 
 </body>

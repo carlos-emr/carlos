@@ -54,6 +54,14 @@ class DemographicViewGateDeclarationsUnitTest extends CarlosUnitTestBase {
     /** One gate: how to build it, and the one object and right it asks for. */
     private record Gate(String name, Function<SecurityInfoManager, ActionSupport> factory, String object,
                         String right) {
+        boolean patientScoped() {
+            return switch (name) {
+                case "ViewDemographicAudit", "ViewDisplayHealthCareTeam", "ViewManageHealthCareTeam",
+                        "ViewDisplayFirstNationsModule", "ViewManageFirstNationsModule" -> true;
+                default -> false;
+            };
+        }
+
         @Override
         public String toString() {
             return name + " (" + object + " " + right + ")";
@@ -102,6 +110,9 @@ class DemographicViewGateDeclarationsUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/demographic/view");
 
+        request.setParameter("demographic_no", "42");
+        request.setParameter("demographicNo", "42");
+        request.setParameter("demo", "42");
         servletContextMock = mockStatic(ServletActionContext.class);
         servletContextMock.when(ServletActionContext::getRequest).thenReturn(request);
 
@@ -126,7 +137,15 @@ class DemographicViewGateDeclarationsUnitTest extends CarlosUnitTestBase {
     void shouldForwardToSuccess_whenTheUserHoldsTheDeclaredRight(Gate gate) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, gate.object(), gate.right(), null)).thenReturn(true);
 
+        if (gate.patientScoped()) {
+            when(securityInfoManager.hasPrivilege(loggedInInfo, gate.object(), gate.right(), "42")).thenReturn(true);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        }
         assertThat(gate.factory().apply(securityInfoManager).execute()).isEqualTo(ActionSupport.SUCCESS);
+        if (gate.patientScoped()) {
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, gate.object(), gate.right(), "42");
+            verify(securityInfoManager).isAllowedAccessToPatientRecord(loggedInInfo, 42);
+        }
 
         // One question, about this user, this object and this right, and about no patient.
         verify(securityInfoManager).hasPrivilege(loggedInInfo, gate.object(), gate.right(), null);

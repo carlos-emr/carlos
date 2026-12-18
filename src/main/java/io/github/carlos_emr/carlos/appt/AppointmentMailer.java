@@ -235,7 +235,7 @@ public class AppointmentMailer implements MessageMailer {
 
                 msgText = msgText.replaceAll("<clinic_name>", clinic.getClinicName());
                 msgText = msgText.replaceAll("<clinic_addressLine>", clinic.getClinicAddress());
-                msgText = msgText.replaceAll("<clinic_phone>", clinic.getClinicPhone());
+                msgText = msgText.replace("<clinic_phone>", java.util.Objects.toString(clinic.getClinicPhone(), ""));
 
                 msgText = msgText.replaceAll("<appt_reason>", a.getReason());
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsDemographicRelationsService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.71428571428571,
+    "instructions": 95.30355097365407,
+    "branches": 72.61904761904762,
+    "sourceBlob": "a036be0bde1c42989f4b01dd14220dff7dea1b97"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

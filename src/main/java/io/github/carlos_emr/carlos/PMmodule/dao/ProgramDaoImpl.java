@@ -317,23 +317,6 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
     }
 
     /**
-     * Retrieves programs by facility ID and functional centre ID.
-     *
-     * @param facilityId the ID of the facility
-     * @param functionalCentreId the functional centre ID
-     * @return a list of Program objects matching the specified facility ID and functional centre ID
-     */
-    @Override
-    public List<Program> getProgramsByFacilityIdAndFunctionalCentreId(Integer facilityId, String functionalCentreId) {
-        String queryStr = "FROM Program p WHERE p.facilityId = ?1 AND p.functionalCentreId = ?2";
-        TypedQuery<Program> query = entityManager.createQuery(queryStr, Program.class);
-        query.setParameter(1, facilityId);
-        query.setParameter(2, functionalCentreId);
-
-        return query.getResultList();
-    }
-
-    /**
      * Retrieves community programs by facility ID.
      *
      * @param facilityId the ID of the facility (can be null for programs with no associated facility)
@@ -411,7 +394,11 @@ public class ProgramDaoImpl extends AbstractDaoImpl<Program> implements ProgramD
         }
         program.setLastUpdateDate(new Date());
 
-        entityManager.merge(program); // Use merge to save or update
+        Program saved = entityManager.merge(program);
+        if (program.getId() == null) {
+            // The caller signs the new program and archives corrections under this physical key.
+            program.setId(saved.getId());
+        }
         if (log.isDebugEnabled()) {
             log.debug("saveProgram: " + program.getId());
         }

@@ -33,6 +33,14 @@ public final class SaveDemographicAccessory2Action extends BaseProviderViewGate2
     }
 
     @Override
+    protected String checkRequest(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response,
+                                  io.github.carlos_emr.carlos.utility.LoggedInInfo actor) {
+        io.github.carlos_emr.carlos.utility.PatientRecordAccess.require(
+                securityInfoManager(), actor, request.getParameter("demographic_no"), "_demographic", "w");
+        return null;
+    }
+
+    @Override
     protected boolean requirePost() {
         return true;
     }

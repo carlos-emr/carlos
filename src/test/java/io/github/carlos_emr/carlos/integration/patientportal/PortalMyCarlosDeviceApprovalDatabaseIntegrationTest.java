@@ -78,12 +78,12 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
  * Spring {@link JpaTransactionManager}, real commits and real rollbacks, in one of two modes:
  *
  * <ul>
- * <li><b>H2 (the default; runs in every build).</b> The V1.0.85, V1.0.87 and V1.0.102 DDL with MariaDB-only clauses
+ * <li><b>H2 (the default; runs in every build).</b> The V1.0.85, V1.0.87 and V1.0.109 DDL with MariaDB-only clauses
  * rewritten for H2 (see {@link #h2Ddl}). Every database is unique and destroyed after the class.</li>
  * <li><b>MariaDB (opt in).</b> Set {@code -Dmycarlos.approval.test.credentials=<file>}, a JSON file with {@code url},
  * {@code username}, {@code password} and {@code schema}. The schema must be a scratch schema whose name contains
  * {@code scratch} or {@code runtime} (the test deletes every approval row in it before each test), already migrated
- * to V1.0.102 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
+ * to V1.0.109 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
  * bridged, and {@code BINARY}, {@code <=>}, {@code FOR UPDATE}, the collations and the CHECKs run under MariaDB.
  * No build runs this mode by itself, so run it after changing the approval storage: H2 accepts JDBC calls that
  * MariaDB Connector/J refuses.</li>
@@ -121,7 +121,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             "database/mysql/migration/common/V1.0.87__mycarlos_device_approval_code.sql");
     /** Lets a device removed in the portal be recorded (removal_reason 'portal', no provider). */
     private static final Path PORTAL_REMOVAL_MIGRATION = Path.of(System.getProperty("basedir", "."),
-            "database/mysql/migration/common/V1.0.102__mycarlos_portal_device_removal.sql");
+            "database/mysql/migration/common/V1.0.109__mycarlos_portal_device_removal.sql");
     private static final int PATIENT = 1;
     private static String url;
     private static EntityManagerFactory factory;
@@ -382,7 +382,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         when(provider.getProviderNo()).thenReturn("123");
         var identity = new Security();
         identity.setSecurityNo(7);
-        session = new LoggedInInfo(null, null, provider, identity, Locale.ENGLISH);
+        session = new LoggedInInfo(null, provider, identity, Locale.ENGLISH);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString()))
                 .thenAnswer(call -> !call.getArgument(2).equals(SecurityInfoManager.WRITE) || write);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> patientAccess);

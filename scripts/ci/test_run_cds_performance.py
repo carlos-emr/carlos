@@ -526,6 +526,16 @@ class PerformanceEvidenceTest(unittest.TestCase):
                     source, self.root / "spool", "java", "private-classpath"
                 )
 
+    def test_digest_snapshot_covers_the_owned_server_and_refuses_truncation(self):
+        rows = [
+            [f"{n:032x}", "b" * 64, "OTHER", "1", "0"]
+            for n in range(GATE.MAX_STATEMENT_DIGESTS)
+        ]
+        self.assertEqual(len(GATE.statement_digest_snapshot(rows)), 10_000)
+        self.assertIn(f"LIMIT {len(rows) + 1}", GATE.STATEMENT_DIGEST_SQL)
+        with self.assertRaisesRegex(RuntimeError, "capacity exceeded"):
+            GATE.statement_digest_snapshot(rows + [rows[0]])
+
     def test_statement_digest_evidence_is_bounded_hashed_and_counts_actual_deltas(self):
         key = "a" * 32
         shape = "b" * 64
@@ -550,7 +560,6 @@ class PerformanceEvidenceTest(unittest.TestCase):
             [["OVERFLOW", shape, "OTHER", "1", "0"]],
             [[key, shape, "SELECT private", "1", "0"]],
             [[key, shape, "OTHER", "-1", "0"]],
-            [[key, shape, "OTHER", "1", "0"]] * 4097,
             [[key, shape, "OTHER", "1", "0"]] * 2,
         ):
             with self.subTest(bad=str(bad)[:100]):

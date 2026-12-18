@@ -77,19 +77,20 @@ class ClinicalProseWafExclusionRegressionTest {
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
-            "waitinglist/SetupDisplayWaitingList");
+            "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument");
     /** The rules that may drop CRS 921110 from the raw body: the two editor uploads and the prose routes. */
     private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099");
     /**
-     * The four per-row prose fields whose names carry a row counter. They cannot be literal
-     * ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each
-     * pattern must stay anchored at both ends so only the exact page-generated shape matches.
+     * The five per-row/indexed prose fields whose names carry a numeric index. They cannot be
+     * literal ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each
+     * pattern must stay anchored at both ends so only the exact generated shape matches.
      */
     private static final List<String> PER_ROW_PROSE_PATTERNS = List.of(
             "^comments-[0-9]+$",
             "^test_[0-9]+[.]labnotes$",
             "^contact_[0-9]+[.]note$",
-            "^waitingListBean[[][0-9]+[]][.]note$");
+            "^waitingListBean[[][0-9]+[]][.]note$",
+            "^json[.]annotations(?:[.]array_[0-9]+)?[.]text$");
     /** Rx Save Only: exempt exactly the four observed families; retain SQLi, protocol and XSS. */
     private static final List<String> RX_CARD_PROSE_PATTERNS = List.of(
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
@@ -174,8 +175,6 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1136", "/carlos/billing/CA/ON/ViewBillingONDisplay", "POST", List.of("comment")),
                 Arguments.of("1137", "/carlos/billing/CA/BC/reprocessBill", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1138", "/carlos/fax/faxAction", "POST", List.of("comments")),
-                Arguments.of("1139", "/carlos/PMmodule/ProgramManagerView", "POST",
-                        List.of("admission.admissionNotes", "admission.dischargeNotes")),
                 // The one GET: the chart launchers' link carries a page-generated reason (the
                 // appointment reason, a fixed label, or empty) in the query string. No launcher
                 // puts typed text on it: the patient page's old custom-reason function had no
@@ -198,9 +197,12 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1148", "/carlos/form/createcustomedpdf", "POST", List.of("rx", "rx_no_newlines", "additNotes")),
                 Arguments.of("1149", "/carlos/rx/WriteToEncounter", "POST", List.of("body")),
                 Arguments.of("1150", "/carlos/Scratch", "POST", List.of("scratchpad")),
-                Arguments.of("1151", "/carlos/documentManager/addEditDocument", "POST", List.of("docDesc", "source")),
-                Arguments.of("1152", "/carlos/documentManager/addEditHtml", "POST", List.of("docDesc", "source")),
-                Arguments.of("1153", "/carlos/documentManager/addLink", "POST", List.of("docDesc")),
+                Arguments.of("1151", "/carlos/documentManager/addEditDocument", "POST",
+                        List.of("docDesc", "docSubClass", "source", "sourceFacility")),
+                Arguments.of("1152", "/carlos/documentManager/addEditHtml", "POST",
+                        List.of("docDesc", "docSubClass", "source", "sourceFacility")),
+                Arguments.of("1153", "/carlos/documentManager/addLink", "POST",
+                        List.of("docDesc", "docSubClass", "html")),
                 Arguments.of("1154", "/carlos/demographic/DemographicSearch", "POST",
                         List.of("reason", "notes", "location", "resources", "ticklerMessage")),
                 Arguments.of("1155", "/carlos/appointment/addappointment", "POST",
@@ -222,7 +224,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
                 Arguments.of("1166", "/carlos/billing/CA/BC/CreateBilling", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1167", "/carlos/Episode", "POST", List.of("episode.description")),
-                Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject")),
+                Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject", "carlos-eform-prose")),
                 Arguments.of("1169", "/carlos/setProviderStaleDate", "POST", List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
@@ -380,6 +382,68 @@ class ClinicalProseWafExclusionRegressionTest {
                 .contains("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/ \"@streq 2147483647\"");
         assertThat(appointmentRule.indexOf("SecRule &ARGS:appointmentNo"))
                 .isLessThan(appointmentRule.indexOf("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/"));
+
+        String labMacroRule = readExclusionRule("1087");
+        assertThat(labMacroRule)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/setProviderStaleDate(?:[;?]|$)\"")
+                .contains("\"id:1087,phase:2,pass,nolog,t:none,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq POST\" \"t:none,chain\"")
+                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
+                .contains("SecRule ARGS:/\\A(?-i:method)\\z/ \"@streq saveLabMacroPrefs\"")
+                .doesNotContain("attack-xss;ARGS:labMacroJSON.value");
+        assertThat(labMacroRule.indexOf("SecRule &ARGS:method"))
+                .isLessThan(labMacroRule.indexOf("SecRule ARGS:/\\A(?-i:method)\\z/"));
+        for (String tag : CONTENT_ATTACK_TAGS) {
+            assertThat(labMacroRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:labMacroJSON.value");
+        }
+    }
+
+    @Test
+    @DisplayName("addEditHtml HTML body exclusion and Scratch/measurements Phase 3 953120 exclusions should stay narrowly scoped")
+    void shouldScopeExclusions_forAddEditHtmlAndPhase3Json() throws IOException {
+        String htmlRule = readExclusionRule("1086");
+        assertThat(htmlRule)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/documentManager/addEditHtml(?:[;?]|$)\"")
+                .contains("\"id:1086,phase:1,pass,nolog,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq POST\"")
+                .contains("ctl:ruleRemoveTargetByTag=attack-xss;ARGS:html")
+                .doesNotContain("ctl:ruleRemoveById=", "ctl:ruleRemoveByTag=");
+        for (String tag : CONTENT_ATTACK_TAGS) {
+            assertThat(htmlRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:html");
+        }
+
+        String pdfPagesRule = readExclusionRule("1079");
+        assertThat(pdfPagesRule)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/ws/(?:rs|services)/eform/(?:[0-9]+/)?pdf-pages(?:[;?]|$)\"")
+                .contains("\"id:1079,phase:1,pass,nolog,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@rx ^(?:POST|PUT)$\"")
+                .doesNotContain("ctl:ruleRemoveById=", "ctl:ruleRemoveByTag=")
+                .doesNotContain("attack-rfi;ARGS:json.formHtml")
+                .doesNotContain("attack-lfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-rfi;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-injection-php;ARGS:json.pdfPages.pngs")
+                .doesNotContain("attack-protocol;ARGS:json.pdfPages.pngs");
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce", "attack-injection-php",
+                "attack-protocol", "attack-lfi")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.formHtml");
+        }
+        for (String tag : List.of("attack-sqli", "attack-xss", "attack-rce")) {
+            assertThat(pdfPagesRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:json.pdfPages.pngs");
+        }
+
+        for (String[] spec : new String[][] {
+                {"1077", "^/carlos/Scratch(?:[;?]|$)", "POST"},
+                {"1078", "^/carlos/ws/rs/measurements/[0-9]+(?:[;?]|$)", "POST"}
+        }) {
+            String rule = readExclusionRule(spec[0]);
+            assertThat(rule)
+                    .contains("SecRule REQUEST_URI \"@rx " + spec[1] + "\"")
+                    .contains("\"id:" + spec[0] + ",phase:3,pass,nolog,t:none,chain\"")
+                    .contains("SecRule REQUEST_METHOD \"@streq " + spec[2] + "\" \"t:none,chain\"")
+                    .contains("SecRule RESPONSE_STATUS \"@streq 200\" \"t:none,chain\"")
+                    .contains("SecRule RESPONSE_HEADERS:Content-Type \"@rx ^application/json(?:[ \\t]*;|[ \\t]*$)\"")
+                    .contains("ctl:ruleRemoveTargetById=953120;RESPONSE_BODY");
+        }
     }
 
     @Test
@@ -405,7 +469,8 @@ class ClinicalProseWafExclusionRegressionTest {
         // the raw body as well as on each argument, so "day 3 post op" or "Order head CT" at the
         // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
         // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
-        // chart note (1010), the eForm save (1030), the pregnancy form (1098), every POST survey
+        // chart note (1010), the eForm save (1030) and the growth-graph print that posts the same
+        // form, the pregnancy form (1098), every POST survey
         // row, every generated encounter-form route and the per-row prose routes. A new prose
         // route that is not added here keeps the refusal, so the two lists must move together.
         String rule = readExclusionRule("1099");
@@ -423,13 +488,21 @@ class ClinicalProseWafExclusionRegressionTest {
         Matcher uri = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/\\(\\?:([^()\"]+)\\)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
                 .matcher(rule);
         assertThat(uri.find()).as("1099 is anchored on /carlos/ and a whole route: %s", rule).isTrue();
-        List<String> routeList = List.of(uri.group(1).split("\\|"));
+        // A route with a dot (the OSCAR 19 ".do" alias) must escape it, or the dot matches any character.
+        String listed = uri.group(1);
+        assertThat(listed).as("1099 escapes every dot it matches").doesNotContainPattern("[^\\\\]\\.");
+        List<String> routeList = Stream.of(listed.split("\\|"))
+                .map(route -> route.replace("\\.", "."))
+                .toList();
         Set<String> routes = new HashSet<>(routeList);
         assertThat(routes).as("1099 lists each route once").hasSameSizeAs(routeList);
 
         Set<String> expected = new HashSet<>();
         expected.add("CaseManagementEntry");
         expected.add("eform/addEForm");
+        // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
+        expected.add("eform/efmPrintPDF");
+        expected.add("eform/efmPrintPDF.do");
         expected.add("Pregnancy");
         exemptedProseRoutes()
                 .map(Arguments::get)
@@ -523,10 +596,10 @@ class ClinicalProseWafExclusionRegressionTest {
     /** The DHDR reply rules (#3983): id, route, method and the reply's MIME type. */
     static Stream<Arguments> dhdrReplyRules() {
         return Stream.of(
-                Arguments.of("1076", "/carlos/dhdr/search", "POST", "application/json"),
-                Arguments.of("1077", "/carlos/dhdr/consentDecision", "POST", "application/json"),
-                Arguments.of("1078", "/carlos/dhdr/consentContext", "POST", "application/json"),
-                Arguments.of("1079", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1300", "/carlos/dhdr/search", "POST", "application/json"),
+                Arguments.of("1301", "/carlos/dhdr/consentDecision", "POST", "application/json"),
+                Arguments.of("1302", "/carlos/dhdr/consentContext", "POST", "application/json"),
+                Arguments.of("1303", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
                 Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
                 Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
                 Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"));

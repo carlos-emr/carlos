@@ -166,7 +166,6 @@
           class="io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService"
           lazy-init="true">
         <constructor-arg ref="providerManager"/>
-        <constructor-arg ref="facilityDaoImpl"/>
         <constructor-arg ref="providerPreferenceDao"/>
         <constructor-arg ref="providerDao"/>
         <constructor-arg ref="UserPropertyDAO"/>

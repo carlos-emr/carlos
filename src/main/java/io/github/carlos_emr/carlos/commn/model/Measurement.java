@@ -105,16 +105,14 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
     private String providerNo;
 
     /**
-     * The ordinary native-entry limit, retained for existing native writers. The packaged install runs MariaDB
-     * with {@code sql_mode=""} and sets {@code jdbcCompliantTruncation=false} in its JDBC URL, so a longer value is cut
-     * to fit without an error; writers that must not file a cut value check this first.
+     * Native entry retains its 255-character limit. The live and archived data fields use
+     * MEDIUMTEXT to accommodate longer reports submitted through the measurement API.
      */
     public static final int DATA_FIELD_MAX_LENGTH = 255;
 
     /**
      * The longest comment {@code measurements.comments} holds, in characters. The packaged database
-     * cuts a longer comment to this length without an error (see {@link #DATA_FIELD_MAX_LENGTH}); a
-     * writer that later compares the stored row with its source must cut the comment itself first.
+     * can truncate a longer comment without an error. Writers must enforce the limit before saving.
      */
     public static final int COMMENTS_MAX_LENGTH = 255;
 
@@ -190,6 +188,29 @@ public class Measurement extends AbstractModel<Integer> implements Serializable 
 
     /** Builds an identified detached compatibility view; does not persist or attach it. */
     public Measurement(Integer id) { this.id = id; }
+
+    /**
+     * Returns a detached view of a persisted reading with its exact instants restored.
+     * Copy stored fields verbatim, including null and empty source-provider references.
+     *
+     * @param source persisted measurement
+     * @param observed restored observation time, if known
+     * @param entered restored entry time
+     * @return an identified, detached measurement
+     */
+    public static Measurement withRestoredTimestamps(Measurement source, Date observed, Date entered) {
+        Measurement copy = new Measurement(source.getId());
+        copy.demographicId = source.getDemographicId();
+        copy.type = source.getType();
+        copy.providerNo = source.getProviderNo();
+        copy.measuringInstruction = source.getMeasuringInstruction();
+        copy.dataField = source.getDataField();
+        copy.comments = source.getComments();
+        copy.appointmentNo = source.getAppointmentNo();
+        copy.dateObserved = observed;
+        copy.createDate = entered;
+        return copy;
+    }
 
     @Override
     public Integer getId() {

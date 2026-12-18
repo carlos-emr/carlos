@@ -3,18 +3,23 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal.web;
 
+import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDecisionNotRecordedException;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliveryApplicationService;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ServletActionContext;
 
 /** Patient-scoped staff approval; CSRFGuard protects POST exactly as other portal actions. */
 public final class PortalDeviceApproval2Action extends PortalJsonAction {
     private static final long serialVersionUID = 1L;
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private final transient SecurityInfoManager security;
 
     public PortalDeviceApproval2Action() { this(SpringUtils.getBean(SecurityInfoManager.class)); }
@@ -66,6 +71,10 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
                 else device.put("removedAt", row.removedAt().toString());
                 device.put("removalConfirmed", row.removalConfirmed());
             }
+            // The patient's "stop sending", so staff approving a device are not surprised that nothing goes out.
+            var sending = sendingOf(info, patient);
+            if (sending == null) json.putNull("sending");
+            else json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.atDate());
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
         catch (PortalMyCarlosDecisionNotRecordedException failure) {
@@ -76,6 +85,20 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
         }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.approval.error.changed")); }
         catch (IllegalStateException failure) { return unavailable(response); }
+    }
+    /** Null when sending to myCarlos is off or not configured, or the patient never stopped sending. */
+    PortalMyCarlosDeliveryApplicationService.Sending sendingOf(LoggedInInfo info, int patient) {
+        try {
+            if (!PortalMyCarlosDeliveryApplicationService.isEnabled()) return null;
+            return SpringUtils.getBean(PortalMyCarlosDeliveryApplicationService.class).sending(info, patient).orElse(null);
+        } catch (PatientPortalConfigurationException | IllegalStateException off) {
+            return null;
+        } catch (RuntimeException failure) {
+            // The line is optional: the approval panel worked without it and must keep working when
+            // it cannot be read. The class name only: a message could carry patient identifiers.
+            LOGGER.warn("myCarlos sending line unavailable: {}", failure.getClass().getName());
+            return null;
+        }
     }
     private String unavailable(jakarta.servlet.http.HttpServletResponse response) throws IOException {
         return write(response, 503, newPayload().put("ok", false).put("reason", "approval_unavailable")

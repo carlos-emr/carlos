@@ -33,6 +33,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -193,6 +194,22 @@ class RaDescriptionFileParserUnitTest {
         assertThat(parsed.parseFailureReason())
                 .isEqualTo(RaDescriptionFileParser.ParseFailureReason.MALFORMED_RECORD);
         assertThat(parsed.transactionRows()).isEmpty();
+    }
+
+    @Test
+    void shouldCountOnlyTheSelectedSection_whenAnInterveningHeaderHasNoReadableDate() throws Exception {
+        String filename = "ra-desc-date-scope.txt";
+        Files.write(tempDir.resolve(filename), List.of(
+                h1Line("20260428", "000001234", " "), "H04", "H05",
+                "H01", "H04", "H05",
+                h1Line("20260512", "000001000", " "), "H04", "H05"), StandardCharsets.ISO_8859_1);
+
+        RaDescriptionFileParser.ParsedFile selected = parser.parse(filename, "20260428");
+
+        assertThat(selected.isCompleteForHeaderMerge()).isTrue();
+        assertThat(selected.cheque()).isEqualTo("12.34");
+        assertThat(selected.recordCount()).isEqualTo(1);
+        assertThat(selected.claimCount()).isEqualTo(1);
     }
 
     private static String h1Line(String paymentDate, String rawTotal, String status) {

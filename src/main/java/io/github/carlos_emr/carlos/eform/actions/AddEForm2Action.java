@@ -31,8 +31,9 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
@@ -45,9 +46,6 @@ import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.match.IMatchManager;
-import io.github.carlos_emr.carlos.match.MatchManager;
-import io.github.carlos_emr.carlos.match.MatchManagerException;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -60,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
+import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -176,6 +175,8 @@ public class AddEForm2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                request.getParameter("efmdemographic_no"), "_eform", "w");
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER),
                 request.getParameter("efmfid"), request.getParameter("efmdemographic_no"));
@@ -225,6 +226,31 @@ public class AddEForm2Action extends ActionSupport {
 
     private String answerConflict(String message) {
         return answerPlainText(HttpServletResponse.SC_CONFLICT, message);
+    }
+
+    /**
+     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
+     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
+     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
+     * the signature ownership lookup) checks it again before using it.
+     */
+    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
+            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
+
+    /**
+     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
+     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
+     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
+     */
+    static boolean isLocalSignatureReference(String value, String contextPath) {
+        if (value == null) return false;
+        if (io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(value, contextPath) != null) {
+            return true;
+        }
+        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
+        return otherContext.matches() && io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer
+                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
     }
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.
@@ -306,6 +332,13 @@ public class AddEForm2Action extends ActionSupport {
         String carriedDataUriNonce = request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER);
 
         /*
+         * Clinical prose the page moved out of author-named fields so WAF rule 1168 can exclude
+         * clinical-prose signatures on one fixed argument while keeping attack-xss active (#7058).
+         */
+        String[] carriedProse = request.getParameterValues(EFormProseCarrier.PARAMETER);
+        String carriedProseNonce = request.getParameter(EFormProseCarrier.NONCE_PARAMETER);
+
+        /*
          * An eform developer may add these to the eForm in order to auto
          * populate fax information.
          */
@@ -331,7 +364,9 @@ public class AddEForm2Action extends ActionSupport {
              */
             if (curField.equalsIgnoreCase("carlos-image-link")
                     || curField.equals(EFormDataUriCarrier.PARAMETER)
-                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)) {
+                    || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)
+                    || curField.equals(EFormProseCarrier.PARAMETER)
+                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)) {
                 continue;
             }
 
@@ -362,6 +397,25 @@ public class AddEForm2Action extends ActionSupport {
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
         }
 
+        // Restore carried prose after data URIs so carried prose can never forge a data-URI reference
+        // and structural parameters read above can never be influenced by it.
+        try {
+            EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
+        } catch (EFormProseCarrier.InvalidCarriedProseException e) {
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+        }
+
+        // A pad stores one local signature reference. Validate the restored field before any template writes.
+        int signatureIndex = paramNames.indexOf("signatureValue");
+        if (signatureIndex >= 0) {
+            String value = paramValues.get(signatureIndex);
+            if (submittedValues.containsKey("signatureValue")
+                    || (value != null && !value.isBlank() && !isLocalSignatureReference(value, request.getContextPath()))) {
+                return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+            }
+        }
+
         EForm curForm = new EForm(fid, demographic_no, providerNo);
         curForm.setContextPath(request.getContextPath());
 		curForm.setRealPath(request.getServletContext().getRealPath(File.separator));
@@ -370,6 +424,12 @@ public class AddEForm2Action extends ActionSupport {
         try {
             validatedTemplateFileName = validateTemplateFileName(curForm.getFormFileName());
         } catch (FileValidationException e) {
+            // Refused before anything is stored, so the status must say so, not only the page. A
+            // scripted save (the OSCAR 19 Rourke 2014 Sign & Save) posts in the background and takes
+            // any 2xx answer as a completed save, then moves on to the next form; if that form is
+            // not installed, its notice tells the clinician the save is safe. The stored template's
+            // file name is the server's problem, not the request's, hence 500 rather than 400.
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             request.setAttribute(ERROR_ATTRIBUTE, "true");
             request.setAttribute(ERROR_MESSAGE_ATTRIBUTE, getInvalidFilenameMessage());
             logger.warn("Rejected invalid eForm template filename");
@@ -500,10 +560,7 @@ public class AddEForm2Action extends ActionSupport {
             followOnStep = FollowOnStep.CHART_ENTRIES;
             //write template message to echart
             String program_no = new EctProgram(se).getProgram(providerNo);
-            String path = request.getRequestURL().toString();
-            String uri = request.getRequestURI();
-            path = path.substring(0, path.indexOf(uri));
-            path += request.getContextPath();
+            String path = Objects.toString(request.getContextPath(), "");
 
             EFormUtil.writeEformTemplate(loggedInInfo, paramNames, paramValues, curForm, fdid, program_no, path);
             followOnStep = FollowOnStep.FOLLOW_ON;
@@ -592,17 +649,6 @@ public class AddEForm2Action extends ActionSupport {
         // No trailing `else`: the template write it used to hold now runs above, before the
         // saveAsEdoc block, so no early return can skip it.
 
-
-        if (demographic_no != null) {
-            IMatchManager matchManager = new MatchManager();
-            DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-            Demographic client = demographicManager.getDemographic(loggedInInfo, demographic_no);
-            try {
-                matchManager.<Demographic>processEvent(client, IMatchManager.Event.CLIENT_CREATED);
-            } catch (MatchManagerException e) {
-                MiscUtils.getLogger().error("Error while processing MatchManager.processEvent(Client) ({})", e.getClass().getSimpleName());
-            }
-		}
 
         return closeWithPdfPreview(loggedInInfo, demographic_no, fdid);
 	}

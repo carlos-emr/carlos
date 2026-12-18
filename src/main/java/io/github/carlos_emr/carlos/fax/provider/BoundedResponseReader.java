@@ -36,8 +36,7 @@ import org.apache.hc.core5.http.ContentType;
  *
  * <p>The fax provider clients previously buffered responses with
  * {@code EntityUtils.toString}, which allocates for whatever the remote
- * side sends. A hostile or malfunctioning provider (or a compromised
- * middleware) answering a routine poll with an enormous body could then
+ * side sends. A hostile or malfunctioning provider answering a routine poll with an enormous body could then
  * exhaust the heap — and because the packaged JVM runs with
  * {@code -XX:+ExitOnOutOfMemoryError}, one oversized response took down
  * the whole EMR, and the scheduler re-fetching the same item made it a

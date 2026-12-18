@@ -16,143 +16,91 @@ package io.github.carlos_emr.carlos.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathFactory;
+import javax.xml.xpath.XPathNodes;
 
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.util.AntPathMatcher;
+import org.w3c.dom.Document;
 
-/**
- * Build-time guard against test classes that silently never run in CI.
- *
- * <p>The {@code maven-surefire-plugin} in {@code pom.xml} declares explicit {@code <includes>},
- * which <em>replace</em> Surefire's default {@code **}{@code /*Test.java} discovery. A JUnit class is
- * only selected if its simple name ends in {@code UnitTest}/{@code IntegrationTest}/{@code RegressionTest}/{@code EndpointTest}
- * (or {@code Tests}), or its package path contains a {@code test}/{@code tickler}/{@code messenger}/
- * {@code provider}/{@code managers} segment. A plain {@code *Test} class anywhere else compiles, is
- * green locally under an explicit {@code -Dtest=...} run, and is <strong>never executed by a plain
- * {@code mvn test}</strong> — the exact trap that hid this PR's own servlet/authorization tests.
- *
- * <p>This test recomputes the set of unmatched test classes from the source tree and fails if it has
- * grown beyond the recorded baseline in {@code src/test/resources/surefire-unmatched-baseline.txt}.
- * A newly added {@code *Test} that falls outside the include patterns therefore fails the build with a
- * pointer to the fix: rename it to {@code *UnitTest}/{@code *IntegrationTest}. The pre-existing
- * baseline is a known backlog tracked for a separate repo-wide cleanup; shrinking it is always allowed
- * (this test only fails on growth), and baseline entries that are later renamed simply drop out.
- */
+/** Checks the repository's test class names against the Surefire selectors actually configured in the POM. */
 @Tag("unit")
 class SurefireIncludeCoverageUnitTest {
-
-    private static final String BASELINE_RESOURCE = "/surefire-unmatched-baseline.txt";
+    private static final String CONFIG = "/project/build/plugins/plugin[artifactId='maven-surefire-plugin']/configuration/";
+    private static final List<String> DEFAULT_INCLUDES = List.of("**/Test*.java", "**/*Test.java", "**/*Tests.java", "**/*TestCase.java");
 
     @Test
     @DisplayName("should not add test classes that the Surefire includes never select")
-    void shouldNotAddTestClasses_thatSurefireNeverSelects() throws IOException {
-        Path testSourceRoot = Paths.get(System.getProperty("user.dir"), "src", "test", "java");
-        // Only meaningful when building from source (CI and devcontainer both do). If the source tree
-        // is absent (e.g. running from a packaged artifact), there is nothing to scan.
-        assumeTrue(Files.isDirectory(testSourceRoot),
-                "test source tree not present; guard is a build-from-source check");
-
-        Set<String> unmatched = computeUnmatchedTestClasses(testSourceRoot);
-        Set<String> baseline = loadBaseline();
-
-        Set<String> newlyUnmatched = new TreeSet<>(unmatched);
-        newlyUnmatched.removeAll(baseline);
-
-        assertThat(newlyUnmatched)
-                .as("Test classes that the pom.xml Surefire <includes> never select, so a plain "
-                        + "`mvn test` (CI) skips them. Rename each to *UnitTest or *IntegrationTest "
-                        + "(or, if intentionally excluded, add it to "
-                        + "src/test/resources/surefire-unmatched-baseline.txt).")
-                .isEmpty();
-    }
-
-    /**
-     * Recomputes, from the source tree, the JUnit test classes NOT selected by the Surefire
-     * {@code <includes>} — mirroring the pom patterns exactly.
-     */
-    private Set<String> computeUnmatchedTestClasses(Path testSourceRoot) throws IOException {
-        try (Stream<Path> paths = Files.walk(testSourceRoot)) {
-            return paths
-                    .filter(Files::isRegularFile)
-                    .filter(p -> {
-                        String name = p.getFileName().toString();
-                        return name.endsWith("Test.java") || name.endsWith("Tests.java");
-                    })
-                    .map(p -> toRelativeClassInfo(testSourceRoot, p))
-                    .filter(info -> !isSelectedByIncludes(info))
-                    .map(info -> info.fqcn)
-                    .collect(Collectors.toCollection(TreeSet::new));
+    void shouldNotAddTestClasses_thatSurefireNeverSelects() throws Exception {
+        Path root = Path.of(System.getProperty("user.dir"));
+        Path tests = root.resolve("src/test/java");
+        assumeTrue(Files.isDirectory(tests), "test source tree not present");
+        Set<String> unmatched = unselectedClasses(root, tests);
+        try (var baseline = getClass().getResourceAsStream("/surefire-unmatched-baseline.txt")) {
+            assertThat(baseline).as("Surefire discovery baseline").isNotNull();
+            new String(baseline.readAllBytes(), StandardCharsets.UTF_8).lines().map(String::trim)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#")).forEach(unmatched::remove);
         }
+        assertThat(unmatched).as("Test classes outside the pom.xml Surefire includes/excludes").isEmpty();
     }
 
-    private ClassInfo toRelativeClassInfo(Path root, Path file) {
-        Path relative = root.relativize(file);
-        String simpleName = file.getFileName().toString().replaceFirst("\\.java$", "");
-        StringBuilder pkg = new StringBuilder();
-        // All path elements except the last (the file) form the package.
-        for (int i = 0; i < relative.getNameCount() - 1; i++) {
-            if (pkg.length() > 0) {
-                pkg.append('.');
+    @Test
+    void detectsBothUnmatchedAndExplicitlyExcludedTestsFromThePom(@TempDir Path root) throws Exception {
+        Path tests = Files.createDirectories(root.resolve("src/test/java"));
+        Path charts = Files.createDirectory(tests.resolve("charts"));
+        for (String name : List.of("ChartHistoryTest", "ChartReaderUnitTest", "ChartWriterUnitTest")) {
+            Files.createFile(charts.resolve(name + ".java"));
+        }
+        Files.writeString(root.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0"><build><plugins><plugin>
+                    <artifactId>maven-surefire-plugin</artifactId><configuration>
+                        <includes><include>**/*UnitTest.java</include></includes>
+                        <excludes><exclude>**/ChartWriterUnitTest.java</exclude></excludes>
+                    </configuration>
+                </plugin></plugins></build></project>
+                """);
+        assertThat(unselectedClasses(root, tests)).containsExactly("charts.ChartHistoryTest", "charts.ChartWriterUnitTest");
+    }
+
+    private static Set<String> unselectedClasses(Path root, Path tests) throws Exception {
+        Document pom = XmlUtils.createSecureDocumentBuilderFactory().newDocumentBuilder().parse(root.resolve("pom.xml").toFile());
+        XPath xpath = XPathFactory.newDefaultInstance().newXPath();
+        List<String> configured = patterns(xpath, pom, "includes/include");
+        List<String> includes = configured.isEmpty() ? DEFAULT_INCLUDES : configured;
+        List<String> excludes = patterns(xpath, pom, "excludes/exclude");
+        AntPathMatcher matcher = new AntPathMatcher("/");
+        Set<String> unmatched = new TreeSet<>();
+        try (Stream<Path> paths = Files.walk(tests)) {
+            for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                String path = tests.relativize(file).toString().replace(java.io.File.separatorChar, '/');
+                if (!path.endsWith("Test.java") && !path.endsWith("Tests.java")) continue;
+                if (includes.stream().noneMatch(pattern -> matcher.match(pattern, path))
+                        || excludes.stream().anyMatch(pattern -> matcher.match(pattern, path))) {
+                    unmatched.add(path.substring(0, path.length() - ".java".length()).replace('/', '.'));
+                }
             }
-            pkg.append(relative.getName(i).toString());
         }
-        String fqcn = pkg.length() == 0 ? simpleName : pkg + "." + simpleName;
-        return new ClassInfo(fqcn, simpleName, "/" + pkg.toString().replace('.', '/') + "/");
+        return unmatched;
     }
 
-    /** True if a Surefire {@code <include>} pattern would select this class. */
-    private boolean isSelectedByIncludes(ClassInfo info) {
-        // Suffix-based includes.
-        if (info.simpleName.endsWith("UnitTest")
-                || info.simpleName.endsWith("IntegrationTest")
-                || info.simpleName.endsWith("RegressionTest")
-                || info.simpleName.endsWith("EndpointTest")
-                || info.simpleName.endsWith("Tests")) {
-            return true;
+    private static List<String> patterns(XPath xpath, Document pom, String path) throws javax.xml.xpath.XPathExpressionException {
+        List<String> values = new ArrayList<>();
+        for (var node : xpath.evaluateExpression(CONFIG + path, pom, XPathNodes.class)) {
+            values.add(node.getTextContent().trim());
         }
-        // Package-segment includes for plain *Test classes.
-        return info.packageSegments.contains("/test/")
-                || info.packageSegments.contains("/tickler/")
-                || info.packageSegments.contains("/messenger/")
-                || info.packageSegments.contains("/provider/")
-                || info.packageSegments.contains("/managers/");
-    }
-
-    private Set<String> loadBaseline() throws IOException {
-        try (var in = getClass().getResourceAsStream(BASELINE_RESOURCE)) {
-            assertThat(in).as("baseline resource %s must be on the test classpath", BASELINE_RESOURCE).isNotNull();
-            List<String> lines = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .collect(Collectors.toList());
-            return new TreeSet<>(lines);
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
-    }
-
-    private static final class ClassInfo {
-        final String fqcn;
-        final String simpleName;
-        /** Package as a slash-delimited path with leading and trailing slashes, e.g. {@code /a/b/}. */
-        final String packageSegments;
-
-        ClassInfo(String fqcn, String simpleName, String packageSegments) {
-            this.fqcn = fqcn;
-            this.simpleName = simpleName;
-            this.packageSegments = packageSegments;
-        }
+        return values;
     }
 }

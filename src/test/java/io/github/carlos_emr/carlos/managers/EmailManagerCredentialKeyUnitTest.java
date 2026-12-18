@@ -597,7 +597,7 @@ class EmailManagerCredentialKeyUnitTest extends CarlosUnitTestBase {
             doAnswer(invocation -> {
                 injectDependency(invocation.getArgument(0), "id", 81);
                 return null;
-            }).when(emailLogDao).persist(any(EmailLog.class));
+            }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         }
 
         @Test

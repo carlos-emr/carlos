@@ -138,7 +138,7 @@
                 src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
     </head>
 
-    <body onunload="updateAjax()" class="BodyStyle" vlink="#0000FF">
+    <body onpagehide="if (!event.persisted) updateAjax()" class="BodyStyle" vlink="#0000FF">
 
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">

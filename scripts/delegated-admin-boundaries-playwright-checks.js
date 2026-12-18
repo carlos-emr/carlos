@@ -157,25 +157,20 @@ function verifySourceContracts() {
     'groupPreferences.jsp must require _admin w privilege',
   );
 
-  // #6649: all five admin Struts actions bind flat *FormDto types and facility edit forms submit facility.id
+  // #6649: admin and clinical-program Struts actions bind flat *FormDto types and edit forms submit explicit IDs
   const dtoBindings = [
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'OrganizationMessage2Action.java'], 'FacilityMessageFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessage2Action.java'], 'ClinicMessageFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdmin2Action.java'], 'IssueAdminFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManage2Action.java'], 'ClinicFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'facility', 'FacilityManager2Action.java'], 'FacilityFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'PMmodule', 'web', 'admin', 'FacilityManager2Action.java'], 'FacilityFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdmin2Action.java'], 'ClinicalProgramFormDto'],
+    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferral2Action.java'], 'ProgramReferralFormDto'],
   ];
   for (const [segments, dtoType] of dtoBindings) {
     const src = readRepoFile(...segments);
     assert(src.includes(`public ${dtoType} get`), `${segments[segments.length - 1]} must expose ${dtoType}`);
   }
-  for (const editJsp of [
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'PMmodule', 'Admin', 'Facility', 'EditFacility.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'facility', 'EditFacility.jsp'],
-  ]) {
-    const src = readRepoFile(...editJsp);
-    assert(src.includes('name="facility.id"'), `${editJsp.join('/')} must submit hidden facility.id`);
-  }
+  const programAdminFormJsp = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'programs', 'programAdminForm.jsp');
+  assert(programAdminFormJsp.includes('name="programForm.id"'), 'programAdminForm.jsp must submit hidden programForm.id');
 
   // #6570: UnLock2Action requires write privilege on POST unlock
   const unlockAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'UnLock2Action.java');

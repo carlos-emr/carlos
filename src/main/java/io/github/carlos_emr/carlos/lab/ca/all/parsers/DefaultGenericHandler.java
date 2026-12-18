@@ -44,6 +44,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.StringJoiner;
 import java.util.StringTokenizer;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -81,53 +82,42 @@ public class DefaultGenericHandler implements MessageHandler {
     public DefaultGenericHandler() {
     }
 
+    /** Rejoin wrapped lines and emit one HL7 CR between segments, without trimming payload. */
+    static String normalizeSegments(String body) {
+        if (body.indexOf('\n') < 0) {
+            return body;
+        }
+        StringTokenizer lines = new StringTokenizer(body, "\r\n");
+        StringBuilder normalized = new StringBuilder(body.length());
+        char separator = '|';
+        while (lines.hasMoreTokens()) {
+            String raw = lines.nextToken();
+            String line = raw.stripLeading();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (normalized.isEmpty() && line.startsWith("MSH") && line.length() >= 4) {
+                separator = line.charAt(3);
+            }
+            // Transport indentation precedes a segment ID. Spaces on a wrapped field are data.
+            if (line.length() >= 4 && line.charAt(3) == separator && line.substring(0, 3).matches("[A-Z][A-Z0-9]{2}")) {
+                if (!normalized.isEmpty()) {
+                    normalized.append('\r');
+                }
+                normalized.append(line);
+            } else {
+                normalized.append(raw);
+            }
+        }
+        return normalized.toString();
+    }
+
     public void init(String hl7Body) throws HL7Exception {
 
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
 
-        /*
-         * force parsing as a generic message by changing the message structure
-         * Also clean up any potential new lines that will break the parser.
-         * Every segment in a lab should be separated with a carriage return "\r".
-         * Be sure to check the Parser specifications and confirm that "\r" is the proper deliminator.
-         * A lab will fail to parse if a new line or return is located in the middle of a
-         * segment.  Labs often insert breaks into comments.
-         */
-
-        StringTokenizer stringTokenizer = new StringTokenizer(hl7Body, String.valueOf("\n"), false);
-        if (stringTokenizer.countTokens() > 0) {
-            char pipe = Character.valueOf('|');
-            StringBuilder filteredHl7Body = new StringBuilder();
-            while (stringTokenizer.hasMoreTokens()) {
-                String segment = stringTokenizer.nextToken();
-                if (segment.length() > 0) {
-
-                    // remove whitespace so that it won't be counted.
-                    if (Character.isWhitespace(segment.charAt(0))) {
-                        segment = PipeParser.stripLeadingWhitespace(segment);
-                    }
-
-                    // this converts all HL7 into generic HL7
-                    if (segment.startsWith("MSH")) {
-                        // segment = segment.replaceAll("R01", "");
-                        pipe = segment.charAt(3);
-                    }
-
-                    if (segment.length() >= 4 && segment.charAt(3) != pipe) {
-                        // this segment is likely an extension of the last segment
-                        filteredHl7Body.delete(filteredHl7Body.length() - 4, filteredHl7Body.length());
-                        filteredHl7Body.append(segment.replaceAll("\n", "")).append("\r\n");
-                    } else {
-                        filteredHl7Body.append(segment).append("\r\n");
-                    }
-                }
-            }
-
-            filteredHl7Body.delete(filteredHl7Body.length() - 4, filteredHl7Body.length());
-            hl7Body = filteredHl7Body.toString();
-        }
-
+        hl7Body = normalizeSegments(hl7Body);
         msg = p.parse(hl7Body);
 
         terser = new Terser(msg);
@@ -288,15 +278,25 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        String abnormalFlag = getOBXAbnormalFlag(i, j);
-        if (abnormalFlag.equals("") || abnormalFlag.equals("N"))
-            return (false);
-        else
-            return (true);
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
+        return !flag.isEmpty() && !"N".equals(flag);
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField(i, j, 8, 0, 1));
+        try {
+            // Generic segments have no typed getAbnormalFlags(). Read the actual repetitions,
+            // including any after a blank, without asking HAPI to create another field.
+            Segment obx = obrGroups.get(i).get(j);
+            int repetitions = obx.getField(8).length;
+            StringJoiner flags = new StringJoiner("~");
+            for (int rep = 0; rep < repetitions; rep++) {
+                String flag = getString(Terser.get(obx, 8, rep, 1, 1));
+                if (!flag.isEmpty()) flags.add(flag);
+            }
+            return flags.toString();
+        } catch (HL7Exception | IndexOutOfBoundsException unavailable) {
+            return "";
+        }
     }
 
     public String getObservationHeader(int i, int j) {

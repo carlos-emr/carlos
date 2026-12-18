@@ -50,14 +50,28 @@ class BillingOnItemPaymentDaoImplUnitTest {
     void shouldReturnZero_whenNoPaymentRowExistsForItem() {
         when(query.getSingleResult()).thenThrow(new NoResultException("no payment"));
 
-        assertThat(dao.getAmountPaidByItemId(123)).isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(dao.getNetAmountPaidByItemId(123)).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void shouldReturnZero_whenSumsAreNull() {
+        when(query.getSingleResult()).thenReturn(new Object[]{null, null});
+
+        assertThat(dao.getNetAmountPaidByItemId(123)).isEqualByComparingTo(new BigDecimal("0.00"));
+    }
+
+    @Test
+    void shouldSubtractRefund_whenBothSumsPresent() {
+        when(query.getSingleResult()).thenReturn(new Object[]{new BigDecimal("60.00"), new BigDecimal("10.00")});
+
+        assertThat(dao.getNetAmountPaidByItemId(123)).isEqualTo(new BigDecimal("50.00"));
     }
 
     @Test
     void shouldPropagateRuntimeFailure_whenAmountQueryFailsForReasonOtherThanNoResult() {
         when(query.getSingleResult()).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThatThrownBy(() -> dao.getAmountPaidByItemId(123))
+        assertThatThrownBy(() -> dao.getNetAmountPaidByItemId(123))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("database unavailable");
     }

@@ -85,4 +85,40 @@ class EFormConstructorsUnitTest extends CarlosUnitTestBase {
         assertThat(form.getDemographicNo()).isNull();
         assertThat(form.getProviderNo()).isNull();
     }
+    @Test
+    void shouldIssueSessionOwnedCapture_onlyWhenSignatureMarkerIsPresent() {
+        var form = new EForm();
+        var session = new org.springframework.mock.web.MockHttpSession();
+        try {
+            form.setFormHtml("<form></form>");
+            form.setSignatureCode("/carlos", null, "7", "99", session);
+            assertThat(session.getAttributeNames().hasMoreElements()).isFalse();
+            form.setFormHtml("<form>${oscar_signature_code}</form>");
+            form.setSignatureCode("/carlos", "iPad", "7", "99", session);
+            String requestId = signatureRequestId(form.getFormHtml());
+            var capture = io.github.carlos_emr.carlos.utility.DigitalSignatureUtils.find(session, "99", requestId);
+            assertThat(capture.patient()).isEqualTo(7);
+            assertThat(capture.module().name()).isEqualTo("E_FORM");
+        } finally {
+            session.invalidate();
+        }
+    }
+
+    @Test
+    void shouldReadTheBrowserValue_whenTheScriptContainsAHexEscape() {
+        String id = "0123456789abcdef".repeat(2);
+        assertThat(signatureRequestId("var _signatureRequestId = '0123456789\\x61bcdef0123456789abcdef';"))
+                .isEqualTo(id);
+    }
+
+    private static String signatureRequestId(String html) {
+        var matcher = java.util.regex.Pattern.compile("_signatureRequestId = '([^']+)'").matcher(html);
+        assertThat(matcher.find()).isTrue();
+        // The JavaScript encoder can escape a character inside an otherwise hexadecimal ID.
+        // Match the value the browser reads before looking up its associated capture.
+        String id = java.util.regex.Pattern.compile("\\\\x([0-9a-fA-F]{2})").matcher(matcher.group(1))
+                .replaceAll(escape -> Character.toString(Integer.parseInt(escape.group(1), 16)));
+        assertThat(id).matches("[0-9a-f]{32}");
+        return id;
+    }
 }

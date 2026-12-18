@@ -199,7 +199,7 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code ViewGenTeleplanGroupReport2Action}, resolving
+     * Enforces generation privileges for {@code GenerateTeleplanFile2Action}, resolving
      * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
      *
      * @param security SecurityInfoManager the privilege lookup service
@@ -214,7 +214,7 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code ViewGenTeleplanGroupReport2Action}.
+     * Enforces generation privileges for {@code GenerateTeleplanFile2Action}.
      *
      * <p>Requires {@code _admin.billing w} for {@code providers=all} or for generating another
      * provider's claims. A caller holding {@code _billing w} without {@code _admin.billing w}
@@ -586,5 +586,12 @@ public final class BcTeleplanAccessValidator {
     private static String extractInsuranceNo(String providersParam) {
         String first = providersParam.split(",", 2)[0].trim();
         return first.matches("[0-9]{5}") ? first : "";
+    }
+
+    /** Corrected invoices can contain practitioners outside the invoice header's scope. */
+    public static void requireContributors(Scope writeScope, java.util.Set<String> practitioners) {
+        if (writeScope == null || !practitioners.stream().allMatch(writeScope::permitsOhipNo)) {
+            throw new SecurityException("missing required sec object (_admin.billing)");
+        }
     }
 }

@@ -476,6 +476,11 @@ public class EctDisplayAction extends ActionSupport {
                 : (String) LoggedInInfo.requireHttpSession(moduleRequest).getAttribute("user");
     }
 
+    /** A raw three- or six-digit RGB value, before adding the CSS hash. */
+    public static boolean validHeadingColour(String value) {
+        return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
+    }
+
     private NavBarDisplayDAO resolveDisplayDao(String cmd) {
         NavBarDisplayDAO dao = (NavBarDisplayDAO) request.getAttribute("DAO");
         if (dao == null) {
@@ -483,7 +488,7 @@ public class EctDisplayAction extends ActionSupport {
         }
 
         String headingColour = request.getParameter("hC");
-        if (headingColour != null) {
+        if (validHeadingColour(headingColour)) {
             dao.setHeadingColour(headingColour);
         }
 
@@ -650,7 +655,24 @@ public class EctDisplayAction extends ActionSupport {
         if (cmd.isBlank()) {
             return true;
         }
-        String moduleObject = "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd);
+        return canReadModuleObject(securityInfoManager, login,
+                "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd), demographicNo);
+    }
+
+    /**
+     * The module gate of {@link #hasReadAccessForDisplayCommand} for a module object already built
+     * from its command ({@code "_" + command} in lower case). ChartSpace's block endpoint (#4349)
+     * applies it to the same boxes, so a box is hidden from a login there exactly when it is hidden
+     * on this page.
+     *
+     * @param securityInfoManager SecurityInfoManager resolving live active roles and privileges
+     * @param login               LoggedInInfo the signed-in user
+     * @param moduleObject        String the module's security object, such as {@code _allergies}
+     * @param demographicNo       String the patient
+     * @return boolean {@code true} when the module may be shown for this patient
+     */
+    public static boolean canReadModuleObject(SecurityInfoManager securityInfoManager, LoggedInInfo login,
+                                              String moduleObject, String demographicNo) {
         if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
             // An unconfigured module is shown unless a row for this patient applies to this
             // login. Patient rows that name only other roles or providers do not hide it, and an

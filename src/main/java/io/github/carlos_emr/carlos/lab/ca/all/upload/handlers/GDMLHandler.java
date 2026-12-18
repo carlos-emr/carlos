@@ -101,7 +101,7 @@ public class GDMLHandler implements MessageHandler {
             // read the whole lab index and recheck its first rows, which are the clinic's oldest
             // labs and never the ones just stored; one of those that no longer parsed failed the
             // whole upload.
-            HL7Handler.updateLabStatus(routed);
+            HL7Handler.updateLabStatus(routed, true);
 
             logger.debug("Parsed OK");
         } catch (Exception e) {

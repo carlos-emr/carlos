@@ -9,10 +9,11 @@ import java.util.Objects;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.PatientPortalInviteDelivery;
@@ -47,6 +48,31 @@ import io.github.carlos_emr.carlos.commn.model.PatientPortalInviteDelivery;
  */
 @Repository
 public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailLogDao {
+
+    /** Serialize the final address check with patient edits. Release the row before SMTP. */
+    @Override
+    @Transactional
+    public void persistForCurrentRecipients(EmailLog log) {
+        Demographic patient = entityManager.find(Demographic.class, log.getDemographic().getDemographicNo(),
+                LockModeType.PESSIMISTIC_WRITE);
+        if (patient == null) {
+            throw new RecipientsChangedException();
+        }
+        entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
+        String addresses = patient.getEmail();
+        if (addresses == null || addresses.isBlank()) {
+            throw new RecipientsChangedException();
+        }
+        var approved = java.util.Arrays.asList(addresses.split("[,;\\s()]+"));
+        String[] requested = log.getToEmail();
+        if (requested.length == 0 || java.util.Arrays.stream(requested)
+                .anyMatch(address -> address.isBlank() || !approved.contains(address))) {
+            throw new RecipientsChangedException();
+        }
+        log.setDemographic(patient);
+        entityManager.persist(log);
+        entityManager.flush();
+    }
 
     /**
      * Whether an email is settled: its transport is known to be over, or (NOT_ARRIVED) its code is known to be

@@ -29,6 +29,13 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import com.google.common.base.Ascii;
+import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
+import io.github.carlos_emr.carlos.fax.core.FaxCoverForm;
+import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
+import io.github.carlos_emr.carlos.fax.provider.FaxDestination;
+import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.CarlosProperties;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
@@ -47,6 +54,7 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -124,7 +132,7 @@ public class Fax2Action extends ActionSupport {
     }
 
     private FaxPreviewClaim currentPreviewClaim(String providerNo, boolean cancelled) {
-        TransactionType type = TransactionType.valueOf(transactionType.toUpperCase(java.util.Locale.ROOT));
+        TransactionType type = TransactionType.valueOf(Ascii.toUpperCase(transactionType));
         return new FaxPreviewClaim(type, transactionId, demographicNo, providerNo, cancelled);
     }
     HttpServletRequest request = ServletActionContext.getRequest();
@@ -233,7 +241,7 @@ public class Fax2Action extends ActionSupport {
             }
         }
 
-        if (TransactionType.DOCUMENT.name().equalsIgnoreCase(transactionType)) {
+        if (matchesTransactionType(TransactionType.DOCUMENT, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath()
                         + "/documentManager/ManageDocument?method=display&doc_no=" + transactionId);
@@ -242,14 +250,14 @@ public class Fax2Action extends ActionSupport {
             }
             return NONE;
         }
-        if (TransactionType.CONSULTATION.name().equalsIgnoreCase(transactionType)) {
+        if (matchesTransactionType(TransactionType.CONSULTATION, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath() + "/encounter/ViewRequest?de=" + demographicNo + "&requestId=" + transactionId);
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
             return NONE;
-        } else if (TransactionType.EFORM.name().equalsIgnoreCase(transactionType)) {
+        } else if (matchesTransactionType(TransactionType.EFORM, transactionType)) {
             try {
                 response.sendRedirect(request.getContextPath() + "/eform/efmshowform_data?fdid=" + transactionId + "&parentAjaxId=eforms");
             } catch (IOException e) {
@@ -297,9 +305,12 @@ public class Fax2Action extends ActionSupport {
      * - Malformed fax numbers
      *
      * @param loggedInInfo the logged-in user information
-     * @throws SecurityException if validation fails or user lacks required privileges
+     * @return job parameters carrying the validated primary and copy destinations
+     * @throws FaxNumberRefusedException if the parser refuses a required destination
+     * @throws SecurityException if another validation or access check fails
      */
-    private void validateFaxInputs(LoggedInInfo loggedInInfo) {
+    private FaxJobParams.Builder validateFaxInputs(LoggedInInfo loggedInInfo, List<FaxRecipient> entries)
+            throws FaxProviderException {
         // Validate fax privilege
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_fax", "w", null)) {
             throw new SecurityException("missing required sec object (_fax)");
@@ -312,8 +323,7 @@ public class Fax2Action extends ActionSupport {
             }
             // Verify user has access to this patient's record
             if (demographicNo > 0 && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
-                logger.warn("Unauthorized access attempt to demographic {} by provider {}",
-                        LogSafe.sanitize(String.valueOf(demographicNo)), LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()));
+                logger.warn("Fax queue refused due to missing patient-record access");
                 throw new SecurityException("Unauthorized access to patient record");
             }
         }
@@ -321,15 +331,7 @@ public class Fax2Action extends ActionSupport {
         // Validate fax file path to prevent path traversal attacks
         faxManager.validateFilePath(faxFilePath);
 
-        // Validate recipient fax number format (required)
-        if (recipientFaxNumber == null || recipientFaxNumber.trim().isEmpty()) {
-            addActionError("Recipient fax number is required");
-            throw new SecurityException("Recipient fax number is required");
-        }
-        faxManager.validateFaxNumber(recipientFaxNumber, "recipient fax number");
-
-        // Validate sender fax number format (optional)
-        faxManager.validateFaxNumber(senderFaxNumber, "sender fax number");
+        entries.addAll(FaxCoverForm.nativeCopies(request));
 
         // Sanitize recipient name to prevent injection attacks
         if (recipient != null && !recipient.trim().isEmpty()) {
@@ -355,10 +357,12 @@ public class Fax2Action extends ActionSupport {
                 // honest messages instead of being caught here and re-labeled (and re-logged)
                 // as a parse failure.
                 String copyToFaxNumber;
+                String copyName;
                 try {
                     String jsonString = "{" + copyRecipient + "}";
                     ObjectNode json = (ObjectNode) objectMapper.readTree(jsonString);
-                    copyToFaxNumber = json.has("fax") ? json.get("fax").asText() : null;
+                    copyName = json.path("name").asText(null);
+                    copyToFaxNumber = json.path("fax").asText(null);
                 } catch (JsonProcessingException | ClassCastException e) {
                     logger.error("Copy-to recipient parsing failed at index {} ({})", i, e.getClass().getSimpleName());
                     addActionError("Copy-to recipient entry " + (i + 1) + " is not in a valid format");
@@ -371,14 +375,27 @@ public class Fax2Action extends ActionSupport {
                     addActionError("Copy-to recipient fax number is required");
                     throw new SecurityException("Copy-to recipient fax number is required at index " + i);
                 }
-                try {
-                    faxManager.validateFaxNumber(copyToFaxNumber, "copy-to recipient fax number [" + i + "]");
-                } catch (SecurityException e) {
-                    addActionError("Copy-to recipient fax number is invalid at entry " + (i + 1));
-                    throw e;
-                }
+                entries.add(new FaxRecipient(copyName, copyToFaxNumber));
             }
         }
+        PhoneNumber destination = FaxDestination.readTyped(recipientFaxNumber);
+        FaxRecipient[] copies = new FaxRecipient[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            FaxRecipient entry = entries.get(i);
+            copies[i] = FaxRecipient.typed(entry.getName(), FaxDestination.readTyped(entry.getRawFax()));
+        }
+        // Check provider compatibility while the issued preview can still be corrected.
+        if (StringUtils.isNotBlank(senderFaxNumber)) {
+            FaxConfig account = SpringUtils.getBean(FaxConfigDao.class).getActiveConfigByNumber(senderFaxNumber);
+            if (account == null) {
+                throw new FaxProviderException("Selected fax account is unavailable.");
+            }
+            FaxDestination.forQueue(destination, account.getProviderType());
+            for (FaxRecipient copy : copies) {
+                FaxDestination.forQueue(copy.getTypedNumber(), account.getProviderType());
+            }
+        }
+        return FaxJobParams.builder().recipientFaxNumber(destination).copyToRecipients(copies);
     }
 
     /**
@@ -395,13 +412,20 @@ public class Fax2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         // Validate all inputs before processing
+        FaxJobParams.Builder validated;
+        List<FaxRecipient> entries = new ArrayList<>();
         try {
-            validateFaxInputs(loggedInInfo);
-            if (!TransactionType.EFORM.name().equalsIgnoreCase(getTransactionType())
-                    && !TransactionType.DOCUMENT.name().equalsIgnoreCase(getTransactionType())) {
+            validated = validateFaxInputs(loggedInInfo, entries);
+            if (!matchesTransactionType(TransactionType.EFORM, getTransactionType())
+                    && !matchesTransactionType(TransactionType.DOCUMENT, getTransactionType())) {
                 addActionError("This fax endpoint does not accept that transaction type");
                 throw new SecurityException("This fax endpoint does not accept that transaction type");
             }
+        } catch (FaxNumberRefusedException refused) {
+            request.setAttribute("phoneFaxError", refused.getMessage());
+            return correctFaxCover(loggedInInfo, entries, refused.userMessage(request));
+        } catch (FaxProviderException refused) {
+            return correctFaxCover(loggedInInfo, entries, FaxCoverForm.providerRefusal(request));
         } catch (SecurityException e) {
             // securityError.jsp (the provider package's SecurityException mapping target) renders
             // the request attribute "actionErrors"; Struts action errors don't reach it on the
@@ -412,7 +436,7 @@ public class Fax2Action extends ActionSupport {
             throw e;
         }
 
-        TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase(java.util.Locale.ROOT));
+        TransactionType transactionType = TransactionType.valueOf(Ascii.toUpperCase(getTransactionType()));
 
         // prepareFax already revalidates the eForm's demographic binding immediately before it
         // hands the staged PDF off for preview, but queue() is a separate, later request that is
@@ -428,15 +452,13 @@ public class Fax2Action extends ActionSupport {
         // HTML) and double-encoding on the Manage Faxes / CoverPage.jsp screens, which already
         // encode at render time via <carlos:encode>/${carlos:forHtml()}. The XSS screen in
         // validateFaxInputs (recipient <script/javascript:/onerror= check) still runs above.
-        FaxJobParams params = FaxJobParams.builder()
+        FaxJobParams params = validated
                 .faxFilePath(claimedFaxFilePath)
                 .recipient(recipient)
-                .recipientFaxNumber(recipientFaxNumber)
                 .senderFaxNumber(senderFaxNumber)
                 .demographicNo(demographicNo)
                 .comments(comments)
                 .coverpage(coverpage)
-                .copyToRecipients(copyToRecipients)
                 .build();
 
         // Persist AND audit-log in one transaction: a post-commit log failure must not leave a
@@ -480,6 +502,28 @@ public class Fax2Action extends ActionSupport {
         // No database-backed UI enrichment after the sendable jobs have committed.
 
         return "preview";
+    }
+
+    private static boolean matchesTransactionType(TransactionType expected, String value) {
+        return value != null && Ascii.equalsIgnoreCase(expected.name(), value);
+    }
+
+    private String correctFaxCover(LoggedInInfo info, List<FaxRecipient> entries, String message) {
+        String ownedPath = authorizedPreviewPath(info, faxFilePath);
+        if (ownedPath == null || !(matchesTransactionType(TransactionType.EFORM, transactionType)
+                || matchesTransactionType(TransactionType.DOCUMENT, transactionType))) {
+            throw new SecurityException(ACCESS_DENIED);
+        }
+        var claims = claimedFaxFilePathsInSession(request.getSession(false));
+        if (!currentPreviewClaim(info.getLoggedInProviderNo(), false).equals(claims.get(ownedPath))) {
+            throw new SecurityException(ACCESS_DENIED);
+        }
+        request.setAttribute(FAX_FILE_PATH_PARAM, ownedPath);
+        request.setAttribute("transactionType", Ascii.toUpperCase(transactionType));
+        request.setAttribute("transactionId", transactionId);
+        request.setAttribute("demographicNo", demographicNo);
+        request.setAttribute("accounts", faxManager.getFaxGatewayAccounts(info));
+        return FaxCoverForm.correction(request, message, recipient, recipientFaxNumber, senderFaxNumber, entries);
     }
 
     /**
@@ -754,7 +798,7 @@ public class Fax2Action extends ActionSupport {
         /*
          * Fax recipient info carried forward.
          */
-        TransactionType transactionType = TransactionType.valueOf(getTransactionType().toUpperCase());
+        TransactionType transactionType = TransactionType.valueOf(Ascii.toUpperCase(getTransactionType()));
         String actionForward = ERROR;
         Path pdfPath = null;
         List<FaxConfig> accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);

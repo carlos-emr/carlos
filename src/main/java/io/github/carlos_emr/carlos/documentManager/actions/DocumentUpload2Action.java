@@ -96,6 +96,18 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     public String execute() throws Exception {
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        String operation = request.getParameter("method");
+        if ("setUploadDestination".equals(operation)) return setUploadDestination();
+        if ("setUploadIncomingDocumentFolder".equals(operation)) return setUploadIncomingDocumentFolder();
+        if (operation != null && !operation.isBlank() && !"executeUpload".equals(operation)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         return executeUpload();
     }
 
@@ -469,10 +481,23 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
         }
     }
 
+    private String preferenceOwner() {
+        var actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!"POST".equals(request.getMethod()) || actor == null || actor.getLoggedInProviderNo() == null
+                || !securityInfoManager.hasPrivilege(actor, "_edoc", "w", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
+        return actor.getLoggedInProviderNo();
+    }
+
     public String setUploadDestination() {
 
-        String user_no = (String) request.getSession().getAttribute("user");
+        String user_no = preferenceOwner();
         String destination = request.getParameter("destination");
+        if (!UserProperty.PENDINGDOCS.equals(destination) && !UserProperty.INCOMINGDOCS.equals(destination)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
         UserPropertyDAO pref = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty up = pref.getProp(user_no, UserProperty.UPLOAD_DOCUMENT_DESTINATION);
 
@@ -492,27 +517,24 @@ public class DocumentUpload2Action extends ActionSupport implements UploadedFile
     public String setUploadIncomingDocumentFolder() {
 
 
-        String user_no = (String) request.getSession().getAttribute("user");
+        String user_no = preferenceOwner();
         String destFolder = request.getParameter("destFolder");
-        // This preference is read back as the upload destination folder, so only a folder the
-        // write path would accept is worth storing. Persisting an arbitrary value just parked
-        // request-controlled text in the database for a later path build to reject.
-        if (IncomingDocUtil.isAllowedIncomingDocFolder(destFolder)) {
-            UserPropertyDAO pref = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-            UserProperty up = pref.getProp(user_no, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
+        if (destFolder == null || !java.util.Set.of("Fax", "Mail", "File", "Refile").contains(destFolder)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        UserPropertyDAO pref = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+        UserProperty up = pref.getProp(user_no, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
 
-            if (up == null) {
-                up = new UserProperty();
-                up.setName(UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
-                up.setProviderNo(user_no);
-            }
+        if (up == null) {
+            up = new UserProperty();
+            up.setName(UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
+            up.setProviderNo(user_no);
+        }
 
-            if (up.getValue() == null || !(up.getValue().equals(destFolder))) {
-                up.setValue(destFolder);
-                pref.saveProp(up);
-            }
-        } else {
-            logger.warn("Rejected incoming document folder preference: {}", LogSafe.sanitize(destFolder)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+        if (up.getValue() == null || !(up.getValue().equals(destFolder))) {
+            up.setValue(destFolder);
+            pref.saveProp(up);
         }
         return null;
     }

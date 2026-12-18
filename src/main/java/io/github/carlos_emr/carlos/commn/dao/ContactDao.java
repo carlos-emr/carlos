@@ -37,4 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Contact;
 
 public interface ContactDao extends AbstractDao<Contact>, CdsExportPatientTableReadDao {
     public List<Contact> search(String searchMode, String orderBy, String keyword);
+
+    /** Lock the active directory row before merging a detached personal or professional edit. */
+    void mergeActive(Contact edited);
 }

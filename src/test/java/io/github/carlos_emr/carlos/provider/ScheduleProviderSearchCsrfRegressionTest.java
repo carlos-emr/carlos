@@ -54,6 +54,15 @@ class ScheduleProviderSearchCsrfRegressionTest {
             "scripts", "schedule-links-playwright-checks.js"));
 
     @Test
+    void shouldWaitForSharedScriptsBeforeAutoSubmittingAndClosingTheSearchPopup() throws IOException {
+        String ready = "document.addEventListener('DOMContentLoaded', function () {";
+        assertThat(Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8))
+                .containsSubsequence(ready, "selectProvider('", "}, { once: true });");
+        assertThat(Files.readString(PROVIDER_SEARCH.resolveSibling("providerupdatepreference.jsp"), StandardCharsets.UTF_8))
+                .containsSubsequence(ready, "self.opener.refresh1();", "self.close();", "}, { once: true });");
+    }
+
+    @Test
     @DisplayName("should include server-rendered CSRF token in provider selection POST")
     void shouldIncludeServerRenderedCsrfToken_inProviderSelectionPost() throws IOException {
         String jsp = Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8);
@@ -171,7 +180,8 @@ class ScheduleProviderSearchCsrfRegressionTest {
                 .contains("context.waitForEvent('page', { timeout: 10000 }).catch(() => null)")
                 .contains("if (!resultPage)")
                 .contains("type: 'missing-search-popup'")
-                .contains("const resultLoadedPromise = resultPage.waitForLoadState(")
+                .contains("const resultLoadedPromise = resultPage.waitForURL(url => url.pathname === providerSearchPath,")
+                .contains("waitUntil: 'domcontentloaded'")
                 .contains("type: 'search-popup-load-failure'")
                 .contains("let providerRequest = await Promise.race(")
                 .contains("resultLoadedPromise.then(() => null)")

@@ -106,6 +106,8 @@ class EditTickler2ActionUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.lenient().when(ticklerManager.updateTickler(any(), any())).thenReturn(true);
         ticklerAttachmentService = createAndRegisterMock(TicklerAttachmentService.class);
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(
+                any(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), (String) any()))
                 .thenReturn(true);
 

@@ -106,20 +106,26 @@ public class HRMReport {
         return dob.get(0) + "-" + String.format("%02d", dob.get(1)) + "-" + String.format("%02d", dob.get(2));
     }
 
+    /** The HealthCard element is optional, including for reports awaiting a patient match. */
     public String getHCN() {
-        return demographics.getHealthCard().getNumber();
+        var card = demographics.getHealthCard();
+        return card == null ? null : card.getNumber();
     }
 
     public String getHCNVersion() {
-        return demographics.getHealthCard().getVersion();
+        var card = demographics.getHealthCard();
+        return card == null ? null : card.getVersion();
     }
 
     public Calendar getHCNExpiryDate() {
-        return demographics.getHealthCard().getExpirydate().toGregorianCalendar();
+        var card = demographics.getHealthCard();
+        var expiry = card == null ? null : card.getExpirydate();
+        return expiry == null ? null : expiry.toGregorianCalendar();
     }
 
     public String getHCNProvinceCode() {
-        return demographics.getHealthCard().getProvinceCode();
+        var card = demographics.getHealthCard();
+        return card == null ? null : card.getProvinceCode();
     }
 
     public String getGender() {

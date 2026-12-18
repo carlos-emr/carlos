@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanResponseLog.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 75.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      69
+    ],
+    "executableLines": 3,
+    "sourceBlob": "527e042d0126fcd384ea318fb1bc83d9ccc243df"
+  },
+  "evidenceSha256": "227c243a1cb74b8ea177f5f610955402d70948bac18b0959a69837a2a19a2788"
+}

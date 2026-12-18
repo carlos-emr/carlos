@@ -184,8 +184,8 @@
     <include file="struts-lab.xml"/>
     <include file="struts-login.xml"/>
     <include file="struts-messenger.xml"/>
-    <include file="struts-pmmodule.xml"/>
     <include file="struts-prescription.xml"/>
+    <include file="struts-programs.xml"/>
     <include file="struts-provider.xml"/>
     <include file="struts-report.xml"/>
     <include file="struts-scheduling.xml"/>

@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
 import java.lang.reflect.Field;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -75,6 +76,22 @@ class HRMReportParserFixtureUnitTest {
     Path documentDir;
 
     @Test
+    void shouldOmitDocumentTextFromLogs_whenParsingInvalidReport() throws Exception {
+        Files.writeString(documentDir.resolve("malformed.xml"), "<synthetic-report-marker/>");
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class);
+                LogCapture logs = LogCapture.forLogger(HRMReportParser.class)) {
+            CarlosProperties props = mock(CarlosProperties.class);
+            properties.when(CarlosProperties::getInstance).thenReturn(props);
+            when(props.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
+            List<Throwable> errors = new ArrayList<>();
+            assertThat(HRMReportParser.parseReport(null, "malformed.xml", errors)).isNull();
+            assertThat(errors).isNotEmpty();
+            assertThat(logs.messages()).anyMatch(message -> message.contains("could not be unmarshalled"))
+                    .noneMatch(message -> message.contains("synthetic-report-marker"));
+        }
+    }
+
+    @Test
     @DisplayName("should parse the demo HRM fixture into a report with its class, format, media and text")
     void shouldParseDemoFixture_withReportClassFormatMediaAndText() throws Exception {
         Files.copy(FIXTURE, documentDir.resolve("demo-hrm.xml"));
@@ -97,6 +114,12 @@ class HRMReportParserFixtureUnitTest {
             assertThat(report.getSendingFacilityId()).isEqualTo("DEMO");
             assertThat(report.getMessageUniqueId()).isEqualTo("demo-hrm-diagnostic-imaging-0001");
             assertThat(report.getResultStatus()).isEqualTo("S");
+
+            report.getDocumentRoot().getPatientRecord().getDemographics().setHealthCard(null);
+            assertThat(report.getHCN()).isNull();
+            assertThat(report.getHCNVersion()).isNull();
+            assertThat(report.getHCNProvinceCode()).isNull();
+            assertThat(report.getHCNExpiryDate()).isNull();
         }
     }
 

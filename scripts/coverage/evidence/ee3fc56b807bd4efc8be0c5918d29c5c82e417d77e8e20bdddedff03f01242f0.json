@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "43e247da147ca050e684db0fb15434c824496f2f",
+  "comparisonSha256": "87256b644cbb018954b9081b6a870595eade80ae2d9e29ad96b32210e834cbfe",
+  "baselineCommit": "09984c7e81c269813bc8033581a5a82880734b71",
+  "baselineSourceTree": "43e247da147ca050e684db0fb15434c824496f2f",
+  "baselineReportSha256": "c46ad40d03221ae32994db4add7180843159e54593455238caa1542e53ba4c4d",
+  "baselineLane": "OpenJDK 25, local mvn test jacoco:report -Dtest=IncomingDocumentQueuePreferenceIntegrationTest,UserPropertyDAOIntegrationTest,*ProviderPropertyAction*Test,ChartSpaceHeaderViewModelAssemblerUnitTest,EchartHeaderViewModelAssemblerUnitTest,LogoutBroadcastFilterUnitTest,ResponseFilterLifecycleIntegrationTest -Dgroups= -Dtest.forkCount=3. Focused changed-line measurement at 09984c7e81c.",
+  "baselineTestCounts": {
+    "tests": 722,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "CARLOS response-filter dispatch lifecycle on Tomcat",
+    "ChartSpaceHeaderViewModelAssembler",
+    "EchartHeaderViewModelAssembler",
+    "LogoutBroadcastFilter",
+    "ProviderPropertyAction full Preferences form",
+    "ProviderPropertyAction schedule navigation mode",
+    "UserPropertyDAO Integration Tests",
+    "click-to-dial phone links",
+    "colours",
+    "getDemographicProperties",
+    "getProp(name)",
+    "getProp(providerNo, name)",
+    "getProviderPropertiesAsMap",
+    "getProviderPropertiesByNames",
+    "io.github.carlos_emr.carlos.documentManager.IncomingDocumentQueuePreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyActionDocumentGroupingTest",
+    "mailtoHref()",
+    "phone choice",
+    "with settings turned off",
+    "with the default settings"
+  ],
+  "baselineTestReportsSha256": "90c43137e1aa94f481d6a3854cc0679521f0a6656bba8fe3059ca6abcae8444d",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.70967741935483,
+      "sourceBlob": "8973632a9cbbfa0e97b2e4deaf2bc1dc275369fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceHeaderViewModelAssembler.java": {
+      "lines": 95.08196721311475,
+      "instructions": 96.38157894736842,
+      "branches": 86.79245283018868,
+      "sourceBlob": "c60aa9011c64a6a47cfc659873c70a69a347a599"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "715e46a29abcf45a3d1b85801f36d29dc89cfaf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/display/EchartHeaderViewModelAssembler.java": {
+      "lines": 97.91666666666667,
+      "instructions": 98.25949367088607,
+      "branches": 92.85714285714286,
+      "sourceBlob": "03ae0030b93bbcbe9fc59cd9d4ff892bafc72736"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ac953b57884fce91f369e56aef7e661d8988a14e"
+    }
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {}
+}

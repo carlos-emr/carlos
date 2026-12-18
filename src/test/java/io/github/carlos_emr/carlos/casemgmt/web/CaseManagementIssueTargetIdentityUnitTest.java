@@ -80,6 +80,8 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", permissions);
         manager = mock(CaseManagementManager.class);
+        when(manager.canWriteIssue(any(), any(), eq(0))).thenAnswer(invocation ->
+                invocation.<CaseManagementIssue>getArgument(1).isWriteAccess("999998", 0));
         action.caseManagementMgr = manager;
         issues = mock(CaseManagementIssueDAO.class);
         injectDependency(action, "caseManagementIssueDao", issues);
@@ -127,7 +129,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         issue.setIssue(catalog);
         issue.setIssue_id(catalog.getId());
         issue.setType(catalog.getType());
-        doReturn(true).when(issue).isWriteAccess("999998", 0);
+        doReturn(true).when(manager).canWriteIssue(any(), same(issue), eq(0));
         when(issues.findById(id)).thenReturn(issue);
         CheckBoxBean entry = new CheckBoxBean();
         entry.setIssue(issue);
@@ -266,7 +268,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"acute", "certain", "major", "resolved"})
     void shouldRefuseEveryAttribute_whenCurrentIssueIsReadOnly(String field) {
         CheckBoxBean entry = issue(41);
-        doReturn(false).when(entry.getIssue()).isWriteAccess("999998", 0);
+        doReturn(false).when(manager).canWriteIssue(any(), same(entry.getIssue()), eq(0));
         click("41", field, "true");
 
         assertThatThrownBy(action::issueChange).isInstanceOf(SecurityException.class);
@@ -368,7 +370,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         replacement.setType("icd10");
         replacement.setDescription("FAKE replacement diagnosis");
         when(manager.getIssue("777")).thenReturn(replacement);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
         request.setParameter("newIssueId", "777");
 
         assertThat(action.ajaxChangeDiagnosis()).isEqualTo("issueList_ajax");
@@ -386,7 +388,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseRecodeWithConflict_whenTheChosenIssueIsGone() {
         CheckBoxBean remaining = issue(42);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
         request.setParameter("newIssueId", "777");
 
         assertThat(action.ajaxChangeDiagnosis()).isEqualTo("none");
@@ -402,7 +404,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
     void shouldRefuseRecode_whenTheReplacementDiagnosisIsNotAKnownIssue(String newIssueId) {
         CheckBoxBean entry = issue(41);
         if (newIssueId != null) request.setParameter("newIssueId", newIssueId);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
 
         assertThat(action.ajaxChangeDiagnosis()).isEqualTo("none");
 
@@ -434,7 +436,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         replacement.setType("icd10");
         replacement.setDescription("FAKE replacement diagnosis");
         when(manager.getIssue("777")).thenReturn(replacement);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
         chooseLegacyReplacement(777L);
 
         assertThat(action.submitChangeDiagnosis()).isEqualTo("view");
@@ -458,7 +460,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         replacement.setRole("doctor");
         replacement.setType("icd10");
         when(manager.getIssue("777")).thenReturn(replacement);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
         request.setParameter("newIssueId", "777");
         chooseLegacyReplacement(777L);
 
@@ -473,7 +475,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseTheLegacyRecode_whenTheReplacementDiagnosisIsUnknown() {
         CheckBoxBean entry = issue(41);
-        request.setParameter("change_diagnosis_id", "41");
+        request.setParameter("changeDiagnosisIssueId", "41");
         chooseLegacyReplacement(778L);
 
         assertThat(action.submitChangeDiagnosis()).isEqualTo("none");
@@ -491,7 +493,7 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.changeDiagnosis()).isEqualTo("IssueSearch");
 
-        assertThat(request.getAttribute("change_diagnosis_id")).isEqualTo("41");
+        assertThat(request.getAttribute("changeDiagnosisIssueId")).isEqualTo("41");
     }
 
     @ParameterizedTest
@@ -503,6 +505,6 @@ class CaseManagementIssueTargetIdentityUnitTest extends CarlosUnitTestBase {
         assertThat(action.changeDiagnosis()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("change_diagnosis_id")).isNull();
+        assertThat(request.getAttribute("changeDiagnosisIssueId")).isNull();
     }
 }

@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -60,6 +61,13 @@ import org.apache.struts2.ServletActionContext;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 public class BillingInvoice2Action extends ActionSupport {
+    /**
+     * Most invoices one list print renders (#7154 F6). Each one is rendered, staged in
+     * {@code INVOICE_DIR} and merged in memory, so an unbounded selection could tie the server up
+     * with thousands; a larger selection is refused before anything is written.
+     */
+    public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -85,7 +93,9 @@ public class BillingInvoice2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-
+        if (!isPost()) {
+            return refuseNonPost();
+        }
 
         if (invoiceNo != null) {
             // Sanitize invoiceNo to prevent HTTP Response Splitting
@@ -149,8 +159,17 @@ public class BillingInvoice2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
+        if (!isPost()) {
+            return refuseNonPost();
+        }
 
         String[] invoiceNos = request.getParameterValues("invoiceAction");
+        if (invoiceNos != null && invoiceNos.length > MAX_INVOICES_PER_LIST_PRINT) {
+            // The status page checks the count before it posts; this answers a page that did not.
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.billingInvoiceListTooLarge", "Too many invoices selected for one print");
+            return NONE;
+        }
 
         ArrayList<Object> fileList = new ArrayList<Object>();
         ArrayList<Integer> renderedInvoiceNos = new ArrayList<Integer>();
@@ -158,18 +177,28 @@ public class BillingInvoice2Action extends ActionSupport {
             for (String invoiceNoStr : invoiceNos) {
                 try {
                     Integer invoiceNo = Integer.parseInt(invoiceNoStr);
+                    // PdfRecordPrinter logs and swallows Jasper fill/export and logo failures, leaving
+                    // no bytes or no PDF. Render to memory and check it, as the single print does, so
+                    // such an invoice refuses the list instead of being merged away and still stamped
+                    // "Printed" (#7154 F6). A refused invoice leaves no empty copy in INVOICE_DIR.
+                    ByteArrayOutputStream invoicePdf = new ByteArrayOutputStream();
+                    renderPrintPDF(invoiceNo, request.getLocale(), invoicePdf);
+                    if (!isPdf(invoicePdf)) {
+                        return failPdfResponse("Billing invoice list PDF render produced no PDF output for invoiceNo " + invoiceNo, null);
+                    }
                     String filename = "BillingInvoice" + invoiceNo + "_" + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf";
                     String savePath = CarlosProperties.getInstance().getProperty("INVOICE_DIR") + "/" + filename;
                     // savePath combines configured INVOICE_DIR, a parsed integer invoice ID and a timestamp.
                     // nosemgrep: carlos.httpservlet-path-traversal
                     try (OutputStream fos = new FileOutputStream(PathValidationUtils.resolveTrustedPath(new File(savePath)))) {
-                        if (renderPrintPDF(invoiceNo, request.getLocale(), fos)) {
-                            fileList.add(savePath);
-                            renderedInvoiceNos.add(invoiceNo);
-                        }
+                        invoicePdf.writeTo(fos);
                     }
+                    fileList.add(savePath);
+                    renderedInvoiceNos.add(invoiceNo);
                 } catch (Exception e) {
-                    MiscUtils.getLogger().error("Error", e);
+                    // One invoice that cannot be rendered refuses the whole list: a merged PDF
+                    // silently missing a selected bill reads as a complete print (#7154 F6).
+                    return failPdfResponse("Billing invoice list PDF render failed", e);
                 }
             }
         }
@@ -178,7 +207,13 @@ public class BillingInvoice2Action extends ActionSupport {
                 // Merge to memory first for the same reason as the single-invoice path above:
                 // Struts result handling must only be bypassed after real PDF bytes exist.
                 ByteArrayOutputStream pdfBuffer = new ByteArrayOutputStream();
-                ConcatPDF.concat(fileList, pdfBuffer);
+                int skipped = ConcatPDF.concat(fileList, pdfBuffer);
+                if (skipped > 0) {
+                    // The lenient merge leaves out a copy it cannot read (one that starts "%PDF" but
+                    // is damaged); the list would then lack that bill but still stamp it "Printed".
+                    return failPdfResponse("Billing invoice list PDF merge left out " + skipped + " of "
+                            + renderedInvoiceNos.size() + " invoice(s)", null);
+                }
                 if (isPdf(pdfBuffer)) {
                     try {
                         response.setContentType("application/pdf"); // octet-stream
@@ -257,6 +292,21 @@ public class BillingInvoice2Action extends ActionSupport {
         // }
 
         // return mapping.findForward(actionResult);
+    }
+
+    private boolean isPost() {
+        // HTTP methods are case-sensitive (RFC 9110): exact match, like the other POST-only actions.
+        return "POST".equals(request.getMethod());
+    }
+
+    /**
+     * Refuses a GET or HEAD print. Every print stamps a "Printed" comment on the bill, so a link,
+     * prefetch or crawler must not reach it (#7154 F8).
+     */
+    private String refuseNonPost() throws IOException {
+        response.setHeader("Allow", "POST");
+        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        return NONE;
     }
 
     private boolean renderPrintPDF(Integer invoiceNo, Locale locale, OutputStream os) {

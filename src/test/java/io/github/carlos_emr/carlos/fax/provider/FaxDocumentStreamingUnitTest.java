@@ -29,19 +29,17 @@ class FaxDocumentStreamingUnitTest {
     @TempDir
     Path directory;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldStreamRepeatablePayload_withFormEscapingAndPadding(boolean form) throws Exception {
+    @Test
+    void shouldStreamRepeatablePayload_withFormEscapingAndPadding() throws Exception {
         // Exercise every base64 alphabet character, all padding lengths and buffer boundaries.
         for (int length : new int[] {1, 2, 3, 8191, 8192, 8193, 32769}) {
             byte[] payload = new byte[length];
             new java.util.Random(3512).nextBytes(payload);
             Path file = Files.write(directory.resolve("document.pdf"), payload);
-            var entity = new FaxDocumentEntity("prefix=", "&end", ContentType.APPLICATION_OCTET_STREAM,
-                    file, "ignored backup", form);
+            var entity = new FaxDocumentEntity("prefix=", file, "ignored backup");
+            assertThat(entity.getContentType()).isEqualTo(ContentType.APPLICATION_FORM_URLENCODED.toString());
             String base64 = Base64.getEncoder().encodeToString(payload);
-            String expected = "prefix=" + (form ? java.net.URLEncoder.encode(base64, StandardCharsets.UTF_8) : base64)
-                    + "&end";
+            String expected = "prefix=" + java.net.URLEncoder.encode(base64, StandardCharsets.UTF_8);
             for (int attempt = 0; attempt < 2; attempt++) {
                 var output = new ByteArrayOutputStream();
                 entity.writeTo(output);
@@ -54,9 +52,8 @@ class FaxDocumentStreamingUnitTest {
     @Test
     void shouldDecodeLegacyBackup_withoutRequiringFile() throws Exception {
         var output = new ByteArrayOutputStream();
-        new FaxDocumentEntity("", "", ContentType.APPLICATION_XML, null,
-                "SGVs\r\nbG8=", false).writeTo(output);
-        assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo("SGVsbG8=");
+        new FaxDocumentEntity("", null, "SGVs\r\nbG8=").writeTo(output);
+        assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo("SGVsbG8%3D");
     }
 
     @Test
@@ -157,35 +154,6 @@ class FaxDocumentStreamingUnitTest {
                 properties.setProperty(BoundedResponseReader.MAX_RESPONSE_MB_PROPERTY, previous);
             }
         }
-    }
-
-    @Test
-    void shouldHonorXmlEncoding_withoutMaterializingEchoedDocument() throws Exception {
-        String xml = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><FaxJob>"
-                + "<document>discarded payload</document><jobId>3512</jobId>"
-                + "<status>SENT</status><statusString>caf\u00e9</statusString></FaxJob>";
-        var response = new org.apache.hc.core5.http.io.entity.ByteArrayEntity(
-                xml.getBytes(StandardCharsets.ISO_8859_1), ContentType.APPLICATION_XML);
-        FaxJob job = FaxXmlResponseParser.read(response);
-        assertThat(job.getJobId()).isEqualTo(3512L);
-        assertThat(job.getStatusString()).isEqualTo("caf\u00e9");
-        assertThat(job.getDocument()).isNull();
-    }
-
-    @Test
-    void shouldRejectXmlEntities_withoutResolvingExternalFiles() {
-        String xml = "<!DOCTYPE FaxJob [<!ENTITY test SYSTEM 'file:///etc/passwd'>]>"
-                + "<FaxJob><statusString>&test;</statusString></FaxJob>";
-        assertThatThrownBy(() -> FaxXmlResponseParser.read(new StringEntity(xml, ContentType.APPLICATION_XML)))
-                .isInstanceOfAny(java.io.IOException.class, jakarta.xml.bind.JAXBException.class);
-    }
-
-    @Test
-    void shouldSkipRepeatedXmlDocuments_withoutGrowingCallStack() throws Exception {
-        String xml = "<FaxJob>" + "<document/>".repeat(20000) + "<jobId>3512</jobId></FaxJob>";
-        FaxJob job = FaxXmlResponseParser.read(new StringEntity(xml, ContentType.APPLICATION_XML));
-        assertThat(job.getJobId()).isEqualTo(3512L);
-        assertThat(job.getDocument()).isNull();
     }
 
     private StringEntity json(String text) {

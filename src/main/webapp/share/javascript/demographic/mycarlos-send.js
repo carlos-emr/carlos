@@ -7,8 +7,8 @@
  * lookup stays inside that root, so several documents on one inbox page each send their own.
  *
  * The root carries data-context, data-patient, data-document and, on the standalone page,
- * data-delivery and data-next. Its parts are marked data-mycarlos-part (form, message, device, send,
- * check, new, history, empty, no-device, service-date, document-title, more; form may be absent where
+ * data-delivery, data-next and data-stopped. Its parts are marked data-mycarlos-part (form, message, device, send,
+ * check, new, history, empty, no-device, service-date, sending-line, document-title, more; form may be absent where
  * a host page's parser dropped it), and its copy is in
  * [data-copy] and [data-status] spans inside its copy part. Options: persistInUrl keeps the operation id in the page URL
  * (the standalone page only: a dialog must never rewrite the document page's URL), and
@@ -79,6 +79,7 @@
         const empty = part('empty');
         const noDevice = part('no-device');
         const serviceDate = part('service-date');
+        const sendingLine = part('sending-line');
         const title = part('document-title');
         // The form part is optional: see where Send is wired below.
         if (!message || !history || !send || !check || !chooser) return null;
@@ -89,6 +90,7 @@
         copyBox.querySelectorAll('[data-status]').forEach(node => { statuses[node.dataset.status] = node.textContent; });
         let next = root.dataset.next || null;
         let busy = false;
+        let stopped = root.dataset.stopped === 'true';
         // Settles when the running request ends; a first-page read asked for meanwhile runs then.
         let idle = Promise.resolve();
         let reread = null;
@@ -112,7 +114,7 @@
         };
         const updateButtons = () => {
             chooser.disabled = busy || chooser.options.length === 0;
-            send.disabled = busy || !chooser.value || !root.dataset.delivery || alreadyQueued();
+            send.disabled = busy || stopped || !chooser.value || !root.dataset.delivery || alreadyQueued();
             check.disabled = busy;
             if (more) {
                 more.disabled = busy;
@@ -123,7 +125,16 @@
                 fresh.disabled = busy;
                 fresh.hidden = !alreadyQueued();
             }
-            history.querySelectorAll('[data-retry]').forEach(button => { button.disabled = busy; });
+            history.querySelectorAll('[data-retry]').forEach(button => { button.disabled = busy || stopped; });
+        };
+        const showSending = sending => {
+            stopped = Boolean(sending && sending.stopped);
+            if (!sendingLine) return;
+            sendingLine.hidden = !sending;
+            sendingLine.className = stopped ? 'delivery-warning' : '';
+            if (!sending) { sendingLine.textContent = ''; return; }
+            const template = stopped ? (sending.by === 'device' ? copy.stoppedApp : copy.stoppedPortal) : copy.resumed;
+            sendingLine.textContent = template.split('{0}').join(sending.at);
         };
         // The page's opaque operation UUID survives reload/lost replies, preserving exact queue retries.
         if (settings.persistInUrl && root.dataset.delivery) {
@@ -214,7 +225,7 @@
             if (typeof settings.onBusyChange === 'function') settings.onBusyChange(state, operation);
         };
         async function request(operation, older, retry, renew) {
-            if (busy) return;
+            if (busy || (operation === 'send' && stopped)) return;
             busy = true;
             let ended;
             idle = new Promise(resolve => { ended = resolve; });
@@ -253,6 +264,7 @@
                 const response = await fetch(url.href, options);
                 const result = await response.json();
                 if (!response.ok || result.ok !== true) {
+                    if (response.status === 409 && result.reason === 'sending_stopped') stopped = true;
                     const failure = new Error();
                     failure.userMessage = typeof result.message === 'string' ? result.message : copy.error;
                     throw failure;
@@ -270,6 +282,7 @@
                     if (renew && current && current.deliveryId === renewedFrom) submitted.delete(key);
                 }
                 reconcileDevices(result.devices);
+                showSending(result.sending);
                 if (title && typeof result.title === 'string') title.textContent = result.title;
                 if (serviceDate) serviceDate.textContent = result.serviceDate || copy.dateNotRecorded;
                 if (!older) history.replaceChildren();

@@ -69,6 +69,9 @@ class HealthTrackerSubmissionServiceUnitTest {
     private HealthTrackerSubmissionService service;
     private MeasurementFlowSheet flowSheet;
 
+    private io.github.carlos_emr.carlos.utility.LoggedInInfo actor;
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager security;
+
     @BeforeEach
     void setUp() {
         parser = mock(HealthTrackerSubmissionParser.class);
@@ -83,8 +86,14 @@ class HealthTrackerSubmissionServiceUnitTest {
         lenient().when(doctor.getId()).thenReturn(7);
         lenient().when(secRoleDao.findByName("doctor")).thenReturn(doctor);
 
+        actor = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
+        security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        lenient().when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        lenient().when(security.hasPrivilege(actor, "_eChart", "w", "111")).thenReturn(true);
+        lenient().when(security.hasPrivilege(actor, "_casemgmt.notes", "w", "111")).thenReturn(true);
+        lenient().when(security.isAllowedAccessToPatientRecord(actor, 111)).thenReturn(true);
         service = new HealthTrackerSubmissionService(
-                parser, persister, new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao);
+                parser, persister, new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao, security);
     }
 
     @Test
@@ -250,7 +259,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     }
 
     private HealthTrackerSubmissionResult submit() {
-        return service.submit(flowSheet, Map.<String, String>of()::get, 111, "999998", 42, "10", "2026-09-20");
+        return service.submit(flowSheet, Map.<String, String>of()::get, 111, actor, 42, "10", "2026-09-20");
     }
 
     private void givenParsed(HealthTrackerEntry... entries) {
@@ -263,5 +272,22 @@ class HealthTrackerSubmissionServiceUnitTest {
 
     private static HealthTrackerEntry entry(String fieldName, String value, boolean addToNote) {
         return new HealthTrackerEntry("WT", fieldName, fieldName, "", value, "", "2026-09-01", addToNote);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"_eChart", "_casemgmt.notes", "patient", "read-only"})
+    void shouldKeepTheMeasurement_withoutSigningARestrictedNote(String boundary) {
+        givenParsed(entry("Weightkg", "82.5", true));
+        when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
+        switch (boundary) {
+            case "patient" -> when(security.isAllowedAccessToPatientRecord(actor, 111)).thenReturn(false);
+            case "read-only" -> when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "111", "10"))
+                    .thenReturn(true);
+            default -> when(security.hasPrivilege(actor, boundary, "w", "111")).thenReturn(false);
+        }
+        var result = submit();
+        assertThat(result.persistedCount()).isEqualTo(1);
+        assertThat(result.noteText()).isEmpty();
+        verify(caseManagementManager, never()).saveNoteSimple(any(CaseManagementNote.class));
     }
 }

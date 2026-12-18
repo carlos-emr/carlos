@@ -45,7 +45,7 @@ import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -57,8 +57,8 @@ import java.util.Set;
  * {@code WAF_TRUSTED_PROXY_IPS} or {@code WAF_TRUSTED_PROXY_CIDRS}.</p>
  *
  * <p>Forwarded hops and CIDR entries are read as IP literals only ({@link #parseLiteral}). A host
- * name is never resolved: in a forwarded hop it is skipped, and in
- * {@code WAF_TRUSTED_PROXY_CIDRS} it is ignored with a warning at start-up.</p>
+ * name is never resolved. An invalid hop ends traversal and the connection address is used. In
+ * {@code WAF_TRUSTED_PROXY_CIDRS} a malformed entry is ignored with a warning at start-up.</p>
  *
  * @since 2026-04-15
  */
@@ -106,7 +106,9 @@ public class XforwardHeaderFilter implements Filter {
         Arrays.stream(value.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(s -> s.toLowerCase(Locale.ROOT))
+                .map(XforwardHeaderFilter::parseLiteral)
+                .filter(Objects::nonNull)
+                .map(InetAddress::getHostAddress)
                 .forEach(result::add);
         return Collections.unmodifiableSet(result);
     }
@@ -139,7 +141,9 @@ public class XforwardHeaderFilter implements Filter {
             return false;
         }
 
-        String normalized = remoteAddr.trim().toLowerCase(Locale.ROOT);
+        InetAddress peer = parseLiteral(remoteAddr.trim());
+        if (peer == null) return false;
+        String normalized = peer.getHostAddress();
         if (trustedProxyIps.contains(normalized)) {
             return true;
         }
@@ -160,11 +164,11 @@ public class XforwardHeaderFilter implements Filter {
             return null;
         }
 
-        String[] tokens = xForwardedFor.split(",");
+        String[] tokens = xForwardedFor.split(",", -1);
         for (int i = tokens.length - 1; i >= 0; i--) {
             String candidate = tokens[i].trim();
             if (!isValidIpAddress(candidate)) {
-                continue;
+                return null;
             }
             if (!isTrustedProxy(candidate, trustedProxyIps, trustedProxyCidrs)) {
                 return candidate;
@@ -220,7 +224,11 @@ public class XforwardHeaderFilter implements Filter {
                 return remoteAddr;
             }
 
-            String forwardedFor = super.getHeader("X-Forwarded-For");
+            // Repeated fields form a single ordered chain, including the last field
+            // appended by the trusted peer.
+            var fields = super.getHeaders("X-Forwarded-For");
+            if (fields == null) return remoteAddr;
+            String forwardedFor = String.join(",", Collections.list(fields));
             String clientIp = extractClientIp(forwardedFor, trustedProxyIps, trustedProxyCidrs);
             return clientIp != null ? clientIp : remoteAddr;
         }

@@ -158,7 +158,8 @@
 <body>
 <div class="container">
     <h3><fmt:message key="global.tickler"/> <fmt:message key="tickler.ticklerTextSuggest.textSuggestTitle"/></h3>
-    <form action="${pageContext.request.contextPath}/tickler/EditTicklerTextSuggest" method="post">
+    <form action="${pageContext.request.contextPath}/tickler/EditTicklerTextSuggest" method="post"
+          onsubmit="doSelect('activeText'); doSelect('inactiveText');">
         <input type="hidden" name="method" value="updateTextSuggest">
         <input type="hidden" name="suggestionValueFormat" value="prefixed">
         <table style="display: flex;justify-content: space-evenly;align-items: stretch;">
@@ -221,6 +222,7 @@
                     <label for="newTextSuggest"><fmt:message key="tickler.ticklerTextSuggest.enterText"/>:</label>
                     <div class="input-group">
                         <input id="newTextSuggest" class="form-control" name="newTextSuggest" type="text"
+                               onkeydown="if (event.key === 'Enter' &amp;&amp; !event.isComposing) { event.preventDefault(); this.form.elements.addNewTextSuggest.click(); }"
                                maxlength="100"/>
                         <div class="input-group">
                             <input type="button" class="btn btn-secondary" name="addNewTextSuggest"
@@ -233,9 +235,8 @@
             <tr>
                 <td colspan="3">
                     <div class="mb-3 float-end">
-                        <input type="button" class="btn btn-primary" name="saveTextChanges"
-                               value="<fmt:message key="tickler.ticklerTextSuggest.save"/>"
-                               onclick="doSelect('activeText');doSelect('inactiveText');this.form.submit();"/>
+                        <input type="submit" class="btn btn-primary" name="saveTextChanges"
+                               value="<fmt:message key="tickler.ticklerTextSuggest.save"/>"/>
                         <input type="button" class="btn btn-secondary" name="cancelTextChanges"
                                value="<fmt:message key="global.btnBack"/>"
                                onclick="window.close()"/>

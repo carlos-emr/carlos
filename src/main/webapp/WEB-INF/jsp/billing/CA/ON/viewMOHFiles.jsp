@@ -182,7 +182,7 @@
                                         value="${file.unzipMessage}" context="html"/></a>
                             </td>
                             <td>
-                                <a href="${pageContext.request.contextPath}/servlet/BackupDownload?filename=<carlos:encode value='${file.urlEncodedName}' context='uriComponent'/>">Download</a>
+                                <a href="${pageContext.request.contextPath}/billing/CA/ON/moveMOHFiles?folder=<carlos:encode value='${mohModel.selectedFolder}' context='uriComponent'/>&amp;download=<carlos:encode value='${file.displayName}' context='uriComponent'/>">Download</a>
                             </td>
                         </c:when>
                         <c:otherwise>

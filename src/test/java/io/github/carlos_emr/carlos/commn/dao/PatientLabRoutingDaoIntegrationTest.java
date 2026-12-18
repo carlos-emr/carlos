@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -55,6 +57,9 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private PatientLabRoutingDao patientLabRoutingDao;
 
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
     private static final int DEMO_1 = 50001;
     private static final int DEMO_2 = 50002;
 
@@ -75,6 +80,9 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
         createRouting(DEMO_2, DEMO_1, "HL7");
         assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[]{"HL7", "DOC"}))
                 .extracting(PatientLabRouting::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(patientLabRoutingDao.findRoutesByLabNos(List.of(81001, 81002)))
+                .extracting(PatientLabRouting::getId).containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(patientLabRoutingDao.findRoutesByLabNos(List.of())).isEmpty();
         assertThat(patientLabRoutingDao.findDocRoutesByDocumentNos(List.of(81001, 81002)))
                 .extracting(PatientLabRouting::getId).containsExactly(second.getId());
         assertThat(patientLabRoutingDao.findLabNosByDemographic(DEMO_1, new String[0])).isEmpty();
@@ -157,6 +165,56 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
         void shouldReturnEmpty_forEmptyIdList() {
             assertThat(patientLabRoutingDao.findLabNosForDemographic(DEMO_1, PatientLabRoutingDao.HL7, List.of())).isEmpty();
             assertThat(patientLabRoutingDao.findLabNosForDemographic(DEMO_1, null, List.of(81001))).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should bind labType, demographicNo, and exact caret-delimited testName for findMdsRoutings (#6912 BUG-D03-02)")
+        void shouldBindParametersInOrder_whenExecutingFindMdsRoutings() {
+            int matchSeg = 88101;
+            int fastingSeg = 88102;
+            int otherDemoSeg = 88103;
+            createRouting(DEMO_1, matchSeg, "MDS");
+            createRouting(DEMO_1, fastingSeg, "MDS");
+            createRouting(DEMO_2, otherDemoSeg, "MDS");
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, '2026-01-02 12:00:00', 'ACC1-1', ?2)")
+                    .setParameter(1, matchSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 1, '123^GLUCOSE^LN', '5.4', 1)")
+                    .setParameter(1, matchSeg).executeUpdate();
+
+            // Insert the earlier report last, with a higher ID, so only chronological order passes.
+            int earlierSeg = 88104;
+            createRouting(DEMO_1, earlierSeg, "MDS");
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, '2026-01-01 12:00:00', 'ACC4-1', ?2)")
+                    .setParameter(1, earlierSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 1, '123^GLUCOSE', '4.8', 1)")
+                    .setParameter(1, earlierSeg).executeUpdate();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC2-1', ?2)")
+                    .setParameter(1, fastingSeg).setParameter(2, DEMO_1).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 2, '123^GLUCOSE FASTING^LN', '4.9', 1)")
+                    .setParameter(1, fastingSeg).executeUpdate();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsMSH (segmentID, dateTime, messageConID, demographic_no) VALUES (?1, CURRENT_TIMESTAMP, 'ACC3-1', ?2)")
+                    .setParameter(1, otherDemoSeg).setParameter(2, DEMO_2).executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO mdsOBX (segmentID, obxID, observationIden, observationValue, associatedOBR) VALUES (?1, 3, '123^GLUCOSE^LN', '6.1', 1)")
+                    .setParameter(1, otherDemoSeg).executeUpdate();
+            entityManager.flush();
+
+            List<Object[]> results = patientLabRoutingDao.findMdsRoutings(DEMO_1, "GLUCOSE", "MDS");
+            assertThat(results).extracting(row -> row[3]).containsExactly("4.8", "5.4");
+            assertThat(results).extracting(row -> row[1]).containsExactly("123^GLUCOSE", "123^GLUCOSE^LN");
+
+            assertThat(patientLabRoutingDao.findMdsRoutings(DEMO_1, "NONEXISTENT", "MDS")).isEmpty();
         }
     }
 }

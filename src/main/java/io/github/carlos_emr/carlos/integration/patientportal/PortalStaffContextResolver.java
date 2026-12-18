@@ -53,6 +53,7 @@ import java.util.TreeSet;
  *   <li>{@code _portal.contact.review} → {@code portal.contact.review}
  *   <li>{@code _admin} → {@code portal.email.audit.read}
  *   <li>{@code _portal.booking_prompt} → {@code portal.booking_prompt.manage}
+ *   <li>{@code _portal.payment_request} → {@code portal.payment.manage}
  * </ul>
  *
  * <p><b>The portal's permissions are resource-scoped, not level-scoped.</b> One permission gates
@@ -80,6 +81,8 @@ public class PortalStaffContextResolver {
     /** Clinic-wide email history is an administrator READ operation. */
     public static final String OBJECT_EMAIL_AUDIT = "_admin";
     public static final String OBJECT_BOOKING_PROMPT = "_portal.booking_prompt";
+    /** Asking a patient to pay through the portal; the action also needs {@code _billing} write. */
+    public static final String OBJECT_PAYMENT_REQUEST = "_portal.payment_request";
     /**
      * The myCarlos device approval object. Resolved like the others (on READ); the only caller, a staff device removal,
      * has already required WRITE on it for the patient before asking for the portal permission.
@@ -102,6 +105,8 @@ public class PortalStaffContextResolver {
                     PatientPortalStaffContext.PERMISSION_EMAIL_AUDIT_READ,
                     OBJECT_BOOKING_PROMPT,
                     PatientPortalStaffContext.PERMISSION_BOOKING_PROMPT_MANAGE,
+                    OBJECT_PAYMENT_REQUEST,
+                    PatientPortalStaffContext.PERMISSION_PAYMENT_MANAGE,
                     OBJECT_MYCARLOS_DEVICE,
                     PatientPortalStaffContext.PERMISSION_MYCARLOS_DEVICE_MANAGE);
 

@@ -299,7 +299,6 @@
 
     }
 
-    session.setAttribute("billing", billing);
 
 
     otherstr = BigTotal.toString();
@@ -311,7 +310,6 @@
 
 
     BillingDataBean billingDataBean = new BillingDataBean();
-    session.setAttribute("billingDataBean", billingDataBean);
     billingDataBean.setContent(content);
     billingDataBean.setBilling_no(request.getParameter("xml_billing_no"));
     billingDataBean.setHin(request.getParameter("hin"));
@@ -326,7 +324,6 @@
     billingDataBean.setTotal(otherstr);
 
     BillingPatientDataBean billingPatientDataBean = new BillingPatientDataBean();
-    session.setAttribute("billingPatientDataBean", billingPatientDataBean);
     billingPatientDataBean.setDemoname(request.getParameter("demo_name"));
     billingPatientDataBean.setAddress(request.getParameter("demo_address"));
     billingPatientDataBean.setProvince(request.getParameter("demo_province"));
@@ -336,7 +333,14 @@
 %>
 
 <%
-        response.sendRedirect(request.getContextPath() + "/billing/CA/BC/ViewBillingCorrectionReview");
+        // Staged under its own key, never the login-wide session: a correction validated in
+        // another window must not replace this one before it is submitted (issue #7114).
+        String correctionKey = io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.stage(request,
+                new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.StagedCorrection(
+                        billing, billingDataBean, billingPatientDataBean,
+                        (String) request.getAttribute(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)));
+        response.sendRedirect(request.getContextPath() + "/billing/CA/BC/ViewBillingCorrectionReview?"
+                + io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.KEY_PARAMETER + "=" + correctionKey);
     } catch (java.lang.ArrayIndexOutOfBoundsException _e0) {
     }%>
 

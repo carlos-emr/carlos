@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
  * and aggregate totals.
  */
 public interface BillingONPaymentDao extends AbstractDao<BillingONPayment> {
+    /** Refuse deletion when an enclosing transaction prevents a fresh view of the locked invoice. */
+    void requireReadCommittedForDeletion();
+
     /**
      * Loads a {@link BillingONPayment} together with its
      * {@code billingONExtItems} collection in a single {@code LEFT JOIN FETCH}

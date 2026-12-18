@@ -14,6 +14,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class RestErrorPrivacyUnitTest {
     @Test
+    void shouldLimitRedactedDiagnostics_whenFailuresHaveDeepCauseChains() {
+        Throwable failure = new IllegalArgumentException("SYNTHETIC-QUERY");
+        for (int i = 0; i < 8; i++) {
+            failure = new IllegalStateException("SYNTHETIC-QUERY", failure);
+        }
+        Throwable diagnostic = RestErrorDiagnostics.redacted(failure);
+        for (int i = 0; i < 8; i++) {
+            assertThat(diagnostic).hasMessageContaining("IllegalStateException")
+                    .hasMessageNotContaining("SYNTHETIC-QUERY");
+            diagnostic = diagnostic.getCause();
+        }
+        assertThat(diagnostic).isNull();
+    }
+
+    @Test
     void shouldRedactPayloadsAndSourceFilenames_fromDiagnosticCauseChains() {
         RuntimeException error = new RuntimeException("SYNTHETIC-PATIENT-MARKER");
         IllegalStateException cause = new IllegalStateException("SYNTHETIC-CREDENTIAL-MARKER");

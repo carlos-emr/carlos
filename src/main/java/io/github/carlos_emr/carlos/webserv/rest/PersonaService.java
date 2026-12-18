@@ -27,6 +27,11 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest;
+import io.github.carlos_emr.carlos.phone.MachinePhoneInput;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -504,8 +509,24 @@ public class PersonaService extends AbstractServiceImpl {
                         LogConst.UPDATE, "emailFooterOwn", "", getLoggedInInfo().getIp());
                 return RestResponse.successResponse(null);
             }
-            up.setValue(json.get("value") != null ? json.get("value").asText() : null);
-            userPropertyDao.merge(up);
+            String value = json.hasNonNull("value") ? json.get("value").asText() : null;
+            if (io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", up.getName())) {
+                var input = MachinePhoneInput.read("property", up.getName(), up.storedValue(), value);
+                if (input.changed()) {
+                    var tx = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                    tx.executeWithoutResult(status -> {
+                        up.setValue(input.normalized());
+                        userPropertyDao.merge(up);
+                        var originals = new ArrayList<PhoneOriginalRow>();
+                        input.archive(originals, up.getId(), up.storedValue(), false);
+                        if (!originals.isEmpty()) SpringUtils.getBean(PhoneOriginalDao.class)
+                                .save(originals, up.getId().toString());
+                    });
+                }
+            } else {
+                up.setValue(value);
+                userPropertyDao.merge(up);
+            }
             return RestResponse.successResponse(null);
         }
 

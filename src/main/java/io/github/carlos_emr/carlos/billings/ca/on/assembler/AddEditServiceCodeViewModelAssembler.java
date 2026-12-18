@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ServiceCodePersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.AddEditServiceCodeViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.CssStyle;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -63,6 +65,8 @@ public class AddEditServiceCodeViewModelAssembler {
             "You can edit the service code by clicking 'Save' or add a new entry for this code by clicking 'Add Service Code'";
     private static final String MSG_SEARCH_FIRST =
             "You can not save the service code. Please search the service code first.";
+    private static final String MSG_ENTRY_MISMATCH_PREFIX = "The chosen entry no longer matches service code ";
+    private static final String MSG_ENTRY_MISMATCH_SUFFIX = ". Please search the service code again.";
 
     private final BillingServiceDao billingServiceDao;
     private final BillingPercLimitDao billingPercLimitDao;
@@ -126,6 +130,9 @@ public class AddEditServiceCodeViewModelAssembler {
         state.action2 = result.action2();
         state.prop = result.prop();
         state.codes = new LinkedHashMap<>(result.codes());
+        // The style list must be on every result page, or only "None" renders
+        // and the next Save clears the code's style.
+        state.cssStyles = loadCssStyles();
     }
 
     private void handleSearch(HttpServletRequest request, State state) {
@@ -138,19 +145,15 @@ public class AddEditServiceCodeViewModelAssembler {
         List<BillingService> bsList = billingServiceDao.findByServiceCode(serviceCode);
         int count = 0;
         for (BillingService bs : bsList) {
+            if (!BillingOnConstants.isOntarioFeeForEditing(bs.getRegion(), bs.getServiceCode())) continue;
             count++;
-            state.codes.put(MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()), bs.getId().toString());
+            state.codes.put(bs.getId().toString(), MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()));
             if (count == 1) {
                 populatePropFromBillingService(state.prop, bs, serviceCode);
                 state.message = MSG_EDIT_PROMPT;
                 state.action = "edit" + serviceCode;
                 state.action2 = "add" + serviceCode;
-                BillingPercLimit bpl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
-                        MyDateFormat.getSysDate(state.prop.getProperty("billingservice_date")));
-                if (bpl != null) {
-                    state.prop.setProperty("min", bpl.getMin());
-                    state.prop.setProperty("max", bpl.getMax());
-                }
+                loadPercentageLimits(state.prop, serviceCode);
             }
         }
         state.cssStyles = loadCssStyles();
@@ -175,27 +178,52 @@ public class AddEditServiceCodeViewModelAssembler {
             MiscUtils.getLogger().warn(
                     "Add/Edit service-code edit requested with invalid billingservice_no [{}]; rendering search state",
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitize(billingserviceNo), nfe);
+            refuseEntryChoice(state, serviceCode);
             return;
         }
         BillingService bs = billingServiceDao.find(serviceNo);
-        if (bs != null && bs.getId() != null && serviceNo == bs.getId().intValue()) {
-            state.codes.put(MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()), bs.getId().toString());
+        if (bs != null && BillingOnConstants.isOntarioFeeForEditing(bs.getRegion(), bs.getServiceCode()) && serviceCode.equals(bs.getServiceCode())) {
+            // List every row of the code (as a search does) so the chosen
+            // older row stays selectable and its id is the one posted.
+            for (BillingService codeRow : billingServiceDao.findByServiceCode(serviceCode)) {
+                if (BillingOnConstants.isOntarioFeeForEditing(codeRow.getRegion(), codeRow.getServiceCode())) {
+                    state.codes.put(codeRow.getId().toString(), MyDateFormat.getMyStandardDate(codeRow.getBillingserviceDate()));
+                }
+            }
             populatePropFromBillingService(state.prop, bs, serviceCode);
             state.message = MSG_EDIT_PROMPT;
             state.action = "edit" + serviceCode;
             state.action2 = "add" + serviceCode;
-            BillingPercLimit bpl = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
-                    MyDateFormat.getSysDate(state.prop.getProperty("billingservice_date")));
-            if (bpl != null) {
-                state.prop.setProperty("min", bpl.getMin());
-                state.prop.setProperty("max", bpl.getMax());
-            }
+            loadPercentageLimits(state.prop, serviceCode);
+        } else {
+            refuseEntryChoice(state, serviceCode);
         }
         state.cssStyles = loadCssStyles();
     }
 
+    private void loadPercentageLimits(Properties prop, String serviceCode) {
+        BillingPercLimit limit = billingPercLimitDao.findByServiceCodeAndEffectiveDate(serviceCode,
+                MyDateFormat.getSysDate(prop.getProperty("billingservice_date")));
+        if (limit != null) {
+            prop.setProperty("min", StringUtils.noNull(limit.getMin()));
+            prop.setProperty("max", StringUtils.noNull(limit.getMax()));
+        }
+    }
+
+    /**
+     * The chosen "Edit Entry" row is gone or belongs to another code (the code box
+     * was changed before choosing). Say so, list no rows and stay on "search", so no
+     * row is preselected and the next Save cannot land on a guessed row.
+     */
+    private static void refuseEntryChoice(State state, String serviceCode) {
+        state.alert = "error";
+        state.message = MSG_ENTRY_MISMATCH_PREFIX + SafeEncode.forHtml(serviceCode) + MSG_ENTRY_MISMATCH_SUFFIX;
+        state.prop.setProperty("service_code", serviceCode);
+    }
+
     private static void populatePropFromBillingService(Properties prop, BillingService bs, String serviceCode) {
         prop.setProperty("service_code", serviceCode);
+        prop.setProperty("billingservice_no", bs.getId().toString());
         prop.setProperty("description", StringUtils.noNull(bs.getDescription()));
         prop.setProperty("value", StringUtils.noNull(bs.getValue()));
         prop.setProperty("percentage", StringUtils.noNull(bs.getPercentage()));

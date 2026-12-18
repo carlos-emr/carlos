@@ -342,7 +342,7 @@ class EmailManagerDispatchGateUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 42);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         EmailData email = emailData();
         email.setTransactionType(TransactionType.PORTAL_INVITE);
         email.setBody("Invitation code: live-code");

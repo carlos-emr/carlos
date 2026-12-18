@@ -19,6 +19,7 @@ import sys
 import tempfile
 import types
 import unittest
+import json
 from unittest import mock
 from pathlib import Path
 
@@ -1674,15 +1675,20 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
 
     def test_the_shipped_manifest_matches_a_fresh_scan(self):
         gen = load_generator()
-        carlos = carlos_schema(gen)
-        copy_tables = sorted(
-            t for t, e in o19map_schema.TABLES.items()
-            if e["class"] in ("copy", "merge"))
-        expected = gen.primitive_columns(
-            copy_tables, carlos,
-            {"primitive_columns": gen.scan_primitive_columns(
-                gen.JAVA_ROOT)})
-        self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS, expected)
+        scan = {"primitive_columns": gen.scan_primitive_columns(gen.JAVA_ROOT)}
+        # A province-specific entity (for example BC's billingmaster) is
+        # invisible when checking only the default Ontario profile.
+        for province in gen.PROVINCES:
+            with self.subTest(province=province):
+                profile = o19map_schema.PROFILES.get(province, o19map_schema._DEFAULT_PROFILE)
+                self.assertEqual(profile["O19_PROFILE"], province)
+                carlos = (carlos_schema(gen) if province == "on" else
+                          gen.load_schema(gen.carlos_schema_files(province)))
+                copy_tables = sorted(
+                    t for t, e in profile["TABLES"].items()
+                    if e["class"] in ("copy", "merge"))
+                expected = gen.primitive_columns(copy_tables, carlos, scan)
+                self.assertEqual(profile["PRIMITIVE_COLUMNS"], expected)
 
     def test_a_missing_legacy_billing_appointment_stays_null_in_both_provinces(self):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
@@ -2104,6 +2110,16 @@ class TestOnePackageCarriesEveryProvince(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             self.emit(predicate=long_predicate)
         self.assertIn("79 columns", str(caught.exception))
+
+    def test_shipped_phone_conversion_follows_the_compiled_field_registry(self):
+        path = self.gen.MANIFEST_DIR / "o19map_schema.json"
+        marker = json.loads(path.read_text(encoding="utf-8"))["PHONE_CONVERSION"]
+        self.assertEqual(marker, self.gen.phone_conversion_section())
+        self.assertEqual(marker["whole_columns"]["provider"], ["comments"])
+        self.assertEqual(marker["added_row_keys"]["demographicExt"],
+                         ["phone_preference", "phoneComment"])
+        self.assertIn("hPhoneExt", marker["contact_keys"]["demographicExt"])
+        self.assertIn("pref.fax", marker["contact_keys"]["property"])
 
     def test_the_shipped_schema_manifest_snapshot_matches_too(self):
         # the same contract on the schema loader: the names it snapshots

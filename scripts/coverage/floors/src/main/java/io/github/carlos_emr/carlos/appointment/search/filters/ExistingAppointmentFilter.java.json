@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/ExistingAppointmentFilter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1c5e010b57b0907e2d011f6e11467b8643f45e31"
+  },
+  "evidenceSha256": "93d5e7fc9cce4b0fd791c3bdd430ca7a7f8e22eb73df5e65e94b007dc17c32e4"
+}

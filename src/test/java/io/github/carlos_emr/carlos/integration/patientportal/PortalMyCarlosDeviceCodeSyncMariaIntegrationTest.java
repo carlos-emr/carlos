@@ -690,7 +690,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         provider.setProviderNo("999998");
         var identity = new io.github.carlos_emr.carlos.commn.model.Security();
         identity.setSecurityNo(7);
-        return new io.github.carlos_emr.carlos.utility.LoggedInInfo(null, null, provider, identity, java.util.Locale.ENGLISH);
+        return new io.github.carlos_emr.carlos.utility.LoggedInInfo(null, provider, identity, java.util.Locale.ENGLISH);
     }
 
     @Test

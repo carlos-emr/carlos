@@ -675,7 +675,8 @@ class CdsExportSelectionIntegrationTest {
                                                 new CdsExportSourceSchemaValidator()
                                                         .verify(schema, reader.columns()))
                                         .matches("[0-9a-f]{64}");
-                                assertThat(schema.columns()).hasSize(60);
+                                assertThat(schema.columns()).hasSize(61);
+                                assertThat(reader.columns()).doesNotContain("program_id");
                                 assertThat(reader.count(first)).isEqualTo(1);
                                 new CdsExportNativeCaptureComposer()
                                         .compose(
@@ -1184,6 +1185,9 @@ class CdsExportSelectionIntegrationTest {
                                                                     .CdsExportPatientTableReadSupport
                                                                     .Plan.APPOINTMENTS
                                                                     .columns()));
+                                    assertThat(source.readCdsExportReceiptColumns())
+                                            .extracting(column -> column.name())
+                                            .contains("appointment_no", "appointment_date", "start_time", "end_time");
                                     assertThat(source.countCdsExportRows(first)).isEqualTo(34);
                                     var page = source.findCdsExportRowsAfter(first, null, 32);
                                     assertThat(page).hasSize(32);

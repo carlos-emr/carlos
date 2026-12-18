@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.SignedEncounterNoteAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
@@ -56,17 +59,19 @@ public class HealthTrackerSubmissionService {
     private final HealthTrackerNoteComposer noteComposer;
     private final CaseManagementManager caseManagementManager;
     private final SecRoleDao secRoleDao;
+    private final SecurityInfoManager security;
 
     public HealthTrackerSubmissionService(HealthTrackerSubmissionParser parser,
                                           HealthTrackerMeasurementPersister persister,
                                           HealthTrackerNoteComposer noteComposer,
                                           CaseManagementManager caseManagementManager,
-                                          SecRoleDao secRoleDao) {
+                                          SecRoleDao secRoleDao, SecurityInfoManager security) {
         this.parser = parser;
         this.persister = persister;
         this.noteComposer = noteComposer;
         this.caseManagementManager = caseManagementManager;
         this.secRoleDao = secRoleDao;
+        this.security = security;
     }
 
     /**
@@ -80,7 +85,7 @@ public class HealthTrackerSubmissionService {
      *        provider/patient customizations
      * @param parameters accessor over the request parameters
      * @param demographicNo the patient whose tracker was open
-     * @param providerNo the logged-in provider, recorded as the measurement author
+     * @param actor the logged-in provider, recorded as the measurement author
      * @param appointmentNo the current appointment, or {@code 0} when there is none
      * @param programNo the CAISI program the note is filed under
      * @param defaultDateObserved the form's hidden fallback observation date
@@ -90,11 +95,12 @@ public class HealthTrackerSubmissionService {
     public HealthTrackerSubmissionResult submit(MeasurementFlowSheet flowSheet,
                                                 Function<String, String> parameters,
                                                 int demographicNo,
-                                                String providerNo,
+                                                LoggedInInfo actor,
                                                 int appointmentNo,
                                                 String programNo,
                                                 String defaultDateObserved) {
 
+        String providerNo = actor.getLoggedInProviderNo();
         List<HealthTrackerEntry> entries = parser.parse(flowSheet, parameters, defaultDateObserved);
 
         List<HealthTrackerEntry> accepted = new ArrayList<>();
@@ -120,7 +126,8 @@ public class HealthTrackerSubmissionService {
         }
 
         String noteText = noteComposer.compose(accepted, new Date());
-        if (!noteText.isEmpty() && !saveNote(demographicNo, providerNo, programNo, noteText, appointmentNo)) {
+        if (!noteText.isEmpty() && (!SignedEncounterNoteAccess.allowed(security, caseManagementManager, actor, demographicNo, programNo)
+                || !saveNote(demographicNo, providerNo, programNo, noteText, appointmentNo))) {
             failures.add(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of()));
             noteText = "";
         }

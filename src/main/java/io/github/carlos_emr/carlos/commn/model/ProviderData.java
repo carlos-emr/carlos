@@ -34,7 +34,14 @@ import java.io.Serializable;
 import java.util.Comparator;
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -66,9 +73,13 @@ public class ProviderData extends AbstractModel<String> implements Serializable 
     private Date dob = null;
     @Column(name = "address")
     private String address = null;
-    @Column(name = "phone")
+    @Access(AccessType.FIELD)
+    @Convert(converter = StoredPhoneNumberConverter.class)
+    @Column(name = "phone", length = 32)
     private String phone = null;
-    @Column(name = "work_phone")
+    @Access(AccessType.FIELD)
+    @Convert(converter = StoredPhoneNumberConverter.class)
+    @Column(name = "work_phone", length = 50)
     private String workPhone = null;
     @Column(name = "ohip_no")
     private String ohipNo = null;
@@ -183,20 +194,54 @@ public class ProviderData extends AbstractModel<String> implements Serializable 
         address = s;
     }
 
+    /** @return the phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPhone() {
-        return phone;
+        return PhoneColumn.shown(phone);
     }
 
-    public void setPhone(String s) {
-        phone = s;
+    /**
+     * Sets the phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param phone the typed value
+     */
+    public void setPhone(String phone) {
+        this.phone = PhoneColumn.assign(this.phone, phone, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneAsNumber() {
+        return PhoneColumn.number(phone);
+    }
+
+    /** @return the work phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getWorkPhone() {
-        return workPhone;
+        return PhoneColumn.shown(workPhone);
     }
 
-    public void setWorkPhone(String s) {
-        workPhone = s;
+    /**
+     * Sets the work phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param workPhone the typed value
+     */
+    public void setWorkPhone(String workPhone) {
+        this.workPhone = PhoneColumn.assign(this.workPhone, workPhone, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The work phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber workPhoneAsNumber() {
+        return PhoneColumn.number(workPhone);
     }
 
     public String getOhipNo() {

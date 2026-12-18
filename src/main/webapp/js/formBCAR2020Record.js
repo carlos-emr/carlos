@@ -1175,10 +1175,8 @@ function onPrint() {
 var loggedInProviderNo;
 
 function printSelectAll() {
-    $('input[name="print_pr1"]').prop("checked", true);
-    $('input[name="print_pr2"]').prop("checked", true);
-    $('input[name="print_pr3"]').prop("checked", true);
-    $('input[name="print_att"]').prop("checked", true);
+    $('#print_pr1, #print_pr2, #print_pr3, #print_pr4, #print_pr5, #print_att')
+        .prop("checked", $("#print_all").prop("checked"));
 }
 
 function dialogs(page) {

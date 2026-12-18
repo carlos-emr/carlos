@@ -42,10 +42,9 @@
 
 ## Fax Provider Feature Context (AI + Dev)
 
-- Provider-specific fax transport is now selected by `FaxConfig.providerType` (`MIDDLEWARE` or `SRFAX`).
-  SRFax is the supported provider and the default; the admin UI shows and uses SRFax only.
-  `MIDDLEWARE` is hidden from the UI but its transport code/enum are retained and remain
-  selectable only via direct configuration/DB for legacy relay deployments.
+- Only explicit `SRFAX` accounts can send and receive. `MIDDLEWARE` identifies
+  disabled records for manual migration in Configure Fax. Preserve their jobs,
+  inbox files and line ownership. See `docs/fax-provider-configuration-and-ux.md`.
 - Admin configuration path is the existing UI: **Administration > Faxes > Configure Fax**.
   `FaxConfig.faxUser` is the numeric SRFax **account number** (`access_id`; UI label "SRFax
   Account Number", never the login email); `senderEmail` is the notification address only. The
@@ -113,6 +112,20 @@
 Clinical `_eform` write covers patient forms. Stream clinic-disk editor documents with the
 no-script policy and the HTML injection skip attribute. Both patient form renderers use
 `EFormContentSecurityPolicy.RENDERED_FORM`. See [eForm library privilege](docs/eform-library-privilege.md).
+
+## OSCAR 19 eForm Compatibility
+
+- An installed eForm is clinic data written against OSCAR 19 addresses, and CARLOS does not edit
+  it. Where a real form asks for something by its OSCAR 19 name, answer on the server: a `.do`
+  alias in `struts-eform.xml`, or `LegacyPageRedirectFilter` for a public `.jsp` page (closed
+  list, GET/HEAD only, never a pattern rewrite).
+- A request a form chains to that cannot be met gets a page that says so (`EFormNotice`,
+  `efmNotice.jsp`) with the right status, never a bare 404 or 500: these arrive seconds after a
+  save and read as a failed save. A notice names a form or a file, never a patient.
+- The floating toolbar hides a form's own buttons and presses the one NAMED `SubmitButton`; a
+  script-only `type="button"` with that id and no name stays visible (`isScriptOnlySubmitButton`).
+- `EFormReleaseBundleUnitTest` imports `release/rbr2014.zip` and reads the release SQL, so keep
+  those packages loadable. See `docs/eform-oscar19-compatibility.md`.
 
 ## Query by Example Reporting Account
 
@@ -1668,3 +1681,14 @@ README.md                                          # Project setup and overview
 - **Spring Configuration**: Reference the multiple `applicationContext*.xml` files
 - **2Action Migration**: Compare legacy Action classes with their 2Action equivalents
 - **New JSP-backed pages**: Follow `docs/struts-web-endpoints.md`
+
+## Contact phone and fax numbers
+
+Read [the phone guide](docs/phone-numbers.md) before changing a phone field.
+Register its physical storage and notes destination in `PhoneFields`.
+Use the entity getter for display and the typed accessor for comparison.
+Use `PhoneFormValidator` on forms and the route adapter for machine input.
+Preserve historical snapshots, explicit clears and untouched legacy text.
+Keep originals and changed values in the same transaction.
+Update the generated import marker and exercise both provincial schemas.
+Include browser, round-trip, archive and raw-reader tests for new paths.

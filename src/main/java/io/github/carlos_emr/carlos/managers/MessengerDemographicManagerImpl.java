@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.StringJoiner;
 
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -108,16 +109,12 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
      */
     public String getAttachedDemographicNamesAndAges(LoggedInInfo loggedInInfo, int messageId) {
         List<Demographic> demographicList = getAttachedDemographics(loggedInInfo, messageId);
-        StringBuilder stringBuilder = new StringBuilder("");
-        String separator = "";
+        StringJoiner names = new StringJoiner("; ");
         for (Demographic demographic : demographicList) {
-            stringBuilder.append(demographic.getLastName() + ", ");
-            stringBuilder.append(demographic.getFirstName() + " ");
-            stringBuilder.append(demographic.getAge() + " years");
-            stringBuilder.append(separator);
-            separator = "; ";
+            names.add(demographic.getLastName() + ", " + demographic.getFirstName() + " "
+                    + demographic.getAge() + " years");
         }
-        return stringBuilder.toString();
+        return names.toString();
     }
 
     /**

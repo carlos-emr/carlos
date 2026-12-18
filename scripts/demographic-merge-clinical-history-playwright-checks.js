@@ -75,7 +75,7 @@ async function workflow(s){
         await note.waitFor({state:'visible'});h.assert((await note.innerText()).includes(latest.text.split('\n')[0]),'Latest signed note is missing');
         h.assert(await chart.locator('#signed'+latest.id).inputValue()==='true','Signed revision is not displayed as signed');
         for(const other of fixture.fixtures.filter(other=>other!==patient))for(const revision of other.notes)h.assert(await chart.locator('#n'+revision.id).count()===0,'A foreign note appears under this patient');
-        const rev=note.locator('a[onclick^="return showHistory("]');
+        const rev=note.locator('a[data-note-action="history"]');
         const history=await s.popup(chart,rev,'merge-clinical-note-history');labels.add('merge-clinical-note-history');
         const address=new URL(history.url());h.assert(address.searchParams.get('noteId')===latest.id&&address.searchParams.get('demographicNo')===patient.patient,'Native revision history lost source attribution');
         const text=await history.locator('body').innerText();

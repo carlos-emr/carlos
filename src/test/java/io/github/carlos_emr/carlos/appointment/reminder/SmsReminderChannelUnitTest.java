@@ -109,6 +109,7 @@ class SmsReminderChannelUnitTest {
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(Integer.valueOf(PATIENT)))).thenReturn(patient);
         when(extras.getValueForDemoKey(PATIENT, SmsReminderChannel.CELL_PHONE_KEY)).thenReturn("416-555-0142*");
         clinic.setClinicName("FAKE Maple Clinic");
+        // Start with a typed number. Reminders use the clinic's normalized display format.
         clinic.setClinicPhone("(613) 555-0100");
         when(clinics.getClinic()).thenReturn(clinic);
         when(security.hasPrivilegeReadOnly(any(LoggedInInfo.class), eq("_demographic"), eq(SecurityInfoManager.READ),
@@ -146,7 +147,7 @@ class SmsReminderChannelUnitTest {
         assertThat(command.expiresAt()).isEqualTo(START.minusDays(1).withHour(21).withMinute(0).atZone(ZONE).toInstant());
         // No STOP invitation until STOP replies are handled.
         assertThat(command.body()).isEqualTo("Reminder: appointment at FAKE Maple Clinic on Wed Nov 18 at 12:30 PM. "
-                + "To change or cancel, call (613) 555-0100.");
+                + "To change or cancel, call 613-555-0100.");
     }
 
     @Test
@@ -180,7 +181,7 @@ class SmsReminderChannelUnitTest {
         channel.send(REMINDER);
 
         assertThat(handedOver().body()).isEqualTo("Rappel : RDV à FAKE Maple Clinic le mer. 18/11 à 12 h 30. "
-                + "Modifier ou annuler : (613) 555-0100.");
+                + "Modifier ou annuler : 613-555-0100.");
     }
 
     @Test

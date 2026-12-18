@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d8ebeab3e71fa7034b9be456eede0f9ec84194e3",
+  "comparisonSha256": "8cf94f314ba19f74cff75061a6f3ac2919559f965124f58e7f8a664c0d4cfe6b",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "11fe79f5290bdd02010f1ff5e1501f9e1bd357d8",
+  "baselineSourceTree": "d8ebeab3e71fa7034b9be456eede0f9ec84194e3",
+  "baselineReportSha256": "7f21136eb9596a522e5cd4af5cfe3e851ea7afcf18658c9b49c5593060be199f",
+  "baselineLane": "Local JaCoCo run of this branch at 11fe79f529 (OpenJDK 25.0.5.1, Maven 3.9.11 offline, JaCoCo 0.8.16): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBCSetup2ActionUnitTest,io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingContinueRefusalMessagesUnitTest,io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2ActionUnitTest,io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingRefusalBundleTextUnitTest,io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicDisplayValuesUnitTest,io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAllergy2ActionTest,io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayStoredTitleEncodingUnitTest' -Dtest.forkCount=1 -Dsurefire.runOrder=alphabetical -Dsurefire.failIfNoSpecifiedTests=false. The classes are every test class that names BillingCreateBilling2Action or EctDisplayAllergy2Action, plus DSDemographicDisplayValuesUnitTest, which runs in the same fork before the encounter tests so the registry fixture's isolation from dxResearchBean's cached DAO is exercised; 164 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Replaces the floors carried over in the seed evidence for the two sources changed here: validateDxCodeList now reads the bill type the clinician chose (getBillingType) instead of the form's \"Pri\" default, and the allergy panel leaves the link title (tooltip) plain because the navbar attribute-encodes it. The new tests (shouldRefuseAnUnknownDiagnosticCode_whenTheChosenBillTypeIsAnInsurer, shouldNotCheckDiagnosticCodes_whenTheChosenBillTypeIsPrivate, shouldEncodeAllergyTitle_andLeaveTheTooltipPlain) execute the lines this change touches; every line of EctDisplayAllergy2Action changed since the base executes. BillingCreateBilling2Action's earlier release changes on lines 198-207, 384-392, 542-560 and 584-586 stay unexecuted in this lane, as they were in the seed evidence; its floor rises from 13.04/9.22/6.25 to 16.67/11.11/6.25. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 164,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "062c836d4a0d7e4050d8f79f38a99d29a4bcef5ac35a8fa071f2fa46d2ddef51",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "11fe79f5290bdd02010f1ff5e1501f9e1bd357d8",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "lines": 16.666666666666668,
+      "instructions": 11.11111111111111,
+      "branches": 6.25,
+      "sourceBlob": "ab72edbf34091a6d79884f2a799da33cb84f2e30"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eac80fe965234fbbaf67797523ad5f93914ff53e"
+    }
+  }
+}

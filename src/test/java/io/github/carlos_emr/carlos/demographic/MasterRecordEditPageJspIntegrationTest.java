@@ -29,13 +29,12 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
-import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
@@ -47,13 +46,18 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServlet;
@@ -63,6 +67,8 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.BitSet;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +76,7 @@ import java.util.Map;
 import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.FormElement;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -116,6 +123,7 @@ import org.junit.jupiter.api.io.TempDir;
 @Tag("integration")
 @Tag("demographic")
 class MasterRecordEditPageJspIntegrationTest {
+    private static MasterRecordViewModelAssembler pages;
     private static final String PAGE = "/WEB-INF/jsp/demographic/edit.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
@@ -193,12 +201,23 @@ class MasterRecordEditPageJspIntegrationTest {
         when(merged.findCurrentByMergedTo(1001)).thenReturn(List.of(readable, restricted));
         when(merged.findCurrentByMergedTo(1002)).thenReturn(List.of(nested));
         var access = mock(SecurityInfoManager.class);
-        when(access.hasPrivilege(any(), eq("_demographic"), eq("r"), anyInt()))
-                .thenAnswer(call -> !Integer.valueOf(1004).equals(call.getArgument(3)));
+        when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), any(String.class)))
+                .thenAnswer(call -> !"1004".equals(call.getArgument(3)));
+        when(access.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         AppointmentManager appointments = mock(AppointmentManager.class);
         when(appointments.getNextAppointmentDate(any(Integer.class))).thenReturn("2026-12-01");
-        ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
-        when(templates.findTimeCodeByProviderNo2(any(), any())).thenReturn(List.of());
+        pages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access, appointments,
+                mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+        ScheduleManager schedules = mock(ScheduleManager.class);
+        when(schedules.getDayWorkSchedule(eq(PROVIDER), any(Calendar.class))).thenAnswer(call -> {
+            Calendar start = (Calendar) call.getArgument(1, Calendar.class).clone();
+            start.set(Calendar.HOUR_OF_DAY, 9);
+            var work = new DayWorkSchedule();
+            work.setTimeSlotDurationMin(15);
+            work.getTimeSlots().put(start, 'A');
+            return work;
+        });
+        when(schedules.getOccupiedMinutes(eq(PROVIDER), any(java.util.Date.class))).thenReturn(new BitSet());
 
         server = JspRenderServer.builder(directory)
                 .isolateClass(Contact2Action.class)
@@ -217,8 +236,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(AppointmentManager.class, appointments)
                 .bean(DemographicMergedDao.class, merged)
                 .bean(RecycleBinDao.class, mock(RecycleBinDao.class))
-                .bean(ScheduleTemplateDao.class, templates)
-                .bean(OscarAppointmentDao.class, mock(OscarAppointmentDao.class))
+                .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 // Contact2Action's nine static fields.
                 .bean(ContactDao.class, contacts)
@@ -297,6 +315,21 @@ class MasterRecordEditPageJspIntegrationTest {
             assertInputValue(form, extension.getKey(), extension.getValue());
             assertInputValue(form, extension.getKey() + "Orig", extension.getValue());
         }
+        assertThat(form.select("label[for=patientNameUsed], label[for=patientPronouns]").eachAttr("for"))
+                .containsExactly("patientNameUsed", "patientPronouns");
+    }
+
+    @Test
+    void shouldSubmitTheSavedPhonePreference_andSupportExplicitClearing() throws Exception {
+        FormElement form = (FormElement) openMasterRecord().getElementById("updatedelete");
+        assertThat(form.select("input[type=checkbox][name$=Preferred]").eachAttr("name"))
+                .containsExactly("homePreferred", "workPreferred", "cellPreferred");
+        assertThat(form.formData()).filteredOn(field -> field.key().endsWith("Preferred"))
+                .extracting(org.jsoup.Connection.KeyVal::key).containsExactly("workPreferred");
+        form.selectFirst("input[name=workPreferred]").removeAttr("checked");
+        assertThat(form.formData()).noneMatch(field -> field.key().endsWith("Preferred"));
+        assertThat(form.formData()).anyMatch(field -> field.key().equals("phonePreferenceControls")
+                && field.value().equals("true"));
     }
 
     @Test
@@ -340,17 +373,34 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldOmitTheBannerAndKeepTheEditor_whenTheSavedAlertIsBlank() throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> {
+                    prepareMasterRecord(request);
+                    request.setAttribute("alert", "  \n  ");
+                }).assertOk().document();
+
+        assertThat(html.select("#alert, .record-alert-row, [data-sections=alert]")).isEmpty();
+        assertThat(html.select("textarea[name=alert]")).hasSize(1);
+    }
+
+    @Test
     void shouldShowStoredValuesAsLiteralText_inTheReadView() throws Exception {
         Document html = openMasterRecord();
         Element view = html.getElementById("viewDemographics2");
 
         assertThat(infoTexts(view.getElementById("contactInformation")))
-                .contains(PHONE + " " + HOME_EXT, PHONE2 + " " + WORK_EXT, CELL, POSTAL, RESIDENTIAL_POSTAL);
+                .contains(PHONE + " " + HOME_EXT, PHONE2 + " " + WORK_EXT + " Preferred", CELL, POSTAL, RESIDENTIAL_POSTAL);
         assertThat(view.getElementById("healthInsurance").text()).contains(HIN, VER);
         // A roster code the bundle does not know shows as the stored code.
         assertThat(infoTexts(view.getElementById("clinicStatus")))
                 .contains(ROSTER_STATUS, PATIENT_STATUS, CHART_NO, CYTOLOGY);
-        assertThat(view.getElementById("alert").text()).contains(ALERT);
+        assertThat(html.select(".MainTableTopRow + .record-alert-row > td[colspan=2] > #alert")).hasSize(1);
+        Element alert = html.getElementById("alert");
+        assertThat(alert.attr("aria-labelledby")).isEqualTo(alert.selectFirst("h2").id());
+        assertThat(alert.selectFirst("p").text()).isEqualTo(ALERT);
+        assertThat(alert.select("p *")).isEmpty();
+        assertThat(html.select("#alert")).hasSize(1);
         assertThat(view.getElementById("notes").text()).contains(NOTES);
         assertThat(view.text()).contains(MRP_DISPLAY);
         Element contact = view.getElementById("otherContacts2").selectFirst("li");
@@ -381,9 +431,78 @@ class MasterRecordEditPageJspIntegrationTest {
         pinned.put("DEMOGRAPHIC_PATIENT_CLINIC_STATUS", "true");
         pinned.put("DEMOGRAPHIC_PATIENT_ROSTERING", "true");
         pinned.put("workflow_enhance", "true");
+        pinned.put("privateConsentEnabled", "true");
         pinned.put("isMRefDocSelectList", "false");
         pinned.put("meditech_id", "false");
         return pinned;
+    }
+
+    @Test
+    void shouldRenderEncodedPatientContextAndToolbar_whenOpeningTheMasterRecord() throws Exception {
+        var html = openMasterRecord();
+        var banner = html.selectFirst(".TopStatusBar");
+        assertThat(banner).isNotNull();
+        assertThat(banner.text()).contains(HIN, VER, "1980-02-03", "2026-12-01").doesNotContain("???");
+        assertThat(banner.select(".fake-injected")).isEmpty();
+        assertThat(html.select("script[defer][src$=/js/demographic/master-record.js]")).hasSize(1);
+        assertThat(html.select("link[href$=/demographic/demographiceditdemographic.css]")).hasSize(1);
+        assertThat(html.select("#swipeButton, #swipeButtonBottom, #updateButton input[type=submit]")).hasSize(3);
+        assertThat(html.select(".demo-toolbar button[type=button]"))
+                .extracting(Element::id).containsExactly("masterRecordSearch", "toggleEmptyFields", "editBtn", "closeBtn");
+    }
+
+    @Test
+    void shouldOfferOnlyReadActionsOnAMergedSource_evenWithWritePrivilegeAndSwipeEnabled() throws Exception {
+        var source = new DemographicMerged();
+        source.setDemographicNo(Integer.valueOf(PATIENT));
+        source.setMergedTo(1000);
+        var merged = mock(DemographicMergedDao.class);
+        when(merged.findCurrentByDemographicNo(1001)).thenReturn(List.of(source));
+        when(merged.findCurrentByMergedTo(1000)).thenReturn(List.of(source));
+        var access = mock(SecurityInfoManager.class);
+        when(access.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), eq("1000"))).thenReturn(true);
+        when(access.isAllowedAccessToPatientRecord(any(), eq(1000))).thenReturn(true);
+        var sourcePages = new MasterRecordViewModelAssembler(new DemographicMergeResolver(merged), access,
+                mock(AppointmentManager.class), mock(ProgramManager2.class), mock(UserPropertyDAO.class));
+        Document html = server.request(PAGE)
+                .parameter("demographic_no", PATIENT)
+                .render(request -> prepareMasterRecord(request, sourcePages))
+                .assertOk()
+                .document();
+
+        assertThat(html.select(".demo-toolbar-id a").eachText()).containsExactly("#1000");
+        assertThat(html.select(".demo-toolbar-id").text()).contains("#1001");
+        assertThat(html.select("#editBtn, #closeBtn, #swipeButton, #swipeButtonBottom, #updateButton input")).isEmpty();
+        assertThat(html.select("#masterRecordSearch, #toggleEmptyFields")).hasSize(2);
+    }
+
+    @Test
+    void shouldUseTheSameProgramConsentDecision_inTheSummaryAndEditor() throws Exception {
+        Document excluded = openMasterRecord();
+        assertThat(excluded.select("#privacyConsent, #informedConsent, [name=usSignedOrig]")).isEmpty();
+        var programs = mock(ProgramManager2.class);
+        var current = new ProgramProvider();
+        current.setProgramId(42L);
+        when(programs.getCurrentProgramInDomain(any(), eq(PROVIDER))).thenReturn(current);
+        var eligible = new MasterRecordViewModelAssembler(new DemographicMergeResolver(mock(DemographicMergedDao.class)),
+                mock(SecurityInfoManager.class), mock(AppointmentManager.class), programs, mock(UserPropertyDAO.class));
+        Document included = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .render(request -> prepareMasterRecord(request, eligible)).assertOk().document();
+        assertThat(included.select("#consent li")).hasSize(excluded.select("#consent li").size() + 3);
+        assertThat(included.select("#privacyConsent, #informedConsent, [name=usSignedOrig]")).hasSize(3);
+        assertThat(included.select("label[for=usSignedYes], label[for=usSignedNo]")).hasSize(2);
+    }
+
+    @Test
+    void shouldCarryTheOfferedVisitIntoTheAppointmentForm_whenTheProviderHasOpenSlots() throws Exception {
+        var links = openMasterRecord().select("dialog[id^=menu_doctor_] a[data-popup-url]");
+        assertThat(links).hasSize(5);
+        for (Element link : links) {
+            assertThat(link.text()).isEqualTo("09:00");
+            assertThat(link.attr("data-popup-url"))
+                    .startsWith(JspRenderServer.CONTEXT_PATH + "/appointment/addappointment?demographic_no=" + PATIENT + "&")
+                    .contains("&provider_no=" + PROVIDER + "&", "&start_time=09:00&end_time=09:14&duration=15&search=true");
+        }
     }
 
     private static Document openMasterRecord() throws Exception {
@@ -396,6 +515,10 @@ class MasterRecordEditPageJspIntegrationTest {
 
     /** The session a doctor's login leaves, and the request DemographicEdit2Action builds for this patient. */
     private static void prepareMasterRecord(HttpServletRequest request) {
+        prepareMasterRecord(request, pages);
+    }
+
+    private static void prepareMasterRecord(HttpServletRequest request, MasterRecordViewModelAssembler assembler) {
         HttpSession session = request.getSession();
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", PROVIDER);
@@ -422,12 +545,17 @@ class MasterRecordEditPageJspIntegrationTest {
         when(demographics.getRosterStatuses()).thenReturn(List.of(ROSTER_STATUS));
         when(demographics.search_ptstatus()).thenReturn(List.of(PATIENT_STATUS));
         ScheduleTemplateCodeDao templateCodes = mock(ScheduleTemplateCodeDao.class);
-        when(templateCodes.findTemplateCodes()).thenReturn(List.of());
+        var code = new ScheduleTemplateCode();
+        code.setCode('A');
+        code.setDuration("15");
+        when(templateCodes.findTemplateCodes()).thenReturn(List.of(code));
         WaitingListDao waitingLists = mock(WaitingListDao.class);
         when(waitingLists.search_wlstatus(any(Integer.class))).thenReturn(List.of());
 
         request.setAttribute("demographic_no", PATIENT);
         request.setAttribute("demographic", patient);
+        request.setAttribute("masterRecord", assembler.assemble(login, patient, request.getLocale(),
+                String.join("-", patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth()), true, "42"));
         request.setAttribute("demoExt", extensions);
         request.setAttribute("demographicCust", cust);
         request.setAttribute("demographicCustDao", mock(DemographicCustDao.class));
@@ -497,7 +625,6 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("admissionManager", mock(AdmissionManager.class));
         request.setAttribute("ccDAO", mock(CountryCodeDao.class));
         request.setAttribute("providerDao", mock(ProviderDao.class));
-        request.setAttribute("programManager2", mock(ProgramManager2.class));
     }
 
     private static Demographic patient() {
@@ -531,6 +658,7 @@ class MasterRecordEditPageJspIntegrationTest {
         extensions.put("hPhoneExt", HOME_EXT);
         extensions.put("wPhoneExt", WORK_EXT);
         extensions.put("demo_cell", CELL);
+        extensions.put("phone_preference", "work");
         extensions.put("cytolNum", CYTOLOGY);
         extensions.put("paper_chart_archived", "YES");
         extensions.put("paper_chart_archived_date", ARCHIVED_DATE);

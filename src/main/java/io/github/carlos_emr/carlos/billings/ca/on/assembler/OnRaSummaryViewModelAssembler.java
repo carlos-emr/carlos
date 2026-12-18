@@ -43,10 +43,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaReportService
 @org.springframework.stereotype.Service
 public class OnRaSummaryViewModelAssembler {
 
-    private static final String OB_CODES =
-            "'P006A','P020A','P022A','P028A','P023A','P007A','P009A','P011A','P008B','P018B','E502A','C989A','E409A','E410A','E411A','H001A'";
-    private static final String COLPOSCOPY_CODES =
-            "'A004A','A005A','Z731A','Z666A','Z730A','Z720A'";
+    static final List<String> OB_CODES = BillingRaReportService.OB_CODES;
+    static final List<String> COLPOSCOPY_CODES = BillingRaReportService.COLPOSCOPY_CODES;
 
     private final BillingRaReportService prep;
 

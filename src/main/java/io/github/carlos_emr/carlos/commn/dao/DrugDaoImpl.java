@@ -630,8 +630,10 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
 
     /**
      * Selects special and special_instruction fields from drugs table ordered by
-     * grugid.
+     * most recent prescription within this patient and prescriber.
      *
+     * @param patient authorized patient
+     * @param provider signed-in provider
      * @param parameter Name of the column to be queried
      * @param value     Value of the column to be queried
      * @return Returns the drugs found
@@ -639,13 +641,24 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @NativeSql("drugs")
     @SuppressWarnings("unchecked")
     @Override
-    public List<Object[]> findByParameter(String parameter, String value) {
+    public List<Object[]> findByParameter(String parameter, String value, int patient, String provider) {
+        if (patient <= 0 || provider == null || provider.isBlank() || value == null || value.isBlank()) {
+            return List.of();
+        }
         if (!FIND_BY_PARAMETER_ALLOWED_COLUMNS.contains(parameter)) {
             throw new IllegalArgumentException("Unsupported parameter: " + parameter);
         }
-        String sql = "select special, special_instruction from drugs where " + parameter + " = :value order by drugid desc";
+        String sql = "select special, special_instruction from drugs where demographic_no = :patient "
+                + "and provider_no = :provider and ((:field = 'BN' and BN = :value) "
+                + "or (:field = 'customName' and customName = :value) "
+                + "or (:field = 'regional_identifier' and regional_identifier = :value)) "
+                + "and special is not null group by special, special_instruction order by max(drugid) desc";
         Query query = entityManager.createNativeQuery(sql);
+        query.setParameter("field", parameter);
         query.setParameter("value", value);
+        query.setParameter("patient", patient);
+        query.setParameter("provider", provider);
+        query.setMaxResults(50);
         return query.getResultList();
     }
 
@@ -739,14 +752,6 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         return getSingleResultOrNull(query);
     }
 
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<String> findSpecialInstructions() {
-        Query query = entityManager.createQuery(
-                "SELECT DISTINCT d.special_instruction from Drug d where d.special_instruction IS NOT NULL");
-        return query.getResultList();
-    }
-
     @Override
     public List<Integer> findDemographicIdsUpdatedAfterDate(Date updatedAfterThisDate) {
         String sqlCommand = "select x.demographicId from Drug x where x.lastUpdateDate>?1";
@@ -788,26 +793,6 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     private static String currentImportClause(String alias, Boolean archived) {
         return Boolean.FALSE.equals(archived)
                 ? " and (" + alias + ".cdsCurrentness is null or " + alias + ".cdsCurrentness = 'CURRENT') " : "";
-    }
-
-    /**
-     * Finds special instructions that match a given query string.
-     *
-     * @param spInstructQuery The query string to search for within special instructions.
-     *                        The search is case-insensitive and matches substrings.
-     * @return A list of special instruction strings that match the query.
-     *         Returns an empty list if no matching special instructions are found.
-     *         Returns a list of all special instructions if the query is null or empty.
-     */
-    @Override
-    public List<String> findSpecialInstructionsMatching(String spInstructQuery) {
-        String query = "SELECT x.special_instruction FROM Drug x WHERE " +
-                "x.special_instruction IS NOT NULL AND x.special_instruction LIKE :searchString";
-
-        TypedQuery<String> typedQuery = super.entityManager.createQuery(query, String.class);
-        typedQuery.setParameter("searchString", "%" + spInstructQuery + "%");
-
-        return typedQuery.getResultList();
     }
 
     /**

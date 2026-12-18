@@ -136,7 +136,7 @@ test('health care team values are JavaScript-encoded strings, never template lit
   assert.ok(assignments.length >= 12, 'Expected the per-contact field assignments');
   for (const line of assignments) {
     assert.ok(!line.includes('`'), 'Template literal in: ' + line.trim());
-    assert.match(line, /"\$\{ carlos:forJavaScript\([^)]*\) \}"/, 'Unencoded value in: ' + line.trim());
+    assert.match(line, /"\$\{ carlos:forJavaScript\((?:[^()]|\(\))*\) \}"/, 'Unencoded value in: ' + line.trim());
   }
 });
 

@@ -576,7 +576,7 @@ public final class EDocUtil {
             }
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -664,7 +664,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -684,7 +684,7 @@ public final class EDocUtil {
             edocList.add(edoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             edocList = documentFacilityFiltering(loggedInInfo, edocList);
         }
 
@@ -707,7 +707,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 
@@ -790,14 +790,7 @@ public final class EDocUtil {
     }
 
     private static ArrayList<EDoc> documentFacilityFiltering(LoggedInInfo loggedInInfo, List<EDoc> eDocs) {
-        ArrayList<EDoc> results = new ArrayList<EDoc>();
-
-        for (EDoc eDoc : eDocs) {
-            Integer programId = eDoc.getProgramId();
-            if (programManager().hasAccessBasedOnCurrentFacility(loggedInInfo, programId)) results.add(eDoc);
-        }
-
-        return results;
+        return new ArrayList<EDoc>(eDocs);
     }
 
     /*
@@ -859,7 +852,7 @@ public final class EDocUtil {
             resultDocs.add(currentdoc);
         }
 
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             resultDocs = documentFacilityFiltering(loggedInInfo, resultDocs);
         }
 

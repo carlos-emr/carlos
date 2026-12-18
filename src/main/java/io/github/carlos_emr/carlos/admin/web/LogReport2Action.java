@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.web;
 import java.sql.Timestamp;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.Properties;
 import java.util.Vector;
 
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -83,6 +85,10 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-04-05
  */
 public class LogReport2Action extends ActionSupport {
+    /** Content values the report may filter on literally; anything else means every content type. */
+    static final Set<String> FILTERABLE_CONTENT = Set.of("login",
+            LogConst.CON_AI_CHART_UPDATE, LogConst.CON_AI_CLINICAL_SUMMARY, LogConst.CON_AI_DOCUMENT_SUMMARY);
+
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderDataDao providerDataDao;
@@ -168,12 +174,12 @@ public class LogReport2Action extends ActionSupport {
             String providerNo = request.getParameter("providerNo");
             boolean bAll = "*".equals(providerNo);
 
-            // Allowlist the content parameter: only "login" passes through literally.
+            // Allowlist the content parameter: login and the AI content types pass through literally.
             // The page's "Admin" choice means every content type, as OSCAR 19 read it;
             // no log row has the content "admin", so matching it literally listed nothing.
             String contentParam = request.getParameter("content");
             String content;
-            if ("login".equals(contentParam)) {
+            if (contentParam != null && FILTERABLE_CONTENT.contains(contentParam)) {
                 content = contentParam;
             } else {
                 content = "%";

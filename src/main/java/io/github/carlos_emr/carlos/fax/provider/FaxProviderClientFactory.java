@@ -78,6 +78,9 @@ public class FaxProviderClientFactory {
             throw new FaxProviderException("Fax configuration is required to resolve provider client");
         }
 
+        if (!FaxRouting.supported(faxConfig)) {
+            throw new FaxProviderException("Fax account disabled. Manual migration to SRFax is required.");
+        }
         FaxConfig.ProviderType providerType = faxConfig.getProviderType();
         FaxProviderClient providerClient = providersByType.get(providerType);
         if (providerClient == null) {

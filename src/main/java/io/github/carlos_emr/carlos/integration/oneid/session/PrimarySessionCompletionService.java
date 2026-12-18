@@ -26,15 +26,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -65,7 +61,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Collections;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Map;
@@ -119,7 +114,6 @@ public class PrimarySessionCompletionService {
     private static final Logger DEFAULT_LOGGER = MiscUtils.getLogger();
 
     private final ProviderManager providerManager;
-    private final FacilityDao facilityDao;
     private final ProviderPreferenceDao providerPreferenceDao;
     private final ProviderDao providerDao;
     private final UserPropertyDAO userPropertyDao;
@@ -136,12 +130,11 @@ public class PrimarySessionCompletionService {
      */
     public PrimarySessionCompletionService(
             ProviderManager providerManager,
-            FacilityDao facilityDao,
             ProviderPreferenceDao providerPreferenceDao,
             ProviderDao providerDao,
             UserPropertyDAO userPropertyDao,
             UserSessionManager userSessionManager) {
-        this(providerManager, facilityDao, providerPreferenceDao, providerDao, userPropertyDao,
+        this(providerManager, providerPreferenceDao, providerDao, userPropertyDao,
                 userSessionManager, null, null, null, null, null, Clock.systemUTC());
     }
 
@@ -150,7 +143,6 @@ public class PrimarySessionCompletionService {
      */
     public PrimarySessionCompletionService(
             ProviderManager providerManager,
-            FacilityDao facilityDao,
             ProviderPreferenceDao providerPreferenceDao,
             ProviderDao providerDao,
             UserPropertyDAO userPropertyDao,
@@ -159,7 +151,7 @@ public class PrimarySessionCompletionService {
             OneIdTokenCleanupQueueDao cleanupQueueDao,
             OneIdSecurityAuditService auditService,
             Clock clock) {
-        this(providerManager, facilityDao, providerPreferenceDao, providerDao, userPropertyDao,
+        this(providerManager, providerPreferenceDao, providerDao, userPropertyDao,
                 userSessionManager, browserGrantDao, cleanupQueueDao, auditService, null, null, clock);
     }
 
@@ -168,7 +160,6 @@ public class PrimarySessionCompletionService {
      * for Direct ONE ID primary sessions and {@code SelectFacility2Action} grant promotion.
      *
      * @param providerManager       ProviderManager active provider service
-     * @param facilityDao           FacilityDao facility DAO
      * @param providerPreferenceDao ProviderPreferenceDao provider preference DAO
      * @param providerDao           ProviderDao provider/facility assignment DAO
      * @param userPropertyDao       UserPropertyDAO user property DAO
@@ -182,7 +173,6 @@ public class PrimarySessionCompletionService {
      */
     public PrimarySessionCompletionService(
             ProviderManager providerManager,
-            FacilityDao facilityDao,
             ProviderPreferenceDao providerPreferenceDao,
             ProviderDao providerDao,
             UserPropertyDAO userPropertyDao,
@@ -194,7 +184,6 @@ public class PrimarySessionCompletionService {
             OneIdSecurityEpochDao securityEpochDao,
             Clock clock) {
         this.providerManager = Objects.requireNonNull(providerManager, "providerManager");
-        this.facilityDao = Objects.requireNonNull(facilityDao, "facilityDao");
         this.providerPreferenceDao = Objects.requireNonNull(providerPreferenceDao, "providerPreferenceDao");
         this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
         this.userPropertyDao = Objects.requireNonNull(userPropertyDao, "userPropertyDao");
@@ -237,16 +226,7 @@ public class PrimarySessionCompletionService {
                 providerPreference = new ProviderPreference();
             }
 
-            boolean caisiEnabled = IsPropertiesOn.isCaisiEnable();
-            String tklerProviderNo = null;
-            String defaultPmm = null;
-            if (caisiEnabled) {
-                UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.PROVIDER_FOR_TICKLER_WARNING);
-                tklerProviderNo = (prop == null) ? providerNo : prop.getValue();
-                defaultPmm = providerPreference.getDefaultCaisiPmm();
-            }
-
-            String landingTarget = resolveLandingTarget(defaultPmm);
+            String landingTarget = "provider";
 
             Provider provider = providerManager.getProvider(providerNo);
             if (provider == null) {
@@ -260,41 +240,11 @@ public class PrimarySessionCompletionService {
                 return PrimarySessionCompletionOutcome.missingProvider();
             }
 
-            List<Integer> rawFacilityIds = providerDao.getFacilityIds(provider.getProviderNo());
-            List<Integer> facilityIds = rawFacilityIds != null ? rawFacilityIds : Collections.emptyList();
-
-            boolean pendingFacilitySelection = false;
-            Facility resolvedFacility = null;
-            Integer resolvedFacilityId = null;
-            Integer deferredFallbackFacilityId = null;
-            String auditFacilityData = "";
-
-            if (facilityIds.size() > 1) {
-                pendingFacilitySelection = true;
-            } else if (facilityIds.size() == 1) {
-                Integer fid = facilityIds.get(0);
-                resolvedFacility = fid != null ? facilityDao.find(fid.intValue()) : null;
-                resolvedFacilityId = fid;
-                auditFacilityData = "facilityId=" + fid;
-            } else {
-                List<Facility> activeFacilities = facilityDao.findAll(true);
-                if (activeFacilities != null && !activeFacilities.isEmpty()) {
-                    Facility first = activeFacilities.get(0);
-                    int firstId = first.getId();
-                    // Defer mutating addProviderToFacility until after grant commit and session activation succeed.
-                    deferredFallbackFacilityId = firstId;
-                    Facility loaded = facilityDao.find(firstId);
-                    resolvedFacility = loaded != null ? loaded : first;
-                    resolvedFacilityId = firstId;
-                    auditFacilityData = "facilityId=" + firstId;
-                }
-            }
-
             // Commit the durable Direct ONE ID grant BEFORE publishing session access. Its sign-in
             // audit waits for the revocation check below.
             if (completionRequest.getOneIdGrantCommitCallback() != null) {
                 committedGrant = completionRequest.getOneIdGrantCommitCallback()
-                        .commitGrant(pendingFacilitySelection, resolvedFacilityId);
+                        .commitGrant(false, null);
                 Objects.requireNonNull(committedGrant, "committedGrant");
             }
 
@@ -332,20 +282,6 @@ public class PrimarySessionCompletionService {
 
             newSession.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- DAO-loaded preferences
 
-            if (caisiEnabled) {
-                newSession.setAttribute("tklerProviderNo", tklerProviderNo); // nosemgrep: tainted-session-from-http-request -- DAO-loaded tickler provider
-                newSession.setAttribute("newticklerwarningwindow", providerPreference.getNewTicklerWarningWindow()); // nosemgrep: tainted-session-from-http-request -- DAO-loaded preference
-                newSession.setAttribute("default_pmm", providerPreference.getDefaultCaisiPmm()); // nosemgrep: tainted-session-from-http-request -- DAO-loaded preference
-                newSession.setAttribute("caisiBillingPreferenceNotDelete", // nosemgrep: tainted-session-from-http-request -- DAO-loaded preference
-                        String.valueOf(providerPreference.getDefaultDoNotDeleteBilling()));
-
-                if ("enabled".equals(providerPreference.getDefaultNewOscarCme())) {
-                    List<String> sessionCaseMgmtUsers = updateCaseManagementUsersSnapshot(
-                            newSession.getServletContext(), providerNo, log);
-                    newSession.setAttribute("CaseMgmtUsers", sessionCaseMgmtUsers); // nosemgrep: tainted-session-from-http-request -- defensive copy of servlet-context provider list
-                }
-            }
-
             newSession.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference
             newSession.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference
             newSession.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference
@@ -354,15 +290,6 @@ public class PrimarySessionCompletionService {
             newSession.setAttribute("provider", provider); // nosemgrep: tainted-session-from-http-request -- DAO-loaded provider entity
             newSession.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- DAO-loaded provider entity
             newSession.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- authenticated security entity
-
-            if (pendingFacilitySelection) {
-                newSession.setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            } else {
-                newSession.removeAttribute(SessionConstants.PENDING_FACILITY_SELECTION);
-                if (resolvedFacility != null) {
-                    newSession.setAttribute(SessionConstants.CURRENT_FACILITY, resolvedFacility); // nosemgrep: tainted-session-from-http-request -- authorized facility entity
-                }
-            }
 
             if (committedGrant != null) {
                 newSession.setAttribute(
@@ -387,19 +314,13 @@ public class PrimarySessionCompletionService {
             }
 
             if (completionRequest.getNativeAuditRecorder() != null) {
-                completionRequest.getNativeAuditRecorder().accept(auditFacilityData);
+                completionRequest.getNativeAuditRecorder().accept("");
             }
             // Direct ONE ID's strict sign-in audit, written only now so that a sign-in unwound by
             // the revocation check above leaves no sign-in row. Should it fail, the cleanup below
             // still unwinds the grant and the session.
             if (committedGrant != null && completionRequest.getOneIdActivationAuditRecorder() != null) {
                 completionRequest.getOneIdActivationAuditRecorder().run();
-            }
-
-            // Persist deferred fallback facility assignment only after grant commit, session setup,
-            // registration, and the sign-in audits all succeeded so a failed login never mutates provider_facility.
-            if (deferredFallbackFacilityId != null) {
-                providerDao.addProviderToFacility(providerNo, deferredFallbackFacilityId.intValue());
             }
 
             // Publish completed session by clearing the incomplete-activation guard.
@@ -409,13 +330,9 @@ public class PrimarySessionCompletionService {
             // Post-login convenience work: must never fail an already-activated login.
             startBcAlertTimerIfConfigured(CarlosProperties.getInstance(), log);
 
-            if (pendingFacilitySelection) {
-                return PrimarySessionCompletionOutcome.pendingFacility(
-                        newSession, provider, landingTarget, committedGrant);
-            }
             return PrimarySessionCompletionOutcome.completed(
-                    newSession, provider, resolvedFacility, resolvedFacilityId,
-                    landingTarget, auditFacilityData, committedGrant);
+                    newSession, provider, null,
+                    landingTarget, "", committedGrant);
         } catch (RuntimeException failure) {
             // === Stage 3: Compensating Failure Cleanup on Pre-Activation Errors ===
             if (!activationCommitted) {

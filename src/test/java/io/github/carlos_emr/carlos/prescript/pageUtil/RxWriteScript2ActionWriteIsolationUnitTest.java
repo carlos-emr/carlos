@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import org.junit.jupiter.params.provider.CsvSource;
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -62,6 +63,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -1019,6 +1021,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"drug", "archive", "refused"})
     @DisplayName("should report an incomplete save and preserve the workspace when persistence fails")
     void shouldReportIncompleteSave_whenPersistenceFails(String failure) throws Exception {
+        createAndRegisterMock(DrugDao.class);
         bean.clearStash();
         RxPrescriptionData.Prescription card = spy(draft(1, "first"));
         card.setDrugReferenceId(55);
@@ -1034,6 +1037,8 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
                     .when(card).Save("9001");
         } else {
             doReturn(!"refused".equals(failure)).when(card).Save("9001");
+        }
+        if ("archive".equals(failure)) {
             when(mockRxManager.archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any()))
                     .thenThrow(new IllegalStateException("archive unavailable"));
         }
@@ -1045,11 +1050,17 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(bean.getStash()).containsExactly(card);
             assertThat(bean.getReRxDrugIdList()).containsExactly("55");
             assertThat(card.getDraftRevision()).isEqualTo(revision);
+            verify(card, times(1)).Save("9001");
+            verify(mockRxManager, "archive".equals(failure) ? times(1) : never())
+                    .archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any());
             verifyNoInteractions(mockSignatureStampService);
             response.reset();
             assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
+            verify(card, times(2)).Save("9001");
+            verify(mockRxManager, "archive".equals(failure) ? times(2) : never())
+                    .archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any());
             assertThat(data.constructed()).hasSize(2);
             verify(data.constructed().getLast()).saveScript(mockLoggedInInfo, bean);
         }
@@ -1230,6 +1241,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should stop and retain every draft when a later drug write fails")
     void shouldRetainDraftsAndSources_whenSecondDrugWriteFails() throws Exception {
+        createAndRegisterMock(DrugDao.class);
         bean.clearStash();
         RxPrescriptionData.Prescription first = spy(draft(1, "first"));
         RxPrescriptionData.Prescription second = spy(draft(2, "second"));
@@ -1255,10 +1267,15 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(first.getScript_no()).isNull();
             assertThat(bean.getStash()).containsExactly(first, second);
             assertThat(bean.getReRxDrugIdList()).containsExactly("55", "66");
+            verify(first).Save("9001");
+            verify(second).Save("9001");
             verifyNoInteractions(mockRxManager);
             response.reset();
             assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
+            verify(first, times(2)).Save("9001");
+            verify(second, times(2)).Save("9001");
+            verifyNoInteractions(mockRxManager);
             assertThat(data.constructed()).hasSize(2);
             verify(data.constructed().getLast()).saveScript(mockLoggedInInfo, bean);
         }

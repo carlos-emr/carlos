@@ -77,6 +77,14 @@
     function render(state) {
         if (!Array.isArray(state.pending) || !Array.isArray(state.devices)) throw new Error('invalid approval state');
         list.replaceChildren();
+        // The patient's "stop sending" comes first: approving a device does not lift it.
+        const sending = state.sending;
+        if (sending && typeof sending.at === 'string') {
+            const key = !sending.stopped ? 'sending.resumed' : sending.by === 'device' ? 'sending.stoppedApp' : 'sending.stoppedPortal';
+            const line = element('p', text(key).replace('{0}', sending.at));
+            if (sending.stopped) line.className = 'delivery-warning';
+            list.append(line);
+        }
         // A clinic-wide fact (too many wrong codes today, or the code limit setting is invalid): emailed
         // codes approve nobody until it clears, so new devices wait here for staff.
         if (state.clinicCodesPaused === true) {

@@ -191,7 +191,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doReturn("").when(fixture.action).getDemoDOB(anyString());
         var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
         var properties = mock(io.github.carlos_emr.CarlosProperties.class);
-        when(properties.isCaisiLoaded()).thenReturn(true);
         try (var config = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             config.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
 
@@ -200,7 +199,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(200);
         verify(fixture.manager).deleteIssueById(issue);
-        verify(fixture.manager).removeIssueFromCPP("101", issue);
         assertThat(fixture.form.getIssueCheckList()).isEmpty();
         assertThat(note.getNote()).isEqualTo("Unsaved editor text");
         verify(fixture.manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
@@ -297,7 +295,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var fresh = spy(new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue());
         fresh.setId(91L);
         fresh.setDemographic_no(101);
-        doReturn(false).when(fresh).isWriteAccess("999998", 23);
         var issues = (io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO)
                 org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "caseManagementIssueDao");
         when(issues.findById(91L)).thenReturn(fresh);
@@ -307,7 +304,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.form.setCaseNote(note);
         when(fixture.manager.getIssue("52")).thenReturn(new Issue());
         fixture.action.setIssueCheckList(fixture.form.getIssueCheckList());
-        ((MockHttpServletRequest) fixture.action.request).setParameter("change_diagnosis_id", "91");
+        ((MockHttpServletRequest) fixture.action.request).setParameter("changeDiagnosisIssueId", "91");
         ((MockHttpServletRequest) fixture.action.request).setParameter("newIssueId", "52");
         doReturn("").when(fixture.action).getDemoName(anyString());
         doReturn("").when(fixture.action).getDemoAge(anyString());
@@ -320,8 +317,15 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         };
         assertThatThrownBy(mutation).isInstanceOf(SecurityException.class);
 
-        verify(fresh).isWriteAccess("999998", 23);
-        verify(fixture.manager, never()).changeIssueInCPP(any(), any(), any());
+        verify(fixture.manager).canWriteIssue(any(), same(fresh), eq(23));
+        if (!"issueDelete".equals(operation)) {
+            verify(fixture.manager).updateExistingIssue(eq(91L), any());
+        }
+        if (operation.endsWith("ChangeDiagnosis")) {
+            verify(fixture.manager).getIssue("52");
+        }
+        verify(fixture.manager, never()).saveCaseIssue(any());
+        verifyNoMoreInteractions(fixture.manager);
         assertThat(fresh.isResolved()).isFalse();
         assertThat(rendered.isResolved()).isFalse();
         assertThat(fixture.form.getIssueCheckList().get(0).getIssue()).isSameAs(rendered);
@@ -332,7 +336,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {" "})
-    void shouldUseAuthenticatedDefaultProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
+    void shouldUseClinicProgram_whenLegacyEditorHasNoCapturedProgram(String capturedProgram) {
         var fixture = diagnosisFixture();
         var request = (MockHttpServletRequest) fixture.action.request;
         request.getSession().removeAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".101");
@@ -345,11 +349,11 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        doReturn(true).when(issue).isWriteAccess("999998", 23);
         fixture.action.setNewIssueCheckList(null);
         assertThat(fixture.action.submitChangeDiagnosis()).isEqualTo("view");
-        verify(issue).isWriteAccess("999998", 23);
-        verify(issue, never()).isWriteAccess("999998", 0);
+        verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
+        verify(fixture.manager, never()).canWriteIssue(any(), same(issue), eq(23));
+        verifyNoInteractions(programs);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -367,12 +371,76 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(ajax ? fixture.action.ajaxChangeDiagnosis() : fixture.action.submitChangeDiagnosis())
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
 
-        var issue = fixture.form.getIssueCheckList().getFirst().getIssue();
-        verify(original).isWriteAccess("999998", 0);
+        var issue = fixture.form.getIssueCheckList().get(0).getIssue();
+        verify(fixture.manager).canWriteIssue(any(), same(original), eq(0));
         verify(fixture.manager).updateExistingIssue(eq(91L), any());
         assertThat(issue.getIssue()).isSameAs(replacement);
         assertThat(issue.getIssue_id()).isEqualTo(52L);
         if (ajax) assertThat(fixture.form.getCaseNote().getIssues()).containsExactly(issue);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldReplaceTheClickedDiagnosis_whenTheChecklistReordersBeforeSubmission(boolean ajax) {
+        var fixture = diagnosisFixture();
+        var clicked = fixture.form.getIssueCheckList().getFirst();
+        var other = new CheckBoxBean();
+        var otherIssue = spy(other.getIssue());
+        otherIssue.setId(92L);
+        otherIssue.setDemographic_no(101);
+        otherIssue.setIssue(clicked.getIssue().getIssue());
+        when(fixture.manager.canWriteIssue(any(), same(otherIssue), anyInt())).thenReturn(true);
+        other.setIssue(otherIssue);
+        var issues = (io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO)
+                org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "caseManagementIssueDao");
+        when(issues.findById(92L)).thenReturn(otherIssue);
+        fixture.form.getIssueCheckList().addFirst(other);
+        var replacement = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
+        replacement.setId(52L);
+        replacement.setRole("nurse");
+        replacement.setDescription("Replacement diagnosis");
+        when(fixture.manager.getIssue("52")).thenReturn(replacement);
+
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis() : fixture.action.submitChangeDiagnosis())
+                .isEqualTo(ajax ? "issueList_ajax" : "view");
+        verify(fixture.manager).updateExistingIssue(eq(91L), any());
+        assertThat(clicked.getIssue().getIssue()).isSameAs(replacement);
+        assertThat(otherIssue.getIssue()).isNotSameAs(replacement);
+    }
+
+    @Test
+    void shouldKeepTheClickedIssueIdAcrossLegacyDiagnosisSearch() {
+        var fixture = diagnosisFixture();
+        var request = (MockHttpServletRequest) fixture.action.request;
+        fixture.action.setSearString("");
+        when(fixture.manager.searchIssues("999998", "0", "")).thenReturn(List.of());
+
+        assertThat(fixture.action.changeDiagnosis()).isEqualTo("IssueSearch");
+        assertThat(request.getAttribute("changeDiagnosisIssueId")).isEqualTo("91");
+        request.removeAttribute("changeDiagnosisIssueId");
+        request.setParameter("change_diagnosis", "true");
+
+        assertThat(fixture.action.issueSearch()).isEqualTo("IssueSearch");
+        assertThat(request.getAttribute("changeDiagnosisIssueId")).isEqualTo("91");
+        verify(fixture.manager, never()).saveCaseIssue(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true,missing", "false,missing", "true,duplicate", "false,duplicate"})
+    void shouldRefuseAnAmbiguousOrObsoleteDiagnosisSelection(boolean ajax, String scenario) {
+        var fixture = diagnosisFixture();
+        var request = (MockHttpServletRequest) fixture.action.request;
+        if ("duplicate".equals(scenario)) {
+            request.setParameter("changeDiagnosisIssueId", "91", "92");
+        } else {
+            request.removeParameter("changeDiagnosisIssueId");
+            request.setParameter("change_diagnosis_id", "0");
+        }
+
+        assertThat(ajax ? fixture.action.ajaxChangeDiagnosis() : fixture.action.submitChangeDiagnosis())
+                .isEqualTo("none");
+        assertThat(fixture.action.response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(fixture.manager);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -392,16 +460,8 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
     private Fixture diagnosisFixture() {
         var fixture = issueFixture(true);
-        var memberships = createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO.class);
-        var access = createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO.class);
-        var role = new io.github.carlos_emr.carlos.model.security.Secrole();
-        role.setId(22L);
-        role.setRoleName("nurse");
-        var membership = new io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider();
-        membership.setRole(role);
-        when(memberships.getProgramProviderByProviderProgramId("999998", 0L)).thenReturn(List.of(membership));
-        when(access.getAccessListByProgramId(0L)).thenReturn(List.of());
+        when(fixture.manager.canWriteIssue(any(), argThat(issue -> issue != null
+                && issue.getIssue() != null && "nurse".equals(issue.getIssue().getRole())), anyInt())).thenReturn(true);
         fixture.form.setCaseNote(new CaseManagementNote());
         fixture.form.getIssueCheckList().get(0).setChecked("on");
         var original = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
@@ -413,7 +473,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         selected.setChecked(true);
         selected.getIssue().setId(52L);
         fixture.action.setNewIssueCheckList(new CheckIssueBoxBean[]{selected});
-        ((MockHttpServletRequest) fixture.action.request).setParameter("change_diagnosis_id", "91");
+        ((MockHttpServletRequest) fixture.action.request).setParameter("changeDiagnosisIssueId", "91");
         ((MockHttpServletRequest) fixture.action.request).setParameter("newIssueId", "52");
         doReturn("").when(fixture.action).getDemoName(anyString());
         doReturn("").when(fixture.action).getDemoAge(anyString());
@@ -456,7 +516,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var issue = spy(box.getIssue());
         issue.setId(91L);
         issue.setDemographic_no(101);
-        doReturn(true).when(issue).isWriteAccess("999998", 0);
+        when(manager.canWriteIssue(eq(user), same(issue), anyInt())).thenReturn(true);
         box.setIssue(issue);
         var issues = mock(CaseManagementIssueDAO.class);
         when(issues.findById(91L)).thenReturn(issue);
@@ -555,7 +615,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidIssueIdWithoutWrites_whenChangingDiagnosisOrStatus(String operation, String id) throws Exception {
         var fixture = diagnosisFixture();
         var request = (MockHttpServletRequest) fixture.action.request;
-        request.setParameter("change_diagnosis_id", id);
+        request.setParameter("changeDiagnosisIssueId", id);
         request.setParameter("caseIssueId", id);
 
         String result = switch (operation) {

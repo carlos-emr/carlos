@@ -75,7 +75,7 @@ class SignatureStampJspRegressionTest {
         assertThat(readOnlySignatureBranch).isGreaterThan(0);
         assertThat(unsignedSignatureBranch).isGreaterThan(readOnlySignatureBranch);
         assertThat(normalizedJsp)
-                .contains("<% if (canWriteConsult) { %> <input type=\"hidden\" name=\"newSignature\"")
+                .contains("<% if (canWriteConsult && verifiedConsultPatient != null) { %> <input type=\"hidden\" name=\"newSignature\"")
                 .contains("id=\"signatureReadOnlyShow\"")
                 .contains("id=\"signatureReadOnlyImgTag\"")
                 .contains("src=\"<%=storedImgUrl %><%=SafeEncode.forUriComponent(consultUtil.signatureImg)%>\"")

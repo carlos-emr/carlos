@@ -66,7 +66,7 @@ public class DemographicSearchResultTransformer {
         String providerNo = (String) tuple[5];
         String rosterStatus = (String) tuple[6];
         String patientStatus = (String) tuple[7];
-        String phone = (String) tuple[8];
+        String phone = io.github.carlos_emr.carlos.phone.PhoneColumn.shown((String) tuple[8]);
         String year = (String) tuple[9];
         String month = "" + tuple[10];
         String day = "" + tuple[11];

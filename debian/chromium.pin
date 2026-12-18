@@ -18,7 +18,8 @@
 # come from the SAME revision: chromedriver refuses to drive a browser whose
 # major version it does not match, and a mismatch surfaces as every eForm
 # render failing at launch rather than as an install-time error.
-rev=1685886
-# Chromium 154.0.8025.0
-chrome_sha256=c9f172f7f5ae6e832d548d46160d2d4992b42c2d417eaea30999dcf4fc47ba05
-chromedriver_sha256=b7e800f3f9dd764dad2b44e6e910dcffe33e7e9a4e40e4ebb7fb7429ec37860b
+# Includes the fixes for CVE-2026-141683 and CVE-2026-102299 (#7178).
+rev=1769342
+version=161.0.8214.0
+chrome_sha256=76ea7a46501c0c81270588a98e25ede6dad689d548ce754f7f7e3a7af5124868
+chromedriver_sha256=4e69f096f138185ede60d985ba52d216cbf45475acf4859f95d3b341b9f4a127

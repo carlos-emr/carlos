@@ -88,6 +88,16 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldTreatNullResultsAsAbsent_whenLookingUpAContactProperty() {
+        UserPropertyDAOImpl dao = new UserPropertyDAOImpl();
+        dao.entityManager = mock(EntityManager.class);
+        Query query = mock(Query.class);
+        when(dao.entityManager.createQuery(anyString())).thenReturn(query);
+        when(query.getResultList()).thenReturn(null);
+        assertThat(dao.getProp("999998", "rxPhone")).isNull();
+    }
+
+    @Test
     void shouldReturnTheFirstMatchingRow_whenLegacySingleLineSettingsAreDuplicated() throws Exception {
         String provider = uniqueProviderNo();
         createProperty(provider, UserProperty.CPP_SINGLE_LINE, "yes");
@@ -300,6 +310,7 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
             assertThat(result).isEmpty();
         }
     }
+
     @Nested
     @DisplayName("getProviderPropertiesByNames")
     class GetProviderPropertiesByNames {
@@ -362,5 +373,44 @@ public class UserPropertyDAOIntegrationTest extends CarlosTestBase {
             assertThat(userPropertyDAO.getProviderPropertiesByNames(uniqueProviderNo(), null)).isEmpty();
             assertThat(userPropertyDAO.getProviderPropertiesByNames(null, List.of("x"))).isEmpty();
         }
+    }
+
+    @Test
+    void shouldShowAndSelectTheLowestId_whenContactPropertiesAreDuplicated() throws Exception {
+        String provider = uniqueProviderNo();
+        UserProperty unrelated = createProperty(provider, "RXPHONE", "other setting");
+        userPropertyDAO.flush();
+        assertThat(userPropertyDAO.getProp(provider, "rxPhone")).isNull();
+        UserProperty first = createProperty(provider, "rxPhone", "legacy desk");
+        UserProperty second = createProperty(provider, "rxPhone", "6045550123");
+        userPropertyDAO.flush();
+        assertThat(userPropertyDAO.getProp(provider, "rxPhone").getId()).isEqualTo(first.getId());
+        assertThat(userPropertyDAO.getProviderPropertiesAsMap(provider)).containsEntry("rxPhone", "legacy desk");
+        assertThat(UserProperty.displayedValues(List.of(second, first, unrelated)))
+                .containsEntry("rxPhone", "legacy desk").containsEntry("RXPHONE", "other setting");
+    }
+
+    @Test
+    void shouldReplaceAllAccountRows_whenMcedtPasswordChanges() throws Exception {
+        entityManager.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                .executeUpdate();
+        String name = UserProperty.MCEDT_ACCOUNT_PASSWORD;
+        String prefix = UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}";
+        userPropertyDAO.replaceMcedtPassword(prefix + "first");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(userPropertyDAO.getProp(name).getValue()).isEqualTo(prefix + "first");
+        createProperty(null, name, "duplicate");
+        userPropertyDAO.replaceMcedtPassword(prefix + "second");
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(entityManager.createQuery("SELECT p.value FROM UserProperty p WHERE p.name = :name", String.class)
+                .setParameter("name", name).getResultList()).containsExactly(prefix + "second", prefix + "second");
+    }
+
+    @Test
+    void shouldRefusePlaintext_whenReplacingMcedtPassword() {
+        assertThatThrownBy(() -> userPropertyDAO.replaceMcedtPassword("plaintext"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

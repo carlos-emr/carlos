@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsContactPersister.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 59.09090909090909,
+    "instructions": 58.75706214689266,
+    "branches": 50.0,
+    "sourceBlob": "4819d19f574c5e4262c4b6aab6c5a1683dbb9d45"
+  },
+  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+}

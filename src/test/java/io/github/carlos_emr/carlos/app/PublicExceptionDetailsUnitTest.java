@@ -83,4 +83,28 @@ class PublicExceptionDetailsUnitTest {
                 .isEqualTo(BillingFileWriteException.Reason.GENERAL.publicMessage());
         assertThat(PublicExceptionDetails.message(null)).isNotBlank();
     }
+
+    @Test
+    @DisplayName("should keep the registry refusal sentence in the message and in the view copy")
+    void shouldShowRegistryReason_whenValidationFailureCarriesIt() {
+        var original = new BillingValidationException(BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED);
+        String expected = BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED.publicMessage();
+
+        assertThat(PublicExceptionDetails.message(original)).isEqualTo(expected);
+        var visible = (BillingValidationException) PublicExceptionDetails.forView(original);
+        assertThat(visible.publicReason()).isEqualTo(BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED);
+        assertThat(visible.getMessage()).isEqualTo(expected);
+        assertThat(expected).contains("disease registry").doesNotContain("401");
+    }
+
+    @Test
+    @DisplayName("should keep the generic text for a validation failure without a reason")
+    void shouldShowGenericText_whenValidationFailureHasNoReason() {
+        var original = new BillingValidationException("PRIVATE_PATIENT");
+
+        assertThat(original.publicReason()).isNull();
+        assertThat(PublicExceptionDetails.message(original)).startsWith("Billing information could not be validated.");
+        assertThat(PublicExceptionDetails.forView(original).getMessage())
+                .startsWith("Billing information could not be validated.");
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneFormErrors.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "3630cba8d264aedb2089ef1d9ea7c0c3fa3c57ea"
+  },
+  "evidenceSha256": "1c0097f63f4c3fc38e9fa212a2c3f78040ed691855b1597628200ef72c253a66"
+}

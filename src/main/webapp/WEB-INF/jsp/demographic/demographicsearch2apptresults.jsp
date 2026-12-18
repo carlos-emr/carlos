@@ -145,14 +145,6 @@
     OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
     String providerNo = loggedInInfo.getLoggedInProviderNo();
     boolean outOfDomain = true;
-    if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1) {
-        if (!"true".equals(CarlosProperties.getInstance().getProperty("pmm.client.search.outside.of.domain.enabled", "true"))) {
-            outOfDomain = false;
-        }
-        if (request.getParameter("outofdomain") != null && request.getParameter("outofdomain").equals("true")) {
-            outOfDomain = true;
-        }
-    }
 
 %>
 
@@ -615,10 +607,6 @@
                 params.put("remarks", request.getParameter("remarks"));
 
                 pageContext.setAttribute("apptParamsName", params);
-
-                if (CarlosProperties.getInstance().getProperty("ModuleNames", "").indexOf("Caisi") != -1 &&
-                        CarlosProperties.getInstance().getProperty("caisi.search.workflow", "false").equals("true")) {
-
         %>
         <fmt:message key="demographic.search.noResultsWereFound"/>
         <div class="createNew">
@@ -633,25 +621,6 @@
 <button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
 </form>
         </div>
-        <%
-        } else {
-        %>
-        <fmt:message key="demographic.search.noResultsWereFound"/>
-        <div class="createNew">
-            <%-- Straight to the add form: ViewDemographicAddARecordHtm only redirects there, keeping the query
-                 string, so a POST through it arrived empty and the booking (date, time, provider, location,
-                 fromAppt) was lost: the new patient was saved but the user never returned to the booking. --%>
-            <form method="post" action="${pageContext.request.contextPath}/demographic/DemographicAdd">
-<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-<c:forTokens var="searchField" items="originalPage,search_mode,keyword,notes,appointment_date,year,month,day,start_time,end_time,duration,provider_no,reasonCode,reason,location,resources,type,style,billing,status,createdatetime,creator,remarks" delims=",">
-        <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
-    </c:forTokens><%-- locationCode only when the booking form posted one (AppointmentLocationList.Choice.posted). --%><c:if test="${not empty paramValues.locationCode}"><input type="hidden" name="locationCode" value="${carlos:forHtmlAttribute(param.locationCode)}"/></c:if><input type="hidden" name="fromAppt" value="1"/><input type="hidden" name="bFirstDisp" value="false"/>
-<button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
-</form>
-        </div>
-        <%
-            }
-        %>
 
 
         <%

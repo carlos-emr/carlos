@@ -91,6 +91,8 @@ class Hl7LinkDaoUnitTest extends CarlosUnitTestBase {
 
         String sql = captureNativeSql(dao);
         assertThat(sql).doesNotContain(":providerNo");
+        assertThat(sql).contains("'' as `last_name`, '' as `first_name`, hl7_message.date_time");
+        assertThat(sql).contains("(hl7_link.status='P' OR hl7_link.status is null)");
         verify(query, never()).setParameter(eq("providerNo"), any());
     }
 

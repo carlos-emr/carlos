@@ -12,8 +12,15 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import java.util.List;
+import org.mockito.Mockito;
+import java.util.HashMap;
 import java.util.Map;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -26,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
@@ -68,7 +76,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -103,11 +110,14 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         @Override protected void doRollback(DefaultTransactionStatus status) { rollbacks++; }
     }
 
+    private final Map<String, String> fields = new HashMap<>();
+    private final DemographicExtDao extras = mock(DemographicExtDao.class);
     private MockHttpServletRequest request;
     /** The Name Used the next {@link #submit} sends; none when null. */
     private String nameUsed;
     /** The waiting list the next {@link #submit} picks; none when null. */
     private String waitingListId;
+    private String consentChoice;
     private MockHttpServletResponse response;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> sessions;
@@ -119,7 +129,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(DemographicDao.class, demographics);
         registerMock(DemographicCustDao.class, mock(DemographicCustDao.class));
-        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
+        registerMock(DemographicExtDao.class, extras);
         registerMock(DemographicArchiveDao.class, mock(DemographicArchiveDao.class));
         registerMock(DemographicExtArchiveDao.class, mock(DemographicExtArchiveDao.class));
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
@@ -160,10 +170,6 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
     /** One POST of the Add Demographic form, as the browser sends it (or replays it on reload). */
     private String submit(String token, String lastName) {
-        return submit(token, lastName, Map.of());
-    }
-
-    private String submit(String token, String lastName, Map<String, String> parameters) {
         request = new MockHttpServletRequest();
         request.setSession(session);
         request.setMethod("POST");
@@ -174,6 +180,9 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         request.setParameter("month_of_birth", "01");
         request.setParameter("date_of_birth", "15");
         request.setParameter("postal", "M5W 1E6");
+        if (consentChoice != null) {
+            request.setParameter("fixture", consentChoice);
+        }
         if (nameUsed != null) {
             request.setParameter("nameUsed", nameUsed);
         }
@@ -184,7 +193,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         if (token != null) {
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
-        parameters.forEach(request::setParameter);
+        fields.forEach(request::setParameter);
         response = new MockHttpServletResponse();
         return new DemographicAddRecord2Action().execute();
     }
@@ -193,52 +202,161 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
         return FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, null);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String phone) {
+        fields.put("phone", phone);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
+                .isEqualTo("+16045550123" + (phone.endsWith("22") ? ";ext=22" : ""));
+    }
+
     @Test
-    void shouldSanitizeWaitingListWarning_whenSubmittedIdContainsLineBreaks() {
-        WaitingListDao waitingListDao = mock(WaitingListDao.class);
-        registerMock(WaitingListDao.class, waitingListDao);
-        WaitingList available = mock(WaitingList.class);
-        when(available.getFound()).thenReturn(true);
-        waitingLists.when(WaitingList::getInstance).thenReturn(available);
-        CarlosProperties properties = CarlosProperties.getInstance();
-        String previous = properties.getProperty("DEMOGRAPHIC_WAITING_LIST");
-        properties.setProperty("DEMOGRAPHIC_WAITING_LIST", "true");
-        try (LogCapture logs = LogCapture.forLogger(DemographicAddRecord2Action.class)) {
-            assertThat(submit(rendering(), "FAKE-PW-LOG", Map.of("list_id", "bad\r\nforged")))
-                    .isEqualTo(ActionSupport.SUCCESS);
-            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.WARN)
-                    .singleElement().satisfies(event -> {
-                        assertThat(event.getMessage().getFormattedMessage())
-                                .contains("invalid list_id=", "skipping waiting list entry")
-                                .doesNotContain("\r", "\n");
-                        assertThat(event.getThrown()).isNull();
-                    });
-            verifyNoInteractions(waitingListDao);
-        } finally {
-            if (previous == null) {
-                properties.remove("DEMOGRAPHIC_WAITING_LIST");
-            } else {
-                properties.setProperty("DEMOGRAPHIC_WAITING_LIST", previous);
-            }
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
+        String token = rendering();
+        fields.put("phone", "6045550123");
+        fields.put("demo_cell", "604-555-0124 (mom)");
+        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        assertThat(request.getParameter("demo_cell")).isEqualTo(fields.get("demo_cell"));
+        assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
+        Mockito.verifyNoInteractions(demographics, extras, consents);
+        fields.put("demo_cell", "");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() {
+        fields.put("phone", "905-");
+        fields.put("hPhoneExt", "");
+        fields.put("wPhoneExt", "");
+        fields.put("demo_cell", "");
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEmpty();
+        verify(extras, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldRefuseTheLabPrefix_whenItWouldBeEmptyAsAClinicDefault() {
+        fields.put("homePhoneBinding", "lab");
+        fields.put("phone", "604");
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "lab");
+        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        Mockito.verifyNoInteractions(demographics, extras, consents);
+        fields.put("phone", "6045550123");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+    }
+
+    @Test
+    void shouldClearTheRenderedClinicPrefix_whenItDiffersFromCurrentSettings() {
+        fields.put("homePhoneBinding", "clinic:604");
+        fields.put("phone", "604");
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "clinic:604");
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEmpty();
+    }
+
+    @Test
+    void shouldReleaseTheRegistrationClaim_whenAPhoneOriginalRollsBack() {
+        var originals = mock(PhoneOriginalDao.class);
+        registerMock(PhoneOriginalDao.class, originals);
+        doAnswer(inv -> {
+            assertThat(TransactionSynchronizationManager
+                    .isActualTransactionActive()).isTrue();
+            throw new IllegalStateException("archive unavailable");
+        }).doNothing().when(originals).save(any(), eq("321"));
+        String token = rendering();
+        fields.put("phone", "604=555-0123");
+        assertThatThrownBy(() -> submit(token, "FAKE")).isInstanceOf(IllegalStateException.class);
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(submit(token, "FAKE")).isEqualTo(ActionSupport.SUCCESS);
+        verify(originals, times(2)).save(any(), eq("321"));
+    }
+
+    @Test
+    void shouldAllowCorrectionBeforeRegistering_whenConsentIsInvalid() {
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, 321, 1, true, true)).thenReturn(true);
+        when(consents.addEditConsentRecord(info, 321, 1, true, false)).thenReturn(true);
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            consentChoice = "2";
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo("validationError");
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
+            verify(demographics, never()).save(any(Demographic.class));
+            assertThat(transactions.commits).isZero();
+
+            consentChoice = "1";
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+            verify(consents).addEditConsentRecord(info, 321, 1, true, true);
+            consentChoice = "0";
+            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(ActionSupport.SUCCESS);
+            verify(consents).addEditConsentRecord(info, 321, 1, true, false);
         }
     }
 
     @Test
-    void shouldSanitizeAdmissionWarning_whenSubmittedProgramContainsLineBreaks() {
-        AdmissionDao admissions = mock(AdmissionDao.class);
-        registerMock(AdmissionDao.class, admissions);
-        try (LogCapture logs = LogCapture.forLogger(DemographicAddRecord2Action.class)) {
-            assertThat(submit(rendering(), "FAKE-PW-LOG", Map.of("rps", "bad\r\nforged")))
-                    .isEqualTo(ActionSupport.SUCCESS);
-            assertThat(logs.events()).filteredOn(event -> event.getLevel() == Level.WARN)
-                    .singleElement().satisfies(event -> {
-                        assertThat(event.getMessage().getFormattedMessage())
-                                .contains("invalid rps=", "skipping admission for demographic 321")
-                                .doesNotContain("\r", "\n");
-                        assertThat(event.getThrown()).isNull();
-                    });
-            verifyNoInteractions(admissions);
+    void shouldRollBackRegistrationAndAllowRetry_whenConsentCannotBeRecorded() {
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, 321, 1, true, true)).thenReturn(false, true);
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            consentChoice = "1";
+            assertThatThrownBy(() -> submit(token, "FAKE-ROLLBACK"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
+            assertThat(transactions.commits).isZero();
+            assertThat(transactions.rollbacks).isOne();
+            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(transactions.commits).isOne();
         }
+    }
+
+    @Test
+    void shouldIgnoreConsentFields_whenModuleIsDisabled() {
+        var config = mock(CarlosProperties.class);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            consentChoice = "invalid";
+            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(ActionSupport.SUCCESS);
+        }
+        verify(consents, never()).getActiveConsentTypes();
+    }
+
+    @Test
+    void configuredFieldsDoNotOverwriteValidatedPhonesOrRepeatACommittedRegistration() {
+        var config = mock(CarlosProperties.class);
+        when(config.getProperty("demographicExt")).thenReturn("demo_cell|FAKE status");
+        when(config.getProperty("demographicExt", "")).thenReturn("demo_cell|FAKE status");
+        fields.put("FAKE_status", "Active");
+        fields.put("demo_cell", "613-555-0142");
+        fields.put("rps", "unavailable");
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            String token = rendering();
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
+        }
+        verify(extras).addKey(any(), eq(321), eq("FAKE_status"), eq("Active"), eq(""));
+        verify(extras, never()).addKey(any(), eq(321), eq("demo_cell"), eq("613-555-0142"), any());
     }
 
     @Test
@@ -267,7 +385,7 @@ class DemographicAddRecord2ActionSubmissionUnitTest extends CarlosUnitTestBase {
 
             assertThat(log.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage()).contains("patient 321 was registered");
+                assertThat(event.getMessage().getFormattedMessage()).contains("patient was registered").doesNotContain("321");
             });
         }
         // The patient row exists, so the reload shows it rather than registering a second patient.

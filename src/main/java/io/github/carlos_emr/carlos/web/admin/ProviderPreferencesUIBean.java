@@ -341,7 +341,13 @@ public final class ProviderPreferencesUIBean {
         return (providerPreference.getAppointmentScreenQuickLinks());
     }
 
+    /** Apply the same link policy as the provider settings API. */
+    public static boolean allowedQuickLink(String url) {
+        return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.allowed(url);
+    }
+
     public static void addQuickLink(String providerNo, String name, String url) {
+        if (!allowedQuickLink(url)) throw new IllegalArgumentException("Invalid appointment quick link");
         ProviderPreference providerPreference = getProviderPreference(providerNo);
 
         Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();

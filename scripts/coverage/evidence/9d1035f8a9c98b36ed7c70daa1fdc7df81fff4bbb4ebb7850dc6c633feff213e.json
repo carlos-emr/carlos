@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "acdce09d3fcbc91617641ba8536262ca1992f317",
+  "comparisonSha256": "aeb2ac03e994ea85456a0905fcfa9558025e10f57c8e4cc1878267f3b1765608",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "63bd4f1fbf5c1e9f8e996c7202843900da888fc3",
+  "baselineSourceTree": "acdce09d3fcbc91617641ba8536262ca1992f317",
+  "baselineReportSha256": "b303837718a65953af44b7fcb5bd41d1258dbdf2f136a8487e16abfc64177195",
+  "baselineLane": "Focused Master Record release/2026.08 tests on OpenJDK 25, Maven 3.9.11, JaCoCo 0.8.16. Ran jacoco:prepare-agent surefire:test jacoco:report with two forks, selecting MasterRecord*Test, DemographicMergedUnitTest, DemographicEdit2ActionTest, DemographicEditJspSplitRegressionTest, WaitingListMasterRecordJspRegressionTest, DemographicMergeRecord2ActionMergeUnitTest, DemographicAddRecord2ActionSubmissionUnitTest, DemographicAddRecord2ActionTest, DemographicUpdate2ActionStaleFormUnitTest, DemographicUpdate2ActionTest, JspOutputEncodingPolicyUnitTest, DemographicSearchBandNumberJspRegressionTest, DemographicAddJspRegressionTest, DemographicNameUsedLimitJspRegressionTest, DisplayHealthCareTeamJspRegressionTest and DemographicAdd2ActionTest. Metrics from check-coverage-floors.py measure() for this change. This run does not represent the complete release union.",
+  "baselineTestCounts": {
+    "tests": 314,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "baselineTestRunCommit": "63bd4f1fbf5c1e9f8e996c7202843900da888fc3",
+  "baselineTestReportsSha256": "4a7e541fe35210b202e8998e4727fa6c597a7f394bd3ba393fddb3a257686f98",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted sha256sum lines for the selected Surefire TEST-*.xml files",
+  "baselineAdditionalTestRuns": [],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMergeResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "562dbe2ae77c8f67a88fe1a44e05336ce6fede16"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/data/DemographicMerged.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5e17fd1773518bd8c16c0f92e59eac919a21c7d9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecord2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b3f95d82088a512fdd68c6bdc2e5af5e9804639c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicConsentInput.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "aca3d93233de331d341d05092034c5ca7ee82a31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicEdit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f257db88d5a301d0f5eeedded778f2e84197fe78"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdate2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3c4998050b8e8765a602724bf2e06be5c47d2cb2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2957aace73307d766a0346b496cf21bbebc6dd91"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/MasterRecordViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cf830551861763e275c4a962fc4bc2af7fe40964"
+    }
+  }
+}

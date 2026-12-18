@@ -56,7 +56,6 @@
                 <param name="actionName">admin/DemographicMergeRecord</param>
                 <param name="outcome">failureUnMerge</param>
             </result>
-            <result name="caisiSearch">/PMmodule/ClientSearch2</result>
         </action>
         <!--
           Patient portal invitations (issue #3475). No <result> elements: every route writes JSON
@@ -64,6 +63,7 @@
           HTML to the response body.
         -->
         <action name="demographic/portalBookingPrompt" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action"/>
+        <action name="demographic/portalPaymentRequest" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalPaymentRequest2Action"/>
         <action name="demographic/portalInvite" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action"/>
         <action name="demographic/portalAccount" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action"/>
         <action name="demographic/PortalDelivery" class="io.github.carlos_emr.carlos.integration.patientportal.web.PortalDelivery2Action">
@@ -80,11 +80,10 @@
         <action name="demographic/printDemoAddressLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabel2Action"/>
         <action name="demographic/printDemoChartLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintDemoChartLabel2Action"/>
         <action name="demographic/printClientLabLabelAction" class="io.github.carlos_emr.carlos.demographic.PrintClientLabLabel2Action"/>
-        <action name="demographic/AddRelation" class="io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationship2Action">
+        <action name="demographic/AddRelation" class="addDemographicRelationship2Action">
             <result name="success">/WEB-INF/jsp/demographic/AddAlternateContact.jsp</result>
-            <result name="pmmClient">/PMmodule/ClientManager</result>
         </action>
-        <action name="demographic/DeleteRelation" class="io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action">
+        <action name="demographic/DeleteRelation" class="deleteDemographicRelationship2Action">
             <result name="success">/WEB-INF/jsp/demographic/AddAlternateContact.jsp</result>
         </action>
         <action name="form/importUpload" class="viewCdsImport2Action">
@@ -149,12 +148,17 @@
         </action>
 
         <action name="demographic/DemographicEdit"
-                class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEdit2Action">
+                class="demographicEdit2Action">
+            <result name="phonePostback">/WEB-INF/jsp/demographic/phonePostback.jsp</result>
             <result name="success">/WEB-INF/jsp/demographic/edit.jsp</result>
         </action>
 
+        <action name="demographic/MasterRecordAddress"
+                class="io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddress2Action"/>
+
         <action name="demographic/DemographicAdd"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAdd2Action">
+            <result name="phonePostback">/WEB-INF/jsp/demographic/phonePostback.jsp</result>
             <result name="success">/WEB-INF/jsp/demographic/add.jsp</result>
         </action>
 
@@ -178,6 +182,7 @@
 
         <action name="demographic/DemographicUpdate"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdate2Action">
+            <result name="phoneError" type="chain">demographic/DemographicEdit</result>
             <result name="success">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
             <result name="duplicate">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
             <result name="validationError">/WEB-INF/jsp/demographic/demographicupdatearecord.jsp</result>
@@ -189,6 +194,7 @@
 
         <action name="demographic/DemographicAddRecord"
                 class="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecord2Action">
+            <result name="phoneError" type="chain">demographic/DemographicAdd</result>
             <result name="success">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
             <result name="duplicate">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>
             <result name="validationError">/WEB-INF/jsp/demographic/demographicaddarecord.jsp</result>

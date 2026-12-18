@@ -48,19 +48,19 @@ test('every mode the form offers is checked, and no mode that it does not', () =
 });
 
 test('the name predicate is a PREFIX match on the surname, as the DAO writes it', () => {
-  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName/);
-  assert.match(LIST_QUERY, /parameters\.put\("lastName", names\[0\]\.trim\(\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName ESCAPE '!'/);
+  assert.match(LIST_QUERY, /parameters\.put\("lastName", escapeLike\(names\[0\]\.trim\(\)\) \+ "%"\)/);
   const sql = MODES.find((mode) => mode.name === 'search_name').predicate('d', 'fake-smith,jo');
   assert.match(sql, /d\.last_name LIKE 'fake-smith%'/);
   // The DAO also matches the alias on the given-name half.
-  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName OR d\.alias LIKE :firstName/);
+  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName ESCAPE '!' OR d\.alias LIKE :firstName ESCAPE '!'/);
   assert.match(sql, /d\.alias LIKE 'jo%'/);
 });
 
 test('the HIN oracle matches the shared list query used by the search page', () => {
   assert.match(RESULTS_JSP, /searchForPatientList\(new DemographicListSearch\(searchMode, keyword, orderBy,/);
-  assert.match(LIST_QUERY, /parameters\.put\("hin", keyword \+ "%"\)/);
-  assert.match(LIST_QUERY, /d\.hin LIKE :hin/);
+  assert.match(LIST_QUERY, /parameters\.put\("hin", escapeLike\(keyword\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.hin LIKE :hin ESCAPE '!'/);
   const sql = MODES.find((mode) => mode.name === 'search_hin').predicate('d', '1234567890');
   assert.match(sql, /d\.hin LIKE '1234567890%'/);
   assert.ok(!/hin LIKE '%/.test(sql), 'a HIN search must remain a prefix match');
@@ -69,21 +69,28 @@ test('the HIN oracle matches the shared list query used by the search page', () 
 });
 
 test('phone and address are SUBSTRING matches, and phone covers both numbers', () => {
-  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ keyword \+ "%"\)/);
-  assert.match(LIST_QUERY, /d\.phone LIKE :phone OR d\.phone2 LIKE :phone/);
-  const phone = MODES.find((mode) => mode.name === 'search_phone').predicate('d', '5550101');
-  assert.match(phone, /d\.phone LIKE '%5550101%'/);
-  assert.match(phone, /d\.phone2 LIKE '%5550101%/);
+  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ digits \+ "%"\)/);
+  assert.match(LIST_QUERY, /regexp_replace', d\.phone, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
+  assert.match(LIST_QUERY, /regexp_replace', d\.phone2, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
+  const mode = MODES.find((mode) => mode.name === 'search_phone');
+  assert.equal(mode.seedValue(['room 416']), '');
+  assert.equal(mode.seedValue(['+14165550111;ext=23']), '+14165550111');
+  assert.equal(mode.seedValue(['(416) 555-0111']), '(416) 555-0111');
+  const phone = mode.predicate('d', '555-0101');
+  assert.match(phone, /REGEXP_REPLACE\(d\.phone, '\[\^0-9\]', ''\) LIKE '%5550101%'/);
+  assert.match(phone, /REGEXP_REPLACE\(d\.phone2, '\[\^0-9\]', ''\) LIKE '%5550101%'/);
+  assert.equal(mode.predicate('d', '+1 (613) 555-0101'), mode.predicate('d', '6135550101'));
+  assert.equal(mode.predicate('d', '---'), '1 = 0');
 
   assert.match(DAO, /PARAM_ADDRESS = "address"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_address').predicate('d', 'Main'),
     /d\.address LIKE '%Main%'/);
 });
 
 test('chart number is a prefix match and demographic number is an equality', () => {
   assert.match(DAO, /PARAM_CHART_NO = "chartNo"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_chart_no').predicate('d', 'AB1'),
     /d\.chart_no LIKE 'AB1%'/);
 
@@ -207,11 +214,11 @@ test('the phone oracle models all three numbers the DAO searches', () => {
   // serious verdict this check can reach. A false one, from a partial model.
   const phone = MODES.find((mode) => mode.name === 'search_phone');
   const sql = phone.predicate('x', '5551234');
-  assert.match(sql, /x\.phone LIKE '%5551234%'/);
-  assert.match(sql, /x\.phone2 LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(x\.phone, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(x\.phone2, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
   assert.match(sql, /demographicExt/);
   assert.match(sql, /dext\.key_val = 'demo_cell'/);
-  assert.match(sql, /dext\.value LIKE '%5551234%'/);
+  assert.match(sql, /REGEXP_REPLACE\(dext\.value, '\[\^0-9\]', ''\) LIKE '%5551234%'/);
   // The MERGED exclusion belongs to the extension branch only. That asymmetry
   // is the DAO's; reproducing it is the point, so it must not migrate to the
   // phone/phone2 half.

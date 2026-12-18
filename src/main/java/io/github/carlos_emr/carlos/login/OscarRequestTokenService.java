@@ -74,8 +74,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
@@ -103,8 +101,13 @@ public class OscarRequestTokenService {
 
     private Response doInitiate(HttpServletRequest req) {
         OAuth1Request oreq = parser.parseFromRequest(req);
+        java.util.Map<String, String> decoded = io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestParser
+                .isOAuth1Request(req)
+                ? io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestParser.extractOAuthParameters(req)
+                : java.util.Map.of();
+        String consumerKey = decoded.getOrDefault("oauth_consumer_key", oreq.consumerKey);
 
-        Client client = dataProvider.getClient(oreq.consumerKey);
+        Client client = dataProvider.getClient(consumerKey);
         if (client == null) {
             throw new OAuth1Exception(401, "invalid_consumer");
         }
@@ -120,23 +123,7 @@ public class OscarRequestTokenService {
         }
 
         RequestTokenRegistration reg = new RequestTokenRegistration(client);
-
-        // Header values and servlet parameters are decoded once by the shared parser.
-        String cbRaw = io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestParser
-                .extractOAuthParameters(req).get("oauth_callback");
-        String cbToStore;
-
-        if (isOutOfBandCallback(cbRaw)) {
-            cbToStore = "oob";
-        } else if (cbRaw != null && !cbRaw.isEmpty()) {
-            cbToStore = normalizeUrl(cbRaw);
-        } else {
-            // fallback to app-registered callback if your flow allows it
-            String registeredCallback = client.getCallbackUri();
-            cbToStore = isOutOfBandCallback(registeredCallback) ? "oob" : normalizeUrl(registeredCallback);
-        }
-
-        reg.setCallback(cbToStore);   // <-- store plain URL now (not encoded)
+        reg.setCallback(resolveCallbackToStore(client, decoded.getOrDefault("oauth_callback", oreq.callback)));
 
         // OAuth1ParamParser leaves a query-string scope percent-encoded (it only maps '+' to a space;
         // a header scope arrives decoded), so "demographic.read%20provider.read" would read as one unknown scope and,
@@ -188,46 +175,22 @@ public class OscarRequestTokenService {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
+    private static String resolveCallbackToStore(Client client, String cbRaw) {
+        if (isOutOfBandCallback(cbRaw)) {
+            return "oob";
+        }
+        if (cbRaw != null && !cbRaw.isEmpty()) {
+            return normalizeUrl(cbRaw);
+        }
+        String registeredCallback = client.getCallbackUri();
+        return isOutOfBandCallback(registeredCallback) ? "oob" : normalizeUrl(registeredCallback);
+    }
+
     private static String normalizeUrl(String url) {
         if (url == null || url.isEmpty()) {
             return url;
         }
-        try {
-            var u = URI.create(url).normalize();
-            String scheme = normalizeScheme(u);
-            if (!isHttpScheme(scheme)) {
-                throw new OAuth1Exception(400, "invalid_callback_scheme");
-            }
-            String host = u.getHost();
-            if (host == null || host.isBlank()) {
-                throw new OAuth1Exception(400, "invalid_callback");
-            }
-            host = toAsciiLowerCase(host);
-            int port = u.getPort();
-            if ((port == 80 && "http".equals(scheme)) ||
-                (port == 443 && "https".equals(scheme))) {
-                port = -1; // drop default ports
-            }
-            String path = (u.getRawPath() == null || u.getRawPath().isEmpty()) ? "/" : u.getRawPath();
-            String authority = new URI(scheme, u.getUserInfo(), host, port, null, null, null).toString();
-            // Preserve escaped query separators and percent literals. Rebuilding from decoded
-            // URI components would turn a query value's %26 into another query parameter.
-            return authority + path + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery())
-                    + (u.getRawFragment() == null ? "" : "#" + u.getRawFragment());
-        } catch (OAuth1Exception e) {
-            throw e;
-        } catch (IllegalArgumentException | URISyntaxException e) {
-            throw new OAuth1Exception(400, "invalid_callback");
-        }
-    }
-
-    private static String normalizeScheme(URI uri) {
-        String scheme = uri.getScheme();
-        return scheme == null ? null : toAsciiLowerCase(scheme);
-    }
-
-    private static boolean isHttpScheme(String scheme) {
-        return "http".equals(scheme) || "https".equals(scheme);
+        return OscarOAuthDataProvider.normalizeCallbackUri(url);
     }
 
     private static boolean isOutOfBandCallback(String callback) {

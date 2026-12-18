@@ -201,6 +201,21 @@ an earlier package never received the inputs. The `UPDATE` is identical to the s
 `scripts/rtl-signature-stamp.test.js`), matches nothing on a fresh schema, skips customized or
 already-patched rows, and can be rerun safely.
 
+## Clinical document summaries (V1.0.106–V1.0.107)
+
+These two migrations moved from `V1.0.96` and `V1.0.97` to follow develop's `V1.0.104`.
+The portal payment request migration (#6430) moved from `V1.0.105` to `V1.0.108` so that
+databases already at `V1.0.107` apply it on upgrade.
+
+`V1.0.106__reviewed_chart_update_receipts.sql` adds durable per-proposal receipts for optional
+clinician-reviewed document chart updates (#4065).
+
+`V1.0.107__reading_aid_approval.sql` adds `clinical_reading_aid_approval`: a clinician's recorded approval of one
+AI summary of one document (#5537), kept so a reading aid can be sent after the review session has ended. It holds
+an opaque approval id (never derived from the reviewer), the document and patient, the exact summary version and
+original SHA-256 approved, the notice version and language, and the reviewer's provider number; one row per
+document and summary version. The table is `restricted` for Query by Example.
+
 ## Email footers (V1.0.79–V1.0.80)
 
 - `V1.0.79__add_email_log_footer.sql` records the footer snapshot on each email log.

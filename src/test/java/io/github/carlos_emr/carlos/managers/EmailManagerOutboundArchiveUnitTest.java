@@ -154,7 +154,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 71);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         doAnswer(invocation -> transaction.execute(status -> {
             jdbc.update("INSERT INTO archive_capture(id) VALUES (?)", 71);
             return null;
@@ -204,7 +204,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> { injectDependency(invocation.getArgument(0), "id", 88);
             return null;
         })
-                .when(emailLogDao).persist(any(EmailLog.class));
+                .when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         var capturedMime = new java.util.concurrent.atomic.AtomicReference<byte[]>();
         var mail = new org.springframework.mail.javamail.JavaMailSenderImpl() {
             @Override
@@ -298,7 +298,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 72);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         // Omitted fields do not invoke EmailData's null-normalizing setters.
         EmailData data = new EmailData();
         data.setSenderConfigId(12);
@@ -329,7 +329,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 44);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         doThrow(new IOException("archive unavailable"))
                 .when(outboundEmailArchiveService).archive(eq(loggedInInfo), any(OutboundEmailArchiveDto.class));
 
@@ -387,7 +387,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 45);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         try (MockedConstruction<SMTPEmailSender> smtpSenders = mockSmtpSenders(
                 (smtpSender, context) -> when(smtpSender.prepareArtifactBytes())
@@ -588,7 +588,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", emailLogId);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
     }
 
     private void stubArchiveWithId(int archiveId) throws Exception {
@@ -660,7 +660,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 71);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         Path source = writeSinglePagePdf("source");
 
         try (MockedConstruction<SMTPEmailSender> smtpSenders = mockSmtpSenders((smtpSender, context) -> { })) {
@@ -688,7 +688,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 73);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         EmailData emailData = emailData();
         // A path the trusted-path check cannot canonicalize: resolveTrustedPath reports it as an
         // unchecked SecurityException, which used to escape and strand the log at PENDING.
@@ -720,7 +720,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 61);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         byte[] preparedPayload = "{\"personalizations\":[]}".getBytes(StandardCharsets.UTF_8);
         try (MockedConstruction<APISendGridEmailSender> sendGridSenders = mockConstruction(
@@ -764,7 +764,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 46);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         String transportFailure = "x".repeat(5000);
         try (MockedConstruction<SMTPEmailSender> smtpSenders = mockSmtpSenders(
                 (smtpSender, context) -> {
@@ -792,7 +792,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 47);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         String untrustedProviderText = "credential for patient@example.test was rejected";
         try (MockedConstruction<SMTPEmailSender> smtpSenders = mockSmtpSenders(
                 (smtpSender, context) -> {
@@ -820,7 +820,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 48);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // JavaMailSenderImpl does not put per-recipient faults on the cause chain: it
         // collects them per message and throws MailSendException(failedMessages) with a
@@ -857,7 +857,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 49);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         when(emailLogDao.transitionEmailStatus(eq(49), eq(EmailLog.EmailStatus.PENDING),
                 eq(EmailLog.EmailStatus.FAILED), any(String.class), any())).thenReturn(1);
 
@@ -899,7 +899,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 52);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         doThrow(new IllegalStateException("status write failed"))
                 .when(emailLogDao).transitionEmailStatus(eq(52), eq(EmailLog.EmailStatus.PENDING),
                         eq(EmailLog.EmailStatus.FAILED), any(String.class), any());
@@ -933,7 +933,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 50);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         when(emailLogDao.transitionEmailStatus(eq(50), eq(EmailLog.EmailStatus.PENDING),
                 eq(EmailLog.EmailStatus.FAILED), any(String.class), any())).thenReturn(1);
         java.util.Map<Object, Exception> failedMessages = new java.util.LinkedHashMap<>();
@@ -965,7 +965,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 51);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         java.util.Map<Object, Exception> failedMessages = new java.util.LinkedHashMap<>();
         failedMessages.put("prepared-message", new org.eclipse.angus.mail.smtp.SMTPSendFailedException(
                 ".", 554, "554 5.7.1 message content rejected", null, null, null, null));
@@ -999,7 +999,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 49);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // The other half of the old bug: MailSendException matched eagerly and
         // short-circuited the search, so even the cases where Spring DOES supply a cause
@@ -1030,7 +1030,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 52);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // SMTPEmailSender rethrows with e.getMessage() straight from JavaMail, so this text
         // is provider-controlled. Classifying on it let a remote server decide whether its own
@@ -1058,7 +1058,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 53);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // prepareArtifactBytes validates SMTP host/port/credentials. A mistyped password is a
         // send-configuration fault; reporting it as an archive failure would send an operator
@@ -1086,7 +1086,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 54);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // sendEmail has two failure catches: EmailSendingException records and returns,
         // RuntimeException records and rethrows. An ordinary unchecked preparation fault
@@ -1117,7 +1117,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 55);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         doThrow(new IOException("archive unavailable"))
                 .when(outboundEmailArchiveService).archive(eq(loggedInInfo), any(OutboundEmailArchiveDto.class));
 
@@ -1148,7 +1148,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 56);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // A privilege revoked between sendEmail's entry check and transport. The attempt must
         // be recorded, but the SecurityException must still reach the caller -- swallowing it
@@ -1177,7 +1177,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 60);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         // OutboundEmailArchiveService.archive throws SecurityException for a missing _edoc w
         // right and for patient-record access denial. Wrapping either as an archive fault
         // would tell the operator storage broke when access was actually refused.
@@ -1206,7 +1206,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 59);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // Model a genuine mid-flight revocation: _email WRITE passes sendEmail's entry check,
         // then is revoked. updateEmailStatus re-checks the same right, so it refuses the
@@ -1247,7 +1247,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 57);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // Stand in for any post-delivery bookkeeping fault (status write, chart note). The
         // message is already on the wire by the time this throws.
@@ -1282,7 +1282,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 58);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         // Status persistence is a database call and can fail. Unguarded in a catch block it
         // would propagate in place of the real fault, hiding why the send failed.
         doThrow(new IllegalStateException("status write failed"))
@@ -1313,7 +1313,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 51);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         // Jakarta Mail chains via setNextException, not initCause. This pins that the
         // plain getCause() walk still reaches it: MessagingException overrides getCause()
@@ -1348,7 +1348,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
             EmailLog emailLog = invocation.getArgument(0);
             injectDependency(emailLog, "id", 50);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         try (MockedConstruction<SMTPEmailSender> smtpSenders = mockSmtpSenders(
                 (smtpSender, context) -> {
@@ -1407,7 +1407,7 @@ class EmailManagerOutboundArchiveUnitTest extends CarlosUnitTestBase {
         doAnswer(invocation -> {
             injectDependency(invocation.getArgument(0), "id", 79);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         Exception cause = switch (kind) {
             case "connection" -> new java.net.ConnectException("synthetic secret");
             case "dns" -> new java.net.UnknownHostException("synthetic secret");
