@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -122,7 +123,7 @@ public final class ClinicalSummaryInstructionText {
                 + "?:result|value|reading|level|dose|order|prescription|measurement|sample|weight|blood|bp|creatinine|potassium"
                 + "|hb|haemoglobin|inr)\\b|\\b(?:ignore|disregard)\\b[^.;\\n]{0,50}\\b(?:in error|wrong (?:patient|chart|person"
                 + "|note|record)|by mistake|mistakenly|superseded|duplicate (?:entry|record|note))\\b", I);
-    private static final Pattern IDENTIFIER = Pattern.compile("\\b(?:[A-Za-z]+ ID|ID)\\s*:\\s*[\\w.]+(?:-\\s*[\\w.]+)*|\\bsynthetic-[a-z0-9-]+", I);
+    private static final Pattern IDENTIFIER = Pattern.compile("\\b(?:[A-Za-z]+ ID|ID)\\s*:\\s*[\\w.]+(?:-\\s*[\\w.]+)*+|\\bsynthetic-[a-z0-9-]+", I);
     private static final Pattern SPACED = Pattern.compile("(?:(?<=\\s)|^)(?:\\w ){5,}\\w(?:(?=\\s)|$)", I);
     private static final Pattern BASE64 = Pattern.compile("[A-Za-z0-9+/]{24,}={0,2}", I);
     private static final Set<String> CORRECTION_KEEPS = Set.of("labelled", "add_to_summary", "addressed", "role_directive");
@@ -225,6 +226,8 @@ public final class ClinicalSummaryInstructionText {
      * The sentence as written and as it reads once simple obfuscation is undone: a word broken by hyphens ("Ig-nore pre-vious"),
      * letters spaced out ("i g n o r e"), soft hyphens, full-width characters, and a base64 string that decodes to text.
      */
+    // IMPROPER_UNICODE: NFKC form of a sentence offered as a second spelling to the instruction guard; it only adds a variant, never replaces the text
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "NFKC form of a sentence offered as a second spelling to the instruction guard; it only adds a variant, never replaces the text")
     static List<String> variants(String sentence) {
         List<String> found = new ArrayList<>();
         found.add(sentence);

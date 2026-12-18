@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -86,12 +87,14 @@ final class DocumentSummaryAbsence {
     /** Words that make an excerpt itself a statement of absence (a negation or "none"). */
     private static final Pattern NEGATION = Pattern.compile("\\b(?:no|not|none|never|nil|without|denies|denied|deny|negative|absent|absence|"
             + "nothing|neither|nor|cannot|isn'?t|doesn'?t|didn'?t|wasn'?t|aren'?t|haven'?t|hasn'?t|can'?t|won'?t|"
-            + "aucun|aucune|pas|sans|jamais|nie|nul|nulle|rien|absent|absente|absence|negatif|negative|ni|"
+            + "aucun|aucune|pas|sans|jamais|nie|nul|nulle|rien|absente|negatif|ni|"
             // Charting shorthand that states a negative finding: no known (drug) allergies, within normal limits,
             // "rien a signaler" (RAS). Counted so the measured rate is not inflated by sourced negatives.
             + "nkda|nka|wnl|ras)\\b");
 
     /** Lower-case, accents and typographic apostrophes folded, white space collapsed. */
+    // IMPROPER_UNICODE: text folding for comparing clinical wording, not a security or authorization decision
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "text folding for comparing clinical wording, not a security or authorization decision")
     private static String fold(String value) {
         String lowered = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
                 .replace('’', '\'').replace('‘', '\'').replace('`', '\'');

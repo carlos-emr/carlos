@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Properties;
 import io.github.carlos_emr.CarlosProperties;
 import static io.github.carlos_emr.carlos.clinical.summary.ClinicalSummaryAgentProtocol.timeoutMillis;
@@ -26,6 +27,8 @@ public final class ClinicalSummaryAgents {
      */
     public static boolean requirePrescreen() { return requirePrescreen(CarlosProperties.getInstance()); }
 
+    // IMPROPER_UNICODE: case-insensitive read of a boolean configuration value, not a security or authorization decision
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive read of a boolean configuration value, not a security or authorization decision")
     static boolean requirePrescreen(Properties properties) {
         return !"false".equalsIgnoreCase(properties.getProperty(REQUIRE_PRESCREEN, "true").trim());
     }

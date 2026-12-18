@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.clinical.summary;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -226,6 +227,8 @@ final class DocumentSummaryRepair {
         return value.asText().strip();
     }
 
+    // IMPROPER_UNICODE: text folding for comparing clinical wording, not a security or authorization decision
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "text folding for comparing clinical wording, not a security or authorization decision")
     private static String normalize(String value) {
         return Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").strip();
     }
@@ -235,6 +238,8 @@ final class DocumentSummaryRepair {
         return words(left).stream().anyMatch(words::contains);
     }
 
+    // IMPROPER_UNICODE: text folding for comparing clinical wording, not a security or authorization decision
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "text folding for comparing clinical wording, not a security or authorization decision")
     private static Set<String> words(String value) {
         Set<String> result = new HashSet<>();
         Matcher matcher = WORD.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT));
