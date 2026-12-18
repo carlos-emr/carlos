@@ -261,7 +261,7 @@
                     </div>
                 </c:when>
                 <c:when test="${row.hrm}">
-                    <jsp:include page="/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp" flush="true">
+                    <jsp:include page="/hospitalReportManager/Display" flush="true">
                         <jsp:param name="inboxInline" value="true"/>
                         <jsp:param name="id" value="${row.segmentId}"/>
                         <jsp:param name="segmentID" value="${row.segmentId}"/>

@@ -289,6 +289,6 @@ class InboxViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(pageJsp).contains("dateOfTest");
         assertThat(pageJsp).contains("data-carlos-cml-count-warning=\"unavailable\"");
         assertThat(pageJsp).contains("flaggedLab_");
-        assertThat(pageJsp).contains("displayHRMReport.jsp");
+        assertThat(pageJsp).contains("/hospitalReportManager/Display");
     }
 }
