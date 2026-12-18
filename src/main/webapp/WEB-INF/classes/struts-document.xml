@@ -138,10 +138,10 @@
         <!-- Receives the annotation model as JSON and files the composed result as a NEW
              document (POST, _edoc w). The source document is never modified. -->
         <action name="documentManager/SaveAnnotatedDocument" class="io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocument2Action"/>
-        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction">
+        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentMutation2Action">
             <result name="success">/WEB-INF/jsp/oscarMDS/Splitclose.jsp</result>
         </action>
-        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction">
+        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadIntake2Action">
             <!-- "input": where the workflow interceptor lands when the multipart layer
                  rejects the upload (e.g. an empty file) before the action runs; without
                  it the request falls through to errorpage.jsp as a raw 500. The action
