@@ -219,7 +219,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
                         "_measurement", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadProcessing2Action",
                         "_edoc", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
@@ -659,7 +659,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRF
                 // token at all until the gate was added. The gate runs before authorization.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action",
+                        "io.github.carlos_emr.carlos.hospitalReportManager.web.HrmReportMutation2Action",
                         "_hrm",
                         "w"),
                 // --- lab ---
@@ -811,7 +811,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action",
                         "_edoc",
                         "w"),
                 Arguments.of(
@@ -2239,7 +2239,10 @@ class MutatorActionGetRejectionContractUnitTest {
                         CHARTSPACE_PHOTO,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadProcessing2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action",
+                        "io.github.carlos_emr.carlos.hospitalReportManager.web.HrmReportMutation2Action")
                 .contains(actionClass.getName())) {
             // Constructor-injected ChartSpace and Ontario billing actions:
             // every collaborator but the privilege gate is a tracked mock, so the transaction

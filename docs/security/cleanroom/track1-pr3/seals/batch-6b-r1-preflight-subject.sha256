@@ -1,0 +1,8 @@
+# batch=6b
+# cleanBaseSha=ef4343dede635412568ea7d823cd59e65e54af35
+# phase=preflight
+# revision=1
+7b0a6324cde244530351fdff374f02e69a0b8ec9376cd1528bb21d30bb6322d3  clean-base-manifest.json
+ce46e3e2a9940de57c9a77c90348b7f30d509543c3f106a96e8bc4ab322de729  cleanroom-specs/batch-6b.md
+ad66d8ba5c4ad2f45f4ac0412e53d1f1a7621153d50cade1e1d61e394e0e0a48  docs/security/cleanroom/track1/seals/batch-6a-r1-postflight-subject.sha256
+395a93a1064fc5fc2b522e084b13345f41aad1be2b5d56b1b96bfdde02f2bb71  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch6bCharacterizationTest.java

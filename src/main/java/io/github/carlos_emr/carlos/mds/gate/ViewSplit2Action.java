@@ -12,13 +12,19 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
-
+import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.viewmodel.SplitViewModel;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -37,6 +43,8 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-04-13
  */
 public final class ViewSplit2Action extends ActionSupport {
+
+    public static final String VIEW_MODEL_ATTRIBUTE = "splitViewModel";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -68,6 +76,31 @@ public final class ViewSplit2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             throw e;
         }
+
+        DocumentDao documentDao = SpringUtils.getBean(DocumentDao.class);
+        Document document = documentDao.find(documentNo);
+        Integer pages = document == null ? null : document.getNumberofpages();
+        int pageCount = (pages == null || pages <= 0) ? 0 : pages;
+        String splitSourceRevision = "";
+        if (document != null && document.getDocfilename() != null) {
+            try {
+                splitSourceRevision = StoredDocumentRevision.forDocumentFile(document.getDocfilename());
+            } catch (IOException | SecurityException e) {
+                MiscUtils.getLogger().warn("Unable to compute stored document source revision for split view ({})",
+                        e.getClass().getSimpleName());
+                splitSourceRevision = "";
+            }
+        }
+
+        String queueId = request.getParameter("queueID");
+        String demoName = request.getParameter("demoName");
+        SplitViewModel viewModel = new SplitViewModel(
+                String.valueOf(documentNo),
+                pageCount,
+                splitSourceRevision,
+                queueId == null ? "" : queueId,
+                demoName == null ? "" : demoName);
+        request.setAttribute(VIEW_MODEL_ATTRIBUTE, viewModel);
         return SUCCESS;
     }
 }

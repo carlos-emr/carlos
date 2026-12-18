@@ -97,6 +97,11 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         permitPatient();
 
         assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        Object vm = request.getAttribute(ViewHRMDocList2Action.VIEW_MODEL_ATTRIBUTE);
+        assertThat(vm).isInstanceOf(io.github.carlos_emr.carlos.hospitalReportManager.viewmodel.HrmDocListViewModel.class);
+        var docListVm = (io.github.carlos_emr.carlos.hospitalReportManager.viewmodel.HrmDocListViewModel) vm;
+        assertThat(docListVm.getDemographicNo()).isEqualTo(Integer.toString(PATIENT));
+        assertThat(docListVm.getOrderBy()).isEqualTo("report_date");
     }
 
     @Test

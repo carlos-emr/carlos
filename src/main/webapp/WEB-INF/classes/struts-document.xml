@@ -138,10 +138,10 @@
         <!-- Receives the annotation model as JSON and files the composed result as a NEW
              document (POST, _edoc w). The source document is never modified. -->
         <action name="documentManager/SaveAnnotatedDocument" class="io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocument2Action"/>
-        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action">
+        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action">
             <result name="success">/WEB-INF/jsp/oscarMDS/Splitclose.jsp</result>
         </action>
-        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action">
+        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentUploadProcessing2Action">
             <!-- "input": where the workflow interceptor lands when the multipart layer
                  rejects the upload (e.g. an empty file) before the action runs; without
                  it the request falls through to errorpage.jsp as a raw 500. The action
@@ -206,7 +206,7 @@
             /WEB-INF/jsp/hospitalReportManager/ so the container blocks
             direct GETs. Entry only via these action routes.
         -->
-        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2Action">
+        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.hospitalReportManager.web.HrmReportDisplay2Action">
             <result name="display" type="dispatcher">/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp</result>
         </action>
         <!--
@@ -215,7 +215,7 @@
             text/html, the response-decorating filters appended their script block to it and the
             viewer rendered that as literal JavaScript beside the comment box.
         -->
-        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action"/>
+        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.hospitalReportManager.web.HrmReportMutation2Action"/>
         <action name="hospitalReportManager/HRMDownloadFile" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2Action"/>
         <action name="hospitalReportManager/hrm" class="io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2Action"/>
         <action name="hospitalReportManager/PrintHRMReport" class="io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReport2Action"/>

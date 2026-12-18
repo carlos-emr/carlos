@@ -66,7 +66,11 @@ class UploadActionBindingSecurityUnitTest {
         Set<Path> discoveredActions;
         try (Stream<Path> paths = Files.walk(Path.of("src/main/java"))) {
             discoveredActions = paths
-                    .filter(path -> path.getFileName().toString().endsWith("Upload2Action.java"))
+                    .filter(path -> {
+                        String name = path.getFileName().toString();
+                        return name.endsWith("Upload2Action.java")
+                                || name.equals("DocumentUploadProcessing2Action.java");
+                    })
                     .collect(Collectors.toSet());
         }
 
@@ -91,7 +95,7 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java",
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUploadProcessing2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java",

@@ -399,11 +399,6 @@
     </Match>
     <Match>
         <Bug pattern="WEAK_FILENAMEUTILS"/>
-        <Class name="io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action"/>
-        <Method name="sanitizeFileNameForIncomingDocs"/>
-    </Match>
-    <Match>
-        <Bug pattern="WEAK_FILENAMEUTILS"/>
         <Class name="io.github.carlos_emr.carlos.documentManager.actions.ManageDocument2Action"/>
         <Method name="createIncomingCacheVersion"/>
     </Match>

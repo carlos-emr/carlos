@@ -188,12 +188,12 @@ test('only the reply to the latest description save is shown', () => {
 test('the report page publishes the column length and the localized message on the description box', () => {
   const jsp = fs.readFileSync(path.join(__dirname,
     '../src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp'), 'utf8');
-  assert.match(jsp, /<label for="descriptionField_<%=hrmReportId %>_hrm">/);
-  assert.match(jsp, /data-max-code-points="<%= HRMDocument\.DESCRIPTION_MAX_LENGTH %>"/);
+  assert.match(jsp, /<label for="descriptionField_<carlos:encode value='\$\{rid\}' context='htmlAttribute'\/>_hrm"/);
+  assert.match(jsp, /data-max-code-points="<carlos:encode value='\$\{vm\.descriptionMaxCodePoints\}' context='htmlAttribute'\/>"/);
   // No maxlength: a browser would clip a paste in UTF-16 units before the code-point check runs.
   assert.doesNotMatch(jsp, /descriptionField_[^>]*maxlength=/);
-  assert.match(jsp, /data-too-long-message="\$\{carlos:forHtmlAttribute\(hrmDescriptionTooLongText\)\}"/);
-  assert.match(jsp, /<fmt:message key="dms\.error\.descriptionTooLong" var="hrmDescriptionTooLongText"\/>/);
+  assert.match(jsp, /data-too-long-message="<carlos:encode value='\$\{descTooLongMsg\}' context='htmlAttribute'\/>"/);
+  assert.match(jsp, /<fmt:message key="dms\.error\.descriptionTooLong" var="descTooLongMsg"\/>/);
 });
 
 test('sign-off notifies the Inboxhub without needing any listView flag', () => {

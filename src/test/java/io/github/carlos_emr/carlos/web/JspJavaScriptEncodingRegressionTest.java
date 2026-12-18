@@ -283,7 +283,10 @@ class JspJavaScriptEncodingRegressionTest {
         String jsp = readJsp("billing/CA/ON/viewMOHFiles.jsp");
 
         assertThat(jsp)
-                .contains("WebUtils.popErrorAndInfoMessagesAsHtml(session)")
+                .contains("WebUtils.ERROR_MESSAGE_SESSION_KEY")
+                .contains("WebUtils.INFO_MESSAGE_SESSION_KEY")
+                .contains("<carlos:encode value=\"${errMsg}\"/>")
+                .contains("<carlos:encode value=\"${infoMsg}\"/>")
                 .doesNotContain("WebUtils.popErrorMessagesAsAlert(session)");
     }
 

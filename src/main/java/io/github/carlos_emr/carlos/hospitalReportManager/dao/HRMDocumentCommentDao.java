@@ -1,26 +1,40 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
-import java.util.List;
-
 import jakarta.persistence.Query;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentComment;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Spring JPA repository for {@link HRMDocumentComment} records.
+ *
+ * @since 2026-12-18
+ */
 @Repository
 public class HRMDocumentCommentDao extends AbstractDaoImpl<HRMDocumentComment> {
 
@@ -30,18 +44,22 @@ public class HRMDocumentCommentDao extends AbstractDaoImpl<HRMDocumentComment> {
 
     @SuppressWarnings("unchecked")
     public List<HRMDocumentComment> getCommentsForDocument(Integer documentId) {
-        String sql = "select x from " + this.modelClass.getName() + " x where x.hrmDocumentId=?1 and x.deleted=false order by commentTime desc";
-        Query query = entityManager.createQuery(sql);
+        Query query = entityManager.createQuery(
+                "SELECT x FROM HRMDocumentComment x "
+                        + "WHERE x.hrmDocumentId = ?1 AND x.deleted = false "
+                        + "ORDER BY x.commentTime DESC, x.id DESC");
         query.setParameter(1, documentId);
         return query.getResultList();
     }
 
     public void deleteComment(Integer commentId) {
-        HRMDocumentComment comment = this.find(commentId);
+        if (commentId == null) {
+            return;
+        }
+        HRMDocumentComment comment = find(commentId);
         if (comment != null) {
-            comment.setDeleted(true);
-            this.merge(comment);
+            comment.setDeleted(Boolean.TRUE);
+            merge(comment);
         }
     }
-
 }

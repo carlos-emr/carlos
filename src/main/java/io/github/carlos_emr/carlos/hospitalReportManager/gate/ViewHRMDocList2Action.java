@@ -18,8 +18,14 @@
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.gate;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -27,20 +33,21 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.viewmodel.HrmDocListViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Read-only view gate for {@code displayHRMDocList.jsp} -- the per-patient
- * HRM document popup opened from the encounter left navbar. Previously
- * reached via a direct GET to the public JSP URL with only the in-JSP
- * {@code <security:oscarSec>} taglib as protection. Now routed through
- * {@code /hospitalReportManager/ViewDocList} which enforces {@code _hrm r}
- * at the action layer before the container forwards, and the patient's own
- * access rules ({@link HRMReportAccess}) for the {@code demographic_no} it lists.
+ * HRM document popup opened from the encounter left navbar. Enforces {@code _hrm r}
+ * and per-patient {@link HRMReportAccess} rules before assembling an immutable
+ * {@link HrmDocListViewModel} for scriptlet-free rendering.
  */
 public final class ViewHRMDocList2Action extends ActionSupport {
+
+    public static final String VIEW_MODEL_ATTRIBUTE = "hrmDocListViewModel";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -51,13 +58,64 @@ public final class ViewHRMDocList2Action extends ActionSupport {
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
             throw new SecurityException("missing required sec object (_hrm r)");
         }
-        // The list is one patient's reports. A provider locked out of that patient is refused it
-        // as they are the chart, before the page reads anything. The page takes the same
-        // parameter; a value that names no patient is left to it, as before.
-        Integer patient = HRMReportAccess.number(request.getParameter("demographic_no"));
+        String rawDemoNo = request.getParameter("demographic_no");
+        Integer patient = HRMReportAccess.number(rawDemoNo);
         if (patient != null && patient > 0 && !HRMReportAccess.mayReadPatient(securityInfoManager, loggedInInfo, patient)) {
             throw HRMReportAccess.denied();
         }
+
+        String orderBy = request.getParameter("orderBy");
+        if (orderBy == null || orderBy.isBlank()) {
+            orderBy = "report_date";
+        }
+        boolean orderAsc = Boolean.parseBoolean(request.getParameter("orderAsc"));
+        String normalizedDemoNo = (patient != null && patient > 0) ? String.valueOf(patient) : "";
+
+        List<HrmDocListViewModel.HrmDocListRow> rows = loadRowsSafely(
+                loggedInInfo, orderBy, orderAsc, normalizedDemoNo);
+        request.setAttribute(
+                VIEW_MODEL_ATTRIBUTE,
+                new HrmDocListViewModel(normalizedDemoNo, orderBy, orderAsc, rows));
         return SUCCESS;
+    }
+
+    private static List<HrmDocListViewModel.HrmDocListRow> loadRowsSafely(
+            LoggedInInfo loggedInInfo,
+            String orderBy,
+            boolean orderAsc,
+            String demographicNo) {
+        if (demographicNo.isEmpty()) {
+            return List.of();
+        }
+        ArrayList<HashMap<String, ? extends Object>> rawDocs;
+        try {
+            rawDocs = HRMUtil.listHRMDocuments(loggedInInfo, orderBy, orderAsc, demographicNo, true);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+        if (rawDocs == null || rawDocs.isEmpty()) {
+            return List.of();
+        }
+        List<HrmDocListViewModel.HrmDocListRow> rows = new ArrayList<>(rawDocs.size());
+        for (HashMap<String, ? extends Object> entry : rawDocs) {
+            if (entry == null || entry.get("id") == null) {
+                continue;
+            }
+            rows.add(new HrmDocListViewModel.HrmDocListRow(
+                    str(entry.get("id")),
+                    str(entry.get("report_type")),
+                    str(entry.get("description")),
+                    str(entry.get("report_status")),
+                    str(entry.get("report_date")),
+                    str(entry.get("time_received")),
+                    str(entry.get("category")),
+                    str(entry.get("class_subclass")),
+                    str(entry.get("duplicateLabIds"))));
+        }
+        return rows;
+    }
+
+    private static String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 }
