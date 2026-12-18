@@ -7,26 +7,59 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
 package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
+import jakarta.persistence.Query;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentComment;
 import org.springframework.stereotype.Repository;
 
+/**
+ * Spring JPA repository for {@link HRMDocumentComment} records.
+ *
+ * @since 2026-12-18
+ */
 @Repository
 public class HRMDocumentCommentDao extends AbstractDaoImpl<HRMDocumentComment> {
 
-    public HRMDocumentCommentDao() { super(HRMDocumentComment.class); }
+    public HRMDocumentCommentDao() {
+        super(HRMDocumentComment.class);
+    }
 
     @SuppressWarnings("unchecked")
-    public List<HRMDocumentComment> getCommentsForDocument(Integer documentId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public List<HRMDocumentComment> getCommentsForDocument(Integer documentId) {
+        Query query = entityManager.createQuery(
+                "SELECT x FROM HRMDocumentComment x "
+                        + "WHERE x.hrmDocumentId = ?1 AND x.deleted = false "
+                        + "ORDER BY x.commentTime DESC, x.id DESC");
+        query.setParameter(1, documentId);
+        return query.getResultList();
+    }
 
-    public void deleteComment(Integer commentId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
+    public void deleteComment(Integer commentId) {
+        if (commentId == null) {
+            return;
+        }
+        HRMDocumentComment comment = find(commentId);
+        if (comment != null) {
+            comment.setDeleted(Boolean.TRUE);
+            merge(comment);
+        }
+    }
 }

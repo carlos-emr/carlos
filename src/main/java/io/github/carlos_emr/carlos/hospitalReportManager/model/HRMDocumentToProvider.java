@@ -7,22 +7,35 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
-
-import java.util.Date;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
+/**
+ * Provider inbox routing record for an HRM document ({@code HRMDocumentToProvider}).
+ *
+ * @since 2026-12-18
+ */
 @Entity
 public class HRMDocumentToProvider extends AbstractModel<Integer> {
 
@@ -35,35 +48,61 @@ public class HRMDocumentToProvider extends AbstractModel<Integer> {
     private Integer signedOff = 0;
     private Date signedOffTimestamp;
     private Integer viewed = 0;
-
-     
     private Integer mrpDemographicNo;
 
-    public Integer getMrpDemographicNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-    public void setMrpDemographicNo(Integer mrpDemographicNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public HRMDocumentToProvider() {
+    }
 
     @Override
-    public Integer getId() { return null; }
+    public Integer getId() {
+        return id;
+    }
 
-    public String getProviderNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getProviderNo() {
+        return providerNo;
+    }
 
-    public void setProviderNo(String providerNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setProviderNo(String providerNo) {
+        this.providerNo = providerNo;
+    }
 
-    public Integer getSignedOff() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getHrmDocumentId() {
+        return hrmDocumentId;
+    }
 
-    public void setSignedOff(Integer signedOff) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setHrmDocumentId(Integer hrmDocumentId) {
+        this.hrmDocumentId = hrmDocumentId;
+    }
 
-    public Date getSignedOffTimestamp() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getSignedOff() {
+        return signedOff;
+    }
 
-    public void setSignedOffTimestamp(Date signedOffTimestamp) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSignedOff(Integer signedOff) {
+        this.signedOff = signedOff;
+    }
 
-    public Integer getHrmDocumentId() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Date getSignedOffTimestamp() {
+        return signedOffTimestamp;
+    }
 
-    public void setHrmDocumentId(Integer hrmDocumentId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSignedOffTimestamp(Date signedOffTimestamp) {
+        this.signedOffTimestamp = signedOffTimestamp;
+    }
 
-    public Integer getViewed() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getViewed() {
+        return viewed;
+    }
 
-    public void setViewed(Integer viewed) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setViewed(Integer viewed) {
+        this.viewed = viewed;
+    }
 
+    public Integer getMrpDemographicNo() {
+        return mrpDemographicNo;
+    }
+
+    public void setMrpDemographicNo(Integer mrpDemographicNo) {
+        this.mrpDemographicNo = mrpDemographicNo;
+    }
 }

@@ -7,19 +7,21 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
-
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.Date;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -29,17 +31,33 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Transient;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
+/**
+ * Hospital Report Manager document entity mapped to table {@code HRMDocument}.
+ *
+ * @since 2026-12-18
+ */
 @Entity
 public class HRMDocument extends AbstractModel<Integer> {
 
-     
     public static final int DESCRIPTION_MAX_LENGTH = 255;
 
-     
-    public static boolean descriptionFits(String description) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public static final Comparator<HRMDocument> HRM_DATE_COMPARATOR =
+            Comparator.comparing(HRMDocument::getTimeReceived, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    public static final Comparator<HRMDocument> REPORT_DATE_COMPARATOR =
+            Comparator.comparing(HRMDocument::getReportDate, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    public static final Comparator<HRMDocument> HRM_TYPE_COMPARATOR =
+            Comparator.comparing(HRMDocument::getReportType, Comparator.nullsLast(Comparator.naturalOrder()));
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,29 +71,21 @@ public class HRMDocument extends AbstractModel<Integer> {
     private String reportStatus;
     private String reportFile;
     private String sourceFacility;
-
     private String unmatchedProviders;
     private Integer numDuplicatesReceived;
     private Date reportDate;
-
     private Integer parentReport;
-
     private Integer hrmCategoryId;
-
     private String description = "";
-
     private String formattedName;
     private String dob;
     private String gender;
     private String hcn;
-
     private String recipientName;
     private String recipientId;
     private String recipientProviderNo;
-
     private String className;
     private String subClassName;
-
     private String sourceFacilityReportNo;
 
     @Transient
@@ -83,138 +93,259 @@ public class HRMDocument extends AbstractModel<Integer> {
 
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId")
-    private List<HRMDocumentToDemographic> matchedDemographics = new ArrayList<HRMDocumentToDemographic>();
+    private List<HRMDocumentToDemographic> matchedDemographics = new ArrayList<>();
 
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId")
-    private Set<HRMDocumentToProvider> matchedProviders = new HashSet<HRMDocumentToProvider>();
+    private Set<HRMDocumentToProvider> matchedProviders = new HashSet<>();
 
     @OneToMany(fetch = FetchType.EAGER)
     @JoinColumn(name = "hrmDocumentId")
-    private Set<HRMDocumentSubClass> accompanyingSubClasses = new HashSet<HRMDocumentSubClass>();
+    private Set<HRMDocumentSubClass> accompanyingSubClasses = new HashSet<>();
+
+    public HRMDocument() {
+    }
+
+    /**
+     * Checks whether {@code description} fits within the MariaDB {@code utf8mb4 VARCHAR(255)}
+     * Unicode code-point limit.
+     *
+     * @param description candidate description text (nullable)
+     * @return boolean {@code true} when {@code null} or at most {@value #DESCRIPTION_MAX_LENGTH} code points
+     */
+    public static boolean descriptionFits(String description) {
+        if (description == null) {
+            return true;
+        }
+        return description.codePointCount(0, description.length()) <= DESCRIPTION_MAX_LENGTH;
+    }
 
     @Override
-    public Integer getId() { return null; }
+    public Integer getId() {
+        return id;
+    }
 
-    public Date getTimeReceived() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Date getTimeReceived() {
+        return timeReceived;
+    }
 
-    public void setTimeReceived(Date timeReceived) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setTimeReceived(Date timeReceived) {
+        this.timeReceived = timeReceived;
+    }
 
-    public String getReportType() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportType() {
+        return reportType;
+    }
 
-    public void setReportType(String reportType) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportType(String reportType) {
+        this.reportType = reportType;
+    }
 
-    public String getReportHash() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportHash() {
+        return reportHash;
+    }
 
-    public void setReportHash(String reportHash) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportHash(String reportHash) {
+        this.reportHash = reportHash;
+    }
 
-    public String getReportLessTransactionInfoHash() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportLessTransactionInfoHash() {
+        return reportLessTransactionInfoHash;
+    }
 
-    public void setReportLessTransactionInfoHash(String reportLessTransactionInfoHash) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportLessTransactionInfoHash(String reportLessTransactionInfoHash) {
+        this.reportLessTransactionInfoHash = reportLessTransactionInfoHash;
+    }
 
-    public String getReportLessDemographicInfoHash() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportLessDemographicInfoHash() {
+        return reportLessDemographicInfoHash;
+    }
 
-    public void setReportLessDemographicInfoHash(String reportLessDemographicInfoHash) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportLessDemographicInfoHash(String reportLessDemographicInfoHash) {
+        this.reportLessDemographicInfoHash = reportLessDemographicInfoHash;
+    }
 
-    public String getReportStatus() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportStatus() {
+        return reportStatus;
+    }
 
-    public void setReportStatus(String reportStatus) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportStatus(String reportStatus) {
+        this.reportStatus = reportStatus;
+    }
 
-    public String getReportFile() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getReportFile() {
+        return reportFile;
+    }
 
-    public void setReportFile(String reportFile) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportFile(String reportFile) {
+        this.reportFile = reportFile;
+    }
 
-    public String getSourceFacility() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getSourceFacility() {
+        return sourceFacility;
+    }
 
-    public void setSourceFacility(String sourceFacility) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSourceFacility(String sourceFacility) {
+        this.sourceFacility = sourceFacility;
+    }
 
-    public String getUnmatchedProviders() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getUnmatchedProviders() {
+        return unmatchedProviders;
+    }
 
-    public void setUnmatchedProviders(String unmatchedProviders) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setUnmatchedProviders(String unmatchedProviders) {
+        this.unmatchedProviders = unmatchedProviders;
+    }
 
-    public Integer getNumDuplicatesReceived() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getNumDuplicatesReceived() {
+        return numDuplicatesReceived;
+    }
 
-    public void setNumDuplicatesReceived(Integer numDuplicatesReceived) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setNumDuplicatesReceived(Integer numDuplicatesReceived) {
+        this.numDuplicatesReceived = numDuplicatesReceived;
+    }
 
-    public Date getReportDate() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Date getReportDate() {
+        return reportDate;
+    }
 
-    public void setReportDate(Date reportDate) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setReportDate(Date reportDate) {
+        this.reportDate = reportDate;
+    }
 
-    public Integer getParentReport() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getParentReport() {
+        return parentReport;
+    }
 
-    public void setParentReport(Integer parentReport) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setParentReport(Integer parentReport) {
+        this.parentReport = parentReport;
+    }
 
-    public Integer getHrmCategoryId() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getHrmCategoryId() {
+        return hrmCategoryId;
+    }
 
-    public void setHrmCategoryId(Integer hrmCategoryId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setHrmCategoryId(Integer hrmCategoryId) {
+        this.hrmCategoryId = hrmCategoryId;
+    }
 
-    public String getDescription() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getDescription() {
+        return description;
+    }
 
-    public void setDescription(String description) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setDescription(String description) {
+        this.description = description;
+    }
 
-    public String getFormattedName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getFormattedName() {
+        return formattedName;
+    }
 
-    public void setFormattedName(String formattedName) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setFormattedName(String formattedName) {
+        this.formattedName = formattedName;
+    }
 
-    public String getDob() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getDob() {
+        return dob;
+    }
 
-    public void setDob(String dob) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setDob(String dob) {
+        this.dob = dob;
+    }
 
-    public String getGender() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getGender() {
+        return gender;
+    }
 
-    public void setGender(String gender) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setGender(String gender) {
+        this.gender = gender;
+    }
 
-    public String getHcn() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getHcn() {
+        return hcn;
+    }
 
-    public void setHcn(String hcn) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setHcn(String hcn) {
+        this.hcn = hcn;
+    }
 
-    public String getRecipientName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getRecipientName() {
+        return recipientName;
+    }
 
-    public void setRecipientName(String recipientName) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setRecipientName(String recipientName) {
+        this.recipientName = recipientName;
+    }
 
-    public String getRecipientId() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getRecipientId() {
+        return recipientId;
+    }
 
-    public void setRecipientId(String recipientId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setRecipientId(String recipientId) {
+        this.recipientId = recipientId;
+    }
 
-    public String getRecipientProviderNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getRecipientProviderNo() {
+        return recipientProviderNo;
+    }
 
-    public void setRecipientProviderNo(String recipientProviderNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setRecipientProviderNo(String recipientProviderNo) {
+        this.recipientProviderNo = recipientProviderNo;
+    }
 
-    public String getClassName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getClassName() {
+        return className;
+    }
 
-    public void setClassName(String className) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setClassName(String className) {
+        this.className = className;
+    }
 
-    public String getSubClassName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getSubClassName() {
+        return subClassName;
+    }
 
-    public void setSubClassName(String subClassName) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSubClassName(String subClassName) {
+        this.subClassName = subClassName;
+    }
 
-    public String getSourceFacilityReportNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getSourceFacilityReportNo() {
+        return sourceFacilityReportNo;
+    }
 
-    public void setSourceFacilityReportNo(String sourceFacilityReportNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSourceFacilityReportNo(String sourceFacilityReportNo) {
+        this.sourceFacilityReportNo = sourceFacilityReportNo;
+    }
 
-    public String getDisplayName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getDisplayName() {
+        return displayName;
+    }
 
-    public void setDisplayName(String displayName) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
 
-    public List<HRMDocumentToDemographic> getMatchedDemographics() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public List<HRMDocumentToDemographic> getMatchedDemographics() {
+        return matchedDemographics;
+    }
 
-    public void setMatchedDemographics(List<HRMDocumentToDemographic> matchedDemographics) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setMatchedDemographics(List<HRMDocumentToDemographic> matchedDemographics) {
+        this.matchedDemographics = matchedDemographics;
+    }
 
-    public Set<HRMDocumentToProvider> getMatchedProviders() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Set<HRMDocumentToProvider> getMatchedProviders() {
+        return matchedProviders;
+    }
 
-    public void setMatchedProviders(Set<HRMDocumentToProvider> matchedProviders) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setMatchedProviders(Set<HRMDocumentToProvider> matchedProviders) {
+        this.matchedProviders = matchedProviders;
+    }
 
-    public Set<HRMDocumentSubClass> getAccompanyingSubClasses() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Set<HRMDocumentSubClass> getAccompanyingSubClasses() {
+        return accompanyingSubClasses;
+    }
 
-    public void setAccompanyingSubClasses(Set<HRMDocumentSubClass> accompanyingSubClasses) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-     
-    public static final Comparator<HRMDocument> HRM_DATE_COMPARATOR = null;
-
-     
-    public static final Comparator<HRMDocument> REPORT_DATE_COMPARATOR = null;
-
-     
-    public static final Comparator<HRMDocument> HRM_TYPE_COMPARATOR = null;
-
+    public void setAccompanyingSubClasses(Set<HRMDocumentSubClass> accompanyingSubClasses) {
+        this.accompanyingSubClasses = accompanyingSubClasses;
+    }
 }

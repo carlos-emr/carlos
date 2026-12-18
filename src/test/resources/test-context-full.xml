@@ -245,6 +245,7 @@
                 <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider</value>
                 <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentComment</value>
                 <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory</value>
+                <value>io.github.carlos_emr.carlos.hospitalReportManager.model.HrmSubClassMapping</value>
                 <!-- Scheduling entities for ScheduleDao integration tests -->
                 <value>io.github.carlos_emr.carlos.commn.model.RSchedule</value>
                 <!-- Phase 3 batch: Property, DemographicExt, SystemMessage, etc. -->

@@ -7,11 +7,20 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
 
 import jakarta.persistence.Entity;
@@ -21,30 +30,51 @@ import jakarta.persistence.Id;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
+/**
+ * Hospital Report Manager category definition mapped to table {@code HRMCategory}.
+ *
+ * @since 2026-12-18
+ */
 @Entity
 public class HRMCategory extends AbstractModel<Integer> {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
+
     private String categoryName;
     private String subClassNameMnemonic;
     private String sendingFacilityId;
 
-    public HRMCategory() {}
+    public HRMCategory() {
+    }
 
     @Override
-    public Integer getId() { return null; }
+    public Integer getId() {
+        return id;
+    }
 
-    public String getCategoryName() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getCategoryName() {
+        return categoryName;
+    }
 
-    public void setCategoryName(String categoryName) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setCategoryName(String categoryName) {
+        this.categoryName = categoryName;
+    }
 
-    public String getSubClassNameMnemonic() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getSubClassNameMnemonic() {
+        return subClassNameMnemonic;
+    }
 
-    public void setSubClassNameMnemonic(String subClassNameMnemonic) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setSubClassNameMnemonic(String subClassNameMnemonic) {
+        this.subClassNameMnemonic = subClassNameMnemonic;
+    }
 
-    public String getSendingFacilityId() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getSendingFacilityId() {
+        return sendingFacilityId;
+    }
 
-    public void setSendingFacilityId(String sendingFacilityId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
+    public void setSendingFacilityId(String sendingFacilityId) {
+        this.sendingFacilityId = sendingFacilityId;
+    }
 }

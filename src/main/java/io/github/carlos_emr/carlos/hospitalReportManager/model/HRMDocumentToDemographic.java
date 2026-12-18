@@ -7,22 +7,37 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
-
-import java.util.Date;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
+/**
+ * Link between an HRM document and a patient demographic record ({@code HRMDocumentToDemographic}).
+ *
+ * <p>The MariaDB generated virtual column {@code cds_patient_key} is deliberately left unmapped.</p>
+ *
+ * @since 2026-12-18
+ */
 @Entity
 public class HRMDocumentToDemographic extends AbstractModel<Integer> {
 
@@ -34,19 +49,35 @@ public class HRMDocumentToDemographic extends AbstractModel<Integer> {
     private Integer hrmDocumentId;
     private Date timeAssigned;
 
+    public HRMDocumentToDemographic() {
+    }
+
     @Override
-    public Integer getId() { return null; }
+    public Integer getId() {
+        return id;
+    }
 
-    public Integer getDemographicNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getDemographicNo() {
+        return demographicNo;
+    }
 
-    public void setDemographicNo(Integer demographicNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setDemographicNo(Integer demographicNo) {
+        this.demographicNo = demographicNo;
+    }
 
-    public Date getTimeAssigned() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getHrmDocumentId() {
+        return hrmDocumentId;
+    }
 
-    public void setTimeAssigned(Date timeAssigned) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setHrmDocumentId(Integer hrmDocumentId) {
+        this.hrmDocumentId = hrmDocumentId;
+    }
 
-    public Integer getHrmDocumentId() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Date getTimeAssigned() {
+        return timeAssigned;
+    }
 
-    public void setHrmDocumentId(Integer hrmDocumentId) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
+    public void setTimeAssigned(Date timeAssigned) {
+        this.timeAssigned = timeAssigned;
+    }
 }
