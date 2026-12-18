@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupService.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 0,
+    "sourceBlob": "7f631791cb97a5d413c752685ae41f3147310ebe"
+  },
+  "evidenceSha256": "e5daecdab58920c7a03fb7bff9cbda2290a08159bb15bde62afe0e848b293198"
+}

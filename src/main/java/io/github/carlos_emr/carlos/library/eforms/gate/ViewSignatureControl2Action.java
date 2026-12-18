@@ -27,7 +27,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -65,6 +67,10 @@ public final class ViewSignatureControl2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+
+        request.setAttribute("eformSignatureEnabled",
+                CarlosProperties.getInstance().isEFormSignatureEnabled());
+        request.setAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         return SUCCESS;
     }
 }

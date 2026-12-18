@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketPrint2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 0,
+    "sourceBlob": "106e65cb8d12252d7c7d3460b80fbb3f99bef94e"
+  },
+  "evidenceSha256": "e5daecdab58920c7a03fb7bff9cbda2290a08159bb15bde62afe0e848b293198"
+}

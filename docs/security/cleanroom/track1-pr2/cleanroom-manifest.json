@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "prGroup": "track1-pr2-eforms-consultations",
+  "cleanBaseSha": "ef4343dede635412568ea7d823cd59e65e54af35",
+  "cleanBaseManifestSha256": "7b0a6324cde244530351fdff374f02e69a0b8ec9376cd1528bb21d30bb6322d3",
+  "enrolledRunKeys": [
+    {
+      "pubkeyFile": "track1-roleb-20261218T054818Z-pubkey.pem",
+      "sha256": "052721d98009964681d2e2acac6e49f4216f009925705c2c5160bcc84d59f204"
+    }
+  ],
+  "seals": [
+    {
+      "stem": "batch-4a-r1"
+    },
+    {
+      "stem": "batch-4b-r1"
+    },
+    {
+      "stem": "batch-5-r1"
+    }
+  ]
+}

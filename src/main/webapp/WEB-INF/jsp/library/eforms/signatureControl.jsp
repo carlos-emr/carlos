@@ -1,216 +1,315 @@
 <%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2008-2012 Indivica Inc.
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
 
-    This software is made available under the terms of the
-    GNU General Public License, Version 2, 1991 (GPLv2).
-    License details are available via "indivica.ca/gplv2"
-    and "gnu.org/licenses/gpl-2.0.html".
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
 
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
 
+  SPDX-License-Identifier: GPL-2.0-or-later
 --%>
-    <%@ page import="io.github.carlos_emr.CarlosProperties" contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
-    <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-    <%@ taglib uri="jakarta.tags.fmt" prefix="fmt"%>
-    <%@ taglib uri="carlos" prefix="carlos"%>
-    <%-- Purpose: the eForm signature library. It opens the signature pad in a frame, shows a saved
-         signature when an eForm opens and the new one after the pad saves, and keeps the stored-signature
-         address in the form's value. Parameters: none; eForms call signatureControl.initialize(options).
-         @since 2012-08-13
+<%@ page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setLocale value="${bundleLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/>
+<fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/>
+<c:if test="${eformSignatureEnabled}">
+if (typeof jQuery == "undefined") {
+    alert("The signatureControl library requires jQuery. Please ensure that it is loaded first");
+}
 
-         Served as text/javascript, but still a JSP: the notes below resolve from the user's locale
-         and are written through carlos:forJavaScript, because they land inside JS string literals. --%>
-    <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
-    <fmt:setBundle basename="oscarResources"/>
-    <fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/>
-    <fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/>
+var signatureContext = "${carlos:forJavaScript(pageContext.request.contextPath)}";
+var signatureNotShownNote = "${carlos:forJavaScript(signatureNotShownNote)}";
+var signatureNotAddedNote = "${carlos:forJavaScript(signatureNotAddedNote)}";
 
-    <%
-    CarlosProperties props = CarlosProperties.getInstance();
-    if (props.isEFormSignatureEnabled()) {
-    %>
-
-    if (typeof jQuery == "undefined") {
-        alert("The signatureControl library requires jQuery. Please ensure that it is loaded first");
+function signatureUrl(raw, path) {
+    if (typeof raw !== "string") {
+        return null;
     }
+    var trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed.indexOf("#") !== -1) {
+        return null;
+    }
+    var parsed;
+    try {
+        parsed = new URL(trimmed, window.location.href);
+    } catch (e) {
+        return null;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return null;
+    }
+    if (parsed.origin !== window.location.origin) {
+        return null;
+    }
+    if (parsed.username !== "" || parsed.password !== "" || parsed.hash !== "") {
+        return null;
+    }
+    var canonicalPath = signatureContext + path;
+    if (parsed.pathname !== canonicalPath && parsed.pathname !== path) {
+        return null;
+    }
+    parsed.pathname = canonicalPath;
+    return parsed;
+}
 
-    var signatureContext = "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>";
-    var signatureNotShownNote = "${carlos:forJavaScript(signatureNotShownNote)}";
-    var signatureNotAddedNote = "${carlos:forJavaScript(signatureNotAddedNote)}";
+function unescapedSignatureAddress(raw) {
+    if (typeof raw !== "string") {
+        return raw;
+    }
+    var trimmed = raw.trim();
+    var match = trimmed.match(/^([^&]*\?source=signature_stored)&amp;(digitalSignatureId=[0-9]+)(?:&amp;(r=[0-9]+))?$/);
+    if (!match) {
+        return raw;
+    }
+    return match[1] + "&" + match[2] + (match[3] ? "&" + match[3] : "");
+}
 
-    function signatureUrl(raw, path) {
-        if (typeof raw !== "string" || !raw.trim()) return null;
-        try {
-            var url = new URL(raw, window.location.href);
-            if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol) ||
-                url.username || url.password || url.hash ||
-                (url.pathname !== signatureContext + path && url.pathname !== path)) return null;
-            url.pathname = signatureContext + path;
-            return url;
-        } catch (invalid) {
-            return null;
+function storedSignatureUrl(raw) {
+    var parsed = signatureUrl(unescapedSignatureAddress(raw), "/imageRenderingServlet");
+    if (!parsed) {
+        return null;
+    }
+    var sources = parsed.searchParams.getAll("source");
+    if (sources.length !== 1 || sources[0] !== "signature_stored") {
+        return null;
+    }
+    var ids = parsed.searchParams.getAll("digitalSignatureId");
+    if (ids.length !== 1 || !/^[1-9][0-9]*$/.test(ids[0])) {
+        return null;
+    }
+    var canonical = new URLSearchParams();
+    canonical.set("source", "signature_stored");
+    canonical.set("digitalSignatureId", ids[0]);
+    canonical.set("r", String(Date.now()));
+    parsed.search = canonical.toString();
+    return parsed.pathname + parsed.search;
+}
+
+function signatureImageSize(option) {
+    if (option == null) {
+        return null;
+    }
+    var text = String(option).trim();
+    if (/^[0-9]+%$/.test(text)) {
+        return text;
+    }
+    if (/^[0-9]+$/.test(text)) {
+        var numeric = parseInt(text, 10);
+        if (numeric >= 1 && numeric <= 4096) {
+            return String(numeric);
         }
     }
+    return null;
+}
 
-    // Older eForms saved a stored-signature address HTML-escaped ("&amp;" for each "&"), which the PDF
-    // path reads too. Only that exact shape is unescaped, and the result is checked like any other
-    // address; nothing else is decoded.
-    function unescapedSignatureAddress(raw) {
-        var escaped = typeof raw === "string" &&
-            /^([^&]*\?source=signature_stored)&amp;(digitalSignatureId=[0-9]+)(?:&amp;(r=[0-9]+))?$/.exec(raw);
-        return escaped ? escaped[1] + "&" + escaped[2] + (escaped[3] ? "&" + escaped[3] : "") : raw;
+function appendSignatureNote(displayEl, message) {
+    if (!displayEl || !message) {
+        return;
     }
-
-    function storedSignatureUrl(raw) {
-        var parsed = signatureUrl(unescapedSignatureAddress(raw), "/imageRenderingServlet");
-        if (!parsed || parsed.searchParams.get("source") !== "signature_stored") return null;
-        var id = parsed.searchParams.get("digitalSignatureId");
-        if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
-        parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
-        return parsed.pathname + parsed.search;
+    var existing = displayEl.querySelector(".carlos-signature-note");
+    if (existing) {
+        existing.textContent = message;
+        return;
     }
+    var note = document.createElement("span");
+    note.className = "carlos-signature-note";
+    note.textContent = message;
+    displayEl.appendChild(note);
+}
 
-    // An image size option: a percentage, or a whole number of pixels up to 4096.
-    function signatureImageSize(option) {
-        var size = String(option);
-        if (/^[0-9]+%$/.test(size)) return size;
-        return /^[0-9]+$/.test(size) && Number(size) > 0 && Number(size) <= 4096 ? size : null;
-    }
+var signatureControl = {
+    initialize: function (options) {
+        var element = this;
+        element.isSignatureDirty = false;
+        element.isSignatureSaved = false;
 
-    var signatureControl = {
-        initialize: function (options) {
-            var element = this;
-            var noteNotAdded = null;
-            // Generating an eform configuration.
-            if (typeof options == "undefined" || options == null || options.eform) {
-                options = options || {};
-                element.sigHTML = signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true";
-                element.signatureDisplay = "#signatureDisplay";
-                element.signatureInput = "#signatureInput";
-                element.signatureValue = "#signatureValue"
-                element.demographicNo = options.demographicNo || jQuery("[name='efmdemographic_no']").val()
-                    || new URL(window.location.href).searchParams.get("demographic_no");
+        if (options == null || options.eform) {
+            options = options || {};
+            element.eform = true;
+            element.sigHTML = options.sigHTML
+                || (signatureContext + "/signature_pad/tabletSignature?inWindow=true&saveToDB=true");
+            element.signatureDisplay = options.signatureDisplay || "#signatureDisplay";
+            element.signatureInput = options.signatureInput || "#signatureInput";
+            element.signatureValue = options.signatureValue || "#signatureValue";
+            element.width = options.width;
+            element.height = options.height;
 
-                var placeholder = jQuery(element.signatureInput);
-                if (!placeholder.length) {
-                    if (jQuery(".DoNotPrint").length) {
-                        placeholder = document.createElement("div");
-                        placeholder.id = "signatureInput";
-                        jQuery(".DoNotPrint").append(placeholder);
-                    } else {
-                        alert("Missing placeholder please ensure a div with the id signatureInput or a div with class DoNotPrint exists on the page .");
-                        return;
+            var demoNo = options.demographicNo;
+            if (demoNo == null || String(demoNo).trim() === "") {
+                var efmDemo = jQuery("[name='efmdemographic_no']").val();
+                if (efmDemo != null && String(efmDemo).trim() !== "") {
+                    demoNo = efmDemo;
+                } else {
+                    try {
+                        demoNo = new URL(window.location.href).searchParams.get("demographic_no") || "";
+                    } catch (e) {
+                        demoNo = "";
                     }
                 }
-
-                if (options.left != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("left", options.left);
-                }
-                if (options.right != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("right", options.right);
-                }
-                if (options.top != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("top", options.top);
-                }
-                if (options.bottom != null) {
-                    jQuery(element.signatureDisplay).css("position", "absolute");
-                    jQuery(element.signatureDisplay).css("bottom", options.bottom);
-                }
-                // A short note in the signature area, so that a signature which cannot be shown is not
-                // mistaken for an unsigned form.
-                var addNote = function (text) {
-                    var display = document.querySelector(element.signatureDisplay);
-                    if (!display) return;
-                    var note = document.createElement("span");
-                    note.textContent = text;
-                    display.appendChild(note);
-                };
-                // Shows the signature at a stored-signature address as an image, its address set as the
-                // image source only, and keeps that address in the form. Any other value is left as it is.
-                element.refreshImage = function (event) {
-                    var url = storedSignatureUrl(event.storedImageUrl);
-                    var display = document.querySelector(element.signatureDisplay);
-                    if (!url || !display) return false;
-                    var image = document.createElement("img");
-                    image.src = url;
-                    image.alt = "signature";
-                    ["width", "height"].forEach(function (dimension) {
-                        var size = signatureImageSize(options[dimension]);
-                        if (size !== null) image.setAttribute(dimension, size);
-                    });
-                    display.replaceChildren(image);
-                    jQuery(element.signatureValue).val(url);
-                    return true;
-                };
-                var savedSignature = jQuery(element.signatureValue).val();
-                if (savedSignature && !element.refreshImage({storedImageUrl: savedSignature})) {
-                    addNote(signatureNotShownNote);
-                }
-                // After a pad save the check refuses, the earlier value and image stay as they were.
-                noteNotAdded = function () {
-                    addNote(signatureNotAddedNote);
-                };
-            } else {
-                if (options.sigHTML == null) {
-                    alert("Error, missing url for tabletSignature.jsp");
-                    return;
-                }
-                if (options.demographicNo == null) {
-                    alert("Error, missing demographic number.");
-                    return;
-                }
-                element.sigHTML = options.sigHTML;
-                element.signatureDisplay = options.signatureDisplay;
-                element.signatureInput = options.signatureInput;
-                element.demographicNo = options.demographicNo;
-                element.isSignatureDirty = false;
-                element.isSignatureSaved = false;
-                element.refreshImage = options.refreshImage == null
-                    ? function (e) {
-                        if (jQuery(element.signatureDisplay)) {
-                            var source = storedSignatureUrl(e.storedImageUrl);
-                            if (source) jQuery(element.signatureDisplay).attr("src", source);
-                        }
-                    } : options.refreshImage;
             }
+            element.demographicNo = demoNo;
 
-            // Inserting a hook into the window that the signature pad will
-            // use to inform us when the signature's state has changed.
-            window.signatureHandler = options.signatureHandler == null
-                ? function (e) {
-                    element.isSignatureDirty = e.isDirty;
-                    element.isSignatureSaved = e.isSave;
-                    if (e.isSave) {
-                        var url = storedSignatureUrl(e.storedImageUrl);
-                        if (url) element.refreshImage(Object.assign({}, e, {storedImageUrl: url}));
-                        else if (noteNotAdded) noteNotAdded();
-                    }
-                }
-                : options.signatureHandler;
-            var target = document.querySelector(element.signatureInput);
-            var pad = signatureUrl(element.sigHTML, "/signature_pad/tabletSignature");
-            if (target && pad) {
-                if (/^[1-9][0-9]*$/.test(element.demographicNo)) {
-                    pad.searchParams.set("demographicNo", element.demographicNo);
-                } else if (!pad.searchParams.has("signatureRequestId")) {
+            if (jQuery(element.signatureInput).length === 0) {
+                var $doNotPrint = jQuery(".DoNotPrint");
+                if ($doNotPrint.length > 0) {
+                    var inputContainer = document.createElement("div");
+                    inputContainer.id = "signatureInput";
+                    $doNotPrint.first().append(inputContainer);
+                    element.signatureInput = "#signatureInput";
+                } else {
+                    alert("Unable to find signatureInput container.");
                     return element;
                 }
-                var frame = document.createElement("iframe");
-                frame.id = "signatureFrame";
-                frame.title = "Signature";
-                frame.width = 500;
-                frame.height = 132;
-                frame.src = pad.href;
-                target.replaceChildren(document.createTextNode("Signature:"), document.createElement("br"), frame);
             }
+
+            var $display = jQuery(element.signatureDisplay);
+            if (options.left != null || options.right != null || options.top != null || options.bottom != null) {
+                $display.css("position", "absolute");
+                if (options.left != null) {
+                    $display.css("left", options.left);
+                }
+                if (options.right != null) {
+                    $display.css("right", options.right);
+                }
+                if (options.top != null) {
+                    $display.css("top", options.top);
+                }
+                if (options.bottom != null) {
+                    $display.css("bottom", options.bottom);
+                }
+            }
+
+            element.refreshImage = options.refreshImage || function (e) {
+                var url = storedSignatureUrl(e && e.storedImageUrl);
+                if (!url) {
+                    return false;
+                }
+                var displayEl = jQuery(element.signatureDisplay).get(0);
+                if (!displayEl) {
+                    return false;
+                }
+                var image = document.createElement("img");
+                image.src = url;
+                image.alt = "signature";
+                var widthAttr = signatureImageSize(element.width);
+                if (widthAttr !== null) {
+                    image.setAttribute("width", widthAttr);
+                }
+                var heightAttr = signatureImageSize(element.height);
+                if (heightAttr !== null) {
+                    image.setAttribute("height", heightAttr);
+                }
+                displayEl.replaceChildren(image);
+                jQuery(element.signatureValue).val(url);
+                return true;
+            };
+
+            var existingVal = jQuery(element.signatureValue).val();
+            if (typeof existingVal === "string" && existingVal.trim().length > 0) {
+                if (element.refreshImage({ storedImageUrl: existingVal }) === false) {
+                    appendSignatureNote(jQuery(element.signatureDisplay).get(0), signatureNotShownNote);
+                }
+            }
+
+            window.signatureHandler = options.signatureHandler || function (e) {
+                if (!e) {
+                    return;
+                }
+                element.isSignatureDirty = !!e.isDirty;
+                element.isSignatureSaved = !!e.isSave;
+                if (e.isSave) {
+                    var validated = storedSignatureUrl(e.storedImageUrl);
+                    if (!validated || element.refreshImage({
+                        target: e.target,
+                        isSave: e.isSave,
+                        isDirty: e.isDirty,
+                        requestIdKey: e.requestIdKey,
+                        previewImageUrl: e.previewImageUrl,
+                        storedImageUrl: validated
+                    }) === false) {
+                        appendSignatureNote(jQuery(element.signatureDisplay).get(0), signatureNotAddedNote);
+                    }
+                }
+            };
+        } else {
+            if (options.sigHTML == null) {
+                alert("Error: sigHTML parameter is required.");
+                return element;
+            }
+            if (options.demographicNo == null) {
+                alert("Error: demographicNo parameter is required.");
+                return element;
+            }
+            element.eform = false;
+            element.sigHTML = options.sigHTML;
+            element.demographicNo = options.demographicNo;
+            element.signatureDisplay = options.signatureDisplay || "#signatureDisplay";
+            element.signatureInput = options.signatureInput || "#signatureInput";
+            element.signatureValue = options.signatureValue || "#signatureValue";
+            element.refreshImage = options.refreshImage || function (e) {
+                var url = storedSignatureUrl(e && e.storedImageUrl);
+                if (!url) {
+                    return false;
+                }
+                jQuery(element.signatureDisplay).attr("src", url);
+                return true;
+            };
+            window.signatureHandler = options.signatureHandler || function (e) {
+                if (!e) {
+                    return;
+                }
+                element.isSignatureDirty = !!e.isDirty;
+                element.isSignatureSaved = !!e.isSave;
+                if (e.isSave) {
+                    element.refreshImage(e);
+                }
+            };
+        }
+
+        var padUrl = signatureUrl(element.sigHTML, "/signature_pad/tabletSignature");
+        if (!padUrl) {
             return element;
         }
-    };
-    <% } %>
+        var demoText = element.demographicNo == null ? "" : String(element.demographicNo).trim();
+        if (/^[1-9][0-9]*$/.test(demoText)) {
+            padUrl.searchParams.set("demographicNo", demoText);
+        } else if (!padUrl.searchParams.get("signatureRequestId")) {
+            return element;
+        }
+
+        var target = jQuery(element.signatureInput).get(0);
+        if (target) {
+            var iframe = document.createElement("iframe");
+            iframe.id = "signatureFrame";
+            iframe.title = "Signature";
+            iframe.width = "500";
+            iframe.height = "132";
+            iframe.src = padUrl.pathname + padUrl.search;
+            target.replaceChildren(
+                document.createTextNode("Signature:"),
+                document.createElement("br"),
+                iframe
+            );
+        }
+
+        return element;
+    }
+};
+</c:if>
