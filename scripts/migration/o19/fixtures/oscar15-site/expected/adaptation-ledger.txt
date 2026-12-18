@@ -1,8 +1,8 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-9+be2bc4fd, province on
+manifest o19map-11+97ff737d, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
-tables: 89 archive, 338 copy, 27 drop, 40 merge, 17 reference, 13 unknown
-columns: 11 adaptive, 7 needs-ruling, 0 archived, 13 dropped, 4 absent
+tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 14 dropped, 4 absent
 
 Decisions only: names, declared types and dated OSCAR scripts; no row is read.
 adaptive      copied into CARLOS's column of the same name
@@ -121,11 +121,11 @@ CtlRelationships                         reference  CARLOS's own rows stand in t
 custom_filter                            copy       copied id for id
 custom_filter_assignees                  copy       copied id for id
 custom_filter_providers                  copy       copied id for id
-CVCImmunization                          unknown    not in the manifest: preserved whole at o19_archive.CVCImmunization and as the live table import_archived_CVCImmunization, once --accept unknown-as-archive is given
-CVCMapping                               unknown    not in the manifest: preserved whole at o19_archive.CVCMapping and as the live table import_archived_CVCMapping, once --accept unknown-as-archive is given
-CVCMedication                            unknown    not in the manifest: preserved whole at o19_archive.CVCMedication and as the live table import_archived_CVCMedication, once --accept unknown-as-archive is given
-CVCMedicationGTIN                        unknown    not in the manifest: preserved whole at o19_archive.CVCMedicationGTIN and as the live table import_archived_CVCMedicationGTIN, once --accept unknown-as-archive is given
-CVCMedicationLotNumber                   unknown    not in the manifest: preserved whole at o19_archive.CVCMedicationLotNumber and as the live table import_archived_CVCMedicationLotNumber, once --accept unknown-as-archive is given
+CVCImmunization                          copy       copied id for id
+CVCMapping                               copy       copied id for id
+CVCMedication                            copy       copied id for id
+CVCMedicationGTIN                        copy       copied id for id
+CVCMedicationLotNumber                   copy       copied id for id
 dashboard                                copy       copied id for id
 dataExport                               copy       copied id for id
 default_issue                            copy       copied id for id
@@ -148,7 +148,8 @@ demographicstudy                         copy       copied id for id
 Department                               copy       copied id for id
 desannualreviewplan                      copy       copied id for id
 desaprisk                                copy       copied id for id
-DHIRSubmissionLog                        unknown    not in the manifest: preserved whole at o19_archive.DHIRSubmissionLog and as the live table import_archived_DHIRSubmissionLog, once --accept unknown-as-archive is given
+DHIRSubmissionLog                        copy       copied id for id
+  DHIRSubmissionLog.contentLocation      dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_contentLocation
 diagnosticcode                           reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.diagnosticcode
 DigitalSignature                         copy       copied id for id
   DigitalSignature.ModuleType            absent       mapped, but not in this dump: the CARLOS column takes its default
@@ -576,11 +577,14 @@ waitingList                              copy       copied id for id
 waitingListName                          copy       copied id for id
 workflow                                 copy       copied id for id
 
-69 table(s) of the manifest are not in this dump.
+81 table(s) of the manifest are not in this dump.
 CARLOS's own (empty or seeded) tables stand:
-  complaint ContactType cr_iprange demographicSite doc_category doc_manager
-  EncounterType form_hsfo_visit formBCAR2007 functionalCentreAdmission
-  group_note_link hsfo_patient hsfo_system icd10 incident lst_aboriginal
+  AppointmentSearch complaint consultationRequestExtArchive
+  consultationRequestsArchive ContactType cr_iprange demographicSite
+  doc_category doc_manager DocumentExtraReviewer EFormDocs EncounterType
+  erefer_attachment erefer_attachment_data form_boolean_value form_hsfo_visit
+  formBCAR2007 formRourke2017 functionalCentreAdmission group_note_link
+  hsfo_patient hsfo_system icd10 incident ISO36612 lst_aboriginal
   lst_actions_content lst_bed_type lst_casestatus lst_complaint_method
   lst_complaint_outcome lst_complaint_section lst_complaint_source
   lst_complaint_subsection lst_componentofservice lst_country
@@ -593,6 +597,6 @@ CARLOS's own (empty or seeded) tables stand:
   lst_reasonnoadmit lst_referredby lst_referredto lst_room_type lst_shelter
   lst_shelter_standards lst_sourceincome lst_statusincanada lst_title
   lst_transportation_type MyGroupProgram OcanClientForm OcanClientFormData
-  phr_actions phr_document_ext phr_documents preventionsBilling
-  ProgramContactType ProgramEncounterType secSite site_role_mpg specialty
-  uploadfile_from
+  phr_actions phr_document_ext phr_documents PreventionReport
+  preventionsBilling ProgramContactType ProgramEncounterType rbt_groups
+  secSite site_role_mpg specialty uploadfile_from

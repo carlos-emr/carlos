@@ -45,9 +45,25 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# The post-copy step now derives clinic settings from imported facilities.
-# Do not resume a partial copy that may have skipped this step.
-SCHEMA_MAP_VERSION = "o19map-10"
+# Earlier imports may already have archived a table we now copy live.
+SCHEMA_MAP_VERSION = "o19map-11"
+
+# Additional source tables from upstream stable (#7152). These have empty
+# live targets and are optional on older dumps. Keep SystemPreferences on
+# the review/archive path: Flyway seeds it and the roles step updates the
+# four clinic settings from the imported Facility rows.
+STABLE_SOURCE_COMMIT = "b425be066fa17f7dff0a4e0ee58e41bf89b83d81"
+STABLE_COPY_TABLES = {
+    "common": {
+        "AppointmentSearch", "CVCImmunization", "CVCMapping", "CVCMedication",
+        "CVCMedicationGTIN", "CVCMedicationLotNumber", "DHIRSubmissionLog",
+        "DocumentExtraReviewer", "EFormDocs", "ISO36612", "PreventionReport",
+        "consultationRequestExtArchive", "consultationRequestsArchive",
+        "erefer_attachment", "erefer_attachment_data", "formRourke2017",
+        "form_boolean_value", "rbt_groups",
+    },
+    "bc": {"formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"},
+}
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2
@@ -363,6 +379,7 @@ FK_REMAP = {
     "criteria_type_option": {"CRITERIA_TYPE_ID": "criteria_type"},
     "criteria": {"CRITERIA_TYPE_ID": "criteria_type"},
     "consultationRequests": {"serviceId": "consultationServices"},
+    "consultationRequestsArchive": {"serviceId": "consultationServices"},
     "serviceSpecialists": {"serviceId": "consultationServices"},
     "tickler": {"category_id": "tickler_category"},
     # measurementType.validation is a varchar holding validations.id
@@ -983,6 +1000,7 @@ CHARSET_SCAN = {
     "tickler": ["message"],
     "messagetbl": ["thesubject", "themessage"],
     "consultationRequests": ["reason", "clinicalInfo"],
+    "consultationRequestsArchive": ["reason", "clinicalInfo"],
     "demographiccust": ["content"],
 }
 

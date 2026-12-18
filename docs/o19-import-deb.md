@@ -868,6 +868,25 @@ gate has no override.
    reviewed, so re-measuring them here would refuse every cleanup that
    followed these steps in order.
 
+## Tables from OSCAR stable
+
+With `o19map-11`, both provinces import 18 additional tables from OSCAR's
+June 2026 `stable` schema into live CARLOS tables. These include consultation
+history and its extensions, eForm document links, additional document
+reviewers, Rourke 2017 records, CVC vaccine data, DHIR submission logs and
+eReferral attachments. BC also imports `formBCAR2020`, `formBCAR2020Data`
+and `formBCAR2020Text`. The importer skips tables absent from older dumps.
+
+Export a fresh standalone preflight from the updated package before
+assessing the source. Check the adaptation ledger for the expected
+`copy` entries and spot-check linked records after import. The five
+additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
+have no native destination and remain available as archived columns.
+Populated tables outside the manifest still require review, including
+`SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)
+from the imported facilities. This update applies to new copies and does
+not move data out of a completed import's archive.
+
 ## What is preserved rather than migrated
 
 CARLOS has no home for some of what an OSCAR 19 database holds: modules it

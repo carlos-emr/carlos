@@ -3059,9 +3059,9 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     data: Dict = {}
     data["SCHEMA_MAP_VERSION"] = schema_map_version(tables, ov, province, primitives)
     data["O19_PROFILE"] = province
-    # provenance is the O19 commit only — no wall-clock stamp, so --check
-    # compares content, not the day it was generated
+    # Pin both source revisions without a wall-clock stamp.
     data["O19_SOURCE_COMMIT"] = o19_commit
+    data["O19_STABLE_SOURCE_COMMIT"] = ov.STABLE_SOURCE_COMMIT
     data["TABLES"] = tables
     data["CARLOS_COLUMNS"] = carlos_columns
     data["SEED_ROW_COUNTS"] = seeded
@@ -3660,6 +3660,30 @@ def load_o19_schema(oscar: Path, province: str) -> Schema:
                        if_not_exists_mode="union")
 
 
+def with_stable_tables(o19: Schema, carlos: Schema, province: str, ov) -> Schema:
+    """Add reviewed stable tables to the copy plan, leaving the original
+    install schema intact for patch fingerprints and adaptive columns."""
+    stable = load_schema([Path(__file__).with_name("fixtures") / "stable-tables.sql"])
+    reviewed = set().union(*ov.STABLE_COPY_TABLES.values())
+    if reviewed != stable.tables.keys():
+        raise SystemExit("stable table fixture and STABLE_COPY_TABLES differ: "
+                         + ", ".join(sorted(reviewed ^ stable.tables.keys())))
+
+    combined = Schema("union")
+    combined.tables = o19.tables.copy()
+    combined.pks = o19.pks.copy()
+    for table in sorted(ov.STABLE_COPY_TABLES["common"] |
+                        ov.STABLE_COPY_TABLES.get(province, set())):
+        if table in o19.tables:
+            raise SystemExit(f"stable table {table} already exists in the OSCAR 19 baseline")
+        if table not in carlos.tables:
+            raise SystemExit(f"stable table {table} has no CARLOS target in {province}")
+        combined.tables[table] = stable.tables[table]
+        if table in stable.pks:
+            combined.pks[table] = stable.pks[table]
+    return combined
+
+
 def province_install_tables(oscar: Path) -> Dict[str, frozenset]:
     """Each province's tables (lower-cased) as its OSCAR 19 install
     scripts create them: o19_sql_sources without the dated
@@ -3706,6 +3730,7 @@ def build_profile(oscar: Path, province: str, ov_schema,
         o19 = load_o19_schema(oscar, province)
     carlos_files = carlos_schema_files(province)
     carlos = load_schema(carlos_files)
+    o19 = with_stable_tables(o19, carlos, province, ov_schema)
 
     # comments are stripped first: a `-- note` between VALUES tuples would
     # otherwise end the tuple walk early and under-count the seed

@@ -92,7 +92,7 @@ the shipped manifests. For verification, add `--check` to generation.
 
 Outputs (generated — never hand-edit): `debian/assets/o19-manifest/
 o19map_schema.json`, `o19map_props.json`, `o19_preflight.json` (schema
-`"format": 4`, properties `"format": 1`, preflight `"format": 2`, which the
+`"format": 6`, properties `"format": 1`, preflight `"format": 2`, which the
 CLI's loader checks) and, with `--ctl-src`, the two
 marker-delimited blocks in the CLI's `o19_preflight.py` (the data block and
 the schema-patch block, below). Any O19 table
@@ -103,8 +103,8 @@ not CalVer-shaped so it can't be misread as a CARLOS release version).
 
 `--check` regenerates in memory and exits non-zero on drift (for review);
 it covers the three JSON manifests and, with `--ctl-src`, the generated
-blocks in `o19_preflight.py`. The outputs carry no wall-clock stamp, only the O19
-source commit, so an unchanged input regenerates byte-identical output.
+blocks in `o19_preflight.py`. The schema records the OSCAR 19 and `stable`
+source commits. Unchanged inputs regenerate byte-identical output.
 Credential-bearing stock defaults are never emitted (`SECRET_DEFAULT_KEYS`
 lists the keys instead; the props phase always surfaces them for review).
 
@@ -125,6 +125,24 @@ but lacks digest format 4 fails the medication transfer check. For older CLIs
 that lack the charset repair itself, `--require-exact-special-repair` makes
 the missing capability a failure. [Charset repair](https://github.com/carlos-emr/carlos-ctl/pull/18),
 [exact transfer qualification](https://github.com/carlos-emr/carlos/issues/6420)
+
+### Tables introduced on OSCAR's `stable` branch
+
+Keep `--oscar-src` at the 2020 commit. The generator adds the reviewed
+`STABLE_COPY_TABLES` from [the 2026 schema excerpt](fixtures/PROVENANCE.md)
+to each province's source tables before classification. This keeps the
+OSCAR 19 stock rows, properties and patch fingerprint reproducible.
+The excerpt supplies only the source declarations. The Flyway schema
+determines which columns have a live destination. Older dumps can omit
+any of these tables.
+
+When changing the list, check both provincial installs for seed rows and
+review foreign keys into merge tables. For example, both current and
+historical consultations must remap `serviceId` through
+`consultationServices`. The native test in `tests/test_stable_tables.py`
+copies populated examples into clones of the migrated tables and runs the
+CLI's content checks. See [the operator guide](../../../docs/o19-import-deb.md#tables-from-oscar-stable)
+for the scope of the live copies.
 
 ### Columns from other OSCAR lines: `adaptive` and `held`
 
