@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileMetrics.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 88.88888888888889,
+    "instructions": 90.95477386934674,
+    "branches": 50.0,
+    "sourceBlob": "2d5897fd53eac6fe31d121ddfcb798fde6a512ee"
+  },
+  "evidenceSha256": "21642aa2f05bf4b523c35a9118ae5df56cbb734aa1a368e951b3d634f1050efa"
+}

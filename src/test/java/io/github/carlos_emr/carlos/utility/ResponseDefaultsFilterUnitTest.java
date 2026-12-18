@@ -83,6 +83,18 @@ class ResponseDefaultsFilterUnitTest {
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/", "/login.jsp", "/login.jsp/", "/oauth2/consent//"})
+    @DisplayName("should keep dynamic entries and staff forms out of caches at both context roots")
+    void shouldPreventCaching_whenStaffPathHasAnOptionalTrailingSlash(String path) throws Exception {
+        var filter = new ResponseDefaultsFilter();
+        var request = new MockHttpServletRequest("GET", "/carlos" + path);
+        request.setContextPath("/carlos");
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> { });
+        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
     @Test
     @DisplayName("should leave caching alone for a real static file")
     void shouldLeaveCachingUnset_forStaticImage() throws Exception {
@@ -330,6 +342,22 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     @Test
+    @DisplayName("should scope the mobile return exception to the exact consent GET")
+    void shouldKeepStaffFormPolicy_whenNotRenderingMobileConsent() {
+        String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "GET", baseline))
+                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "POST", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "HEAD", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent/", "GET", baseline))
+                .isEqualTo(baseline);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/select_facility", "GET", baseline))
+                .isEqualTo(baseline);
+    }
+
+    @Test
     @DisplayName("should preserve ETag stripping and null-safe setContentType on wrapper")
     void shouldStripWeakETagAndHandleNullContentType_onResponseWrapper() {
         MockHttpServletResponse raw = new MockHttpServletResponse();
@@ -436,5 +464,33 @@ class ResponseDefaultsFilterUnitTest {
         filter.doFilter(request, response, (req, res) -> {});
 
         assertThat(response.getHeader("Cache-Control")).isNull();
+    }
+
+    @Test
+    @DisplayName("should preserve stricter downstream X-Frame-Options DENY and Referrer-Policy no-referrer")
+    void shouldPreserveStricterFrameAndReferrerHeaders_whenSetDownstream() throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/oauth2/consent");
+        request.setContextPath("/carlos");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader("X-Frame-Options", "DENY");
+            httpRes.setHeader("Referrer-Policy", "no-referrer");
+        });
+
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+
+        MockHttpServletResponse weakened = new MockHttpServletResponse();
+        filter.doFilter(request, weakened, (req, res) -> {
+            HttpServletResponse httpRes = (HttpServletResponse) res;
+            httpRes.setHeader("X-Frame-Options", "ALLOWALL");
+            httpRes.setHeader("Referrer-Policy", "unsafe-url");
+        });
+
+        assertThat(weakened.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(weakened.getHeader("Referrer-Policy")).isEqualTo("same-origin");
     }
 }

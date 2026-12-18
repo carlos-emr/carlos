@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "916dd4871c02615539de500a4bf6b20594826759c16c419918c5851fd83678f7"
+      "physicalContractSha256": "92718e01fd57841c5a3818f52b7a1235dccf5f7ca9fb604f00b664db2c5beb4c"
     },
     "bc": {
-      "physicalContractSha256": "7c24d8ee18e620e019f64b93e976d866cd05df1d2cfe1eed2e6f0e5ce3c5e291"
+      "physicalContractSha256": "237c72db81e28099e9b4b305d8568ef004177762a9b820127dd69b6fa030e223"
     }
   },
   "tables": {
@@ -407,6 +407,11 @@
     "messagelisttbl": "OPERATIONAL",
     "messagetbl": "DOCUMENT",
     "messengerMembershipLock": "OPERATIONAL",
+    "mobile_authorization": "OPERATIONAL",
+    "mobile_client": "OPERATIONAL",
+    "mobile_device": "OPERATIONAL",
+    "mobile_proof": "OPERATIONAL",
+    "mobile_revocation": "OPERATIONAL",
     "msgDemoMap": "DOCUMENT",
     "mygroup": "REFERENCE",
     "o19_imported_signature_owner": "OPERATIONAL",

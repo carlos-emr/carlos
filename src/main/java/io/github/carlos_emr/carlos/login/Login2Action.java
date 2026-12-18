@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import org.springframework.web.util.WebUtils;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -57,6 +58,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.AlertTimer;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +75,6 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.Properties;
@@ -92,6 +93,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Session management and invalidation</li>
  *   <li>Provider preference initialization</li>
  *   <li>Facility selection and assignment</li>
+ *   <li>Resuming a mobile consent request after staff authentication</li>
  *   <li>Mobile device detection and optimization</li>
  *   <li>AJAX response handling</li>
  *   <li>IP-based account lockout for failed login attempts</li>
@@ -366,6 +368,36 @@ public final class Login2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws ServletException, IOException {
+        String result = null;
+        try {
+            result = executeLogin();
+            return result;
+        } finally {
+            // The handler retains a live challenge on an incorrect OTP below the retry limit.
+            if (!mobileLoginCompleted && !"mfaHandler".equals(result)) {
+                MobileBrowser.discard(request);
+            }
+        }
+    }
+
+    /** Serialize the snapshot and invalidation with mobile staging on the original session. */
+    private HttpSession rotateStaffSession() {
+        HttpSession old = request.getSession(false);
+        if (old == null) return request.getSession();
+        synchronized (WebUtils.getSessionMutex(old)) {
+            var mobileRequests = MobileBrowser.pending(old);
+            var nonces = OAuthAuthorizationSessionState.snapshotNonces(old);
+            old.invalidate();
+            var replacement = request.getSession();
+            OAuthAuthorizationSessionState.restoreNonces(replacement, nonces);
+            MobileBrowser.restore(replacement, mobileRequests);
+            return replacement;
+        }
+    }
+
+    private boolean mobileLoginCompleted;
+
+    private String executeLogin() throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
             MiscUtils.getLogger().info("Rejected non-POST login request: method={}, remote={}, uri={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -725,7 +757,7 @@ public final class Login2Action extends ActionSupport {
             }
 
             return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, false);
 
         }
         // Authentication failure handling.
@@ -793,14 +825,7 @@ public final class Login2Action extends ActionSupport {
                                             String verifiedPasswordHash,
                                             String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
                                             long authStartEpoch) {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
+        HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(300);
         if (security.recentMfaFailures(System.currentTimeMillis()) >= MAX_PENDING_MFA_ATTEMPTS) {
             session.invalidate();
@@ -1092,7 +1117,7 @@ public final class Login2Action extends ActionSupport {
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
         return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                ajaxResponse, terminalChallenge.authStartEpoch());
+                ajaxResponse, terminalChallenge.authStartEpoch(), true);
     }
 
     /**
@@ -1321,16 +1346,17 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return the result of {@link #populateAuthenticatedSession}
      * @throws IOException if redirecting or writing the response fails
      */
     private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
                                               boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse, long authStartEpoch) throws IOException {
+                                              boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
         try {
             return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, mfaVerified);
         } catch (RuntimeException | IOException failure) {
             if (!signInAudited) {
                 try {
@@ -1370,6 +1396,7 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
@@ -1379,15 +1406,8 @@ public final class Login2Action extends ActionSupport {
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
-                                                boolean ajaxResponse, long authStartEpoch) throws IOException {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
+                                                boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
+        HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(7200);
 
         if (security != null) {
@@ -1456,6 +1476,9 @@ public final class Login2Action extends ActionSupport {
         session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
 
+        if (mfaVerified) MobileBrowser.recordMfa(session, security.getId());
+        String mobileRequest = MobileBrowser.current(request);
+        mobileLoginCompleted = true;
         auditSignIn(strAuth[0], "", ip);
 
         LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
@@ -1469,6 +1492,10 @@ public final class Login2Action extends ActionSupport {
             return buildPostAuthenticationResponse(provider, ajaxResponse, where);
         }
 
+        if (mobileRequest != null) {
+            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest));
+            return NONE;
+        }
         if ("provider".equals(where) && !ajaxResponse) {
             response.sendRedirect(buildDefaultProviderSchedulePath());
             return NONE;
