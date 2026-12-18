@@ -1,0 +1,8 @@
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+     Included inside the successful appointment response's script. Closing during
+     parsing can cancel scripts appended to the response. Keep receipt handoff
+     and clipboard updates synchronous, and refresh the day sheet just once. --%>
+document.addEventListener('DOMContentLoaded', function () {
+    try { self.opener.refresh(); } catch (e) { /* The opener may be closed or cross-origin. */ }
+    self.close();
+}, { once: true });

@@ -1,0 +1,2 @@
+# Intentional test-class exclusions from the default Surefire discovery configuration.
+# Format: fully qualified class name, one per line. All existing test classes are selected.

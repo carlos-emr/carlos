@@ -1,0 +1,467 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+
+// form_class - a part of class name
+// c_lastVisited, formId - if the form has multiple pages
+package io.github.carlos_emr.carlos.form;
+
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+
+import org.apache.struts2.ActionSupport;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ServletActionContext;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
+import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+public final class Frm2Action extends ActionSupport {
+
+    HttpServletRequest request = ServletActionContext.getRequest();
+    HttpServletResponse response = ServletActionContext.getResponse();
+    private static final String SAVE_ACTION_PREFIX = "save?";
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    Logger log = MiscUtils.getLogger();
+    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+
+    @SuppressWarnings("rawtypes")
+    public String execute() {
+
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "w", null)) {
+            throw new SecurityException("missing required sec object (_form)");
+        }
+
+        String submitType = request.getParameter("submit");
+        // Every save comes as the form page's POST. Only the read-only graph and print-all views
+        // open by GET. Refuse before the record class is constructed or any identifier is parsed.
+        if (!"POST".equals(request.getMethod()) && !isReadOnlySubmit(submitType)) {
+            response.setHeader("Allow", "POST");
+            try {
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            } catch (IOException e) {
+                log.error("Could not send 405 for a form save sent without POST", e);
+            }
+            return NONE;
+        }
+
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        int newID = -1;
+        FrmRecord rec = null;
+
+        /* submission of this form is a failure by default */
+        String where = "failure";
+        String actionForward = where;
+        boolean saveSuccess = Boolean.FALSE;
+        String formClassName = request.getParameter("form_class");
+        try {
+            rec = new FrmRecordFactory().factory(formClassName);
+        } catch (RuntimeException ex) {
+            // factory() only absorbs the reflective checked exceptions, so a record whose
+            // constructor or static initializer throws (e.g. a missing Spring bean) escapes it.
+            // That used to be caught by the method-level catch and forwarded to "failure";
+            // keep that outcome now that the lookup runs ahead of the try block.
+            log.error("Could not instantiate form {}", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            request.setAttribute("saveSuccess", saveSuccess);
+            return actionForward;
+        }
+
+        // factory() returns null by design: it is the guard on reflective instantiation and
+        // refuses any class not on ALLOWED_FORM_CLASSES, as well as one that fails to
+        // instantiate. Every use of rec below dereferences it, so a refused class raised a
+        // NullPointerException that the catch at the end of this method downgraded to the
+        // "failure" forward — surfacing to the clinician as "CARLOS Error: 500" for what is
+        // really a request naming a form this build cannot service (ALPHA reached this until
+        // FrmAlphaRecord was added, #4590; a registration left behind by a removed form still
+        // can). Answer it as a client error and stop, rather than resolving a named result
+        // after the response is written (see the direct-response contract in CLAUDE.md).
+        // Issue #3735. This runs before formId / demographic_no are parsed so a malformed
+        // request naming an unsupported class is still refused with 400 rather than a 500.
+        if (rec == null) {
+            log.warn("Unsupported form class {}", LogSafe.sanitize(formClassName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+            // The rejected class name is logged, not echoed: it is attacker-controllable
+            // request input and the container renders this message into an error page.
+            try {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "unsupported form");
+            } catch (IOException e) {
+                log.error("Could not send 400 for unsupported form class", e);
+            }
+            return NONE;
+        }
+
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+        String id = request.getParameter("formId");
+        Integer formId = null;
+
+        if (id == null || id.isEmpty()) {
+            id = request.getParameter("ID");
+        }
+
+        if (id != null && !id.isEmpty()) {
+            id = id.trim();
+            formId = Integer.parseInt(id);
+        }
+
+        try {
+
+            Integer demographicNo = Integer.parseInt(request.getParameter("demographic_no").trim());
+
+            Properties props = new Properties();
+
+            log.info("SUBMIT {}", LogSafe.sanitize(submitType)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+
+            //if we are graphing, we need to grab info from db and add it to request object
+            if ("graph".equals(submitType)) {
+                //Rourke needs to know what type of graph is being plotted
+                String graphType = request.getParameter("__graphType");
+                if (graphType != null) {
+                    rec.setGraphType(graphType);
+                }
+
+                props = rec.getGraph(loggedInInfo, demographicNo, formId);
+
+                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
+                    String name = (String) e.nextElement();
+                    request.setAttribute(name, props.getProperty(name));
+                }
+                newID = formId;
+            }
+            //if we are printing all pages of form, grab info from db and merge with current page info
+            else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
+
+                if (rec instanceof JasperReportPdfPrint) {
+                    boolean isRourkeForm2020 = true;
+                    List<Integer> pagesToPrint = new ArrayList<Integer>();
+                    List<String> cfgPages = Arrays.asList(request.getParameterValues("__cfgfile"));
+                    for (int i = 1; i <= 4; i++) {
+                        if (cfgPages.contains("rourke2017printCfgPg" + i)) {
+                            pagesToPrint.add(i);
+                            isRourkeForm2020 = false;
+                        } else {
+                            cfgPages.contains("rourke2020printCfgPg" + i);
+                            pagesToPrint.add(i);
+                        }
+                    }
+
+                    response.setContentType("application/pdf");
+                    if (isRourkeForm2020) {
+                        // Replace the print-progress popup with the PDF viewer.
+                        response.setHeader("Content-Disposition", "inline; filename=\"Rourke2020_" + formId + ".pdf\"");
+                    } else {
+                        response.setHeader("Content-Disposition", "attachment; filename=\"Rourke2017_" + formId + ".pdf\"");
+                    }
+                    writeJasperPdf((JasperReportPdfPrint) rec, loggedInInfo, demographicNo, formId, pagesToPrint);
+                    return NONE;
+                } else {
+                    props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
+
+                    String name;
+                    for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
+                        name = (String) e.nextElement();
+                        if (request.getParameter(name) == null) {
+                            request.setAttribute(name, props.getProperty(name));
+                        }
+                    }
+                    newID = formId;
+                }
+            } else if ("true".equals(request.getParameter("update"))) {
+                boolean bMulPage = request.getParameter("c_lastVisited") != null;
+                String name;
+
+                if (bMulPage) {
+                    String curPageNum = request.getParameter("c_lastVisited");
+                    String commonField = request.getParameter("commonField") != null ? request
+                            .getParameter("commonField") : "&'";
+                    curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
+                    Properties currentParam = new Properties();
+                    for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        currentParam.setProperty(name, "");
+                    }
+                    for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        // kick off the current page elements, commonField on the current page
+                        if (name.startsWith(curPageNum + "_") || (name.startsWith(commonField) && currentParam.containsKey(name))) {
+                            props.remove(name);
+                        }
+                    }
+                    props = currentParam;
+
+                }
+                //update the current record
+                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                    name = (String) varEnum.nextElement();
+                    props.setProperty(name, request.getParameter(name));
+                }
+
+                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
+                newID = rec.saveFormRecord(loggedInInfo, props);
+                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
+                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
+            } else if ("autosaveAjax".equals(request.getParameter("submit"))) {
+                quickSaveForm(rec, request, response);
+                return null;
+            } else if ("saveFormLetter".equals(request.getParameter("submit"))) {
+                if (rec instanceof FrmBCAR2020Record) {
+                    throw new SQLException(FrmBCAR2020Record.RETIRED_SAVE_MESSAGE);
+                }
+                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                    String name = (String) varEnum.nextElement();
+                    props.setProperty(name, request.getParameter(name));
+                }
+                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
+                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, request
+                        .getParameter("form_class"), "" + newID, request.getRemoteAddr(), request.getParameter("demographic_no"));
+
+                return null;
+            } else {
+                boolean bMulPage = request.getParameter("c_lastVisited") != null;
+                String name;
+
+                if (bMulPage) {
+                    String curPageNum = request.getParameter("c_lastVisited");
+                    String commonField = request.getParameter("commonField") != null ? request.getParameter("commonField") : "&'";
+                    curPageNum = curPageNum.length() > 3 ? ("" + curPageNum.charAt(0)) : curPageNum;
+
+                    //copy an old record
+                    props = rec.getFormRecord(loggedInInfo, demographicNo, formId);
+
+                    //empty the current page
+                    Properties currentParam = new Properties();
+                    for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        currentParam.setProperty(name, "");
+                    }
+                    for (Enumeration varEnum = props.propertyNames(); varEnum.hasMoreElements(); ) {
+                        name = (String) varEnum.nextElement();
+                        // kick off the current page elements, commonField on the current page
+                        if (name.startsWith(curPageNum + "_")
+                                || (name.startsWith(commonField) && currentParam.containsKey(name))) {
+                            props.remove(name);
+                        }
+                    }
+                }
+
+                //update the current record
+                for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+                    name = (String) varEnum.nextElement();
+                    props.setProperty(name, request.getParameter(name));
+                }
+
+                props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
+                newID = rec.saveFormRecord(loggedInInfo, props);
+
+                if (newID > 0) {
+                    log.info("{} new form ID {} successfully saved.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(newID))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                    saveSuccess = Boolean.TRUE;
+                } else {
+                    log.info("{} form ID {} failed to save.", LogSafe.sanitize(formClassName), LogSafe.sanitize(String.valueOf(formId))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+                }
+
+                String ip = request.getRemoteAddr();
+                LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
+                        LogConst.ADD,
+                        formClassName,
+                        "" + newID,
+                        ip,
+                        demographicNo + "");
+
+            }
+
+            /*
+             * Forward to the proper link based on the submitType if this form validates
+             * and is successfully saved.
+             */
+            if (newID > -1) {
+                String strAction = rec.findActionValue(submitType);
+                String actionUrl = rec.createActionURL(strAction, strAction, demographicNo + "", "" + newID);
+                if (actionUrl.startsWith(SAVE_ACTION_PREFIX)) {
+                    sendForwardNameRedirect(forwardNameRedirectUrl(
+                            request.getContextPath(),
+                            request.getParameter("form_link"),
+                            actionUrl));
+                    return null;
+                }
+                // A STRUTS 2 RESULT IS A NAME, NOT A PATH. createActionURL() builds a Struts 1
+                // style forward -- "printAll?demographic_no=1&formId=6" -- which was returned
+                // verbatim as the result name. No <result> is called that, so every print ended
+                // as "No result defined for action ... and result printAll?demographic_no=..."
+                // and the clinician got the error page instead of the PDF (issue #3735). The
+                // save branch above is the one case that still needs the built URL, because it
+                // redirects through /form/forwardname; every other action forwards internally,
+                // and the forward carries this request's own parameters -- demographic_no,
+                // formId, form_class, __title, __template and __cfgfile are all in the POST that
+                // FrmPDFServlet reads -- so the identifiers in the discarded query string were
+                // never what carried them.
+                actionForward = strAction;
+                // THE FORWARD CARRIES THE POST'S OWN formId, AND ON A FIRST SAVE THAT IS STILL 0.
+                // FrmPDFServlet reads the record by req.getParameter("formId") and only then
+                // overlays the posted fields, so printing a brand-new form loaded the blank
+                // defaults: anything the JSP does not post -- an unchecked box, and
+                // FrmLabReq07Record's clientRefNo, which it generates only for a positive id --
+                // came out of the printer wrong. The result locations append ${savedFormId}, and a
+                // forward's own query string takes precedence over the request's parameters of the
+                // same name, so the servlet sees the row that was just written.
+                savedFormId = newID;
+            }
+
+        } catch (Exception ex) {
+            // throw new ServletException(ex);
+            MiscUtils.getLogger().error("Exception for form {} Save failed.", LogSafe.sanitize(formClassName), ex); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+        }
+
+        log.info("Forwarding form {} to {}", LogSafe.sanitize(formClassName), LogSafe.sanitize(actionForward)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
+
+        request.setAttribute("saveSuccess", saveSuccess);
+
+        return actionForward;
+    }
+
+    private void writeJasperPdf(JasperReportPdfPrint report, LoggedInInfo loggedInInfo,
+                               Integer demographicNo, Integer formId, List<Integer> pagesToPrint) {
+        try {
+            report.PrintJasperPdf(response.getOutputStream(), loggedInInfo, demographicNo, formId, pagesToPrint);
+        } catch (RuntimeException | IOException ex) {
+            sendPdfError(ex);
+        }
+    }
+
+    private void sendPdfError(Exception failure) {
+        log.error("Could not generate form PDF", failure);
+        // Never forward an HTML result over a configured or partial PDF response.
+        if (response.isCommitted()) return;
+        response.reset();
+        try {
+            if (failure instanceof RenderingException) {
+                // The generic error JSP hides sendError messages in production. These
+                // enum-backed messages contain no record data and must remain actionable.
+                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                response.setContentType("text/plain;charset=UTF-8");
+                response.getOutputStream().write(failure.getMessage().getBytes(StandardCharsets.UTF_8));
+            } else {
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Could not generate form PDF");
+            }
+        } catch (IOException sendError) {
+            log.error("Could not send PDF generation error response", sendError);
+        }
+    }
+
+    /**
+     * The id of the record this request wrote, for the result locations to forward with.
+     *
+     * <p>Zero until a save happens, which is the same value the request already carries, so a path
+     * that saves nothing forwards unchanged.</p>
+     */
+    private int savedFormId;
+
+    /** Read by the {@code ${savedFormId}} in struts-form.xml's print and graph result locations. */
+    public int getSavedFormId() {
+        return savedFormId;
+    }
+
+    static String forwardNameRedirectUrl(String contextPath, String formLink, String actionForward) {
+        if (actionForward == null || !actionForward.startsWith(SAVE_ACTION_PREFIX)) {
+            throw new IllegalArgumentException("Form forward action must be a save action");
+        }
+
+        String redirectUrl = StringUtils.defaultString(contextPath)
+                + "/form/forwardname?form_link="
+                + URLEncoder.encode(StringUtils.defaultString(formLink), StandardCharsets.UTF_8)
+                + "&" + actionForward.substring(SAVE_ACTION_PREFIX.length()) + "&saved=true";
+        if (!RedirectValidationUtils.isValidRelativeRedirect(redirectUrl)) {
+            throw new IllegalArgumentException("Unsafe form forward redirect");
+        }
+        return redirectUrl;
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is fixed to the same-origin /form/forwardname action; form_link is URL-encoded, the remaining query comes from server-generated save action parameters, and the final URL is validated as a safe relative redirect.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is fixed to same-origin /form/forwardname; form_link is URL-encoded, save action query is server-generated, and RedirectValidationUtils validates the final URL")
+    private void sendForwardNameRedirect(String redirectUrl) throws IOException {
+        response.sendRedirect(redirectUrl);
+    }
+
+    private void quickSaveForm(FrmRecord formRecord, HttpServletRequest request, HttpServletResponse response) {
+        Properties props = new Properties();
+        for (Enumeration<String> varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
+            String name = varEnum.nextElement();
+            props.setProperty(name, request.getParameter(name));
+        }
+        props.setProperty("provider_no", LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
+        try {
+            int newFormId = formRecord.saveFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), props);
+            LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
+                    LogConst.ADD, request.getParameter("form_class"), String.valueOf(newFormId),
+                    request.getRemoteAddr(), request.getParameter("demographic_no"));
+
+
+            String newUrl = "?formname=" + props.getProperty("form_class") +
+                    "&demographic_no=" + props.getProperty("demographic_no") +
+                    (StringUtils.isNotEmpty(props.getProperty("appointmentNo")) ? "&appointmentNo=" + props.getProperty("appointmentNo") : "") +
+                    "&formId=" + newFormId;
+
+            ObjectNode jsonObject = objectMapper.createObjectNode();
+            jsonObject.put("success", true);
+            jsonObject.put("newFormId", newFormId);
+            jsonObject.put("newNewUrl", newUrl);
+            jsonObject.put("formAutosaveDate", new SimpleDateFormat("h:mm a").format(new Date()));
+            JSONUtil.jsonResponse(response, jsonObject);
+
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
+     * Every other submission saves.
+     */
+    private static boolean isReadOnlySubmit(String submit) {
+        return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
+    }
+}
