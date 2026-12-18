@@ -221,8 +221,12 @@ class TierBStubGeneratorTest(unittest.TestCase):
     def test_strips_legacy_comments_and_method_bodies(self):
         src = """/* Copyright Indivica 2011 GPL v2 */
 package io.github.carlos_emr.carlos.demo;
+import java.util.Comparator;
 public class SampleDao extends BaseDao<Item> {
     public static final int LOCK = Integer.MIN_VALUE;
+    public static final Comparator<Item> CMP = new Comparator<Item>() {
+        public int compare(Item a, Item b) { int hiddenCmp = 1; return hiddenCmp; }
+    };
     public SampleDao() {
         super(Item.class);
         // secret legacy comment
@@ -236,8 +240,10 @@ public class SampleDao extends BaseDao<Item> {
         stub = prepare_cleanroom_tree.generate_body_free_tier_b_stub(src)
         self.assertIn("SPDX-License-Identifier: GPL-2.0-or-later", stub)
         self.assertIn("public static final int LOCK = Integer.MIN_VALUE;", stub)
+        self.assertIn("public static final Comparator<Item> CMP = null;", stub)
         self.assertIn("super(Item.class);", stub)
         self.assertNotIn("secretLegacyVar", stub)
+        self.assertNotIn("hiddenCmp", stub)
         self.assertNotIn("Indivica", stub)
 
 

@@ -432,6 +432,17 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
                     i = end + 1
                     continue
             stmt_header = re.split(r"[{};]", prev_nonws)[-1].rstrip()
+            m_anon = re.search(r"=\s*(new\s+[^{};]+)$", stmt_header)
+            if m_anon:
+                # Replace `new Foo(...) { ... }` anonymous class field initializer with `null`
+                tail_len = len(m_anon.group(1))
+                # Trim trailing whitespace + the `new ...` expression from out
+                combined = "".join(out)
+                trimmed = combined.rstrip()
+                if trimmed.endswith(m_anon.group(1)):
+                    out = [trimmed[:-tail_len] + "null"]
+                    i = end + 1
+                    continue
             if is_entity_src and primary_class and re.search(rf"\b{re.escape(primary_class)}\s*\(\s*\)\s*$", stmt_header):
                 out.append("{}")
                 i = end + 1
