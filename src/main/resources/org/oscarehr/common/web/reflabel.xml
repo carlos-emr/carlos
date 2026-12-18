@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="stjoes_Chartlabel" columnCount="1" printOrder="Vertical" orientation="Portrait" pageWidth="252" pageHeight="81" columnWidth="220" columnSpacing="0" leftMargin="18" rightMargin="14" topMargin="5" bottomMargin="5" whenNoDataType="NoPages">
+	<property name="ireport.zoom" value="3.0" />
+	<property name="ireport.x" value="0" />
+	<property name="ireport.y" value="0" />
+	<property name="ireport.scriptlethandling" value="0" />
+	<property name="ireport.encoding" value="UTF-8" />
+	<parameter name="billingreferral_no" class="java.lang.String" />
+	<query><![CDATA[select d.salutation, d.lName, d.referralNo, d.fName, d.address as address from professionalSpecialists d where specId =$P{billingreferral_no}]]></query>
+	<field name="salutation" class="java.lang.String" />
+	<field name="lName" class="java.lang.String" />
+	<field name="referralNo" class="java.lang.String" />
+	<field name="fName" class="java.lang.String" />
+	<field name="address" class="java.lang.String" />
+	<background height="0">
+		</background>
+	<title height="71">
+		<element kind="textField" positionType="Float" mode="Opaque" x="0" y="0" width="220" height="14" key="textField" fontName="DejaVu Sans" fontSize="12.0" bold="true" underline="false" textAdjust="ScaleFont" blankWhenNull="true" evaluationTime="Now" hyperlinkType="None" hyperlinkTarget="Self">
+			<box>
+				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<leftPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+			</box>
+			<expression><![CDATA[(($F{salutation} == null || $F{salutation}.isEmpty()) ? "" : $F{salutation} + " ") + ($F{fName} == null ? "" : $F{fName}) + " " + ($F{lName} == null ? "" : $F{lName}) ]]></expression>
+		</element>
+		<element kind="textField" positionType="Float" mode="Opaque" x="0" y="16" width="220" height="55" key="textField" hTextAlign="Left" fontName="DejaVu Sans" fontSize="10.0" textAdjust="ScaleFont" blankWhenNull="true" evaluationTime="Now" hyperlinkType="None" hyperlinkTarget="Self">
+			<box>
+				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<leftPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<bottomPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+				<rightPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
+			</box>
+			<expression><![CDATA[$F{address}]]></expression>
+		</element>
+	</title>
+	<pageHeader height="0">
+		</pageHeader>
+	<columnHeader height="0">
+		</columnHeader>
+	<detail>
+		<band height="0">
+		</band>
+	</detail>
+	<columnFooter height="0">
+		</columnFooter>
+	<pageFooter height="0">
+		</pageFooter>
+	<summary height="0">
+		</summary>
+</jasperReport>

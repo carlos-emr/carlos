@@ -1,0 +1,148 @@
+/**
+ * Copyright (c) 2024. Magenta Health. All Rights Reserved.
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ * <p>
+ * Modifications made by Magenta Health in 2024.
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+package io.github.carlos_emr.carlos.managers;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+import io.github.carlos_emr.carlos.allergy.dto.AllergyListItemDTO;
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import io.github.carlos_emr.carlos.log.LogAction;
+
+@Service
+public class AllergyManagerImpl implements AllergyManager {
+    @Autowired
+    private AllergyDao allergyDao;
+
+    @Autowired
+    private SecurityInfoManager securityInfoManager;
+
+    @Override
+    public Allergy getAllergy(LoggedInInfo loggedInInfo, Integer id) {
+        Allergy result = allergyDao.find(id);
+
+        // --- log action ---
+        if (result != null) {
+            LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getAllergy", "id=" + id);
+        }
+
+        return (result);
+    }
+
+    @Override
+    public List<Allergy> getActiveAllergies(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicNo), "_allergy", "r");
+
+        List<Allergy> results = allergyDao.findActiveAllergiesOrderByDescription(demographicNo);
+
+        // Audit every authorized attempt, including empty results, so cross-patient probing is visible.
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getActiveAllergies",
+                "demographicNo=" + demographicNo);
+
+        return (results);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<Allergy> getUpdatedAfterDateForSync(LoggedInInfo caller, Date after, int limit,
+            java.util.function.Function<List<Allergy>, List<Allergy>> visible) {
+        List<Allergy> results = AppointmentUpdatePages.soapFeed(after, true, limit,
+                (position, batch) -> allergyDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
+                visible, Allergy::getLastUpdateDate, Allergy::getId);
+        LogAction.addLogSynchronous(caller, "AllergyManager.getUpdatedAfterDate",
+                "updatedAfterThisDateInclusive=" + after);
+        return results;
+    }
+
+    @Override
+    public List<Allergy> getUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateInclusive,
+                                             int itemsToReturn) {
+        List<Allergy> results = allergyDao.findByUpdateDate(updatedAfterThisDateInclusive, itemsToReturn);
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getUpdatedAfterDate",
+                "updatedAfterThisDateInclusive=" + updatedAfterThisDateInclusive);
+
+        return (results);
+    }
+
+    @Override
+    public List<Allergy> getByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId,
+                                                            Date updatedAfterThisDate) {
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_allergy", "r");
+        List<Allergy> results = allergyDao.findByDemographicIdUpdatedAfterDate(demographicId, updatedAfterThisDate);
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getByDemographicIdUpdatedAfterDate",
+                "demographicId=" + demographicId + " updatedAfterThisDate=" + updatedAfterThisDate);
+        return (results);
+    }
+
+    /**
+     * At this time, not all criteria maybe available in oscar but the method
+     * signature is what is "should" be
+     * and hopefully can be refactored as data becomes available.
+     */
+    @Override
+    public List<Allergy> getAllergiesByProgramProviderDemographicDate(LoggedInInfo loggedInInfo, Integer programId,
+                                                                      String providerNo, Integer demographicId, Calendar updatedAfterThisDateInclusive, int itemsToReturn) {
+        List<Allergy> results = allergyDao.findByProviderDemographicLastUpdateDate(providerNo, demographicId,
+                updatedAfterThisDateInclusive.getTime(), itemsToReturn);
+
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getUpdatedAfterDate",
+                "programId=" + programId + ", providerNo=" + providerNo + ", demographicId=" + demographicId
+                        + ", updatedAfterThisDateInclusive=" + updatedAfterThisDateInclusive.getTime());
+
+        return (results);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<AllergyListItemDTO> getAllergyDTOs(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "r", null)) {
+            throw new SecurityException("missing required sec object (_allergy)");
+        }
+        List<AllergyListItemDTO> results = allergyDao.findAllergyDTOsByDemographicNo(demographicNo);
+
+        LogAction.addLogSynchronous(loggedInInfo, "AllergyManager.getAllergyDTOs",
+                "demographicNo=" + demographicNo);
+
+        return results;
+    }
+}

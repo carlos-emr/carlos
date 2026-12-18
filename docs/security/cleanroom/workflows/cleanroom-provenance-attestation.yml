@@ -1,0 +1,52 @@
+# Clean-Room v2 Protected-Branch SLSA Attestation Workflow (apply to .github/workflows/cleanroom-provenance-attestation.yml)
+# Strictly push-only on protected release/2026.08 (NO workflow_dispatch per F3).
+# Licensed under GPL-2.0-or-later.
+name: Clean-Room v2 Provenance Attestation
+
+on:
+  push:
+    branches:
+      - release/2026.08
+    paths:
+      - 'docs/security/cleanroom/**'
+      - 'scripts/ci/cleanroom/**'
+      - 'scripts/ci/check_gpl2_only_compliance.py'
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  attest-cleanroom-packages:
+    name: Verify & Attest Clean-Room v2 Packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out release/2026.08
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify Clean-Room v2 unit tests & GPL-2.0-only compliance
+        run: |
+          python3 -m unittest discover -s scripts/ci/cleanroom/tests -p 'test_*.py' -v
+          python3 scripts/ci/check_gpl2_only_compliance.py --repo .
+
+      - name: Verify all Track 1 / Track 2 provenance packages offline
+        run: |
+          for manifest in docs/security/cleanroom/track*/batch-*/cleanroom-manifest.json; do
+            [ -f "$manifest" ] || continue
+            pkg_dir="$(dirname "$manifest")"
+            python3 scripts/ci/cleanroom/verify_provenance.py \
+              --package-dir "$pkg_dir" \
+              --trust-roots scripts/ci/cleanroom/trust-roots \
+              --repo .
+          done
+
+      - name: Generate SLSA Build Provenance attestation for clean-room manifests
+        if: hashFiles('docs/security/cleanroom/track*/batch-*/cleanroom-manifest.json') != ''
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2
+        with:
+          subject-path: 'docs/security/cleanroom/track*/batch-*/cleanroom-manifest.json'

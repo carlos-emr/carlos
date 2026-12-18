@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:aop="http://www.springframework.org/schema/aop"
+       xmlns:cxf="http://cxf.apache.org/core"
+       xmlns:jaxws="http://cxf.apache.org/jaxws"
+       xmlns:jaxrs="http://cxf.apache.org/jaxrs"
+       xmlns:util="http://www.springframework.org/schema/util"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd
+           http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop.xsd
+           http://www.springframework.org/schema/util http://www.springframework.org/schema/util/spring-util.xsd
+           http://cxf.apache.org/core http://cxf.apache.org/schemas/core.xsd
+           http://cxf.apache.org/jaxws http://cxf.apache.org/schemas/jaxws.xsd
+           http://cxf.apache.org/jaxrs http://cxf.apache.org/schemas/jaxrs.xsd">
+
+    <!-- OscarSpringContextLoader loads this file on every deployment, into the same root context
+         as applicationContext.xml and the spring_ws.xml it imports (issue #3446). Reuse what that
+         context already provides rather than declaring it again here: the CXF bus
+         (META-INF/cxf/cxf.xml), the oauthProvider alias, and the component-scanned
+         oscarOAuthDataProvider, OAuth1ParamParser and OAuth1SignatureVerifierImplementation.
+
+         Every bean id declared here must differ from every bean the root context already defines
+         (applicationContext.xml and its imports, spring_ws.xml among them). Spring allows bean
+         definition overriding, and this file is read last, so a shared id silently replaces the
+         earlier bean. That is how this file once replaced the session /ws/rs JSON mapper, and why
+         the JSON/JAXB providers below carry an "oauth" prefix. OAuthRestContextIsolationUnitTest
+         enforces this. -->
+
+    <!-- Step 1: Request token (initiate) -->
+    <bean id="oscarRequestTokenService"
+        class="io.github.carlos_emr.carlos.login.OscarRequestTokenService">
+        <constructor-arg ref="oscarOAuthDataProvider"/>
+        <constructor-arg ref="OAuth1ParamParser"/>
+    </bean>
+
+    <!-- Step 2: JAX-RS resources (use autowire so provider gets injected) -->
+    <bean id="oauthAuthorizeResource"
+          class="io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource"
+          autowire="byType"/>
+
+    <!-- Step 3: Access token resource (CXF JAX-RS) -->
+    <bean id="oauthAccessTokenEndpoint"
+        class="io.github.carlos_emr.carlos.webserv.oauth.AccessTokenResource">
+        <constructor-arg ref="oscarOAuthDataProvider"/>
+        <constructor-arg ref="OAuth1ParamParser"/>
+        <!-- Use the existing verifier bean id in your app; if it's different, change this ref -->
+        <constructor-arg ref="OAuth1SignatureVerifierImplementation"/>
+    </bean>
+
+
+    <!-- JSON/JAXB providers for the OAuth CXF JAX-RS servers. These are NOT the session /ws/rs
+         providers (spring_ws.xml): SmartDateModule is registered only on this mapper. -->
+    <!-- Custom Jackson module for smart date serialization -->
+    <bean id="smartDateModule" class="io.github.carlos_emr.carlos.webserv.rest.util.SmartDateModule"/>
+
+    <!-- Jackson 2 ObjectMapper -->
+    <bean id="oauthJacksonObjectMapper" class="com.fasterxml.jackson.databind.ObjectMapper">
+        <!-- <property name="serializationInclusion">
+            <util:constant static-field="com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL"/>
+        </property> -->
+
+        <!-- Use combined introspector to support both Jackson and JAXB annotations -->
+        <!-- Jackson annotations (like @JsonFormat) take precedence over JAXB -->
+        <property name="annotationIntrospector">
+            <bean class="com.fasterxml.jackson.databind.introspect.AnnotationIntrospectorPair">
+                <constructor-arg>
+                    <bean class="com.fasterxml.jackson.databind.introspect.JacksonAnnotationIntrospector"/>
+                </constructor-arg>
+                <constructor-arg>
+                    <bean class="io.github.carlos_emr.carlos.webserv.rest.util.RestXmlAnnotationIntrospector">
+                        <constructor-arg>
+                            <bean class="com.fasterxml.jackson.databind.type.TypeFactory" factory-method="defaultInstance"/>
+                        </constructor-arg>
+                    </bean>
+                </constructor-arg>
+            </bean>
+        </property>
+    </bean>
+
+    <!-- Register the smart date module with ObjectMapper -->
+    <bean class="org.springframework.beans.factory.config.MethodInvokingFactoryBean">
+        <property name="targetObject" ref="oauthJacksonObjectMapper"/>
+        <property name="targetMethod" value="registerModule"/>
+        <property name="arguments">
+            <list>
+                <ref bean="smartDateModule"/>
+            </list>
+        </property>
+    </bean>
+
+    <!-- Jackson 2 JAX-RS provider -->
+    <bean id="oauthJsonProvider" class="com.fasterxml.jackson.jakarta.rs.json.JacksonJsonProvider">
+        <property name="mapper" ref="oauthJacksonObjectMapper"/>
+    </bean>
+
+    <bean id="oauthJaxbProvider" class="io.github.carlos_emr.carlos.utility.xml.CompatibilityJaxbProvider">
+        <property name="marshallerProperties">
+            <map>
+                <entry key="jaxb.formatted.output">
+                    <value type="java.lang.Boolean">true</value>
+                </entry>
+            </map>
+        </property>
+        <property name="produceMediaTypes">
+            <list>
+                <value>application/xml</value>
+                <value>text/xml</value>
+            </list>
+        </property>
+        <property name="consumeMediaTypes">
+            <list>
+                <value>application/xml</value>
+                <value>text/xml</value>
+            </list>
+        </property>
+    </bean>
+
+    <!-- Early request-size and authenticated-session guard for /ws/oauth/* (issues #6677 / #6854) -->
+    <bean id="oauthRequestGuardInInterceptor"
+          class="io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor"/>
+
+    <!-- OAuth 1.0a handshake endpoints at /carlos/ws/oauth/* (initiate, authorize, token) -->
+    <jaxrs:server id="oauthEndpoints" address="/oauth">
+
+        <jaxrs:inInterceptors>
+            <ref bean="oauthRequestGuardInInterceptor"/>
+        </jaxrs:inInterceptors>
+
+        <jaxrs:serviceBeans>
+            <!-- Step 1: Request token (initiate) -->
+            <ref bean="oscarRequestTokenService"/>
+
+            <!-- Step 2: Authorize (consent UI + sets verifier) -->
+            <ref bean="oauthAuthorizeResource"/>
+
+            <!-- Step 3: Access token (exchange request token + verifier for access token) -->
+            <ref bean="oauthAccessTokenEndpoint"/>
+        </jaxrs:serviceBeans>
+
+        <jaxrs:providers>
+            <ref bean="oauthJaxbProvider"/>
+            <ref bean="oauthJsonProvider"/>
+            <!-- Accept x-www-form-urlencoded bodies with strict 8 KiB parameter size cap -->
+            <bean class="org.apache.cxf.jaxrs.provider.FormEncodingProvider">
+                <property name="formParamsMaxSize" value="8192"/>
+            </bean>
+            <!-- Render OAuth1Exception with its carried HTTP status instead of a 500 -->
+            <bean class="io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper"/>
+        </jaxrs:providers>
+
+        <jaxrs:properties>
+            <entry key="maxFormParameterSize" value="8192"/>
+            <entry key="maxFormParameterCount" value="16"/>
+        </jaxrs:properties>
+
+        <jaxrs:extensionMappings>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).XML_MEDIA_EXTENSION}" value="application/xml"/>
+            <entry key="#{T(io.github.carlos_emr.carlos.webserv.oauth.util.OAuthRequestGuardInInterceptor).JSON_MEDIA_EXTENSION}" value="application/json"/>
+        </jaxrs:extensionMappings>
+
+    </jaxrs:server>
+
+
+
+    <!-- CXF JAX-RS server for data APIs at /carlos/ws/services. OAuthInterceptor rejects any call
+         without a valid signed OAuth access token (401); browser sessions use /ws/rs instead. -->
+    <jaxrs:server id="restServices" address="/services">
+        <jaxrs:outInterceptors><bean class="io.github.carlos_emr.carlos.webserv.rest.util.JsonDateProfileOutInterceptor"/></jaxrs:outInterceptors>
+        <jaxrs:outFaultInterceptors><bean class="io.github.carlos_emr.carlos.webserv.rest.util.JsonDateProfileOutInterceptor"/></jaxrs:outFaultInterceptors>
+
+		<jaxrs:inInterceptors>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.util.JsonDateProfileInInterceptor"/>
+			<bean name="oauthInInterceptor"
+				class="io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor" />
+		</jaxrs:inInterceptors>
+
+        <jaxrs:serviceBeans>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.SoapTokenResource"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.oauth.OAuthStatusService" autowire="byName"/>
+            <!-- Constructor injection requires both dependencies at startup; OceanSettingDaoImpl
+                 is discovered by spring_jpa.xml and spring_managers.xml component scans. -->
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.OceanService" autowire="constructor"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.PharmacyService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.DemographicService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ScheduleService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.DemographicMergeService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.MessagingService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.InboxService" autowire="constructor"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.TicklerWebService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.RxWebService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.RxLookupService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ProviderService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.PatientDetailStatusService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.PersonaService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.FormsService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.OscarJobService"  autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.NotesService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.RecordUxService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ReportingService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.BillingService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.StatusService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ProgramService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ConsultationWebService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.AppService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.AllergyService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.PreventionService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ResourceService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.DiseaseRegistryService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.LabService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.MeasurementService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.DocumentService" autowire="byName" />
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.ConsentService" autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.EFormService" autowire="byName"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.EFormsService" autowire="byName"/>
+        </jaxrs:serviceBeans>
+
+        <jaxrs:providers>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.AccessDeniedExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.util.CdsMedicationCompatibilityExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.util.RxConcurrencyExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.util.CdsTemporalPrecisionExceptionMapper"/>
+            <ref bean="oauthJaxbProvider"/>
+            <ref bean="oauthJsonProvider"/>
+            <!-- Keep privilege denials mapped on both session and OAuth REST surfaces (#2798). -->
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.PatientDirectiveExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.IllegalArgumentExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.ConversionExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper"/>
+            <bean class="io.github.carlos_emr.carlos.webserv.rest.util.DemographicWriteProfileResponseFilter"/>
+            <!-- OAuthInterceptor rejections must retain their OAuth status and reason (#4438). -->
+            <bean class="io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper"/>
+        </jaxrs:providers>
+
+        <jaxrs:extensionMappings>
+            <entry key="xml" value="application/xml"/>
+            <entry key="json" value="application/json"/>
+        </jaxrs:extensionMappings>
+    </jaxrs:server>
+
+</beans>

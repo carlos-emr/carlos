@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  ChartSpace mockup (issue #4349). Open this file in a browser from a checkout; it uses the
+  application's own Bootstrap 5.3.8 from src/main/webapp/library. Sample data only (FAKE- names).
+  See docs/chartspace/README.md.
+-->
+<title>ChartSpace Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="../../src/main/webapp/library/bootstrap/5.3.8/css/bootstrap.min.css">
+<style>
+/*
+ * ChartSpace mockup (issue #4349). Layout concept: the legacy encounter page's three columns
+ * (left boxes | history boxes over read-only notes | right boxes), rebuilt so that every size is a
+ * variable and every box is a configurable module.
+ *
+ * Clinic-configurable size variables are the --cs-* lengths below; the config panel writes them
+ * onto #cs-root. Nothing in the layout uses a fixed pixel height of its own.
+ */
+:root {
+  /* One light theme, as the legacy encounter page has: these are its own colours. */
+  color-scheme: light;
+  --cs-page-bg: #ffffff;
+  --cs-center-bg: #ffffff;
+  --cs-fg: #000000;
+  --cs-muted: #808080;
+  --cs-due: #999999;
+  --cs-row-bg: #ffffff;
+  --cs-row-alt: #f5f5f5;
+  --cs-border: #cccccc;
+  --cs-link: #0000ff;
+  --cs-alert: #ff0000;
+  --cs-alert-bg: #fff0f0;
+  --cs-warn: #f2b600;
+  --cs-warn-fg: #3d2e00;
+  --cs-longterm: #0000ff;
+  --cs-patient-bar: #9999ff;
+  --cs-patient-fg: #003e5d;
+  --cs-note-bar: #345553;
+  --cs-note-bg: #ffffff;
+  --cs-shadow: rgba(0, 0, 0, .25);
+  --cs-drawer-head: #5a5a5a;
+  --cs-focus: #0000ff;
+
+  /* legacy box header colours */
+  --box-familyDoctor: #045228;  --box-preventions: #009999;  --box-ticklers: #ff6600;
+  --box-messenger: #7f462c;     --box-documents: #476bb3;    --box-labs: #a0509c;
+  --box-hrm: #6699cc;           --box-measurements: #344887; --box-consultations: #6c2dc7;
+  --box-forms: #917611;         --box-eforms: #008000;       --box-cpp: #996633;
+  --box-diseaseRegistry: #5a5a5a; --box-familyHistory: #006600; --box-allergies: #c85a17;
+  --box-medications: #7d2252;   --box-otherMeds: #306754;    --box-riskFactors: #993333;
+  --box-unresolvedIssues: #cc9900; --box-resolvedIssues: #151b8d; --box-dsAlerts: #045228;
+  --box-careTeam: #045228;
+  /* cardiology test boxes (no legacy equivalent; kept in the legacy palette's muted range) */
+  --box-ecg: #993333;  --box-echo: #7d2252;  --box-est: #a0522d;  --box-secho: #6c2d5c;  --box-holter: #5c3d7a;
+  --box-angio: #8b1a1a;  --box-otherCardiac: #4b2e83;
+  /* widgets a provider adds: one default colour per widget type */
+  --box-w-latest: #5c3d7a;  --box-w-findings: #4b2e83;  --box-w-links: #2f4f4f;  --box-w-ocean: #1d5f7a;
+}
+
+/* Size variables: defaults here; the config engine overrides them on #cs-root. */
+#cs-root {
+  --cs-font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --cs-font-size: 0.75rem;
+  --cs-row-h: 1.125rem;
+  --cs-head-h: 1rem;
+  --cs-visible-rows: 6;
+  --cs-expand-rows: 20;
+  --cs-left-w: 20%;
+  --cs-right-w: 20%;
+  --cs-expanded-w: 30rem;
+  --cs-gap: 0.125rem;
+  --cs-box-gap: 0.0625rem;
+  --cs-hover-delay: 250ms;
+  --cs-anim: 140ms;
+}
+
+body { background: var(--cs-page-bg); color: var(--cs-fg); }
+#cs-root {
+  font-family: var(--cs-font-family);
+  font-size: var(--cs-font-size);
+  color: var(--cs-fg);
+  background: var(--cs-page-bg);
+  min-height: 100%;
+}
+:where(#cs-root) a { color: var(--cs-link); }
+#cs-root :focus-visible { outline: 2px solid var(--cs-focus); outline-offset: 1px; }
+
+/* ---- Patient bar ---- */
+.cs-patient-bar {
+  background: var(--cs-patient-bar);
+  color: var(--cs-patient-fg);
+  padding-block: 0.125rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.75rem;
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--cs-patient-bar); }
+.cs-patient-name { font-weight: 700; }
+.cs-patient-facts { display: flex; flex-wrap: wrap; gap: 0 0.875rem; font-variant-numeric: tabular-nums; }
+.cs-patient-facts b { font-weight: 600; }
+.cs-bar-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.cs-bar-tools .form-select, .cs-bar-tools .btn { font-size: 0.75rem; padding-block: 0; line-height: 1.4; }
+.cs-layout-chip { background: rgba(255,255,255,.35); border-radius: 999px; padding: 0 0.5rem; white-space: nowrap; }
+
+/* ---- Three-column grid ---- */
+#cs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr) minmax(0, var(--cs-right-w));
+  grid-template-areas: "left main right";
+  gap: var(--cs-gap);
+  padding-block: var(--cs-gap);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  align-items: start;
+}
+#cs-layout[data-empty-left] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--cs-right-w)); grid-template-areas: "main right"; }
+#cs-layout[data-empty-right] { grid-template-columns: minmax(0, var(--cs-left-w)) minmax(0, 1fr); grid-template-areas: "left main"; }
+#cs-layout[data-empty-left][data-empty-right] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+#cs-layout[data-empty-left] .cs-col-left, #cs-layout[data-empty-right] .cs-col-right { display: none; }
+.cs-col-left { grid-area: left; min-width: 0; }
+.cs-col-right { grid-area: right; min-width: 0; }
+.cs-col-main { grid-area: main; min-width: 0; background: var(--cs-center-bg); border: 1px solid var(--cs-border); padding: var(--cs-gap); }
+/* Three columns at every width, as on the legacy page; only a phone stacks them. */
+@media (max-width: 40rem) {
+  #cs-layout, #cs-layout[data-empty-left], #cs-layout[data-empty-right] {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "left" "right";
+  }
+  #cs-root { --cs-expanded-w: 100% !important; }
+  .cs-patient-bar { position: static; }
+}
+
+/* ---- A box ----
+ * The slot reserves the collapsed height; the box inside is absolutely placed so that expanding it
+ * overlays the boxes below instead of pushing the column around. --rows (rows shown) is set per
+ * box by the engine. A box with more than it shows says "6 of 18" in its header and fades its last row.
+ */
+.cs-slot {
+  position: relative;
+  height: calc(var(--cs-head-h) + var(--rows) * var(--cs-row-h));
+  margin-bottom: var(--cs-box-gap);
+}
+.cs-box {
+  position: absolute; top: 0; left: 0; width: 100%;
+  background: var(--cs-row-bg);
+  transition: top var(--cs-anim) ease 0s, width var(--cs-anim) ease 0s, box-shadow var(--cs-anim) ease 0s, z-index 0s linear var(--cs-anim);
+  z-index: 1;
+}
+.cs-col-right .cs-box { left: auto; right: 0; }
+.cs-head {
+  height: var(--cs-head-h);
+  background: var(--box-color);
+  color: var(--box-fg, #fff);
+  display: flex; align-items: center; gap: 0.25rem;
+  padding: 0 0.0625rem 0 0.1875rem;
+  line-height: 1;
+}
+.cs-head.is-bold .cs-title { font-weight: 700; }
+.cs-title { font-weight: 400; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-count { font-variant-numeric: tabular-nums; white-space: nowrap; font: inherit; font-size: .92em; color: inherit; background: transparent; border: 0; padding: 0 .25rem; border-radius: 3px; line-height: 1; }
+button.cs-count { background: rgba(255,255,255,.22); }
+button.cs-count:hover { background: rgba(255,255,255,.35); }
+button.cs-count .cs-when-closed::after { content: " \25BE"; }
+/* A box that has more than it shows: its last row fades out. */
+.cs-slot.has-more .cs-rows { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0,0,0,.25)); mask-image: linear-gradient(to bottom, #000 calc(100% - var(--cs-row-h)), rgba(0,0,0,.25)); }
+.cs-count .cs-when-open { display: none; }
+.cs-hbtn {
+  border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700;
+  width: var(--cs-head-h); height: var(--cs-head-h); line-height: 1; padding: 0; border-radius: 3px;
+}
+.cs-hbtn:hover { background: rgba(255,255,255,.2); }
+.cs-hbtn.cs-tuck { opacity: 0; }
+.cs-box:is(:hover, :focus-within) .cs-hbtn.cs-tuck { opacity: .9; }
+@media (hover: none) { .cs-hbtn.cs-tuck { opacity: .9; } }
+
+.cs-rows {
+  list-style: none; margin: 0; padding: 0;
+  max-height: calc(var(--rows) * var(--cs-row-h));
+  overflow: hidden;
+  transition: max-height var(--cs-anim) ease 0s;
+}
+.cs-row {
+  height: var(--cs-row-h);
+  display: flex; align-items: center; gap: 0.1875rem;
+  padding: 0 0.125rem;
+  background: var(--cs-row-bg);
+  white-space: nowrap;
+}
+.cs-row:nth-child(even) { background: var(--cs-row-alt); }
+.cs-row { color: var(--cs-link); }
+.cs-row-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
+.cs-row-title:hover { text-decoration: underline; }
+.cs-row-meta { color: inherit; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.cs-row-value { font-weight: 700; color: var(--cs-fg); }
+.cs-row.is-abn, .cs-row.is-overdue, .cs-row.is-abn .cs-row-value { color: var(--cs-alert); }
+.cs-row.is-due { color: var(--cs-due); }
+.cs-row.is-unread .cs-row-title { font-weight: 700; }
+.cs-row.is-longterm .cs-row-title { font-weight: 700; font-style: italic; }
+.cs-row.is-inactive { color: var(--cs-muted); }
+.cs-row.is-plain { color: var(--cs-fg); }
+.cs-dot { width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid currentColor; flex: 0 0 auto; color: var(--cs-muted); }
+.cs-row.is-due .cs-dot { color: var(--cs-due); }
+.cs-row.is-overdue .cs-dot { color: var(--cs-alert); background: var(--cs-alert); }
+.cs-row.is-done .cs-dot { background: currentColor; color: var(--box-preventions); }
+.cs-empty-row .cs-row-title { color: var(--cs-muted); font-style: italic; }
+
+
+/* Expanded: on hover (when the setting is on), on keyboard focus, or pinned by a click. */
+.cs-slot.can-expand.is-hover > .cs-box,
+.cs-slot.can-expand:focus-within > .cs-box,
+.cs-slot.is-open > .cs-box {
+  z-index: 30;
+  /* --cs-shift (set by placeOpen) moves a box near the bottom of the window up so it fits. */
+  top: calc(-1 * var(--cs-shift, 0px));
+  width: max(100%, var(--cs-expanded-w));
+  box-shadow: 0 0.5rem 1.5rem var(--cs-shadow), 0 0 0 1px var(--cs-border);
+  transition: top var(--cs-anim) ease var(--cs-hover-delay), width var(--cs-anim) ease var(--cs-hover-delay), box-shadow var(--cs-anim) ease var(--cs-hover-delay), z-index 0s linear var(--cs-hover-delay);
+}
+.cs-slot.can-expand.is-hover .cs-rows,
+.cs-slot.can-expand:focus-within .cs-rows,
+.cs-slot.is-open .cs-rows {
+  /* --cs-open-rows (set by placeOpen) is never more than the window can hold. */
+  max-height: calc(var(--cs-open-rows, var(--cs-expand-rows)) * var(--cs-row-h));
+  overflow-y: auto;
+  -webkit-mask-image: none; mask-image: none;
+  transition: max-height var(--cs-anim) ease var(--cs-hover-delay);
+}
+.cs-slot.can-expand.is-hover .cs-count .cs-when-closed,
+.cs-slot.can-expand:focus-within .cs-count .cs-when-closed,
+.cs-slot.is-open .cs-count .cs-when-closed { display: none; }
+.cs-slot.can-expand.is-hover .cs-count .cs-when-open,
+.cs-slot.can-expand:focus-within .cs-count .cs-when-open,
+.cs-slot.is-open .cs-count .cs-when-open { display: inline; }
+.cs-col-main .cs-slot > .cs-box { width: 100% !important; }
+/* Hover-open waits in script (the hover delay starts on the title bar), so it then opens at once. */
+#cs-root .cs-slot.is-hover > .cs-box, #cs-root .cs-slot.is-hover .cs-rows { transition-delay: 0s; }
+
+/* Empty-box treatments */
+.cs-slot.is-collapsed .cs-head { opacity: .72; }
+.cs-slot.is-collapsed .cs-title::after { content: " · none"; font-weight: 400; }
+
+/* ---- Box of boxes ("More boxes") ---- */
+.cs-drawer { position: relative; margin-bottom: var(--cs-box-gap); background: var(--cs-row-bg); border: 1px solid var(--cs-border); }
+.cs-drawer-head { --box-color: var(--cs-drawer-head); }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .1875rem; padding: .0625rem .125rem; min-height: var(--cs-row-h); align-content: center; }
+.cs-chip { border: 1px solid var(--cs-border); border-left: .25rem solid var(--box-color); border-radius: 3px; padding: 0 .375rem; line-height: 1.35; color: var(--cs-muted); background: var(--cs-row-bg); white-space: nowrap; }
+/* Empty: dashed, faded, italic. Has data: solid, normal text, a yellow side and a count badge.
+   Grey and yellow rather than red: red in this chart means an abnormal result. */
+.cs-chip:not(.has-data) { border-style: dashed; border-left-style: solid; font-style: italic; opacity: .7; }
+.cs-chip.has-data { color: var(--cs-fg); border-left-color: var(--cs-warn); }
+.cs-chip-n { margin-left: .25rem; padding: 0 .25rem; border-radius: 999px; background: var(--cs-warn); color: var(--cs-warn-fg); font-size: .9em; font-weight: 700; }
+.cs-warn-mark { color: var(--cs-warn); }
+/* Dragging a box to another place */
+.cs-head[draggable="true"], .cs-chip[draggable="true"] { cursor: grab; }
+.cs-dragging-src { opacity: .4; }
+.cs-drop-before { box-shadow: 0 -2px 0 0 var(--cs-focus); }
+.cs-drop-after { box-shadow: 0 2px 0 0 var(--cs-focus); }
+#cs-layout.is-dragging > aside:empty, #cs-layout.is-dragging #cs-region-cpp:empty {
+  min-height: 3rem; outline: 2px dashed var(--cs-border); outline-offset: -2px;
+}
+.cs-drop-zone { outline: 2px dashed var(--cs-focus); outline-offset: -2px; }
+.cs-mini.is-empty .cs-head { opacity: .55; }
+.cs-drawer-boxes {
+  display: none; position: absolute; top: var(--cs-head-h); left: 0; z-index: 35;
+  width: max(100%, var(--cs-expanded-w));
+  max-height: var(--cs-drawer-max, calc(var(--cs-expand-rows) * var(--cs-row-h)));
+  overflow-y: auto; padding: .375rem;
+  background: var(--cs-row-bg); border: 1px solid var(--cs-border);
+  box-shadow: 0 0.5rem 1.5rem var(--cs-shadow);
+}
+.cs-col-right .cs-drawer-boxes { left: auto; right: 0; }
+/* Near the bottom of the window the drawer opens above its title bar instead. */
+.cs-drawer.opens-up .cs-drawer-boxes { top: auto; bottom: 100%; }
+.cs-drawer-boxes .cs-mini { margin-bottom: .375rem; border: 1px solid var(--cs-border); }
+.cs-mini .cs-rows { max-height: none; }
+.cs-mini .cs-show { font-weight: 400; font-size: .9em; width: auto; padding: 0 .375rem; }
+/* display can't transition, so the hover delay is an animation that holds the list hidden first */
+@keyframes cs-reveal { from { visibility: hidden; } to { visibility: visible; } }
+#cs-root.cs-hover-expand .cs-drawer:hover .cs-drawer-boxes { display: block; animation: cs-reveal 0s linear var(--cs-hover-delay) both; }
+.cs-drawer:focus-within .cs-drawer-boxes, .cs-drawer.is-open .cs-drawer-boxes, .cs-drawer.is-held .cs-drawer-boxes { display: block; animation: none; }
+
+/* ---- Centre: history boxes then read-only notes ---- */
+.cs-cpp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cs-gap); }
+@media (max-width: 40rem) { .cs-cpp { grid-template-columns: minmax(0, 1fr); } }
+.cs-cpp .cs-drawer { grid-column: 1 / -1; }
+.cs-notes-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .125rem 0; }
+.cs-notes-head h2 { font-size: 1em; font-weight: 700; margin: 0; }
+.cs-readonly { background: var(--cs-row-alt); border: 1px solid var(--cs-border); border-radius: 999px; padding: 0 .5rem; color: var(--cs-muted); }
+.cs-note { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .375rem; }
+.cs-note-body { padding: .125rem .25rem; white-space: pre-wrap; max-width: 120ch; line-height: 1.35; }
+.cs-note-sign { color: var(--cs-muted); font-style: italic; }
+.cs-note-bar { background: var(--cs-note-bar); color: #fff; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: 0 .25rem; font-variant-numeric: tabular-nums; }
+.cs-note.is-unsigned .cs-note-sign { color: var(--cs-due); font-style: normal; }
+/* New note: the legacy editor's essentials */
+.cs-col-main { display: flex; flex-direction: column; }
+.cs-col-main > * { flex: 0 0 auto; }
+#cs-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.cs-editor { background: var(--cs-note-bg); border: 1px solid var(--cs-border); margin-bottom: .375rem; }
+.cs-editor-top { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; padding: .0625rem .1875rem; }
+.cs-editor-top .form-select { font-size: inherit; padding-block: 0; min-height: 0; line-height: 1.4; }
+.cs-editor-text { display: block; width: 100%; border: 0; border-top: 1px solid var(--cs-border); padding: .125rem .25rem; font: inherit; line-height: 1.35; resize: vertical; min-height: calc(4 * 1.35em + .25rem); color: var(--cs-fg); background: var(--cs-note-bg); }
+.cs-editor-text:focus { outline: 2px solid var(--cs-focus); outline-offset: -2px; }
+.cs-editor-bar { justify-content: flex-end; align-items: center; padding: .0625rem .1875rem; }
+.cs-editor-bar button { border: 1px solid rgba(255,255,255,.55); background: transparent; color: #fff; font: inherit; padding: 0 .5rem; border-radius: 3px; line-height: 1.4; }
+.cs-editor-bar button:hover, .cs-editor-bar button:focus-visible { background: rgba(255,255,255,.18); }
+.cs-editor-bar .cs-enc-status { margin-right: auto; opacity: .85; }
+/* Row detail on hover: the full text, date and what the box knows about the item */
+.cs-tip { position: fixed; z-index: 70; max-width: min(28rem, calc(100vw - 8px)); padding: .1875rem .375rem; border-radius: 3px;
+  background: #1f1f1f; color: #fff; font: 0.75rem/1.4 var(--cs-font-family); white-space: pre-line; pointer-events: none; box-shadow: 0 .25rem .75rem var(--cs-shadow); }
+.cs-tip b { font-weight: 700; }
+.cs-checks { max-height: 11rem; overflow-y: auto; border: 1px solid var(--cs-border); border-radius: 3px; padding: .25rem .5rem; }
+.cs-notes-empty { border: 1px dashed var(--cs-border); padding: 1.25rem; text-align: center; color: var(--cs-muted); background: var(--cs-note-bg); }
+
+/* ---- Config panel ---- */
+.cs-config { --bs-offcanvas-width: min(34rem, 100vw); font-size: .875rem; }
+.cs-config h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--cs-muted); margin: 1.25rem 0 .5rem; }
+.cs-config h3:first-child { margin-top: 0; }
+.cs-var { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78em; color: var(--cs-muted); }
+.cs-config .form-range { flex: 1 1 auto; }
+.cs-size-row { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 3.5rem; align-items: center; gap: .5rem; margin-bottom: .375rem; }
+.cs-size-row output { font-variant-numeric: tabular-nums; text-align: right; }
+.cs-box-table { width: 100%; border-collapse: collapse; }
+.cs-box-table td, .cs-box-table th { padding: .1875rem .25rem; border-bottom: 1px solid var(--cs-border); vertical-align: middle; }
+.cs-box-table th { font-weight: 600; color: var(--cs-muted); font-size: .8em; }
+.cs-box-table .form-select, .cs-box-table .form-control { font-size: .8rem; padding-block: .0625rem; }
+.cs-swatch { display: inline-block; width: .625rem; height: .625rem; border-radius: 2px; background: var(--box-color); margin-right: .375rem; }
+.cs-region-label td { background: var(--cs-row-alt); font-weight: 700; }
+.cs-move { border: 1px solid var(--cs-border); background: transparent; color: var(--cs-fg); width: 1.5rem; padding: 0; border-radius: 3px; line-height: 1.2; }
+.cs-json { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .75rem; height: 12rem; }
+.cs-toast { position: fixed; z-index: 60; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); right: max(1rem, env(safe-area-inset-right, 0px)); }
+
+/* ---- Per-box text size (user setting) ---- */
+.cs-slot, .cs-mini { font-size: var(--cs-box-font, inherit); }
+
+/* ---- Search ---- */
+.cs-search { display: flex; align-items: center; gap: .25rem; }
+.cs-search .form-control { font-size: .75rem; padding-block: 0; line-height: 1.4; width: 9rem; max-width: 50vw; min-height: 0; }
+.cs-search-sum { white-space: nowrap; font-variant-numeric: tabular-nums; }
+mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
+.cs-slot.is-nomatch .cs-head { opacity: .45; }
+.cs-slot.is-nomatch .cs-title::after { content: " \00b7  no match"; }
+.cs-note-hidden { display: none; }
+
+/* ---- Documents grouped by type ---- */
+.cs-row.is-group { background: var(--cs-row-alt); color: var(--cs-fg); font-weight: 700; }
+.cs-row.is-group .cs-row-title { color: inherit; }
+.cs-hbtn.cs-sort { width: auto; font-weight: 400; padding: 0 .25rem; background: rgba(255,255,255,.22); font-size: .92em; }
+
+/* ---- Refresh after an addition: only the changed box reloads ---- */
+.cs-refresh-dot { display: none; }
+.cs-slot.is-refreshing .cs-refresh-dot { display: inline-block; animation: cs-spin .8s linear infinite; }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@keyframes cs-flash { from { background: #ffff99; } to { background: var(--cs-row-bg); } }
+.cs-row.is-new { animation: cs-flash 2.6s ease-out; }
+.cs-slot.is-refreshed > .cs-box { outline: 2px solid #ffcc00; }
+
+/* ---- Dialogs (box settings, stand-in popup) ---- */
+.cs-modal { font-family: var(--cs-font-family); font-size: .875rem; }
+.cs-modal .form-label { margin-bottom: .125rem; font-size: .8rem; color: var(--cs-muted); }
+.cs-modal .row + .row { margin-top: .5rem; }
+.cs-modal .form-control-color { width: 3rem; padding: .125rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  #cs-root * { transition: none !important; }
+}
+</style>
+<style>body{margin:0;font-size:14px}[hidden]{display:none!important}</style>
+</head>
+<body>
+
+
+<div id="cs-root" class="cs-hover-expand">
+  <header class="cs-patient-bar" aria-label="Patient">
+    <span class="cs-patient-name" id="cs-name"></span>
+    <span class="cs-patient-facts" id="cs-facts"></span>
+    <span class="cs-bar-tools">
+      <span class="cs-search" role="search">
+        <label class="visually-hidden" for="cs-search">Search this chart</label>
+        <input id="cs-search" type="search" class="form-control form-control-sm" placeholder="Search chart ( / )" autocomplete="off" spellcheck="false">
+        <span class="cs-search-sum" id="cs-search-sum" aria-live="polite"></span>
+      </span>
+      <label class="visually-hidden" for="cs-patient-pick">Test patient</label>
+      <select id="cs-patient-pick" class="form-select form-select-sm w-auto">
+        <option value="full">Test: full history</option>
+        <option value="minimal">Test: minimal history</option>
+      </select>
+      <label class="visually-hidden" for="cs-layout-pick">Layout</label>
+      <select id="cs-layout-pick" class="form-select form-select-sm w-auto" title="Switch layout preset"></select>
+      <span class="cs-layout-chip" id="cs-layout-chip" hidden title="This layout has been changed from its preset">edited</span>
+      <button type="button" class="btn btn-sm btn-light" data-bs-toggle="offcanvas" data-bs-target="#cs-config" aria-controls="cs-config">Configure layout</button>
+    </span>
+  </header>
+
+  <main id="cs-layout">
+    <aside class="cs-col-left" id="cs-region-left" aria-label="Left column"></aside>
+    <section class="cs-col-main" aria-label="History and notes">
+      <div class="cs-cpp" id="cs-region-cpp"></div>
+      <div class="cs-notes-head">
+        <h2>Encounter notes</h2>
+        <span class="cs-readonly" title="Saved notes can't be changed here">Past notes read only</span>
+      </div>
+      <form class="cs-editor" id="cs-editor" aria-label="New encounter note">
+        <div class="cs-editor-top">
+          <label for="cs-enc-type">Encounter type</label>
+          <select id="cs-enc-type" class="form-select form-select-sm w-auto"></select>
+          <span class="ms-auto" id="cs-enc-date"></span>
+        </div>
+        <label class="visually-hidden" for="cs-enc-text">New note</label>
+        <textarea id="cs-enc-text" class="cs-editor-text" rows="4" spellcheck="true"></textarea>
+        <div class="cs-note-bar cs-editor-bar">
+          <span class="cs-enc-status" id="cs-enc-status" aria-live="polite"></span>
+          <button type="submit" value="save">Save</button>
+          <button type="submit" value="sign">Sign &amp; Save</button>
+          <button type="submit" value="bill">Sign, Save &amp; Bill</button>
+        </div>
+      </form>
+      <div id="cs-notes"></div>
+    </section>
+    <aside class="cs-col-right" id="cs-region-right" aria-label="Right column"></aside>
+  </main>
+
+  <div class="offcanvas offcanvas-end cs-config" tabindex="-1" id="cs-config" data-bs-backdrop="false" data-bs-scroll="true" aria-labelledby="cs-config-title">
+    <div class="offcanvas-header border-bottom">
+      <div>
+        <h2 class="offcanvas-title fs-5" id="cs-config-title">Configure layout</h2>
+        <div class="text-body-secondary small">Changes apply as you make them.</div>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+      <h3>Layout</h3>
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-6">
+          <label class="form-label small mb-1" for="cs-scope">Saving to</label>
+          <select id="cs-scope" class="form-select form-select-sm">
+            <option value="provider">My layout (overrides the clinic default)</option>
+            <option value="clinic">Clinic default (admin)</option>
+          </select>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label small mb-1" for="cs-preset">Start from preset</label>
+          <div class="input-group input-group-sm">
+            <select id="cs-preset" class="form-select form-select-sm"></select>
+            <button type="button" class="btn btn-outline-secondary" id="cs-reset">Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <h3>Behaviour</h3>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-hover">
+        <label class="form-check-label" for="cs-opt-hover">Expand boxes on hover</label>
+        <div class="form-text mt-0">Off: click "more" to open a box. Keyboard focus always opens it.</div>
+      </div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-fit">
+        <label class="form-check-label" for="cs-opt-fit">Fit columns to the screen</label>
+        <div class="form-text mt-0">Each side column shares the window's height among its boxes, so the last box is always on screen. Off: every box shows the same number of rows and the column scrolls.</div>
+      </div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="cs-opt-ocean">
+        <label class="form-check-label" for="cs-opt-ocean">Show Ocean <span class="text-body-secondary">(clinic setting)</span></label>
+        <div class="form-text mt-0">The real page reads Administration &gt; eChart Display Settings, as the legacy eChart does. Off: an Ocean widget says so instead of loading the toolbar.</div>
+      </div>
+      <label class="form-label small mb-1" for="cs-opt-empty">Boxes with nothing in them</label>
+      <select id="cs-opt-empty" class="form-select form-select-sm mb-1">
+        <option value="tuck">Tuck into "More boxes"</option>
+        <option value="collapse">Collapse to the title bar</option>
+        <option value="show">Show as empty, like the legacy page</option>
+      </select>
+
+      <h3>Sizes <span class="text-lowercase fw-normal">(clinic variables)</span></h3>
+      <div class="cs-size-row">
+        <label for="cs-font">Font<div class="cs-var">--cs-font-family</div></label>
+        <select id="cs-font" class="form-select form-select-sm"></select><span></span>
+      </div>
+      <div id="cs-sizes"></div>
+
+      <h3>Boxes</h3>
+      <div class="table-responsive">
+        <table class="cs-box-table">
+          <thead><tr><th>Box</th><th>Shows</th><th>Column</th><th>Rows</th><th><span class="visually-hidden">Order</span></th></tr></thead>
+          <tbody id="cs-box-rows"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="cs-add-widget">Add a widget…</button>
+      <div class="form-text">Latest result, findings, links or Ocean. A widget is saved in the layout as its type and settings.</div>
+
+      <h3>Stored layout</h3>
+      <p class="small text-body-secondary mb-1">What the server would save for this provider. Only ids and settings; no patient data.</p>
+      <textarea id="cs-json" class="form-control cs-json" readonly aria-label="Layout JSON"></textarea>
+      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="cs-copy">Copy JSON</button>
+    </div>
+  </div>
+
+  <div class="modal" id="cs-box-modal" tabindex="-1" data-bs-backdrop="false" aria-labelledby="cs-box-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 24rem"><div class="modal-content shadow">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-box-modal-title">Box settings</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" id="cs-box-modal-body"></div>
+      <div class="modal-footer py-1"><span class="small text-body-secondary me-auto">Saved to your layout as you change it.</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="cs-box-reset">Reset this box</button></div>
+    </div></div>
+  </div>
+
+  <div class="modal" id="cs-add-modal" tabindex="-1" aria-labelledby="cs-add-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 26rem"><form class="modal-content" id="cs-add-form">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-add-modal-title">Add</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <p class="small text-body-secondary mb-2">Stands in for the legacy popup window. When it saves, it tells the chart which box changed, and only that box reloads.</p>
+        <div id="cs-add-fields"></div>
+      </div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary">Save</button></div>
+    </form></div>
+  </div>
+
+  <div class="modal" id="cs-widget-modal" tabindex="-1" aria-labelledby="cs-widget-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered cs-modal" style="max-width: 28rem"><form class="modal-content" id="cs-widget-form">
+      <div class="modal-header py-2"><h2 class="modal-title fs-6" id="cs-widget-modal-title">Add a widget</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" id="cs-widget-fields"></div>
+      <div class="modal-footer py-1">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary">Add widget</button></div>
+    </form></div>
+  </div>
+
+  <div class="cs-tip" id="cs-tip" role="tooltip" hidden></div>
+
+  <div class="cs-toast toast align-items-center border-0 text-bg-dark" id="cs-toast" role="status" aria-live="polite" aria-atomic="true">
+    <div class="d-flex"><div class="toast-body" id="cs-toast-text"></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div>
+  </div>
+</div>
+
+<script src="../../src/main/webapp/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
+<script src="chartspace-mockup.js" integrity="sha384-zDmIilX+IWftojavK/zi5bmIwXXWqeL4siBdISXqbDuAM4xS7K2THv4JwZnwcP95"></script>
+
+</body>
+</html>

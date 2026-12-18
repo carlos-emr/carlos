@@ -1,0 +1,184 @@
+/**
+ * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.chartspace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Unit tests for {@link MedicationBlockLoader}: the legacy Medications box's rows and colour rules
+ * as ChartSpace JSON. No Spring context; the prescription list is a test seam.
+ *
+ * @since 2026-11-30
+ */
+@Tag("unit")
+@DisplayName("MedicationBlockLoader")
+class MedicationBlockLoaderUnitTest {
+
+    private static final long DAY = 24L * 60L * 60L * 1000L;
+
+    private SecurityInfoManager security;
+    private LoggedInInfo info;
+    private List<Prescription> stored;
+    private AtomicInteger reads;
+    private MedicationBlockLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        security = mock(SecurityInfoManager.class);
+        info = mock(LoggedInInfo.class);
+        stored = new ArrayList<>();
+        reads = new AtomicInteger();
+        loader = new MedicationBlockLoader(security, demographicNo -> {
+            reads.incrementAndGet();
+            assertThat(demographicNo).isEqualTo(2);
+            return stored;
+        });
+    }
+
+    private void allowRxRead() {
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq("2"))).thenReturn(true);
+    }
+
+    private static Prescription drug(String special, long endOffsetDays) {
+        Prescription p = new Prescription(1, "999998", 2);
+        p.setSpecial(special);
+        p.setBrandName("FAKE BRAND");
+        p.setEndDate(new Date(System.currentTimeMillis() + endOffsetDays * DAY));
+        return p;
+    }
+
+    @Test
+    @DisplayName("should answer NO_ACCESS without reading prescriptions when _rx read is missing")
+    void shouldReturnNoAccess_whenRxReadMissing() {
+        stored.add(drug("FAKE AMOXICILLIN 500 MG 1 TID", 60));
+
+        MedicationBlockDto dto = loader.load(info, 2);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.NO_ACCESS);
+        assertThat(dto.items()).isEmpty();
+        assertThat(reads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("should answer EMPTY when only archived or chart-hidden medications are on file")
+    void shouldReturnEmpty_whenEveryMedicationIsArchivedOrHidden() {
+        allowRxRead();
+        Prescription archived = drug("FAKE ARCHIVED", 60);
+        archived.setArchived("true");
+        Prescription hidden = drug("FAKE HIDDEN", 60);
+        hidden.setHideCpp(true);
+        stored.addAll(List.of(archived, hidden));
+
+        assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should list active medications first, keeping the list order within each group")
+    void shouldListActiveFirst_inStoredOrder() {
+        allowRxRead();
+        stored.add(drug("FAKE EXPIRED ONE", -60));
+        stored.add(drug("FAKE CURRENT ONE", 60));
+        stored.add(drug("FAKE EXPIRED TWO", -90));
+        Prescription longTerm = drug("FAKE LONG TERM", -400);
+        longTerm.setLongTerm(true);
+        stored.add(longTerm);
+
+        MedicationBlockDto dto = loader.load(info, 2);
+
+        assertThat(dto.status()).isEqualTo(BlockStatus.OK);
+        assertThat(dto.items()).extracting(MedicationBlockDto.Item::instructions)
+                .containsExactly("FAKE CURRENT ONE", "FAKE LONG TERM", "FAKE EXPIRED ONE", "FAKE EXPIRED TWO");
+    }
+
+    @Test
+    @DisplayName("should carry the legacy colour rules as flags")
+    void shouldFlagLegacyColourRules_onEachItem() {
+        long now = System.currentTimeMillis();
+        Prescription endingSoon = drug("FAKE ENDING SOON", 10);
+        Prescription expired = drug("FAKE EXPIRED", -10);
+        Prescription longTerm = drug("FAKE LONG TERM", 10);
+        longTerm.setLongTerm(true);
+        Prescription external = drug("FAKE EXTERNAL", 60);
+        external.setOutsideProviderName("FAKE-Outside");
+        Prescription discontinued = drug("FAKE DISCONTINUED", 60);
+        discontinued.setDiscontinued(true);
+
+        MedicationBlockDto.Item soon = MedicationBlockLoader.toItem(endingSoon, now);
+        assertThat(soon.current()).isTrue();
+        assertThat(soon.expiringSoon()).isTrue();
+        assertThat(soon.longTerm()).isFalse();
+
+        MedicationBlockDto.Item old = MedicationBlockLoader.toItem(expired, now);
+        assertThat(old.current()).isFalse();
+        assertThat(old.expiringSoon()).isFalse();
+
+        MedicationBlockDto.Item lt = MedicationBlockLoader.toItem(longTerm, now);
+        assertThat(lt.longTerm()).isTrue();
+        assertThat(lt.expiringSoon()).as("a long-term medication never shows as ending soon").isFalse();
+
+        assertThat(MedicationBlockLoader.toItem(external, now).external()).isTrue();
+        assertThat(MedicationBlockLoader.toItem(discontinued, now).discontinued()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should use the custom name, else the brand name, and drop the refill quantity from the line")
+    void shouldBuildNameAndLine_asTheLegacyBox() {
+        Prescription p = drug("FAKE AMOXICILLIN 500 MG\n1 TID; x 10 days", 60);
+        p.setRefillQuantity(2);
+        p.setRefillDuration(30);
+        MedicationBlockDto.Item branded = MedicationBlockLoader.toItem(p, System.currentTimeMillis());
+        assertThat(branded.name()).isEqualTo("FAKE BRAND");
+        assertThat(branded.instructions())
+                .startsWith("FAKE AMOXICILLIN 500 MG")
+                .doesNotContain("Qty:")
+                .doesNotContain(";");
+
+        p.setCustomName("FAKE CUSTOM");
+        assertThat(MedicationBlockLoader.toItem(p, System.currentTimeMillis()).name()).isEqualTo("FAKE CUSTOM");
+    }
+
+    @Test
+    @DisplayName("should keep stored markup as text in the JSON item, never interpret it")
+    void shouldKeepMarkupAsText_inItems() {
+        allowRxRead();
+        stored.add(drug("<img src=x onerror=alert(1)>", 60));
+
+        assertThat(loader.load(info, 2).items().get(0).instructions()).isEqualTo("<img src=x onerror=alert(1)>");
+    }
+}

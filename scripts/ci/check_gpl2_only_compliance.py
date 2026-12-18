@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+"""Strict GPL-2.0-only compliance gate for CARLOS EMR release/2026.08 (Clean-Room v2 F9).
+
+Enforces the locked scope:
+  - ONLY files explicitly labeled GPL-2.0-only (and NOT GPL-2.0-or-later) PLUS the
+    explicit GPL-2.0-only derivative files (SplitDocument2Action.java, SplitDocumentPdfWork.java).
+  - Explicitly ignores no-license/headerless files, GPL-UNSPEC files, AGPL+ files,
+    and other non-GPL-2.0-only licensed files (MIT OR GPLv2, CC-BY-SA, LGPL, Apache-2.0, etc.).
+  - Enforces a strictly shrinking allowlist (76 -> 0 at Batch 8).
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_ALLOWLIST = SCRIPT_DIR / "cleanroom" / "gpl2_only_allowlist.json"
+
+VERBATIM_EXEMPT_PATHS: frozenset[str] = frozenset({
+    "COPYING.md",
+    "src/main/webapp/gpl.txt",
+    "src/main/webapp/GPL-pt_BR.txt",
+    "src/main/webapp/gpl.htm",
+    "docs/archive/3RDPARTYLICENSES",
+    "src/main/webapp/library/eforms/pdf/vendor/standard_fonts/LICENSE_LIBERATION",
+    "src/main/resources/fonts/liberation/LICENSE.txt",
+    "scripts/migration/o19/fixtures/PROVENANCE.md",
+})
+
+VERBATIM_EXEMPT_PREFIXES: tuple[str, ...] = (
+    "docs/legal/relicensing/",
+    "docs/security/cleanroom/",
+    "docs/static/javadoc/",
+    "scripts/ci/cleanroom/",
+)
+
+# Known explicit GPL-2.0-only derivatives (derived from Indivica's GPL-2.0-only SplitDocumentAction)
+EXPLICIT_GPL2_DERIVATIVES: frozenset[str] = frozenset({
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocumentPdfWork.java",
+})
+
+# Non-code metadata files inspected beyond leading header lines
+TOP_LEVEL_METADATA_FILES: frozenset[str] = frozenset({
+    "pom.xml",
+    "README.md",
+    "CONTRIBUTING.md",
+})
+
+# Code/config/template extensions inspected for leading license headers (up to first 80 lines)
+HEADER_SCAN_EXTENSIONS: frozenset[str] = frozenset({
+    ".java", ".jsp", ".jspf", ".js", ".mjs", ".cjs", ".ts", ".css", ".scss",
+    ".sql", ".sh", ".py", ".xml", ".xsl", ".xslt", ".properties", ".txt", ".conf",
+    ".rb", ".pl", ".vm", ".ftl", ".html", ".htm", ".cfg", ".ini", ".yml", ".yaml",
+})
+
+# Extensionless executable/config files that carry license headers
+HEADER_SCAN_EXACT_NAMES: frozenset[str] = frozenset({
+    "archive/release/config",
+})
+
+BINARY_EXTENSIONS: frozenset[str] = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".ico", ".bmp", ".webp", ".pdf", ".zip", ".gz",
+    ".tar", ".jar", ".war", ".class", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    ".svg", ".odg", ".odt", ".doc", ".docx", ".xls", ".xlsx", ".p12", ".jks", ".der",
+    ".bin", ".exe", ".dll", ".so", ".dylib", ".mp3", ".mp4", ".wav", ".tif", ".tiff",
+})
+
+# Valid GPL-2.0-or-later markers (English + Spanish + French + Polish)
+GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-or-later\b", re.I),
+    re.compile(r"\bgpl-2\.0-or-later\b", re.I),
+    re.compile(r"\bgpl\s*v?2(?:\.0)?\s*\+", re.I),
+    re.compile(r"\bgpl\s*(?:v(?:ersion)?\s*)?2(?:\.0)?\s+or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later\b", re.I),
+    re.compile(r"general\s+public\s+license[^.;\n]{0,80}version\s+2(?:\.0)?[^.;\n]{0,80}or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later(?:\s+version)?\b", re.I),
+    re.compile(r"version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}or\s*\(?at\s+your\s+option\)?\s*any\s+later\s+version", re.I),
+    re.compile(r"either\s+version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}any\s+later\s+version", re.I),
+    # Spanish / French / Polish GPLv2+ equivalents (oscarResources_{es,fr,pl}.properties)
+    re.compile(r"versi[oó]n\s+2(?:\.0)?\s+de\s+la\s+licencia[^.;\n]{0,100}(?:cualquier\s+versi[oó]n\s+posterior|o\s+posterior)", re.I),
+    re.compile(r"version\s+2(?:\.0)?\s+de\s+la\s+licence[^.;\n]{0,100}(?:toute\s+version\s+ult[eé]rieure|ou\s+ult[eé]rieure)", re.I),
+    re.compile(r"wersj[ia]\s+2(?:\.0)?\s+licencji[^.;\n]{0,100}(?:p[oó][zź]niejsz|kolejn)", re.I),
+)
+
+# Dual / other non-GPL-2.0-only licenses explicitly out of scope
+OTHER_LICENSE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bmit\b.{0,40}\bgpl\b|\bgpl\b.{0,40}\bmit\b", re.I),
+    re.compile(r"\bdual\s+licensed\b", re.I),
+    re.compile(r"\bagpl\b|\baffero\s+general\s+public\s+license\b", re.I),
+    re.compile(r"\blgpl\b|\blesser\s+general\s+public\s+license\b", re.I),
+    re.compile(r"\bgpl-?3\b|general\s+public\s+license[^.\n]{0,60}version\s+3", re.I),
+    re.compile(r"\bcc-by-sa\b|creative\s+commons", re.I),
+    re.compile(r"apache\s+license", re.I),
+)
+
+# Explicit GPL-2.0-only indicators (only trigger when NOT matched by GPL2_OR_LATER_PATTERNS or OTHER_LICENSE_PATTERNS)
+GPL2_ONLY_HEADER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("spdx-gpl-2.0-only", re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-only\b", re.I)),
+    ("indivica-gplv2", re.compile(r"indivica\.ca/gplv2|general\s+public\s+license\s+version\s+2\s*,\s*1991", re.I)),
+    ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I)),
+    ("gpl-version-2-only", re.compile(r"(?:gnu\s+)?general\s+public\s+license[^.\n]{0,80}(?:version\s+2(?:\.0)?|v2(?:\.0)?)\b", re.I)),
+    ("released-under-gpl-v2", re.compile(r"released\s+under\s+(?:the\s+)?gpl\s*v?2(?:\.0)?\b", re.I)),
+)
+
+
+def decode_text(raw: bytes, is_properties: bool = False) -> str:
+    text = raw.decode("utf-8", errors="replace")
+    if is_properties:
+        text = re.sub(
+            r"\\u([0-9a-fA-F]{4})",
+            lambda m: chr(int(m.group(1), 16)),
+            text,
+        )
+    text = html.unescape(text)
+    return text
+
+
+def normalize_header(text: str, max_lines: int = 80) -> str:
+    lines = text.splitlines()[:max_lines]
+    cleaned: list[str] = []
+    for line in lines:
+        s = line.strip()
+        # Strip leading/trailing and wrapped inline comment markers (e.g. `#* ... *`)
+        s = re.sub(r"^(?:<!--|--|/\*\*?|<%--|#+|//+|;+)\s*", "", s)
+        s = re.sub(r"^\*+\s*", "", s)
+        s = re.sub(r"\s*(?:-->|--%>|\*/)$", "", s)
+        s = re.sub(r"\s+\*+\s+", " ", s)
+        s = re.sub(r"\s+\*+$", "", s)
+        cleaned.append(s)
+    return re.sub(r"\s+", " ", " ".join(cleaned)).strip()
+
+
+def is_verbatim_exempt(rel_path: str) -> bool:
+    if rel_path in VERBATIM_EXEMPT_PATHS:
+        return True
+    return any(rel_path.startswith(prefix) for prefix in VERBATIM_EXEMPT_PREFIXES)
+
+
+def check_metadata_file(rel_path: str, text: str) -> str | None:
+    if rel_path == "pom.xml":
+        m = re.search(r"<licenses>(.*?)</licenses>", text, re.S | re.I)
+        if m:
+            block = re.sub(r"\s+", " ", m.group(1))
+            if not any(p.search(block) for p in GPL2_OR_LATER_PATTERNS) and re.search(
+                r"gpl[- ]?2(?:\.0)?|general\s+public\s+license\s+version\s+2", block, re.I
+            ):
+                return "pom-license-gpl-2.0-only"
+        return None
+    if rel_path == "README.md":
+        for idx, line in enumerate(text.splitlines(), 1):
+            low = line.lower()
+            if ("gplv2" in low or "gpl-2.0" in low or "gpl 2" in low or "version 2" in low) and not any(
+                p.search(line) for p in GPL2_OR_LATER_PATTERNS
+            ):
+                if "gpl" in low and "later" not in low and "gplv2+" not in low and "gpl-2.0+" not in low:
+                    return f"readme-gpl-2.0-only:L{idx}"
+        return None
+    if rel_path == "CONTRIBUTING.md":
+        for idx, line in enumerate(text.splitlines(), 1):
+            if re.search(r"\bgpl[- ]?2\.0\b", line, re.I) and not any(
+                p.search(line) for p in GPL2_OR_LATER_PATTERNS
+            ):
+                return f"contributing-gpl-2.0-only:L{idx}"
+        return None
+    return None
+
+
+def classify_file(rel_path: str, raw: bytes) -> str | None:
+    """Return a non-empty violation reason if the file is explicit GPL-2.0-only or a tracked derivative."""
+    if is_verbatim_exempt(rel_path):
+        return None
+    if rel_path in EXPLICIT_GPL2_DERIVATIVES:
+        return "explicit-gpl2-derivative"
+
+    suffix = Path(rel_path).suffix.lower()
+    if suffix in BINARY_EXTENSIONS:
+        return None
+
+    if rel_path in TOP_LEVEL_METADATA_FILES:
+        return check_metadata_file(rel_path, decode_text(raw))
+
+    # Do not scan docs prose (except top-level metadata handled above)
+    if rel_path.startswith("docs/") or rel_path.startswith("reports/") or suffix == ".md":
+        return None
+
+    if suffix not in HEADER_SCAN_EXTENSIONS and rel_path not in HEADER_SCAN_EXACT_NAMES:
+        return None
+
+    # Ignore UI message bundles after header (properties comments only)
+    is_props = suffix == ".properties"
+    text = decode_text(raw, is_properties=is_props)
+    if is_props:
+        comment_lines = [ln for ln in text.splitlines()[:80] if ln.lstrip().startswith(("#", "!"))]
+        header = normalize_header("\n".join(comment_lines), max_lines=80)
+    else:
+        header = normalize_header(text, max_lines=80)
+
+    if not header:
+        return None
+
+    if any(p.search(header) for p in GPL2_OR_LATER_PATTERNS):
+        return None
+    if any(p.search(header) for p in OTHER_LICENSE_PATTERNS):
+        return None
+
+    for label, pattern in GPL2_ONLY_HEADER_PATTERNS:
+        if pattern.search(header):
+            return label
+    return None
+
+
+def iter_tracked_files(repo_root: Path) -> list[str]:
+    out = subprocess.check_output(
+        ["git", "-C", str(repo_root), "ls-files", "-z"],
+    )
+    return [p.decode("utf-8", errors="surrogateescape") for p in out.split(b"\0") if p]
+
+
+def scan_repository(repo_root: Path) -> dict[str, str]:
+    findings: dict[str, str] = {}
+    for rel_path in iter_tracked_files(repo_root):
+        abs_path = repo_root / rel_path
+        if not abs_path.is_file() or abs_path.is_symlink():
+            continue
+        reason = classify_file(rel_path, abs_path.read_bytes())
+        if reason is not None:
+            findings[rel_path] = reason
+    return findings
+
+
+def load_allowlist(path: Path) -> set[str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("schemaVersion") != 1 or not isinstance(data.get("entries"), list):
+        raise ValueError(f"Invalid allowlist schema in {path}")
+    entries: set[str] = set()
+    for item in data["entries"]:
+        p = item["path"] if isinstance(item, dict) else str(item)
+        if p in entries:
+            raise ValueError(f"Duplicate allowlist path: {p}")
+        entries.add(p)
+    return entries
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="Repository root")
+    parser.add_argument("--allowlist", type=Path, default=DEFAULT_ALLOWLIST,
+                        help="Path to shrinking GPL-2.0-only allowlist JSON")
+    parser.add_argument("--zero-allowlist", action="store_true",
+                        help="Fail if ANY explicit GPL-2.0-only file remains (Batch 8 strict mode)")
+    parser.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON summary")
+    args = parser.parse_args(argv)
+
+    repo_root = args.repo.resolve()
+    findings = scan_repository(repo_root)
+    allowlist = set() if args.zero_allowlist else load_allowlist(args.allowlist)
+
+    found_paths = set(findings)
+    unexpected = sorted(found_paths - allowlist)
+    stale = sorted(allowlist - found_paths)
+
+    report = {
+        "totalDetected": len(findings),
+        "allowlistCount": len(allowlist),
+        "unexpected": [{"path": p, "reason": findings[p]} for p in unexpected],
+        "staleAllowlistEntries": stale,
+        "ok": not unexpected and not stale,
+    }
+    if args.as_json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"GPL-2.0-only compliance scan: detected={len(findings)}, "
+            f"allowlist={len(allowlist)}, unexpected={len(unexpected)}, stale={len(stale)}"
+        )
+        for item in report["unexpected"]:
+            print(f"  UNEXPECTED: {item['path']} ({item['reason']})")
+        for p in stale:
+            print(f"  STALE_ALLOWLIST: {p}")
+
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
