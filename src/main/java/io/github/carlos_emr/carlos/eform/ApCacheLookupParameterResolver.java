@@ -178,7 +178,10 @@ public final class ApCacheLookupParameterResolver {
             return null;
         }
         try {
-            return SpringUtils.getBean(EFormDataDao.class).find(Integer.valueOf(fdid));
+            int parsedFdid = Integer.parseInt(fdid);
+            EFormDataDao dao = SpringUtils.getBean(EFormDataDao.class);
+            EFormData saved = dao.find(parsedFdid);
+            return saved != null ? saved : dao.find(Integer.valueOf(parsedFdid));
         } catch (NumberFormatException _) {
             return null;
         }
