@@ -206,7 +206,7 @@
             /WEB-INF/jsp/hospitalReportManager/ so the container blocks
             direct GETs. Entry only via these action routes.
         -->
-        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction">
+        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.hospitalReportManager.actions.HrmReportDisplay2Action">
             <result name="display" type="dispatcher">/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp</result>
         </action>
         <!--
@@ -215,7 +215,7 @@
             text/html, the response-decorating filters appended their script block to it and the
             viewer rendered that as literal JavaScript beside the comment box.
         -->
-        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction"/>
+        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.hospitalReportManager.actions.HrmReportMutation2Action"/>
         <action name="hospitalReportManager/HRMDownloadFile" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2Action"/>
         <action name="hospitalReportManager/hrm" class="io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2Action"/>
         <action name="hospitalReportManager/PrintHRMReport" class="io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReport2Action"/>
