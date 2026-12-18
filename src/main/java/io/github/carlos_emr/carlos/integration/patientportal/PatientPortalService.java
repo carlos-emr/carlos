@@ -83,6 +83,7 @@ public class PatientPortalService implements Closeable {
     static final String JOB_ASSERTION_HEADER = PortalJobAssertionSigner.HEADER;
 
     private static final String BEARER_PREFIX = "Bearer %s";
+    private static final String DEMOGRAPHIC_NO = "demographic_no";
     private static final String INVALID_PATH = "portal endpoint path is not a valid URI";
     private static final String EMPTY_BODY = "portal returned an empty or non-JSON body";
     private static final String UNEXPECTED_SUCCESS_STATUS =
@@ -109,6 +110,11 @@ public class PatientPortalService implements Closeable {
             PatientPortalService.CHOICE_WITHDRAWN_DETAIL, PatientPortalService.CHOICE_EXPIRED_DETAIL,
             PatientPortalService.CHOICE_RESULT_CONFLICT_DETAIL,
             "key_missing", "key_revoked", "key_changed",
+            // mycarlos-send/1: the upload request and inbox key statement routes' refusal codes.
+            "request_conflict", "recipient_mismatch", "device_not_accepted", "bad_copies", "duplicate_device",
+            "bad_sealed_copy", "bad_window", "bad_time", "expired", "serial_rollback", "serial_reused",
+            "bad_statement", "object_too_large", "bad_type", "bad_id", "clinic_mismatch", "bad_serial",
+            "bad_number", "bad_request_ref", "bad_max_files", "bad_max_bytes",
             PatientPortalException.MODULE_DISABLED_DETAIL,
             PatientPortalException.MODULE_SWITCHES_UNAVAILABLE_DETAIL);
 
@@ -174,6 +180,8 @@ public class PatientPortalService implements Closeable {
             "/internal/carlos/contact-reviews/%d/decision";
 
     private static final String CLINIC_KEYS_PATH = "/internal/carlos/mycarlos/clinic-keys";
+    private static final String INBOX_KEY_STATEMENT_PATH = "/internal/carlos/mycarlos/send/inbox-key-statement";
+    private static final String UPLOAD_REQUESTS_PATH = "/internal/carlos/patients/%d/upload-requests";
     private static final String PUT = "PUT";
     private static final String GET = "GET";
     private static final String POST = "POST";
@@ -278,6 +286,98 @@ public class PatientPortalService implements Closeable {
                 payload -> PatientPortalClinicKeysPublishResult.fromJson(payload, settings.clinicId(), inventory));
     }
 
+    /** What the portal now holds as the clinic's inbox key statement. */
+    public record InboxKeyStatementPublication(long serial, long notAfter, boolean changed) {}
+
+    /**
+     * Hands the portal the clinic's signed inbox key statement ({@code mycarlos-send/1}), which it
+     * serves to patients' apps. The portal keeps one statement, the latest; it does not verify the
+     * signature, the app does.
+     *
+     * @param compactStatement the signed statement for the active inbox key, compact form
+     * @param expectedSerial the statement's serial, which the portal must confirm
+     * @param job the key-publish job identity
+     * @throws PortalRequestPreparationException when the statement or the job identity is unusable
+     * @throws PatientPortalException when transport fails or the portal refuses (for example
+     *     {@code serial_rollback}) or misstates the publication
+     */
+    public InboxKeyStatementPublication publishInboxKeyStatement(
+            String compactStatement, long expectedSerial, PortalJobAssertionSigner job) {
+        if (job == null || job.job() != PortalJob.KEY_PUBLISH) {
+            throw new PortalRequestPreparationException(
+                    "the inbox key statement must be published by the key-publish job");
+        }
+        if (compactStatement == null || compactStatement.length() < 3 || compactStatement.length() > 4096
+                || !compactStatement.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")) {
+            throw new PortalRequestPreparationException("the inbox key statement is not a compact signed object");
+        }
+        Caller caller = (request, method, uri, body) -> request.setHeader(JOB_ASSERTION_HEADER,
+                job.sign(PortalJob.PERMISSION_INBOX_KEY_PUBLISH, settings.clinicId(), method, uri, body));
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("statement", compactStatement);
+        return fetch(PUT, INBOX_KEY_STATEMENT_PATH, body.toString(), OK, caller, payload -> {
+            long serial = PortalJson.positiveLong(payload, "serial");
+            if (serial != expectedSerial) {
+                throw new PortalContractException("portal confirmed another inbox key statement");
+            }
+            return new InboxKeyStatementPublication(serial, PortalJson.positiveLong(payload, "not_after"),
+                    PortalJson.requiredBool(payload, "changed"));
+        });
+    }
+
+    /**
+     * Sends one upload request for a patient: the opaque reference, the limits and one sealed copy
+     * per accepted device. The portal cannot read the copies. Sending the same request again is
+     * answered with the request as first stored.
+     *
+     * @return true when the portal stored it now, false when it already held this same request
+     * @throws PatientPortalException when transport fails or the portal refuses: {@code 404} for a
+     *     patient with no portal account, {@code 409} {@code module_disabled} or
+     *     {@code request_conflict}, {@code 422} with the rule broken (for example
+     *     {@code device_not_accepted} when the patient's devices changed)
+     */
+    public boolean createUploadRequest(int demographicNo, PortalUploadRequestComposer.Composed request,
+            PatientPortalStaffContext staff) {
+        if (request == null || request.copies().isEmpty()) {
+            throw new PortalRequestPreparationException("an upload request with a sealed copy is required");
+        }
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("request_ref", request.requestRef());
+        body.put("recipient_id", request.recipientId());
+        body.put("created_at", request.createdAt());
+        body.put("expires_at", request.expiresAt());
+        body.put("max_files", request.maxFiles());
+        body.put("max_bytes", request.maxBytes());
+        var copies = body.putArray("copies");
+        for (PortalUploadRequestComposer.Copy copy : request.copies()) {
+            ObjectNode item = copies.addObject();
+            item.put("device_key_id", copy.deviceKeyId());
+            item.put("sealed", PortalMyCarlosSendJson.base64Url(copy.sealed().copy()));
+        }
+        Parsed parsed = send(POST, UPLOAD_REQUESTS_PATH, body.toString(), staff, demographicNo);
+        try {
+            JsonNode payload = parsed.payload();
+            if (parsed.statusCode() != CREATED && parsed.statusCode() != OK
+                    || !request.requestRef().equals(PortalJson.requiredText(payload, "request_ref"))
+                    || PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != demographicNo
+                    || !"open".equals(PortalJson.requiredText(payload, "state"))
+                    || PortalJson.requiredLong(payload, "created_at") != request.createdAt()
+                    || PortalJson.requiredLong(payload, "expires_at") != request.expiresAt()
+                    || PortalJson.positiveInt(payload, "max_files") != request.maxFiles()
+                    || PortalJson.positiveLong(payload, "max_bytes") != request.maxBytes()) {
+                throw new PortalContractException("portal did not confirm the upload request");
+            }
+            boolean created = PortalJson.requiredBool(payload, "created");
+            if (created != (parsed.statusCode() == CREATED)) {
+                throw new PortalContractException("portal did not confirm the upload request");
+            }
+            return created;
+        } catch (PortalContractException exception) {
+            throw PatientPortalException.ofMalformedResponse(
+                    parsed.statusCode(), templateOf(UPLOAD_REQUESTS_PATH), exception);
+        }
+    }
+
     /** Reads saved attempts using only the administrator read attestation and fixed audit endpoint. */
     public PortalEmailFooterAuditPage listEmailFooterAttempts(LocalDate date, int limit, String before,
             PatientPortalStaffContext staff) {
@@ -356,7 +456,7 @@ public class PatientPortalService implements Closeable {
                 "delivery operation id",
                 false);
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("demographic_no", demographicNo);
+        body.put(DEMOGRAPHIC_NO, demographicNo);
         body.put("email", email);
         body.put("date_of_birth", dateOfBirth == null ? null : dateOfBirth.toString());
         body.put("health_card_number", healthCardNumber);
@@ -426,7 +526,7 @@ public class PatientPortalService implements Closeable {
     public boolean isBookingEligible(int demographicNo, PatientPortalStaffContext staff) {
         return fetch(GET, BOOKING_ELIGIBILITY_PATH, null, OK, staff, payload -> {
             if (!settings.clinicId().equals(PortalJson.requiredText(payload, "clinic_id"))
-                    || PortalJson.positiveInt(payload, "demographic_no") != demographicNo) {
+                    || PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != demographicNo) {
                 throw new PortalContractException("portal returned a different booking eligibility scope");
             }
             return PortalJson.requiredBool(payload, "eligible");
@@ -1065,8 +1165,8 @@ public class PatientPortalService implements Closeable {
                 && !settings.clinicId().equals(PortalJson.requiredText(payload, "clinic_id"))) {
             throw new PortalContractException("portal response has a different clinic scope");
         }
-        if (pathFormat.startsWith("/internal/carlos/patients/") && payload.has("demographic_no")
-                && PortalJson.positiveInt(payload, "demographic_no") != ((Number) args[0]).intValue()) {
+        if (pathFormat.startsWith("/internal/carlos/patients/") && payload.has(DEMOGRAPHIC_NO)
+                && PortalJson.positiveInt(payload, DEMOGRAPHIC_NO) != ((Number) args[0]).intValue()) {
             throw new PortalContractException("portal response has a different patient scope");
         }
     }
@@ -1424,6 +1524,68 @@ public class PatientPortalService implements Closeable {
         }
         // Strict response-schema validation belongs to the endpoint adapter, including empty bodies.
         return response;
+    }
+
+    /**
+     * The upload-sync job's transport (#282 slice 1e), for {@link PortalMyCarlosSendJobClient}.
+     *
+     * <p>Every call is signed as the upload-sync job claiming its one permission, to one of its five fixed
+     * routes; anything else is refused before sending. The lease header goes only on the two GET routes,
+     * which answer with sealed binary parts, so every answer is read as capped bytes, never as text:
+     * the envelope's and a chunk's own bounds, and 1 MiB for the JSON answers. Every status comes back
+     * to the client, which alone knows which ones the route file allows. The caller gates on
+     * {@link PortalMyCarlosSendSettings#isEnabled()} before it claims anything.
+     */
+    PortalMyCarlosSendJobClient.Exchange uploadSyncExchange(PortalJobAssertionSigner job) {
+        if (job == null || job.job() != PortalJob.UPLOAD_SYNC) {
+            throw new PortalRequestPreparationException("patient sends must be collected by the upload-sync job");
+        }
+        return (method, path, leaseToken, body) -> exchangeUploadSync(job, method, path, leaseToken, body);
+    }
+
+    private PortalMyCarlosSendJobClient.Answer exchangeUploadSync(PortalJobAssertionSigner job, String method,
+            String path, String leaseToken, byte[] body) {
+        int answerLimit = uploadSyncAnswerLimit(method, path, leaseToken, body);
+        boolean sealedPart = GET.equals(method);
+        byte[] snapshot = sealedPart ? null : body.clone();
+        Caller caller = (request, verb, uri, bytes) -> {
+            request.setHeader(JOB_ASSERTION_HEADER,
+                    job.sign(PortalJob.PERMISSION_UPLOAD_REQUEST_COLLECT, settings.clinicId(), verb, uri, bytes));
+            if (sealedPart) request.setHeader(PortalMyCarlosSendJobClient.LEASE_HEADER, leaseToken);
+        };
+        // No send id, token or body enters a transport error message.
+        String template = PortalMyCarlosSendJobClient.CLOSED_PATH.equals(path) ? PortalMyCarlosSendJobClient.CLOSED_PATH
+                : "/internal/carlos/mycarlos/sends/{operation}";
+        try {
+            var response = exchange.sendBytes(buildRequest(method, path, snapshot, ContentType.APPLICATION_JSON, caller),
+                    answerLimit);
+            return new PortalMyCarlosSendJobClient.Answer(response.statusCode(), response.contentType(), response.body());
+        } catch (PortalResponseTooLargeException failure) {
+            throw unreadableBody(failure.statusCode(), template,
+                    new PortalContractException("portal response exceeds size limit"));
+        } catch (IOException failure) {
+            throw PatientPortalException.ofTransportFailure(template, failure);
+        }
+    }
+
+    /** The answer bound for one of the five upload-sync routes; any other call is refused here. */
+    private static int uploadSyncAnswerLimit(String method, String path, String leaseToken, byte[] body) {
+        String root = PortalMyCarlosSendJobClient.ROOT + "/";
+        String id = "[1-9][0-9]{0,9}";
+        String token = "[A-Za-z0-9_-]{43}";
+        if (body == null || path == null) throw new PortalRequestPreparationException("upload-sync route is invalid");
+        if (GET.equals(method) && leaseToken != null && leaseToken.matches(token) && body.length == 0) {
+            if (path.matches(root + id + "/envelope")) return PortalMyCarlosSendOuter.ENVELOPE_SEALED_MAX;
+            if (path.matches(root + id + "/attachments/[0-9]/chunks/(?:[0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])")) {
+                return PatientPortalHttpClientExchange.MAX_BINARY_RESPONSE_BYTES;
+            }
+        }
+        if (POST.equals(method) && leaseToken == null && body.length > 0 && body.length <= 65536
+                && (path.equals(root + "claim") || path.matches(root + id + "/result")
+                        || path.equals(PortalMyCarlosSendJobClient.CLOSED_PATH))) {
+            return PatientPortalHttpClientExchange.MAX_RESPONSE_CHARS;
+        }
+        throw new PortalRequestPreparationException("upload-sync route is invalid");
     }
 
     private static String myCarlosMachineCode(String body) {

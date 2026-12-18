@@ -171,6 +171,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessage2Action", "_msg", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action", "_portal.invite", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action", "_portal.booking_prompt", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalUploadRequest2Action", "_portal.upload_request", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalSelfBookingAvailability2Action", "_admin", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalPaymentRequest2Action", "_portal.payment_request", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action", "_portal.account", "w"),
