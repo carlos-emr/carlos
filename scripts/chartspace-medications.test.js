@@ -106,15 +106,21 @@ test('render shows the dates the provider\'s CPP preferences add after the line,
   });
 });
 
-test('CSS lets a medication\'s dates give way before its text in a narrow row', () => {
+test('CSS lets a medication\'s dates give way before its text in a narrow row, never cutting a text that fits', () => {
   // Both preference dates (about 237px) used to be flex: none and squeezed the medication text to
-  // 0px in a 234px sidebar row. Measured in headless Chromium with this rule: text 116px, dates 96px.
+  // 0px in a 234px sidebar row. flex: 0 1000 auto then still took a fraction of a pixel from a short
+  // text whenever the dates were wider than their room, which cut its last word ("FAKE-ASA 81 ...").
+  // With a flex basis of 0 the dates never shrink into the text; they grow into what it leaves.
+  // Measured in headless Chromium: a 100px text keeps 100px in 231px to 379px sidebar rows, and a
+  // 377px text gets the row less the dates' 96px minimum.
   const css = fs.readFileSync(path.join(__dirname, '../src/main/webapp/css/chartspace.css'), 'utf8');
   const dates = /\.cs-block-body > ul > li > \.cs-med-dates \{([^}]*)\}/.exec(css);
   assert.ok(dates, 'a .cs-med-dates rule that outranks the row children\'s min-width: 0');
-  assert.match(dates[1], /flex: 0 1000 auto;/, 'the dates shrink first');
+  assert.match(dates[1], /flex: 1000000 1 0;/, 'the dates start from nothing and take the room the text leaves');
   assert.match(dates[1], /min-width: min\(50%, 8em\);/, 'down to half the row at most');
+  assert.match(dates[1], /text-align: right;/, 'at the end of the row, as other boxes\' dates');
   assert.doesNotMatch(css, /\.cs-med-dates[^{]*\{[^}]*flex: none/, 'the dates never refuse to shrink');
+  assert.doesNotMatch(css, /\.cs-med-dates[^{]*\{[^}]*flex: \d+ \d+ auto/, 'nor shrink from their own width into the text');
 });
 
 test('render shows markup-looking drug text as text and never creates elements from it', () => {

@@ -286,8 +286,13 @@ mark.cs-hit { background: #ffff66; color: inherit; padding: 0; }
 .cs-row-date, .cs-allergy-date, .cs-prev-date, .cs-row-value, .cs-prev-symbol { flex: none; }
 /* A medication's preference dates (start and end) can be wider than a whole sidebar row. When the
    row is too narrow for both, the dates give way first, ending in "...", down to half the row (or
-   8em, if less); only then does the medication's text. The row's tooltip has the dates in full. */
-.cs-block-body > ul > li > .cs-med-dates { flex: 0 1000 auto; min-width: min(50%, 8em); }
+   8em, if less); only then does the medication's text. The row's tooltip has the dates in full.
+   Their flex basis is 0, so they never take width from the text by shrinking: while text and the
+   dates' minimum fit, the text keeps its whole width and the dates grow into the rest (all of it,
+   by their grow factor), right-aligned as other rows' dates are; only when even that minimum does
+   not fit does the text shrink. A shrink factor cannot promise this: any share of a shortfall, even
+   a fraction of a pixel, cuts the text's last word to "...". */
+.cs-block-body > ul > li > .cs-med-dates { flex: 1000000 1 0; min-width: min(50%, 8em); text-align: right; }
 
 /* A closed box keeps each row to name, value and date, as the legacy boxes do. The status words
    (Abnormal, Overdue, Long-term, severity...) stay in the page for screen readers and show as
