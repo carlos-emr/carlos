@@ -1,0 +1,13 @@
+# batch=batch-6b-r2
+# batchCommit=bbe412c7a6eddaf25eb2fd082cccdfc03113c55f
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=postflight
+5d9e9622d8b8d2a411b520b2cce586f826abb1e8622822d2e57b4c5b58333fdc  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java
+041fdf35ce3ea81be2d1afde7782f41e633b85938115ef47da7086f19bebbbb8  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxViewModelAssembler.java
+ba4a4ad8d4964d68939b7fa0f9d4d1a4d3f81cbcdd35bf61fc1efc67b93222de  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/InboxIndexViewModel.java
+99a16b1a3450cc1142aaa03881edba492870910adfff66566b8bf939f2483859  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/InboxItemKind.java
+883b83063ad2bab6afd6fc68419ceb0ead723f6532d0af8327c9c115a14bf2d2  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/InboxPageRowViewModel.java
+a5d7d6d2df0dab359cf376dea6373134576e686df6cabefb8f4f73ae31282c38  src/main/java/io/github/carlos_emr/carlos/documentManager/actions/InboxPageViewModel.java
+0563284243a036cc28d73984b03de87b90f750b20f1238b7112f1be9060c834a  src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp
+78df5ece58839e35ebc05a134532a6dfbbe0d416e3312178c362825ec1b59584  src/main/webapp/WEB-INF/jsp/oscarMDS/Page.jsp
+c92d08226f4b7720671da881262b05f1fb406b27421efe431e099bd1ab17eb13  src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxViewModelAssemblerUnitTest.java
