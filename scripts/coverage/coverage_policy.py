@@ -3,9 +3,27 @@
 import hashlib
 import json
 import math
-from pathlib import PurePosixPath
+import os
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import tempfile
+
+from changed_line_audit import read_jacoco_lines
+
+_SANITIZED_GIT_ENV_KEYS = (
+    'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE',
+    'GIT_SUPER_PREFIX', 'GIT_PREFIX', 'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM',
+)
+
+
+def _clean_git_env():
+    env = dict(os.environ)
+    for key in _SANITIZED_GIT_ENV_KEYS:
+        env.pop(key, None)
+    return env
 
 
 def exclusion_blob(evidence, source):
@@ -13,8 +31,11 @@ def exclusion_blob(evidence, source):
     blob = evidence.get('exclusionSourceBlobs', {}).get(source)
     if blob is None:
         tree = evidence.get('sourceTree', '')
-        blob = subprocess.check_output(['git', 'rev-parse', '--verify',
-            tree + ':' + source.removeprefix('src/main/java/')], text=True).strip()
+        blob = subprocess.check_output(
+            ['git', 'rev-parse', '--verify', tree + ':' + source.removeprefix('src/main/java/')],
+            text=True,
+            env=_clean_git_env(),
+        ).strip()
     if not isinstance(blob, str) or not re.fullmatch(r'[0-9a-f]{40}', blob):
         raise ValueError('Exclusion requires a source blob')
     return blob
@@ -44,6 +65,10 @@ def validate_floor(row):
         value = row.get(metric)
         if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 100:
             raise ValueError('Floors must be finite percentages for all three metrics')
+    if 'requiredRefusalLines' in row:
+        refusals = row['requiredRefusalLines']
+        if not isinstance(refusals, list) or any(type(line) is not int or line < 1 for line in refusals):
+            raise ValueError('requiredRefusalLines must be a list of positive integers')
 
 
 def policy_directory(manifest, value):
@@ -166,6 +191,9 @@ def load_policy(path):
 
 
 def write_json(path, value):
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError('Refusing to overwrite symlink coverage file: ' + str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
 
@@ -220,7 +248,27 @@ def retained_refusals(incoming, source, previous, floor):
     return sorted(set(floor.get('requiredRefusalLines', [])) | set(retained))
 
 
-def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=False):
+def _jacoco_metrics_for_source(jacoco_lines, source):
+    rows = jacoco_lines.get(source, {})
+    exec_lines = len(rows)
+    cov_lines = sum(1 for ci, _mi, _cb, _mb in rows.values() if ci > 0)
+    cov_inst = sum(ci for ci, _mi, _cb, _mb in rows.values())
+    miss_inst = sum(mi for _ci, mi, _cb, _mb in rows.values())
+    cov_br = sum(cb for _ci, _mi, cb, _mb in rows.values())
+    miss_br = sum(mb for _ci, _mi, _cb, mb in rows.values())
+
+    def pct(cov, miss):
+        return round(100.0 * cov / (cov + miss), 2) if (cov + miss) else 100.0
+
+    return {
+        'executableLines': exec_lines,
+        'lines': pct(cov_lines, exec_lines - cov_lines),
+        'instructions': pct(cov_inst, miss_inst),
+        'branches': pct(cov_br, miss_br),
+    }
+
+
+def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=False, jacoco_xml=None):
     """Import only selected paths; retain existing higher floors and refusal checks unless clean-room rebaselining."""
     manifest = read_json(path)
     if manifest.get('schemaVersion') != 2:
@@ -229,6 +277,15 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
     incoming = read_json(incoming_path)
     if incoming.get('schemaVersion') != 1 or incoming.get('base') != manifest['base']:
         raise ValueError('Incoming evidence uses a different schema or reviewed base')
+
+    jacoco_lines = None
+    if jacoco_xml is not None:
+        jacoco_path = Path(jacoco_xml)
+        report_sha = hashlib.sha256(jacoco_path.read_bytes()).hexdigest()
+        if incoming.get('baselineReportSha256') != report_sha:
+            raise ValueError('Incoming baselineReportSha256 does not match supplied JaCoCo XML')
+        jacoco_lines = read_jacoco_lines(jacoco_path, include_branches=True)
+
     bindings = dict(incoming.get('exclusionSourceBlobs', {}))
     updates = []
     for source in sorted(set(sources)):
@@ -237,6 +294,13 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
         if source in incoming.get('files', {}):
             floor = dict(incoming['files'][source])
             validate_floor(floor)
+            if allow_cleanroom_rebaseline and jacoco_lines is not None:
+                measured_j = _jacoco_metrics_for_source(jacoco_lines, source)
+                if 'executableLines' in floor and floor['executableLines'] != measured_j['executableLines']:
+                    raise ValueError(f'Fabricated executableLines mismatch against JaCoCo XML for {source}')
+                for metric in ('lines', 'instructions', 'branches'):
+                    if floor[metric] > measured_j[metric] + 0.05:
+                        raise ValueError(f'Incoming {metric} floor exceeds JaCoCo measurement for {source}')
             previous = {} if allow_cleanroom_rebaseline else active['files'].get(source, {})
             for metric in ('lines', 'instructions', 'branches'):
                 floor[metric] = max(floor[metric], previous.get(metric, 0))
@@ -269,6 +333,59 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
     for source, record in updates:
         record['evidenceSha256'] = identity
         write_json(directory / (source + '.json'), record)
+
+
+def measure_from_jacoco(path, jacoco_xml, sources, lane, *, allow_cleanroom_rebaseline=False, head='HEAD'):
+    """Measure real JaCoCo coverage directly from XML against clean git HEAD and import selected sources."""
+    env = _clean_git_env()
+    if subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all', '--', 'src/main/java'], env=env):
+        raise ValueError('Refusing --measure-jacoco with dirty src/main/java working tree')
+    manifest = read_json(path)
+    if manifest.get('schemaVersion') != 2:
+        raise ValueError('Migrate the coverage policy before measuring source records')
+    base = manifest['base']
+    jacoco_path = Path(jacoco_xml)
+    report_sha = hashlib.sha256(jacoco_path.read_bytes()).hexdigest()
+    jacoco_lines = read_jacoco_lines(jacoco_path, include_branches=True)
+
+    head_sha = subprocess.check_output(['git', 'rev-parse', '--verify', head + '^{commit}'], text=True, env=env).strip()
+    source_tree = subprocess.check_output(['git', 'rev-parse', '--verify', head + ':src/main/java'], text=True, env=env).strip()
+    comparison = subprocess.check_output(
+        ['git', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--raw', '-z', '--no-abbrev', base, head, '--', 'src/main/java'],
+        env=env,
+    )
+    files = {}
+    for source in sorted(set(sources)):
+        source_path(source)
+        blob = subprocess.check_output(['git', 'rev-parse', '--verify', f'{head}:{source}'], text=True, env=env).strip()
+        metrics = _jacoco_metrics_for_source(jacoco_lines, source)
+        metrics['sourceBlob'] = blob
+        files[source] = metrics
+
+    evidence = {
+        'schemaVersion': 1,
+        'base': base,
+        'sourceTree': source_tree,
+        'comparisonSha256': hashlib.sha256(comparison).hexdigest(),
+        'baselineCommit': head_sha,
+        'baselineSourceTree': source_tree,
+        'baselineReportSha256': report_sha,
+        'baselineLane': lane,
+        'files': files,
+    }
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.json', encoding='utf-8', delete=False) as tfh:
+        tfh.write(json.dumps(evidence, indent=2) + '\n')
+        tmp_path = Path(tfh.name)
+    try:
+        import_sources(
+            path,
+            tmp_path,
+            list(files),
+            allow_cleanroom_rebaseline=allow_cleanroom_rebaseline,
+            jacoco_xml=jacoco_path,
+        )
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def remove_sources(path, sources):

@@ -3,16 +3,22 @@
 """Reproducible single-commit orphan CLEAN_BASE_SHA generator for Clean-Room v2 (F1/F5/F6).
 
 Builds a zero-history orphan Git repository at `--out-dir` from `--source-repo`:
-  1. Deletes all 65 Track 1 targets, F1 target-leaking docs/configs/fixtures, 40 quarantined
-     guardrail tests (19 Java + 14 Node + 7 Python), and all programmatically discovered
-     target-coupled Java tests under src/test/java/.
-  2. Strips the 9 target JSPs from src/test/resources/policy/jsp-raw-scriptlet-baseline.txt.
-  3. Redacts Tier C references in shared XML/build/comment files without breaking Tier A URLs/tables.
-  4. Emits ZERO legacy-named stubs for all 22 Tier C classes, neutral Spring/Struts/Servlet
-     placeholders under io.github.carlos_emr.carlos.cleanroom, and minimal body-free Tier B
-     ABI stubs (declarations only, zero legacy comments/bodies) for the 29 Tier B classes.
-  5. Enforces a word-boundary (`\\b`) zero-hit Tier C grep gate across every file in CLEAN_BASE_SHA.
-  6. Writes clean-base-manifest.json and creates a single orphan commit (zero git history).
+  1. Emits strictly alphabetical, zero-taint minimal Tier B ABI stubs (tier_b_abi.py) for the
+     29 Tier B classes and deletes all other 36 Track 1 targets (22 Tier C + 12 JSPs + 2 tests).
+  2. Deletes F1 target-leaking docs/configs/fixtures, Batch 8 GPL-2.0-only files, Clean-Room v2
+     tooling itself, all quarantined guardrail tests (22 Java + 15 Node + 7 Python), and all
+     programmatically discovered target-coupled Java tests using longest-prefix production-class
+     ownership + relative WEB-INF/jsp/<path> matching (preserving unrelated security suites).
+  3. Strips the 9 target JSPs from src/test/resources/policy/jsp-raw-scriptlet-baseline.txt
+     (tab-column aware, asserting exact count == 9).
+  4. Redacts Tier C references in shared XML/build/comment files (structurally pruning Tier C
+     Sonar multicriteria entries in pom.xml) and neutralizes GPL-2.0-only metadata in pom.xml,
+     README.md, and CONTRIBUTING.md inside the clean base.
+  5. Enforces a case-insensitive word-boundary zero-hit Tier C grep gate AND pure-filesystem
+     zero-GPL-2.0-only compliance gate across every file in CLEAN_BASE_SHA.
+  6. Creates a single orphan commit (preserving tracked-but-gitignored vendored files via
+     `git add -f --pathspec-from-file=- --pathspec-file-nul`) and writes `clean-base-manifest.json`
+     host-side via `--manifest-out` (zero circularity, zero Tier C leak into CLEAN_BASE_SHA).
 """
 from __future__ import annotations
 
@@ -30,6 +36,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR.parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR.parent))
 
+import check_gpl2_only_compliance as compliance  # noqa: E402
+from cleanroom.git_env import clean_git_env  # noqa: E402
 from cleanroom.inventory import (  # noqa: E402
     F1_EXCISED_EXACT_PATHS,
     F1_EXCISED_PREFIXES,
@@ -43,20 +51,9 @@ from cleanroom.inventory import (  # noqa: E402
     TIER_C_CLASSES,
     TRACK1_TARGETS,
 )
+from cleanroom.tier_b_abi import STUB_HEADER, TIER_B_MINIMAL_STUBS  # noqa: E402
 
-CARLOS_HEADER = """/**
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
- * SPDX-License-Identifier: GPL-2.0-or-later
- */
-"""
+CARLOS_HEADER = STUB_HEADER
 
 NEUTRAL_PLACEHOLDERS: dict[str, str] = {
     "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingAction.java": CARLOS_HEADER
@@ -106,17 +103,17 @@ public class CleanRoomPendingClinicNbrDao extends AbstractDaoImpl<ClinicNbr> imp
     }
 
     @Override
+    public int addEntry(String nbrValue, String nbrString) {
+        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    }
+
+    @Override
     public ArrayList<ClinicNbr> findAll() {
         throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 
     @Override
     public Integer removeEntry(Integer id) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
-    }
-
-    @Override
-    public int addEntry(String nbrValue, String nbrString) {
         throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 }
@@ -141,28 +138,23 @@ public class CleanRoomPendingProviderLabRoutingDao extends AbstractDaoImpl<Provi
         return new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 
-    @Override public int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status) { throw pending(); }
-    @Override public void lockRoutingReport(int labNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType, String providerNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> getProviderLabRoutingForLabProviderType(Integer labNo, String providerNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> getProviderLabRoutingForLabAndType(Integer labNo, String labType) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType) { throw pending(); }
-    @Override public void updateStatus(Integer labNo, String labType) { throw pending(); }
     @Override public ProviderLabRoutingModel findByLabNo(int labNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo) { throw pending(); }
     @Override public ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType) { throw pending(); }
-    @Override public List<Object[]> getProviderLabRoutings(Integer labNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType, String providerNo) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByLabNoTypeAndStatus(int labId, String labType, String status) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status) { throw pending(); }
     @Override public List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator) { throw pending(); }
-    @Override public List<Object[]> findProviderAndLabRoutingById(Integer id) { throw pending(); }
-    @Override public List<Object[]> findMdsResultResultDataByManyThings(String status, String providerNo, String patientLastName, String patientFirstName, String patientHealthNumber) { throw pending(); }
-    @Override public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo) { throw pending(); }
     @Override public List<Object[]> findMdsResultResultDataByDemoId(String demographicNo) { throw pending(); }
+    @Override public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo) { throw pending(); }
+    @Override public List<Object[]> findMdsResultResultDataByManyThings(String status, String providerNo, String patientLastName, String patientFirstName, String patientHealthNumber) { throw pending(); }
+    @Override public List<Object[]> findProviderAndLabRoutingById(Integer id) { throw pending(); }
     @Override public List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo) { throw pending(); }
+    @Override public List<Object[]> getProviderLabRoutings(Integer labNo, String labType) { throw pending(); }
+    @Override public void lockRoutingReport(int labNo) { throw pending(); }
+    @Override public int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status) { throw pending(); }
 }
 """,
     "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingInboxResultsDao.java": CARLOS_HEADER
@@ -170,7 +162,6 @@ public class CleanRoomPendingProviderLabRoutingDao extends AbstractDaoImpl<Provi
 
 import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import org.springframework.stereotype.Repository;
@@ -182,41 +173,21 @@ public class CleanRoomPendingInboxResultsDao implements InboxResultsDao {
     }
 
     @Override
-    public ArrayList populateHL7ResultsData(String demographicNo, String consultationId, boolean attached) {
-        throw pending();
-    }
-
-    @Override
-    public boolean isSentToProvider(String docNo, String providerNo) {
-        throw pending();
-    }
-
-    @Override
-    public ArrayList populateDocumentResultsData(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status) {
-        throw pending();
-    }
-
-    @Override
-    public ArrayList<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status,
-            boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal) {
-        throw pending();
-    }
-
-    @Override
-    public ArrayList<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status,
-            boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal,
-            Date startDate, Date endDate) {
-        throw pending();
-    }
-
-    @Override
-    public List<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status,
-            boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal,
-            Date startDate, Date endDate, Date acknowledgedSince) {
+    public List<LabResultData> populateDocumentResultsData(
+            String providerNo,
+            String demographicNo,
+            String patientFirstName,
+            String patientLastName,
+            String patientHealthNumber,
+            String status,
+            boolean isPaged,
+            Integer page,
+            Integer pageSize,
+            boolean mixLabsAndDocs,
+            Boolean isAbnormal,
+            Date startDate,
+            Date endDate,
+            Date acknowledgedSince) {
         throw pending();
     }
 }
@@ -256,6 +227,8 @@ TIER_C_CLASS_REPLACEMENTS: dict[str, str] = {
 COMMENT_REDACTION_FILES: tuple[str, ...] = (
     "docs/billing-ontario-module.md",
     "pom.xml",
+    "README.md",
+    "CONTRIBUTING.md",
     ".github/spotbugs/spotbugs-exclude.xml",
     "src/main/webapp/WEB-INF/classes/struts-billing.xml",
     "src/main/webapp/WEB-INF/classes/struts-lab.xml",
@@ -267,16 +240,21 @@ COMMENT_REDACTION_FILES: tuple[str, ...] = (
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java",
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
     "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
+    "src/main/webapp/WEB-INF/jsp/inboxhub/InboxhubForm.jsp",
     "src/main/webapp/hospitalReportManager/hrmActions.js",
     "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/util/RichTextLetterTemplateRegressionTest.java",
 )
 
+# Match ONLY genuine HTTP URL-pattern literals (reject package/directory prefixes and file extensions)
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"[/|](?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b"
+    r"(?<!util)(?<!eform)(?<!carlos)[/|](?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)"
 )
 TIER_A_SPEC_SQL_RE = re.compile(
     r"(?:table|@Table|FROM|JOIN|INTO|schema|SQL|DDL|MariaDB)\s+[`\"']?HRMSubClass[`\"']?|"
@@ -286,7 +264,7 @@ TIER_A_SPEC_SQL_RE = re.compile(
 
 
 def strip_comments_preserving_strings(src: str) -> str:
-    """Remove all Java // and /* */ comments while keeping string/char literals intact."""
+    """Remove all Java // and /* */ comments while keeping string/text-block/char literals intact."""
     out: list[str] = []
     i = 0
     n = len(src)
@@ -303,6 +281,20 @@ def strip_comments_preserving_strings(src: str) -> str:
                 i += 1
             i += 2
             out.append(" ")
+        elif src[i:i + 3] == '"""':
+            out.append('"""')
+            i += 3
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    out.append(src[i:i + 2])
+                    i += 2
+                elif src[i:i + 3] == '"""':
+                    out.append('"""')
+                    i += 3
+                    break
+                else:
+                    out.append(src[i])
+                    i += 1
         elif ch in ('"', "'"):
             quote = ch
             out.append(ch)
@@ -322,24 +314,29 @@ def strip_comments_preserving_strings(src: str) -> str:
     return "".join(out)
 
 
-def generate_body_free_tier_b_stub(source_java: str) -> str:
-    """Emit a minimal, zero-legacy-body Tier B ABI stub preserving ONLY declarations/signatures.
+def generate_body_free_tier_b_stub(source_java: str, class_stem: str | None = None) -> str:
+    """Emit a minimal, zero-legacy-body Tier B ABI stub.
 
-    Retains package, imports, type/record/enum/interface declarations, JPA/Spring annotations,
-    fields/constants, and public/protected/package-private method/constructor signatures with
-    `throw new UnsupportedOperationException("Clean-Room v2 ABI stub");` bodies (or `super(...)`
-    for subclasses of AbstractDaoImpl / AbstractModel). Zero legacy comments or logic survive.
+    For all 29 known Track 1 Tier B classes, returns the empirically verified, strictly
+    alphabetical minimal ABI stub from `tier_b_abi.TIER_B_MINIMAL_STUBS` (zero private/protected/
+    unallowed package-private members, zero legacy field order, zero legacy bodies).
+    For generic/synthetic inputs (e.g., unit tests or future tracks), strips comments, method
+    bodies, private members, and anonymous-class initializers.
     """
+    if class_stem is not None and class_stem in TIER_B_MINIMAL_STUBS:
+        return TIER_B_MINIMAL_STUBS[class_stem]
+
     code = strip_comments_preserving_strings(source_java)
+    m_cls = re.search(r"\b(?:class|enum|interface)\s+([A-Za-z_]\w*)", code)
+    primary_class = m_cls.group(1) if m_cls else ""
+    if primary_class in TIER_B_MINIMAL_STUBS:
+        return TIER_B_MINIMAL_STUBS[primary_class]
 
     out: list[str] = [CARLOS_HEADER]
     i = 0
     n = len(code)
     depth = 0
-    in_enum = bool(re.search(r"\bpublic\s+enum\s+\w+", code))
     is_entity_src = "@Entity" in code or "@MappedSuperclass" in code or "@Embeddable" in code
-    m_cls = re.search(r"\b(?:class|enum)\s+([A-Za-z_]\w*)", code)
-    primary_class = m_cls.group(1) if m_cls else ""
     type_brace_depths: set[int] = set()
 
     def find_matching_brace(start: int) -> int:
@@ -347,6 +344,17 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
         j = start
         while j < n:
             c = code[j]
+            if code[j:j + 3] == '"""':
+                j += 3
+                while j < n:
+                    if code[j] == "\\":
+                        j += 2
+                        continue
+                    if code[j:j + 3] == '"""':
+                        j += 3
+                        break
+                    j += 1
+                continue
             if c in ('"', "'"):
                 q = c
                 j += 1
@@ -369,11 +377,10 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
         return n - 1
 
     def is_type_header(prefix: str) -> bool:
-        tail = prefix[-300:]
-        stripped = tail.rstrip()
-        if re.search(r"\b(?:class|interface|enum)\s+[A-Za-z_]\w*[^{};]*$", stripped):
+        tail = prefix[-300:].rstrip()
+        if re.search(r"\b(?:class|interface|enum)\s+[A-Za-z_]\w*[^{};]*$", tail):
             return True
-        if re.search(r"\brecord\s+[A-Za-z_]\w*\s*(?:<[^>]*>)?\s*\([^)]*\)[^{};]*$", stripped):
+        if re.search(r"\brecord\s+[A-Za-z_]\w*\s*(?:<[^>]*>)?\s*\([^)]*\)[^{};]*$", tail):
             return True
         return False
 
@@ -416,31 +423,18 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
                 out.append("{}")
                 i = end + 1
                 continue
-            m_super = re.match(r"\s*((?:super|this)\s*\([^;]*\)\s*;)", body)
+            m_super = re.match(r"\s*(super\s*\([^;]*\)\s*;)", body)
             if m_super:
-                if in_enum:
-                    assigns = re.findall(r"this\.\w+\s*=\s*[^;]+;", body)
-                    out.append("{ " + m_super.group(1) + " " + " ".join(assigns) + " }")
-                else:
-                    out.append("{ " + m_super.group(1) + " }")
+                out.append("{ " + m_super.group(1) + " }")
                 i = end + 1
                 continue
-            if in_enum and re.search(r"\)\s*$", prev_nonws):
-                assigns = re.findall(r"this\.\w+\s*=\s*[^;]+;", body)
-                if assigns:
-                    out.append("{ " + " ".join(assigns) + " }")
-                    i = end + 1
-                    continue
             stmt_header = re.split(r"[{};]", prev_nonws)[-1].rstrip()
             m_anon = re.search(r"=\s*(new\s+[^{};]+)$", stmt_header)
             if m_anon:
-                # Replace `new Foo(...) { ... }` anonymous class field initializer with `null`
                 tail_len = len(m_anon.group(1))
-                # Trim trailing whitespace + the `new ...` expression from out
-                combined = "".join(out)
-                trimmed = combined.rstrip()
-                if trimmed.endswith(m_anon.group(1)):
-                    out = [trimmed[:-tail_len] + "null"]
+                combined = "".join(out).rstrip()
+                if combined.endswith(m_anon.group(1)):
+                    out = [combined[:-tail_len] + "null"]
                     i = end + 1
                     continue
             if is_entity_src and primary_class and re.search(rf"\b{re.escape(primary_class)}\s*\(\s*\)\s*$", stmt_header):
@@ -449,10 +443,6 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
                 continue
             if is_entity_src and re.search(r"\b(?:Integer|Long|String|Object)\s+getId\s*\(\s*\)\s*$", stmt_header):
                 out.append("{ return null; }")
-                i = end + 1
-                continue
-            if is_entity_src and re.search(r"\b(?:int|long)\s+getId\s*\(\s*\)\s*$", stmt_header):
-                out.append("{ return 0; }")
                 i = end + 1
                 continue
             out.append('{ throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }')
@@ -471,87 +461,25 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
         i += 1
 
     stub = "".join(out)
-    # Strip @SuppressFBWarnings annotations safely (respecting quoted strings with parentheses)
-    def strip_suppress_fb(text: str) -> str:
-        res: list[str] = []
-        idx = 0
-        length = len(text)
-        marker = "@SuppressFBWarnings"
-        while idx < length:
-            pos = text.find(marker, idx)
-            if pos == -1:
-                res.append(text[idx:])
-                break
-            res.append(text[idx:pos])
-            j = pos + len(marker)
-            while j < length and text[j].isspace():
-                j += 1
-            if j < length and text[j] == "(":
-                pdepth = 0
-                while j < length:
-                    c = text[j]
-                    if c in ('"', "'"):
-                        q = c
-                        j += 1
-                        while j < length:
-                            if text[j] == "\\":
-                                j += 2
-                                continue
-                            if text[j] == q:
-                                j += 1
-                                break
-                            j += 1
-                        continue
-                    if c == "(":
-                        pdepth += 1
-                    elif c == ")":
-                        pdepth -= 1
-                        if pdepth == 0:
-                            j += 1
-                            break
-                    j += 1
-            idx = j
-        return "".join(res)
-
-    stub = strip_suppress_fb(stub)
-    is_entity = "@Entity" in stub or "@MappedSuperclass" in stub or "@Embeddable" in stub
-    # Strip unused Tier C imports/private members AND non-entity private static final implementation constants
-    tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
+    # Remove private methods/fields (other than @Id) in generic fallback mode
     cleaned_lines: list[str] = []
-    skip_until_semi = False
     for ln in stub.splitlines():
         s = ln.strip()
-        if skip_until_semi:
-            if ";" in s:
-                skip_until_semi = False
+        if s.startswith("private ") and " id;" not in s and not s.startswith(f"private {primary_class}("):
             continue
-        if tier_c_re.search(s) and (s.startswith("import ") or s.startswith("private ")):
-            if s.startswith("private ") and ";" not in s and "{" not in s:
-                skip_until_semi = True
-            continue
-        if (not is_entity) and (not in_enum) and re.match(r"^private\s+(?!class\b|interface\b|enum\b|record\b)", s) and "{" not in s:
-            head = s.split("=", 1)[0].split(";", 1)[0]
-            if "(" not in head:
-                if ";" not in s:
-                    skip_until_semi = True
-                continue
         cleaned_lines.append(ln)
 
-    # Strip unused explicit imports left behind after method-body removal (keeps Checkstyle 100% clean)
     body_text = "\n".join(ln for ln in cleaned_lines if not ln.strip().startswith(("import ", "package ")))
     body_no_strings = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', body_text)
     final_lines: list[str] = []
     for ln in cleaned_lines:
         s = ln.strip()
         m_imp = re.match(r"^import\s+(?:static\s+)?([\w.]+)\.([A-Za-z_]\w*)\s*;$", s)
-        if m_imp:
-            sym = m_imp.group(2)
-            if not re.search(rf"\b{re.escape(sym)}\b", body_no_strings):
-                continue
+        if m_imp and not re.search(rf"\b{re.escape(m_imp.group(2))}\b", body_no_strings):
+            continue
         final_lines.append(ln)
 
-    stub = "\n".join(final_lines)
-    stub = re.sub(r"\n{3,}", "\n\n", stub)
+    stub = re.sub(r"\n{3,}", "\n\n", "\n".join(final_lines))
     return stub.strip() + "\n"
 
 
@@ -561,9 +489,37 @@ def is_f1_excised(rel_path: str) -> bool:
     return any(rel_path.startswith(prefix) for prefix in F1_EXCISED_PREFIXES)
 
 
+def _prune_pom_tier_c_sonar_multicriteria(text: str, tier_c_re: re.Pattern[str]) -> str:
+    """Structurally remove Sonar multicriteria XML properties referencing any Tier C class."""
+    removed_keys: set[str] = set()
+    res_pat = re.compile(
+        r"[ \t]*<sonar\.issue\.ignore\.multicriteria\.([A-Za-z0-9_]+)\.resourceKey>([^<]*)</sonar\.issue\.ignore\.multicriteria\.\1\.resourceKey>\r?\n?"
+    )
+    for m in res_pat.finditer(text):
+        if tier_c_re.search(m.group(2)):
+            removed_keys.add(m.group(1))
+    for key in sorted(removed_keys):
+        text = re.sub(
+            rf"[ \t]*<sonar\.issue\.ignore\.multicriteria\.{re.escape(key)}\.(?:ruleKey|resourceKey)>[^<]*</sonar\.issue\.ignore\.multicriteria\.{re.escape(key)}\.(?:ruleKey|resourceKey)>\r?\n?",
+            "",
+            text,
+        )
+    if removed_keys:
+        def _clean_csv(m: re.Match[str]) -> str:
+            tokens = [tok.strip() for tok in m.group(1).split(",") if tok.strip() and tok.strip() not in removed_keys]
+            return "<sonar.issue.ignore.multicriteria>" + ",".join(tokens) + "</sonar.issue.ignore.multicriteria>"
+        text = re.sub(
+            r"<sonar\.issue\.ignore\.multicriteria>([\s\S]*?)</sonar\.issue\.ignore\.multicriteria>",
+            _clean_csv,
+            text,
+        )
+    return text
+
+
 def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
     text = path.read_text(encoding="utf-8", errors="replace")
     orig = text
+    tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b", re.I)
 
     if rel_path == "src/main/webapp/WEB-INF/web.xml":
         text = text.replace(
@@ -577,7 +533,6 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
         for fqcn, repl in TIER_C_CLASS_REPLACEMENTS.items():
             text = text.replace(fqcn, repl)
     elif rel_path == "src/test/resources/test-context-full.xml":
-        tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
         text = re.sub(
             r"<!--[\s\S]*?-->",
             lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0),
@@ -595,14 +550,47 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
         for fqcn, repl in TIER_C_CLASS_REPLACEMENTS.items():
             text = text.replace(fqcn, repl)
         for ident in TIER_C_CLASSES:
-            text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text)
+            text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text, flags=re.I)
     elif rel_path == "pom.xml":
-        tier_c_re = re.compile(r"(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")")
-        text = re.sub(r"<!--[\s\S]*?-->", lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0), text)
-        text = tier_c_re.sub("CleanRoomPendingTarget", text)
+        # Structurally prune Tier C Sonar multicriteria keys (including pvuDocS6549 and s2083*)
+        text = _prune_pom_tier_c_sonar_multicriteria(text, tier_c_re)
+        text = re.sub(
+            r"<!--[\s\S]*?-->",
+            lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0),
+            text,
+        )
+        # Neutralize remaining Tier C identifiers in pom.xml (e.g., XML elements/properties)
+        text = re.sub(
+            r"(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")",
+            "CleanRoomPendingTarget",
+            text,
+            flags=re.I,
+        )
+        # Neutralize Batch 8 GPL-2.0-only <licenses> metadata inside CLEAN_BASE_SHA
+        text = re.sub(
+            r"<licenses>[\s\S]*?</licenses>",
+            "<licenses>\n    <license>\n      <name>GNU General Public License v2.0 or later</name>\n"
+            "      <url>https://www.gnu.org/licenses/old-licenses/gpl-2.0.html</url>\n    </license>\n  </licenses>",
+            text,
+            count=1,
+            flags=re.I,
+        )
+    elif rel_path in ("README.md", "CONTRIBUTING.md"):
+        # Neutralize Batch 8 GPL-2.0-only metadata lines inside CLEAN_BASE_SHA
+        out_lines = []
+        for ln in text.splitlines():
+            if compliance.check_metadata_file(rel_path, ln) is not None:
+                out_lines.append("Licensed under GNU General Public License v2.0 or later (GPL-2.0-or-later).")
+            else:
+                out_lines.append(ln)
+        text = "\n".join(out_lines) + "\n"
     elif rel_path == ".github/spotbugs/spotbugs-exclude.xml":
-        tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
         text = re.sub(r"<Match>[\s\S]*?</Match>", lambda m: "" if tier_c_re.search(m.group(0)) else m.group(0), text)
+        text = re.sub(
+            r"<!--[\s\S]*?-->",
+            lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0),
+            text,
+        )
     elif rel_path == "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java":
         lines = []
         for ln in text.splitlines():
@@ -612,20 +600,40 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
                 ln = ln.replace("EFormSignatureViewForPdfGenerationServlet", "CleanRoomPendingEFormSignatureServlet")
             lines.append(ln)
         text = "\n".join(lines) + "\n"
+    elif rel_path == "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java":
+        # Redact comment-only references to pruned internal EFormRenderPdfHtmlComposer.buildPdfHtml
+        text = re.sub(r"EFormRenderPdfHtmlComposer\.buildPdfHtml\([^)]*\)", "the eForm PDF HTML composer", text)
+        text = re.sub(r"\bbuildPdfHtml\b", "composePdfHtml", text)
+    elif rel_path == "src/main/webapp/WEB-INF/jsp/inboxhub/InboxhubForm.jsp":
+        text = re.sub(r"<!--[\s\S]*?-->", lambda m: "<!-- redacted -->" if re.search(r"Index\.jsp|Page\.jsp|SplitDocument|HRM", m.group(0), re.I) else m.group(0), text)
+    elif rel_path in (
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/RichTextLetterTemplateRegressionTest.java",
+    ):
+        text = re.sub(r"\bapplyLetterHtml\s*\(\)", "letter HTML composition", text)
+        text = re.sub(r"\bbuildPdfHtml\s*\([^)]*\)", "PDF HTML composition", text)
+    elif rel_path.endswith("-playwright-checks.js"):
+        # Redact Tier C identifiers and internal legacy line comments (e.g. HRMResultsData.java:180)
+        for ident in TIER_C_CLASSES:
+            if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
+                text = re.sub(rf"(?<!/)\b{re.escape(ident)}\b", "CleanRoomPendingServlet", text, flags=re.I)
+            else:
+                text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text, flags=re.I)
+        text = re.sub(r"HRMResultsData\.java:\d+", "HRM inbox results", text)
     else:
         for ident in TIER_C_CLASSES:
             if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
-                text = re.sub(rf"(?<!/)\b{re.escape(ident)}\b", "CleanRoomPendingServlet", text)
+                text = re.sub(rf"(?<!/)\b{re.escape(ident)}\b", "CleanRoomPendingServlet", text, flags=re.I)
             else:
-                text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text)
+                text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text, flags=re.I)
 
     if text != orig:
         path.write_text(text, encoding="utf-8")
 
 
 def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
-    """Word-boundary zero-hit Tier C grep gate across CLEAN_BASE_SHA (F1(c))."""
-    tier_c_re = re.compile(r"\b(" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
+    """Case-insensitive word-boundary zero-hit Tier C grep gate across CLEAN_BASE_SHA (F1(c))."""
+    tier_c_re = re.compile(r"\b(" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b", re.I)
     violations: list[str] = []
 
     for root, dirs, files in os.walk(clean_dir):
@@ -633,8 +641,6 @@ def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
         for fname in files:
             fpath = Path(root) / fname
             rel = fpath.relative_to(clean_dir).as_posix()
-            if rel.startswith("scripts/ci/cleanroom/") or rel in ("scripts/ci/check_gpl2_only_compliance.py", "clean-base-manifest.json"):
-                continue
             try:
                 raw = fpath.read_bytes()
             except OSError:
@@ -645,24 +651,53 @@ def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
             for lineno, line in enumerate(text.splitlines(), 1):
                 for m in tier_c_re.finditer(line):
                     ident = m.group(1)
-                    if ident == "HRMSubClass":
+                    ident_low = ident.lower()
+                    if ident_low == "hrmsubclass":
                         if any(rel.startswith(p) for p in TIER_A_SQL_TABLE_ALLOWLIST_PREFIXES):
                             continue
                         if rel.startswith("cleanroom-specs/"):
                             scrubbed = TIER_A_SPEC_SQL_RE.sub("", line)
-                            if not re.search(r"\bHRMSubClass\b", scrubbed):
+                            if not re.search(r"\bhrmsubclass\b", scrubbed, re.I):
                                 continue
-                    if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
+                    if ident_low in (
+                        "eformimageviewforpdfgenerationservlet",
+                        "eformsignatureviewforpdfgenerationservlet",
+                    ):
                         if (
                             rel in TIER_A_SERVLET_URL_ALLOWLIST_PATHS
                             or rel.startswith("cleanroom-specs/")
                             or rel.startswith("src/test/java/io/github/carlos_emr/carlos/cleanroom/")
                         ):
                             scrubbed = TIER_A_SERVLET_URL_RE.sub("", line)
-                            if not re.search(rf"\b{re.escape(ident)}\b", scrubbed):
+                            if not re.search(rf"\b{re.escape(ident)}\b", scrubbed, re.I):
                                 continue
                     violations.append(f"{rel}:{lineno}: leaked Tier C identifier '{ident}'")
     return violations
+
+
+def _validate_inventory_against_source(source_repo: Path) -> None:
+    """Verify every exact path in inventory quarantine/allowlist lists exists in source_repo."""
+    missing: list[str] = []
+    for label, paths in (
+        ("QUARANTINED_JAVA_TESTS", QUARANTINED_JAVA_TESTS),
+        ("QUARANTINED_NODE_TESTS", QUARANTINED_NODE_TESTS),
+        ("QUARANTINED_PYTHON_TESTS", QUARANTINED_PYTHON_TESTS),
+        ("TIER_A_SERVLET_URL_ALLOWLIST_PATHS", tuple(sorted(TIER_A_SERVLET_URL_ALLOWLIST_PATHS))),
+    ):
+        for rel in paths:
+            if not (source_repo / rel).exists():
+                missing.append(f"{label}: {rel}")
+    if missing:
+        raise FileNotFoundError("Stale inventory path(s) missing from --source-repo:\n  " + "\n  ".join(missing))
+
+
+def _list_tracked_gitignored_files(source_repo: Path) -> list[str]:
+    """Return tracked-but-gitignored paths in source_repo (e.g. local_repo/*.jar)."""
+    out = subprocess.check_output(
+        ["git", "-C", str(source_repo), "ls-files", "-c", "-i", "--exclude-standard", "-z"],
+        env=clean_git_env(),
+    )
+    return [p.decode("utf-8", errors="surrogateescape") for p in out.split(b"\0") if p]
 
 
 def prepare_track1_clean_base(
@@ -671,21 +706,33 @@ def prepare_track1_clean_base(
     *,
     specs_dir: Path | None = None,
     char_tests_dir: Path | None = None,
+    manifest_out: Path | None = None,
+    validate_inventory: bool = True,
 ) -> dict:
     source_repo = source_repo.resolve()
     out_dir = out_dir.resolve()
+    if validate_inventory:
+        _validate_inventory_against_source(source_repo)
+
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    git_env = clean_git_env()
     base_sha = subprocess.check_output(
-        ["git", "-C", str(source_repo), "rev-parse", "HEAD"], text=True
+        ["git", "-C", str(source_repo), "rev-parse", "HEAD"], text=True, env=git_env
     ).strip()
+
+    # Collect all production class stems BEFORE excising targets (for longest-prefix test ownership)
+    main_java_root = source_repo / "src/main/java"
+    all_main_stems = {p.stem for p in main_java_root.rglob("*.java")} if main_java_root.is_dir() else set()
+    tracked_ignored = _list_tracked_gitignored_files(source_repo)
 
     # 1. Export clean snapshot of source_repo HEAD (zero .git history!)
     archive = subprocess.Popen(
         ["git", "-C", str(source_repo), "archive", "--format=tar", "HEAD"],
         stdout=subprocess.PIPE,
+        env=git_env,
     )
     subprocess.run(["tar", "-xf", "-", "-C", str(out_dir)], stdin=archive.stdout, check=True)
     archive.wait()
@@ -695,7 +742,7 @@ def prepare_track1_clean_base(
     tier_b_set = set(TIER_B_CLASSES)
     target_paths = set(TRACK1_TARGETS)
 
-    # Save Tier B originals in memory to generate body-free ABI stubs before deleting targets
+    # Write minimal zero-taint Tier B ABI stubs and delete all other Track 1 targets
     tier_b_stubs_written: list[str] = []
     excised_targets: list[str] = []
     for rel in sorted(target_paths):
@@ -704,14 +751,14 @@ def prepare_track1_clean_base(
             raise FileNotFoundError(f"Expected Track 1 target missing from source repo: {rel}")
         stem = p.stem
         if rel.startswith("src/main/java/") and stem in tier_b_set:
-            stub_src = generate_body_free_tier_b_stub(p.read_text(encoding="utf-8", errors="replace"))
+            stub_src = generate_body_free_tier_b_stub(p.read_text(encoding="utf-8", errors="replace"), class_stem=stem)
             p.write_text(stub_src, encoding="utf-8")
             tier_b_stubs_written.append(rel)
         else:
             p.unlink()
             excised_targets.append(rel)
 
-    # 2. Delete F1 target-leaking docs/configs/fixtures
+    # 2. Delete F1 target-leaking docs/configs/fixtures, Batch 8 GPL-2.0-only files, and cleanroom tooling
     excised_f1: list[str] = []
     for root, dirs, files in os.walk(out_dir, topdown=False):
         for fname in files:
@@ -728,7 +775,7 @@ def prepare_track1_clean_base(
             except OSError:
                 pass
 
-    # 3. Quarantine all 40 repo-wide guardrail tests (19 Java + 14 Node + 7 Python)
+    # 3. Quarantine all repo-wide guardrail tests (22 Java + 15 Node + 7 Python)
     quarantined: list[str] = []
     for rel in (*QUARANTINED_JAVA_TESTS, *QUARANTINED_NODE_TESTS, *QUARANTINED_PYTHON_TESTS):
         p = out_dir / rel
@@ -736,45 +783,66 @@ def prepare_track1_clean_base(
             p.unlink()
             quarantined.append(rel)
 
-    # 4. Programmatically discover and delete ALL target-coupled/white-box Java tests
+    # 4. Programmatically discover and delete ONLY truly target-coupled Java tests
     target_java_stems = {Path(r).stem for r in target_paths if r.startswith("src/main/java/")}
-    tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
-    target_jsp_names = {Path(r).name for r in target_paths if r.endswith(".jsp")}
+    tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b", re.I)
+    target_jsp_rels = {
+        r.removeprefix("src/main/webapp/WEB-INF/jsp/")
+        for r in target_paths
+        if r.startswith("src/main/webapp/WEB-INF/jsp/") and r.endswith(".jsp")
+    }
     deleted_coupled_tests: list[str] = []
 
     test_java_root = out_dir / "src/test/java"
     for tf in sorted(test_java_root.rglob("*.java")):
         rel = tf.relative_to(out_dir).as_posix()
         txt = tf.read_text(encoding="utf-8", errors="replace")
-        # Delete if test matches a target class name directly (e.g. *UnitTest / *IntegrationTest)
-        # OR references any Tier C identifier (outside narrow Tier A URL allowlist)
-        # OR scrapes/compiles any target JSP!
         coupled = False
-        for stem in target_java_stems:
-            if tf.stem.startswith(stem) and tf.stem != stem:
-                coupled = True
-                break
+
+        # 4a. Longest-prefix production-class ownership (avoids HRMReportAccess / HRMReportPatientLink false positives)
+        matching_stems = [s for s in all_main_stems if tf.stem.startswith(s) and tf.stem != s]
+        if matching_stems and max(matching_stems, key=len) in target_java_stems:
+            coupled = True
+
+        # 4b. Case-insensitive Tier C reference check outside Tier A URL allowlist
         if not coupled and tier_c_re.search(txt):
-            # Allow TIER_A_SERVLET_URL_ALLOWLIST_PATHS (redacted below)
-            if rel not in TIER_A_SERVLET_URL_ALLOWLIST_PATHS and rel != "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java":
+            if (
+                rel not in TIER_A_SERVLET_URL_ALLOWLIST_PATHS
+                and rel != "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java"
+            ):
                 coupled = True
-        if not coupled:
-            for jsp in target_jsp_names:
-                if jsp in txt and ("readString" in txt or "ToolProvider" in txt or "WEB-INF/jsp" in txt):
+
+        # 4c. Relative WEB-INF/jsp/<rel_jsp> or multi-arg Path.of matching (avoids bare Page.jsp / signatureControl.jsp false positives)
+        if not coupled and rel not in TIER_A_SERVLET_URL_ALLOWLIST_PATHS:
+            for rel_jsp in target_jsp_rels:
+                parts = rel_jsp.split("/")
+                if f"WEB-INF/jsp/{rel_jsp}" in txt:
                     coupled = True
                     break
+                if len(parts) >= 2 and all(f'"{part}"' in txt for part in parts[-2:]) and (
+                    "readString" in txt or "ToolProvider" in txt or "WEB-INF" in txt
+                ):
+                    coupled = True
+                    break
+
         if coupled:
             tf.unlink()
             deleted_coupled_tests.append(rel)
 
-    # 5. Strip the 9 target JSPs from jsp-raw-scriptlet-baseline.txt
+    # 5. Strip the 9 target JSPs from jsp-raw-scriptlet-baseline.txt (tab-column aware!)
     baseline_path = out_dir / "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt"
     if baseline_path.is_file():
         strip_set = set(TARGET_JSPS_IN_RAW_SCRIPTLET_BASELINE)
+        orig_lines = baseline_path.read_text(encoding="utf-8").splitlines()
         kept_lines = [
-            ln for ln in baseline_path.read_text(encoding="utf-8").splitlines()
-            if ln.strip() not in strip_set
+            ln for ln in orig_lines
+            if ln.split("\t")[-1].strip() not in strip_set
         ]
+        removed = len(orig_lines) - len(kept_lines)
+        if validate_inventory and removed != len(strip_set):
+            raise RuntimeError(
+                f"Expected to strip {len(strip_set)} target JSP rows from jsp-raw-scriptlet-baseline.txt, removed {removed}"
+            )
         baseline_path.write_text("\n".join(kept_lines) + "\n", encoding="utf-8")
 
     # 6. Write neutral Spring/Struts/Servlet placeholders
@@ -785,8 +853,10 @@ def prepare_track1_clean_base(
 
     # 7. Redact Tier C references in shared XML/build/comment files and playwright scripts
     redact_paths = list(COMMENT_REDACTION_FILES)
-    for pf in sorted((out_dir / "scripts").glob("*-playwright-checks.js")):
-        redact_paths.append(pf.relative_to(out_dir).as_posix())
+    scripts_dir = out_dir / "scripts"
+    if scripts_dir.is_dir():
+        for pf in sorted(scripts_dir.glob("*-playwright-checks.js")):
+            redact_paths.append(pf.relative_to(out_dir).as_posix())
     for rel in redact_paths:
         p = out_dir / rel
         if p.is_file():
@@ -809,12 +879,38 @@ def prepare_track1_clean_base(
                 shutil.copy2(src_file, dest_file)
                 staged_char_tests.append(rel_dest.as_posix())
 
-    # 9. Run mandatory Tier C zero-hit grep gate
+    # 9. Run mandatory Tier C case-insensitive zero-hit grep gate AND pure-FS GPL-2.0-only gate
     grep_violations = run_tier_c_grep_gate(out_dir)
+    gpl2_findings = compliance.scan_directory(out_dir)
+
+    # 10. Initialize fresh zero-history orphan git repository (1 commit, 0 parents)
+    #     NOTE: clean-base-manifest.json is written HOST-SIDE via --manifest-out (never inside CLEAN_BASE_SHA)
+    subprocess.run(["git", "-C", str(out_dir), "init", "-b", "cleanroom-base"], check=True, capture_output=True, env=git_env)
+    subprocess.run(["git", "-C", str(out_dir), "config", "user.name", "CARLOS Clean-Room Builder"], check=True, env=git_env)
+    subprocess.run(["git", "-C", str(out_dir), "config", "user.email", "cleanroom@carlos-emr.org"], check=True, env=git_env)
+    subprocess.run(["git", "-C", str(out_dir), "add", "-A"], check=True, env=git_env)
+    surviving_ignored = [p for p in tracked_ignored if (out_dir / p).exists()]
+    if surviving_ignored:
+        pathspec_bytes = b"\0".join(p.encode("utf-8", errors="surrogateescape") for p in surviving_ignored) + b"\0"
+        subprocess.run(
+            ["git", "-C", str(out_dir), "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"],
+            input=pathspec_bytes,
+            check=True,
+            env=git_env,
+        )
+    subprocess.run(
+        ["git", "-C", str(out_dir), "commit", "-q", "-m", f"Clean-Room v2 orphan CLEAN_BASE_SHA from {base_sha[:10]}"],
+        check=True,
+        env=git_env,
+    )
+    clean_base_sha = subprocess.check_output(
+        ["git", "-C", str(out_dir), "rev-parse", "HEAD"], text=True, env=git_env
+    ).strip()
 
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "sourceBaseSha": base_sha,
+        "cleanBaseSha": clean_base_sha,
         "excisedTargetsCount": len(excised_targets),
         "tierBStubsCount": len(tier_b_stubs_written),
         "excisedF1FilesCount": len(excised_f1),
@@ -829,24 +925,15 @@ def prepare_track1_clean_base(
         "stagedCharacterizationTests": staged_char_tests,
         "tierCGrepViolations": grep_violations,
         "tierCGrepClean": not grep_violations,
+        "gpl2OnlyFindings": gpl2_findings,
+        "gpl2OnlyClean": not gpl2_findings,
     }
-    manifest_path = out_dir / "clean-base-manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-    # 10. Initialize fresh zero-history orphan git repository (1 commit, 0 parents)
-    subprocess.run(["git", "-C", str(out_dir), "init", "-b", "cleanroom-base"], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(out_dir), "config", "user.name", "CARLOS Clean-Room Builder"], check=True)
-    subprocess.run(["git", "-C", str(out_dir), "config", "user.email", "cleanroom@carlos-emr.org"], check=True)
-    subprocess.run(["git", "-C", str(out_dir), "add", "-f", "-A"], check=True)
-    subprocess.run(
-        ["git", "-C", str(out_dir), "commit", "-q", "-m", f"Clean-Room v2 orphan CLEAN_BASE_SHA from {base_sha[:10]}"],
-        check=True,
-    )
-    clean_base_sha = subprocess.check_output(
-        ["git", "-C", str(out_dir), "rev-parse", "HEAD"], text=True
-    ).strip()
-    manifest["cleanBaseSha"] = clean_base_sha
-    manifest["cleanBaseManifestSha256"] = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    manifest_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+    if manifest_out is not None:
+        manifest_out.parent.mkdir(parents=True, exist_ok=True)
+        manifest_out.write_bytes(manifest_bytes)
+    manifest["cleanBaseManifestSha256"] = manifest_sha
     return manifest
 
 
@@ -856,26 +943,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--specs-dir", type=Path, default=None)
     parser.add_argument("--char-tests-dir", type=Path, default=None)
+    parser.add_argument("--manifest-out", type=Path, default=None, help="Host-side output path for clean-base-manifest.json")
     parser.add_argument("--json", dest="as_json", action="store_true")
     args = parser.parse_args(argv)
 
     manifest = prepare_track1_clean_base(
-        args.source_repo, args.out_dir,
-        specs_dir=args.specs_dir, char_tests_dir=args.char_tests_dir,
+        args.source_repo,
+        args.out_dir,
+        specs_dir=args.specs_dir,
+        char_tests_dir=args.char_tests_dir,
+        manifest_out=args.manifest_out,
     )
     if args.as_json:
         print(json.dumps(manifest, indent=2))
     else:
         print(
             f"prepare_cleanroom_tree: cleanBaseSha={manifest['cleanBaseSha']}, "
+            f"manifestSha256={manifest['cleanBaseManifestSha256']}, "
             f"excisedTargets={manifest['excisedTargetsCount']}, tierBStubs={manifest['tierBStubsCount']}, "
             f"quarantined={manifest['quarantinedGuardrailTestsCount']}, "
             f"coupledTestsDeleted={manifest['deletedTargetCoupledTestsCount']}, "
-            f"tierCGrepViolations={len(manifest['tierCGrepViolations'])}"
+            f"tierCGrepViolations={len(manifest['tierCGrepViolations'])}, "
+            f"gpl2OnlyFindings={len(manifest['gpl2OnlyFindings'])}"
         )
         for v in manifest["tierCGrepViolations"][:20]:
-            print(f"  LEAK: {v}")
-    return 0 if manifest["tierCGrepClean"] else 1
+            print(f"  TIER_C_LEAK: {v}")
+        for k, reason in sorted(manifest["gpl2OnlyFindings"].items())[:20]:
+            print(f"  GPL2_LEAK: {k} ({reason})")
+    return 0 if (manifest["tierCGrepClean"] and manifest["gpl2OnlyClean"]) else 1
 
 
 if __name__ == "__main__":

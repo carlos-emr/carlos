@@ -356,3 +356,32 @@ class CoveragePolicyTest(unittest.TestCase):
         self.assertIn(other, loaded['files'])
         self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
 
+    def test_measure_jacoco_and_cross_verification_reject_fabricated_floors(self):
+        manifest = self.migrate()
+        (self.root / self.source).write_text('// FAKE clean-room rewrite\nclass Guard { int value = 42; }\n')
+        report = self.root / 'jacoco.xml'
+        report.write_text(
+            '<report><package name="example"><sourcefile name="Guard.java">'
+            '<line nr="2" ci="4" mi="0" cb="0" mb="0"/>'
+            '</sourcefile></package></report>',
+            encoding='utf-8',
+        )
+        # Dirty src/main/java must fail closed
+        with self.assertRaisesRegex(ValueError, 'dirty src/main/java'):
+            policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', allow_cleanroom_rebaseline=True)
+        self.git('commit', '-qam', 'commit rewrite')
+        # Clean HEAD measurement succeeds and records exact executableLines=1
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', allow_cleanroom_rebaseline=True)
+        loaded = policy.load_policy(manifest)
+        self.assertEqual(loaded['files'][self.source]['executableLines'], 1)
+        self.assertEqual(loaded['files'][self.source]['lines'], 100.0)
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+        # Fabricated executableLines=0 is rejected when --jacoco cross-check is supplied
+        bad_incoming = self.measure(self.source, 100)
+        bad_incoming['baselineReportSha256'] = hashlib.sha256(report.read_bytes()).hexdigest()
+        bad_incoming['files'][self.source]['executableLines'] = 0
+        bad_path = self.root / 'fabricated.json'
+        policy.write_json(bad_path, bad_incoming)
+        with self.assertRaisesRegex(ValueError, 'Fabricated executableLines'):
+            policy.import_sources(manifest, bad_path, [self.source], allow_cleanroom_rebaseline=True, jacoco_xml=report)
+

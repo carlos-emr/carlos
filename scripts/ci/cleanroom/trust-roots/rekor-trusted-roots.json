@@ -10,7 +10,7 @@
   "tsa": {
     "url": "http://timestamp.digicert.com",
     "rootCaFile": "tsa-root-ca.pem",
-    "rootCaSha256": "8a72858b9b92174f49158c92cd0c36ad77d46ba6c58c52bd73bfd8faed649e91",
+    "rootCaSha256": "ce7d6b44f5d510391be98c8d76b18709400a30cd87659bfebe1c6f97ff5181ee",
     "maxClockSkewSeconds": 300
   },
   "oneid6440RunPubkeys": {
@@ -36,5 +36,6 @@
       ]
     }
   },
-  "enrolledKeysDir": "enrolled-keys"
+  "enrolledKeysDir": "enrolled-keys",
+  "enrolledRunKeys": {}
 }

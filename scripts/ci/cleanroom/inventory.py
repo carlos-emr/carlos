@@ -30,6 +30,23 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/RouteReportResults.java",
         "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/CreateLabLabel2Action.java",
     ),
+    "4a": (
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
+        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
+    ),
+    "4b": (
+        "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
+        "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
+        "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
+    ),
+    "5": (
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22Action.java",
+    ),
     "3a": (
         "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMCategory.java",
         "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocument.java",
@@ -52,23 +69,6 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
         "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java",
         "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
     ),
-    "4a": (
-        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
-        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
-        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
-        "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
-    ),
-    "4b": (
-        "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
-        "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
-        "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
-    ),
-    "5": (
-        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
-        "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22Action.java",
-    ),
     "6a": (
         "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java",
         "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/SplitDocument2Action.java",
@@ -90,11 +90,22 @@ TRACK1_BATCHES: dict[str, tuple[str, ...]] = {
     ),
 }
 
-TRACK1_BATCH_ORDER: tuple[str, ...] = ("1", "2", "3a", "3b", "4a", "4b", "5", "6a", "6b", "7")
+# Strict acyclic PR merge order: PR #7339 (1, 2) -> PR #7340 (4a, 4b, 5) -> PR #7341 (3a, 3b, 6a, 6b, 7)
+TRACK1_BATCH_ORDER: tuple[str, ...] = ("1", "2", "4a", "4b", "5", "3a", "3b", "6a", "6b", "7")
+
+TRACK1_PR_BATCHES: dict[str, tuple[str, ...]] = {
+    "track1-pr1": ("1", "2"),
+    "track1-pr2": ("4a", "4b", "5"),
+    "track1-pr3": ("3a", "3b", "6a", "6b", "7"),
+}
 
 TRACK1_TARGETS: tuple[str, ...] = tuple(
     path for batch in TRACK1_BATCH_ORDER for path in TRACK1_BATCHES[batch]
 )
+
+TARGET_TO_BATCH: dict[str, str] = {
+    path: batch for batch, paths in TRACK1_BATCHES.items() for path in paths
+}
 
 # 2 files explicitly contaminated by explicit GPL-2.0-only SplitDocumentAction.java
 GPL2_DERIVATIVE_TARGETS: tuple[str, ...] = (
@@ -199,7 +210,7 @@ TARGET_JSPS_IN_RAW_SCRIPTLET_BASELINE: tuple[str, ...] = (
     "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp",
 )
 
-# 19 quarantined guardrail/privilege/regression Java tests (F6)
+# 22 quarantined guardrail/privilege/regression Java tests (F6)
 QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/admin/web/ClinicNbrManage2ActionUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
@@ -208,6 +219,7 @@ QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/UntestedBillingActionPrivilegeUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/commn/web/SpringXmlClassReferenceUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolverUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPdfUnicodeUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayStoredTitleEncodingUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/InboxAcknowledgeNotificationRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/lab/gate/LabPatientReadSecurityUnitTest.java",
@@ -217,13 +229,14 @@ QUARANTINED_JAVA_TESTS: tuple[str, ...] = (
     "src/test/java/io/github/carlos_emr/carlos/utility/ClinicLogoSiteResolutionUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/utility/SonarPathTraversalExclusionPolicyUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/AboutAndLicenceNoticeRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/ConsultationFormRequestCppAutoImportRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/InboxPageValuesRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/JspJavaScriptEncodingRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/JspLineBreakRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/web/XssSinkEncodingJspRegressionTest.java",
 )
 
-# 14 quarantined Node tests (F6)
+# 15 quarantined Node tests/scripts (F6)
 QUARANTINED_NODE_TESTS: tuple[str, ...] = (
     "scripts/jsp-inline-scripts.test.js",
     "scripts/typed-text-request-encoding.test.js",
@@ -239,6 +252,7 @@ QUARANTINED_NODE_TESTS: tuple[str, ...] = (
     "scripts/app-findings-log.test.js",
     "scripts/clinical-calculators.test.js",
     "scripts/waf-clinical-text-corpus.test.js",
+    "scripts/billing-on-clinic-nbr-playwright-checks.js",
 )
 
 # 7 quarantined Python script-tests (F6)
@@ -252,13 +266,21 @@ QUARANTINED_PYTHON_TESTS: tuple[str, ...] = (
     "scripts/ci/test_release_publication.py",
 )
 
-# F1 docs/configs/fixtures excised from Track 1 CLEAN_BASE_SHA
+# F1 docs/configs/fixtures/Batch-8-GPL2/cleanroom-tooling excised from Track 1 CLEAN_BASE_SHA
 F1_EXCISED_EXACT_PATHS: tuple[str, ...] = (
+    *BATCH8_PHC_GPL2_FILES,
     "utils/headers/indivica.txt",
     "utils/headers/well_emr.txt",
+    "scripts/ci/check_gpl2_only_compliance.py",
     "docs/specs/SplitDocument2Action_java.md",
     "docs/struts-actions-detailed.md",
     "docs/eform-browser-pdf-renderer.md",
+    "docs/eform-chrome-bootstrap-scope.md",
+    "docs/rich-text-letter-eform.md",
+    "docs/pdf-migration-functional-equivalence-findings.md",
+    "docs/pdf-font-policy.md",
+    "docs/html-pdf-rendering.md",
+    "docs/maintable-conversion-scan.md",
     "docs/hrm-mutation-deployment.md",
     "docs/annotated-document-copies-design.md",
     "docs/testing/release-2026.08-verification.json",
@@ -279,9 +301,12 @@ F1_EXCISED_EXACT_PATHS: tuple[str, ...] = (
     "scripts/lib/server-log-baseline.tsv",
     "scripts/lint/annotate-improper-unicode.py",
     ".semgrep/README.md",
+    "plan.md",
+    "CLAUDE.md",
 )
 
 F1_EXCISED_PREFIXES: tuple[str, ...] = (
+    "scripts/ci/cleanroom/",
     "docs/static/javadoc/",
     "docs/superpowers/",
     "docs/archive/xsd/hrm/",
@@ -313,7 +338,6 @@ TIER_A_SERVLET_URL_ALLOWLIST_PATHS: frozenset[str] = frozenset({
     "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferences.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
-    "src/test/java/io/github/carlos_emr/carlos/app/LoginFilterUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/sec/LoginFilterUnitTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/EFormJspMigrationRegressionTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormAssetReferencesUnitTest.java",
@@ -321,6 +345,7 @@ TIER_A_SERVLET_URL_ALLOWLIST_PATHS: frozenset[str] = frozenset({
 })
 
 # Phase C files excluded from Role B's batchPaths(k) T_1(k) seal (F2(4))
+# NOTE: Never place Role B sealed files (e.g., EFormViewRoutes.java, ViewSignatureControl2Action.java) here!
 PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     "src/main/webapp/WEB-INF/web.xml",
     "src/main/resources/applicationContext.xml",
@@ -332,10 +357,36 @@ PHASE_C_EXCLUDED_EXACT: frozenset[str] = frozenset({
     ".github/spotbugs/spotbugs-exclude.xml",
     "scripts/fixtures/server-log-signatures-2026.08.txt",
     "scripts/lib/server-log-baseline.tsv",
+    "scripts/lib/apcache-negative-fault-proof.js",
+    "scripts/apcache-negative-fault-proof.test.js",
+    "scripts/deb-server-log-audit.sh",
+    "scripts/check-report-fonts.sh",
+    "scripts/ci/cds-paths.txt",
+    "scripts/ci/verify-mariadb-dao-reports.py",
     "scripts/lint/annotate-improper-unicode.py",
     ".semgrep/README.md",
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java",
-    "scripts/billing-on-clinic-nbr-playwright-checks.js",
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSResultsData.java",
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java",
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocUtil.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
+    "src/main/webapp/WEB-INF/jsp/documentManager/documentMutationScripts.jspf",
+    "src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp",
+    "src/main/webapp/hospitalReportManager/hrmActions.js",
+    "src/test/java/io/github/carlos_emr/carlos/commn/dao/DocumentResultsDaoIntegrationTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/mds/data/CategoryDataNullHinCountUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/EFormJspMigrationRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRuntimeNormalizationCacheUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/web/InlineScriptJspRegressionTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportAccessUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportPatientLinkUnitTest.java",
+    "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java",
+    "scripts/lab-forwarding-rules-playwright-checks.js",
+    "scripts/document-upload-playwright-checks.js",
+    "scripts/inbox-acknowledge-in-place.test.js",
     "scripts/lib/hrm-report-list.js",
     *QUARANTINED_JAVA_TESTS,
     *QUARANTINED_NODE_TESTS,
@@ -349,3 +400,12 @@ PHASE_C_EXCLUDED_PREFIXES: tuple[str, ...] = (
     "codeql/customizations/",
     "docs/",
 )
+
+
+def is_phase_c_excluded(rel_path: str) -> bool:
+    """Return True if rel_path belongs to Phase C wiring/policy/docs and MUST NOT appear in Role B seals."""
+    if rel_path.startswith("docs/security/cleanroom/"):
+        return False
+    if rel_path in PHASE_C_EXCLUDED_EXACT:
+        return True
+    return any(rel_path.startswith(prefix) for prefix in PHASE_C_EXCLUDED_PREFIXES)

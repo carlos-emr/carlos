@@ -3,10 +3,13 @@
 """Black-box characterization test linter (Clean-Room v2 F6).
 
 Hard-rejects:
-  - All 22 banned Tier C Java class/type identifiers (outside narrow Tier A SQL table
-    `HRMSubClass` and HTTP URL `/EForm*ForPdfGenerationServlet` literals).
-  - Source-scraping file reads (reading production .java/.jsp source files from disk).
-  - Reflection onto private/internal implementation details of target classes.
+  - All 22 banned Tier C Java class/type identifiers (case-insensitive, outside narrow Tier A SQL
+    table `HRMSubClass` and HTTP URL `/EForm*ForPdfGenerationServlet` literals without directory
+    prefixes or file extensions).
+  - Source-scraping file reads across single-line and multi-line Java/JS/Python patterns.
+  - Reflection onto private/internal implementation details (`getDeclared*`, `setAccessible(true)`,
+    `ReflectionTestUtils`, `MethodHandles.privateLookupIn`).
+  - Zero checked files or missing paths (fail-closed).
 """
 from __future__ import annotations
 
@@ -23,7 +26,8 @@ if str(SCRIPT_DIR.parent) not in sys.path:
 from cleanroom.inventory import TIER_C_CLASSES  # noqa: E402
 
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b"
+    r"(?<!util)(?<!eform)(?<!carlos)/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)",
+    re.I,
 )
 TIER_A_SQL_TABLE_RE = re.compile(
     r"(?:FROM|INTO|JOIN|TABLE|UPDATE|DELETE\s+FROM)\s+[`\"']?HRMSubClass\b",
@@ -33,34 +37,54 @@ TIER_A_SQL_TABLE_RE = re.compile(
 SOURCE_SCRAPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("reads-main-java-source", re.compile(r"src/main/java/[^\s\"']*\.java")),
     ("reads-main-jsp-source", re.compile(r"src/main/webapp/WEB-INF/jsp/[^\s\"']*\.jsp")),
-    ("files-readstring-source", re.compile(r"Files\.(?:readString|readAllLines|readAllBytes)\s*\([^)]*(?:src/main|\.java|\.jsp)", re.I)),
-    ("fs-readfile-source", re.compile(r"readFileSync\s*\([^)]*(?:src/main|\.java|\.jsp)", re.I)),
+    ("multiline-path-main-source", re.compile(r"Path\.of\s*\([^)]{0,200}[\"']src[\"']\s*,\s*[\"']main[\"']\s*,\s*[\"'](?:java|webapp)[\"']", re.S)),
+    ("files-read-source", re.compile(r"Files\.(?:readString|readAllLines|readAllBytes|lines|newBufferedReader)\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
+    ("filereader-source", re.compile(r"new\s+FileReader\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
+    ("fs-readfile-source", re.compile(r"(?:readFileSync|readFile)\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
+    ("python-open-source", re.compile(r"\b(?:open|read_text|read_bytes)\s*\([\s\S]{0,200}?(?:src/main|\.java\b|\.jsp\b)", re.I)),
     ("javac-scrape", re.compile(r"ToolProvider\.getSystemJavaCompiler\s*\(")),
+)
+
+REFLECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("private-reflection-declared-member", re.compile(r"\.getDeclared(?:Field|Fields|Method|Methods|Constructor|Constructors)\s*\(")),
+    ("private-reflection-set-accessible", re.compile(r"\.setAccessible\s*\(\s*true\s*\)")),
+    ("private-reflection-test-utils", re.compile(r"\bReflectionTestUtils\.(?:getField|setField|invokeMethod)\s*\(")),
+    ("private-reflection-lookup", re.compile(r"\bMethodHandles\.privateLookupIn\s*\(")),
 )
 
 
 def strip_allowed_literals(line: str, ident: str) -> str:
-    if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
+    low = ident.lower()
+    if low in ("eformimageviewforpdfgenerationservlet", "eformsignatureviewforpdfgenerationservlet"):
         return TIER_A_SERVLET_URL_RE.sub("", line)
-    if ident == "HRMSubClass":
+    if low == "hrmsubclass":
         return TIER_A_SQL_TABLE_RE.sub("", line)
     return line
 
 
 def lint_test_file(path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"{path}: characterization test file not found"]
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
 
-    tier_c_patterns = [(ident, re.compile(rf"\b{re.escape(ident)}\b")) for ident in TIER_C_CLASSES]
+    tier_c_patterns = [(ident, re.compile(rf"\b{re.escape(ident)}\b", re.I)) for ident in TIER_C_CLASSES]
     for lineno, line in enumerate(text.splitlines(), 1):
         for ident, pat in tier_c_patterns:
             if pat.search(line):
                 scrubbed = strip_allowed_literals(line, ident)
                 if pat.search(scrubbed):
                     errors.append(f"{path}:{lineno}: banned Tier C Java identifier '{ident}' in characterization test")
-        for label, pat in SOURCE_SCRAPE_PATTERNS:
-            if pat.search(line):
-                errors.append(f"{path}:{lineno}: forbidden white-box source scraping ({label})")
+
+    for label, pat in SOURCE_SCRAPE_PATTERNS:
+        for m in pat.finditer(text):
+            lineno = text[:m.start()].count("\n") + 1
+            errors.append(f"{path}:{lineno}: forbidden white-box source scraping ({label})")
+
+    for label, pat in REFLECTION_PATTERNS:
+        for m in pat.finditer(text):
+            lineno = text[:m.start()].count("\n") + 1
+            errors.append(f"{path}:{lineno}: forbidden private reflection ({label})")
 
     return errors
 
@@ -72,13 +96,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     files: list[Path] = []
+    all_errors: list[str] = []
     for item in args.tests:
         if item.is_dir():
             files.extend(sorted(p for p in item.rglob("*") if p.is_file() and p.suffix in {".java", ".js", ".py"}))
-        else:
+        elif item.is_file():
             files.append(item)
+        else:
+            all_errors.append(f"{item}: path not found")
 
-    all_errors: list[str] = []
+    if not files:
+        all_errors.append("lint_char_tests: zero test files checked (fail-closed)")
+
     for f in files:
         all_errors.extend(lint_test_file(f))
 

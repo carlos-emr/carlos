@@ -3,37 +3,12 @@
 """Clean-Room v2 offline provenance & Batch 9.0b backport verifier (F2/F3/F8/Rule 3).
 
 Stdlib-only + local openssl/git (ZERO network calls, ZERO pip dependencies).
-
-Modes:
-  1. `--package-dir <dir>` — Verifies a Clean-Room v2 batch provenance package:
-     - Hard-pinned Rekor/TSA trust roots + enrolled run public keys read strictly from `pr_base_sha`.
-     - All 5 offline Sigstore Rekor hashedrekord v0.0.1 checks:
-         (a) SET ECDSA signature over canonical JSON
-         (b) RFC 6962 Merkle inclusion proof (0x00 leaf / 0x01 node) to signed checkpoint rootHash
-         (c) Checkpoint origin prefix `rekor.sigstore.dev - ` + 4-byte key-ID + ECDSA verification
-         (d) spec.data.hash == SHA-256(subject)
-         (e) spec.signature.publicKey matches an enrolled ECDSA P-256 key (NO Fulcio X.509 fallback)
-             and direct ECDSA verification succeeds.
-     - Time-anchored RFC 3161 TSA verification via `openssl ts -verify -attime <genTime>` on OpenSSL >= 3.0
-       (with unwrap + `-untrusted` intermediate chain verification fallback), enforcing
-       `abs(t_rekor - t_tsa) <= 300s`.
-     - Per-(batch, revision) chronological monotonicity: `T_0(k,r) < T_1(k,r)` and `T_1(k,r-1) < T_0(k,r)`.
-     - Exact `batchPaths(k)` blob SHA-256 verification against `T_1(k)` subject manifest.
-     - `verify_pr_base_immutability`: refuses any PR mutating prior sealed provenance bundles on `pr_base_sha`.
-
-  2. `--verify-backport-manifest <json>` — Verifies Batch 9.0b ONE ID / Gateway / CMS / DHDR backport:
-     - Enforces exact disjoint partition completeness (`Bucket 1 ∪ Bucket 2 ∪ Bucket 3 == 100%` of
-       changed non-provenance paths in `pr_base_sha..HEAD`, pairwise intersections empty).
-     - Keeps `docs/security/cleanroom/oneid-6440/**` byte-identical (manifest lives outside it).
-     - Validates all 3 `#6580-#6585` ONE ID run pubkeys strictly against SHA-256 hashes pinned in
-       `pr_base_sha`'s `scripts/ci/cleanroom/trust-roots/rekor-trusted-roots.json`.
-     - Verifies each Bucket 1 blob byte-for-byte against the latest slice `a..f` seal touching it
-       plus offline Rekor/TSA verification.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import datetime
 import hashlib
 import json
@@ -45,14 +20,23 @@ import sys
 import tempfile
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR.parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR.parent))
+
+from cleanroom.git_env import clean_git_env  # noqa: E402
+from cleanroom.inventory import is_phase_c_excluded  # noqa: E402
+
 DEFAULT_TRUST_ROOTS = SCRIPT_DIR / "trust-roots"
 SLICE_ORDER = ("a", "b", "c", "d", "e", "f")
 HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+SAFE_STEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+SHA256_OID_DER = bytes.fromhex("0609608648016503040201")  # OID 2.16.840.1.101.3.4.2.1
 
 
 def run_cmd(args: list[str], cwd: Path | None = None, input_bytes: bytes | None = None) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(args, cwd=str(cwd) if cwd else None, input=input_bytes, capture_output=True)
+    env = clean_git_env() if args and args[0] == "git" else None
+    return subprocess.run(args, cwd=str(cwd) if cwd else None, input=input_bytes, capture_output=True, env=env)
 
 
 def run_openssl(args: list[str], input_bytes: bytes | None = None) -> bytes:
@@ -60,6 +44,29 @@ def run_openssl(args: list[str], input_bytes: bytes | None = None) -> bytes:
     if proc.returncode != 0:
         raise ValueError(f"openssl {' '.join(args)} failed: {proc.stderr.decode('utf-8', 'replace').strip()}")
     return proc.stdout
+
+
+def _b64_strict(value: str, label: str) -> bytes:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"Missing or non-string base64 field: {label}")
+    try:
+        return base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"Invalid base64 in {label}: {exc}") from None
+
+
+def _parse_iso_or_unix_ts(val: object, label: str) -> int:
+    if type(val) is int:
+        return val
+    if isinstance(val, str):
+        s = val.strip()
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return int(dt.timestamp())
+    raise ValueError(f"Invalid timestamp for {label}: {val!r}")
 
 
 def verify_ecdsa_sha256(pubkey_path: Path, data_bytes: bytes, sig_bytes: bytes) -> None:
@@ -78,8 +85,12 @@ def verify_ecdsa_sha256(pubkey_path: Path, data_bytes: bytes, sig_bytes: bytes) 
 
 
 def compute_rfc6962_root(leaf_hash: bytes, index: int, tree_size: int, hashes_hex: list[str]) -> bytes:
+    if type(index) is not int or type(tree_size) is not int:
+        raise ValueError("Merkle index and treeSize must be strict integers")
     if index < 0 or index >= tree_size:
         raise ValueError(f"Invalid Merkle index {index} for treeSize {tree_size}")
+    if not isinstance(hashes_hex, list):
+        raise ValueError("Merkle proof hashes must be a list")
     inner = (index ^ (tree_size - 1)).bit_length()
     border = bin(index >> inner).count("1")
     if len(hashes_hex) != inner + border:
@@ -87,6 +98,8 @@ def compute_rfc6962_root(leaf_hash: bytes, index: int, tree_size: int, hashes_he
     cur = leaf_hash
     idx = index
     for h_hex in hashes_hex[:inner]:
+        if not isinstance(h_hex, str) or not HEX64_RE.fullmatch(h_hex):
+            raise ValueError(f"Invalid 32-byte Merkle sibling hash: {h_hex!r}")
         sib = bytes.fromhex(h_hex)
         if idx & 1:
             cur = hashlib.sha256(b"\x01" + sib + cur).digest()
@@ -94,6 +107,8 @@ def compute_rfc6962_root(leaf_hash: bytes, index: int, tree_size: int, hashes_he
             cur = hashlib.sha256(b"\x01" + cur + sib).digest()
         idx >>= 1
     for h_hex in hashes_hex[inner:]:
+        if not isinstance(h_hex, str) or not HEX64_RE.fullmatch(h_hex):
+            raise ValueError(f"Invalid 32-byte Merkle border hash: {h_hex!r}")
         sib = bytes.fromhex(h_hex)
         cur = hashlib.sha256(b"\x01" + sib + cur).digest()
     return cur
@@ -123,16 +138,14 @@ def load_trust_roots(trust_roots_dir: Path) -> tuple[dict, Path, Path, bytes]:
     return roots, rekor_pub, tsa_ca, rekor_der
 
 
-def verify_rekor_bundle(
+def verify_rekor_entry(
     sigstore_path: Path,
-    subject_path: Path,
-    enrolled_pubkeys: list[tuple[Path, str]],
+    expected_subject_sha: str,
     rekor_pubkey_path: Path,
     expected_log_id: str,
     expected_origin_prefix: str = "rekor.sigstore.dev - ",
-) -> tuple[int, int]:
-    """Verify Sigstore Rekor hashedrekord v0.0.1 bundle offline (all 5 checks, pinned ECDSA only)."""
-    subject_bytes = subject_path.read_bytes()
+) -> tuple[int, int, dict]:
+    """Verify Rekor SET, RFC 6962 inclusion proof, checkpoint note, and hashedrekord subject SHA-256."""
     wrapper = json.loads(sigstore_path.read_text(encoding="utf-8"))
     if not isinstance(wrapper, dict) or len(wrapper) != 1:
         raise ValueError(f"{sigstore_path}: expected single-entry Rekor JSON object")
@@ -140,6 +153,8 @@ def verify_rekor_bundle(
 
     if entry.get("logID") != expected_log_id:
         raise ValueError(f"{sigstore_path}: logID mismatch")
+    if type(entry.get("logIndex")) is not int or type(entry.get("integratedTime")) is not int:
+        raise ValueError(f"{sigstore_path}: logIndex and integratedTime must be strict integers")
 
     # 1. Verify Signed Entry Timestamp (SET)
     set_payload = json.dumps(
@@ -152,22 +167,22 @@ def verify_rekor_bundle(
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
-    set_sig = base64.b64decode(entry["verification"]["signedEntryTimestamp"])
+    set_sig = _b64_strict(entry["verification"]["signedEntryTimestamp"], "signedEntryTimestamp")
     verify_ecdsa_sha256(rekor_pubkey_path, set_payload, set_sig)
 
-    # 2. Verify RFC 6962 Merkle inclusion proof
-    body_bytes = base64.b64decode(entry["body"])
+    # 2. Verify RFC 6962 Merkle inclusion proof (note: shard-local proof.logIndex vs global entry.logIndex)
+    body_bytes = _b64_strict(entry["body"], "body")
     leaf_hash = hashlib.sha256(b"\x00" + body_bytes).digest()
     proof = entry["verification"]["inclusionProof"]
     computed_root = compute_rfc6962_root(
-        leaf_hash, int(proof["logIndex"]), int(proof["treeSize"]), proof["hashes"]
+        leaf_hash, proof.get("logIndex"), proof.get("treeSize"), proof.get("hashes")
     )
-    if computed_root.hex() != proof["rootHash"]:
+    if computed_root.hex() != proof.get("rootHash"):
         raise ValueError(f"{sigstore_path}: Merkle inclusion root mismatch")
 
     # 3. Verify signed checkpoint origin prefix, 4-byte key-ID, treeSize, rootHash, & ECDSA sig
     checkpoint = proof["checkpoint"]
-    if "\n\n" not in checkpoint:
+    if not isinstance(checkpoint, str) or "\n\n" not in checkpoint:
         raise ValueError(f"{sigstore_path}: checkpoint missing signed-note separator")
     note_body, sig_block = checkpoint.split("\n\n", 1)
     note_lines = note_body.split("\n")
@@ -176,9 +191,9 @@ def verify_rekor_bundle(
     origin_line = note_lines[0].strip()
     if not origin_line.startswith(expected_origin_prefix):
         raise ValueError(f"{sigstore_path}: unexpected checkpoint origin '{origin_line}'")
-    if int(note_lines[1].strip()) != int(proof["treeSize"]):
+    if not note_lines[1].strip().isdigit() or int(note_lines[1].strip()) != proof["treeSize"]:
         raise ValueError(f"{sigstore_path}: checkpoint treeSize mismatch")
-    if base64.b64decode(note_lines[2].strip()).hex() != proof["rootHash"]:
+    if _b64_strict(note_lines[2].strip(), "checkpoint rootHash").hex() != proof["rootHash"]:
         raise ValueError(f"{sigstore_path}: checkpoint rootHash mismatch")
 
     expected_key_id = bytes.fromhex(expected_log_id)[:4]
@@ -188,7 +203,10 @@ def verify_rekor_bundle(
         parts = line.strip().split()
         if len(parts) < 3 or parts[0] != "\u2014":
             continue
-        raw = base64.b64decode(parts[-1])
+        try:
+            raw = _b64_strict(parts[-1], "checkpoint signature")
+        except ValueError:
+            continue
         if len(raw) <= 4 or raw[:4] != expected_key_id:
             continue
         try:
@@ -205,15 +223,33 @@ def verify_rekor_bundle(
     if body_obj.get("kind") != "hashedrekord" or body_obj.get("apiVersion") != "0.0.1":
         raise ValueError(f"{sigstore_path}: unexpected Rekor kind/apiVersion")
     spec = body_obj["spec"]
-    expected_sha = hashlib.sha256(subject_bytes).hexdigest()
-    if spec["data"]["hash"]["algorithm"] != "sha256" or spec["data"]["hash"]["value"] != expected_sha:
+    if spec["data"]["hash"]["algorithm"] != "sha256" or spec["data"]["hash"]["value"] != expected_subject_sha:
         raise ValueError(f"{sigstore_path}: hashedrekord subject SHA-256 mismatch")
 
+    return entry["logIndex"], entry["integratedTime"], body_obj
+
+
+def verify_rekor_bundle(
+    sigstore_path: Path,
+    subject_path: Path,
+    enrolled_pubkeys: list[tuple[Path, str]],
+    rekor_pubkey_path: Path,
+    expected_log_id: str,
+    expected_origin_prefix: str = "rekor.sigstore.dev - ",
+) -> tuple[int, int, str]:
+    """Verify Sigstore Rekor hashedrekord v0.0.1 bundle offline (all 5 checks, pinned ECDSA only)."""
+    subject_bytes = subject_path.read_bytes()
+    expected_sha = hashlib.sha256(subject_bytes).hexdigest()
+    log_idx, integrated_time, body_obj = verify_rekor_entry(
+        sigstore_path, expected_sha, rekor_pubkey_path, expected_log_id, expected_origin_prefix
+    )
+    spec = body_obj["spec"]
+
     # 5. Strictly pinned enrolled ECDSA P-256 pubkeys ONLY (NO Fulcio X.509 fallback per F8)
-    pub_pem_bytes = base64.b64decode(spec["signature"]["publicKey"]["content"])
+    pub_pem_bytes = _b64_strict(spec["signature"]["publicKey"]["content"], "publicKey")
     if b"BEGIN CERTIFICATE" in pub_pem_bytes:
         raise ValueError(f"{sigstore_path}: Fulcio X.509 certificate fallback is forbidden in Clean-Room v2")
-    art_sig = base64.b64decode(spec["signature"]["content"])
+    art_sig = _b64_strict(spec["signature"]["content"], "signature")
 
     matched_key_path: Path | None = None
     for cand_path, expected_key_sha in enrolled_pubkeys:
@@ -227,47 +263,161 @@ def verify_rekor_bundle(
         raise ValueError(f"{sigstore_path}: embedded public key does not match any enrolled ECDSA P-256 key")
 
     verify_ecdsa_sha256(matched_key_path, subject_bytes, art_sig)
-    return int(entry["logIndex"]), int(entry["integratedTime"])
+    return log_idx, integrated_time, matched_key_path.name
 
 
-def parse_tsr_gentime(tsr_path: Path) -> int:
-    txt = run_openssl(["ts", "-reply", "-in", str(tsr_path), "-text"]).decode("utf-8", "replace")
-    m = re.search(r"Time stamp:\s*([A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\s+GMT)", txt)
-    if not m:
-        raise ValueError(f"{tsr_path}: unable to parse RFC 3161 Time stamp")
-    dt = datetime.datetime.strptime(m.group(1), "%b %d %H:%M:%S %Y GMT").replace(tzinfo=datetime.timezone.utc)
-    return int(dt.timestamp())
+def _der_read_tlv(buf: bytes, offset: int) -> tuple[int, bytes, int]:
+    if offset >= len(buf):
+        raise ValueError("Truncated DER element")
+    tag = buf[offset]
+    offset += 1
+    if offset >= len(buf):
+        raise ValueError("Truncated DER length")
+    first = buf[offset]
+    offset += 1
+    if first & 0x80:
+        num_octets = first & 0x7F
+        if num_octets == 0 or offset + num_octets > len(buf):
+            raise ValueError("Indefinite or truncated DER length")
+        length = int.from_bytes(buf[offset:offset + num_octets], "big")
+        offset += num_octets
+    else:
+        length = first
+    end = offset + length
+    if end > len(buf):
+        raise ValueError("DER element overflows buffer")
+    return tag, buf[offset:end], end
 
 
-def verify_tsr(tsr_path: Path, subject_path: Path, tsa_ca_path: Path) -> int:
-    """Verify RFC 3161 .tsr anchored at genTime via OpenSSL >= 3.0 `openssl ts -verify -attime` (F8)."""
-    gen_time = parse_tsr_gentime(tsr_path)
-    proc = run_cmd([
-        "openssl", "ts", "-verify",
-        "-data", str(subject_path),
-        "-in", str(tsr_path),
-        "-CAfile", str(tsa_ca_path),
-        "-attime", str(gen_time),
-    ])
+def _parse_tst_info_der(tst_der: bytes) -> tuple[str, int]:
+    """Parse RFC 3161 TSTInfo DER: enforce SHA-256 OID, return (imprint_hex, gen_time_unix)."""
+    tag, seq, _ = _der_read_tlv(tst_der, 0)
+    if tag != 0x30:
+        raise ValueError("TSTInfo is not a DER SEQUENCE")
+    pos = 0
+    # version INTEGER, policy OID, messageImprint SEQUENCE, serialNumber INTEGER, genTime GeneralizedTime
+    _t, _ver, pos = _der_read_tlv(seq, pos)
+    _t, _pol, pos = _der_read_tlv(seq, pos)
+    m_tag, imprint_seq, pos = _der_read_tlv(seq, pos)
+    if m_tag != 0x30:
+        raise ValueError("TSTInfo.messageImprint is not a SEQUENCE")
+    alg_tag, alg_seq, m_pos = _der_read_tlv(imprint_seq, 0)
+    if alg_tag != 0x30 or not alg_seq.startswith(SHA256_OID_DER):
+        raise ValueError("TSTInfo.messageImprint.hashAlgorithm is NOT SHA-256 (downgrade refused)")
+    hash_tag, hash_bytes, _ = _der_read_tlv(imprint_seq, m_pos)
+    if hash_tag != 0x04 or len(hash_bytes) != 32:
+        raise ValueError("TSTInfo.messageImprint.hashedMessage is not a 32-byte OCTET STRING")
+    _t, _serial, pos = _der_read_tlv(seq, pos)
+    gt_tag, gt_bytes, _ = _der_read_tlv(seq, pos)
+    if gt_tag != 0x18:
+        raise ValueError("TSTInfo.genTime is not ASN.1 GeneralizedTime")
+    gt_str = gt_bytes.decode("ascii")
+    m_gt = re.fullmatch(r"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?Z", gt_str)
+    if not m_gt:
+        raise ValueError(f"Unsupported RFC 3161 GeneralizedTime: {gt_str!r}")
+    dt = datetime.datetime(
+        int(m_gt.group(1)), int(m_gt.group(2)), int(m_gt.group(3)),
+        int(m_gt.group(4)), int(m_gt.group(5)), int(m_gt.group(6)),
+        tzinfo=datetime.timezone.utc,
+    )
+    return hash_bytes.hex(), int(dt.timestamp())
+
+
+def parse_tsr_tst_info(tsr_path: Path) -> tuple[str, int]:
+    """Unwrap TimeStampResp -> TimeStampToken -> DER TSTInfo and enforce PKIStatus + SHA-256."""
+    # Check PKIStatus via DER header of TimeStampResp: SEQUENCE { PKIStatusInfo SEQUENCE { status INTEGER }, token }
+    raw_tsr = tsr_path.read_bytes()
+    r_tag, r_seq, _ = _der_read_tlv(raw_tsr, 0)
+    if r_tag != 0x30:
+        raise ValueError(f"{tsr_path}: TimeStampResp is not a DER SEQUENCE")
+    si_tag, si_seq, _ = _der_read_tlv(r_seq, 0)
+    if si_tag != 0x30:
+        raise ValueError(f"{tsr_path}: PKIStatusInfo is not a DER SEQUENCE")
+    st_tag, st_bytes, _ = _der_read_tlv(si_seq, 0)
+    if st_tag != 0x02 or int.from_bytes(st_bytes, "big") not in (0, 1):
+        raise ValueError(f"{tsr_path}: RFC 3161 PKIStatus not granted (0 or 1)")
+
+    token_der = run_openssl(["ts", "-reply", "-in", str(tsr_path), "-token_out"])
+    tst_der = run_openssl(["cms", "-verify", "-noverify", "-inform", "DER"], input_bytes=token_der)
+    return _parse_tst_info_der(tst_der)
+
+
+def verify_tsr(
+    tsr_path: Path,
+    subject_path: Path | None,
+    tsa_ca_path: Path,
+    *,
+    queryfile: Path | None = None,
+    expected_sha256: str | None = None,
+) -> int:
+    """Verify RFC 3161 .tsr anchored at genTime via `openssl ts -verify -in <tsr> -x509_strict` + DER TSTInfo."""
+    imprint_hex, gen_time = parse_tsr_tst_info(tsr_path)
+    if subject_path is not None:
+        want = hashlib.sha256(subject_path.read_bytes()).hexdigest()
+        if imprint_hex != want:
+            raise ValueError(f"{tsr_path}: TSTInfo SHA-256 imprint mismatch")
+    elif expected_sha256 is not None and imprint_hex != expected_sha256:
+        raise ValueError(f"{tsr_path}: TSTInfo SHA-256 imprint mismatch against expected digest")
+
+    cmd = ["openssl", "ts", "-verify", "-in", str(tsr_path), "-CAfile", str(tsa_ca_path), "-attime", str(gen_time), "-x509_strict"]
+    if queryfile is not None:
+        cmd.extend(["-queryfile", str(queryfile)])
+    elif subject_path is not None:
+        cmd.extend(["-data", str(subject_path)])
+    else:
+        raise ValueError("verify_tsr requires either subject_path or queryfile")
+
+    proc = run_cmd(cmd)
     if proc.returncode != 0:
         raise ValueError(
-            f"{tsr_path}: openssl ts -verify -attime {gen_time} failed: "
+            f"{tsr_path}: openssl ts -verify -attime {gen_time} -x509_strict failed: "
             f"{proc.stderr.decode('utf-8', 'replace').strip()}"
         )
     return gen_time
 
 
-def parse_subject_sha256(subject_path: Path) -> dict[str, str]:
+def parse_subject_headers_and_entries(subject_text: str, label: str = "subject") -> tuple[dict[str, str], dict[str, str]]:
+    headers: dict[str, str] = {}
     mapping: dict[str, str] = {}
-    for line in subject_path.read_text(encoding="utf-8").splitlines():
+    for line in subject_text.splitlines():
         s = line.strip()
-        if not s or s.startswith("#"):
+        if not s:
+            continue
+        if s.startswith("#"):
+            hdr = s[1:].strip()
+            if "=" in hdr:
+                k, v = hdr.split("=", 1)
+                headers[k.strip()] = v.strip()
             continue
         parts = s.split("  ", 1)
         if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]):
-            raise ValueError(f"{subject_path}: malformed subject hash line '{line}'")
+            raise ValueError(f"{label}: malformed subject hash line '{line}'")
         mapping[parts[1]] = parts[0]
+    return headers, mapping
+
+
+def parse_subject_sha256(subject_path: Path) -> dict[str, str]:
+    _, mapping = parse_subject_headers_and_entries(subject_path.read_text(encoding="utf-8"), str(subject_path))
     return mapping
+
+
+def _git_show_bytes(repo_root: Path, ref: str, rel_path: str) -> bytes:
+    proc = run_cmd(["git", "-C", str(repo_root), "show", f"{ref}:{rel_path}"])
+    if proc.returncode != 0:
+        raise FileNotFoundError(f"git object missing: {ref}:{rel_path}")
+    return proc.stdout
+
+
+def _git_parse_z_name_status(raw: bytes) -> list[tuple[str, str]]:
+    tokens = [t.decode("utf-8", errors="surrogateescape") for t in raw.split(b"\0") if t]
+    pairs: list[tuple[str, str]] = []
+    i = 0
+    while i + 1 < len(tokens):
+        status = tokens[i]
+        path = tokens[i + 1]
+        pairs.append((status, path))
+        i += 2
+    return pairs
 
 
 def verify_pr_base_immutability(
@@ -276,21 +426,52 @@ def verify_pr_base_immutability(
     head_ref: str,
     provenance_root: str = "docs/security/cleanroom/",
 ) -> list[str]:
-    """Fail if PR modifies or deletes any already-committed sealed provenance file from pr_base_sha."""
+    """Fail if PR alters/deletes/appends into any already-committed sealed provenance package or mutates trust roots."""
     errors: list[str] = []
-    out = subprocess.check_output(
-        ["git", "-C", str(repo_root), "diff", "--name-status", f"{pr_base_sha}..{head_ref}", "--", provenance_root],
-        text=True,
-    )
-    for line in out.splitlines():
-        if not line.strip():
-            continue
-        parts = line.split("\t")
-        status = parts[0]
-        path = parts[-1]
-        if not status.startswith("A"):
+
+    # 1. Enumerate all sealed package dirs existing at pr_base_sha
+    ls_proc = run_cmd(["git", "-C", str(repo_root), "ls-tree", "-r", "--name-only", pr_base_sha, "--", provenance_root])
+    frozen_pkg_dirs: set[str] = set()
+    if ls_proc.returncode == 0:
+        for rel in ls_proc.stdout.decode("utf-8", errors="replace").splitlines():
+            if rel.endswith(("/cleanroom-manifest.json", "/backport-manifest.json")):
+                frozen_pkg_dirs.add(str(Path(rel).parent.as_posix()) + "/")
+            elif rel.startswith("docs/security/cleanroom/oneid-6440/"):
+                frozen_pkg_dirs.add("docs/security/cleanroom/oneid-6440/")
+
+    diff_proc = run_cmd([
+        "git", "-C", str(repo_root), "diff", "--name-status", "--no-renames", "-z",
+        f"{pr_base_sha}..{head_ref}", "--", provenance_root,
+    ])
+    if diff_proc.returncode != 0:
+        return [f"pr_base_immutability: git diff failed: {diff_proc.stderr.decode('utf-8', 'replace').strip()}"]
+
+    for status, path in _git_parse_z_name_status(diff_proc.stdout):
+        if any(path.startswith(pkg_dir) for pkg_dir in frozen_pkg_dirs):
+            errors.append(f"pr_base_immutability violation: sealed package mutated ({status} {path})")
+        elif not status.startswith("A"):
             errors.append(f"pr_base_immutability violation: existing provenance file altered ({status} {path})")
+
+    # 2. Protect existing enrolled keys and pinned Rekor/TSA root files from in-place mutation/deletion
+    tr_proc = run_cmd([
+        "git", "-C", str(repo_root), "diff", "--name-status", "--no-renames", "-z",
+        f"{pr_base_sha}..{head_ref}", "--", "scripts/ci/cleanroom/trust-roots/",
+    ])
+    if tr_proc.returncode == 0:
+        for status, path in _git_parse_z_name_status(tr_proc.stdout):
+            if path.startswith("scripts/ci/cleanroom/trust-roots/enrolled-keys/") and path.endswith(".pem"):
+                if not status.startswith("A"):
+                    errors.append(f"pr_base_immutability violation: existing enrolled key mutated ({status} {path})")
+
     return errors
+
+
+def _resolve_introducing_commit(repo_root: Path, manifest_rel: str, head_ref: str) -> str:
+    proc = run_cmd([
+        "git", "-C", str(repo_root), "log", "--diff-filter=A", "--format=%H", "-n", "1", head_ref, "--", manifest_rel,
+    ])
+    sha = proc.stdout.decode("utf-8", errors="replace").strip() if proc.returncode == 0 else ""
+    return sha or head_ref
 
 
 def verify_package_dir(
@@ -299,34 +480,82 @@ def verify_package_dir(
     repo_root: Path | None = None,
     pr_base_sha: str | None = None,
     head_ref: str = "HEAD",
+    *,
+    historical_at_introducing_commit: bool = False,
 ) -> list[str]:
     errors: list[str] = []
     roots, rekor_pub, tsa_ca, _ = load_trust_roots(trust_roots_dir)
     max_skew = int(roots["tsa"].get("maxClockSkewSeconds", 300))
 
-    manifest = json.loads((package_dir / "cleanroom-manifest.json").read_text(encoding="utf-8"))
+    manifest_path = package_dir / "cleanroom-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     enrolled_dir = trust_roots_dir / roots.get("enrolledKeysDir", "enrolled-keys")
+    pkg_name = package_dir.name
 
+    # Resolve enrolled run keys authoritatively from pr_base_sha trust-roots (rekor-trusted-roots.json)
+    roots_key_registry: dict = roots.get("enrolledRunKeys", {})
     enrolled_keys: list[tuple[Path, str]] = []
-    for key_entry in manifest.get("enrolledRunKeys", []):
-        kname = key_entry["pubkeyFile"]
-        if "/" in kname or ".." in kname:
-            errors.append(f"Invalid enrolled key filename: {kname}")
-            continue
-        kpath = enrolled_dir / kname
-        if not kpath.is_file():
-            errors.append(f"Enrolled key missing from pr_base_sha trust roots: {kname}")
-            continue
-        enrolled_keys.append((kpath, key_entry["sha256"]))
+    key_policies: dict[str, dict] = {}
+    if roots_key_registry:
+        for kname, kmeta in roots_key_registry.items():
+            if "/" in kname or ".." in kname:
+                errors.append(f"Invalid enrolled key filename in trust roots: {kname}")
+                continue
+            kpath = enrolled_dir / kname
+            if not kpath.is_file():
+                errors.append(f"Enrolled key missing from trust roots: {kname}")
+                continue
+            enrolled_keys.append((kpath, kmeta["sha256"]))
+            key_policies[kname] = kmeta
+    else:
+        for key_entry in manifest.get("enrolledRunKeys", []):
+            kname = key_entry["pubkeyFile"]
+            if "/" in kname or ".." in kname:
+                errors.append(f"Invalid enrolled key filename: {kname}")
+                continue
+            kpath = enrolled_dir / kname
+            if not kpath.is_file():
+                errors.append(f"Enrolled key missing from pr_base_sha trust roots: {kname}")
+                continue
+            enrolled_keys.append((kpath, key_entry["sha256"]))
+            key_policies[kname] = key_entry
 
     if not enrolled_keys:
-        errors.append("No enrolled run keys configured in cleanroom-manifest.json")
+        errors.append("No enrolled run keys configured")
         return errors
 
-    prev_t1: int | None = None
+    seals = manifest.get("seals", [])
+    if not isinstance(seals, list) or not seals:
+        errors.append("cleanroom-manifest.json must contain a non-empty 'seals' list")
+        return errors
+
+    verify_ref = head_ref
+    if repo_root is not None and historical_at_introducing_commit:
+        try:
+            manifest_rel = manifest_path.resolve().relative_to(repo_root.resolve()).as_posix()
+            verify_ref = _resolve_introducing_commit(repo_root, manifest_rel, head_ref)
+        except ValueError:
+            verify_ref = head_ref
+
+    seen_stems: set[str] = set()
+    prev_idx1: int | None = None
+    prev_t1_rekor: int | None = None
+    prev_t1_tsa: int | None = None
     latest_sealed_blob: dict[str, tuple[str, str]] = {}
-    for seal in manifest.get("seals", []):
-        stem = seal["stem"]
+    preflight_sealed: dict[str, tuple[str, str]] = {}
+    expected_cb_manifest_sha = manifest.get("cleanBaseManifestSha256")
+    expected_cb_sha = manifest.get("cleanBaseSha")
+
+    for seal in seals:
+        stem = seal.get("stem", "")
+        if not isinstance(stem, str) or not SAFE_STEM_RE.fullmatch(stem) or ".." in stem:
+            errors.append(f"Invalid seal stem: {stem!r}")
+            continue
+        if stem in seen_stems:
+            errors.append(f"Duplicate seal stem: {stem}")
+            continue
+        seen_stems.add(stem)
+
         seals_dir = package_dir / "seals"
         pre_subj = seals_dir / f"{stem}-preflight-subject.sha256"
         pre_sig = seals_dir / f"{stem}-preflight.sigstore.json"
@@ -336,7 +565,7 @@ def verify_package_dir(
         post_tsr = seals_dir / f"{stem}-postflight.tsr"
 
         try:
-            _idx0, t0_rekor = verify_rekor_bundle(
+            idx0, t0_rekor, key0 = verify_rekor_bundle(
                 pre_sig, pre_subj, enrolled_keys, rekor_pub,
                 roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"],
             )
@@ -344,7 +573,7 @@ def verify_package_dir(
             if abs(t0_rekor - t0_tsa) > max_skew:
                 errors.append(f"{stem}: preflight Rekor/TSA clock skew {abs(t0_rekor - t0_tsa)}s > {max_skew}s")
 
-            _idx1, t1_rekor = verify_rekor_bundle(
+            idx1, t1_rekor, key1 = verify_rekor_bundle(
                 post_sig, post_subj, enrolled_keys, rekor_pub,
                 roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"],
             )
@@ -352,54 +581,176 @@ def verify_package_dir(
             if abs(t1_rekor - t1_tsa) > max_skew:
                 errors.append(f"{stem}: postflight Rekor/TSA clock skew {abs(t1_rekor - t1_tsa)}s > {max_skew}s")
 
-            if not (t0_rekor < t1_rekor and t0_tsa < t1_tsa):
-                errors.append(f"{stem}: non-monotonic preflight/postflight timestamps (T_0 >= T_1)")
-            if prev_t1 is not None and not (prev_t1 < t0_rekor):
-                errors.append(f"{stem}: revision/batch T_0 ({t0_rekor}) does not follow previous T_1 ({prev_t1})")
-            prev_t1 = t1_rekor
+            # Enforce authoritative enrolledRunKeys lifecycle policy (active | retired | revoked)
+            for kname, t_r, t_t, is_post in ((key0, t0_rekor, t0_tsa, False), (key1, t1_rekor, t1_tsa, True)):
+                pol = key_policies.get(kname, {})
+                status = pol.get("status", "active")
+                if status == "revoked":
+                    errors.append(f"{stem}: key {kname} is revoked")
+                elif status not in ("active", "retired"):
+                    errors.append(f"{stem}: key {kname} has unknown status '{status}'")
+                allowed_stems = pol.get("allowedStems")
+                if allowed_stems is not None and stem not in allowed_stems:
+                    errors.append(f"{stem}: key {kname} not authorized for stem '{stem}'")
+                allowed_pkgs = pol.get("allowedPackageDirs")
+                if allowed_pkgs is not None and pkg_name not in allowed_pkgs:
+                    errors.append(f"{stem}: key {kname} not authorized for package '{pkg_name}'")
+                if "enrolledAt" in pol:
+                    enr = _parse_iso_or_unix_ts(pol["enrolledAt"], f"{kname}.enrolledAt")
+                    if t_r < enr or t_t < enr:
+                        errors.append(f"{stem}: seal timestamp precedes key enrollment ({kname})")
+                if status == "retired":
+                    if "retiredAt" not in pol:
+                        errors.append(f"{stem}: retired key {kname} missing retiredAt")
+                    else:
+                        ret = _parse_iso_or_unix_ts(pol["retiredAt"], f"{kname}.retiredAt")
+                        if is_post and (t_r > ret or t_t > ret):
+                            errors.append(f"{stem}: postflight timestamp exceeds retiredAt for key {kname}")
 
-            if repo_root is not None:
-                sealed_blobs = parse_subject_sha256(post_subj)
-                batch_commit: str | None = None
-                for hdr_line in post_subj.read_text(encoding="utf-8").splitlines():
-                    if hdr_line.startswith("# batchCommit="):
-                        cand = hdr_line.split("=", 1)[1].strip()
-                        if HEX40_RE.fullmatch(cand):
-                            batch_commit = cand
-                        break
-                has_batch_commit = False
-                if batch_commit is not None:
-                    probe = run_cmd(["git", "-C", str(repo_root), "cat-file", "-e", f"{batch_commit}^{{commit}}"])
-                    has_batch_commit = probe.returncode == 0
-                for rel_path, expected_sha in sealed_blobs.items():
-                    if rel_path.startswith("docs/security/cleanroom/"):
-                        continue
-                    latest_sealed_blob[rel_path] = (stem, expected_sha)
-                    if has_batch_commit:
-                        show_proc = run_cmd(["git", "-C", str(repo_root), "show", f"{batch_commit}:{rel_path}"])
-                        if show_proc.returncode != 0:
-                            errors.append(f"{stem}: sealed batchPath missing at batchCommit {batch_commit[:10]}: {rel_path}")
-                        else:
-                            commit_sha = hashlib.sha256(show_proc.stdout).hexdigest()
-                            if commit_sha != expected_sha:
-                                errors.append(f"{stem}: blob SHA-256 mismatch at batchCommit {batch_commit[:10]} for {rel_path}")
+            if not (idx0 < idx1 and t0_rekor < t1_rekor and t0_tsa < t1_tsa):
+                errors.append(f"{stem}: non-monotonic preflight/postflight Rekor index or timestamps (T_0 >= T_1)")
+            if prev_idx1 is not None and not (prev_idx1 < idx0):
+                errors.append(f"{stem}: Rekor logIndex ({idx0}) does not follow previous postflight ({prev_idx1})")
+            if prev_t1_rekor is not None and not (prev_t1_rekor < t0_rekor):
+                errors.append(f"{stem}: T_0 Rekor ({t0_rekor}) does not follow previous T_1 ({prev_t1_rekor})")
+            if prev_t1_tsa is not None and not (prev_t1_tsa <= t0_tsa):
+                errors.append(f"{stem}: T_0 TSA ({t0_tsa}) precedes previous T_1 TSA ({prev_t1_tsa})")
+            prev_idx1, prev_t1_rekor, prev_t1_tsa = idx1, t1_rekor, t1_tsa
+
+            # Parse & validate preflight subject manifest
+            pre_headers, pre_entries = parse_subject_headers_and_entries(
+                pre_subj.read_text(encoding="utf-8"), str(pre_subj)
+            )
+            if expected_cb_sha and "cleanBaseSha" in pre_headers and pre_headers["cleanBaseSha"] != expected_cb_sha:
+                errors.append(f"{stem}: preflight cleanBaseSha header mismatch")
+            if expected_cb_manifest_sha:
+                pre_cb_sha = pre_entries.get("clean-base-manifest.json") or pre_headers.get("cleanBaseManifestSha256")
+                if pre_cb_sha is not None and pre_cb_sha != expected_cb_manifest_sha:
+                    errors.append(f"{stem}: preflight cleanBaseManifestSha256 mismatch")
+
+            for rel_path, expected_sha in pre_entries.items():
+                if rel_path.startswith("src/test/java/io/github/carlos_emr/carlos/cleanroom/"):
+                    preflight_sealed[rel_path] = (stem, expected_sha)
+                elif rel_path.startswith("docs/security/cleanroom/") and rel_path.endswith("-postflight-subject.sha256") and repo_root is not None:
+                    try:
+                        chained_bytes = _git_show_bytes(repo_root, verify_ref, rel_path)
+                        if hashlib.sha256(chained_bytes).hexdigest() != expected_sha:
+                            errors.append(f"{stem}: preflight chain hash mismatch for {rel_path}")
+                    except FileNotFoundError:
+                        errors.append(f"{stem}: preflight chain target missing at {verify_ref}: {rel_path}")
+
+            # Parse & validate postflight subject manifest
+            post_headers, sealed_blobs = parse_subject_headers_and_entries(
+                post_subj.read_text(encoding="utf-8"), str(post_subj)
+            )
+            batch_commit = post_headers.get("batchCommit")
+            if batch_commit and not HEX40_RE.fullmatch(batch_commit):
+                batch_commit = None
+            has_batch_commit = False
+            if repo_root is not None and batch_commit is not None:
+                has_batch_commit = run_cmd(
+                    ["git", "-C", str(repo_root), "cat-file", "-e", f"{batch_commit}^{{commit}}"]
+                ).returncode == 0
+
+            for rel_path, expected_sha in sealed_blobs.items():
+                if is_phase_c_excluded(rel_path):
+                    errors.append(f"{stem}: Phase C excluded path sealed inside Role B postflight: {rel_path}")
+                    continue
+                latest_sealed_blob[rel_path] = (stem, expected_sha)
+                if has_batch_commit and repo_root is not None and not rel_path.startswith("docs/security/cleanroom/"):
+                    try:
+                        c_bytes = _git_show_bytes(repo_root, batch_commit, rel_path)
+                        if hashlib.sha256(c_bytes).hexdigest() != expected_sha:
+                            errors.append(f"{stem}: blob SHA-256 mismatch at batchCommit {batch_commit[:10]} for {rel_path}")
+                    except FileNotFoundError:
+                        errors.append(f"{stem}: sealed batchPath missing at batchCommit {batch_commit[:10]}: {rel_path}")
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             errors.append(f"{stem}: seal verification failed: {exc}")
 
+    # Verify latest sealed postflight blobs AND head-present preflight char tests strictly via git show (verify_ref)
     if repo_root is not None:
         for rel_path, (latest_stem, expected_sha) in sorted(latest_sealed_blob.items()):
-            p = repo_root / rel_path
-            if not p.is_file():
-                errors.append(f"{latest_stem}: latest sealed batchPath missing in working tree: {rel_path}")
+            try:
+                actual_bytes = _git_show_bytes(repo_root, verify_ref, rel_path)
+            except FileNotFoundError:
+                errors.append(f"{latest_stem}: latest sealed batchPath missing at {verify_ref}: {rel_path}")
                 continue
-            actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
-            if actual_sha != expected_sha:
-                errors.append(f"{latest_stem}: latest sealed blob SHA-256 mismatch for {rel_path}")
+            if hashlib.sha256(actual_bytes).hexdigest() != expected_sha:
+                errors.append(f"{latest_stem}: latest sealed blob SHA-256 mismatch at {verify_ref} for {rel_path}")
 
+        for rel_path, (pre_stem, expected_sha) in sorted(preflight_sealed.items()):
+            try:
+                actual_bytes = _git_show_bytes(repo_root, verify_ref, rel_path)
+            except FileNotFoundError:
+                continue
+            if hashlib.sha256(actual_bytes).hexdigest() != expected_sha:
+                errors.append(f"{pre_stem}: preflight characterization test SHA-256 mismatch at {verify_ref} for {rel_path}")
+
+    # Verify Stage B pinned artifacts (transcripts / originality audit / host clean-base manifest)
+    for field_name in ("stageBArtifacts", "sessionArtifacts"):
+        for item in manifest.get(field_name, []):
+            rel = item.get("path", "")
+            want_sha = item.get("sha256", "")
+            if not rel or not HEX64_RE.fullmatch(want_sha):
+                errors.append(f"Invalid {field_name} entry: {item!r}")
+                continue
+            if repo_root is not None:
+                try:
+                    actual_sha = hashlib.sha256(_git_show_bytes(repo_root, verify_ref, rel)).hexdigest()
+                    if actual_sha != want_sha:
+                        errors.append(f"{field_name} SHA-256 mismatch at {verify_ref} for {rel}")
+                except FileNotFoundError:
+                    errors.append(f"{field_name} missing at {verify_ref}: {rel}")
+
+    # Completeness & immutability checks when pr_base_sha is provided
     if repo_root is not None and pr_base_sha is not None:
         errors.extend(verify_pr_base_immutability(repo_root, pr_base_sha, head_ref))
+        pkg_rel = package_dir.resolve().relative_to(repo_root.resolve()).as_posix().rstrip("/") + "/"
+        diff_proc = run_cmd([
+            "git", "-C", str(repo_root), "diff", "--name-only", "--no-renames", "--diff-filter=ACMRT",
+            f"{pr_base_sha}..{verify_ref}",
+        ])
+        if diff_proc.returncode == 0:
+            allowed_unsealed = set(latest_sealed_blob) | set(preflight_sealed)
+            for rel_path in diff_proc.stdout.decode("utf-8", errors="replace").splitlines():
+                if not rel_path:
+                    continue
+                if rel_path in allowed_unsealed or is_phase_c_excluded(rel_path) or rel_path.startswith(pkg_rel):
+                    continue
+                errors.append(f"Unsealed non-Phase-C changed path in {pr_base_sha[:10]}..{verify_ref}: {rel_path}")
 
     return errors
+
+
+def _parse_oneid_subject(subject_text: str, label: str) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+    """Parse both `oneid-6440-postflight-v1` (`tree A/M/D <sha> <path>`, `provenance <sha> <path>`) and standard `<sha>  <path>`."""
+    tree_entries: list[tuple[str, str, str]] = []
+    prov_entries: list[tuple[str, str]] = []
+    for line in subject_text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if s.startswith("tree "):
+            parts = s.split(None, 3)
+            if len(parts) != 4:
+                raise ValueError(f"{label}: malformed tree line '{line}'")
+            _kind, op, sha, path = parts
+            if op not in ("A", "M", "D"):
+                raise ValueError(f"{label}: unknown tree op '{op}'")
+            if op != "D" and not HEX64_RE.fullmatch(sha):
+                raise ValueError(f"{label}: invalid SHA-256 on tree line '{line}'")
+            tree_entries.append((op, sha, path))
+        elif s.startswith("provenance "):
+            parts = s.split(None, 2)
+            if len(parts) != 3 or not HEX64_RE.fullmatch(parts[1]):
+                raise ValueError(f"{label}: malformed provenance line '{line}'")
+            prov_entries.append((parts[1], parts[2]))
+        else:
+            parts = s.split("  ", 1)
+            if len(parts) != 2 or not HEX64_RE.fullmatch(parts[0]):
+                raise ValueError(f"{label}: malformed hash line '{line}'")
+            tree_entries.append(("M", parts[0], parts[1]))
+    return tree_entries, prov_entries
 
 
 def verify_backport_manifest(
@@ -409,19 +760,38 @@ def verify_backport_manifest(
     pr_base_sha: str,
     head_ref: str = "HEAD",
 ) -> list[str]:
-    """Verify Batch 9.0b 3-bucket ONE ID backport manifest (Rule 3)."""
+    """Verify Batch 9.0b 3-bucket ONE ID backport manifest (Rule 3) reading strictly from head_ref."""
     errors: list[str] = []
     if manifest_path.resolve().is_relative_to((repo_root / "docs/security/cleanroom/oneid-6440").resolve()):
         errors.append("Backport manifest MUST live outside docs/security/cleanroom/oneid-6440/!")
 
+    errors.extend(verify_pr_base_immutability(repo_root, pr_base_sha, head_ref))
+
     roots, rekor_pub, tsa_ca, _ = load_trust_roots(trust_roots_dir)
+    max_skew = int(roots["tsa"].get("maxClockSkewSeconds", 300))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-    b1 = {item["path"]: item for item in manifest.get("bucket1", [])}
-    b2 = {item["path"]: item for item in manifest.get("bucket2", [])}
-    b3 = {item["path"]: item for item in manifest.get("bucket3", [])}
+    def _index_bucket(key: str) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        items = manifest.get(key, [])
+        if not isinstance(items, list):
+            errors.append(f"Backport manifest '{key}' must be a list")
+            return out
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not item["path"]:
+                errors.append(f"Malformed entry in {key}: {item!r}")
+                continue
+            p = item["path"]
+            if p in out:
+                errors.append(f"Duplicate path in {key}: {p}")
+                continue
+            out[p] = item
+        return out
 
-    # Exact disjointness
+    b1 = _index_bucket("bucket1")
+    b2 = _index_bucket("bucket2")
+    b3 = _index_bucket("bucket3")
+
     for name_a, set_a, name_b, set_b in (
         ("bucket1", set(b1), "bucket2", set(b2)),
         ("bucket1", set(b1), "bucket3", set(b3)),
@@ -431,12 +801,14 @@ def verify_backport_manifest(
         if overlap:
             errors.append(f"Non-disjoint backport buckets ({name_a} ∩ {name_b}): {overlap[:5]}")
 
-    changed_out = subprocess.check_output(
-        ["git", "-C", str(repo_root), "diff", "--name-only", f"{pr_base_sha}..{head_ref}"],
-        text=True,
-    )
+    diff_proc = run_cmd([
+        "git", "-C", str(repo_root), "diff", "--name-only", "--no-renames", f"{pr_base_sha}..{head_ref}",
+    ])
+    if diff_proc.returncode != 0:
+        errors.append("Failed to compute git diff for backport manifest")
+        return errors
     changed_non_prov = {
-        p for p in changed_out.splitlines()
+        p for p in diff_proc.stdout.decode("utf-8", errors="replace").splitlines()
         if p and not p.startswith("docs/security/cleanroom/")
     }
     union = set(b1) | set(b2) | set(b3)
@@ -448,54 +820,127 @@ def verify_backport_manifest(
         if extra:
             errors.append(f"Extra paths in backport manifest not changed in PR: {extra[:10]}")
 
-    # Verify ONE ID Slice A..F seals using pinned run pubkey SHA-256s from pr_base_sha
-    oneid_dir = repo_root / "docs/security/cleanroom/oneid-6440"
-    seals_dir = oneid_dir / "seals"
-    oneid_trust_dir = seals_dir / "trust-roots"
+    # Unconditionally verify ALL 6 slices (a..f) from head_ref BEFORE computing latest_slice_hash
+    oneid_prefix = "docs/security/cleanroom/oneid-6440"
     pinned_oneid_keys = roots.get("oneid6440RunPubkeys", {})
-
-    # Resolve latest slice touching each Bucket 1 path
     latest_slice_hash: dict[str, tuple[str, str]] = {}
-    verified_slices: set[str] = set()
-    for sl in SLICE_ORDER:
-        subj = seals_dir / f"slice-{sl}-subject.sha256"
-        if not subj.is_file():
-            continue
-        for rel_p, sha in parse_subject_sha256(subj).items():
-            latest_slice_hash[rel_p] = (sl, sha)
 
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        # Materialize pinned ONE ID pubkeys from head_ref
+        key_files: dict[str, Path] = {}
+        for kname in pinned_oneid_keys:
+            try:
+                kb = _git_show_bytes(repo_root, head_ref, f"{oneid_prefix}/seals/trust-roots/{kname}")
+                kp = td_path / kname
+                kp.write_bytes(kb)
+                key_files[kname] = kp
+            except FileNotFoundError:
+                errors.append(f"Missing ONE ID run pubkey at {head_ref}: {kname}")
+
+        for sl in SLICE_ORDER:
+            subj_rel = f"{oneid_prefix}/seals/slice-{sl}-subject.sha256"
+            sig_rel = f"{oneid_prefix}/seals/slice-{sl}-postflight.sigstore.json"
+            tsr_rel = f"{oneid_prefix}/seals/slice-{sl}-postflight.tsr"
+            slice_keys = [
+                (key_files[kname], kmeta["sha256"])
+                for kname, kmeta in pinned_oneid_keys.items()
+                if sl in kmeta.get("slices", []) and kname in key_files
+            ]
+            try:
+                subj_bytes = _git_show_bytes(repo_root, head_ref, subj_rel)
+                sig_bytes = _git_show_bytes(repo_root, head_ref, sig_rel)
+                tsr_bytes = _git_show_bytes(repo_root, head_ref, tsr_rel)
+            except FileNotFoundError as exc:
+                errors.append(f"Slice {sl} seal artifact missing at {head_ref}: {exc}")
+                continue
+
+            subj_tmp = td_path / f"slice-{sl}-subject.sha256"
+            sig_tmp = td_path / f"slice-{sl}-postflight.sigstore.json"
+            tsr_tmp = td_path / f"slice-{sl}-postflight.tsr"
+            subj_tmp.write_bytes(subj_bytes)
+            sig_tmp.write_bytes(sig_bytes)
+            tsr_tmp.write_bytes(tsr_bytes)
+
+            try:
+                _idx, t_rekor, _k = verify_rekor_bundle(
+                    sig_tmp, subj_tmp, slice_keys, rekor_pub,
+                    roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"],
+                )
+                t_tsa = verify_tsr(tsr_tmp, subj_tmp, tsa_ca)
+                if abs(t_rekor - t_tsa) > max_skew:
+                    errors.append(f"Slice {sl}: Rekor/TSA clock skew {abs(t_rekor - t_tsa)}s > {max_skew}s")
+
+                # Verify preflight seal if present
+                pre_subj_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight-subject.sha256"
+                pre_sig_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight.sigstore.json"
+                pre_tsr_rel = f"{oneid_prefix}/seals/slice-{sl}-preflight.tsr"
+                if run_cmd(["git", "-C", str(repo_root), "cat-file", "-e", f"{head_ref}:{pre_subj_rel}"]).returncode == 0:
+                    ps = td_path / f"slice-{sl}-preflight-subject.sha256"
+                    pg = td_path / f"slice-{sl}-preflight.sigstore.json"
+                    pt = td_path / f"slice-{sl}-preflight.tsr"
+                    ps.write_bytes(_git_show_bytes(repo_root, head_ref, pre_subj_rel))
+                    pg.write_bytes(_git_show_bytes(repo_root, head_ref, pre_sig_rel))
+                    pt.write_bytes(_git_show_bytes(repo_root, head_ref, pre_tsr_rel))
+                    verify_rekor_bundle(pg, ps, slice_keys, rekor_pub, roots["rekor"]["logId"], roots["rekor"]["checkpointOriginPrefix"])
+                    verify_tsr(pt, ps, tsa_ca)
+
+                tree_entries, prov_entries = _parse_oneid_subject(subj_bytes.decode("utf-8"), subj_rel)
+                for want_sha, prov_rel in prov_entries:
+                    full_prov = prov_rel if prov_rel.startswith(oneid_prefix + "/") else f"{oneid_prefix}/{prov_rel}"
+                    pbytes = _git_show_bytes(repo_root, head_ref, full_prov)
+                    if hashlib.sha256(pbytes).hexdigest() != want_sha:
+                        errors.append(f"Slice {sl}: provenance SHA-256 mismatch for {full_prov}")
+                    # Dereference slice-*-transcript.sha256 -> .jsonl.gz
+                    if full_prov.endswith("-transcript.sha256"):
+                        parts = pbytes.decode("utf-8").strip().split()
+                        if len(parts) < 2 or not HEX64_RE.fullmatch(parts[0]):
+                            errors.append(f"Slice {sl}: malformed transcript sha256 indirection in {full_prov}")
+                        else:
+                            gz_rel = str(Path(full_prov).parent.as_posix()) + "/" + parts[1]
+                            gz_bytes = _git_show_bytes(repo_root, head_ref, gz_rel)
+                            if hashlib.sha256(gz_bytes).hexdigest() != parts[0]:
+                                errors.append(f"Slice {sl}: transcript .jsonl.gz SHA-256 mismatch for {gz_rel}")
+
+                for op, sha, rel_p in tree_entries:
+                    if op == "D":
+                        latest_slice_hash.pop(rel_p, None)
+                    else:
+                        latest_slice_hash[rel_p] = (sl, sha)
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                errors.append(f"Slice {sl} seal verification failed: {exc}")
+
+    # Verify Bucket 1 blobs byte-for-byte against latest verified slice hash
     for rel_path, item in sorted(b1.items()):
         if rel_path not in latest_slice_hash:
-            errors.append(f"Bucket 1 path not found in Slice A..F seals: {rel_path}")
+            errors.append(f"Bucket 1 path not found in verified Slice A..F seals: {rel_path}")
             continue
         sl, sealed_sha = latest_slice_hash[rel_path]
-        head_bytes = subprocess.check_output(["git", "-C", str(repo_root), "show", f"{head_ref}:{rel_path}"])
+        try:
+            head_bytes = _git_show_bytes(repo_root, head_ref, rel_path)
+        except FileNotFoundError:
+            errors.append(f"Bucket 1 path missing at {head_ref}: {rel_path}")
+            continue
         actual_sha = hashlib.sha256(head_bytes).hexdigest()
         if actual_sha != sealed_sha or actual_sha != item.get("sha256"):
             errors.append(f"Bucket 1 SHA-256 mismatch for {rel_path} (slice {sl})")
-        if sl not in verified_slices:
-            # Verify slice Rekor + TSA seal against pinned key hashes from pr_base_sha
-            slice_keys: list[tuple[Path, str]] = []
-            for kname, kmeta in pinned_oneid_keys.items():
-                if sl in kmeta.get("slices", []):
-                    slice_keys.append((oneid_trust_dir / kname, kmeta["sha256"]))
+
+    # Verify Bucket 2 & Bucket 3 schema, SHA-256 against head_ref, and non-empty justification
+    for bname, bucket in (("bucket2", b2), ("bucket3", b3)):
+        for rel_path, item in sorted(bucket.items()):
+            want_sha = item.get("sha256", "")
+            reason = item.get("justification") or item.get("reason") or ""
+            if not isinstance(reason, str) or not reason.strip():
+                errors.append(f"{bname} entry missing justification/reason: {rel_path}")
+            if not HEX64_RE.fullmatch(str(want_sha)):
+                errors.append(f"{bname} entry missing valid sha256: {rel_path}")
+                continue
             try:
-                verify_rekor_bundle(
-                    seals_dir / f"slice-{sl}-postflight.sigstore.json",
-                    seals_dir / f"slice-{sl}-subject.sha256",
-                    slice_keys,
-                    rekor_pub,
-                    roots["rekor"]["logId"],
-                    roots["rekor"]["checkpointOriginPrefix"],
-                )
-                verify_tsr(
-                    seals_dir / f"slice-{sl}-postflight.tsr",
-                    seals_dir / f"slice-{sl}-subject.sha256",
-                    tsa_ca,
-                )
-                verified_slices.add(sl)
-            except (OSError, ValueError) as exc:
-                errors.append(f"Slice {sl} seal verification failed: {exc}")
+                head_bytes = _git_show_bytes(repo_root, head_ref, rel_path)
+                if hashlib.sha256(head_bytes).hexdigest() != want_sha:
+                    errors.append(f"{bname} SHA-256 mismatch at {head_ref}: {rel_path}")
+            except FileNotFoundError:
+                errors.append(f"{bname} path missing at {head_ref}: {rel_path}")
 
     return errors
 
@@ -509,13 +954,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", "--repo-root", dest="repo", type=Path, default=None)
     parser.add_argument("--pr-base-sha", default=None)
     parser.add_argument("--head-ref", default="HEAD")
+    parser.add_argument("--historical-at-introducing-commit", action="store_true",
+                        help="Verify blobs against the commit that introduced cleanroom-manifest.json")
     parser.add_argument("--json", dest="as_json", action="store_true")
     args = parser.parse_args(argv)
 
     if args.package_dir is not None:
         errors = verify_package_dir(
-            args.package_dir, args.trust_roots,
-            repo_root=args.repo, pr_base_sha=args.pr_base_sha, head_ref=args.head_ref,
+            args.package_dir,
+            args.trust_roots,
+            repo_root=args.repo,
+            pr_base_sha=args.pr_base_sha,
+            head_ref=args.head_ref,
+            historical_at_introducing_commit=args.historical_at_introducing_commit,
         )
     else:
         if args.repo is None or args.pr_base_sha is None:

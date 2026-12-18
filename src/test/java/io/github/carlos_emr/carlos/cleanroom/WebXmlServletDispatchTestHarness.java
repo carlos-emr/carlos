@@ -31,7 +31,8 @@ import org.xml.sax.SAXException;
  * Black-box {@code web.xml} servlet resolution harness for Clean-Room v2 characterization tests.
  *
  * <p>Resolves and instantiates a mapped {@link HttpServlet} strictly by its external Tier A
- * {@code <url-pattern>} so characterization tests never reference Tier C legacy servlet names.</p>
+ * {@code <url-pattern>} using its public no-argument constructor, so characterization tests
+ * never reference Tier C legacy servlet names or invoke private reflection.</p>
  *
  * @since 2026-12-18
  */
@@ -46,7 +47,7 @@ public final class WebXmlServletDispatchTestHarness {
      * Resolves the configured {@code <servlet-class>} mapped to an exact Tier A {@code <url-pattern>}.
      *
      * @param urlPattern String exact URL pattern declared in {@code web.xml}
-     * @return Optional containing the fully qualified servlet class name
+     * @return Optional&lt;String&gt; containing the fully qualified servlet class name
      * @throws IOException if {@code web.xml} cannot be read or parsed
      */
     public static Optional<String> resolveServletClassByUrlPattern(String urlPattern) throws IOException {
@@ -76,18 +77,20 @@ public final class WebXmlServletDispatchTestHarness {
     }
 
     /**
-     * Instantiates the {@link HttpServlet} mapped to an exact Tier A {@code <url-pattern>}.
+     * Instantiates the {@link HttpServlet} mapped to an exact Tier A {@code <url-pattern>}
+     * via its public no-argument constructor.
      *
      * @param urlPattern String exact URL pattern declared in {@code web.xml}
      * @return HttpServlet freshly instantiated servlet instance
-     * @throws IOException if {@code web.xml} cannot be read or servlet cannot be instantiated
+     * @throws IOException if {@code web.xml} cannot be read or the servlet cannot be instantiated
+     * @throws IllegalStateException if no servlet is mapped to {@code urlPattern}
      */
     public static HttpServlet instantiateServletByUrlPattern(String urlPattern) throws IOException {
         String className = resolveServletClassByUrlPattern(urlPattern)
                 .orElseThrow(() -> new IllegalStateException("No servlet mapped for URL pattern: " + urlPattern));
         try {
             Class<?> clazz = Class.forName(className);
-            return (HttpServlet) clazz.getDeclaredConstructor().newInstance();
+            return (HttpServlet) clazz.getConstructor().newInstance();
         } catch (ReflectiveOperationException e) {
             throw new IOException("Failed to instantiate servlet mapped to " + urlPattern, e);
         }

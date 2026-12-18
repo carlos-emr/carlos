@@ -5,15 +5,19 @@
 Enforces the locked scope:
   - ONLY files explicitly labeled GPL-2.0-only (and NOT GPL-2.0-or-later) PLUS the
     explicit GPL-2.0-only derivative files (SplitDocument2Action.java, SplitDocumentPdfWork.java).
-  - Explicitly ignores no-license/headerless files, GPL-UNSPEC files, AGPL+ files,
-    and other non-GPL-2.0-only licensed files (MIT OR GPLv2, CC-BY-SA, LGPL, Apache-2.0, etc.).
-  - Enforces a strictly shrinking allowlist (76 -> 0 at Batch 8).
+  - Hard explicit GPL-2.0-only markers (SPDX GPL-2.0-only, indivica.ca/gplv2, WELL EMR GPLv2)
+    are evaluated BEFORE GPL-2.0-or-later / other-license clauses so dual-header files fail closed.
+  - Explicitly ignores no-license/headerless files, AGPL+ files, and other non-GPL-2.0-only
+    licensed files (MIT OR GPLv2, CC-BY-SA, LGPL, Apache-2.0, etc.).
+  - Enforces a strictly shrinking allowlist (`--base-allowlist`) with exact `expectedCount`
+    verification (76 -> 0 at Batch 8).
 """
 from __future__ import annotations
 
 import argparse
 import html
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -21,6 +25,22 @@ import sys
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_ALLOWLIST = SCRIPT_DIR / "cleanroom" / "gpl2_only_allowlist.json"
+HEADER_READ_CAP = 65536
+
+_SANITIZED_GIT_ENV_KEYS: tuple[str, ...] = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+    "GIT_SUPER_PREFIX", "GIT_PREFIX", "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+)
+
+
+def clean_git_env() -> dict[str, str]:
+    env = dict(os.environ)
+    for key in _SANITIZED_GIT_ENV_KEYS:
+        env.pop(key, None)
+    return env
+
 
 VERBATIM_EXEMPT_PATHS: frozenset[str] = frozenset({
     "COPYING.md",
@@ -31,6 +51,7 @@ VERBATIM_EXEMPT_PATHS: frozenset[str] = frozenset({
     "src/main/webapp/library/eforms/pdf/vendor/standard_fonts/LICENSE_LIBERATION",
     "src/main/resources/fonts/liberation/LICENSE.txt",
     "scripts/migration/o19/fixtures/PROVENANCE.md",
+    "scripts/ci/check_gpl2_only_compliance.py",
 })
 
 VERBATIM_EXEMPT_PREFIXES: tuple[str, ...] = (
@@ -72,6 +93,13 @@ BINARY_EXTENSIONS: frozenset[str] = frozenset({
     ".bin", ".exe", ".dll", ".so", ".dylib", ".mp3", ".mp4", ".wav", ".tif", ".tiff",
 })
 
+# Hard explicit GPL-2.0-only markers that MUST fail closed even if a GPL-2.0-or-later or other header was also pasted
+HARD_GPL2_ONLY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("spdx-gpl-2.0-only", re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-only\b", re.I)),
+    ("indivica-gplv2", re.compile(r"indivica\.ca/gplv2|general\s+public\s+license\s+version\s+2\s*,\s*1991", re.I)),
+    ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I)),
+)
+
 # Valid GPL-2.0-or-later markers (English + Spanish + French + Polish)
 GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-or-later\b", re.I),
@@ -98,13 +126,15 @@ OTHER_LICENSE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"apache\s+license", re.I),
 )
 
-# Explicit GPL-2.0-only indicators (only trigger when NOT matched by GPL2_OR_LATER_PATTERNS or OTHER_LICENSE_PATTERNS)
+# Soft GPL-2.0-only prose indicators (evaluated after GPL2_OR_LATER_PATTERNS and OTHER_LICENSE_PATTERNS)
 GPL2_ONLY_HEADER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("spdx-gpl-2.0-only", re.compile(r"spdx-license-identifier\s*:\s*gpl-2\.0-only\b", re.I)),
-    ("indivica-gplv2", re.compile(r"indivica\.ca/gplv2|general\s+public\s+license\s+version\s+2\s*,\s*1991", re.I)),
-    ("well-emr-gplv2", re.compile(r"well\s+emr\s+group.{0,400}general\s+public\s+license.{0,120}version\s+2\b", re.I)),
     ("gpl-version-2-only", re.compile(r"(?:gnu\s+)?general\s+public\s+license[^.\n]{0,80}(?:version\s+2(?:\.0)?|v2(?:\.0)?)\b", re.I)),
     ("released-under-gpl-v2", re.compile(r"released\s+under\s+(?:the\s+)?gpl\s*v?2(?:\.0)?\b", re.I)),
+)
+
+METADATA_GPL2_RE = re.compile(
+    r"\bgpl[- ]?v?2(?:\.0)?\b|\(gpl\)\s*v?2(?:\.0)?\b|general\s+public\s+license[^.\n]{0,60}(?:version\s+2(?:\.0)?|v2(?:\.0)?)\b",
+    re.I,
 )
 
 
@@ -116,8 +146,7 @@ def decode_text(raw: bytes, is_properties: bool = False) -> str:
             lambda m: chr(int(m.group(1), 16)),
             text,
         )
-    text = html.unescape(text)
-    return text
+    return html.unescape(text)
 
 
 def normalize_header(text: str, max_lines: int = 80) -> str:
@@ -125,7 +154,6 @@ def normalize_header(text: str, max_lines: int = 80) -> str:
     cleaned: list[str] = []
     for line in lines:
         s = line.strip()
-        # Strip leading/trailing and wrapped inline comment markers (e.g. `#* ... *`)
         s = re.sub(r"^(?:<!--|--|/\*\*?|<%--|#+|//+|;+)\s*", "", s)
         s = re.sub(r"^\*+\s*", "", s)
         for suffix in ("--!>", "-->", "--%>", "*/"):
@@ -149,25 +177,19 @@ def check_metadata_file(rel_path: str, text: str) -> str | None:
         m = re.search(r"<licenses>(.*?)</licenses>", text, re.S | re.I)
         if m:
             block = re.sub(r"\s+", " ", m.group(1))
-            if not any(p.search(block) for p in GPL2_OR_LATER_PATTERNS) and re.search(
-                r"gpl[- ]?2(?:\.0)?|general\s+public\s+license\s+version\s+2", block, re.I
-            ):
+            if not any(p.search(block) for p in GPL2_OR_LATER_PATTERNS) and METADATA_GPL2_RE.search(block):
                 return "pom-license-gpl-2.0-only"
         return None
     if rel_path == "README.md":
         for idx, line in enumerate(text.splitlines(), 1):
             low = line.lower()
-            if ("gplv2" in low or "gpl-2.0" in low or "gpl 2" in low or "version 2" in low) and not any(
-                p.search(line) for p in GPL2_OR_LATER_PATTERNS
-            ):
-                if "gpl" in low and "later" not in low and "gplv2+" not in low and "gpl-2.0+" not in low:
+            if METADATA_GPL2_RE.search(line) and not any(p.search(line) for p in GPL2_OR_LATER_PATTERNS):
+                if "later" not in low and "gplv2+" not in low and "gpl-2.0+" not in low:
                     return f"readme-gpl-2.0-only:L{idx}"
         return None
     if rel_path == "CONTRIBUTING.md":
         for idx, line in enumerate(text.splitlines(), 1):
-            if re.search(r"\bgpl[- ]?2\.0\b", line, re.I) and not any(
-                p.search(line) for p in GPL2_OR_LATER_PATTERNS
-            ):
+            if METADATA_GPL2_RE.search(line) and not any(p.search(line) for p in GPL2_OR_LATER_PATTERNS):
                 return f"contributing-gpl-2.0-only:L{idx}"
         return None
     return None
@@ -187,16 +209,16 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     if rel_path in TOP_LEVEL_METADATA_FILES:
         return check_metadata_file(rel_path, decode_text(raw))
 
-    # Do not scan docs prose (except top-level metadata handled above)
     if rel_path.startswith("docs/") or rel_path.startswith("reports/") or suffix == ".md":
         return None
 
     if suffix not in HEADER_SCAN_EXTENSIONS and rel_path not in HEADER_SCAN_EXACT_NAMES:
         return None
 
-    # Ignore UI message bundles after header (properties comments only)
+    # Cap non-metadata header reads at 64 KiB
+    bounded = raw[:HEADER_READ_CAP]
     is_props = suffix == ".properties"
-    text = decode_text(raw, is_properties=is_props)
+    text = decode_text(bounded, is_properties=is_props)
     if is_props:
         comment_lines = [ln for ln in text.splitlines()[:80] if ln.lstrip().startswith(("#", "!"))]
         header = normalize_header("\n".join(comment_lines), max_lines=80)
@@ -205,6 +227,11 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
 
     if not header:
         return None
+
+    # Evaluate hard explicit GPL-2.0-only markers FIRST (fail closed on dual-header contamination)
+    for label, pattern in HARD_GPL2_ONLY_PATTERNS:
+        if pattern.search(header):
+            return label
 
     if any(p.search(header) for p in GPL2_OR_LATER_PATTERNS):
         return None
@@ -217,9 +244,17 @@ def classify_file(rel_path: str, raw: bytes) -> str | None:
     return None
 
 
+def _read_bounded_bytes(rel_path: str, abs_path: Path) -> bytes:
+    if rel_path in TOP_LEVEL_METADATA_FILES:
+        return abs_path.read_bytes()
+    with abs_path.open("rb") as fh:
+        return fh.read(HEADER_READ_CAP)
+
+
 def iter_tracked_files(repo_root: Path) -> list[str]:
     out = subprocess.check_output(
         ["git", "-C", str(repo_root), "ls-files", "-z"],
+        env=clean_git_env(),
     )
     return [p.decode("utf-8", errors="surrogateescape") for p in out.split(b"\0") if p]
 
@@ -230,23 +265,51 @@ def scan_repository(repo_root: Path) -> dict[str, str]:
         abs_path = repo_root / rel_path
         if not abs_path.is_file() or abs_path.is_symlink():
             continue
-        reason = classify_file(rel_path, abs_path.read_bytes())
+        reason = classify_file(rel_path, _read_bounded_bytes(rel_path, abs_path))
         if reason is not None:
             findings[rel_path] = reason
     return findings
 
 
-def load_allowlist(path: Path) -> set[str]:
+def scan_directory(root_dir: Path) -> dict[str, str]:
+    """Pure-filesystem scan (no git required) used to validate CLEAN_BASE_SHA before commit."""
+    findings: dict[str, str] = {}
+    for root, dirs, files in os.walk(root_dir):
+        dirs[:] = [d for d in dirs if d not in (".git", "target")]
+        for fname in files:
+            abs_path = Path(root) / fname
+            if abs_path.is_symlink() or not abs_path.is_file():
+                continue
+            rel_path = abs_path.relative_to(root_dir).as_posix()
+            reason = classify_file(rel_path, _read_bounded_bytes(rel_path, abs_path))
+            if reason is not None:
+                findings[rel_path] = reason
+    return findings
+
+
+def load_allowlist_entries(path: Path) -> dict[str, dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schemaVersion") != 1 or not isinstance(data.get("entries"), list):
         raise ValueError(f"Invalid allowlist schema in {path}")
-    entries: set[str] = set()
+    entries: dict[str, dict] = {}
     for item in data["entries"]:
-        p = item["path"] if isinstance(item, dict) else str(item)
+        if isinstance(item, dict):
+            p = str(item["path"])
+            meta = item
+        else:
+            p = str(item)
+            meta = {"path": p}
         if p in entries:
             raise ValueError(f"Duplicate allowlist path: {p}")
-        entries.add(p)
+        entries[p] = meta
+    expected = data.get("expectedCount")
+    if expected is not None and (type(expected) is not int or expected != len(entries)):
+        raise ValueError(f"Allowlist expectedCount ({expected}) != actual entries ({len(entries)}) in {path}")
     return entries
+
+
+def load_allowlist(path: Path) -> set[str]:
+    return set(load_allowlist_entries(path))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -254,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd(), help="Repository root")
     parser.add_argument("--allowlist", type=Path, default=DEFAULT_ALLOWLIST,
                         help="Path to shrinking GPL-2.0-only allowlist JSON")
+    parser.add_argument("--base-allowlist", type=Path, default=None,
+                        help="Optional PR-base allowlist JSON to enforce strict monotonic shrinkage")
     parser.add_argument("--zero-allowlist", action="store_true",
                         help="Fail if ANY explicit GPL-2.0-only file remains (Batch 8 strict mode)")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON summary")
@@ -261,32 +326,50 @@ def main(argv: list[str] | None = None) -> int:
 
     repo_root = args.repo.resolve()
     findings = scan_repository(repo_root)
-    allowlist = set() if args.zero_allowlist else load_allowlist(args.allowlist)
+    head_entries = {} if args.zero_allowlist else load_allowlist_entries(args.allowlist)
+    allowlist = set(head_entries)
 
     found_paths = set(findings)
     unexpected = sorted(found_paths - allowlist)
     stale = sorted(allowlist - found_paths)
 
+    added_allowlist: list[str] = []
+    removed_track1: list[str] = []
+    if args.base_allowlist is not None:
+        base_entries = load_allowlist_entries(args.base_allowlist)
+        base_paths = set(base_entries)
+        added_allowlist = sorted(allowlist - base_paths)
+        removed_track1 = sorted(
+            p for p in (base_paths - allowlist)
+            if base_entries[p].get("category") == "track1-cleanroom"
+        )
+
+    ok = not unexpected and not stale and not added_allowlist
     report = {
         "totalDetected": len(findings),
         "allowlistCount": len(allowlist),
         "unexpected": [{"path": p, "reason": findings[p]} for p in unexpected],
         "staleAllowlistEntries": stale,
-        "ok": not unexpected and not stale,
+        "addedAllowlistEntries": added_allowlist,
+        "removedTrack1Entries": removed_track1,
+        "ok": ok,
     }
     if args.as_json:
         print(json.dumps(report, indent=2))
     else:
         print(
             f"GPL-2.0-only compliance scan: detected={len(findings)}, "
-            f"allowlist={len(allowlist)}, unexpected={len(unexpected)}, stale={len(stale)}"
+            f"allowlist={len(allowlist)}, unexpected={len(unexpected)}, "
+            f"stale={len(stale)}, added={len(added_allowlist)}"
         )
         for item in report["unexpected"]:
             print(f"  UNEXPECTED: {item['path']} ({item['reason']})")
         for p in stale:
             print(f"  STALE_ALLOWLIST: {p}")
+        for p in added_allowlist:
+            print(f"  ALLOWLIST_GROWTH: {p}")
 
-    return 0 if report["ok"] else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

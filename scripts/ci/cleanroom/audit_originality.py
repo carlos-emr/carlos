@@ -3,16 +3,17 @@
 """Role C out-of-band dual-channel originality auditor (Clean-Room v2 F10).
 
 Supports:
-  - Java, JSP (scriptlet + HTML/JSTL split), and JavaScript lexers.
-  - Cross-file comparison: compares new `.js` files against BOTH excised `.js` files AND
-    `<script>` blocks extracted from excised `.jsp` files, plus corpus-wide many-to-many
-    comparison across renamed Tier C / decomposed @Service classes.
-  - Dual-channel Winnowing (raw token stream + identifier/literal-normalized structural stream)
-    after filtering Tier A JPA/table annotations and standard import/package boilerplate.
+  - Java (incl. Java 25 text blocks), JSP (scriptlet + expression + inline JS + HTML/JSTL split),
+    JavaScript, CSS, tag/tagx, and SQL lexers.
+  - Cross-file comparison AND corpus-union mosaic containment across all excised reference files
+    in the same channel (detecting multi-file patchwork copying).
+  - Dual-channel Winnowing (`k_raw=7`, `k_norm=15`, `w=4`) with independent reference attribution
+    for raw %, normalized %, raw contiguous span, and normalized contiguous span.
   - Policy thresholds (F10):
+      * 0 checked streams -> fail closed (`ok=False`).
       * < 40 non-boilerplate tokens -> routed to HUMAN_REVIEW (never automatic reject).
-      * >= 30% containment -> REJECT (Role B redesign from spec ONLY).
-      * > 15% containment OR >= 20 contiguous non-boilerplate tokens -> HUMAN_REVIEW.
+      * >= 30% pairwise OR mosaic containment -> REJECT.
+      * > 15% containment OR >= 20 contiguous raw tokens OR >= 45 contiguous normalized tokens -> HUMAN_REVIEW.
       * Otherwise -> PASS.
 """
 from __future__ import annotations
@@ -24,6 +25,10 @@ import json
 from pathlib import Path
 import re
 import sys
+
+SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({
+    ".java", ".js", ".mjs", ".cjs", ".jsp", ".jspf", ".css", ".tag", ".tagx", ".sql",
+})
 
 JAVA_KEYWORDS = frozenset({
     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
@@ -43,15 +48,39 @@ JS_KEYWORDS = frozenset({
     "var", "void", "while", "with", "yield",
 })
 
+SQL_KEYWORDS = frozenset({
+    "select", "from", "where", "join", "left", "right", "inner", "outer", "on", "and",
+    "or", "not", "in", "is", "null", "group", "by", "order", "having", "limit", "offset",
+    "insert", "into", "values", "update", "set", "delete", "as", "distinct", "union", "all",
+    "case", "when", "then", "else", "end", "exists", "between", "like", "asc", "desc",
+})
+
+# Preserves Java 25 text blocks, multi-char operators (===, !==, ==, !=, <=, >=, &&, ||, ->, =>, ++, --, =),
+# and comments for clean skipping.
 TOKEN_RE = re.compile(
     r"//[^\n]*|/\*[\s\S]*?\*/|<%--[\s\S]*?--%>|<!--[\s\S]*?--!?>"
+    r'|"""[\s\S]*?"""'
     r"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"
     r"|\b\d+(?:\.\d+)?[lLfFdD]?\b"
     r"|[A-Za-z_$][A-Za-z0-9_$]*"
-    r"|[{}()\[\];,.:?+\-*/%&|^!~<>]=?"
+    r"|===|!==|==|!=|<=|>=|&&|\|\||->|=>|\+\+|--|[+\-*/%&|^]=|[{}()\[\];,.:?+\-*/%&|^!~<>=]"
 )
 
-SCRIPTLET_RE = re.compile(r"<%(?!@|--|=)([\s\S]*?)%>")
+HTML_TOKEN_RE = re.compile(
+    r"<!--[\s\S]*?--!?>|<%--[\s\S]*?--%>"
+    r"|</?[A-Za-z][A-Za-z0-9_:-]*|/?>"
+    r"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"
+    r"|\$\{[^}]*\}"
+    r"|[A-Za-z_][A-Za-z0-9_:-]*"
+    r"|="
+)
+
+JSP_COMMENT_RE = re.compile(r"<%--[\s\S]*?--%>")
+JSP_DIRECTIVE_RE = re.compile(r"<%@[\s\S]*?%>")
+BOILERPLATE_ANNOTATIONS = (
+    "@Table", "@Column", "@Entity", "@Id", "@GeneratedValue", "@Override",
+    "@JoinColumn", "@OneToMany", "@ManyToOne", "@ManyToMany", "@Temporal", "@Transient",
+)
 
 
 class _ScriptSplitParser(HTMLParser):
@@ -67,6 +96,11 @@ class _ScriptSplitParser(HTMLParser):
         else:
             self.non_scripts.append(self.get_starttag_text() or f"<{tag}>")
 
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # Preserve self-closing tags without synthesizing fake closing tags
+        if tag.lower() != "script":
+            self.non_scripts.append(self.get_starttag_text() or f"<{tag}/>")
+
     def handle_endtag(self, tag: str) -> None:
         if tag.lower() == "script":
             self._in_script = False
@@ -81,20 +115,92 @@ class _ScriptSplitParser(HTMLParser):
 
 
 def strip_java_boilerplate(text: str) -> str:
-    lines = []
-    for ln in text.splitlines():
-        s = ln.strip()
-        if s.startswith(("package ", "import ", "@Table(", "@Column(", "@Entity", "@Id", "@GeneratedValue", "@Override")):
-            continue
-        lines.append(ln)
-    return "\n".join(lines)
+    """Strip package/import lines and balanced single- or multi-line JPA/Override annotations."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        # Strip line-start package/import statements
+        line_start = (i == 0 or text[i - 1] == "\n")
+        if line_start:
+            j = i
+            while j < n and text[j] in " \t":
+                j += 1
+            if text.startswith(("package ", "import "), j):
+                nl = text.find("\n", j)
+                i = n if nl == -1 else nl + 1
+                continue
+            matched_ann = next((ann for ann in BOILERPLATE_ANNOTATIONS if text.startswith(ann, j) and (
+                j + len(ann) == n or not (text[j + len(ann)].isalnum() or text[j + len(ann)] == "_")
+            )), None)
+            if matched_ann is not None:
+                k = j + len(matched_ann)
+                while k < n and text[k] in " \t":
+                    k += 1
+                if k < n and text[k] == "(":
+                    depth = 0
+                    while k < n:
+                        c = text[k]
+                        if c in ('"', "'"):
+                            q = c
+                            k += 1
+                            while k < n:
+                                if text[k] == "\\":
+                                    k += 2
+                                    continue
+                                if text[k] == q:
+                                    k += 1
+                                    break
+                                k += 1
+                            continue
+                        if c == "(":
+                            depth += 1
+                        elif c == ")":
+                            depth -= 1
+                            if depth == 0:
+                                k += 1
+                                break
+                        k += 1
+                while k < n and text[k] in " \t\r":
+                    k += 1
+                if k < n and text[k] == "\n":
+                    k += 1
+                i = k
+                continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
 
 
 def lex_tokens(text: str, lang: str) -> tuple[list[str], list[str]]:
     """Return (raw_tokens, normalized_tokens) excluding comments and whitespace."""
+    if lang == "html":
+        raw_h: list[str] = []
+        norm_h: list[str] = []
+        for m in HTML_TOKEN_RE.finditer(text):
+            tok = m.group(0)
+            if tok.startswith(("<!--", "<%--")):
+                continue
+            raw_h.append(tok)
+            if tok[0] in ('"', "'"):
+                norm_h.append("$STR")
+            elif tok.startswith("${"):
+                norm_h.append("$EL")
+            elif tok.startswith("<") or tok in (">", "/>", "="):
+                norm_h.append(tok.lower())
+            else:
+                norm_h.append(tok.lower())
+        return raw_h, norm_h
+
     if lang == "java":
         text = strip_java_boilerplate(text)
-    keywords = JAVA_KEYWORDS if lang == "java" else JS_KEYWORDS
+    if lang == "java":
+        keywords = JAVA_KEYWORDS
+    elif lang == "sql":
+        keywords = SQL_KEYWORDS
+    else:
+        keywords = JS_KEYWORDS
+
     raw: list[str] = []
     norm: list[str] = []
     for m in TOKEN_RE.finditer(text):
@@ -102,27 +208,72 @@ def lex_tokens(text: str, lang: str) -> tuple[list[str], list[str]]:
         if tok.startswith(("//", "/*", "<%--", "<!--")):
             continue
         raw.append(tok)
-        if tok[0] in ("\"", "'", "`"):
+        if tok[0] in ('"', "'", "`"):
             norm.append("$STR")
         elif tok[0].isdigit():
             norm.append("$NUM")
         elif tok[0].isalpha() or tok[0] in ("_", "$"):
-            norm.append(tok if tok in keywords else "$ID")
+            key = tok.lower() if lang == "sql" else tok
+            norm.append(key if key in keywords else "$ID")
         else:
             norm.append(tok)
     return raw, norm
 
 
+def _scan_jsp_blocks(text: str) -> tuple[list[str], str]:
+    """Extract <% ... %> scriptlets and <%= ... %> expressions without breaking on '%>' in strings."""
+    java_chunks: list[str] = []
+    html_parts: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        pos = text.find("<%", i)
+        if pos == -1:
+            html_parts.append(text[i:])
+            break
+        html_parts.append(text[i:pos])
+        # Skip JSP comments and directives (already stripped, defensive fallback)
+        if text.startswith("<%--", pos):
+            end = text.find("--%>", pos + 4)
+            i = n if end == -1 else end + 4
+            continue
+        if text.startswith("<%@", pos):
+            end = text.find("%>", pos + 3)
+            i = n if end == -1 else end + 2
+            continue
+        start = pos + 3 if text.startswith("<%=", pos) or text.startswith("<%!", pos) else pos + 2
+        j = start
+        while j < n:
+            if text[j:j + 2] == "%>":
+                java_chunks.append(text[start:j])
+                j += 2
+                break
+            if text[j] in ('"', "'"):
+                q = text[j]
+                j += 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == q:
+                        j += 1
+                        break
+                    j += 1
+                continue
+            j += 1
+        i = j
+    return java_chunks, "".join(html_parts)
+
+
 def extract_jsp_streams(text: str) -> tuple[str, str, str]:
-    """Split a JSP into (scriptlet_java, inline_js, html_jstl)."""
-    scriptlets = "\n".join(m.group(1) for m in SCRIPTLET_RE.finditer(text))
-    no_scriptlets = SCRIPTLET_RE.sub("", text)
+    """Split a JSP into (scriptlet_and_expr_java, inline_js, html_jstl)."""
+    cleaned = JSP_COMMENT_RE.sub("", text)
+    cleaned = JSP_DIRECTIVE_RE.sub("", cleaned)
+    java_chunks, no_scriptlets = _scan_jsp_blocks(cleaned)
     parser = _ScriptSplitParser()
     parser.feed(no_scriptlets)
     parser.close()
-    inline_js = "\n".join(parser.scripts)
-    html_only = "".join(parser.non_scripts)
-    return scriptlets, inline_js, html_only
+    return "\n".join(java_chunks), "\n".join(parser.scripts), "".join(parser.non_scripts)
 
 
 def winnow_fingerprints(tokens: list[str], k: int = 7, w: int = 4) -> set[str]:
@@ -140,11 +291,7 @@ def winnow_fingerprints(tokens: list[str], k: int = 7, w: int = 4) -> set[str]:
     return fps
 
 
-def longest_common_contiguous(a: list[str], b: list[str]) -> int:
-    if not a or not b:
-        return 0
-    # Index 5-grams in b for fast exact contiguous span detection
-    seed = 5
+def longest_common_contiguous(a: list[str], b: list[str], seed: int = 5) -> int:
     if len(a) < seed or len(b) < seed:
         return 0
     positions: dict[tuple[str, ...], list[int]] = {}
@@ -174,7 +321,7 @@ def collect_corpus_streams(files: list[Path]) -> list[dict]:
         elif ext in (".js", ".mjs", ".cjs"):
             raw, norm = lex_tokens(text, "js")
             streams.append({"source": str(p), "channel": "js", "raw": raw, "norm": norm})
-        elif ext in (".jsp", ".jspf"):
+        elif ext in (".jsp", ".jspf", ".tag", ".tagx"):
             scriptlets, inline_js, html_only = extract_jsp_streams(text)
             if scriptlets.strip():
                 r, n = lex_tokens(scriptlets, "java")
@@ -183,51 +330,96 @@ def collect_corpus_streams(files: list[Path]) -> list[dict]:
                 r, n = lex_tokens(inline_js, "js")
                 streams.append({"source": f"{p}#script", "channel": "js", "raw": r, "norm": n})
             if html_only.strip():
-                r, n = lex_tokens(html_only, "js")
+                r, n = lex_tokens(html_only, "html")
                 streams.append({"source": f"{p}#html", "channel": "html", "raw": r, "norm": n})
+        elif ext == ".css":
+            raw, norm = lex_tokens(text, "js")
+            streams.append({"source": str(p), "channel": "css", "raw": raw, "norm": norm})
+        elif ext == ".sql":
+            raw, norm = lex_tokens(text, "sql")
+            streams.append({"source": str(p), "channel": "sql", "raw": raw, "norm": norm})
     return streams
 
 
-def audit_originality(new_files: list[Path], reference_files: list[Path]) -> dict:
+def audit_originality(
+    new_files: list[Path],
+    reference_files: list[Path],
+    *,
+    k_raw: int = 7,
+    k_norm: int = 15,
+    w: int = 4,
+) -> dict:
     new_streams = collect_corpus_streams(new_files)
     ref_streams = collect_corpus_streams(reference_files)
+
+    # Precompute reference fingerprints and per-channel corpus unions once
+    ref_by_channel: dict[str, list[dict]] = {}
+    union_raw_by_channel: dict[str, set[str]] = {}
+    union_norm_by_channel: dict[str, set[str]] = {}
+    for rs in ref_streams:
+        ch = rs["channel"]
+        r_raw_fp = winnow_fingerprints(rs["raw"], k=k_raw, w=w)
+        r_norm_fp = winnow_fingerprints(rs["norm"], k=k_norm, w=w)
+        rs_pre = {**rs, "raw_fp": r_raw_fp, "norm_fp": r_norm_fp}
+        ref_by_channel.setdefault(ch, []).append(rs_pre)
+        union_raw_by_channel.setdefault(ch, set()).update(r_raw_fp)
+        union_norm_by_channel.setdefault(ch, set()).update(r_norm_fp)
 
     results: list[dict] = []
     rejected = 0
     review = 0
 
     for ns in new_streams:
+        ch = ns["channel"]
         n_tokens = len(ns["raw"])
-        n_raw_fp = winnow_fingerprints(ns["raw"])
-        n_norm_fp = winnow_fingerprints(ns["norm"])
+        n_raw_fp = winnow_fingerprints(ns["raw"], k=k_raw, w=w)
+        n_norm_fp = winnow_fingerprints(ns["norm"], k=k_norm, w=w)
 
         best_raw_pct = 0.0
+        best_raw_ref: str | None = None
         best_norm_pct = 0.0
-        best_contig = 0
-        best_ref = None
+        best_norm_ref: str | None = None
+        best_raw_contig = 0
+        best_raw_contig_ref: str | None = None
+        best_norm_contig = 0
+        best_norm_contig_ref: str | None = None
 
-        for rs in ref_streams:
-            if rs["channel"] != ns["channel"]:
-                continue
-            r_raw_fp = winnow_fingerprints(rs["raw"])
-            r_norm_fp = winnow_fingerprints(rs["norm"])
-            raw_pct = (100.0 * len(n_raw_fp & r_raw_fp) / len(n_raw_fp)) if n_raw_fp else 0.0
-            norm_pct = (100.0 * len(n_norm_fp & r_norm_fp) / len(n_norm_fp)) if n_norm_fp else 0.0
-            contig = longest_common_contiguous(ns["raw"], rs["raw"])
-            if max(raw_pct, norm_pct) > max(best_raw_pct, best_norm_pct) or contig > best_contig:
-                best_raw_pct = max(best_raw_pct, raw_pct)
-                best_norm_pct = max(best_norm_pct, norm_pct)
-                best_contig = max(best_contig, contig)
-                best_ref = rs["source"]
+        for rs in ref_by_channel.get(ch, ()):
+            raw_pct = (100.0 * len(n_raw_fp & rs["raw_fp"]) / len(n_raw_fp)) if n_raw_fp else 0.0
+            norm_pct = (100.0 * len(n_norm_fp & rs["norm_fp"]) / len(n_norm_fp)) if n_norm_fp else 0.0
+            raw_contig = longest_common_contiguous(ns["raw"], rs["raw"], seed=5)
+            norm_contig = longest_common_contiguous(ns["norm"], rs["norm"], seed=10)
+            if raw_pct > best_raw_pct:
+                best_raw_pct = raw_pct
+                best_raw_ref = rs["source"]
+            if norm_pct > best_norm_pct:
+                best_norm_pct = norm_pct
+                best_norm_ref = rs["source"]
+            if raw_contig > best_raw_contig:
+                best_raw_contig = raw_contig
+                best_raw_contig_ref = rs["source"]
+            if norm_contig > best_norm_contig:
+                best_norm_contig = norm_contig
+                best_norm_contig_ref = rs["source"]
 
-        peak = max(best_raw_pct, best_norm_pct)
-        if n_tokens < 40 and (peak > 15.0 or best_contig >= 20):
+        # Corpus-union mosaic containment across all excised references in this channel
+        u_raw = union_raw_by_channel.get(ch, set())
+        u_norm = union_norm_by_channel.get(ch, set())
+        mosaic_raw_pct = (100.0 * len(n_raw_fp & u_raw) / len(n_raw_fp)) if n_raw_fp else 0.0
+        mosaic_norm_pct = (100.0 * len(n_norm_fp & u_norm) / len(n_norm_fp)) if n_norm_fp else 0.0
+
+        peak = max(best_raw_pct, best_norm_pct, mosaic_raw_pct, mosaic_norm_pct)
+        closest_ref = best_raw_ref if best_raw_pct >= best_norm_pct else best_norm_ref
+        if closest_ref is None:
+            closest_ref = best_raw_contig_ref or best_norm_contig_ref
+
+        if n_tokens < 40 and (peak > 15.0 or best_raw_contig >= 20 or best_norm_contig >= 45):
             verdict = "HUMAN_REVIEW"
             review += 1
         elif peak >= 30.0:
             verdict = "REJECT"
             rejected += 1
-        elif peak > 15.0 or best_contig >= 20:
+        elif peak > 15.0 or best_raw_contig >= 20 or best_norm_contig >= 45:
             verdict = "HUMAN_REVIEW"
             review += 1
         else:
@@ -235,21 +427,28 @@ def audit_originality(new_files: list[Path], reference_files: list[Path]) -> dic
 
         results.append({
             "source": ns["source"],
-            "channel": ns["channel"],
+            "channel": ch,
             "tokens": n_tokens,
             "rawContainmentPct": round(best_raw_pct, 2),
             "normContainmentPct": round(best_norm_pct, 2),
-            "longestContiguousTokens": best_contig,
-            "closestReference": best_ref,
+            "mosaicRawContainmentPct": round(mosaic_raw_pct, 2),
+            "mosaicNormContainmentPct": round(mosaic_norm_pct, 2),
+            "longestContiguousTokens": best_raw_contig,
+            "longestContiguousNormTokens": best_norm_contig,
+            "closestReference": closest_ref,
+            "closestRawRef": best_raw_ref,
+            "closestNormRef": best_norm_ref,
+            "closestRawContigRef": best_raw_contig_ref,
+            "closestNormContigRef": best_norm_contig_ref,
             "verdict": verdict,
         })
 
     return {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "checkedStreams": len(results),
         "rejected": rejected,
         "humanReview": review,
-        "ok": rejected == 0,
+        "ok": len(results) > 0 and rejected == 0,
         "results": results,
     }
 
@@ -265,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
         out: list[Path] = []
         for it in items:
             if it.is_dir():
-                out.extend(p for p in it.rglob("*") if p.is_file() and p.suffix.lower() in {".java", ".js", ".mjs", ".cjs", ".jsp", ".jspf"})
+                out.extend(p for p in it.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS)
             elif it.is_file():
                 out.append(it)
         return out
@@ -282,7 +481,9 @@ def main(argv: list[str] | None = None) -> int:
             if r["verdict"] != "PASS":
                 print(
                     f"  {r['verdict']}: {r['source']} (raw={r['rawContainmentPct']}%, "
-                    f"norm={r['normContainmentPct']}%, contig={r['longestContiguousTokens']}, ref={r['closestReference']})"
+                    f"norm={r['normContainmentPct']}%, mosaicRaw={r['mosaicRawContainmentPct']}%, "
+                    f"contig={r['longestContiguousTokens']}, normContig={r['longestContiguousNormTokens']}, "
+                    f"ref={r['closestReference']})"
                 )
     return 0 if report["ok"] else 1
 

@@ -2,33 +2,72 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
 """Clean-Room v2 offline signing + unprivileged Rekor/TSA host timestamping relay (F2/F8).
 
-Mode 1 (`keygen`): Generates an ephemeral ECDSA P-256 keypair inside the clean VM (private key stays
-strictly inside the clean VM and is shredded before Phase C extraction).
-
-Mode 2 (`offline-sign`): Runs strictly offline (`--network=none`) inside the clean VM. Computes
-deterministic sorted subject SHA-256 manifest, signs it with the ephemeral ECDSA P-256 private key,
-and generates an offline RFC 3161 `.tsq` request.
-
-Mode 3 (`relay-submit`): Runs host-side (never touching the private key!). Submits the pre-signed
-`hashedrekord` v0.0.1 entry to Sigstore Rekor (`https://rekor.sigstore.dev/api/v1/log/entries`) and
-the `.tsq` request to DigiCert TSA (`http://timestamp.digicert.com`), validates both returned proofs
-offline against pinned trust roots, and writes `.sigstore.json` + `.tsr` host-side.
+Top-level imports are 100% Python stdlib so this script can be mounted standalone inside a
+network-isolated Role B clean VM (`keygen`, `build-manifest`, `offline-sign`) while host-side
+`relay-submit` lazily invokes `verify_provenance` to cryptographically validate returned proofs
+before publishing.
 """
 from __future__ import annotations
 
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
+import ssl
 import subprocess
 import sys
-import urllib.error
-import urllib.request
+import tempfile
+import urllib.parse
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 TRUST_ROOTS_DIR = SCRIPT_DIR / "trust-roots"
+SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+ALLOWED_RELAY_HOSTS: frozenset[str] = frozenset({
+    "rekor.sigstore.dev",
+    "timestamp.digicert.com",
+})
+
+# Fallback Phase C exclusions enforced even when mounted standalone without inventory.py
+_STANDALONE_PHASE_C_EXACT: frozenset[str] = frozenset({
+    "src/main/webapp/WEB-INF/web.xml",
+    "src/main/resources/applicationContext.xml",
+    "src/test/resources/test-context-full.xml",
+    "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt",
+    "pom.xml",
+    ".github/spotbugs/spotbugs-exclude.xml",
+    "scripts/ci/cleanroom/gpl2_only_allowlist.json",
+})
+_STANDALONE_PHASE_C_PREFIXES: tuple[str, ...] = (
+    "src/main/webapp/WEB-INF/classes/struts-",
+    "scripts/coverage/floors/",
+    "scripts/coverage/evidence/",
+    "codeql/customizations/",
+    "docs/",
+)
+
+
+def _is_phase_c_excluded_path(rel: str) -> bool:
+    try:
+        if str(SCRIPT_DIR.parent) not in sys.path:
+            sys.path.insert(0, str(SCRIPT_DIR.parent))
+        from cleanroom.inventory import is_phase_c_excluded
+        return is_phase_c_excluded(rel)
+    except ImportError:
+        if rel.startswith("docs/security/cleanroom/"):
+            return False
+        if rel in _STANDALONE_PHASE_C_EXACT:
+            return True
+        return any(rel.startswith(p) for p in _STANDALONE_PHASE_C_PREFIXES)
+
+
+def _validate_safe_token(value: str, label: str) -> str:
+    if not SAFE_TOKEN_RE.fullmatch(value) or ".." in value:
+        raise ValueError(f"Invalid {label}: {value!r}")
+    return value
 
 
 def run_openssl(args: list[str], input_bytes: bytes | None = None) -> bytes:
@@ -39,13 +78,24 @@ def run_openssl(args: list[str], input_bytes: bytes | None = None) -> bytes:
 
 
 def cmd_keygen(out_dir: Path, prefix: str) -> dict:
+    _validate_safe_token(prefix, "prefix")
     out_dir.mkdir(parents=True, exist_ok=True)
     priv_path = out_dir / f"{prefix}-privkey.pem"
     pub_path = out_dir / f"{prefix}-pubkey.pem"
-    run_openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(priv_path)])
-    os.chmod(priv_path, 0o600)
-    run_openssl(["pkey", "-in", str(priv_path), "-pubout", "-out", str(pub_path)])
-    pub_sha = hashlib.sha256(pub_path.read_bytes()).hexdigest()
+    if priv_path.exists() or pub_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing keypair for prefix '{prefix}' in {out_dir}")
+
+    # Generate private key in memory and write atomically with 0600 permissions (no CWE-276 umask race)
+    priv_pem = run_openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout"])
+    fd = os.open(str(priv_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(fd, priv_pem)
+    finally:
+        os.close(fd)
+
+    pub_pem = run_openssl(["pkey", "-pubout"], input_bytes=priv_pem)
+    pub_path.write_bytes(pub_pem)
+    pub_sha = hashlib.sha256(pub_pem).hexdigest()
     return {
         "privateKey": str(priv_path),
         "publicKey": str(pub_path),
@@ -53,12 +103,43 @@ def cmd_keygen(out_dir: Path, prefix: str) -> dict:
     }
 
 
-def build_subject_manifest(repo_root: Path, paths: list[str], metadata: dict) -> bytes:
+def _normalize_manifest_rel_path(repo_root: Path, raw_rel: str) -> tuple[str, Path]:
+    if not raw_rel or "\n" in raw_rel or "\r" in raw_rel or "\x00" in raw_rel:
+        raise ValueError(f"Invalid manifest path: {raw_rel!r}")
+    if raw_rel.startswith("/") or "\\" in raw_rel:
+        raise ValueError(f"Manifest path must be relative POSIX path: {raw_rel!r}")
+    posix = PurePosixPath(raw_rel)
+    if ".." in posix.parts or posix.as_posix() != raw_rel:
+        raise ValueError(f"Non-canonical or traversing manifest path: {raw_rel!r}")
+    full = repo_root / raw_rel
+    if full.is_symlink():
+        raise ValueError(f"Symlink not permitted in subject manifest: {raw_rel}")
+    resolved = full.resolve()
+    if not resolved.is_relative_to(repo_root.resolve()):
+        raise ValueError(f"Manifest path escapes repo_root: {raw_rel}")
+    if not full.is_file():
+        raise FileNotFoundError(f"Subject file missing: {raw_rel}")
+    return raw_rel, full
+
+
+def build_subject_manifest(
+    repo_root: Path,
+    paths: list[str],
+    metadata: dict[str, str],
+    *,
+    phase: str | None = None,
+) -> bytes:
+    if not paths:
+        raise ValueError("Subject manifest requires at least one file path")
+    for k, v in metadata.items():
+        if any(ch in k or ch in v for ch in ("\n", "\r", "\x00")):
+            raise ValueError(f"Control characters forbidden in manifest metadata: {k!r}")
+
     entries: list[str] = []
-    for rel in sorted(set(paths)):
-        p = repo_root / rel
-        if not p.is_file():
-            raise FileNotFoundError(f"Subject file missing: {rel}")
+    for raw_rel in sorted(set(paths)):
+        rel, p = _normalize_manifest_rel_path(repo_root, raw_rel)
+        if phase == "postflight" and _is_phase_c_excluded_path(rel):
+            raise ValueError(f"Phase C excluded path forbidden in Role B postflight seal: {rel}")
         digest = hashlib.sha256(p.read_bytes()).hexdigest()
         entries.append(f"{digest}  {rel}")
     header_lines = [f"# {k}={v}" for k, v in sorted(metadata.items())]
@@ -73,19 +154,25 @@ def cmd_offline_sign(
     out_dir: Path,
     stem: str,
 ) -> dict:
+    _validate_safe_token(stem, "stem")
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Snapshot immutable bytes once to eliminate concurrent TOCTOU
     subject_bytes = subject_path.read_bytes()
+    pubkey_bytes = pubkey_path.read_bytes()
     subject_sha = hashlib.sha256(subject_bytes).hexdigest()
+    pubkey_sha = hashlib.sha256(pubkey_bytes).hexdigest()
 
     out_subject = out_dir / f"{stem}-subject.sha256"
     if out_subject.resolve() != subject_path.resolve():
         out_subject.write_bytes(subject_bytes)
 
+    sig_bytes = run_openssl(["dgst", "-sha256", "-sign", str(privkey_path)], input_bytes=subject_bytes)
     sig_path = out_dir / f"{stem}.sig"
-    run_openssl(["dgst", "-sha256", "-sign", str(privkey_path), "-out", str(sig_path), str(out_subject)])
+    sig_path.write_bytes(sig_bytes)
 
+    tsq_bytes = run_openssl(["ts", "-query", "-sha256", "-cert"], input_bytes=subject_bytes)
     tsq_path = out_dir / f"{stem}.tsq"
-    run_openssl(["ts", "-query", "-data", str(out_subject), "-sha256", "-cert", "-out", str(tsq_path)])
+    tsq_path.write_bytes(tsq_bytes)
 
     rekord_payload = {
         "apiVersion": "0.0.1",
@@ -98,9 +185,9 @@ def cmd_offline_sign(
                 }
             },
             "signature": {
-                "content": base64.b64encode(sig_path.read_bytes()).decode("ascii"),
+                "content": base64.b64encode(sig_bytes).decode("ascii"),
                 "publicKey": {
-                    "content": base64.b64encode(pubkey_path.read_bytes()).decode("ascii"),
+                    "content": base64.b64encode(pubkey_bytes).decode("ascii"),
                 },
             },
         },
@@ -114,8 +201,39 @@ def cmd_offline_sign(
         "signature": str(sig_path),
         "tsq": str(tsq_path),
         "rekorRequest": str(req_path),
-        "pubkeySha256": hashlib.sha256(pubkey_path.read_bytes()).hexdigest(),
+        "pubkeySha256": pubkey_sha,
     }
+
+
+def _pinned_post(url: str, body: bytes, headers: dict[str, str], *, require_https: bool) -> tuple[int, bytes]:
+    """Perform a single pinned HTTP/HTTPS POST with redirects disabled and strict host allowlist."""
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_RELAY_HOSTS:
+        raise ValueError(f"Refusing relay POST to non-allowlisted host: {host!r}")
+    if require_https and parsed.scheme != "https":
+        raise ValueError(f"HTTPS required for relay endpoint: {url}")
+    if parsed.scheme not in ("https", "http"):
+        raise ValueError(f"Unsupported relay URL scheme: {parsed.scheme!r}")
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
+    if parsed.scheme == "https":
+        conn: http.client.HTTPConnection = http.client.HTTPSConnection(
+            host, parsed.port or 443, timeout=30, context=ssl.create_default_context()
+        )
+    else:
+        conn = http.client.HTTPConnection(host, parsed.port or 80, timeout=30)
+    try:
+        conn.request("POST", path, body=body, headers=headers)
+        resp = conn.getresponse()
+        data = resp.read()
+        if 300 <= resp.status < 400:
+            raise RuntimeError(f"Relay endpoint {host} returned unexpected redirect HTTP {resp.status}")
+        return resp.status, data
+    finally:
+        conn.close()
 
 
 def cmd_relay_submit(
@@ -125,49 +243,89 @@ def cmd_relay_submit(
     stem: str,
     trust_roots_dir: Path = TRUST_ROOTS_DIR,
 ) -> dict:
-    roots = json.loads((trust_roots_dir / "rekor-trusted-roots.json").read_text(encoding="utf-8"))
+    _validate_safe_token(stem, "stem")
+    if str(SCRIPT_DIR.parent) not in sys.path:
+        sys.path.insert(0, str(SCRIPT_DIR.parent))
+    from cleanroom.verify_provenance import load_trust_roots, verify_rekor_entry, verify_tsr
+
+    roots, rekor_pub, tsa_ca, _ = load_trust_roots(trust_roots_dir)
     rekor_url = roots["rekor"]["apiBase"].rstrip("/") + "/api/v1/log/entries"
     tsa_url = roots["tsa"]["url"]
+    max_skew = int(roots["tsa"].get("maxClockSkewSeconds", 300))
+
+    rekor_req_bytes = rekor_req_path.read_bytes()
+    rekor_req_obj = json.loads(rekor_req_bytes.decode("utf-8"))
+    expected_subject_sha = rekor_req_obj["spec"]["data"]["hash"]["value"]
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sigstore_path = out_dir / f"{stem}.sigstore.json"
     tsr_path = out_dir / f"{stem}.tsr"
 
-    # 1. Submit hashedrekord v0.0.1 to Rekor
-    rekor_body = rekor_req_path.read_bytes()
-    req = urllib.request.Request(
-        rekor_url,
-        data=rekor_body,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            rekor_resp_bytes = resp.read()
-    except urllib.error.HTTPError as exc:
-        if exc.code == 409:
-            # Already logged; fail closed with concise status (never forward raw HTML/error body to Role B)
-            raise RuntimeError(f"Rekor returned HTTP 409 Conflict (entry already exists for {stem})") from None
-        raise RuntimeError(f"Rekor submission failed with HTTP {exc.code}") from None
+    # 1. Idempotent Rekor submission: reuse existing sigstore.json if it verifies offline against request
+    rekor_obj: dict | None = None
+    if sigstore_path.is_file():
+        try:
+            _idx, t_rekor = verify_rekor_entry(
+                sigstore_path,
+                expected_subject_sha,
+                rekor_pub,
+                roots["rekor"]["logId"],
+                roots["rekor"]["checkpointOriginPrefix"],
+            )
+            rekor_obj = json.loads(sigstore_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            rekor_obj = None
 
-    rekor_obj = json.loads(rekor_resp_bytes.decode("utf-8"))
-    sigstore_path.write_text(json.dumps(rekor_obj, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if rekor_obj is None:
+        status, rekor_resp_bytes = _pinned_post(
+            rekor_url,
+            rekor_req_bytes,
+            {"Content-Type": "application/json", "Accept": "application/json"},
+            require_https=True,
+        )
+        if status == 409:
+            raise RuntimeError(f"Rekor returned HTTP 409 Conflict (entry already exists for {stem})")
+        if status < 200 or status >= 300:
+            raise RuntimeError(f"Rekor submission failed with HTTP {status}")
+        rekor_obj = json.loads(rekor_resp_bytes.decode("utf-8"))
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=str(out_dir), delete=False) as tfh:
+            tfh.write(json.dumps(rekor_obj, indent=2, sort_keys=True) + "\n")
+            tmp_sig = Path(tfh.name)
+        try:
+            _idx, t_rekor = verify_rekor_entry(
+                tmp_sig,
+                expected_subject_sha,
+                rekor_pub,
+                roots["rekor"]["logId"],
+                roots["rekor"]["checkpointOriginPrefix"],
+            )
+            os.replace(tmp_sig, sigstore_path)
+        except Exception:
+            tmp_sig.unlink(missing_ok=True)
+            raise
 
-    # 2. Submit RFC 3161 .tsq to DigiCert TSA
+    # 2. Submit RFC 3161 .tsq to DigiCert TSA and verify offline with -queryfile + -x509_strict BEFORE writing
     tsq_bytes = tsq_path.read_bytes()
-    tsa_req = urllib.request.Request(
+    status, tsr_bytes = _pinned_post(
         tsa_url,
-        data=tsq_bytes,
-        headers={"Content-Type": "application/timestamp-query"},
-        method="POST",
+        tsq_bytes,
+        {"Content-Type": "application/timestamp-query"},
+        require_https=False,
     )
-    try:
-        with urllib.request.urlopen(tsa_req, timeout=30) as resp:
-            tsr_bytes = resp.read()
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"TSA submission failed with HTTP {exc.code}") from None
+    if status < 200 or status >= 300:
+        raise RuntimeError(f"TSA submission failed with HTTP {status}")
 
-    tsr_path.write_bytes(tsr_bytes)
+    with tempfile.NamedTemporaryFile(mode="wb", dir=str(out_dir), delete=False) as tfh:
+        tfh.write(tsr_bytes)
+        tmp_tsr = Path(tfh.name)
+    try:
+        t_tsa = verify_tsr(tmp_tsr, None, tsa_ca, queryfile=tsq_path, expected_sha256=expected_subject_sha)
+        if abs(t_rekor - t_tsa) > max_skew:
+            raise ValueError(f"Rekor/TSA clock skew {abs(t_rekor - t_tsa)}s > {max_skew}s for {stem}")
+        os.replace(tmp_tsr, tsr_path)
+    except Exception:
+        tmp_tsr.unlink(missing_ok=True)
+        raise
 
     _uuid, entry = next(iter(rekor_obj.items()))
     return {
@@ -175,6 +333,7 @@ def cmd_relay_submit(
         "tsr": str(tsr_path),
         "rekorLogIndex": entry.get("logIndex"),
         "rekorIntegratedTime": entry.get("integratedTime"),
+        "tsaGenTime": t_tsa,
     }
 
 
@@ -185,6 +344,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bm = sub.add_parser("build-manifest", help="Build deterministic sorted SHA-256 subject manifest")
     p_bm.add_argument("--repo-root", type=Path, required=True)
     p_bm.add_argument("--out", type=Path, required=True)
+    p_bm.add_argument("--phase", choices=("preflight", "postflight"), default=None)
     p_bm.add_argument("--path", action="append", default=[], help="Repo-relative path to hash (repeatable)")
     p_bm.add_argument("--paths-file", type=Path, default=None, help="Newline-delimited file of repo-relative paths")
     p_bm.add_argument("--meta", action="append", default=[], help="Metadata key=value header (repeatable)")
@@ -221,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"Expected key=value for --meta, got: {item}")
             k, v = item.split("=", 1)
             metadata[k.strip()] = v.strip()
-        data = build_subject_manifest(args.repo_root, paths, metadata)
+        data = build_subject_manifest(args.repo_root, paths, metadata, phase=args.phase)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_bytes(data)
         res = {
