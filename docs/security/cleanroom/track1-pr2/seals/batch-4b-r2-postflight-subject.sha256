@@ -1,0 +1,13 @@
+# batch=batch-4b-r2
+# batchCommit=d17ccfcaa27fd59d397f33cd70b292417e15a76b
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=postflight
+76910079b68ffe331287f23cde25b58fb8c84404875707b24900cfcebd96ef27  src/main/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookup2Action.java
+6714f3e35e76a5ca2f3c378f4d98b9b30feab91148bb74bf70a8e86887bdc15a  src/main/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookupEntry.java
+84af1e3e904611c9c17dd48d92437606d3d5bedd35508794f7a3ac146874d8f9  src/main/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookupService.java
+778b2bf20f49f99484fa0126c275ebfe347fcc126e7e81d91a46bcb3f93057f9  src/main/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookupViewModel.java
+5b224d40d6bc1513a19565e0d0873b87f85167c9f408b06977d66986b6f757f4  src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp
+0e9e43677123b89e57125c639721ff1f10a251dea90dd523319cd2b725f3e461  src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp
+42f5a7e8cb294e3e56605f3c58f84603161baf2d663017add1d203c1a65b04d9  src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp
+5e15424578f886ddff8ac2349dc19640c67241de10209a2b4a0ac72e6d7956c7  src/test/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookup2ActionUnitTest.java
+0ca032a3afe047c33cb837e8a37bb20169d93d3dd04a8d03d85eba1371ba6991  src/test/java/io/github/carlos_emr/carlos/eform/apcache/ApCacheLookupServiceUnitTest.java

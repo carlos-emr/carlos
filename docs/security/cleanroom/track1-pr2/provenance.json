@@ -21,6 +21,26 @@
         "rekorIntegratedTime": 1797621573,
         "tsaGenTime": 1797621574
       }
+    },
+    {
+      "stem": "batch-4b-r2",
+      "batchCommit": "d17ccfcaa27fd59d397f33cd70b292417e15a76b",
+      "preflight": {
+        "subject": "seals/batch-4b-r2-preflight-subject.sha256",
+        "sigstore": "seals/batch-4b-r2-preflight.sigstore.json",
+        "tsr": "seals/batch-4b-r2-preflight.tsr",
+        "rekorLogIndex": 4470539501,
+        "rekorIntegratedTime": 1797621578,
+        "tsaGenTime": 1797621578
+      },
+      "postflight": {
+        "subject": "seals/batch-4b-r2-postflight-subject.sha256",
+        "sigstore": "seals/batch-4b-r2-postflight.sigstore.json",
+        "tsr": "seals/batch-4b-r2-postflight.tsr",
+        "rekorLogIndex": 4470677780,
+        "rekorIntegratedTime": 1797622019,
+        "tsaGenTime": 1797622019
+      }
     }
   ]
 }

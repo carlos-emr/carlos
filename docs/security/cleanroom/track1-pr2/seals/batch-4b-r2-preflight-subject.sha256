@@ -1,0 +1,5 @@
+# batch=batch-4b-r2
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=preflight
+3b59eb3e1a676845f742b94682bd486ea410638fa6d9a7898e0e641cf3d5fb34  cleanroom-specs/batch-4b.md
+72c3f6cc877290a170c7980c75e769ba89028f6b8e490f6a86882d01c843383b  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch4bCharacterizationTest.java
