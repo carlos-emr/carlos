@@ -108,6 +108,11 @@ class PhotoMetadataUnitTest {
         return bytes('J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, thumbnailWidth, thumbnailHeight);
     }
 
+    /** An Adobe APP14 payload: identifier, DCT encode version 100, no flags, YCbCr colour transform. */
+    private static byte[] adobe() {
+        return bytes('A', 'd', 'o', 'b', 'e', 0, 100, 0, 0, 0, 0, 1);
+    }
+
     private static byte[] concat(byte[] first, byte[] second) {
         byte[] out = Arrays.copyOf(first, first.length + second.length);
         System.arraycopy(second, 0, out, first.length, second.length);
@@ -171,7 +176,7 @@ class PhotoMetadataUnitTest {
         segment(jpeg, 0xe2, ascii("ICC_PROFILE\0\1\1FAKE-icc"));
         segment(jpeg, 0xe2, ascii("MPF\0FAKE-multi-picture"));
         segment(jpeg, 0xec, ascii("Ducky\0FAKE-vendor"));
-        segment(jpeg, 0xee, ascii("Adobe\0FAKE-transform"));
+        segment(jpeg, 0xee, adobe());
         segment(jpeg, 0xc0, FRAME);
         segment(jpeg, 0xda, SCAN_HEADER);
         raw(jpeg, 0x12, 0xff, 0xd9);
@@ -179,7 +184,10 @@ class PhotoMetadataUnitTest {
         byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
 
         assertThat(contains(out, "FAKE-icc")).isTrue();
-        assertThat(contains(out, "FAKE-transform")).isTrue();
+        ByteArrayOutputStream adobeSegment = new ByteArrayOutputStream();
+        segment(adobeSegment, 0xee, adobe());
+        assertThat(contains(out, new String(adobeSegment.toByteArray(), StandardCharsets.ISO_8859_1)))
+                .as("Adobe segment kept byte for byte").isTrue();
         assertThat(contains(out, "FAKE-multi-picture")).isFalse();
         assertThat(contains(out, "FAKE-vendor")).isFalse();
     }
@@ -341,6 +349,32 @@ class PhotoMetadataUnitTest {
     }
 
     @Test
+    @DisplayName("should keep a PNG's colour and animation chunks, dropping provenance, named palettes and chunks it does not know")
+    void shouldKeepOnlyKnownPngChunks_droppingUnknownAncillaryChunks() throws Exception {
+        String[][] kept = {{"IHDR", "13-bytes-head"}, {"iCCP", "FAKE-icc"}, {"sRGB", "0"}, {"pHYs", "FAKE-density"},
+            {"acTL", "FAKE-animation"}, {"fcTL", "FAKE-frame-control"}, {"IDAT", "FAKE-pixels"},
+            {"fdAT", "FAKE-frame-pixels"}, {"IEND", ""}};
+        byte[] in = png(new String[][] {kept[0], kept[1], {"caBX", "FAKE-c2pa-manifest"}, kept[2], kept[3],
+            {"sPLT", "FAKE-palette-name"}, kept[4], kept[5], {"vpAg", "FAKE-vendor"}, kept[6], {"prVt", "FAKE-private"},
+            kept[7], {"iDOT", "FAKE-apple"}, kept[8]});
+
+        assertThat(strip(ImageKind.PNG, in)).isEqualTo(png(kept));
+    }
+
+    @Test
+    @DisplayName("should refuse a PNG holding a critical chunk it does not know, or a chunk type that is not four letters")
+    void shouldRefusePng_whenChunkIsUnknownCriticalOrNotLetters() {
+        String[][] unknownCritical = {{"IHDR", "13-bytes-head"}, {"FAKE", "FAKE-critical"}, {"IDAT", "FAKE-pixels"}, {"IEND", ""}};
+        assertThatThrownBy(() -> strip(ImageKind.PNG, png(unknownCritical))).as("unknown critical chunk")
+                .isInstanceOf(MetadataNotRemovedException.class);
+        for (String type : new String[] {"eX1f", "tEX ", "tEX@", "tEX[", "tEX`", "tEX{", "t\u00c9Xt"}) {
+            String[][] chunks = {{"IHDR", "13-bytes-head"}, {type, "FAKE-text"}, {"IEND", ""}};
+            assertThatThrownBy(() -> strip(ImageKind.PNG, png(chunks))).as(type)
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
+    }
+
+    @Test
     @DisplayName("should refuse a PNG that does not reach IEND intact")
     void shouldRefusePng_whenStructureIsUnreadable() {
         byte[] noEnd = png(new String[][] {{"IHDR", "13-bytes-head"}, {"eXIf", "FAKE-exif"}});
@@ -352,9 +386,9 @@ class PhotoMetadataUnitTest {
         }
     }
 
-    private static byte[] webp(Object[][] chunks, int extraSize) {
+    /** RIFF chunks as a WebP holds them: type, little-endian length, data, a pad byte to even length. */
+    private static byte[] riffChunks(Object[][] chunks) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.write(ascii("WEBP"), 0, 4);
         for (Object[] chunk : chunks) {
             byte[] data = (byte[]) chunk[1];
             body.write(ascii((String) chunk[0]), 0, 4);
@@ -364,7 +398,11 @@ class PhotoMetadataUnitTest {
                 body.write(0);
             }
         }
-        byte[] content = body.toByteArray();
+        return body.toByteArray();
+    }
+
+    private static byte[] webp(Object[][] chunks, int extraSize) {
+        byte[] content = concat(ascii("WEBP"), riffChunks(chunks));
         int size = content.length + extraSize;
         ByteArrayOutputStream webp = new ByteArrayOutputStream();
         webp.write(ascii("RIFF"), 0, 4);
@@ -391,6 +429,42 @@ class PhotoMetadataUnitTest {
         assertThat(contains(out, "FAKE-frame")).isTrue();
         assertThat((out[4] & 0xff) | ((out[5] & 0xff) << 8)).as("RIFF size").isEqualTo(out.length - 8);
         assertThat(out[20] & 0x0c).as("EXIF and XMP flags cleared").isZero();
+    }
+
+    /** An animation frame's fixed header: offsets, size, duration and flags (16 bytes). */
+    private static final byte[] FRAME_HEADER = ascii("FAKE-frame-head!");
+
+    @Test
+    @DisplayName("should drop WebP chunks it does not know, inside an animation frame too, keeping the frame's header and image")
+    void shouldDropUnknownWebpChunks_insideAndOutsideAnimationFrames() throws Exception {
+        Object[] alpha = {"ALPH", ascii("FAKE-alpha")};
+        Object[] frameImage = {"VP8 ", ascii("FAKE-frame")};
+        byte[] frame = concat(FRAME_HEADER, riffChunks(new Object[][] {alpha, {"XMP ", ascii("FAKE-xmp-in-frame")},
+            frameImage, {"FAKE", ascii("FAKE-unknown-in-frame")}, {"ANMF", concat(FRAME_HEADER, ascii("FAKE"))}}));
+        Object[] icc = {"ICCP", ascii("FAKE-icc")};
+        Object[] animation = {"ANIM", bytes(0, 0, 0, 0, 0, 0)};
+        // VP8X flags: ICC, alpha, EXIF, XMP and animation
+        byte[] in = webp(new Object[][] {{"VP8X", bytes(0x3e, 0, 0, 0, 0, 0, 0, 0, 0, 0)}, icc, animation,
+            {"C2PA", ascii("FAKE-c2pa")}, {"ANMF", frame}, {"EXIF", ascii("FAKE-gps")}, {"FAKE", ascii("FAKE-unknown")}}, 0);
+
+        byte[] out = strip(ImageKind.WEBP, in);
+
+        byte[] keptFrame = concat(FRAME_HEADER, riffChunks(new Object[][] {alpha, frameImage}));
+        assertThat(out).isEqualTo(webp(new Object[][] {{"VP8X", bytes(0x32, 0, 0, 0, 0, 0, 0, 0, 0, 0)}, icc,
+            animation, {"ANMF", keptFrame}}, 0));
+    }
+
+    @Test
+    @DisplayName("should refuse a WebP animation frame shorter than its header, or whose chunks do not fill it exactly")
+    void shouldRefuseWebpFrame_whenStructureIsUnreadable() {
+        byte[] image = riffChunks(new Object[][] {{"VP8 ", ascii("FAKE-frame")}});
+        byte[][] frames = {ascii("FAKE-short"), concat(FRAME_HEADER, ascii("VP8 ")),
+            concat(concat(FRAME_HEADER, image), bytes(0))};
+        for (byte[] frame : frames) {
+            byte[] in = webp(new Object[][] {{"VP8X", bytes(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)}, {"ANMF", frame}}, 0);
+            assertThatThrownBy(() -> strip(ImageKind.WEBP, in)).as("frame of " + frame.length + " bytes")
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
     }
 
     @Test
@@ -473,6 +547,27 @@ class PhotoMetadataUnitTest {
         segment(expected, 0xda, SCAN_HEADER);
         raw(expected, 0x12, 0xff, 0xd9);
         assertThat(strip(ImageKind.JPEG, jpeg.toByteArray())).isEqualTo(expected.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should cut an Adobe APP14 to its fixed fields, keeping a shorter one as it is")
+    void shouldCutAdobeToFixedFields_whenApp14CarriesExtraPayload() throws Exception {
+        ByteArrayOutputStream jpeg = startOfImage();
+        segment(jpeg, 0xee, concat(adobe(), ascii("FAKE-app14-payload")));
+        segment(jpeg, 0xee, ascii("Adobe\0d"));
+        segment(jpeg, 0xc0, FRAME);
+        segment(jpeg, 0xda, SCAN_HEADER);
+        raw(jpeg, 0x12, 0xff, 0xd9);
+
+        byte[] out = strip(ImageKind.JPEG, jpeg.toByteArray());
+
+        ByteArrayOutputStream expected = startOfImage();
+        segment(expected, 0xee, adobe());
+        segment(expected, 0xee, ascii("Adobe\0d"));
+        segment(expected, 0xc0, FRAME);
+        segment(expected, 0xda, SCAN_HEADER);
+        raw(expected, 0x12, 0xff, 0xd9);
+        assertThat(out).isEqualTo(expected.toByteArray());
     }
 
     @Test

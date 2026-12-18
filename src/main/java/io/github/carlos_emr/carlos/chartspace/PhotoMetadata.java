@@ -29,9 +29,11 @@ import java.util.Set;
 /**
  * Takes the metadata out of a photo before it is filed (#4349): a phone photo's EXIF block holds
  * where it was taken (GPS), when, and on what device, none of which belongs in the chart. The image
- * itself is never decoded or re-encoded, so it is filed at its own quality; only metadata blocks are
- * left out. A JPEG keeps its rotation (EXIF orientation), written back alone, so a phone photo still
- * shows upright; colour profiles stay.
+ * itself is never decoded or re-encoded, so it is filed at its own quality. Each format keeps only
+ * the blocks named here as part of the picture (an allow-list): metadata, and any block this class
+ * does not know, is left out, so a new or vendor-specific metadata block cannot pass through. A
+ * JPEG keeps its rotation (EXIF orientation), written back alone, so a phone photo still shows
+ * upright; colour profiles stay.
  *
  * <p><b>Fail closed.</b> The image was accepted by its first bytes only, so its structure is
  * untrusted. When this class cannot walk the whole file as it expects (a truncated or malformed
@@ -51,9 +53,9 @@ import java.util.Set;
 final class PhotoMetadata {
 
     // JPEG segments kept: JFIF (APP0, cut down to its fixed fields), an ICC colour profile (APP2)
-    // and the Adobe colour transform (APP14). Every other application segment (EXIF and XMP in
-    // APP1, IPTC in APP13, a JFXX or other non-JFIF APP0, vendor and multi-picture blocks) and every
-    // comment is left out, wherever it appears in the file.
+    // and the Adobe colour transform (APP14, cut down to its fixed fields). Every other application
+    // segment (EXIF and XMP in APP1, IPTC in APP13, a JFXX or other non-JFIF APP0, vendor and
+    // multi-picture blocks) and every comment is left out, wherever it appears in the file.
     private static final int APP0 = 0xE0;
     private static final int APP1 = 0xE1;
     private static final int APP2 = 0xE2;
@@ -71,11 +73,28 @@ final class PhotoMetadata {
     private static final int JFIF_FIXED_LENGTH = 14;
     private static final byte[] ICC_PROFILE = "ICC_PROFILE\0".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] ADOBE = "Adobe".getBytes(StandardCharsets.US_ASCII);
-    // PNG chunks left out: EXIF, the text chunks (author, place, software...) and the time.
-    private static final Set<String> PNG_DROPPED = Set.of("eXIf", "tEXt", "zTXt", "iTXt", "tIME");
+    // The Adobe identifier and its fixed fields: DCT encode version (2), flags 0 and 1 (2 each) and
+    // the colour transform (1). Anything after them is not part of the transform.
+    private static final int ADOBE_FIXED_LENGTH = 12;
+    // PNG chunks kept: the image (IHDR, PLTE, IDAT, IEND), how it is shown (transparency, gamma,
+    // chromaticities, sRGB, an ICC profile, coding-independent code points, HDR mastering display
+    // and light levels in their final and draft spellings, significant bits, background, pixel
+    // size) and an animated PNG's frames (acTL, fcTL, fdAT). Every other chunk is left out: EXIF,
+    // text (author, place, software...), time, provenance (caBX), named palettes and any chunk not
+    // known here. A critical chunk not known here is refused, as leaving it out could change the
+    // picture and a decoder must not show a PNG that has one.
+    private static final Set<String> PNG_KEPT = Set.of("IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM",
+            "sRGB", "iCCP", "cICP", "mDCV", "cLLI", "mDCv", "cLLi", "sBIT", "bKGD", "pHYs", "acTL", "fcTL", "fdAT");
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
-    // WebP chunks left out, and their flags in the VP8X header.
-    private static final Set<String> WEBP_DROPPED = Set.of("EXIF", "XMP ");
+    // WebP chunks kept: the image (VP8X, VP8, VP8L, ALPH), its ICC profile and an animation's
+    // header and frames. Every other chunk (EXIF, XMP and any chunk not known here) is left out,
+    // and the EXIF and XMP flags in the VP8X header are cleared. An animation frame (ANMF) keeps its
+    // fixed header and its image chunks only.
+    private static final Set<String> WEBP_KEPT = Set.of("VP8X", "VP8 ", "VP8L", "ALPH", "ICCP", "ANIM", "ANMF");
+    private static final Set<String> WEBP_FRAME_KEPT = Set.of("ALPH", "VP8 ", "VP8L");
+    // An ANMF frame's fixed header: X and Y offset, width and height less one, duration (3 bytes
+    // each) and a flags byte.
+    private static final int WEBP_FRAME_HEADER_LENGTH = 16;
     private static final int WEBP_EXIF_FLAG = 0x08;
     private static final int WEBP_XMP_FLAG = 0x04;
 
@@ -169,6 +188,8 @@ final class PhotoMetadata {
                 }
                 if (marker == APP0) {
                     writeJfif(out, in, at + 2);
+                } else if (marker == APP14) {
+                    writeAdobe(out, in, at + 2, length - 2);
                 } else {
                     out.write(0xff);
                     out.write(marker);
@@ -254,6 +275,20 @@ final class PhotoMetadata {
         out.write(0); // thumbnail height
     }
 
+    /**
+     * An Adobe APP14 segment holding only the identifier and the fixed fields of the one at
+     * {@code payload}; any payload after them is left out and the length rewritten to match. A
+     * shorter segment, having nothing after its fields, is written as it is.
+     */
+    private static void writeAdobe(ByteArrayOutputStream out, byte[] in, int payload, int payloadLength) {
+        int kept = Math.min(payloadLength, ADOBE_FIXED_LENGTH);
+        out.write(0xff);
+        out.write(APP14);
+        out.write((kept + 2) >> 8);
+        out.write((kept + 2) & 0xff);
+        out.write(in, payload, kept);
+    }
+
     private static boolean startsWith(byte[] in, int at, int length, byte[] prefix) {
         return length >= prefix.length && Arrays.equals(in, at, at + prefix.length, prefix, 0, prefix.length);
     }
@@ -336,15 +371,31 @@ final class PhotoMetadata {
             if (length < 0 || (long) at + 12 + length > in.length) {
                 throw new Unreadable("chunk length out of range");
             }
+            if (!isPngChunkType(in, at + 4)) {
+                throw new Unreadable("chunk type is not four letters");
+            }
             String type = new String(in, at + 4, 4, StandardCharsets.US_ASCII);
-            if (!PNG_DROPPED.contains(type)) {
+            if (PNG_KEPT.contains(type)) {
                 out.write(in, at, 12 + length); // length, type, data and CRC, unchanged
+            } else if ((in[at + 4] & 0x20) == 0) {
+                throw new Unreadable("unknown critical chunk"); // an upper-case first letter
             }
             at += 12 + length;
             if ("IEND".equals(type)) {
                 return out.toByteArray(); // anything after IEND is dropped
             }
         }
+    }
+
+    /** Whether the four bytes at {@code at} are ASCII letters, as every PNG chunk type is. */
+    private static boolean isPngChunkType(byte[] in, int at) {
+        for (int i = at; i < at + 4; i++) {
+            int letter = in[i] & 0xdf; // upper case
+            if (letter < 'A' || letter > 'Z') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Walks every chunk the RIFF header covers; chunks that do not fill it exactly are refused. */
@@ -359,42 +410,79 @@ final class PhotoMetadata {
         }
         ByteArrayOutputStream body = new ByteArrayOutputStream(in.length);
         body.write(in, 8, 4); // "WEBP"
-        int at = 12;
-        int chunks = 0;
-        while (at < riffEnd) {
-            if (at + 8 > riffEnd) {
-                throw new Unreadable("truncated chunk");
-            }
-            String type = new String(in, at, 4, StandardCharsets.US_ASCII);
-            long length = readInt(in, at + 4, true) & 0xffffffffL;
-            long padded = length + (length & 1);
-            if (at + 8 + padded > riffEnd) {
-                throw new Unreadable("chunk length out of range");
-            }
-            int chunkEnd = (int) (at + 8 + padded);
-            if (!WEBP_DROPPED.contains(type)) {
-                byte[] chunk = Arrays.copyOfRange(in, at, chunkEnd);
-                if ("VP8X".equals(type) && length >= 1) {
-                    chunk[8] = (byte) (chunk[8] & ~(WEBP_EXIF_FLAG | WEBP_XMP_FLAG));
-                }
-                body.write(chunk, 0, chunk.length);
-            }
-            at = chunkEnd;
-            chunks++;
-        }
-        if (chunks == 0) {
+        if (webpChunks(in, 12, (int) riffEnd, WEBP_KEPT, body) == 0) {
             throw new Unreadable("no chunks");
         }
         byte[] content = body.toByteArray();
         ByteArrayOutputStream out = new ByteArrayOutputStream(content.length + 8);
         out.write(in, 0, 4); // "RIFF"
-        int size = content.length;
-        out.write(size & 0xff);
-        out.write((size >> 8) & 0xff);
-        out.write((size >> 16) & 0xff);
-        out.write((size >> 24) & 0xff);
+        writeIntLittle(out, content.length);
         out.write(content, 0, content.length);
         return out.toByteArray(); // anything after the RIFF size is dropped
+    }
+
+    /**
+     * Copies the chunks in {@code kept} from those that fill {@code [from, end)} exactly; chunks
+     * that do not fill it exactly are refused. A kept animation frame is filtered the same way.
+     *
+     * @return the number of chunks read, kept or not
+     */
+    private static int webpChunks(byte[] in, int from, int end, Set<String> kept, ByteArrayOutputStream out)
+            throws Unreadable {
+        int at = from;
+        int chunks = 0;
+        while (at < end) {
+            if (at + 8 > end) {
+                throw new Unreadable("truncated chunk");
+            }
+            String type = new String(in, at, 4, StandardCharsets.US_ASCII);
+            long length = readInt(in, at + 4, true) & 0xffffffffL;
+            long padded = length + (length & 1);
+            if (at + 8 + padded > end) {
+                throw new Unreadable("chunk length out of range");
+            }
+            int chunkEnd = (int) (at + 8 + padded);
+            if (kept.contains(type)) {
+                if ("ANMF".equals(type)) {
+                    writeWebpFrame(in, at, (int) length, out);
+                } else {
+                    byte[] chunk = Arrays.copyOfRange(in, at, chunkEnd);
+                    if ("VP8X".equals(type) && length >= 1) {
+                        chunk[8] = (byte) (chunk[8] & ~(WEBP_EXIF_FLAG | WEBP_XMP_FLAG));
+                    }
+                    out.write(chunk, 0, chunk.length);
+                }
+            }
+            at = chunkEnd;
+            chunks++;
+        }
+        return chunks;
+    }
+
+    /**
+     * An animation frame (ANMF) holding its fixed header and only its image chunks, its length
+     * rewritten to match. Its chunks must fill its stated length exactly (its padding byte is not
+     * part of the frame), so a frame of odd length, or shorter than its header, is refused.
+     */
+    private static void writeWebpFrame(byte[] in, int at, int length, ByteArrayOutputStream out) throws Unreadable {
+        if (length < WEBP_FRAME_HEADER_LENGTH) {
+            throw new Unreadable("animation frame shorter than its header");
+        }
+        int header = at + 8;
+        ByteArrayOutputStream frame = new ByteArrayOutputStream(length);
+        frame.write(in, header, WEBP_FRAME_HEADER_LENGTH);
+        webpChunks(in, header + WEBP_FRAME_HEADER_LENGTH, header + length, WEBP_FRAME_KEPT, frame);
+        byte[] content = frame.toByteArray(); // even: a 16-byte header and padded chunks
+        out.write(in, at, 4); // "ANMF"
+        writeIntLittle(out, content.length);
+        out.write(content, 0, content.length);
+    }
+
+    private static void writeIntLittle(ByteArrayOutputStream out, int value) {
+        out.write(value & 0xff);
+        out.write((value >> 8) & 0xff);
+        out.write((value >> 16) & 0xff);
+        out.write((value >> 24) & 0xff);
     }
 
     private static int readShort(byte[] in, int at, boolean little) {
