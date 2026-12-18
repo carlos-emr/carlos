@@ -1,0 +1,26 @@
+{
+  "cleanBaseSha": "fac899dbc82f04986d6f2ed9e187103d8d9c5483",
+  "publicKeySha256": "be33a2559e9abc9d4a98ccd8fef99be421c26cb0bac6450f286866e12f2bd624",
+  "batches": [
+    {
+      "stem": "batch-1-r2",
+      "batchCommit": "a701399ba8c0efe80cf57a3b872aa7195e790ce3",
+      "preflight": {
+        "subject": "seals/batch-1-r2-preflight-subject.sha256",
+        "sigstore": "seals/batch-1-r2-preflight.sigstore.json",
+        "tsr": "seals/batch-1-r2-preflight.tsr",
+        "rekorLogIndex": 4470069078,
+        "rekorIntegratedTime": 1797619523,
+        "tsaGenTime": 1797619553
+      },
+      "postflight": {
+        "subject": "seals/batch-1-r2-postflight-subject.sha256",
+        "sigstore": "seals/batch-1-r2-postflight.sigstore.json",
+        "tsr": "seals/batch-1-r2-postflight.tsr",
+        "rekorLogIndex": 4470324871,
+        "rekorIntegratedTime": 1797620634,
+        "tsaGenTime": 1797620634
+      }
+    }
+  ]
+}
