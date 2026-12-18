@@ -50,6 +50,7 @@ records the staged persistence migration and module follow-ups.
 | [Form Resources README](README-form-resources.md) | Medical forms and resources |
 | [eForm chrome styling](eform-chrome-bootstrap-scope.md) | Why the eForm toolbar, alert and picker use a scoped Bootstrap copy, and the rule against global stylesheets on eForm pages |
 | [OSCAR 19 eForms in CARLOS](eform-oscar19-compatibility.md) | How an eForm written for OSCAR 19 runs unchanged: installing the Rourke Baby Record, the OSCAR 19 addresses CARLOS still answers, the notice pages, and what is not covered |
+| [Spike: eForms and quirks mode](eform-quirks-mode-spike.md) | How CARLOS came to lay out eForms written without a doctype in standards mode, what that does to their fields in the public corpus, and the proposed fix |
 
 ### 🔧 Technical References
 
