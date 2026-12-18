@@ -1,0 +1,5 @@
+# batch=batch-3b-r2
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=preflight
+684559bd87215b5cb2cba6ac33cc619c81122ad4b1ea0db3d45194f48293db3c  cleanroom-specs/batch-3b.md
+5c3d2ee1205553c762a278751ab0842338b0412813521d7637bc386afe632d4e  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch3bCharacterizationTest.java
