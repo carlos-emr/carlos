@@ -1,0 +1,5 @@
+# batch=batch-2-r2
+# cleanBaseSha=fac899dbc82f04986d6f2ed9e187103d8d9c5483
+# phase=preflight
+bebc3db353c62bfa58536b8a119980614fa3779ec9112c230c0a51a08743ba88  cleanroom-specs/batch-2.md
+1d03fd5b76074d8f09745a4717fee32931050ea87a270ad2e0db86a844eb6457  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch2CharacterizationTest.java
