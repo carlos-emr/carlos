@@ -26,7 +26,7 @@ if str(SCRIPT_DIR.parent) not in sys.path:
 from cleanroom.inventory import TIER_C_CLASSES  # noqa: E402
 
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"(?<!util)(?<!eform)(?<!carlos)/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)",
+    r"(?<!util)(?<!eform)(?<!carlos_emr/carlos)/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)",
     re.I,
 )
 TIER_A_SQL_TABLE_RE = re.compile(

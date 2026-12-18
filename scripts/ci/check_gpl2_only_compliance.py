@@ -106,7 +106,7 @@ GPL2_OR_LATER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bgpl-2\.0-or-later\b", re.I),
     re.compile(r"\bgpl\s*v?2(?:\.0)?\s*\+", re.I),
     re.compile(r"\bgpl\s*(?:v(?:ersion)?\s*)?2(?:\.0)?\s+or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later\b", re.I),
-    re.compile(r"general\s+public\s+license[^.;\n]{0,80}version\s+2(?:\.0)?[^.;\n]{0,80}or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later(?:\s+version)?\b", re.I),
+    re.compile(r"general\s+public\s+license[^.;\n]{0,80}(?:version\s+2|v2)(?:\.0)?[^.;\n]{0,80}or\s+(?:\(?at\s+your\s+option\)?\s+)?(?:any\s+)?later(?:\s+version)?\b", re.I),
     re.compile(r"version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}or\s*\(?at\s+your\s+option\)?\s*any\s+later\s+version", re.I),
     re.compile(r"either\s+version\s+2(?:\.0)?\s+of\s+the\s+license[^.;\n]{0,80}any\s+later\s+version", re.I),
     # Spanish / French / Polish GPLv2+ equivalents (oscarResources_{es,fr,pl}.properties)

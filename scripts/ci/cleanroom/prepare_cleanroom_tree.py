@@ -254,7 +254,7 @@ COMMENT_REDACTION_FILES: tuple[str, ...] = (
 
 # Match ONLY genuine HTTP URL-pattern literals (reject package/directory prefixes and file extensions)
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"(?<!util)(?<!eform)(?<!carlos)[/|](?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)"
+    r"(?<!util)(?<!eform)(?<!carlos_emr/carlos)[/|](?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)"
 )
 TIER_A_SPEC_SQL_RE = re.compile(
     r"(?:table|@Table|FROM|JOIN|INTO|schema|SQL|DDL|MariaDB)\s+[`\"']?HRMSubClass[`\"']?|"
@@ -569,7 +569,7 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
         # Neutralize Batch 8 GPL-2.0-only <licenses> metadata inside CLEAN_BASE_SHA
         text = re.sub(
             r"<licenses>[\s\S]*?</licenses>",
-            "<licenses>\n    <license>\n      <name>GNU General Public License v2.0 or later</name>\n"
+            "<licenses>\n    <license>\n      <name>GNU General Public License, Version 2 or later (GPL-2.0-or-later)</name>\n"
             "      <url>https://www.gnu.org/licenses/old-licenses/gpl-2.0.html</url>\n    </license>\n  </licenses>",
             text,
             count=1,

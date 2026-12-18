@@ -24,7 +24,33 @@ if str(SCRIPT_DIR.parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR.parent))
 
 from cleanroom.git_env import clean_git_env  # noqa: E402
-from cleanroom.inventory import is_phase_c_excluded  # noqa: E402
+
+try:
+    from cleanroom.inventory import is_phase_c_excluded  # noqa: E402
+except ImportError:
+    _FALLBACK_PHASE_C_EXACT: frozenset[str] = frozenset({
+        "src/main/webapp/WEB-INF/web.xml",
+        "src/main/resources/applicationContext.xml",
+        "src/test/resources/test-context-full.xml",
+        "src/test/resources/policy/jsp-raw-scriptlet-baseline.txt",
+        "pom.xml",
+        ".github/spotbugs/spotbugs-exclude.xml",
+        "scripts/ci/cleanroom/gpl2_only_allowlist.json",
+    })
+    _FALLBACK_PHASE_C_PREFIXES: tuple[str, ...] = (
+        "src/main/webapp/WEB-INF/classes/struts-",
+        "scripts/coverage/floors/",
+        "scripts/coverage/evidence/",
+        "codeql/customizations/",
+        "docs/",
+    )
+
+    def is_phase_c_excluded(rel_path: str) -> bool:
+        if rel_path.startswith("docs/security/cleanroom/"):
+            return False
+        if rel_path in _FALLBACK_PHASE_C_EXACT:
+            return True
+        return any(rel_path.startswith(p) for p in _FALLBACK_PHASE_C_PREFIXES)
 
 DEFAULT_TRUST_ROOTS = SCRIPT_DIR / "trust-roots"
 SLICE_ORDER = ("a", "b", "c", "d", "e", "f")

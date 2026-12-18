@@ -39,7 +39,7 @@ TIER_A_SQL_CONTEXT = re.compile(
     re.I,
 )
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"(?<!util)(?<!eform)(?<!carlos)/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)",
+    r"(?<!util)(?<!eform)(?<!carlos_emr/carlos)/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b(?!\.(?:java|class|md)\b)",
     re.I,
 )
 
