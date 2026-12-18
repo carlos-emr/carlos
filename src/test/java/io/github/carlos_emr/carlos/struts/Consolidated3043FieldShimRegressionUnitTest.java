@@ -96,7 +96,6 @@ class Consolidated3043FieldShimRegressionUnitTest {
             "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormService2Action",
             "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingLocationSave2Action",
             "io.github.carlos_emr.carlos.billings.ca.on.web.ManageCss2Action",
-            "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
             "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action",
             "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementView2Action",
             "io.github.carlos_emr.carlos.documentManager.actions.AddEditDocument2Action",
@@ -204,7 +203,7 @@ class Consolidated3043FieldShimRegressionUnitTest {
 
     @Test
     void shouldHaveNoStaticCollaboratorFields_acrossMigratedClasses() throws Exception {
-        assertThat(MIGRATED_CLASS_NAMES).hasSize(146);
+        assertThat(MIGRATED_CLASS_NAMES).hasSize(145);
         List<String> violations = new ArrayList<>();
         for (String className : MIGRATED_CLASS_NAMES) {
             Class<?> clazz = Class.forName(className);

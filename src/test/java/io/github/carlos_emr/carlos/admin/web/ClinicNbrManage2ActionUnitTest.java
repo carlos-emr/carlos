@@ -136,10 +136,13 @@ class ClinicNbrManage2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should give a code added on the page its row id as the option value, as the listed codes have")
     void shouldGiveAddedOption_theRowIdAsValue() throws IOException {
         String page = Files.readString(PAGE, StandardCharsets.UTF_8);
-        assertThat(page).contains("<option value=\"<%=tempNbr.getId()%>\">");
-        assertThat(page).contains("jQuery(\"<option>\").val(xml.id)");
-        assertThat(page).contains("jQuery(\"#xml_p_nbr\").val(String(xml.id));");
-        assertThat(page).doesNotContain("val(xml.nbr)").doesNotContain("<option value='\" + xml.nbr");
+        String script = Files.readString(
+                Path.of("src/main/webapp/js/clinic-nbr-manage.js"), StandardCharsets.UTF_8);
+        assertThat(page).contains("<option value=\"${carlos:forHtmlAttribute(nbr.id)}\">");
+        assertThat(page).contains("/js/clinic-nbr-manage.js");
+        assertThat(script).contains("option.value = String(json.id);");
+        assertThat(script).contains("select.value = String(json.id);");
+        assertThat(script).doesNotContain("option.value = String(json.nbr)").doesNotContain("val(xml.nbr)");
     }
 
     @Test

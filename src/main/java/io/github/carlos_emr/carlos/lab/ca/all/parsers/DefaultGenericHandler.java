@@ -166,7 +166,7 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     public String getMsgType() {
-        return (null);
+        return "";
     }
 
     public String getMsgDate() {

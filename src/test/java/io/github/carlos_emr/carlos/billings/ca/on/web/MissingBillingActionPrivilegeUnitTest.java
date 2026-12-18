@@ -116,9 +116,12 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
 
     Stream<Arguments> actionFactories() {
         return Stream.of(
-                Arguments.of("BillingLegacyReport2Action", "_admin.billing",
-                        (ActionHarnessFactory) security -> harness(
-                                () -> new BillingLegacyReport2Action(security).execute())),
+                Arguments.of("ViewOnMohReport2Action", "_admin.billing",
+                        (ActionHarnessFactory) security -> {
+                            io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohReportViewModelAssembler assembler =
+                                    mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohReportViewModelAssembler.class);
+                            return harness(() -> new ViewOnMohReport2Action(security, assembler).execute(), assembler);
+                        }),
                 Arguments.of("ViewBenefitScheduleUpload2Action", "_admin.billing",
                         (ActionHarnessFactory) security -> harness(
                                 () -> new ViewBenefitScheduleUpload2Action(security).execute())),

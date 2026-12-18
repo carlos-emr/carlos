@@ -364,21 +364,6 @@
     </Match>
     <Match>
         <Bug pattern="WEAK_FILENAMEUTILS"/>
-        <Class name="io.github.carlos_emr.carlos.billings.ca.on.web.BillingLegacyReport2Action"/>
-        <Method name="execute"/>
-    </Match>
-    <Match>
-        <Bug pattern="WEAK_FILENAMEUTILS"/>
-        <Class name="io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action"/>
-        <Method name="buildViewModel"/>
-    </Match>
-    <Match>
-        <Bug pattern="WEAK_FILENAMEUTILS"/>
-        <Class name="io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action"/>
-        <Method name="getFile"/>
-    </Match>
-    <Match>
-        <Bug pattern="WEAK_FILENAMEUTILS"/>
         <Class name="io.github.carlos_emr.carlos.demographic.pageUtil.ImportLogDownload2Action"/>
         <Method name="execute"/>
     </Match>

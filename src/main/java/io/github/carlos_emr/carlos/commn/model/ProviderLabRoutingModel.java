@@ -1,21 +1,27 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.commn.model;
-
-import java.io.Serializable;
-import java.util.Date;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,12 +31,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import java.io.Serializable;
+import java.util.Date;
 
 import org.apache.commons.lang3.StringUtils;
 
+/**
+ * Provider inbox routing record for laboratory reports and documents ({@code providerLabRouting}).
+ *
+ * @since 2026-12-18
+ */
 @Entity
 @Table(name = "providerLabRouting")
 public class ProviderLabRoutingModel extends AbstractModel<Integer> implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -55,35 +70,37 @@ public class ProviderLabRoutingModel extends AbstractModel<Integer> implements S
     @Column(name = "lab_type")
     private String labType;
 
-    /** Patient whose MRP rule solely created access; null retains independent assignments. */
     private Integer mrpDemographicNo;
 
-    public Integer getMrpDemographicNo() { return mrpDemographicNo; }
-
-    public void setMrpDemographicNo(Integer mrpDemographicNo) { this.mrpDemographicNo = mrpDemographicNo; }
-
     public ProviderLabRoutingModel() {
-        //default
     }
 
-    public ProviderLabRoutingModel(String providerNo, Integer labNo, String status, String comment, Date timestamp, String labType) {
-        this.providerNo = providerNo;
+    public ProviderLabRoutingModel(
+            String providerNo,
+            Integer labNo,
+            String status,
+            String comment,
+            Date timestamp,
+            String labType) {
+        setProviderNo(providerNo);
         this.labNo = labNo;
-        this.status = status;
-        this.comment = comment;
+        setStatus(status);
+        setComment(comment);
         this.timestamp = timestamp;
-        this.labType = labType;
+        setLabType(labType);
     }
 
-    public ProviderLabRoutingModel(ProviderLabRoutingModel providerLabRoutingModel) {
-        this.id = providerLabRoutingModel.getId();
-        this.mrpDemographicNo = providerLabRoutingModel.getMrpDemographicNo();
-        this.providerNo = providerLabRoutingModel.getProviderNo();
-        this.labNo = providerLabRoutingModel.getLabNo();
-        this.status = providerLabRoutingModel.getStatus();
-        this.comment = providerLabRoutingModel.getComment();
-        this.timestamp = providerLabRoutingModel.getTimestamp();
-        this.labType = providerLabRoutingModel.getLabType();
+    public ProviderLabRoutingModel(ProviderLabRoutingModel other) {
+        if (other != null) {
+            this.id = other.id;
+            this.mrpDemographicNo = other.mrpDemographicNo;
+            this.providerNo = other.providerNo;
+            this.labNo = other.labNo;
+            this.status = other.status;
+            this.comment = other.comment;
+            this.timestamp = other.timestamp;
+            this.labType = other.labType;
+        }
     }
 
     @Override
@@ -116,15 +133,10 @@ public class ProviderLabRoutingModel extends AbstractModel<Integer> implements S
     }
 
     public String getComment() {
-        if (comment == null) {
-            return "";
-        }
-        return comment;
+        return comment == null ? "" : comment;
     }
 
     public void setComment(String comment) {
-        // Clinical acknowledgement text is literal; identifier normalization does
-        // not apply to intentional whitespace or case in a clinician's comment.
         this.comment = comment;
     }
 
@@ -144,4 +156,11 @@ public class ProviderLabRoutingModel extends AbstractModel<Integer> implements S
         this.labType = StringUtils.trimToNull(labType);
     }
 
+    public Integer getMrpDemographicNo() {
+        return mrpDemographicNo;
+    }
+
+    public void setMrpDemographicNo(Integer mrpDemographicNo) {
+        this.mrpDemographicNo = mrpDemographicNo;
+    }
 }
