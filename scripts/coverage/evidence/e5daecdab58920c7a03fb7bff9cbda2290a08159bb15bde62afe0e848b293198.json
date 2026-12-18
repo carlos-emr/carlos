@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8e43e421f0f34e2ab10c2a39d6c974ad3d5b380b",
+  "comparisonSha256": "0c6fd8a1baa1711bfcce93d77e10cd26adaaaf18c0e16987cd102a91aad28272",
+  "baselineCommit": "9c17144f221d4bbfd86bb9d380a97fcdfcb7a904",
+  "baselineSourceTree": "8e43e421f0f34e2ab10c2a39d6c974ad3d5b380b",
+  "baselineReportSha256": "a5cc4dba9c812fa1058deb06075d35e77494bc71cc89a5cc0efa119a62dc06c5",
+  "baselineLane": "Focused OpenJDK 25.0.5.1 and Maven Surefire tests with JaCoCo 0.8.16 for Clean-Room v2 Track 1 PR 2 (Batches 4a, 4b, 5)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupParameterResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "0590b03c7305132206fd1adc5eefa4620a248c52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "7f631791cb97a5d413c752685ae41f3147310ebe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/ApCacheLookupViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "527ccf1ebd092890a560a65d2e4593635754a646"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "99f18b09feb64959c1fcb64f22e5d78ba16bb823"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/gate/EFormViewRoutes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f2905c67937a57c763524b38abdd0e0e03efde76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "e6756be9b9b5c2f85ce5dfc0830beaf0c5d3ceee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "a554f10760be5222563cfe5826c7f39d20aa0700"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetRewriterAndGrantScanner.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "eb2a809c55a0a97c520de86f68ea09bb21b3f9b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfLetterProcessor.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "60d72475ae631e2faed4b0ee0605b6a1009e91fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfSignatureSplicer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "67d83b4dbb9688c4fa634c5b471c0623894291a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfViewProfileTransformer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "5433665d32738d8f205e820806924f127993dbd9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderAssetServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b952efd7784089799d121db87a889d068176a27b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "a7cd4960f6eb6b7f07d32c47abf1860baa75d3f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderSignatureServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "5b4aab691b3aceec53af59ae628ebf0d099027ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/web/ApCacheLookup2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "1f2ce88f09fd144d043395429d13a66a2e716e3b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFax2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "500520f183d0ba04ed73d9097ad73dbf9d1189ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmissionService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "0caca9885442c47f8aa92265caac176afeaab4b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "5dbfe04539bbb14c3a6690660eca9395f575e896"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "efbdcbaf74091119ea8096fb883f8c316e777079"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "4d74633b09d6b0eb3eda933fe4780d6690a9d833"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketPrint2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "106e65cb8d12252d7c7d3460b80fbb3f99bef94e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "1f11b8f7260b4611fc546cacec826a0dfdaddbeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/library/eforms/gate/ViewSignatureControl2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "6bd87674c9a9d957e0051002752cb0f2b5e60eba"
+    }
+  }
+}
