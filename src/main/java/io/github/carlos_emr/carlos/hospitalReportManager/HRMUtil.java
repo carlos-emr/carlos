@@ -7,27 +7,50 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 minimal Tier B ABI stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 
-public class HRMUtil {
-    public static final String DATE = null;
-    public static final String TYPE = null;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
+
+/**
+ * Thin static Tier B facade for chart-level HRM listing, single-document lookup, and PDF
+ * rendering.
+ *
+ * <p>Performs ZERO {@code SpringUtils.getBean(...)} calls during class initialization
+ * ({@code <clinit>}); all beans are resolved lazily per invocation inside
+ * {@link HrmPatientReportListingService}.</p>
+ *
+ * @since 2026-12-18
+ */
+public final class HRMUtil {
+
+    public static final String DATE = "time_received";
+    public static final String TYPE = " report_type";
 
     private HRMUtil() {
     }
 
     public static HRMDocument getHRMDocumentById(LoggedInInfo loggedInInfo, Integer hrmId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        return new HrmPatientReportListingService().getDocumentById(loggedInInfo, hrmId);
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listHRMDocuments(
@@ -36,10 +59,11 @@ public class HRMUtil {
             boolean sortAsc,
             String demographicNo,
             boolean filterDuplicates) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        return new HrmPatientReportListingService()
+                .listDocuments(loggedInInfo, sortBy, sortAsc, demographicNo, filterDuplicates);
     }
 
     public static Path renderHRM(LoggedInInfo loggedInInfo, Integer hrmId) throws PDFGenerationException {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        return new HrmPatientReportListingService().renderToPdf(loggedInInfo, hrmId);
     }
 }
