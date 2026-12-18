@@ -84,6 +84,7 @@ public class DmsInboxManage2Action extends ActionSupport {
     private final transient QueueDocumentLinkDao queueDocumentLinkDAO;
     private final transient SecObjectNameDao secObjectNameDao;
     private final transient QueueDao queueDAO;
+    private final transient DmsInboxViewModelAssembler viewModelAssembler = new DmsInboxViewModelAssembler();
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
@@ -328,6 +329,12 @@ public class DmsInboxManage2Action extends ActionSupport {
             request.setAttribute("startDate", startDate);
             request.setAttribute("endDate", endDate);
             request.setAttribute("categoryData", cData);
+            boolean inboxIncomplete = Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"));
+            InboxIndexViewModel indexViewModel = viewModelAssembler.assembleIndexViewModel(
+                    request, cData, providerNo, searchProviderNo, status, abnormalStatus,
+                    patientFirstName, patientLastName, patientHealthNumber, startDate, endDate,
+                    inboxIncomplete);
+            request.setAttribute(DmsInboxViewModelAssembler.INDEX_VIEW_MODEL_ATTR, indexViewModel);
 
             return "dms_index";
         } catch (java.time.format.DateTimeParseException e) {
@@ -552,11 +559,14 @@ public class DmsInboxManage2Action extends ActionSupport {
             } else {
                 segIDs.add(data.getSegmentID());
                 patientDocs.put(labPatientId, segIDs);
-                patientIdNames.put(labPatientId, data.patientName);
-                patientIdNamesStr += ";" + labPatientId + "=" + data.patientName;
+                String safePatientName = data.patientName != null ? data.patientName : "";
+                patientIdNames.put(labPatientId, safePatientName);
+                patientIdNamesStr += ";" + labPatientId + "=" + safePatientName;
             }
-            docStatus.put(data.getSegmentID(), data.getAcknowledgedStatus());
-            docType.put(data.getSegmentID(), data.labType);
+            if (data.getSegmentID() != null) {
+                docStatus.put(data.getSegmentID(), data.getAcknowledgedStatus() != null ? data.getAcknowledgedStatus() : "");
+                docType.put(data.getSegmentID(), data.labType != null ? data.labType : "");
+            }
         }
 
         Integer totalDocs = 0;
@@ -632,7 +642,14 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("abnormals", abnormals);
         request.setAttribute("totalNumDocs", totalNumDocs);
         request.setAttribute("patientIdNamesStr", patientIdNamesStr);
-        request.setAttribute("oldestLab", oldestLab != null ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(oldestLab) : null);
+        String oldestLabFormatted = oldestLab != null ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(oldestLab) : null;
+        request.setAttribute("oldestLab", oldestLabFormatted);
+        boolean inboxIncomplete = Boolean.TRUE.equals(request.getAttribute("inboxDocumentsIncomplete"));
+        boolean inboxPageFiltered = Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"));
+        InboxPageViewModel pageViewModel = viewModelAssembler.assemblePageViewModel(
+                request, labdocs, page, pageSize, providerNo, searchProviderNo, ackStatus,
+                inboxIncomplete, inboxPageFiltered, oldestLabFormatted);
+        request.setAttribute(DmsInboxViewModelAssembler.PAGE_VIEW_MODEL_ATTR, pageViewModel);
 
         return "dms_page";
     }
