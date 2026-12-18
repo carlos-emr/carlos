@@ -157,6 +157,25 @@ test('an off box with no data stays out of the page; with data it waits in More 
   assert.equal(withData.card.parentNode, withData.$('cs-hidden-body'));
 });
 
+test('a tucked or off box that fails to load waits in More boxes marked as failed, never as empty', async () => {
+  for (const mode of ['tuck', 'off']) {
+    const layoutWith = { version: 2, right: ['allergies'], boxes: { allergies: { mode } } };
+    const { $, card } = await startShell({ status: 'ERROR', items: [] }, undefined, { layout: layoutWith });
+    assert.equal(card.parentNode, $('cs-hidden-body'), mode + ': kept in More boxes');
+    const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+    assert.ok(chip.className.split(' ').includes('has-error'), mode + ': not styled as empty');
+    assert.equal(chip.getAttribute('aria-label'), 'Allergies: This section could not be loaded');
+  }
+});
+
+test('a tucked box the provider may not read is marked in More boxes with its own wording', async () => {
+  const layoutWith = { version: 2, right: ['allergies'], boxes: { allergies: { mode: 'tuck' } } };
+  const { $ } = await startShell({ status: 'NO_ACCESS', items: [] }, undefined, { layout: layoutWith });
+  const chip = byClass($('cs-drawer-chips'), 'cs-chip')[0];
+  assert.ok(chip.className.split(' ').includes('has-error'), 'not styled as empty');
+  assert.equal(chip.getAttribute('aria-label'), 'Allergies: You do not have access to this section');
+});
+
 test('a NO_ACCESS block stays visible and is announced', async () => {
   const { $, card } = await startShell({ status: 'NO_ACCESS', items: [] });
   assert.equal(card.getAttribute('data-state'), 'NO_ACCESS');
@@ -793,7 +812,8 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
 
   cs.applyLayout(JSON.stringify(MOVED), false);
   assert.equal(shell.card.parentNode, shell.$('cs-left'));
-  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {} });
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)), { demographicNo: '2', layout: MOVED, widgetKeys: {}, versions: {} },
+    'an editor that sends no versions leaves the kept layout based on none');
   assert.equal(shell.$('cs-layout-temporary').hidden, false);
   assert.equal(shell.$('cs-layout-reload').hidden, true, 'no new widget: no reload');
   assert.equal(cs.chartShowsSaved(), false, 'the editor is told the chart shows a layout for it alone');
@@ -805,6 +825,32 @@ test('a chart applies what its template editor sends: for it alone, or saved, an
   assert.equal(shell.$('cs-layout-reload').hidden, false, 'a widget with no box yet: the page offers a reload');
   cs.applyLayout('not json', false);
   assert.equal(storage.getItem(TEMPORARY_KEY), null, 'unreadable: ignored');
+});
+
+test('a chart takes the clinic version its editor stored, keeping its layout and an unknown basis unknown', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined, { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c0' } },
+    { sessionStorage: storage }, (doc) => {
+      make(doc, doc.body, 'span', { id: 'cs-layout-temporary', hidden: true });
+      make(doc, doc.body, 'p', { id: 'cs-layout-reload', hidden: true });
+    });
+  const cs = shell.window.ChartSpace;
+  cs.adoptClinicVersion('c1');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' });
+  assert.deepEqual(JSON.parse(cs.chartLayout()), OWN, 'the layout shown is unchanged');
+  assert.equal(storage.getItem(TEMPORARY_KEY), null, 'nothing kept for a saved layout');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  cs.adoptClinicVersion('c2');
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c2' },
+    'a layout for this chart alone keeps the new basis through a reload');
+  assert.deepEqual(JSON.parse(cs.chartLayout()), MOVED);
+
+  cs.applyLayout(JSON.stringify(MOVED), false);
+  cs.adoptClinicVersion('c3');
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), {}, 'a basis the chart does not know stays unknown');
+  cs.adoptClinicVersion(undefined);
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, {});
 });
 
 test('a chart offers a reload when the template editor gives a widget id to another widget', async () => {
@@ -1020,6 +1066,46 @@ test('the template editor opened from a chart starts from what that chart shows'
   const alone = await startShell(OK_JSON, undefined,
     { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' } }, { opener: { closed: true }, sessionStorage: fakeStorage() });
   assert.equal(alone.card.parentNode, alone.$('cs-right'), 'the chart has closed: the saved layout');
+});
+
+test('a chart keeps the versions its layout is based on, for the template editor it opens, through a reload too', async () => {
+  const storage = fakeStorage();
+  const shell = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v1', clinic: 'c1' } }, { sessionStorage: storage });
+  const cs = shell.window.ChartSpace;
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' }, 'the page\'s own');
+
+  cs.applyLayout(JSON.stringify(MOVED), false, undefined, JSON.stringify({ provider: 'v1', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(storage.getItem(TEMPORARY_KEY)).versions, { provider: 'v1', clinic: 'c1' },
+    'a layout for this chart alone keeps the versions it was made from');
+  const reloaded = await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, layoutVersions: { provider: 'v2', clinic: 'c1' } }, { sessionStorage: storage });
+  assert.deepEqual(JSON.parse(reloaded.window.ChartSpace.chartLayoutVersions()), { provider: 'v1', clinic: 'c1' },
+    'the kept layout is still based on v1, not on the newer saved layout the page loaded');
+
+  cs.applyLayout(JSON.stringify(OWN), true, undefined, JSON.stringify({ provider: 'v3', clinic: 'c1' }));
+  assert.deepEqual(JSON.parse(cs.chartLayoutVersions()), { provider: 'v3', clinic: 'c1' }, 'saved: its versions');
+});
+
+test('the template editor opened from a chart saves against the versions of the layout that chart shows', async () => {
+  let attached = null;
+  const opener = { closed: false, ChartSpace: {
+    chartLayout: () => JSON.stringify(MOVED),
+    chartLayoutVersions: () => JSON.stringify({ provider: 'v1', clinic: 'c1' })
+  } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.layout(), MOVED);
+  assert.deepEqual(attached.options.layoutVersions, { provider: 'v1', clinic: 'c1' },
+    'the chart\'s versions, never those of the layout the template loaded since');
+  assert.deepEqual(attached.options.savedLayoutVersions, { provider: 'v2', clinic: 'c2' }, 'which Discard goes back to');
+
+  const older = { closed: false, ChartSpace: { chartLayout: () => JSON.stringify(MOVED) } };
+  await startShell(OK_JSON, undefined,
+    { layout: OWN, canEdit: true, template: { sample: 'some', from: 'echart' }, layoutVersions: { provider: 'v2', clinic: 'c2' } },
+    { opener: older, sessionStorage: fakeStorage(), chartSpace: { editor: { attach: (page) => { attached = page; } } } });
+  assert.deepEqual(attached.options.layoutVersions, {}, 'a chart that cannot say: no basis, so a save is refused, never misplaced');
 });
 
 test('a chart-only widget replacement refuses a saved result under the wrong heading after reload and refresh', async () => {

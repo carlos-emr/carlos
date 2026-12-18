@@ -124,10 +124,16 @@ public class ChartSpaceViewModelAssembler {
 
     private ChartSpaceViewModel.Layout layout(LoggedInInfo viewer, EchartDisplayPreferences display,
                                               ChartSpaceLayoutService.Resolved resolved, Locale locale) throws JsonProcessingException {
+        // Read with the layout itself (one snapshot), never looked up again here: a version read later
+        // could belong to a layout another window saved since, and the page's next save would then
+        // pass the stale-save check and overwrite that newer layout.
+        var versions = resolved.versions();
         return new ChartSpaceViewModel.Layout(ChartSpaceLayoutValidator.toJson(resolved.layout()), catalogue(locale),
                 resolved.preset().labelKey(), resolved.preset().id(), resolved.source().name(), resolved.customised(),
                 security.hasPrivilege(viewer, "_pref", "w", null), security.hasPrivilege(viewer, "_admin", "w", null),
-                display.chartSpaceExpandOnHover(), resolved.unavailable());
+                display.chartSpaceExpandOnHover(), resolved.unavailable(),
+                // The versions a write sends back (basedOn), so it never replaces a layout another window saved.
+                versions.provider(), versions.clinic());
     }
 
     private static boolean oceanConfigured() {

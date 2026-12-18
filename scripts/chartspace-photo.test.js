@@ -10,7 +10,7 @@ const I18N = {
   msgNoAccess: 'You do not have access to this section',
   msgError: 'This section could not be loaded',
   msgChanged: 'This box has changed. Reload the chart to show it.',
-  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', unknown: 'Check Documents', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', open: 'Open the photo' }
+  photo: { take: 'Take a photo', upload: 'Upload a photo', saving: 'Saving', unknown: 'Check Documents', savingContinues: 'Saving; closing keeps saving', cancel: 'Cancel', close: 'Close', saved: 'Saved', failed: 'Failed', wrongType: 'Wrong type', unreadable: 'Unreadable', open: 'Open the photo' }
 };
 const NONE = { status: 'EMPTY', items: [] };
 const photo = (n) => ({ title: 'FAKE photo ' + n, date: '2026-12-0' + n, path: '/documentManager/ManageDocument?method=display&doc_no=' + n + '&providerNo=999998' });
@@ -279,6 +279,46 @@ test('a file the server will not take as an image says which files can be saved'
   }
 });
 
+test('a photo over the size limit says which files can be saved, naming the limit', async () => {
+  const page = setUp();
+  try {
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2' });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE-large.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    page.requests[0].resolve({ ok: false, status: 413, headers: { get: () => 'text/html' } });
+    await settle();
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Wrong type');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false);
+  } finally {
+    page.done();
+  }
+});
+
+test('a photo whose metadata the server could not remove says so and was not saved', async () => {
+  const page = setUp();
+  try {
+    let saved = 0;
+    const block = page.api.photoBlock('w1', { canWrite: true, contextPath: '', demographicNo: '2', onSaved: () => saved++ });
+    const body = page.doc.createElement('div');
+    block.render(body, block.toViewModel(NONE), I18N);
+    const picker = byClass(body, 'cs-photo-file')[0];
+    picker.files = [{ name: 'FAKE-damaged.jpg' }];
+    picker.dispatch('change');
+    await settle();
+    page.requests[0].resolve({ ok: false, status: 422, headers: { get: () => 'text/html' } });
+    await settle();
+    assert.equal(byClass(body, 'cs-photo-status')[0].textContent, 'Unreadable');
+    assert.equal(byClass(body, 'cs-photo-add')[0].disabled, false, 'another file can be chosen');
+    assert.equal(saved, 0);
+  } finally {
+    page.done();
+  }
+});
+
 test('a photo rejected before storage leaves the picker available to try again', async () => {
   const page = setUp();
   try {
@@ -286,7 +326,7 @@ test('a photo rejected before storage leaves the picker available to try again',
     const body = page.doc.createElement('div');
     block.render(body, block.toViewModel(NONE), I18N);
     const picker = byClass(body, 'cs-photo-file')[0];
-    for (const status of [400, 401, 403, 405, 413]) {
+    for (const status of [400, 401, 403, 404, 405]) {
       picker.files = [{ name: 'FAKE.jpg' }];
       picker.dispatch('change');
       await settle();

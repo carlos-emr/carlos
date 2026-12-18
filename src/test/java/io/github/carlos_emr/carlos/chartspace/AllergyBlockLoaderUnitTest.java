@@ -123,7 +123,7 @@ class AllergyBlockLoaderUnitTest {
     }
 
     @Test
-    void shouldMapItems_inManagerOrder() throws Exception {
+    void shouldMapItems_keepingManagerOrderForEqualDates() throws Exception {
         allowAllergyRead();
         Allergy first = allergy("Penicillin", "3", "Hives");
         first.setStartDate(new SimpleDateFormat("yyyy-MM-dd").parse("2020-03-15"));
@@ -141,6 +141,20 @@ class AllergyBlockLoaderUnitTest {
         assertThat(dto.items().get(1).reaction()).isEmpty();
         assertThat(dto.items().get(0).startDate()).isEqualTo(first.getStartDateFormatted());
         assertThat(dto.items().get(1).startDate()).isEmpty();
+    }
+
+    @Test
+    void shouldOrderAllergies_asLegacyBoxUndatedFirstThenNewestEntered() throws Exception {
+        allowAllergyRead();
+        Allergy older = allergy("FAKE Amoxicillin", "2", null);
+        older.setEntryDate(onset(2019, 5, 1));
+        Allergy newer = allergy("FAKE Codeine", "2", null);
+        newer.setEntryDate(onset(2024, 2, 1));
+        Allergy undated = allergy("FAKE Latex", "1", null);
+        when(allergyManager.getActiveAllergies(info, 2)).thenReturn(List.of(older, undated, newer));
+
+        assertThat(loader.load(info, 2).items()).extracting(AllergyBlockDto.Item::description)
+                .containsExactly("FAKE Latex", "FAKE Codeine", "FAKE Amoxicillin");
     }
 
     /** Midday local time so the formatted year/month/day cannot shift with the timezone. */

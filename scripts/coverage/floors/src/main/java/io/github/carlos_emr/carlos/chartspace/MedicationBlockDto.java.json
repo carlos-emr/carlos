@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockDto.java",
   "kind": "floor",
   "floor": {
+    "branches": 90.0,
+    "instructions": 97.33333333333333,
     "lines": 100.0,
-    "instructions": 92.72727272727273,
-    "branches": 62.5,
-    "sourceBlob": "2a3e80738c3296ec7d97bd270c0a332ac11cabd4"
+    "sourceBlob": "5eceaa7cae3a7a1a16acae9d0f09aa5e64e9a838"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "aa0e593a93a579bddf442aae32059a07e41dd91bb92bc807c0f8d22d35c942fd"
 }

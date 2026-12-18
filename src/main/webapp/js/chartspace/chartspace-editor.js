@@ -61,8 +61,14 @@
   var LAYOUT_VERSION = 2;
   // Set just before the page reloads after adding a widget, so the editor comes back on.
   var REOPEN_KEY = 'chartspace.editing.reopen';
+  // Beside it, the message to show once the page is back: a reload to show another window's layout
+  // would otherwise wipe the only word of why the provider's change is gone. Holds an i18n key.
+  var NOTICE_KEY = 'chartspace.editing.notice';
 
-  /** HTTP boundary for layout writes and chart-only checks. No editor state or rendering. */
+  /**
+   * HTTP boundary for layout writes and chart-only checks. No editor state or rendering: which of an
+   * answer's versions the page takes is for the caller, who knows what the page goes on to show.
+   */
   function layoutClient(doc, contextPath) {
     var url = contextPath + '/encounter/chartspace/layout';
 
@@ -89,6 +95,12 @@
       var body = new root.URLSearchParams(params);
       return csrfToken().then(function (token) {
         return send(body, token);
+      }).catch(function (error) {
+        if (error && !error.conflict) {
+          // No usable answer: whether the server stored this is unknown (a lost response, say).
+          error.params = params;
+        }
+        throw error;
       });
     }
 
@@ -101,13 +113,24 @@
         body: body
       }).then(function (response) {
         var type = response.headers.get('Content-Type') || '';
-        if (!response.ok || type.indexOf('application/json') !== 0) {
+        // 409: another window saved the layout since this page's version. Its answer holds what is
+        // stored now, which the caller shows instead of the refused change.
+        var conflict = response.status === 409;
+        if ((!response.ok && !conflict) || type.indexOf('application/json') !== 0) {
           throw new Error('layout request failed');
         }
-        return response.json();
-      }).then(function (answer) {
+        return response.json().then(function (answer) {
+          return { answer: answer, conflict: conflict };
+        });
+      }).then(function (reply) {
+        var answer = reply.answer;
         if (!answer || !answer.layout || answer.layout.version !== LAYOUT_VERSION) {
           throw new Error('missing or unsupported layout in response');
+        }
+        if (reply.conflict) {
+          var refused = new Error('layout changed in another window');
+          refused.conflict = answer;
+          throw refused;
         }
         return answer;
       });
@@ -123,7 +146,64 @@
     var t = i18n.edit || {};
     var titles = i18n.titles || {};
     var edit = root.ChartSpace.edit;
+    // The versions of the stored layouts this page's edits are based on (the provider's own, and the
+    // clinic's). Every write sends the one it is based on (basedOn); a provider save also sends the
+    // clinic's (clinicBasedOn), which the server checks while the layout shown is the inherited clinic
+    // one. When another window has written since, the server refuses the write (409) rather than
+    // silently undo that window's change. Opened from a chart, these are the versions of the layout
+    // that chart shows (chartspace.js), not of a freshly loaded one. A page given none sends none,
+    // which the server refuses as stale.
+    var versions = options.layoutVersions && typeof options.layoutVersions === 'object'
+      ? { provider: options.layoutVersions.provider, clinic: options.layoutVersions.clinic } : {};
+    // After a clinic save or reset is refused because another administrator changed the clinic
+    // default first: the clinic version that refusal brought, which the next clinic write, confirmed
+    // again, is based on so that it replaces that layout knowingly. It is kept apart from
+    // versions.clinic, which stays the basis of the layout this page shows: a provider save of a
+    // draft made from the inherited clinic layout must still be refused once that layout has been
+    // replaced, not pass because an administrative write was refused in between. Null when none.
+    var clinicConfirmed = null;
     var post = layoutClient(doc, options.contextPath);
+
+    /**
+     * Takes an answer's versions as the basis of the next writes, but only those this page now
+     * stands on: the scope the operation itself wrote, and, when the page shows the answer's layout,
+     * whatever that layout came from (the provider's own, or the inherited clinic one). Any other
+     * version stays where the page last saw it, so a provider autosave never quietly moves the
+     * clinic's basis past a clinic change this page never showed, nor a clinic save the provider's.
+     *
+     * @param {object} answer  the server's answer
+     * @param {?string} scope  'provider' or 'clinic', the scope the operation wrote; null for none
+     * @param {boolean} shown  whether the page now shows answer.layout
+     */
+    function adopt(answer, scope, shown) {
+      if (!answer) {
+        return;
+      }
+      if ((scope === 'provider' || shown) && typeof answer.version === 'string') {
+        versions.provider = answer.version;
+      }
+      if ((scope === 'clinic' || (shown && answer.source !== 'PROVIDER')) && typeof answer.clinicVersion === 'string') {
+        versions.clinic = answer.clinicVersion;
+        // Written, or shown here: the clinic layout this page now stands on is that one.
+        clinicConfirmed = null;
+      }
+    }
+
+    /** A write's parameters, with the version(s) it is based on when the page has them. */
+    function versioned(params) {
+      var basis = params.scope === 'clinic' && clinicConfirmed !== null ? clinicConfirmed : versions[params.scope];
+      if (typeof basis === 'string') {
+        params.basedOn = basis;
+      }
+      if (params.scope === 'provider' && params.method === 'save' && typeof versions.clinic === 'string') {
+        params.clinicBasedOn = versions.clinic;
+      }
+      return params;
+    }
+
+    function saveParams(scope, layout) {
+      return versioned({ method: 'save', scope: scope, layout: layout });
+    }
     // The template editor (ViewChartSpaceTemplateAction). Opened from a chart (from=echart), its
     // changes are for that chart only: the server checks each one (method=check) and stores nothing,
     // the chart shows it (its ChartSpace.applyLayout) until it opens another patient, and "Save"
@@ -161,6 +241,16 @@
     // flush() needs before the page is left.
     var dirty = false;
     var saveFailed = false;
+    // A save at the latest revision was refused because another window saved first: leaving (Done,
+    // another sample) waits once, so the provider sees that message rather than lose the change unseen.
+    var conflicted = false;
+    // Whether that refusal left a newer draft on the page (not the stored layout): Done then says so.
+    var draftConflicted = false;
+    // The same for the clinic default: a clinic save or reset refused because another administrator
+    // changed it first. Leaving waits once so its own message is seen.
+    var clinicConflicted = false;
+    // Whether that refused clinic write was a reset, which Done's message then names.
+    var clinicConflictedReset = false;
     // An automatic chart-only check cannot retry an explicit persistent write.
     var writeFailed = { provider: false, clinic: false };
     var keeping = 0;
@@ -176,17 +266,118 @@
     // in the order they were made and an older one never lands on top of a newer one.
     var inflight = Promise.resolve();
     var queued = 0;
+    // Moved on, per scope, by every write refused because another window wrote first. A write queued
+    // before that is never sent: it was made, and for the clinic confirmed, against the layout this
+    // page showed then, and sending it now would carry the version the refusal brought and so
+    // overwrite that window's change after all. It fails instead, with the refusal's answer, as if it
+    // had been refused itself, and its own handler reports it.
+    var conflicts = { provider: 0, clinic: 0 };
+    var lastConflict = { provider: null, clinic: null };
+    // A provider write whose outcome is unknown (no answer: a lost response, say): its layout, so a
+    // later refusal whose stored layout is exactly that one is recognised as this page's own save.
+    var unanswered = null;
+
+    /** Whether two layouts are the same, whatever the order of their keys. */
+    function sameLayout(a, b) {
+      if (a === b) {
+        return true;
+      }
+      if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) {
+        return false;
+      }
+      var keys = Object.keys(a);
+      if (keys.length !== Object.keys(b).length) {
+        return false;
+      }
+      return keys.every(function (key) {
+        return Object.prototype.hasOwnProperty.call(b, key) && sameLayout(a[key], b[key]);
+      });
+    }
+
+    /**
+     * Whether a refused provider write's stored layout is the one an earlier write of this page sent
+     * without an answer: that write was stored after all and only its answer was lost. The page then
+     * takes its version and goes on, rather than treat its own save as another window's and throw
+     * away the edits made since. The server stores its own form of a layout (defaults filled in,
+     * titles cleaned), so when the stored layout differs from the text sent, the server is asked,
+     * storing nothing (method=check), what that text becomes; only a match counts. Without an answer
+     * to that question the refusal stands: it may be another window's layout.
+     *
+     * @return {Promise<boolean>} never rejects
+     */
+    function ownLostSave(answer) {
+      if (unanswered === null || !answer) {
+        return Promise.resolve(false);
+      }
+      var sent = unanswered;
+      var mine;
+      try {
+        mine = JSON.parse(sent);
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+      if (sameLayout(mine, answer.layout)) {
+        return Promise.resolve(true);
+      }
+      return post({ method: 'check', scope: 'provider', layout: sent }).then(function (checked) {
+        return !!checked && sameLayout(checked.layout, answer.layout);
+      }, function () {
+        return false;
+      });
+    }
 
     /**
      * Sends a write after every write queued before it.
      *
      * @param {function(): Promise} send starts the request
+     * @param {string} [scope] whose failure this records: 'provider', 'clinic' or 'replacement'
+     * @param {string} [writes] the stored layout the request writes, 'provider' or 'clinic'; none
+     *        for a chart-only check. Such a write is cancelled when a write of the same scope is
+     *        refused as stale while it waits.
      * @return {Promise} the request's own outcome
      */
-    function queue(send, scope) {
+    function queue(send, scope, writes) {
       queued++;
       var mine = revision;
-      var result = inflight.then(send);
+      var generation = writes ? conflicts[writes] : 0;
+      function attempt() {
+        return send().then(function (answer) {
+          if (writes === 'provider') {
+            unanswered = null;
+          }
+          return answer;
+        }, function (error) {
+          if (writes && error && error.conflict) {
+            var own = writes === 'provider' ? ownLostSave(error.conflict) : Promise.resolve(false);
+            // Settled before anything queued behind this write runs (it waits for this result).
+            return own.then(function (stored) {
+              if (stored) {
+                // Stored after all: send this write again, based on that save's version.
+                unanswered = null;
+                adopt(error.conflict, 'provider', false);
+                return attempt();
+              }
+              // Before anything queued behind this write runs: the next one checks the generation.
+              conflicts[writes]++;
+              lastConflict[writes] = error.conflict;
+              throw error;
+            });
+          }
+          if (writes === 'provider' && error && error.params && typeof error.params.layout === 'string') {
+            unanswered = error.params.layout;
+          }
+          throw error;
+        });
+      }
+      var result = inflight.then(function () {
+        if (writes && conflicts[writes] !== generation) {
+          var cancelled = new Error('layout changed in another window');
+          cancelled.conflict = lastConflict[writes];
+          cancelled.cancelled = true;
+          throw cancelled;
+        }
+        return attempt();
+      });
       function done(failed) {
         if (scope === 'replacement') {
           if (failed) {
@@ -228,7 +419,9 @@
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
         if (forChart && chart && typeof chart.applyLayout === 'function') {
-          chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined);
+          // With the versions this layout stands on, which the chart keeps for the next editor it opens.
+          chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined,
+            JSON.stringify(versions));
           return;
         }
       } catch (e) {
@@ -237,6 +430,23 @@
       if (forChart && !saved) {
         // method=check stores nothing. Keep the edit available for Save or Discard.
         throw new Error('chart could not receive the layout');
+      }
+    }
+
+    /**
+     * After a clinic save or reset of this page's own: hands the chart that opened this editor the
+     * clinic version the page now stands on. The chart keeps its layout (saved, or for it alone),
+     * but the next editor it opens is based on the clinic layout this administrator wrote, not the
+     * one it replaced; otherwise that editor's first save would be refused as changed elsewhere.
+     */
+    function tellChartClinicVersion() {
+      try {
+        var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
+        if (forChart && chart && typeof chart.adoptClinicVersion === 'function' && typeof versions.clinic === 'string') {
+          chart.adoptClinicVersion(versions.clinic);
+        }
+      } catch (e) {
+        // The opening window may have navigated away.
       }
     }
 
@@ -264,7 +474,10 @@
      */
     function store(layout, sent) {
       if (!forChart) {
-        return post({ method: 'save', scope: 'provider', layout: JSON.stringify(layout) });
+        return post(saveParams('provider', JSON.stringify(layout))).then(function (answer) {
+          adopt(answer, 'provider', false);
+          return answer;
+        });
       }
       return post({ method: 'check', scope: 'provider', layout: JSON.stringify(layout) }).then(function (answer) {
         if (sent === revision) {
@@ -283,7 +496,29 @@
       dirty = false;
       pending = false;
       saveFailed = false;
+      conflicted = false;
+      draftConflicted = false;
       revision++;
+    }
+
+    /**
+     * A save refused because another window saved first: nothing waiting here is sent (it would
+     * replace that window's layout after all; queue() cancels what was already queued), and the
+     * page shows the layout now stored, whose versions it then stands on.
+     *
+     * @param {object} answer the refusal's answer: the layout now stored, whose it is and its version
+     */
+    function changedElsewhere(answer) {
+      supersede();
+      conflicted = true;
+      setSaved(answer);
+      adopt(answer, null, true);
+      showSource(answer.source, answer.customised);
+      if (forChart) {
+        tellChart(answer.layout, true);
+      }
+      showHere(answer.layout, 'changedElsewhere');
+      say(t.changedElsewhere);
     }
 
     /** Resolves once no write is queued or in flight (a save that sends itself again included). */
@@ -304,7 +539,7 @@
       queue(function () {
         // The layout as it is when the save is sent: a change made while waiting goes with it.
         return store(page.layout(), sent);
-      }).then(function (answer) {
+      }, null, forChart ? null : 'provider').then(function (answer) {
         saving = false;
         saveFailed = false;
         if (pending) {
@@ -325,8 +560,18 @@
           focusHeaderItem(answer.layout, moved.id, moved.row);
         }
         say(forChart ? t.forChartOnly : t.saved);
-      }).catch(function () {
+      }).catch(function (error) {
         saving = false;
+        if (error && error.conflict) {
+          // Unless an action that replaces the layout (Reset, a preset, the layout text, an added
+          // widget or header detail) has started since: it was queued behind this save, so it is
+          // refused with this answer too and reports it itself. Showing it here as well would leave
+          // that action's answer, if it had one, drawn under a conflict it never had.
+          if (sent === revision || dirty || pending) {
+            changedElsewhere(error.conflict);
+          }
+          return;
+        }
         // Only the latest layout is sent again. One an action has replaced since (Reset, a preset,
         // Discard) stays given up, or Done would save it over that action; a later change sends
         // itself (dirty or pending).
@@ -348,6 +593,8 @@
       }
       revision++;
       dirty = true;
+      conflicted = false;
+      draftConflicted = false;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
@@ -365,6 +612,21 @@
         save();
       }
       return idle().then(function () {
+        if (conflicted) {
+          // Once: the page now shows the other window's layout, and leaving again keeps it.
+          conflicted = false;
+          var refused = new Error('layout changed in another window');
+          refused.conflict = draftConflicted ? 'draft' : 'provider';
+          draftConflicted = false;
+          throw refused;
+        }
+        if (clinicConflicted) {
+          // Once, as above: the clinic default this administrator asked for was not saved.
+          clinicConflicted = false;
+          var clinicRefused = new Error('clinic layout changed in another window');
+          clinicRefused.conflict = clinicConflictedReset ? 'clinicReset' : 'clinic';
+          throw clinicRefused;
+        }
         if (dirty || saveFailed || failedReplacement === revision || writeFailed.provider || writeFailed.clinic) {
           throw new Error('layout not saved');
         }
@@ -384,14 +646,37 @@
         button.hidden = !forChart;
       }
     });
-    // The layout the provider has saved, which Discard goes back to.
+    // The layout the provider has saved, which Discard goes back to, and the answer it came with
+    // (its versions): at first the template's own, freshly loaded.
     var savedLayout = options.layout || {};
+    var savedAnswer = null;
+    // Settles once every Save from a chart has been answered and its answer handled, a refusal's
+    // included: Discard waits for this, not only for the request, since a refusal's handler is what
+    // makes the layout now stored the one Discard goes back to.
+    var keptHandled = Promise.resolve();
+    if (options.savedLayoutVersions && typeof options.savedLayoutVersions === 'object') {
+      savedAnswer = { layout: savedLayout, source: options.layoutSource,
+        version: options.savedLayoutVersions.provider, clinicVersion: options.savedLayoutVersions.clinic };
+    }
 
-    /** Shows a layout here; a reload when its widgets differ from this page's (they need boxes). */
-    function showHere(layout) {
+    function setSaved(answer) {
+      savedLayout = answer.layout;
+      savedAnswer = answer;
+    }
+
+    /**
+     * Shows a layout here; a reload when its widgets differ from this page's (they need boxes).
+     *
+     * @param {object} layout  the layout
+     * @param {string} [notice] the i18n key of a message to show, after the reload too
+     */
+    function showHere(layout, notice) {
       if (JSON.stringify(layout.widgets || {}) !== JSON.stringify(page.layout().widgets || {})) {
         try {
           root.sessionStorage.setItem(REOPEN_KEY, '1');
+          if (notice) {
+            root.sessionStorage.setItem(NOTICE_KEY, notice);
+          }
         } catch (e) {
           // The template editor opens editing anyway.
         }
@@ -410,10 +695,11 @@
         say(t.saving);
         var kept = JSON.stringify(page.layout());
         keeping++;
-        queue(function () {
-          return post({ method: 'save', scope: 'provider', layout: kept });
-        }, 'provider').then(function (answer) {
-          savedLayout = answer.layout;
+        var handled = queue(function () {
+          return post(saveParams('provider', kept));
+        }, 'provider', 'provider').then(function (answer) {
+          setSaved(answer);
+          adopt(answer, 'provider', false);
           showSource(answer.source, answer.customised);
           if (mine !== revision) {
             return; // changed since: that change's own check tells the chart
@@ -421,12 +707,36 @@
           tellChart(answer.layout, true);
           page.relayout(answer.layout);
           say(t.keptSaved);
-        }).catch(function () {
+        }).catch(function (error) {
+          if (error && error.conflict) {
+            // Another window saved first: the chart and this page go back to that layout.
+            writeFailed.provider = false;
+            if (mine === revision) {
+              changedElsewhere(error.conflict);
+            } else {
+              // Changed here since. The newer draft stays on the page and on the chart, still based
+              // on the version it was made from (that version is not taken), so Save sends it with
+              // that version and is refused again rather than replace the other window's layout
+              // unseen; Discard goes back to the layout now stored. Said now, and once more on Done.
+              // Not the stored layout on show: say that this draft is unsaved, and how to see that one.
+              setSaved(error.conflict);
+              conflicted = true;
+              draftConflicted = true;
+              say(t.changedElsewhereDraft);
+            }
+            return;
+          }
           if (mine === revision) {
             say(t.saveFailed);
           }
         }).finally(function () {
           keeping--;
+        });
+        var before = keptHandled;
+        keptHandled = before.then(function () {
+          return handled;
+        }).catch(function () {
+          // A handler that failed has nothing more to change; Discard still goes on.
         });
       });
     }
@@ -437,16 +747,25 @@
         function restore() {
           if (mine === revision) {
             writeFailed.provider = false;
+            if (savedAnswer) {
+              // Back on the saved layout: its versions are the basis of the next writes again.
+              adopt(savedAnswer, null, true);
+            }
             tellChart(savedLayout, true);
-            say(t.discarded);
+            // A Save refused while Discard waited: what is restored is the other window's layout.
+            draftConflicted = false;
+            say(conflicted ? t.changedElsewhere : t.discarded);
             showHere(savedLayout);
           }
         }
-        // Discard cancels the preview, but cannot undo a provider write already sent. The queue
-        // settles inflight whether that write succeeded or failed, so it never rejects: restore runs
-        // once it has, and nothing waits on the result.
+        // Discard cancels the preview, but cannot undo a provider write already sent. It waits for
+        // that write and for its answer's handler, a refusal's too (setSaved), so what it restores
+        // is the layout now stored. Neither wait rejects (the queue settles inflight either way, and
+        // keptHandled catches), so restore runs once both are done, and nothing waits on the result.
         if (keeping) {
-          void inflight.then(restore);
+          void inflight.then(function () {
+            return keptHandled;
+          }).then(restore);
         } else {
           restore();
         }
@@ -459,8 +778,9 @@
         var mine = revision;
         say(t.saving);
         queue(function () {
-          return post({ method: 'reset', scope: 'provider' });
-        }, 'replacement').then(function (answer) {
+          return post(versioned({ method: 'reset', scope: 'provider' }));
+        }, 'replacement', 'provider').then(function (answer) {
+          adopt(answer, 'provider', mine === revision);
           if (mine !== revision) {
             return;
           }
@@ -468,10 +788,15 @@
           say(t.resetDone);
           // The layout reset to may bring widgets this page has no box for: showHere reloads then.
           showHere(answer.layout);
-        }).catch(function () {
-          if (mine === revision) {
-            say(t.saveFailed);
+        }).catch(function (error) {
+          if (mine !== revision) {
+            return;
           }
+          if (error && error.conflict) {
+            changedElsewhere(error.conflict);
+            return;
+          }
+          say(t.saveFailed);
         });
       });
     }
@@ -494,13 +819,17 @@
         var mine = revision;
         say(t.saving);
         queue(function () {
-          return post({ method: 'reset', scope: 'clinic' });
-        }, 'clinic').then(function (answer) {
+          return post(versioned({ method: 'reset', scope: 'clinic' }));
+        }, 'clinic', 'clinic').then(function (answer) {
+          // Reset as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+          clinicConflicted = false;
+          adopt(answer, 'clinic', false);
           if (forChart) {
             // The provider's saved layout, which Discard goes back to: the clinic's new one when
             // they have none of their own. Checks never change it, so this answer is the latest.
-            savedLayout = answer.layout;
+            setSaved(answer);
             showSource(answer.source, answer.customised);
+            tellChartClinicVersion();
           }
           if (mine !== revision) {
             return;
@@ -515,6 +844,7 @@
           if (!forChart) {
             showSource(answer.source, answer.customised);
           } else if (chartShowsSaved()) {
+            adopt(answer, null, true);
             tellChart(answer.layout, true);
           } else {
             // The chart shows a change for it alone, and this page shows the same: Save still
@@ -522,8 +852,13 @@
             return;
           }
           // What this administrator now sees: unchanged when they have their own layout.
+          adopt(answer, null, true);
           showHere(answer.layout);
-        }).catch(function () {
+        }).catch(function (error) {
+          if (error && error.conflict) {
+            clinicChangedElsewhere(error, true);
+            return;
+          }
           if (mine === revision) {
             say(t.saveFailed);
           }
@@ -557,8 +892,10 @@
                 tellChart(answer.layout, false, answer.widgetKeys);
               }
             })
-            : post({ method: 'preset', scope: 'provider', preset: next });
-        }, 'replacement');
+            : post(versioned({ method: 'preset', scope: 'provider', preset: next })).then(function (answer) {
+              adopt(answer, 'provider', false);
+            });
+        }, 'replacement', forChart ? null : 'provider');
         asked.then(function () {
           if (mine !== revision) {
             // Save, Discard or another change came first: it has the last word, and the page stays.
@@ -578,14 +915,45 @@
             // Without storage the page simply opens with the editor off.
           }
           root.location.reload();
-        }).catch(function () {
+        }).catch(function (error) {
           presetSelect.value = chosenPreset;
           presetSelect.disabled = false;
-          if (mine === revision) {
-            say(t.saveFailed);
+          if (mine !== revision) {
+            return;
           }
+          if (error && error.conflict) {
+            changedElsewhere(error.conflict);
+            return;
+          }
+          say(t.saveFailed);
         });
       });
+    }
+
+    /**
+     * A clinic save or reset refused because another administrator's window changed the clinic
+     * default first (or cancelled because one queued before it was). This page keeps what it shows.
+     * The refused write's own answer brings the clinic's version now stored, so a new "Save as clinic
+     * default", confirmed again, replaces that layout knowingly; a write only cancelled takes nothing,
+     * since it was never refused itself and its confirmation was given for the older clinic layout.
+     * Done and another sample patient then stop once for the message. A refused reset asks the
+     * administrator to review the clinic layout now stored and reset again, not to save one.
+     *
+     * @param {Error} error the refusal
+     * @param {boolean} [reset] whether the refused write was a clinic reset
+     */
+    function clinicChangedElsewhere(error, reset) {
+      writeFailed.clinic = false;
+      if (!error.cancelled) {
+        // Only the next clinic write takes this version; the layout shown is still the one it was
+        // made from (see clinicConfirmed).
+        if (error.conflict && typeof error.conflict.clinicVersion === 'string') {
+          clinicConfirmed = error.conflict.clinicVersion;
+        }
+        clinicConflicted = true;
+        clinicConflictedReset = !!reset;
+        say(reset ? t.clinicResetChangedElsewhere : t.clinicChangedElsewhere);
+      }
     }
 
     if (clinicButton) {
@@ -597,10 +965,25 @@
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
         queue(function () {
-          return post({ method: 'save', scope: 'clinic', layout: snapshot });
-        }, 'clinic').then(function () {
+          return post(saveParams('clinic', snapshot));
+        }, 'clinic', 'clinic').then(function (answer) {
+          // Saved as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+          clinicConflicted = false;
+          adopt(answer, 'clinic', false);
+          if (forChart) {
+            // As after a clinic reset: the provider's saved layout, which Discard goes back to, is
+            // now this clinic layout when they have none of their own; and the chart's next editor
+            // is based on the clinic version just stored.
+            setSaved(answer);
+            showSource(answer.source, answer.customised);
+            tellChartClinicVersion();
+          }
           say(t.clinicSaved);
-        }).catch(function () {
+        }).catch(function (error) {
+          if (error && error.conflict) {
+            clinicChangedElsewhere(error);
+            return;
+          }
           say(t.saveFailed);
         });
       });
@@ -1241,7 +1624,7 @@
         // save in flight (the server would otherwise be left with that older layout).
         queue(function () {
           return store(added.layout, mine);
-        }, 'replacement').then(function () {
+        }, 'replacement', forChart ? null : 'provider').then(function () {
           if (mine !== revision) {
             // The dialog was closed and the layout changed, saved or discarded while this was
             // sent: that has the last word, and a reload now could cut off its save.
@@ -1255,8 +1638,16 @@
             // Without storage the page simply opens with the editor off.
           }
           root.location.reload();
-        }).catch(function () {
+        }).catch(function (error) {
           submit.disabled = false;
+          if (error && error.conflict) {
+            // Another window saved first: the page shows that layout, without this widget.
+            if (mine === revision) {
+              changedElsewhere(error.conflict);
+              message.textContent = t.changedElsewhere || '';
+            }
+            return;
+          }
           message.textContent = mine === revision ? (t.saveFailed || '') : '';
         });
       });
@@ -1669,7 +2060,7 @@
         var widgetsBefore = JSON.stringify(page.layout().widgets || {});
         queue(function () {
           return store(parsed, mine);
-        }, 'replacement').then(function (answer) {
+        }, 'replacement', forChart ? null : 'provider').then(function (answer) {
           if (mine !== revision) {
             use.disabled = false;
             return; // edited since: the page keeps the newer layout
@@ -1693,8 +2084,17 @@
           area.value = layoutText();
           status.textContent = t.textUsed || '';
           say(forChart ? t.forChartOnly : t.saved);
-        }).catch(function () {
+        }).catch(function (error) {
           use.disabled = false;
+          if (error && error.conflict) {
+            // Another window saved first: the page, and this text, show that layout instead.
+            if (mine === revision) {
+              changedElsewhere(error.conflict);
+              area.value = layoutText();
+              status.textContent = t.changedElsewhere || '';
+            }
+            return;
+          }
           status.textContent = t.textRefused || '';
         });
       });
@@ -1969,7 +2369,7 @@
           message.textContent = t.saving || '';
           queue(function () {
             return store(next, mine);
-          }, 'replacement').then(function () {
+          }, 'replacement', forChart ? null : 'provider').then(function () {
             if (mine !== revision) {
               // Closed, then changed, saved or discarded while this was sent: as for a new widget.
               addButton2.disabled = false;
@@ -1982,8 +2382,16 @@
               // Without storage the page simply opens with the editor off.
             }
             root.location.reload();
-          }).catch(function () {
+          }).catch(function (error) {
             addButton2.disabled = false;
+            if (error && error.conflict) {
+              // Another window saved first: the page shows that layout, without these details.
+              if (mine === revision) {
+                changedElsewhere(error.conflict);
+                message.textContent = t.changedElsewhere || '';
+              }
+              return;
+            }
             message.textContent = mine === revision ? (t.saveFailed || '') : '';
           });
           return;
@@ -2072,9 +2480,9 @@
         if (template) {
           // The last change may still be waiting for its save (or, from a chart, its check).
           doneButton.disabled = true;
-          flush().then(leaveTemplate, function () {
+          flush().then(leaveTemplate, function (error) {
             doneButton.disabled = false;
-            say(t.saveFailed);
+            say(leaveRefusal(error));
           });
           return;
         }
@@ -2083,6 +2491,20 @@
           editButton.focus();
         }
       });
+    }
+
+    /** What to say when flush() keeps the editor open. */
+    function leaveRefusal(error) {
+      if (error && error.conflict === 'clinic') {
+        return t.clinicChangedElsewhere;
+      }
+      if (error && error.conflict === 'clinicReset') {
+        return t.clinicResetChangedElsewhere;
+      }
+      if (error && error.conflict === 'draft') {
+        return t.changedElsewhereDraft;
+      }
+      return error && error.conflict ? t.changedElsewhere : t.saveFailed;
     }
 
     function leaveTemplate() {
@@ -2109,11 +2531,11 @@
             // The template editor opens editing anyway.
           }
           root.location.search = params.toString();
-        }, function () {
+        }, function (error) {
           // Back to the patient shown, so choosing again tries again.
           sampleSelect.value = sample;
           sampleSelect.disabled = false;
-          say(t.saveFailed);
+          say(leaveRefusal(error));
         });
       });
     }
@@ -2127,13 +2549,20 @@
       });
     }
     var reopen = false;
+    var notice = null;
     try {
       reopen = root.sessionStorage.getItem(REOPEN_KEY) === '1';
       root.sessionStorage.removeItem(REOPEN_KEY);
+      notice = root.sessionStorage.getItem(NOTICE_KEY);
+      root.sessionStorage.removeItem(NOTICE_KEY);
     } catch (e) {
       reopen = false;
     }
     setEditing(reopen || !!template);
+    // Why the page was reloaded (showHere): another window's layout replaced a change made here.
+    if (notice && Object.prototype.hasOwnProperty.call(t, notice)) {
+      say(t[notice]);
+    }
 
     return {
       /** Turns editing on as the "Edit layout" button does (the page loads this file on that click). */

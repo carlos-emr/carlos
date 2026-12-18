@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoMetadata.java",
+  "kind": "floor",
+  "floor": {
+    "branches": 100.0,
+    "executableLines": 222,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "missedBranchLines": [],
+    "missedLines": [],
+    "sourceBlob": "89d8bd01f6592c17993b740c0017515b942b3712"
+  },
+  "evidenceSha256": "27b9f9c4e771f074a37d868c04e064f40fde1b9a26b1f43045bc2c23712bf783"
+}

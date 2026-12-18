@@ -96,8 +96,10 @@ class ViewChartSpaceActionUnitTest {
         demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(fakePatient());
         layoutService = mock(ChartSpaceLayoutService.class);
+        // The versions come with the layout they were read with (one snapshot), never looked up apart.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
-                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
+                ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.PROVIDER, true, false,
+                new ChartSpaceLayoutService.Versions("p-version", "c-version")));
         headerValues = mock(ChartSpaceHeaderViewModelAssembler.class);
         when(headerValues.assemble(any(), any(), any(), any(), any())).thenReturn(java.util.Map.of(
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
@@ -209,6 +211,8 @@ class ViewChartSpaceActionUnitTest {
         assertThat(page().chart().canAddPhoto()).as("no _edoc w for the patient in this test").isEqualTo(false);
         assertThat(page().layout().presets()).containsExactly(ChartSpacePreset.values());
         assertThat(page().layout().source()).isEqualTo("PROVIDER");
+        assertThat(page().layout().version()).as("the saves' basedOn").isEqualTo("p-version");
+        assertThat(page().layout().clinicVersion()).isEqualTo("c-version");
         assertThat(page().layout().customised()).isEqualTo(true);
     }
 

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -100,6 +101,7 @@ class ChartSpacePhotoActionUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(true);
         when(caseManagement.isClientInProgramDomain("999998", "2")).thenReturn(true);
         persister = mock(ChartSpacePhotoPersister.class);
+        when(persister.patientExists(any(), anyInt())).thenReturn(true);
         action = new ChartSpacePhotoAction(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
         upload = temp.resolve("upload_FAKE.tmp").toFile();
         Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
@@ -178,7 +180,7 @@ class ChartSpacePhotoActionUnitTest {
         submit("invalid");
 
         assertThat(response.getStatus()).isEqualTo(409);
-        verifyNoInteractions(persister);
+        verify(persister, never()).save(any(), anyInt(), any());
     }
 
     @Test
@@ -248,6 +250,54 @@ class ChartSpacePhotoActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsString()).isEmpty();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 422 when the photo's metadata cannot be removed, filing nothing")
+    void shouldAnswerUnprocessable_whenMetadataCannotBeRemoved() throws Exception {
+        when(persister.save(any(), anyInt(), any())).thenThrow(new ChartSpacePhotoPersister.MetadataNotRemovedException(
+                ChartSpacePhotoPersister.ImageKind.JPEG, new IllegalStateException("FAKE")));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getContentAsString()).isEmpty();
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should refuse an unauthorized caller the same way whether or not the patient exists")
+    void shouldRefuseUnauthorized_beforeCheckingThePatientExists() {
+        when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
+        when(persister.patientExists(any(), anyInt())).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(persister);
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 404 for a patient number no chart has, filing nothing")
+    void shouldAnswerNotFound_whenThePatientDoesNotExist() throws Exception {
+        when(persister.patientExists(info, 2)).thenReturn(false);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(persister, never()).save(any(), anyInt(), any());
+        assertThat(upload).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("should answer 413 for a photo over the size limit, filing nothing")
+    void shouldAnswerTooLarge_whenThePhotoIsOverTheLimit() throws Exception {
+        Files.write(upload.toPath(), new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        verifyNoInteractions(persister);
         assertThat(upload).doesNotExist();
     }
 }

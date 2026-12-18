@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
+    "branches": 66.66666666666667,
     "instructions": 100.0,
-    "branches": 65.21739130434783,
-    "sourceBlob": "62b81dfdbe6296702596e4e86a3e92719294bfd1"
+    "lines": 100.0,
+    "sourceBlob": "0141f50cf4c57a8c40fd02573c6c9f54cb1fdf35"
   },
-  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+  "evidenceSha256": "5ad458226b9a1772a2d29ec3f811651043e1bc0118f912adcb05dc9ef0b3ae56"
 }

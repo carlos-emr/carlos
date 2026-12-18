@@ -24,17 +24,24 @@ package io.github.carlos_emr.carlos.chartspace;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Saves or resets a ChartSpace layout from the page (#4349): {@code encounter/chartspace/layout}.
@@ -53,7 +60,16 @@ import java.util.Optional;
  * <p>Check order is the contract: POST only (405 otherwise, before anything else), signed in,
  * known method and scope (400), privilege for the scope, then the work. A layout the validator
  * refuses is a 400 and nothing is stored. The answer is the layout the provider now sees, as JSON:
- * {@code {"layout": ..., "source": "PROVIDER", "customised": true}}; for {@code check}, the checked
+ * {@code {"layout": ..., "source": "PROVIDER", "customised": true, "version": ..., "clinicVersion": ...}},
+ * the versions being those of the provider's and the clinic's stored layouts, read with that layout
+ * ({@link ChartSpaceLayoutService.Resolved#versions}). Every write ({@code save}, {@code reset},
+ * {@code preset}) sends {@code basedOn}, the version of the layout its page showed (the provider's,
+ * or the clinic's for the clinic scope); a provider save also sends {@code clinicBasedOn}, which
+ * counts while the page showed the inherited clinic layout. When another window has written since,
+ * or {@code basedOn} is missing (a page from before versions, which would otherwise overwrite newer
+ * layouts unseen), the write is refused with 409 and the same answer, with {@code "conflict": true},
+ * holding what is now stored, so neither window silently undoes the other. The check and the write
+ * are one atomic step in {@link ChartSpaceLayoutService}. For {@code check}, the checked
  * layout, with {@code "checked": true}, its widgets' keys ({@code "widgetKeys"}: widget id to
  * {@link ChartSpaceWidgetKey}, issued to this session by {@link ChartSpaceIssuedWidgets} so that the
  * chart reads those widgets as checked) and the provider's stored layout unchanged. It never
@@ -69,10 +85,19 @@ public class ChartSpaceLayoutAction extends ActionSupport {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    /** MariaDB/MySQL {@code ER_DUP_ENTRY}: an insert refused by a unique key. */
+    private static final int MYSQL_DUPLICATE_ENTRY = 1062;
+
+    /** The SQL standard's unique-violation state, as H2 reports it. */
+    private static final String SQLSTATE_UNIQUE_VIOLATION = "23505";
+
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceLayoutService layoutService;
 
-    private record SavedLayout(ChartSpaceLayout layout, ChartSpaceLayoutService.Source source, boolean customised) { }
+    private record SavedLayout(ChartSpaceLayout layout, ChartSpaceLayoutService.Source source, boolean customised,
+                               String version, String clinicVersion, boolean conflict) { }
 
     private record CheckedLayout(ChartSpaceLayout layout, boolean checked, Map<String, String> widgetKeys) { }
 
@@ -134,42 +159,99 @@ public class ChartSpaceLayoutAction extends ActionSupport {
         }
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
+        // The page sends the version of the layout it showed; another window may have written since.
+        // Last write wins would drop that window's change without a word, so the service refuses the
+        // write (409) with what is now stored, which the page shows instead.
+        String basedOn = request.getParameter("basedOn");
+        String submitted = request.getParameter("layout");
         return switch (operation) {
-            case CHECK -> writeChecked(request, response, request.getParameter("layout"), request.getParameter("preset"));
-            case SAVE_PROVIDER, SAVE_CLINIC -> {
-                String submitted = request.getParameter("layout");
-                var saved = operation.clinic() ? layoutService.saveClinicLayout(submitted, providerNo)
-                        : layoutService.saveProviderLayout(providerNo, submitted);
-                if (saved.isEmpty()) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                    yield NONE;
-                }
-                yield writeResolved(response, providerNo);
-            }
+            case CHECK -> writeChecked(request, response, submitted, request.getParameter("preset"));
             case PRESET -> {
-                var preset = ChartSpacePreset.fromId(request.getParameter("preset"));
+                Optional<ChartSpacePreset> preset = ChartSpacePreset.fromId(request.getParameter("preset"));
                 if (preset.isEmpty()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     yield NONE;
                 }
-                layoutService.applyProviderPreset(providerNo, preset.get());
-                yield writeResolved(response, providerNo);
+                yield answer(response, providerNo,
+                        () -> layoutService.applyProviderPreset(providerNo, preset.get(), basedOn));
             }
-            case RESET_CLINIC -> {
-                layoutService.resetClinicLayout();
-                yield writeResolved(response, providerNo);
-            }
-            case RESET_PROVIDER -> {
-                layoutService.resetProviderLayout(providerNo);
-                yield writeResolved(response, providerNo);
-            }
+            case SAVE_PROVIDER -> answer(response, providerNo, () -> layoutService.saveProviderLayout(providerNo,
+                    submitted, basedOn, request.getParameter("clinicBasedOn")));
+            case SAVE_CLINIC -> answer(response, providerNo,
+                    () -> layoutService.saveClinicLayout(submitted, providerNo, basedOn));
+            case RESET_PROVIDER -> answer(response, providerNo,
+                    () -> layoutService.resetProviderLayout(providerNo, basedOn));
+            case RESET_CLINIC -> answer(response, providerNo,
+                    () -> layoutService.resetClinicLayout(providerNo, basedOn));
         };
     }
 
-    private String writeResolved(HttpServletResponse response, String providerNo) throws IOException {
-        // A provider override can still take precedence after a clinic save.
-        var now = layoutService.resolve(providerNo);
-        return write(response, new SavedLayout(now.layout(), now.source(), now.customised()));
+    /**
+     * Runs one guarded write and answers its outcome: 400 when refused, 409 with what is now stored
+     * when the write was stale or lost a first-save race, 500 when storage failed otherwise, else 200.
+     */
+    private String answer(HttpServletResponse response, String providerNo,
+                          Supplier<ChartSpaceLayoutService.Written> write) throws IOException {
+        ChartSpaceLayoutService.Written written;
+        try {
+            written = write.get();
+        } catch (DataIntegrityViolationException | PersistenceException e) {
+            if (!isDuplicateKey(e)) {
+                // Any other storage failure does not show that another window wrote: answering 409
+                // would make the page drop its draft for the stored layout. A plain error keeps the
+                // draft, so the provider can retry. Logged by type only; the message could carry the layout.
+                LOGGER.warn("ChartSpace layout write failed in storage: {}", e.getClass().getSimpleName());
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                return NONE;
+            }
+            // Two first saves of one layout at once: the unique owner key refused the second insert,
+            // so this write lost the race to another window's and nothing of it was stored.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return writeResolved(response, layoutService.resolve(providerNo), true);
+        }
+        return switch (written.status()) {
+            case REFUSED -> {
+                // The submitted document is not echoed: it is caller-controlled text.
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                yield NONE;
+            }
+            case CONFLICT -> {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                yield writeResolved(response, written.now(), true);
+            }
+            case STORED -> writeResolved(response, written.now(), false);
+        };
+    }
+
+    /**
+     * Whether a failed write was refused by a unique key: the only storage failure a guarded write
+     * can meet because another window wrote first. The guarded writes insert only when their locked
+     * read found no row, and the layout table's only unique key besides its generated id is the
+     * owner key, so a duplicate means another window's first save of that layout won. Spring's
+     * {@link DuplicateKeyException}, MariaDB/MySQL's duplicate-entry code or the SQL standard's
+     * unique-violation state anywhere in the causes proves it; nothing else does (a check
+     * constraint, a lost connection or a lock timeout share the integrity or persistence types).
+     */
+    static boolean isDuplicateKey(Throwable failure) {
+        // Bounded: a cause chain can be made to loop.
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 32; depth++, cause = cause.getCause()) {
+            if (cause instanceof DuplicateKeyException) {
+                return true;
+            }
+            if (cause instanceof SQLException sql && (sql.getErrorCode() == MYSQL_DUPLICATE_ENTRY
+                    || SQLSTATE_UNIQUE_VIOLATION.equals(sql.getSQLState()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The layout and its versions come from one read, so an older layout never gets a newer version. */
+    private String writeResolved(HttpServletResponse response, ChartSpaceLayoutService.Resolved now, boolean conflict)
+            throws IOException {
+        return write(response, new SavedLayout(now.layout(), now.source(), now.customised(),
+                now.versions().provider(), now.versions().clinic(), conflict));
     }
 
     /**

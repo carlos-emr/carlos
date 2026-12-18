@@ -40,7 +40,7 @@ class ChartSpaceJspIntegrationTest {
     @Test
     void shouldKeepChartAndSampleSeparate_whenRenderingTypedPageModel(@TempDir Path directory) throws Exception {
         var layout = new ChartSpaceViewModel.Layout("{\"version\":2}", "{}", "chartspace.layout.eyeCare",
-                "eyeCare", "PROVIDER", true, true, false, false, true);
+                "eyeCare", "PROVIDER", true, true, false, false, true, "FAKE-version", "FAKE-clinic-version");
         var ocean = new ChartSpaceViewModel.Ocean(false, false, false, "");
         var live = new ChartSpaceViewModel.Chart(2, "FAKE-context", "/carlos/legacy?demographicNo=2",
                 "/carlos/notes?demographicNo=2&chartContext=FAKE-context", "{}", "{}", true);

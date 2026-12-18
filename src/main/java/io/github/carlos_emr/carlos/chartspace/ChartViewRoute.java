@@ -37,7 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * entry point from sending the provider straight back.</p>
  *
  * <p>Only the {@link #CONTEXT_PARAMETERS} travel, each re-encoded here; the legacy entry point
- * still validates every one of them when the link is followed.</p>
+ * validates those it uses when the link is followed (see {@link #CONTEXT_PARAMETERS} for which).</p>
  *
  * @since 2026-11-30
  */
@@ -59,7 +59,21 @@ public final class ChartViewRoute {
     public static final String NOTES_ONLY_PARAMETER = "chartspaceNotes";
 
     /**
-     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back.
+     * The legacy entry point's encounter-context parameters, carried to ChartSpace and back to the
+     * legacy notes frame: the appointment, the note to open ({@code noteId} with its patient,
+     * {@code selectId}) and what the program queue and case-management navigation send
+     * ({@code userName}, {@code casetoEncounter}, {@code updateParent}).
+     * When the frame opens, the legacy entry point ({@code EctIncomingEncounter2Action}) checks the
+     * patient, {@code appointmentNo} (a number, and the patient's own appointment),
+     * {@code providerNo} and {@code curProviderNo} (format), and the length and format of
+     * {@code reason}, {@code reasonCode}, {@code encType}, {@code userName},
+     * {@code appointmentDate}, {@code startTime}, {@code status} and {@code date} (a bad value is
+     * refused or dropped). {@code noteId} is passed on only as a number ({@code casemgmt/forward.jsp})
+     * and the note editor checks that the note is the patient's. The others are not validated on
+     * that path: {@code selectId} is compared with the patient only by the POST note-attach path,
+     * not when the frame opens, so callers must not rely on any check of it or of
+     * {@code casetoEncounter}, {@code updateParent}, {@code providerview}, {@code apptProvider_no}
+     * or {@code curDate} (an unparseable date falls back to today).
      * The legacy action refuses values over 255 characters; longer ones are dropped here.
      * The chart's program travels too ({@code programId} or {@code case_program_id} from a program
      * queue, or the window's signed {@code chartContext}): the redirect to ChartSpace happens before
@@ -70,7 +84,8 @@ public final class ChartViewRoute {
     static final List<String> CONTEXT_PARAMETERS = List.of(
             "providerNo", "curProviderNo", "appointmentNo", "reason", "reasonCode", "encType",
             "curDate", "appointmentDate", "startTime", "status", "date", "apptProvider_no", "providerview",
-            "programId", "case_program_id", "chartContext");
+            "noteId", "selectId", "userName",
+            "programId", "case_program_id", "casetoEncounter", "updateParent", "chartContext");
 
     private static final int MAX_CONTEXT_VALUE_LENGTH = 255;
     private static final String CHART_CONTEXT = "chartContext";

@@ -199,6 +199,29 @@ class ChartSpaceLayoutServiceUnitTest {
             return row;
         }
 
+        /** The provider's stored layout as both a plain read and the locked read of a guarded write find it. */
+        private void providerRow(String json) {
+            ChartSpaceStoredLayout row = json == null ? null : stored("provider", json);
+            when(storedLayouts.findProvider("999998")).thenReturn(row);
+            when(storedLayouts.lockProvider("999998")).thenReturn(json);
+        }
+
+        /** The clinic's stored layout, as {@link #providerRow}. */
+        private void clinicRow(String json) {
+            ChartSpaceStoredLayout row = json == null ? null : stored("clinic", json);
+            when(storedLayouts.findClinic()).thenReturn(row);
+            when(storedLayouts.lockClinic()).thenReturn(json);
+        }
+
+        private ChartSpaceLayoutService.Versions versions() {
+            return service.resolve("999998").versions();
+        }
+
+        private static ChartSpaceLayoutService.Resolved withoutVersions(ChartSpaceLayoutService.Resolved resolved) {
+            return new ChartSpaceLayoutService.Resolved(resolved.layout(), resolved.source(), resolved.customised(),
+                    resolved.unavailable());
+        }
+
         @Test
         @DisplayName("should use the provider's customised layout over every other level")
         void shouldUseProviderCustomisedLayout_overEveryOtherLevel() {
@@ -219,6 +242,57 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should version a layout by what is stored, so another window's save changes it")
+        void shouldChangeVersion_whenTheStoredLayoutOrChoiceChanges() {
+            assertThat(versions()).as("nothing stored for either").isEqualTo(ChartSpaceLayoutService.Versions.NONE);
+
+            providerRow(CUSTOM);
+            String saved = versions().provider();
+            assertThat(saved).hasSize(32).isEqualTo(versions().provider());
+
+            providerRow(CUSTOM.replace("\"rows\":9", "\"rows\":8"));
+            assertThat(versions().provider()).as("saved again in the same second").isNotEqualTo(saved);
+
+            providerRow(null);
+            providerHas("eyeCare");
+            assertThat(versions().provider()).as("a preset chosen elsewhere").isNotEmpty();
+
+            clinicHas("cardiology");
+            String clinicPreset = versions().clinic();
+            clinicRow(CUSTOM);
+            assertThat(versions().clinic()).isNotEmpty().isNotEqualTo(clinicPreset);
+        }
+
+        @Test
+        @DisplayName("should read the layout and its versions once each, so the two always belong together")
+        void shouldPairLayoutAndVersions_fromOneRead() {
+            ChartSpaceStoredLayout first = stored("provider", CUSTOM);
+            ChartSpaceStoredLayout second = stored("provider", CUSTOM.replace("\"rows\":9", "\"rows\":8"));
+            // Another window saves between two reads: a second read would see its layout.
+            when(storedLayouts.findProvider("999998")).thenReturn(first, second);
+
+            ChartSpaceLayoutService.Resolved resolved = service.resolve("999998");
+
+            providerRow(CUSTOM);
+            assertThat(resolved.layout().box("labs").rows()).isEqualTo(9);
+            assertThat(resolved.versions().provider()).as("the version of the layout read, not of the newer one")
+                    .isEqualTo(versions().provider());
+        }
+
+        @Test
+        @DisplayName("should give no version or choice for a missing provider, and show a preset unchanged")
+        void shouldGiveNoVersion_forMissingProvider() {
+            assertThat(service.resolve(null).versions().provider()).isEmpty();
+            assertThat(service.resolve(" ").versions().provider()).isEmpty();
+            assertThat(service.providerChoice(" ")).isEmpty();
+            assertThat(service.providerChoice("999998")).as("nothing stored").isEmpty();
+            providerHas("eyeCare");
+            assertThat(service.providerChoice("999998")).contains(ChartSpacePreset.EYE_CARE);
+            assertThat(service.presetLayout(ChartSpacePreset.EYE_CARE).left())
+                    .isEqualTo(ChartSpacePreset.EYE_CARE.layout().left());
+        }
+
+        @Test
         @DisplayName("should use the provider's preset choice over the clinic's customised layout")
         void shouldUseProviderChoice_overClinicCustomisedLayout() {
             providerHas("eyeCare");
@@ -227,7 +301,7 @@ class ChartSpaceLayoutServiceUnitTest {
 
             ChartSpaceLayoutService.Resolved resolved = service.resolve("999998");
 
-            assertThat(resolved).isEqualTo(new ChartSpaceLayoutService.Resolved(ChartSpacePreset.EYE_CARE.layout(),
+            assertThat(withoutVersions(resolved)).isEqualTo(new ChartSpaceLayoutService.Resolved(ChartSpacePreset.EYE_CARE.layout(),
                     ChartSpaceLayoutService.Source.PROVIDER, false));
         }
 
@@ -251,7 +325,7 @@ class ChartSpaceLayoutServiceUnitTest {
             providerHas(stored);
             clinicHas("eyeCare");
 
-            assertThat(service.resolve("999998")).isEqualTo(new ChartSpaceLayoutService.Resolved(
+            assertThat(withoutVersions(service.resolve("999998"))).isEqualTo(new ChartSpaceLayoutService.Resolved(
                     ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.CLINIC, false));
         }
 
@@ -265,7 +339,7 @@ class ChartSpaceLayoutServiceUnitTest {
             when(storedLayouts.findClinic()).thenReturn(row6);
             clinicHas("eyeCare");
 
-            assertThat(service.resolve("999998")).isEqualTo(new ChartSpaceLayoutService.Resolved(
+            assertThat(withoutVersions(service.resolve("999998"))).isEqualTo(new ChartSpaceLayoutService.Resolved(
                     ChartSpacePreset.EYE_CARE.layout(), ChartSpaceLayoutService.Source.CLINIC, false, true));
         }
 
@@ -274,7 +348,7 @@ class ChartSpaceLayoutServiceUnitTest {
         void shouldUseBuiltInDefault_whenNothingValidIsStored() {
             clinicHas("not-a-layout");
 
-            assertThat(service.resolve("999998")).isEqualTo(new ChartSpaceLayoutService.Resolved(
+            assertThat(withoutVersions(service.resolve("999998"))).isEqualTo(new ChartSpaceLayoutService.Resolved(
                     ChartSpacePreset.FAMILY_PRACTICE.layout(), ChartSpaceLayoutService.Source.BUILT_IN, false));
             assertThat(service.clinicDefault().storedInvalid()).isTrue();
             assertThat(service.clinicDefault().chosen()).isFalse();
@@ -321,11 +395,45 @@ class ChartSpaceLayoutServiceUnitTest {
         @DisplayName("should store the preset and remove the customised layout when switched from the editor, even unchanged")
         void shouldStorePresetAndRemoveLayout_whenAppliedFromEditor() {
             providerHas("cardiology");
+            String basedOn = versions().provider();
 
-            service.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY);
+            var written = service.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, basedOn);
 
+            assertThat(written.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).lockProvider("999998");
             verify(userProperties).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "cardiology");
             verify(storedLayouts).deleteProvider("999998");
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "older")
+        @DisplayName("should neither switch preset nor reset from a page based on another version, or on none")
+        void shouldRefusePresetAndReset_whenBasedOnAnotherVersion(String basedOn) {
+            providerRow(CUSTOM);
+
+            var preset = service.applyProviderPreset("999998", ChartSpacePreset.CARDIOLOGY, basedOn);
+            var reset = service.resetProviderLayout("999998", basedOn);
+
+            assertThat(preset.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(reset.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(reset.now().versions().provider()).as("what is stored now").isEqualTo(versions().provider());
+            verify(userProperties, never()).saveProp(anyString(), anyString(), anyString());
+            verify(storedLayouts, never()).deleteProvider(anyString());
+        }
+
+        @Test
+        @DisplayName("should lock the provider before checking, so a concurrent write is seen or waits")
+        void shouldLockBeforeComparing_forEveryProviderWrite() {
+            providerRow(CUSTOM);
+            String basedOn = versions().provider();
+            var order = org.mockito.Mockito.inOrder(storedLayouts, userProperties);
+
+            service.saveProviderLayout("999998", CUSTOM, basedOn, "");
+
+            order.verify(storedLayouts).lockProvider("999998");
+            order.verify(userProperties).getProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY);
+            order.verify(storedLayouts).saveProvider(org.mockito.ArgumentMatchers.eq("999998"), anyString());
         }
 
         @Test
@@ -338,14 +446,15 @@ class ChartSpaceLayoutServiceUnitTest {
         }
 
         @Test
-        @DisplayName("should store a provider's layout as the validator wrote it, never as submitted")
+        @DisplayName("should store a provider's first layout as the validator wrote it, with an insert, never as submitted")
         void shouldStoreValidatedLayout_forProvider() {
             assertThat(service.saveProviderLayout("999998",
-                    "{\"version\":2,\"left\":[\"labs\",\"x<script>\"],\"boxes\":{\"labs\":{\"color\":\"#ABCDEF\"}}}"))
-                    .isPresent();
+                    "{\"version\":2,\"left\":[\"labs\",\"x<script>\"],\"boxes\":{\"labs\":{\"color\":\"#ABCDEF\"}}}",
+                    "", "").status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
 
             ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
-            verify(storedLayouts).saveProvider(org.mockito.ArgumentMatchers.eq("999998"), json.capture());
+            verify(storedLayouts).createProvider(org.mockito.ArgumentMatchers.eq("999998"), json.capture());
+            verify(storedLayouts, never()).saveProvider(anyString(), anyString());
             assertThat(json.getValue()).doesNotContain("<script>").contains("\"color\":\"#abcdef\"");
         }
 
@@ -354,10 +463,113 @@ class ChartSpaceLayoutServiceUnitTest {
         @ValueSource(strings = {"{", "{\"version\":3}"})
         @DisplayName("should store nothing when a submitted layout is refused")
         void shouldStoreNothing_whenLayoutRefused(String json) {
-            assertThat(service.saveProviderLayout("999998", json)).isEmpty();
-            assertThat(service.saveClinicLayout(json, "999998")).isEmpty();
+            assertThat(service.saveProviderLayout("999998", json, "", "").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
+            assertThat(service.saveClinicLayout(json, "999998", "").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
+            verifyNothingStored();
+        }
+
+        private void verifyNothingStored() {
             verify(storedLayouts, never()).saveProvider(anyString(), anyString());
+            verify(storedLayouts, never()).createProvider(anyString(), anyString());
             verify(storedLayouts, never()).saveClinic(anyString(), anyString());
+            verify(storedLayouts, never()).createClinic(anyString(), anyString());
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "older")
+        @DisplayName("should refuse a save based on another version, or on none (an older page), storing nothing")
+        void shouldRefuseSave_whenBasedOnAnotherVersion(String basedOn) {
+            providerRow(CUSTOM);
+            clinicRow(CUSTOM);
+
+            var provider = service.saveProviderLayout("999998", CUSTOM, basedOn, versions().clinic());
+            var clinic = service.saveClinicLayout(CUSTOM, "999998", basedOn);
+
+            assertThat(provider.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(clinic.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(provider.now().versions()).as("answered with what is stored now").isEqualTo(versions());
+            verifyNothingStored();
+        }
+
+        @Test
+        @DisplayName("should check a save of the inherited clinic layout against the clinic version it was based on")
+        void shouldRefuseInheritedSave_whenTheClinicLayoutChangedSince() {
+            clinicRow(CUSTOM);
+            ChartSpaceLayoutService.Versions shown = versions();
+            assertThat(shown.provider()).as("nothing of their own").isEmpty();
+            clinicRow(CUSTOM.replace("\"rows\":9", "\"rows\":7"));
+
+            var written = service.saveProviderLayout("999998", CUSTOM, shown.provider(), shown.clinic());
+
+            assertThat(written.status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(written.now().layout().box("labs").rows()).as("the clinic layout now stored").isEqualTo(7);
+            assertThat(service.saveProviderLayout("999998", CUSTOM, shown.provider(), null).status())
+                    .as("and without the clinic's version").isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            verifyNothingStored();
+
+            assertThat(service.saveProviderLayout("999998", CUSTOM, "", versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).createProvider(org.mockito.ArgumentMatchers.eq("999998"), anyString());
+        }
+
+        @Test
+        @DisplayName("should ignore the clinic's version once the provider has a layout of their own")
+        void shouldIgnoreClinicVersion_whenTheProviderHasTheirOwnLayout() {
+            providerRow(CUSTOM);
+            clinicRow(CUSTOM);
+            String basedOn = versions().provider();
+
+            assertThat(service.saveProviderLayout("999998", CUSTOM, basedOn, "another clinic version").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).saveProvider(org.mockito.ArgumentMatchers.eq("999998"), anyString());
+            verify(storedLayouts, never()).createProvider(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("should store and reset the clinic layout only from its current version, creating a first one with an insert")
+        void shouldGuardClinicWrites_withTheClinicVersion() {
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", "").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).createClinic(anyString(), org.mockito.ArgumentMatchers.eq("999998"));
+
+            clinicRow(CUSTOM);
+            String current = versions().clinic();
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", current).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).saveClinic(anyString(), org.mockito.ArgumentMatchers.eq("999998"));
+
+            assertThat(service.resetClinicLayout("999998", "").status()).isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            verify(storedLayouts, never()).deleteClinic();
+            assertThat(service.resetClinicLayout("999998", current).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).deleteClinic();
+            verify(storedLayouts, never()).deleteProvider(anyString());
+        }
+
+        @Test
+        @DisplayName("should refuse a clinic write based on the version from before the clinic's preset choice changed")
+        void shouldRefuseClinicWrite_whenClinicPresetChangedSince() {
+            clinicHas("eyeCare");
+            clinicRow(CUSTOM);
+            String withEyeCare = versions().clinic();
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", withEyeCare).status())
+                    .as("the version the page showed, with the clinic's chosen preset")
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+
+            // Another administrator switches the clinic's preset; the stored layout is unchanged.
+            clinicHas("familyPractice");
+            assertThat(versions().clinic()).isNotEqualTo(withEyeCare);
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", withEyeCare).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            assertThat(service.resetClinicLayout("999998", withEyeCare).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.CONFLICT);
+            verify(storedLayouts, never()).deleteClinic();
+            assertThat(service.resetClinicLayout("999998", versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
+            verify(storedLayouts).deleteClinic();
         }
 
         @Test
@@ -365,35 +577,36 @@ class ChartSpaceLayoutServiceUnitTest {
             String unavailable = """
                     {"version":2,"widgets":{"w1":{"type":"futureWidget","settings":{"future":1}}},"left":["w1"]}
                     """;
-            ChartSpaceStoredLayout provider = stored("provider", unavailable);
-            when(storedLayouts.findProvider("999998")).thenReturn(provider);
+            providerRow(unavailable);
             assertThat(service.resolve("999998").unavailable()).isTrue();
-            assertThat(service.saveProviderLayout("999998", CUSTOM)).isEmpty();
+            assertThat(service.saveProviderLayout("999998", CUSTOM, versions().provider(), versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
             verify(storedLayouts, never()).saveProvider(anyString(), anyString());
-            assertThat(service.saveClinicLayout(CUSTOM, "999998")).isPresent();
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
 
-            ChartSpaceStoredLayout clinic = stored("clinic", unavailable);
-            when(storedLayouts.findClinic()).thenReturn(clinic);
-            assertThat(service.saveClinicLayout(CUSTOM, "999998")).isEmpty();
-            verify(storedLayouts).saveClinic(anyString(), anyString());
+            clinicRow(unavailable);
+            assertThat(service.saveClinicLayout(CUSTOM, "999998", versions().clinic()).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
+            verify(storedLayouts, never()).saveClinic(anyString(), anyString());
         }
 
         @Test
         void shouldAllowNormalEdits_whenStoredWidgetsAreSupported() {
-            ChartSpaceStoredLayout row = stored("provider", CUSTOM);
-            when(storedLayouts.findProvider("999998")).thenReturn(row);
+            providerRow(CUSTOM);
             assertThat(service.resolve("999998").unavailable()).isFalse();
-            assertThat(service.saveProviderLayout("999998", CUSTOM)).isPresent();
+            assertThat(service.saveProviderLayout("999998", CUSTOM, versions().provider(), null).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.STORED);
             verify(storedLayouts).saveProvider(org.mockito.ArgumentMatchers.eq("999998"), anyString());
         }
 
         @Test
         void shouldWarnAndKeepNewerLayout_whenProviderPresetIsUsedAsFallback() {
-            ChartSpaceStoredLayout row = stored("provider", "{\"version\":3}");
-            when(storedLayouts.findProvider("999998")).thenReturn(row);
+            providerRow("{\"version\":3}");
             providerHas("eyeCare");
             assertThat(service.resolve("999998").unavailable()).isTrue();
-            assertThat(service.saveProviderLayout("999998", CUSTOM)).isEmpty();
+            assertThat(service.saveProviderLayout("999998", CUSTOM, versions().provider(), null).status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
             verify(storedLayouts, never()).saveProvider(anyString(), anyString());
         }
 
@@ -403,28 +616,21 @@ class ChartSpaceLayoutServiceUnitTest {
                     {"version":2,"widgets":{"w7":{"type":"unavailable"}}}
                     """;
             assertThat(service.checkLayout(bad)).isEmpty();
-            assertThat(service.saveProviderLayout("999998", bad)).isEmpty();
-            assertThat(service.saveClinicLayout(bad, "999998")).isEmpty();
-            verify(storedLayouts, never()).saveProvider(anyString(), anyString());
-            verify(storedLayouts, never()).saveClinic(anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("should store the clinic layout with the administrator who saved it")
-        void shouldStoreClinicLayout_withAdministrator() {
-            assertThat(service.saveClinicLayout(CUSTOM, "999998")).isPresent();
-
-            verify(storedLayouts).saveClinic(anyString(), org.mockito.ArgumentMatchers.eq("999998"));
+            assertThat(service.saveProviderLayout("999998", bad, "", "").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
+            assertThat(service.saveClinicLayout(bad, "999998", "").status())
+                    .isEqualTo(ChartSpaceLayoutService.WriteStatus.REFUSED);
+            verifyNothingStored();
         }
 
         @Test
         @DisplayName("should remove only the requested layout on reset")
         void shouldRemoveOnlyRequestedLayout_onReset() {
-            service.resetProviderLayout("999998");
+            service.resetProviderLayout("999998", "");
             verify(storedLayouts).deleteProvider("999998");
             verify(storedLayouts, never()).deleteClinic();
 
-            service.resetClinicLayout();
+            service.resetClinicLayout("999998", "");
             verify(storedLayouts).deleteClinic();
         }
     }

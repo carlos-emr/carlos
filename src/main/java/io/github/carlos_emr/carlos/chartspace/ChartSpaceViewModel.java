@@ -35,7 +35,8 @@ public record ChartSpaceViewModel(String patientName, String patientAge, String 
 
     /** Settings and editor capabilities shared by both views. */
     public record Layout(String json, String catalogueJson, String labelKey, String presetId, String source, boolean customised,
-                         boolean canEdit, boolean canSaveClinic, boolean expandOnHover, boolean unavailable) {
+                         boolean canEdit, boolean canSaveClinic, boolean expandOnHover, boolean unavailable,
+                         String version, String clinicVersion) {
         public List<ChartSpacePreset> presets() {
             return List.of(ChartSpacePreset.values());
         }

@@ -81,7 +81,9 @@
           // The legacy box's "expired": neither long-term nor current.
           expired: !longTerm && !current,
           discontinued: flag(r.discontinued),
-          external: flag(r.external)
+          external: flag(r.external),
+          // The start and end dates the provider's CPP preferences add, as the legacy box shows them.
+          dates: text(r.dates)
         };
       })
     };
@@ -129,12 +131,15 @@
         }
       });
       var row = element('li', classes.join(' '));
-      row.setAttribute('data-tip', tipText([item.text, TAGS.filter(function (tag) {
+      row.setAttribute('data-tip', tipText([item.text, item.dates, TAGS.filter(function (tag) {
         return item[tag];
       }).map(function (tag) {
         return text(tagLabels[tag]);
       }).join(', ')]));
       row.appendChild(element('span', 'cs-med-text', item.text));
+      if (item.dates) {
+        row.appendChild(element('span', 'cs-med-dates', item.dates));
+      }
       TAGS.forEach(function (tag) {
         if (item[tag]) {
           row.appendChild(element('span', 'cs-tag cs-tag-' + tag, text(tagLabels[tag])));
