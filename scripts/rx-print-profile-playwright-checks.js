@@ -14,27 +14,27 @@
  * carries the same drugs; the print history popup lists the seeded original print and reprint
  * for the owned script; "Print & Paste" posts the owned prescription text to rx/WriteToEncounter,
  * which acknowledges the write and leaves one casemgmt_note carrying it; a GET against the same
- * route is refused before any write. Two program windows for the same patient retain their own
- * contexts: the first paste consumes only its program draft, and a later paste with no draft
- * creates a note in its own program without modifying the first note or a protected candidate.
+ * route is refused before any write. Two windows for the same patient retain their own
+ * contexts. The first paste consumes only its restored historical draft. A later paste creates
+ * a note without modifying the first note or a protected candidate. In clinic mode both windows
+ * use program 0 and the second paste creates a clinic note regardless of old memberships.
  * Fifteen refusal controls
  * replay the real pending paste with invalid patient/login/context identities or a missing or
  * cross-patient draft-note reference, a noneditable note, or a note newer than the draft;
- * exact clinical snapshots must remain unchanged. Finally,
- * explicitly editing the first program's shared note from the second program autosaves and saves
- * through the native controls: the note keeps its program, only the second program draft clears,
- * and the first window retains both its persisted draft and unsaved editor text.
+ * exact clinical snapshots must remain unchanged. Editing the historical note in the second
+ * window preserves its program and clears only the selected draft. The first window retains
+ * both its persisted draft and unsaved editor text.
  * Replaying Rx from that older revision refuses without consuming the protected draft.
  * With the owned first-program membership temporarily absent, a further native Save from
- * the second program retains the note's original program/team and the writer's valid role;
- * a chart reload and native Edit prove the revision remains visible and readable there.
+ * the second window retains the historical program and team and preserves the historical reporter in clinic mode.
+ * A chart reload and native Edit prove the revision remains visible and readable there.
  * Native New Note navigation refuses an invalid compact-save acknowledgment, then a real
  * owned-draft DELETE failure proves MariaDB rollback without losing the editor or clinical
- * state. A real retry saves the compact revision in the same Y-only context while preserving
+ * state. A real retry saves the compact revision in the second window while preserving
  * the original note location, history, role and other drafts. Native full Save first records
- * all four duration values; clearing those inputs on compact Save stores SQL NULL only in
+ * encounter hours and minutes. Clearing those inputs on compact Save stores SQL NULL only in
  * the new revision, with historical values and failure-recovery controls preserved. A final
- * new unsigned note also records and then clears all four values through two native full
+ * new unsigned note also records and then clears both values through two native full
  * Saves; an actual inline issue assignment must keep those cleared inputs blank before
  * the second Save. An authenticated rendered-form request exercises the hidden legacy
  * issue-status operation and its returned duration fields without changing saved notes.
@@ -47,6 +47,7 @@
  * unsigned note prove draft references cannot cross patients. Cleanup verifies removal of both
  * patients' clinical fixtures, owned program memberships/defaults/admissions and login rows.
  * Requires pdftotext (poppler-utils) and a headless browser (page.pdf()).
+ * On a disposable clinic the duration setting is enabled for the test and restored on cleanup.
  * Requires exclusive execution and MySQL CREATE/DROP TRIGGER permission for one owned,
  * uniquely named rollback probe; its exact definition is checked before DROP in finally.
  */
@@ -88,11 +89,26 @@ function hasChartContext(request, expected) {
   return contexts.length > 0 && contexts.every(context => context === expected);
 }
 
+// Fetching the note and checking the existing lock can outlive the click.
+// Keep the confirmation handler until the actual editor responds.
+async function editSharedNote(page, link) {
+  let edited;
+  const dialogs = await h.withExpectedDialogs(page, async () => {
+    [edited] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST'
+        && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
+        && new URLSearchParams(response.request().postData() || '').get('method') === 'edit'),
+      link.click(),
+    ]);
+    await edited.finished();
+  }, { accept: true });
+  return [edited, dialogs];
+}
+
 /** Only the selected editor may expose editable duration controls or successful form fields. */
 async function assertDurationEditorOwnership(page) {
   const state = await page.evaluate(() => {
-    const names = ['hourOfEncounterTime', 'minuteOfEncounterTime',
-      'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
+    const names = ['hourOfEncounterTime', 'minuteOfEncounterTime'];
     const form = document.forms.caseManagementEntryForm;
     const editor = document.getElementById(window.caseNote);
     // The signature/issue section is a sibling of its note textarea, not its ancestor.
@@ -105,7 +121,7 @@ async function assertDurationEditorOwnership(page) {
         disabled: input.disabled, owned: Boolean(owner?.contains(input)),
         visible: Boolean(input.getClientRects().length) && getComputedStyle(input).visibility !== 'hidden' })) };
   });
-  h.assert(state.editorOwned && state.complete && state.controls.length === 4
+  h.assert(state.editorOwned && state.complete && state.controls.length === 2
     && state.controls.every(input => input.id === input.name && input.type === 'text'
       && !input.disabled && input.owned && input.visible),
   'Duration fields are duplicated, retired, hidden or owned by another note editor');
@@ -413,7 +429,7 @@ async function workflow(s) {
     h.assert(noteCount() === before, 'A rejected GET changed the chart');
   });
 
-  await s.step('Print & Paste keeps the originating chart program after the same patient opens in another program', async () => {
+  await s.step('Print & Paste keeps the originating chart after the same patient opens in another window', async () => {
     const q = h.sqlString;
     const login = throwawayLoginFixture({ sql, marker, provider, testUser: s.config.testUser });
     s.cleanup(() => login.cleanup());
@@ -454,10 +470,10 @@ async function workflow(s) {
           admission_from_transfer,discharge_from_transfer,admission_status,lastUpdateDate)
         VALUES (${patient},${program},${owner},NOW(),0,0,'current',NOW())`);
     }
-    const [capturedProgram, defaultProgram] = programs;
+    const [capturedProgram, providerDefault] = programs;
     sql.execute(`INSERT INTO provider_default_program (provider_no,program_id,signnote)
-      VALUES (${owner},${defaultProgram},0)`);
-    h.assert(capturedProgram !== defaultProgram, 'The program isolation fixture does not distinguish the provider default');
+      VALUES (${owner},${providerDefault},0)`);
+    h.assert(capturedProgram !== providerDefault, 'The program isolation fixture does not distinguish the provider default');
     const context = await h.newContext(s.context.browser(), s.config);
     context.setDefaultTimeout(30000);
     context.on('page', page => h.wireStrictPage(page, 'rx-program-isolation', s.recorder));
@@ -475,29 +491,32 @@ async function workflow(s) {
       tokens.push(token);
     }
     h.assert(tokens[0] !== tokens[1], 'The two program windows share one chart context');
+    const displayed = await Promise.all(charts.map(chart => chart.locator('[data-chart-notes]').getAttribute('data-program')));
+    const clinic = displayed.every(program => program === '0');
+    h.assert(clinic || displayed.every((program, i) => program === programs[i]), 'Mixed or incorrect chart selections');
+    // A retired program can still own historical notes and drafts. A new clinic note
+    // must use zero even when the provider still has an old program preference.
+    const defaultProgram = clinic ? '0' : providerDefault;
+    if (clinic) {
+      const pref = "name='enable_encounter_time'";
+      const rows = sql.rows(`SELECT id,value FROM SystemPreferences WHERE ${pref}`);
+      h.assert(rows.length === 1 && ['true', 'false'].includes(rows[0][1]), 'Expected one clinic duration setting');
+      if (rows[0][1] === 'false') {
+        h.assert(process.env.CARLOS_DISPOSABLE_HOST === 'true', 'Testing duration controls requires a disposable clinic');
+        const id = rows[0][0];
+        s.cleanup(() => {
+          sql.execute(`UPDATE SystemPreferences SET value='false' WHERE id=${id} AND ${pref} AND value='true'`);
+          h.assert(sql.value(`SELECT value FROM SystemPreferences WHERE id=${id} AND ${pref}`) === 'false',
+            'The clinic duration setting was not restored');
+        });
+        sql.execute(`UPDATE SystemPreferences SET value='true' WHERE id=${id} AND ${pref} AND value='false'`);
+      }
+    }
     await checkNoteBrowserProgramContext(s, {
       context, charts, tokens, programs, provider: login.providerNo, role,
     });
-    const launchedRx = await ui.clickOpensPopup(charts[0], charts[0].locator('a[onclick*="/rx/choosePatient"]').first(),
-      { context, recorder: s.recorder, label: 'rx-program-isolation', timeout: 30000 });
-    const rxUrl = new URL(launchedRx.url());
-    h.assert(rxUrl.searchParams.get('chartContext') === tokens[0], 'Rx launch lost its originating chart context');
-    // Reopen the browser-observed destination in a script-opened, no-opener window. Like the
-    // Master Record entry above, it exercises the real server append instead of an editor shortcut.
-    const openedRx = context.waitForEvent('page', { timeout: 30000 });
-    await charts[0].evaluate(target => { window.open(target, '_blank', 'noopener'); }, rxUrl.href);
-    const isolatedRx = await openedRx;
-    await isolatedRx.locator('#searchString').waitFor({ state: 'visible' });
-    h.assert(await isolatedRx.locator('script[src*="rx-patient-context.js"]').getAttribute('data-chart-context') === tokens[0],
-      'The prescribing page lost the originating chart context');
     const capturedDraft = `${marker}-captured-program-draft`;
     const otherDraft = `${marker}-default-program-draft-unchanged`;
-    for (const [program, text] of [[capturedProgram, capturedDraft], [defaultProgram, otherDraft]]) {
-      sql.execute(`INSERT INTO casemgmt_tmpsave (demographic_no,provider_no,program_id,note,update_date,note_id)
-        VALUES (${patient},${owner},${program},${q(text)},NOW(),0)`);
-    }
-    const otherBefore = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_tmpsave
-      WHERE demographic_no=${patient} AND provider_no=${owner} AND program_id=${defaultProgram}`));
     const referencePatient = h.insertId(sql, `INSERT INTO demographic
       (last_name,first_name,year_of_birth,month_of_birth,date_of_birth,sex,patient_status,
        provider_no,hc_type,province,roster_status,lastUpdateDate)
@@ -524,10 +543,38 @@ async function workflow(s) {
     };
     const referenceNote = referenceNoteFor(referencePatient, capturedProgram, 'foreign-note', { newer: true });
     const guardedNote = referenceNoteFor(patient, capturedProgram, 'direct-append-guard');
+    // The release no longer renders transport controls. Revisions of a
+    // historical note must preserve both values even when encounter time clears.
+    sql.execute(`UPDATE casemgmt_note SET hourOfEncTransportationTime=1,minuteOfEncTransportationTime=23
+      WHERE note_id=${guardedNote} AND demographic_no=${patient} AND provider_no=${owner}`);
     const guardedOriginal = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${guardedNote}`));
-    const capturedDraftId = sql.value(`SELECT id FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-      AND provider_no=${owner} AND program_id=${capturedProgram} AND note_id=0`);
-    h.assert(/^[1-9]\d*$/.test(capturedDraftId), 'The original program draft fixture was not found');
+    const capturedDraftId = h.insertId(sql, `INSERT INTO casemgmt_tmpsave
+      (demographic_no,provider_no,program_id,note,update_date,note_id)
+      VALUES (${patient},${owner},${capturedProgram},${q(capturedDraft)},NOW(),${guardedNote})`, 'restored Rx draft');
+    await charts[0].reload();
+    await waitForNavbars(charts[0], 30000);
+    await charts[0].waitForFunction(id => document.forms.caseManagementEntryForm?.elements.encounterDraftId?.value === id,
+      capturedDraftId);
+    h.assert(await charts[0].locator('#caseManagementEntryForm input[name="chartContext"]').inputValue() === tokens[0],
+      'Restoring the captured draft changed the originating chart context');
+    // Give the other draft priority in the clinic-wide restore order *after* the
+    // first window has selected its own row. The paste must never re-rank them.
+    sql.execute(`INSERT INTO casemgmt_tmpsave (demographic_no,provider_no,program_id,note,update_date,note_id)
+      VALUES (${patient},${owner},${defaultProgram},${q(otherDraft)},NOW(),0)`);
+    const otherBefore = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_tmpsave
+      WHERE demographic_no=${patient} AND provider_no=${owner} AND program_id=${defaultProgram}`));
+    const launchedRx = await ui.clickOpensPopup(charts[0], charts[0].locator('a[onclick*="/rx/choosePatient"]').first(),
+      { context, recorder: s.recorder, label: 'rx-program-isolation', timeout: 30000 });
+    const rxUrl = new URL(launchedRx.url());
+    h.assert(rxUrl.searchParams.get('chartContext') === tokens[0], 'Rx launch lost its originating chart context');
+    // Reopen the browser-observed destination in a script-opened, no-opener window. Like the
+    // Master Record entry above, it exercises the real server append instead of an editor shortcut.
+    const openedRx = context.waitForEvent('page', { timeout: 30000 });
+    await charts[0].evaluate(target => { window.open(target, '_blank', 'noopener'); }, rxUrl.href);
+    const isolatedRx = await openedRx;
+    await isolatedRx.locator('#searchString').waitFor({ state: 'visible' });
+    h.assert(await isolatedRx.locator('script[src*="rx-patient-context.js"]').getAttribute('data-chart-context') === tokens[0],
+      'The prescribing page lost the originating chart context');
     // The earlier ReRx archived its original source; stage the replacement that is now active.
     const currentDrug = sql.value(`SELECT drugid FROM drugs WHERE demographic_no=${patient}
       AND archived=0 AND LOCATE(${q(marker)},special)>0 ORDER BY drugid DESC LIMIT 1`);
@@ -597,6 +644,13 @@ async function workflow(s) {
       { waitUntil: 'domcontentloaded', timeout: 20000 });
     await opened.waitForLoadState('domcontentloaded', { timeout: 20000 });
     await waitForNavbars(opened, 30000);
+    const committedId = write.headers()['x-carlos-encounter-note-id'];
+    h.assert(/^[1-9]\d*$/.test(committedId)
+      && await opened.locator('#caseManagementEntryForm [name="noteId"]').inputValue() === committedId
+      && sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note_id=${committedId}
+        AND hourOfEncTransportationTime=1 AND minuteOfEncTransportationTime=23
+        AND provider_no=${owner} AND program_no=${q(capturedProgram)} AND LOCATE(${q(capturedDraft)},note)>0`) === '1',
+    'The Rx chart reopened another draft instead of the acknowledged revision');
     const reopenedToken = new URL(opened.url()).searchParams.get('chartContext');
     h.assert(reopenedToken === tokens[0]
       && await opened.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue() === tokens[0],
@@ -650,7 +704,8 @@ async function workflow(s) {
         && new URLSearchParams(saved.request().postData() || '').get('chartContext') === tokens[1],
       'The no-draft paste was not acknowledged under its originating program');
       await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
-        AND provider_no=${owner} AND program_no=${q(defaultProgram)} AND LOCATE(${q(marker)},note)>0
+        AND provider_no=${owner} AND program_no=${q(defaultProgram)} AND reporter_caisi_role=${q(clinic ? '0' : role)}
+        AND LOCATE(${q(marker)},note)>0
         AND LOCATE('one tablet daily',note)>0`, '1', 'The no-draft paste did not create its own program note');
       h.assert(JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${protectedNote}`)) === protectedBefore,
         'The no-draft paste changed the protected automatic candidate instead of creating a fresh note');
@@ -673,13 +728,14 @@ async function workflow(s) {
       s.recorder.requestFailures.splice(failureStart, failures.length);
     });
 
-    await s.step('saving an explicitly shared note clears its chart program draft and preserves the other program window', async () => {
+    let protectedDraftId;
+    await s.step('saving a shared note clears its selected draft and preserves the other window', async () => {
       const editor = page => page.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
       const protectedDraftRows = () => sql.rows(`SELECT * FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-        AND provider_no=${owner} AND program_id=${capturedProgram} ORDER BY id`);
+        AND provider_no=${owner} AND id=${protectedDraftId} ORDER BY id`);
       const protectedDraftEvidence = () => sql.rows(`SELECT id,program_id,note_id,update_date,
         SHA2(note,256),CHAR_LENGTH(note) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-        AND provider_no=${owner} AND program_id=${capturedProgram} ORDER BY id`);
+        AND provider_no=${owner} AND id=${protectedDraftId} ORDER BY id`);
       const checkpoints = {};
       const chartRequests = [];
       const observeChartRequest = request => {
@@ -708,25 +764,22 @@ async function workflow(s) {
         'The shared-note autosave failed or changed its chart context');
         await page.waitForFunction(() => !window.autoSaveXhr);
         await page.evaluate(() => clearAutoSaveTimer());
+        const id = saved.headers()['x-carlos-encounter-draft-id'];
+        h.assert(/^[1-9]\d*$/.test(id), 'Missing committed draft identity');
         await expectValue(sql, `SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-          AND provider_no=${owner} AND program_id=${program}`, text,
+          AND provider_no=${owner} AND program_id=${program} AND id=${id}`, text,
         'The shared-note autosave did not retain its originating program');
+        return id;
       };
       const source = await opened.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
       h.assert(/^[1-9]\d*$/.test(source), 'The original program window has no saved note to share');
       const protectedText = `${await editor(opened).inputValue()}\n${marker}-keep-this-other-program-draft`;
-      await autosave(opened, protectedText, tokens[0], capturedProgram);
+      protectedDraftId = await autosave(opened, protectedText, tokens[0], clinic ? '0' : capturedProgram);
       const protectedDraft = JSON.stringify(protectedDraftRows());
       checkpoints.beforeEdit = protectedDraftEvidence();
       const editLink = defaultChartAfterPaste.locator(`#edit${source}`);
       await editLink.waitFor({ state: 'visible' });
-      const [edited, dialogs] = await Promise.all([
-        defaultChartAfterPaste.waitForResponse(response => response.request().method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'edit'),
-        h.withExpectedDialogs(defaultChartAfterPaste, () => editLink.click(), { accept: true }),
-      ]);
-      await edited.finished();
+      const [edited, dialogs] = await editSharedNote(defaultChartAfterPaste, editLink);
       checkpoints.afterEdit = protectedDraftEvidence();
       h.assert(edited.status() === 200 && hasChartContext(edited.request(), tokens[1]),
         'The explicitly selected shared note did not open in its originating chart context');
@@ -736,23 +789,23 @@ async function workflow(s) {
       await defaultChartAfterPaste.waitForFunction(id =>
         document.forms.caseManagementEntryForm?.elements.noteId?.value === id, source);
       const sharedText = `${await editor(defaultChartAfterPaste).inputValue()}\n${marker}-shared-program-edit`;
-      await autosave(defaultChartAfterPaste, sharedText, tokens[1], defaultProgram);
+      const sharedDraftId = await autosave(defaultChartAfterPaste, sharedText, tokens[1], defaultProgram);
+      h.assert(sharedDraftId !== protectedDraftId, 'Autosave reused the other window’s draft');
       checkpoints.afterSharedAutosave = protectedDraftEvidence();
       h.assert(sql.value(`SELECT note_id FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-        AND provider_no=${owner} AND program_id=${defaultProgram}`) === source,
+        AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`) === source,
       'The shared-note draft lost its explicitly selected source note');
       await assertDurationEditorOwnership(defaultChartAfterPaste);
       const saveCounts = () => ({
         notes: sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND provider_no=${owner}`),
         originatingDrafts: sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-          AND provider_no=${owner} AND program_id=${defaultProgram}`),
+          AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`),
         otherProgramDrafts: sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-          AND provider_no=${owner} AND program_id=${capturedProgram}`),
+          AND provider_no=${owner} AND id=${protectedDraftId}`),
       });
       const beforeSave = saveCounts();
       const durationControls = await defaultChartAfterPaste.locator('#caseManagementEntryForm input').evaluateAll(inputs => {
-        const names = ['hourOfEncounterTime', 'minuteOfEncounterTime',
-          'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
+        const names = ['hourOfEncounterTime', 'minuteOfEncounterTime'];
         return inputs.filter(input => names.includes(input.name)).map(input => {
           const parentIds = [];
           for (let parent = input.parentElement; parent && parent !== input.form; parent = parent.parentElement) {
@@ -777,8 +830,7 @@ async function workflow(s) {
         console.error('Shared-note save refusal metadata:', JSON.stringify({
           status: saved.status(), applicationOrigin: Object.hasOwn(saved.headers(), h.APPLICATION_HEADER),
           fieldOccurrences: Object.fromEntries([...new Set(fields.keys())].sort().map(name => [name, fields.getAll(name).length])),
-          durationShapes: Object.fromEntries(['hourOfEncounterTime', 'minuteOfEncounterTime',
-            'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'].map(name => [name,
+          durationShapes: Object.fromEntries(['hourOfEncounterTime', 'minuteOfEncounterTime'].map(name => [name,
             fields.getAll(name).map(value => value === '' ? 'empty' : /^\d+$/.test(value) ? 'integer'
               : value === 'null' ? 'null-literal' : value.trim() === '' ? 'whitespace' : 'other')])),
           durationControls,
@@ -796,7 +848,7 @@ async function workflow(s) {
         AND demographic_no=${patient} AND program_no=${q(capturedProgram)} AND note=${q(sharedText)}`) === '1',
       'Saving the explicit shared note moved its program or changed its text');
       h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-        AND provider_no=${owner} AND program_id=${defaultProgram}`) === '0',
+        AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`) === '0',
       'Saving the shared note retained its originating chart program draft');
       checkpoints.afterSharedSave = protectedDraftEvidence();
       const afterProtectedDraft = JSON.stringify(protectedDraftRows());
@@ -812,7 +864,7 @@ async function workflow(s) {
       // still predates the draft. The transactional UUID-chain check must refuse it.
       h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave draft JOIN casemgmt_note original_note
         ON original_note.note_id=draft.note_id WHERE draft.demographic_no=${patient}
-        AND draft.provider_no=${owner} AND draft.program_id=${capturedProgram}
+        AND draft.provider_no=${owner} AND draft.id=${protectedDraftId}
         AND draft.note_id=${source} AND original_note.update_date<=draft.update_date`) === '1',
       'The stale-revision control does not have a later draft with preserved time-of-day');
       const snapshot = () => JSON.stringify([
@@ -839,12 +891,11 @@ async function workflow(s) {
         'The stale-revision refusal changed the other window unsaved text');
     });
 
-    await s.step('a writer belonging only to the originating chart program can save and reread its shared note', async () => {
+    await s.step('a writer without the historical membership can save and reread the shared note', async () => {
       const page = defaultChartAfterPaste;
       const editor = () => page.locator('#caseManagementEntryForm textarea[name="caseNote_note"]');
-      const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime',
-        'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
-      const savedDurations = ['2', '17', '1', '23'];
+      const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime'];
+      const savedDurations = ['2', '17'];
       const durationState = () => Promise.all(durationNames.map(name => page.locator(`[name="${name}"]`).inputValue()));
       const fingerprint = text => ({ length: text.length, sha256: createHash('sha256').update(text).digest('hex') });
       const departurePhases = new Map();
@@ -912,10 +963,13 @@ async function workflow(s) {
       const membershipBefore = JSON.stringify(sql.rows(`SELECT * FROM program_provider WHERE id=${membershipId}`));
       h.assert(sql.value(`SELECT COUNT(*) FROM program_provider_team WHERE id=${membershipId}`) === '0',
         'The owned membership has unexpected team relationships');
-      const writerRole = sql.value(`SELECT role_id FROM program_provider
-        WHERE provider_no=${owner} AND program_id=${defaultProgram}`);
-      h.assert(/^[1-9]\d*$/.test(writerRole)
-        && sql.value(`SELECT COUNT(*) FROM caisi_role WHERE role_id=${writerRole}`) === '1',
+      const membershipRole = sql.value(`SELECT role_id FROM program_provider
+        WHERE provider_no=${owner} AND program_id=${providerDefault}`);
+      // Clinic revisions preserve the historical reporter. Only a brand-new
+      // clinic note is filed with the no-program role.
+      const writerRole = clinic ? role : membershipRole;
+      h.assert(/^[1-9]\d*$/.test(membershipRole)
+        && sql.value(`SELECT COUNT(*) FROM caisi_role WHERE role_id=${membershipRole}`) === '1',
       'The originating chart does not have a valid writer role');
       const source = await page.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
       h.assert(/^[1-9]\d*$/.test(source)
@@ -928,11 +982,11 @@ async function workflow(s) {
       const originalUuid = sql.value(`SELECT uuid FROM casemgmt_note WHERE note_id=${source}`);
       const otherDrafts = () => JSON.stringify(sql.rows(`SELECT * FROM casemgmt_tmpsave
         WHERE provider_no=${owner} AND demographic_no IN (${patient},${referencePatient})
-        AND NOT (demographic_no=${patient} AND program_id=${defaultProgram}) ORDER BY id`));
+        AND NOT (demographic_no=${patient} AND program_id=${defaultProgram} AND id<>${protectedDraftId}) ORDER BY id`));
       const providerAndPatients = () => JSON.stringify([
         sql.rows(`SELECT * FROM provider WHERE provider_no=${owner}`),
         sql.rows(`SELECT * FROM demographic WHERE demographic_no IN (${patient},${referencePatient}) ORDER BY demographic_no`),
-        sql.rows(`SELECT * FROM program_provider WHERE provider_no=${owner} AND program_id=${defaultProgram} ORDER BY id`),
+        sql.rows(`SELECT * FROM program_provider WHERE provider_no=${owner} AND program_id=${providerDefault} ORDER BY id`),
       ]);
       const draftsBefore = otherDrafts();
       const identitiesBefore = providerAndPatients();
@@ -958,7 +1012,7 @@ async function workflow(s) {
         await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
         await page.evaluate(() => clearAutoSaveTimer());
         await expectValue(sql, `SELECT note FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-          AND provider_no=${owner} AND program_id=${defaultProgram} AND note_id=${source}`, text,
+          AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId} AND note_id=${source}`, text,
         'The Y-only draft did not retain its selected shared note');
         await assertDurationEditorOwnership(page);
         for (let index = 0; index < durationNames.length; index++) {
@@ -979,7 +1033,7 @@ async function workflow(s) {
         }, source);
         const revision = await page.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
         h.assert(JSON.stringify(sql.rows(`SELECT ${durationNames.join(',')} FROM casemgmt_note WHERE note_id=${revision}`))
-          === JSON.stringify([savedDurations]), 'The native full Save did not persist all four entered durations');
+          === JSON.stringify([savedDurations]), 'The native full Save did not persist both entered durations');
         h.assert(sql.value(`SELECT COUNT(*) FROM program_provider WHERE ${membershipWhere}`) === '0',
           'The Save did not execute while the writer lacked first-program membership');
         h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE note_id=${revision}
@@ -992,7 +1046,7 @@ async function workflow(s) {
         h.assert(JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${source}`)) === originalNote,
           'The Y-only Save changed the historical source row');
         h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-          AND provider_no=${owner} AND program_id=${defaultProgram}`) === '0'
+          AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`) === '0'
           && otherDrafts() === draftsBefore && providerAndPatients() === identitiesBefore,
         'The Y-only Save changed another draft, provider, patient, or the originating membership');
         h.assert(await editor().inputValue() === text, 'The native Save did not retain the shared editor text');
@@ -1039,16 +1093,10 @@ async function workflow(s) {
         readbackEvidence.afterReload = fingerprint(await editor().inputValue());
         readbackEvidence.full = await page.locator(`#full${revision}`).inputValue();
         h.assert(['true', 'false'].includes(readbackEvidence.full), 'The shared-note view mode is unknown');
-        // Full-view Edit presents its rendered note with one trailing newline.
-        // Keep the stored bytes exact and assert this existing presentation exactly.
-        const presentedText = readbackEvidence.full === 'true' ? `${text.trim()}\n` : text;
-        const [readback, dialogs] = await Promise.all([
-          page.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'edit'),
-          h.withExpectedDialogs(page, () => edit.click(), { accept: true }),
-        ]);
-        await readback.finished();
+        // Native Edit fetches stored text in either view. A newline from the
+        // rendered list must never become part of a subsequent revision.
+        const presentedText = text;
+        const [readback, dialogs] = await editSharedNote(page, edit);
         const returnedEditor = await page.evaluate(({ html, id }) => {
           const document = new DOMParser().parseFromString(html, 'text/html');
           return document.getElementById(`caseNote_note${id}`)?.value ?? null;
@@ -1133,7 +1181,7 @@ async function workflow(s) {
           await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
           await page.evaluate(() => clearAutoSaveTimer());
           h.assert(sql.value(`SELECT HEX(note) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-            AND provider_no=${owner} AND program_id=${defaultProgram} AND note_id=${revision}`)
+            AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId} AND note_id=${revision}`)
             === Buffer.from(compactText, 'utf8').toString('hex').toUpperCase(),
           'The exact compact editor text was not preserved in its Y draft');
           const noteRows = excluded => sql.rows(`SELECT * FROM casemgmt_note
@@ -1180,7 +1228,7 @@ async function workflow(s) {
               && body.get('noteTxt') === compactText && hasChartContext(request, tokens[1]),
             'The false-ack probe did not intercept the exact owned compact save');
             h.assert(durationNames.every(name => body.has(name) && body.getAll(name).every(value => value === '')),
-              'Native Form.serialize did not submit all four cleared duration inputs');
+              'Native Form.serialize did not submit both cleared duration inputs');
             await route.fulfill({ status: 200, contentType: 'text/html',
               body: '<div id="noteIssues" data-saved-note-id="0"></div>' });
           };
@@ -1212,7 +1260,7 @@ async function workflow(s) {
           }
           const compactHash = createHash('sha256').update(compactText).digest('hex');
           const compactDraftId = sql.value(`SELECT id FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-            AND provider_no=${owner} AND program_id=${defaultProgram} AND note_id=${revision}
+            AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId} AND note_id=${revision}
             AND SHA2(note,256)=${q(compactHash)}`);
           h.assert(/^[1-9]\d*$/.test(compactDraftId) && /^FAKE-PW[0-9a-f]{16}$/.test(marker),
             'The compact rollback probe does not identify one owned draft');
@@ -1337,6 +1385,7 @@ DELIMITER ;`);
               WHERE note_id=${compactRevision}`)) === originalLocation,
           'The compact save changed the exact text, writer role, original program or team');
           h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE note_id=${compactRevision}
+            AND hourOfEncTransportationTime=1 AND minuteOfEncTransportationTime=23
             AND ${durationNames.map(name => `${name} IS NULL`).join(' AND ')}`) === '1'
             && JSON.stringify(sql.rows(`SELECT ${durationNames.join(',')} FROM casemgmt_note WHERE note_id=${revision}`))
               === JSON.stringify([savedDurations]),
@@ -1345,7 +1394,7 @@ DELIMITER ;`);
             && JSON.stringify(issueRows()) === originalIssues,
           'The compact save changed a historical/other note or unchanged issue state');
           h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-            AND provider_no=${owner} AND program_id=${defaultProgram}`) === '0'
+            AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`) === '0'
             && otherDrafts() === draftsBefore && providerAndPatients() === identitiesBefore
             && sql.value(`SELECT COUNT(*) FROM program_provider WHERE ${membershipWhere}`) === '0',
           'The compact save consumed another draft or changed provider/patient/membership state');
@@ -1363,7 +1412,7 @@ DELIMITER ;`);
           const inlineDescription = `${marker}-duration-inline-issue`;
           const inlineRole = sql.value(`SELECT r.role_name FROM program_provider pp
             JOIN secRole r ON r.role_no=pp.role_id WHERE pp.provider_no=${owner}
-            AND pp.program_id=${defaultProgram} ORDER BY pp.id LIMIT 1`);
+            AND pp.program_id=${providerDefault} ORDER BY pp.id LIMIT 1`);
           h.assert(inlineRole && inlineRole !== 'NULL'
             && sql.value(`SELECT COUNT(*) FROM issue WHERE code=${q(inlineCode)}`) === '0',
           'The inline issue does not have a valid owned code and originating writer role');
@@ -1385,7 +1434,7 @@ DELIMITER ;`);
           const protectedBefore = protectedClinicalState();
           const readOrmRevision = async (noteId, expectedRevision) => {
             h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_tmpsave WHERE demographic_no=${patient}
-              AND provider_no=${owner} AND program_id=${defaultProgram}`) === '0',
+              AND provider_no=${owner} AND program_id=${defaultProgram} AND id<>${protectedDraftId}`) === '0',
             'The explicit ORM note read has an originating draft that could replace its requested note');
             const readState = () => JSON.stringify([priorNotes([]), protectedClinicalState(true),
               inlineLookupId ? sql.rows(`SELECT * FROM issue WHERE issue_id=${inlineLookupId}`) : []]);
@@ -1453,7 +1502,7 @@ DELIMITER ;`);
             return id;
           };
           const firstText = `${marker}-full-duration-entered H&P + retained`;
-          const entered = ['3', '19', '2', '29'];
+          const entered = ['3', '19'];
           const firstId = await saveFull(firstText, entered, '0');
           const firstRow = JSON.stringify(sql.rows(`SELECT * FROM casemgmt_note WHERE note_id=${firstId}`));
           const firstUuid = sql.value(`SELECT uuid FROM casemgmt_note WHERE note_id=${firstId}`);
@@ -1514,7 +1563,7 @@ DELIMITER ;`);
             const posted = new URLSearchParams(assigned.request().postData() || '');
             h.assert(assigned.status() === 200 && hasChartContext(assigned.request(), tokens[1])
               && durationNames.every(name => posted.has(name) && posted.getAll(name).every(value => value === '')),
-            'Inline issue assignment failed or did not serialize the four cleared duration inputs');
+            'Inline issue assignment failed or did not serialize both cleared duration inputs');
             await page.waitForFunction(() => window.issueUpdatesPending === 0 && !window.issueUpdateFailed);
             await page.evaluate(() => clearAutoSaveTimer());
             const assignedCases = sql.rows(`SELECT id,demographic_no,program_id FROM casemgmt_issue
@@ -1574,7 +1623,7 @@ DELIMITER ;`);
             WHERE id=${caseId} ORDER BY note_id`));
           h.assert(sql.value(`SELECT certain FROM casemgmt_issue WHERE id=${caseId}`) === '0',
             'The owned issue must start uncertain for the rendered-form status-change probe');
-          const stagedDurations = ['4', '21', '1', '37'];
+          const stagedDurations = ['4', '21'];
           for (let index = 0; index < durationNames.length; index++) {
             await page.locator(`[name="${durationNames[index]}"]`).fill(stagedDurations[index]);
           }

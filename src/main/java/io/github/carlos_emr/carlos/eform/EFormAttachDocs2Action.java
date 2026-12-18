@@ -116,10 +116,12 @@ public class EFormAttachDocs2Action extends ActionSupport {
             new TransactionTemplate(
                     SpringUtils.getBean(PlatformTransactionManager.class))
                     .executeWithoutResult(status -> {
+                        // A visible eForm selection takes the patient lock. Do this before
+                        // any other family locks the parent, even for an empty selection.
+                        attachSelections(loggedInInfo, DocumentType.EFORM, eforms, "_eform", effectiveProviderNo, requestIdInt, demographicNoInt);
                         attachSelections(loggedInInfo, DocumentType.DOC, documents, "_edoc", effectiveProviderNo, requestIdInt, demographicNoInt);
                         attachSelections(loggedInInfo, DocumentType.LAB, labs, "_lab", effectiveProviderNo, requestIdInt, demographicNoInt);
                         attachSelections(loggedInInfo, DocumentType.HRM, reports, "_hrm", effectiveProviderNo, requestIdInt, demographicNoInt);
-                        attachSelections(loggedInInfo, DocumentType.EFORM, eforms, "_eform", effectiveProviderNo, requestIdInt, demographicNoInt);
                         attachSelections(loggedInInfo, DocumentType.FORM, forms, "_form", effectiveProviderNo, requestIdInt, demographicNoInt);
                     });
         } catch (IllegalArgumentException e) {

@@ -32,9 +32,16 @@
 
 package io.github.carlos_emr.carlos.managers;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.BitSet;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -60,6 +67,47 @@ public interface ScheduleManager {
      *
      */
     public DayWorkSchedule getDayWorkSchedule(String providerNo, Calendar date);
+
+    /** Reserve a visit for which only the offered schedule code is eligible. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment, char offeredCode) {
+        return bookIfUnoccupied(caller, security, appointment, offeredCode, Set.of(offeredCode));
+    }
+
+    /** Recheck the offered start and every required slot under the selected provider lock. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                     char offeredCode, Set<Character> allowedCodes) {
+        return bookIfUnoccupied(caller, security, appointment, offeredCode, allowedCodes, () -> true);
+    }
+
+    /** Check time-sensitive booking rules after waiting for any concurrent schedule change. */
+    default boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                     char offeredCode, Set<Character> allowedCodes,
+                                     java.util.function.BooleanSupplier withinBookingWindow) {
+        throw new UnsupportedOperationException("This manager cannot reserve appointments");
+    }
+
+    /** Clinic-local minutes blocked for appointment search, without disclosing patient records. */
+    default BitSet getOccupiedMinutes(String providerNo, Date day) {
+        throw new UnsupportedOperationException("This manager cannot check occupied minutes");
+    }
+
+    /** Whether the entire clinic-local window [start, end) is scheduled and unoccupied. */
+    default boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        throw new UnsupportedOperationException("This manager cannot check provider availability");
+    }
+
+    /**
+     * The days from {@code from} to {@code to} (inclusive) on which each provider has an active
+     * schedule row, for all the providers in ONE query. A provider or day not in the result has no
+     * schedule to read, so {@link #getDayWorkSchedule} need not be asked for it. It is a superset: a
+     * listed day can still have no usable schedule (its template is gone), which
+     * {@code getDayWorkSchedule} says.
+     *
+     * @return empty when the days cannot be listed (the caller then reads every day); otherwise a map
+     *     that has no entry for a provider with no scheduled day
+     */
+    public Optional<Map<String, Set<LocalDate>>> getScheduledDays(Collection<String> providerNos, LocalDate from,
+            LocalDate to);
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date);
 
@@ -186,7 +234,7 @@ public interface ScheduleManager {
      * @param loggedInInfo LoggedInInfo the authenticated caller
      * @param updatedAfterThisDateExclusive Date exclusive lower bound on the update timestamp
      * @param itemsToReturn int requested page size; zero returns an empty list
-     * @return List&lt;Appointment&gt; the page, after the provider-specific consent policy
+     * @return List&lt;Appointment&gt; the page, after patient access checks
      */
     public List<Appointment> getAppointmentUpdatedAfterDate(LoggedInInfo loggedInInfo, Date updatedAfterThisDateExclusive, int itemsToReturn);
 

@@ -106,4 +106,22 @@ public final class EchartDisplayPreferences {
     public boolean showOcean() {
         return isEnabled(EchartDisplayPreference.SHOW_OCEAN);
     }
+
+    /**
+     * @return whether this provider wants encounter notes formatted; the clinic property must allow
+     *         it too ({@link EchartDisplayPreferenceResolver#isNoteFormattingShown})
+     */
+    public boolean formatNotes() {
+        return isEnabled(EchartDisplayPreference.FORMAT_NOTES);
+    }
+
+    /** @return whether this provider's charts open in ChartSpace rather than the legacy eChart */
+    public boolean openInChartSpace() {
+        return isEnabled(EchartDisplayPreference.OPEN_IN_CHARTSPACE);
+    }
+
+    /** @return whether ChartSpace boxes open in place on hover, not only on click or keyboard focus */
+    public boolean chartSpaceExpandOnHover() {
+        return isEnabled(EchartDisplayPreference.CHARTSPACE_EXPAND_ON_HOVER);
+    }
 }

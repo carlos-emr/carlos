@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5bbb63fc93ea13de61982408c6a9424150cdd55b",
+  "comparisonSha256": "aedd5b4b459d4a794553b9b1b390a80d472637f328cbf41e58095b5e39bed6e4",
+  "baselineCommit": "f6a4baac4f7b1183700d589169ec0e0498acda8c",
+  "baselineSourceTree": "5bbb63fc93ea13de61982408c6a9424150cdd55b",
+  "baselineReportSha256": "c96452db0a37ef1b6cf7b5cc37719507c43bdb3c01f80e0821e15f9a50feb211",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven run of the growth-graph plotter, graphic factory and eForm PDF servlet unit tests with a fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 48,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactoryUnitTest",
+    "io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphicRourkeUnitTest"
+  ],
+  "baselineTestReportsSha256": "3c11ab90338279fed83ecd6c3b55b3c87e9530ad0da2fd5d55da99f6ec6e9a7a",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/graphic/FrmPdfGraphicRourke.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e9e65e1cb5f848bf008b59f651c06269e6535e15"
+    }
+  }
+}

@@ -155,4 +155,84 @@ class PhsStarHandlerXmlBoundaryUnitTest extends CarlosUnitTestBase {
         assertThat(handler.msg).isNotNull();
         assertThat(new Terser(handler.msg).get("/PID-5-1")).isEqualTo(HostileHl7Xml.FAMILY_NAME);
     }
+    @Test
+    void shouldReadStructuredAndUnformattedXtn_onThePatientHandler() throws Exception {
+        handler.init(hostile.validPipe());
+        var terser = new Terser(handler.msg);
+        terser.set("/PID-13-1", "");
+        terser.set("/PID-13-5", "1");
+        terser.set("/PID-13-6", "416");
+        terser.set("/PID-13-7", "5550100");
+        terser.set("/PID-13-8", "22");
+        terser.set("/PID-14-1", "");
+        terser.set("/PID-14-12", "416-555-0101");
+        assertThat(handler.getPhone()).isEqualTo("+1 416 5550100 x22");
+        assertThat(handler.getBusinessPhone()).isEqualTo("416-555-0101");
+        terser.set("/PID-14-12", "");
+        assertThat(handler.getBusinessPhone()).isEmpty();
+    }
+
+    @Test
+    void shouldPersistStructuredStaffPhonesAndTheFourthRepetition() throws Exception {
+        var tx = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        org.mockito.Mockito.when(tx.getTransaction(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao.class);
+        var existing = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist(41);
+        existing.setFaxNumber("416-555-0100");
+        org.mockito.Mockito.when(dao.getByReferralNo("DUMMY")).thenReturn(existing);
+        var message = new ca.uhn.hl7v2.model.v25.message.MFN_M02();
+        handler.t = new Terser(message);
+        handler.t.set("/MF_STAFF/MFE-1", "MUP");
+        handler.t.set("/MF_STAFF/MFE-4-1", "DUMMY");
+        for (int i = 0; i < 4; i++) handler.t.set("/MF_STAFF/STF-10(" + i + ")-2", "WPN");
+        String phone = "/MF_STAFF/STF-10(0)-";
+        handler.t.set(phone + "3", "PH");
+        handler.t.set(phone + "5", "1");
+        handler.t.set(phone + "6", "604");
+        handler.t.set(phone + "7", "5550123");
+        handler.t.set(phone + "8", "22");
+        handler.t.set("/MF_STAFF/STF-10(3)-3", "FX");
+        handler.t.set("/MF_STAFF/STF-10(3)-12", "604-555-0124");
+        handler.handleStaffMasterFile();
+        org.mockito.Mockito.verify(dao).merge(existing);
+        org.mockito.Mockito.verify(tx).commit(org.mockito.ArgumentMatchers.any());
+        assertThat(existing.phoneNumberAsNumber().stored()).isEqualTo("+16045550123;ext=22");
+        assertThat(existing.faxNumberAsNumber().stored()).isEqualTo("+16045550124");
+    }
+
+    @Test
+    void shouldOmitTheIdentifier_whenMultipleChartsMatch() {
+        var id = new io.github.carlos_emr.carlos.integration.hl7.model.PatientId("synthetic-id", "unit", "MR");
+        var duplicate = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        org.mockito.Mockito.when(demographicDao.getClientsByChartNo("synthetic-id"))
+                .thenReturn(java.util.List.of(duplicate, duplicate));
+        assertThatThrownBy(() -> handler.doKeyMatching(java.util.Map.of("MR", id)))
+                .isInstanceOf(ca.uhn.hl7v2.HL7Exception.class).hasMessageNotContaining("synthetic-id");
+        assertThat(handler.convertToDate("bad-date")).isNull();
+    }
+
+    @Test
+    void shouldRejectAnUnconfiguredRoot_beforeReadingTheMessage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        var source = java.nio.file.Files.createFile(dir.resolve("in.hl7"));
+        var cleaned = new java.util.concurrent.atomic.AtomicInteger();
+        try (var readers = org.mockito.Mockito.mockConstruction(java.io.FileReader.class);
+                var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+            properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+            org.mockito.Mockito.when(config.getProperty("DOCUMENT_DIR")).thenReturn("  ");
+            var uploader = new io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler() {
+                @Override
+                protected void cleanUpload(int fileId) {
+                    cleaned.set(fileId);
+                }
+            };
+            assertThatThrownBy(() -> uploader.parse(null, "unit", source.toString(), 17, "127.0.0.1"))
+                    .isInstanceOf(SecurityException.class);
+            assertThat(readers.constructed()).isEmpty();
+            assertThat(cleaned.get()).isEqualTo(17);
+            assertNoRecordTouched();
+        }
+    }
 }

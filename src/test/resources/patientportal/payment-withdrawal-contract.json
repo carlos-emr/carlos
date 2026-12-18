@@ -1,0 +1,17 @@
+{
+  "job": "payment-settlement",
+  "permission": "portal.payment.withdraw",
+  "method": "POST",
+  "path": "/internal/carlos/patients/1234/payment-withdrawals",
+  "request": {
+    "operation_id": "FAKE-withdraw-operation-1",
+    "invoice_ref": "FAKE-withdraw-ref-1"
+  },
+  "receipt": {
+    "request_id": 1,
+    "demographic_no": 1234,
+    "operation_id": "FAKE-withdraw-operation-1",
+    "invoice_ref": "FAKE-withdraw-ref-1",
+    "state": "withdrawn"
+  }
+}

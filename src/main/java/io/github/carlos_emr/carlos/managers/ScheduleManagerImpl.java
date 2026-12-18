@@ -34,21 +34,32 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.text.SimpleDateFormat;
-import io.github.carlos_emr.carlos.utility.IsoDates;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.Collection;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
-import java.util.TreeMap;
 
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
-import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.utility.IsoDates;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
@@ -61,7 +72,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.AppointmentArchive;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
@@ -69,6 +79,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -79,6 +90,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 
 @Service
 public class ScheduleManagerImpl implements ScheduleManager {
+    private static final int MINUTES_PER_DAY = 24 * 60;
     private static final String APPOINTMENT_ID_AUDIT_PREFIX = "appointmentId=";
 
 
@@ -97,6 +109,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
     private ScheduleDateDao scheduleDateDao;
 
     @Autowired
+    private ProviderDao providerDao;
+
+    @Autowired
     private ScheduleTemplateDao scheduleTemplateDao;
 
     @Autowired
@@ -112,11 +127,32 @@ public class ScheduleManagerImpl implements ScheduleManager {
     private SecurityInfoManager securityInfoManager;
 
     @Autowired
-    private PatientConsentManager patientConsentManager;
-
-    @Autowired
     private AppointmentManager appointmentManager;
 
+    @Override
+    public Optional<Map<String, Set<LocalDate>>> getScheduledDays(Collection<String> providerNos, LocalDate from,
+            LocalDate to) {
+        if (providerNos == null || providerNos.isEmpty() || from == null || to == null || to.isBefore(from)) {
+            return Optional.of(Map.of());
+        }
+        // The schedule dates are calendar days in the server's own zone, as getDayWorkSchedule reads them;
+        // status 'A' is the one it reads. One query for every provider asked about.
+        ZoneId zone = ZoneId.systemDefault();
+        List<ScheduleDate> rows = scheduleDateDao.search_scheduledate_teamp(
+                Date.from(from.atStartOfDay(zone).toInstant()), Date.from(to.atStartOfDay(zone).toInstant()), 'A',
+                new ArrayList<>(providerNos));
+        Map<String, Set<LocalDate>> days = new HashMap<>();
+        for (ScheduleDate row : rows) {
+            Date date = row.getDate();
+            if (date != null && row.getProviderNo() != null) {
+                // A DATE column arrives as java.sql.Date, whose toInstant() always throws.
+                days.computeIfAbsent(row.getProviderNo(), provider -> new HashSet<>()).add(
+                        date instanceof java.sql.Date sqlDate ? sqlDate.toLocalDate()
+                                : date.toInstant().atZone(zone).toLocalDate());
+            }
+        }
+        return Optional.of(days);
+    }
 
     /*Right now the date object passed is converted to a local time.
      *
@@ -150,45 +186,159 @@ public class ScheduleManagerImpl implements ScheduleManager {
             logger.debug("No scheduledate for date requested. providerNo=" + providerNo + ", date=" + date.getTime());
             return (null);
         }
-        String scheduleTemplateName = scheduleDate.getHour();
-
-        // okay this is a mess, the ScheduleTemplate is messed up because no one links there via a PK, they only link there via the name column
-        // and the name column isn't unique... so... we will have to do a search for the right template.
-        // first we'll check under the providersId, if not we'll check under the public id.
-        ScheduleTemplatePrimaryKey scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(providerNo, scheduleTemplateName);
-        ScheduleTemplate scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        if (scheduleTemplate == null) {
-            scheduleTemplatePrimaryKey = new ScheduleTemplatePrimaryKey(ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, scheduleTemplateName);
-            scheduleTemplate = scheduleTemplateDao.find(scheduleTemplatePrimaryKey);
-        }
-
-        //  if it's still null, then ignore it as there's no schedule for the day.
-        if (scheduleTemplate != null) {
-            // time interval
+        if (!hasWorkingHours(scheduleDate)) return dayWorkSchedule;
+        ScheduleTemplate scheduleTemplate = resolveTemplate(providerNo, scheduleDate.getHour());
+        // An empty or malformed day cannot describe a set of equal minute slots.
+        if (scheduleTemplate != null && isValidGrid(scheduleTemplate.getTimecode())) {
             String timecode = scheduleTemplate.getTimecode();
-            int timeSlotDuration = (60 * 24) / timecode.length();
+            int timeSlotDuration = MINUTES_PER_DAY / timecode.length();
             dayWorkSchedule.setTimeSlotDurationMin(timeSlotDuration);
 
-            // sort out designated timeslots and their purpose
-            Calendar timeSlot = (Calendar) date.clone();
-
-            //make sure the appts returned are in local time.
-            timeSlot.setTimeZone(Calendar.getInstance().getTimeZone());
-            timeSlot = DateUtils.truncate(timeSlot, Calendar.DAY_OF_MONTH);
-            TreeMap<Calendar, Character> allTimeSlots = dayWorkSchedule.getTimeSlots();
-
+            // Template indices are local clock times. Adding elapsed minutes to midnight
+            // shifts every slot after a spring or autumn clock change by an hour.
+            ZoneId zone = ZoneId.systemDefault();
+            LocalDate day = date.toInstant().atZone(zone).toLocalDate();
             for (int i = 0; i < timecode.length(); i++) {
-                // ignore _ because that's a blank place holder identifier... also not my fault, just processing what's been already written.
-                if ('_' != timecode.charAt(i)) {
-                    allTimeSlots.put((Calendar) timeSlot.clone(), timecode.charAt(i));
+                char code = timecode.charAt(i);
+                if (!isWorkingSlot(code)) continue;
+                LocalDateTime slot = day.atStartOfDay().plusMinutes((long) i * timeSlotDuration);
+                if (!zone.getRules().getValidOffsets(slot).isEmpty()) {
+                    // The appointment table has local DATE and TIME columns with no offset.
+                    // Offer a repeated wall time only once, choosing its later occurrence
+                    // so a booking can continue into the next hour without moving backwards.
+                    var instant = slot.atZone(zone).withLaterOffsetAtOverlap();
+                    dayWorkSchedule.getTimeSlots().put(GregorianCalendar.from(instant), code);
                 }
-
-                timeSlot.add(GregorianCalendar.MINUTE, timeSlotDuration);
             }
         }
 
         // This method will not log access as the schedule is not private medical data.
         return (dayWorkSchedule);
+    }
+
+    private static boolean hasWorkingHours(ScheduleDate schedule) {
+        return schedule != null && (schedule.getAvailable() == '1' || schedule.getAvailable() == 'Y')
+                && schedule.getHour() != null && !schedule.getHour().isBlank();
+    }
+
+    private static boolean isValidGrid(String codes) {
+        return codes != null && !codes.isBlank() && MINUTES_PER_DAY % codes.length() == 0;
+    }
+
+    private ScheduleTemplate resolveTemplate(String providerNo, String name) {
+        ScheduleTemplate personal = scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(providerNo, name));
+        if (personal != null) return personal;
+        return scheduleTemplateDao.find(new ScheduleTemplatePrimaryKey(
+                ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, name));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isProviderAvailable(String providerNo, LocalDate day, LocalTime start, LocalTime end) {
+        return start.isBefore(end) && hasWorkingWindow(providerNo, day, start, end, null, Set.of())
+                && !oscarAppointmentDao.hasBooking(providerNo, java.sql.Date.valueOf(day),
+                        java.sql.Time.valueOf(start), java.sql.Time.valueOf(end));
+    }
+
+    private boolean isActiveProvider(String providerNo) {
+        var provider = providerDao.getProvider(providerNo);
+        return provider != null && "1".equals(provider.getStatus());
+    }
+
+    private boolean hasWorkingWindow(String providerNo, LocalDate day, LocalTime start, LocalTime end,
+                                     Character offeredCode, Set<Character> allowedCodes) {
+        if (!isActiveProvider(providerNo)) return false;
+        Date date = java.sql.Date.valueOf(day);
+        if (scheduleHolidayDao.find(date) != null) return false;
+        ScheduleDate schedule = scheduleDateDao.findByProviderNoAndDate(providerNo, date);
+        if (!hasWorkingHours(schedule)) return false;
+        ScheduleTemplate template = resolveTemplate(providerNo, schedule.getHour());
+        return template != null && coversInterval(template.getTimecode(), start, end, offeredCode, allowedCodes)
+                && !crossesClockGap(day.atTime(start), day.atTime(end));
+    }
+
+    static boolean crossesClockGap(LocalDateTime start, LocalDateTime end) {
+        ZoneId zone = ZoneId.systemDefault();
+        if (zone.getRules().getValidOffsets(start).isEmpty()) return true;
+        var next = zone.getRules().nextTransition(start.atZone(zone).toInstant());
+        return next != null && next.isGap() && next.getDateTimeBefore().isBefore(end);
+    }
+
+    private static boolean isWorkingSlot(char code) {
+        return code != '_' && !Character.isWhitespace(code);
+    }
+
+    private static boolean cancelledOrAbsent(String status) {
+        // S and V are suffixes on the primary status, e.g. CS or NV.
+        return status != null && (status.startsWith(AppointmentStatus.APPOINTMENT_STATUS_CANCELLED)
+                || status.startsWith(AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW));
+    }
+
+    private static LocalTime clinicTime(Date time) {
+        return new java.sql.Time(time.getTime()).toLocalTime().withSecond(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BitSet getOccupiedMinutes(String providerNo, Date day) {
+        if (!isActiveProvider(providerNo)) {
+            BitSet blocked = new BitSet(MINUTES_PER_DAY);
+            blocked.set(0, MINUTES_PER_DAY);
+            return blocked;
+        }
+        // Read all statuses. SQL comparisons can discard NULL and case-sensitive custom statuses.
+        return occupiedMinutes(oscarAppointmentDao.findDayForAvailability(providerNo, day), day);
+    }
+
+    private static BitSet occupiedMinutes(List<Appointment> appointments, Date day) {
+        BitSet occupied = new BitSet(MINUTES_PER_DAY);
+        // UI, REST, HL7 and BookingWs store the last occupied minute. A 09:00 half hour
+        // occupies 09:00 through 09:29, leaving 09:30 free.
+        for (Appointment appointment : appointments) {
+            // Match hasBooking: only the exact deletion code frees a slot.
+            if ("D".equals(appointment.getStatus()) || cancelledOrAbsent(appointment.getStatus())) continue;
+            if (appointment.getStartTime() == null || appointment.getEndTime() == null) {
+                occupied.set(0, MINUTES_PER_DAY);
+                break;
+            }
+            int from = clinicTime(appointment.getStartTime()).toSecondOfDay() / 60;
+            int through = clinicTime(appointment.getEndTime()).toSecondOfDay() / 60;
+            if (through >= from) {
+                occupied.set(from, through + 1);
+            } else if (appointment.getAppointmentDate() == null) {
+                occupied.set(0, MINUTES_PER_DAY);
+                break;
+            } else if (new java.sql.Date(appointment.getAppointmentDate().getTime()).toLocalDate()
+                    .equals(new java.sql.Date(day.getTime()).toLocalDate())) {
+                // A visit ending before its start clock continues into the next day.
+                occupied.set(from, MINUTES_PER_DAY);
+            } else {
+                occupied.set(0, through + 1);
+            }
+        }
+        return occupied;
+    }
+
+    private boolean isUnoccupied(String providerNo, Date date, LocalTime start, LocalTime last) {
+        BitSet occupied = occupiedMinutes(oscarAppointmentDao.findDayForBooking(providerNo, date), date);
+        int next = occupied.nextSetBit(start.toSecondOfDay() / 60);
+        return next < 0 || next > last.toSecondOfDay() / 60;
+    }
+
+    private static boolean coversInterval(String codes, LocalTime start, LocalTime end,
+                                          Character offeredCode, Set<Character> allowedCodes) {
+        // Index the local wall-clock grid directly, including on daylight-saving days.
+        if (!isValidGrid(codes)) return false;
+        int minutesPerSlot = MINUTES_PER_DAY / codes.length();
+        int first = start.toSecondOfDay() / 60 / minutesPerSlot;
+        if (offeredCode != null && (start.toSecondOfDay() % (60 * minutesPerSlot) != 0
+                || codes.charAt(first) != offeredCode)) return false;
+        int last = (end.toSecondOfDay() - 1) / 60 / minutesPerSlot;
+        for (int i = first; i <= last; i++) {
+            char code = codes.charAt(i);
+            if (!isWorkingSlot(code) || (offeredCode != null && !allowedCodes.contains(code))) return false;
+        }
+        return true;
     }
 
     public List<Appointment> getDayAppointments(LoggedInInfo loggedInInfo, String providerNo, Date date) {
@@ -214,6 +364,47 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return appointmentTypeDao.listAll();
     }
 
+    @Override
+    @Transactional
+    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment, char offeredCode) {
+        return ScheduleManager.super.bookIfUnoccupied(caller, security, appointment, offeredCode);
+    }
+
+    @Override
+    @Transactional
+    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                    char offeredCode, Set<Character> allowedCodes) {
+        return ScheduleManager.super.bookIfUnoccupied(caller, security, appointment, offeredCode, allowedCodes);
+    }
+
+    @Override
+    @Transactional
+    public boolean bookIfUnoccupied(LoggedInInfo caller, Security security, Appointment appointment,
+                                    char offeredCode, Set<Character> allowedCodes,
+                                    java.util.function.BooleanSupplier withinBookingWindow) {
+        String provider = appointment.getProviderNo();
+        // Serialize SOAP bookings for the selected provider. Check before inserting anything,
+        // so a failed conflict read cannot leave a successful or orphaned booking.
+        if (!scheduleDateDao.lockProviderForScheduleChange(provider)) {
+            throw new IllegalArgumentException("Unknown booking provider");
+        }
+        LocalTime start = clinicTime(appointment.getStartTime());
+        LocalTime through = clinicTime(appointment.getEndTime());
+        // The offered slot may predate a closure or schedule edit. Recheck it after
+        // acquiring the same provider lock used by schedule overrides.
+        LocalDate day = new java.sql.Date(appointment.getAppointmentDate().getTime()).toLocalDate();
+        LocalTime end = through.equals(LocalTime.of(23, 59)) ? LocalTime.MAX : through.plusMinutes(1);
+        if (through.isBefore(start) || !hasWorkingWindow(provider, day, start, end, offeredCode, allowedCodes)
+                || !isUnoccupied(provider, java.sql.Date.valueOf(day), start, through)
+                || !withinBookingWindow.getAsBoolean()) {
+            return false;
+        }
+        addAppointment(caller, security, appointment);
+        return true;
+    }
+
+    @Override
+    @Transactional
     public void addAppointment(LoggedInInfo loggedInInfo, Security security, Appointment appointment) {
         appointment.setCreatorSecurityId(security.getSecurityNo());
         appointment.setCreator(security.getUserName());
@@ -394,12 +585,9 @@ public class ScheduleManagerImpl implements ScheduleManager {
     }
 
     public List<Appointment> getAppointmentByDemographicIdUpdatedAfterDate(LoggedInInfo loggedInInfo, Integer demographicId, Date updatedAfterThisDateExclusive) {
-        List<Appointment> results = new ArrayList<Appointment>();
-        ConsentType consentType = patientConsentManager.getProviderSpecificConsent(loggedInInfo);
-        if (patientConsentManager.hasPatientConsented(demographicId, consentType)) {
-            results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
-            LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
-        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(demographicId), "_appointment", "r");
+        List<Appointment> results = oscarAppointmentDao.findByDemographicIdUpdateDate(demographicId, updatedAfterThisDateExclusive);
+        LogAction.addLogSynchronous(loggedInInfo, "ScheduleManager.getAppointmentByDemographicIdUpdatedAfterDate", "demographicId=" + demographicId + " updatedAfterThisDateExclusive=" + updatedAfterThisDateExclusive);
         return (results);
     }
 
@@ -435,17 +623,26 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     public List<Object[]> listAppointmentsByPeriodProvider(LoggedInInfo loggedInInfo, Date sDate, Date eDate, String providers) {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
-        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + df.format(sDate)
-                + "/" + df.format(eDate) + "/" + providers);
+        String sDateFormatted = sDate != null ? df.format(sDate) : "";
+        String eDateFormatted = eDate != null ? df.format(eDate) : "";
+        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + sDateFormatted
+                + "/" + eDateFormatted + "/" + providers);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        List<Integer> providerNos = new ArrayList<Integer>();
-        String[] providersArray = providers.split(",");
-        for (String prv : providersArray) {
-            providerNos.add(Integer.parseInt(prv));
+        List<String> providerNos = new ArrayList<>();
+        if (providers != null) {
+            for (String prv : providers.split(",")) {
+                String trimmed = prv.trim();
+                if (!trimmed.isEmpty()) {
+                    providerNos.add(trimmed);
+                }
+            }
+        }
+        if (providerNos.isEmpty()) {
+            return Collections.emptyList();
         }
 
         List<Object[]> apptsExt = oscarAppointmentDao.listAppointmentsByPeriodProvider(sDate, eDate, providerNos);
@@ -501,7 +698,8 @@ public class ScheduleManagerImpl implements ScheduleManager {
             for (Appointment tempAppointment : existingAppointments) {
                 logger.debug("collision checking existing appt: " + tempAppointment.getId() + ", " + tempAppointment.getStartTimeAsFullDate().getTime() + ", " + tempAppointment.getEndTimeAsFullDate().getTime() + ", " + appointment.getStatus());
 
-                if (tempAppointment.getId().equals(appointment.getId()) || "C".equals(appointment.getStatus()))
+                if (tempAppointment.getId().equals(appointment.getId()) || cancelledOrAbsent(appointment.getStatus())
+                        || cancelledOrAbsent(tempAppointment.getStatus()))
                     continue;
 
                 // there's 4 cases
@@ -539,7 +737,7 @@ public class ScheduleManagerImpl implements ScheduleManager {
                 return true;
             }
         } catch (Exception e) {
-            logger.error("unexpected error, maybe not compatible oscar", e);
+            throw new IllegalStateException("Could not verify appointment conflicts", e);
         }
         return false;
     }
@@ -575,26 +773,13 @@ public class ScheduleManagerImpl implements ScheduleManager {
         return page;
     }
 
-    /** Current appointments in update order; the consent policy applies unless the caller holds the bypass right. */
+    /** Current appointments in update order, filtered by patient access. */
     private AppointmentUpdatePages.Source<Appointment> currentUpdates(LoggedInInfo actor) {
-        boolean unrestrictedConsent = securityInfoManager.hasPrivilege(actor, "_appointment.UpdatedAfterDate", "x", null);
         return new AppointmentUpdatePages.Source<>(
                 (position, batch) -> oscarAppointmentDao.findByUpdateDateAndId(new Date(position.millis()), position.id(), batch),
                 rows -> AppointmentPatientAccess.readable(actor, securityInfoManager,
-                        unrestrictedConsent ? rows : consentFiltered(actor, rows), Appointment::getDemographicNo),
+                        rows, Appointment::getDemographicNo),
                 Appointment::getUpdateDateTime, Appointment::getId);
-    }
-
-    private List<Appointment> consentFiltered(LoggedInInfo actor, List<Appointment> rows) {
-        List<? extends io.github.carlos_emr.carlos.commn.model.DemographicData> permitted =
-                patientConsentManager.filterProviderSpecificConsent(actor, rows);
-        if (permitted == null) throw new IllegalStateException("Schedule consent policy returned no result");
-        List<Appointment> result = new ArrayList<>(permitted.size());
-        for (var row : permitted) {
-            if (!(row instanceof Appointment appointment)) throw new IllegalStateException("Invalid schedule consent result type");
-            result.add(appointment);
-        }
-        return result;
     }
 
     private AppointmentUpdatePage<AppointmentArchive> archiveUpdatePage(LoggedInInfo actor, Date after, int afterId, int limit) {

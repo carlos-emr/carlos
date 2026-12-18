@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "4f4860a524296bb01c3b33b640324d5cd3be81e7"
+  },
+  "evidenceSha256": "1ed7a5c076233519319ba50fd93c447a9344fb1c07c0519faf0caa4218abb2ef"
+}

@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
@@ -49,7 +48,6 @@ import org.mockito.MockitoAnnotations;
 
 import java.time.Year;
 import java.util.ArrayList;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -68,7 +66,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("web")
 @Tag("demographic")
-class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
+class DemographicAdd2ActionTest extends CarlosWebTestBase {
 
     private static final String TEST_PROVIDER = "999998";
     private DemographicAdd2Action action;
@@ -83,8 +81,7 @@ class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicAdd2Action(mockSecurityInfoManager);
-
+        action = new DemographicAdd2Action();
     }
 
     @Nested
@@ -190,7 +187,7 @@ class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
         /** Registers all SpringUtils beans needed by execute(). */
         private void registerSpringBeans() {
             replaceSpringUtilsBean(OscarLogDao.class, mockOscarLogDao);
-            replaceSpringUtilsBean(CountryCodeDao.class, mockCountryCodeDao);
+            replaceSpringUtilsBean(MasterRecordCountries.class, new MasterRecordCountries(mockCountryCodeDao));
             replaceSpringUtilsBean(UserPropertyDAO.class, mockUserPropertyDAO);
             replaceSpringUtilsBean(ProviderDao.class, mockProviderDao);
             replaceSpringUtilsBean(PatientConsentManager.class, mockPatientConsentManager);
@@ -207,7 +204,7 @@ class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
         private void stubDefaultBehaviour() {
             when(mockCountryCodeDao.getAllCountryCodes()).thenReturn(new ArrayList<>());
             when(mockProviderDao.getActiveProvidersByRole(anyString())).thenReturn(new ArrayList<>());
-            lenient().when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(new ArrayList<>());
             // No UserProperty for HC_Type by default — exercises the fallback path
             when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(null);
         }
@@ -218,6 +215,14 @@ class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
             String result = executeAction(action);
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        @Test
+        void shouldKeepTheScriptAndDirectoryOptionsOnPhonePostback() throws Exception {
+            mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
+            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(mockRequest.getAttribute("recordScripts")).isInstanceOf(MasterRecordScriptOptions.class);
+            assertThat(mockRequest.getAttribute("countryList")).isEqualTo(java.util.List.of());
         }
 
         @Test
@@ -338,23 +343,24 @@ class DemographicAdd2ActionUnitTest extends CarlosWebTestBase {
         }
 
         @Test
-        @DisplayName("should offer only active consent types on the add-patient form when module is enabled")
-        void shouldOfferOnlyActiveConsentTypes_whenConsentModuleEnabled() throws Exception {
-            // USE_NEW_PATIENT_CONSENT_MODULE=true in carlos.properties. The save path only records answers
-            // for active consent types, so an inactive one on the form would show wording that is not in
-            // use (for example a draft awaiting sign-off) and silently discard the answer.
-            ConsentType active = new ConsentType();
-            active.setType("active_consent");
-            active.setActive(true);
-            ConsentType inactive = new ConsentType();
-            inactive.setType("inactive_consent");
-            inactive.setActive(false);
-            when(mockPatientConsentManager.getConsentTypes()).thenReturn(List.of(active, inactive));
-            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(List.of(active));
-
+        @DisplayName("should load consent types from PatientConsentManager when module is enabled")
+        void shouldLoadConsentTypes_whenConsentModuleEnabled() throws Exception {
+            var active = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            active.setType("consentToContact");
+            var retired = new io.github.carlos_emr.carlos.commn.model.ConsentType();
+            retired.setType(" PROVIDER_CONSENT_FILTER ");
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active, retired));
             executeAction(action);
 
-            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(List.of(active));
+            verify(mockPatientConsentManager).getActiveConsentTypes();
+            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
+        }
+
+        @Test
+        void shouldRenderAnEmptyConsentListWhenThereAreNoConfiguredTypes() throws Exception {
+            when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(null);
+            executeAction(action);
+            assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
         }
     }
 }

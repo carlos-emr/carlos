@@ -97,6 +97,60 @@ async function workflow(s) {
     await edit();
     h.assert(await master.locator('[name="postal"]').inputValue() === 'K1A 0B1', 'Reopening lost the valid postal correction');
   });
+
+  await s.step('Canadian lookup keeps the draft on failure and saves only the selected civic address', async () => {
+    const api = '**/demographic/MasterRecordAddress*';
+    const panel = master.locator('.record-address-picker').first();
+    const query = panel.locator('input[type="search"]');
+    const status = panel.locator('[role="status"]');
+    const street = master.locator('[name="address"]');
+    const residential = master.locator('[name="residentialAddress"]');
+    const before = await residential.inputValue();
+    const requests = [];
+    await master.route(api, route => {
+      const request = route.request();
+      const value = new URLSearchParams(request.postData()).get('term');
+      requests.push([request.method(), value, request.url().includes(value)]);
+      if (value === 'K1A0A2') return route.fulfill({json: {invalid: true}});
+      return route.fulfill({json: value === 'K1A0A3' ? [] : [
+        {address: '42 EXAMPLE ST W', city: 'OTTAWA', province: 'ON', postal: 'K1A 0A1'}
+      ]});
+    });
+    try {
+      await street.fill('6-1 Draft St');
+      const open = master.locator('.record-address-open').first();
+      await open.press('Space');
+      await query.fill('K1A0A2');
+      await query.press('Escape');
+      await panel.waitFor({state: 'hidden'});
+      h.assert(await open.evaluate(el => el === document.activeElement), 'Escape did not return to address search');
+      h.assert(await street.inputValue() === '6-1 Draft St', 'Cancelling the search changed the draft');
+      await open.press('Enter');
+      await query.waitFor({state: 'visible'});
+      await query.fill('K1A0A2');
+      await query.press('Enter');
+      await status.filter({hasText: 'Try again'}).waitFor();
+      await query.fill('K1A0A3');
+      await query.press('Enter');
+      await status.filter({hasText: 'No matches'}).waitFor();
+      await query.fill('K1A0A1');
+      await query.press('Enter');
+      const result = panel.locator('li button').first();
+      await result.waitFor();
+      h.assert(await street.inputValue() === '6-1 Draft St', 'A lookup changed the unconfirmed street');
+      await result.press('Enter');
+      h.assert(await street.inputValue() === '6-42 EXAMPLE ST W', 'The selected street lost the unit');
+      h.assert(await residential.inputValue() === before, 'Mailing selection changed the residential address');
+      h.assert(requests.length === 3 && requests.every(([method, value, inUrl]) =>
+        method === 'POST' && value && !inUrl), 'A term left the POST body or the wrong lookup ran');
+      await save();
+      await edit();
+      h.assert(await street.inputValue() === '6-42 EXAMPLE ST W' && storedPostal() === 'K1A 0A1',
+        'The selected postal address did not round trip');
+    } finally {
+      await master.unroute(api);
+    }
+  });
 }
 
 module.exports = { workflow };

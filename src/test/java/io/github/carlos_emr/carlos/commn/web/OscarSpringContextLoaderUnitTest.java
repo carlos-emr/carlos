@@ -64,27 +64,26 @@ class OscarSpringContextLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should append listed modules after the core contexts in the order given")
+    @DisplayName("should append surviving modules in listed order and skip retired Caisi")
     void shouldAppendModulesAfterCoreContexts_inListedOrder() {
-        assertThat(OscarSpringContextLoader.resolveConfigLocations("Fax,Caisi"))
+        assertThat(OscarSpringContextLoader.resolveConfigLocations("Fax,HRM,Caisi"))
                 .containsExactly(MAIN, REST,
                         "classpath:applicationContextFax.xml",
-                        "classpath:applicationContextCaisi.xml");
+                        "classpath:applicationContextHRM.xml");
     }
 
     @Test
-    @DisplayName("should load the OAuth REST context once when a legacy configuration lists REST")
+    @DisplayName("should load the OAuth REST context once when a legacy configuration lists REST and retired Caisi")
     void shouldLoadRestContextOnce_whenLegacyConfigListsRest() {
         assertThat(OscarSpringContextLoader.resolveConfigLocations("REST,Caisi, REST"))
-                .containsExactly(MAIN, REST, "classpath:applicationContextCaisi.xml");
+                .containsExactly(MAIN, REST);
     }
 
     @Test
-    @DisplayName("should trim names and skip blank and repeated entries")
+    @DisplayName("should trim names, skip blank and retired entries, and deduplicate surviving entries")
     void shouldTrimAndDeduplicate_withPaddedAndBlankEntries() {
-        assertThat(OscarSpringContextLoader.resolveConfigLocations(" Caisi , ,HRM,Caisi "))
+        assertThat(OscarSpringContextLoader.resolveConfigLocations(" Caisi , ,HRM,HRM,Caisi "))
                 .containsExactly(MAIN, REST,
-                        "classpath:applicationContextCaisi.xml",
                         "classpath:applicationContextHRM.xml");
     }
 

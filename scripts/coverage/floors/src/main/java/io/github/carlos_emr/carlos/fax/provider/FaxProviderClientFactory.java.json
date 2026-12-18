@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxProviderClientFactory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "07c401b3665cecabebb0e685040531f8276f07d1"
+  },
+  "evidenceSha256": "1dee05c92b59d9206482d1ec004775e90dbd3ed0a26a99ae2fa2f64244a1545b"
+}

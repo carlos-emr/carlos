@@ -80,6 +80,14 @@ class ViewEFormShowData2ActionUnitTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/efmshowform_data.jsp"))
                 .thenReturn(mockDispatcher);
 
+        when(mockRequest.getParameter("demographic_no")).thenReturn("123");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "r", "123")).thenReturn(true);
+        var forms = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class);
+        var form = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        form.setDemographicId(123);
+        when(forms.find(12)).thenReturn(form);
+        when(mockRequest.getParameter("fdid")).thenReturn("12");
         action = new ViewEFormShowData2Action();
     }
 
@@ -114,5 +122,19 @@ class ViewEFormShowData2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> action.execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
+    }
+
+    @Test
+    void shouldRejectSavedForm_whenRequestedChartDiffers() {
+        when(mockRequest.getParameter("demographic_no")).thenReturn("124");
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
+    }
+
+    @Test
+    void shouldRejectForm_whenPatientIsRestricted() {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(false);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockDispatcher);
     }
 }

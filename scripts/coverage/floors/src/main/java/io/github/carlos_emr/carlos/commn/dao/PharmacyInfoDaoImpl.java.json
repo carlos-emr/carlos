@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PharmacyInfoDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.0,
+    "instructions": 70.58823529411765,
+    "branches": 100.0,
+    "sourceBlob": "5729a8a0228125f352caa406d15699c879d6e5b3"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

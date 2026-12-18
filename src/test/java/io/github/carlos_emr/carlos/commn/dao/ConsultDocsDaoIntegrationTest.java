@@ -21,16 +21,17 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,8 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Date;
 import java.util.List;
 
@@ -66,13 +65,16 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
     private ConsultDocsDao consultDocsDao;
 
     @Autowired
-    private EFormDataDao eFormDataDao;
+    private EFormDocsDao eFormDocsDao;
 
-    @PersistenceContext(unitName = "entityManagerFactory")
-    private EntityManager entityManager;
+    @Autowired
+    private EFormDataDao eFormDataDao;
 
     private static final String PROVIDER_NO = "999001";
     private static final String INSERT_DEMOGRAPHIC_SQL = "INSERT INTO demographic (demographic_no, first_name, last_name, sex, provider_no, patient_status) VALUES (:id, 'Test', 'Patient', 'M', :providerNo, 'AC')";
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
     private ConsultDocs createConsultDoc(int requestId, int documentNo, String docType, String deleted) {
         return createConsultDoc(requestId, documentNo, docType, deleted, null);
@@ -83,6 +85,7 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         doc.setRequestId(requestId);
         doc.setDocumentNo(documentNo);
         doc.setDocType(docType);
+        doc.setProviderNo(PROVIDER_NO);
         doc.setDeleted(deleted);
         doc.setLabType(labType);
         // Read/filter fixtures include pre-migration bare lab rows. New lab writes are
@@ -111,26 +114,6 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         entityManager.persist(consult);
         entityManager.flush();
         return consult;
-    }
-
-    private EFormData createEFormData(int demographicNo, boolean patientIndependent) {
-        Date now = new Date();
-        EFormData eFormData = new EFormData();
-        eFormData.setDemographicId(demographicNo);
-        eFormData.setFormId(1);
-        eFormData.setFormName("TestForm");
-        eFormData.setSubject("Test Subject");
-        eFormData.setCurrent(true);
-        eFormData.setFormDate(now);
-        eFormData.setFormTime(now);
-        eFormData.setProviderNo(PROVIDER_NO);
-        eFormData.setFormData("<form>test</form>");
-        eFormData.setShowLatestFormOnly(false);
-        eFormData.setPatientIndependent(patientIndependent);
-        eFormData.setRoleType("");
-        entityManager.persist(eFormData);
-        entityManager.flush();
-        return eFormData;
     }
 
     private Document createDocument(char status) {
@@ -191,6 +174,26 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         entityManager.flush();
     }
 
+    /** A saved eForm instance owning attachments in the {@code eform_docs} tests. */
+    private EFormData createEFormData(int demographicNo, boolean patientIndependent) {
+        Date now = new Date();
+        EFormData eFormData = new EFormData();
+        eFormData.setDemographicId(demographicNo);
+        eFormData.setFormId(1);
+        eFormData.setFormName("TestForm");
+        eFormData.setSubject("Test Subject");
+        eFormData.setCurrent(true);
+        eFormData.setFormDate(now);
+        eFormData.setFormTime(now);
+        eFormData.setProviderNo(PROVIDER_NO);
+        eFormData.setFormData("<form>test</form>");
+        eFormData.setShowLatestFormOnly(false);
+        eFormData.setPatientIndependent(patientIndependent);
+        eFormData.setRoleType("");
+        entityManager.persist(eFormData);
+        entityManager.flush();
+        return eFormData;
+    }
 
     @Nested
     @DisplayName("CRUD operations")
@@ -472,5 +475,58 @@ public class ConsultDocsDaoIntegrationTest extends CarlosTestBase {
         private ConsultDocs wrongPatientLab;
         private ConsultDocs activeFormWithMissingTarget;
         private ConsultDocs activeHrmWithMissingTarget;
+    }
+
+    /**
+     * The attachments that point at one document, which an eForm revision moves to its new fdid
+     * (EFormInstanceService). Both lookups must find every active row naming the document, in
+     * every packet or eForm, and nothing else.
+     */
+    @Nested
+    @DisplayName("findActiveByAttachedDocumentForUpdate")
+    class AttachedDocumentLookup {
+
+        @Test
+        @DisplayName("should find every active consultation attachment of the document, across requests, in id order")
+        void shouldFindActiveConsultAttachments_ofDocumentAcrossRequests() {
+            ConsultDocs first = createConsultDoc(701, 5, ConsultDocs.DOCTYPE_EFORM, null);
+            ConsultDocs second = createConsultDoc(702, 5, ConsultDocs.DOCTYPE_EFORM, null);
+            createConsultDoc(703, 5, ConsultDocs.DOCTYPE_EFORM, ConsultDocs.DELETED); // removed from its packet
+            createConsultDoc(704, 5, ConsultDocs.DOCTYPE_DOC, null);                  // document 5, not eForm 5
+            createConsultDoc(705, 6, ConsultDocs.DOCTYPE_EFORM, null);                // another eForm
+
+            List<ConsultDocs> found = consultDocsDao.findActiveByAttachedDocumentForUpdate(ConsultDocs.DOCTYPE_EFORM, 5);
+
+            assertThat(found).extracting(ConsultDocs::getId).containsExactly(first.getId(), second.getId());
+        }
+
+        @Test
+        @DisplayName("should find every active eForm attachment of the document owned by current eForms, excluding retired owners, in id order")
+        void shouldFindActiveEFormAttachments_ofDocumentAcrossEForms() {
+            EFormData currentFirst = createEFormData(100, false);
+            EFormData currentSecond = createEFormData(100, false);
+            EFormData currentForDeleted = createEFormData(100, false);
+            EFormData currentForDoc = createEFormData(100, false);
+            EFormData currentForOther = createEFormData(100, false);
+            EFormData retiredOwner = createEFormData(100, false);
+            retiredOwner.setCurrent(false);
+            entityManager.merge(retiredOwner);
+
+            EFormDocs first = new EFormDocs(currentFirst.getId(), 5, EFormDocs.DOCTYPE_EFORM, PROVIDER_NO);
+            eFormDocsDao.persist(first);
+            EFormDocs second = new EFormDocs(currentSecond.getId(), 5, EFormDocs.DOCTYPE_EFORM, PROVIDER_NO);
+            eFormDocsDao.persist(second);
+            EFormDocs deleted = new EFormDocs(currentForDeleted.getId(), 5, EFormDocs.DOCTYPE_EFORM, PROVIDER_NO);
+            deleted.setDeleted(EFormDocs.DELETED);
+            eFormDocsDao.persist(deleted);
+            eFormDocsDao.persist(new EFormDocs(currentForDoc.getId(), 5, EFormDocs.DOCTYPE_DOC, PROVIDER_NO));
+            eFormDocsDao.persist(new EFormDocs(currentForOther.getId(), 6, EFormDocs.DOCTYPE_EFORM, PROVIDER_NO));
+            eFormDocsDao.persist(new EFormDocs(retiredOwner.getId(), 5, EFormDocs.DOCTYPE_EFORM, PROVIDER_NO));
+            entityManager.flush();
+
+            List<EFormDocs> found = eFormDocsDao.findActiveByAttachedDocumentForUpdate(EFormDocs.DOCTYPE_EFORM, 5);
+
+            assertThat(found).extracting(EFormDocs::getId).containsExactly(first.getId(), second.getId());
+        }
     }
 }

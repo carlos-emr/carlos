@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRefusedException.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "01505c51f060834653540a2c603bed92510dd310"
+  },
+  "evidenceSha256": "f77c02b64df386175e3b8536854bb4146897aea28f7736975b2f02baa8e8eb20"
+}

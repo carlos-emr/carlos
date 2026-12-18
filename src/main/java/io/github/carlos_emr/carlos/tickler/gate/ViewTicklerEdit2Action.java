@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -69,6 +70,15 @@ public final class ViewTicklerEdit2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_tickler)");
         }
 
+        String id = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("tickler_no"));
+        if (id == null) throw new SecurityException("Invalid tickler");
+        var tickler = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class)
+                .getTickler(loggedInInfo, Integer.valueOf(id));
+        if (tickler == null || tickler.getDemographicNo() == null || tickler.getDemographicNo() <= 0) {
+            throw new SecurityException("Tickler is not available");
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, tickler.getDemographicNo().toString(), "_tickler", "w");
+        request.setAttribute("authorizedTickler", tickler);
         return SUCCESS;
     }
 }

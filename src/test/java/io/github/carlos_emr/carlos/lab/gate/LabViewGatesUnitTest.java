@@ -134,6 +134,15 @@ class LabViewGatesUnitTest extends CarlosUnitTestBase {
 
     private void grant(String level) {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", level, null)).thenReturn(true);
+        request.setParameter("demographic_no", "42");
+        request.setParameter("demographicNo", "42");
+        request.setParameter("pid", "7");
+        var links = createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class);
+        var link = new io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link();
+        link.setDemographicNo(42);
+        org.mockito.Mockito.lenient().when(links.find(7)).thenReturn(link);
+        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", level, "42")).thenReturn(true);
+        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
     }
 
     // ---- the five read gates ---------------------------------------------------------------------------------

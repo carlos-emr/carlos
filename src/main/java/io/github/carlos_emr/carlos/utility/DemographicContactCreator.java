@@ -54,8 +54,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class DemographicContactCreator {
 
     static Logger logger = MiscUtils.getLogger();
-    private static ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     public static List<DemographicContact> addContactDetailsToDemographicContact(List<DemographicContact> demographicContactList) {
         return fillContactNames(demographicContactList);
@@ -150,7 +148,8 @@ public class DemographicContactCreator {
         // same instance again (MRP, member-by-role), and a row removed in between must not
         // leave the first lookup's values behind.
         if (demographicContact.getType() == DemographicContact.TYPE_CONTACT) {
-            contact = contactDao.find(Integer.parseInt(demographicContact.getContactId()));
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
+            contact = id == null ? null : contactDao.find(id.intValue());
             if (contact == null) {
                 logger.warn("Health care team link {} names a contact that no longer exists",
                         () -> LogSafe.sanitizeObject(demographicContact.getId()));
@@ -163,7 +162,8 @@ public class DemographicContactCreator {
         }
 
         if (demographicContact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-            professionalSpecialist = professionalSpecialistDao.find(Integer.parseInt(demographicContact.getContactId()));
+            Integer id = ContactIds.numeric(demographicContact.getContactId());
+            professionalSpecialist = id == null ? null : professionalSpecialistDao.find(id.intValue());
             if (professionalSpecialist == null) {
                 logger.warn("Health care team link {} names a directory specialist that no longer exists",
                         () -> LogSafe.sanitizeObject(demographicContact.getId()));
@@ -240,7 +240,8 @@ public class DemographicContactCreator {
             firstName = professionalSpecialist.getFirstName();
             lastName = professionalSpecialist.getLastName();
             email = professionalSpecialist.getEmailAddress();
-            residencePhone = professionalSpecialist.getPhoneNumber();
+            residencePhone = professionalSpecialist.getPrivatePhoneNumber();
+            cellPhone = professionalSpecialist.getCellPhoneNumber();
             workPhone = professionalSpecialist.getPhoneNumber();
             fax = professionalSpecialist.getFaxNumber();
             cpso = professionalSpecialist.getReferralNo();
@@ -260,6 +261,11 @@ public class DemographicContactCreator {
         contact.setDeleted(deleted);
         contact.setCellPhone(cellPhone);
         contact.setWorkPhone(workPhone);
+        var number = contact.workPhoneAsNumber();
+        if (number.isNumber() && !number.extension().isEmpty()) {
+            contact.setWorkPhone(number.withoutExtension().stored());
+            contact.setWorkPhoneExtension(number.extension());
+        }
         contact.setResidencePhone(residencePhone);
         contact.setFax(fax);
         contact.setEmail(email);
@@ -279,6 +285,7 @@ public class DemographicContactCreator {
      * @throws SecurityException without {@code _demographic} read rights
      */
     public static ProfessionalSpecialist convertProfessionalContactAsProfessionalSpecialist(LoggedInInfo loggedInInfo, ProfessionalContact contact) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -301,26 +308,57 @@ public class DemographicContactCreator {
         // edits are merged into it. Never use this for a Contact-table contact: its id names no
         // specialist. A consultation letter uses ProfessionalSpecialist.healthCareTeamConsultant.
         if (contactId > 0) {
-            professionalSpecialist = professionalSpecialistDao.find(contactId);
+            professionalSpecialist = SpringUtils.getBean(ProfessionalSpecialistDao.class).find(contactId);
         } else {
             professionalSpecialist = new ProfessionalSpecialist();
         }
 
-        String originalAddress = contactId > 0 ? professionalSpecialist.getStreetAddress() : null;
+        copySpecialistDetails(contact, professionalSpecialist);
+        professionalSpecialist.setPhoneNumber(workPhone == null ? null
+                : workExt == null ? workPhone : workPhone + " ext " + workExt);
+        professionalSpecialist.setFaxNumber(contact.getFax());
+        professionalSpecialist.setPrivatePhoneNumber(contact.getResidencePhone());
+        professionalSpecialist.setCellPhoneNumber(contact.getCellPhone());
+        return professionalSpecialist;
+    }
+
+    /** The same transient controls used to draw a directory specialist in the health-care-team editor. */
+    public static io.github.carlos_emr.carlos.phone.PhoneColumnForm specialistPhones(
+            jakarta.servlet.http.HttpServletRequest request, ProfessionalSpecialist row) {
+        Contact shown = buildContact(row);
+        var form = new io.github.carlos_emr.carlos.phone.PhoneColumnForm(request, "professionalSpecialists",
+                "demographic.contactForm.note");
+        String label = "demographic.contactForm.";
+        form.addJoined("phone", "pcontact.workPhone", label + "workPhone", shown.getWorkPhone(),
+                "pcontact.workPhoneExtension", label + "ext", shown.getWorkPhoneExtension(), row.getPhoneNumber(),
+                row::setPhoneNumber, () -> row.getPhoneNumber() == null ? null : row.phoneNumberAsNumber().stored());
+        form.add("privatePhoneNumber", "pcontact.residencePhone", label + "resPhone", shown.getResidencePhone(),
+                row::setPrivatePhoneNumber, () -> row.privatePhoneNumberAsNumber().stored());
+        form.add("cellPhoneNumber", "pcontact.cellPhone", label + "cellPhone", shown.getCellPhone(),
+                row::setCellPhoneNumber, () -> row.cellPhoneNumberAsNumber().stored());
+        form.add("fax", "pcontact.fax", label + "fax", shown.getFax(), row::setFaxNumber,
+                () -> row.getFaxNumber() == null ? null : row.faxNumberAsNumber().stored());
+        return form;
+    }
+
+    /** Copy the non-phone fields of the authorized directory specialist editor. */
+    public static void copySpecialistDetails(LoggedInInfo info, ProfessionalContact contact, ProfessionalSpecialist row) {
+        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        if (!securityInfoManager.hasPrivilege(info, "_demographic", "r", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        copySpecialistDetails(contact, row);
+    }
+
+    private static void copySpecialistDetails(ProfessionalContact contact, ProfessionalSpecialist professionalSpecialist) {
+        String originalAddress = professionalSpecialist.getStreetAddress();
         String updatedAddress = SpecialistContactAddress.write(originalAddress, contact);
         if (!java.util.Objects.equals(originalAddress, updatedAddress)) professionalSpecialist.setStreetAddress(updatedAddress);
         professionalSpecialist.setFirstName(contact.getFirstName());
         professionalSpecialist.setLastName(contact.getLastName());
         professionalSpecialist.setEmailAddress(contact.getEmail());
-        professionalSpecialist.setPhoneNumber(workPhone == null ? null
-                : workExt == null ? workPhone : workPhone + " ext " + workExt);
-        professionalSpecialist.setFaxNumber(contact.getFax());
         professionalSpecialist.setReferralNo(contact.getCpso() == null ? null : contact.getCpso().trim());
         professionalSpecialist.setSpecialtyType(contact.getSpecialty());
-        professionalSpecialist.setPrivatePhoneNumber(contact.getResidencePhone());
-        professionalSpecialist.setCellPhoneNumber(contact.getCellPhone());
-
-        return professionalSpecialist;
     }
 
     /**

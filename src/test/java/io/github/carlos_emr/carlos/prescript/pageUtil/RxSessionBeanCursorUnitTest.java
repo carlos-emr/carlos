@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.prescript.data.RxAllergyWarningWorker;
+import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -208,5 +211,55 @@ class RxSessionBeanCursorUnitTest extends CarlosUnitTestBase {
 
         assertThat(bean.getCurrentStashItem()).isSameAs(third);
         assertThat(other.getStashIndex()).isEqualTo(-1);
+    }
+
+    @Test
+    void shouldJoinExistingWorker_whenCodeHasAnInflightAllergyCheck() throws Exception {
+        var config = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(config.getBooleanProperty("RX_ALLERGY_CHECKING", "yes")).thenReturn(true);
+        try (var properties = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            properties.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(config);
+            var expected = new io.github.carlos_emr.carlos.commn.model.Allergy[0];
+            var worker = new io.github.carlos_emr.carlos.prescript.data.RxAllergyWarningWorker() {
+                @Override public void run() { bean.addAllergyWarnings("A", expected); }
+            };
+            // Begin producing the result only after the cache miss and worker lookup.
+            var workers = new java.util.Hashtable<String, Thread>() {
+                @Override public synchronized Thread get(Object key) {
+                    Thread found = super.get(key);
+                    if (found != null) found.start();
+                    return found;
+                }
+            };
+            org.springframework.test.util.ReflectionTestUtils.setField(bean, "workingAllergyWarnings", workers);
+            bean.addToWorkingAllergyWarnings("A", worker);
+            assertThat(bean.getAllergyWarnings(null, "A")).isSameAs(expected);
+            worker.join();
+        }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldAllowAnotherLookup_whenAllergyCheckFailsOrReturnsNull(boolean throwsException) {
+        var active = new Allergy[0];
+        var worker = new RxAllergyWarningWorker(bean, "A", active);
+        bean.addToWorkingAllergyWarnings("A", worker);
+        try (var calls = org.mockito.Mockito.mockConstruction(RxDrugData.class, (data, context) -> {
+            var lookup = org.mockito.Mockito.when(data.getAllergyWarnings(org.mockito.ArgumentMatchers.eq("A"),
+                    org.mockito.ArgumentMatchers.same(active), org.mockito.ArgumentMatchers.anyList()));
+            if (throwsException) lookup.thenThrow(new IllegalStateException("unavailable"));
+            else lookup.thenReturn(null);
+        })) {
+            worker.run();
+            assertThat(calls.constructed()).hasSize(1);
+            var working = (java.util.Map<?, ?>) org.springframework.test.util.ReflectionTestUtils
+                    .getField(bean, "workingAllergyWarnings");
+            assertThat(working).isEmpty();
+            var replacement = new RxAllergyWarningWorker(bean, "A", active);
+            bean.addToWorkingAllergyWarnings("A", replacement);
+            bean.removeFromWorkingAllergyWarnings("A", worker);
+            assertThat(working.get("A")).isSameAs(replacement);
+        }
     }
 }

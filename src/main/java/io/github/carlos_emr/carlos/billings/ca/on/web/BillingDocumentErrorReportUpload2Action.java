@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimBatchAcknowledgementReportParser;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportParser;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileImportException;
@@ -74,6 +75,13 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
     private static final String CONFIG_ERROR_MESSAGE = "MOH report directory is not configured.";
     private static final String FILE_ACCESS_ERROR_MESSAGE = "MOH report file could not be read.";
     private static final String IMPORT_ERROR_MESSAGE = "MOH report import failed; no rows were saved.";
+    /** The report kinds {@code getData} reads, by leading file-name letter (case-sensitive). */
+    private static final String SUPPORTED_REPORT_PREFIXES = "EFBXRL";
+    /**
+     * Request attribute {@code billingEAreport.jsp} reads: the stored name of an upload that was
+     * not copied to the MOH inbox because the inbox holds a different file under that name.
+     */
+    static final String INBOX_NAME_TAKEN_ATTRIBUTE = "reportInboxNameTaken";
 
     private final SecurityInfoManager securityInfoManager;
     private final BatchEligibilityDao batchEligibilityDao;
@@ -118,24 +126,38 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
                 addActionError("No report file was uploaded.");
                 return ERROR;
             }
+            // Only a supported report is written: an unsupported name used to be stored in
+            // DOCUMENT_DIR and the inbox before getData refused it. Case-sensitive, as getData is.
+            String uploadedName = org.apache.commons.io.FilenameUtils.getName(file1FileName);
+            if (StringUtils.isEmpty(uploadedName) || SUPPORTED_REPORT_PREFIXES.indexOf(uploadedName.charAt(0)) < 0) {
+                MiscUtils.getLogger().warn("Refused an MOH report upload with unsupported prefix: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(uploadedName));
+                addActionError(getText("errors.incorrectFileFormat"));
+                return ERROR;
+            }
             SaveReportFileResult saveResult = saveFileDetailed(file1, file1FileName);
             if (!saveResult.success()) {
                 addActionError(saveResult.operatorMessage());
                 return ERROR;
-            } else {
-                MohReportReadResult readResult = getData(loggedInInfo, file1FileName, "DOCUMENT_DIR", request);
-                if (readResult.success()) {
-                    // Use FilenameUtils to safely extract just the filename for report type check
-                    String baseName = org.apache.commons.io.FilenameUtils.getName(file1FileName);
-                    // Ministry "L*" files are the outside-use report variant
-                    // and keep their own JSP path for historical rendering.
-                    return (baseName != null && baseName.startsWith("L")) ? "outside" : SUCCESS;
-                }
-                else {
-                    addActionError(readResult.operatorMessage());
+            }
+            String storedName = saveResult.storedName();
+            if (saveResult.inboxCopy() == MohFileStore.InboxCopy.NAME_TAKEN) {
+                if (storedName.startsWith("L")) {
+                    // The billingLreport chain reads the inbox by this name and would show the other file.
+                    addActionError("This outside use report was not opened: the MOH inbox already holds a different file named "
+                            + storedName + ". Nothing was overwritten.");
                     return ERROR;
                 }
+                request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, storedName);
             }
+            MohReportReadResult readResult = getData(loggedInInfo, storedName, "DOCUMENT_DIR", request);
+            if (readResult.success()) {
+                // Ministry "L*" files are the outside-use report variant
+                // and keep their own JSP path for historical rendering.
+                return storedName.startsWith("L") ? "outside" : SUCCESS;
+            }
+            addActionError(readResult.operatorMessage());
+            return ERROR;
         } else {
             MohReportReadResult inboxResult = getData(loggedInInfo, filename, "ONEDT_INBOX", request);
             if (inboxResult.success()) {
@@ -181,32 +203,39 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
     }
 
     /**
-     * Save the uploaded report file under {@code DOCUMENT_DIR}.
+     * Save the uploaded report file under {@code DOCUMENT_DIR} and copy it to the MOH inbox,
+     * without overwriting a file in either folder.
      *
      * @param file the uploaded file (validated upstream via PathValidationUtils)
-     * @param fileName the original filename used as the destination basename
-     * @return {@code true} on successful copy, {@code false} on configuration
-     *         or IO failure (the failure is logged on the way out)
+     * @param fileName the original filename used as the requested destination basename
+     * @return {@code true} when the file is stored and its inbox copy holds it (or the inbox name
+     *         holds a different file, which is left untouched); {@code false} on configuration or
+     *         IO failure (the failure is logged on the way out)
      */
     public static boolean saveFile(File file, String fileName) {
         return saveFileDetailed(file, fileName).success();
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
+    /**
+     * Checks both folders before anything is written, stores the upload in {@code DOCUMENT_DIR}
+     * under its name or a numbered form of it ({@link MohFileStore#storeWithoutOverwriting}), and
+     * copies it to {@code ONEDT_INBOX} under the stored name ({@link MohFileStore#copyToInbox}).
+     * {@code DOCUMENT_DIR} also holds patient documents and stored RA files, so a stored file is
+     * never overwritten. Every target is validated by {@link PathValidationUtils} inside
+     * {@link MohFileStore}.
+     */
+    // FindSecBugs PATH_TRAVERSAL_IN: the directories are configuration; the file name is validated for directory containment via PathValidationUtils before use
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the directories are configuration; the file name is validated for directory containment via PathValidationUtils before use")
     private static SaveReportFileResult saveFileDetailed(File file, String fileName) {
         try {
             CarlosProperties props = CarlosProperties.getInstance();
 
-            // Get target directory
             String place = props.getProperty("DOCUMENT_DIR");
             if (place == null || place.trim().isEmpty()) {
                 MiscUtils.getLogger().error("DOCUMENT_DIR property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
-
-            // Use PathValidationUtils to validate and get safe destination path
             File placeDir = new File(place).getCanonicalFile();
             if (!placeDir.exists() || !placeDir.isDirectory()) {
                 MiscUtils.getLogger().error("DOCUMENT_DIR does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -214,62 +243,42 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
 
-            File destFile;
-            try {
-                destFile = PathValidationUtils.validatePath(fileName, placeDir);
-            } catch (SecurityException e) {
-                MiscUtils.getLogger().error("Invalid MOH report upload filename provided: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(fileName), e);
-                return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
-            }
-
-            MiscUtils.getLogger().debug(destFile.getPath());
-
-            try (InputStream stream = new FileInputStream(file);
-                 OutputStream bos = new FileOutputStream(destFile)) {
-                byte[] buffer = new byte[2048];
-                int bytesRead;
-                while ((bytesRead = stream.read(buffer)) != -1) {
-                    bos.write(buffer, 0, bytesRead);
-                }
-            }
-
+            // Checked before the store: a missing inbox used to be found only after the
+            // upload had been written to DOCUMENT_DIR.
             String inboxDir = props.getProperty("ONEDT_INBOX");
             if (inboxDir == null || inboxDir.trim().isEmpty()) {
                 MiscUtils.getLogger().error("ONEDT_INBOX property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
-
-            // Use PathValidationUtils to validate and get safe inbox path
             File inboxDirFile = new File(inboxDir).getCanonicalFile();
             if (!inboxDirFile.exists() || !inboxDirFile.isDirectory()) {
                 MiscUtils.getLogger().error("ONEDT_INBOX does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(fileName), LogSafe.sanitize(String.valueOf(inboxDir)));
+                        LogSafe.sanitize(fileName), LogSafe.sanitize(inboxDir));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
 
-            File inboxFile;
+            String requestedName;
             try {
-                inboxFile = PathValidationUtils.validatePath(destFile.getName(), inboxDirFile);
+                requestedName = PathValidationUtils.validatePath(fileName, placeDir).getName();
             } catch (SecurityException e) {
-                MiscUtils.getLogger().error("Invalid filename for inbox: {}", LogSafe.sanitize(destFile.getName())); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                MiscUtils.getLogger().error("Invalid MOH report upload filename provided: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(fileName), e);
                 return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
             }
 
-            org.apache.commons.io.FileUtils.copyFile(destFile, inboxFile);
-        } catch (FileNotFoundException e) {
-            MiscUtils.getLogger().error("MOH report upload source file not found: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+            String storedName = MohFileStore.storeWithoutOverwriting(file.toPath(), requestedName, placeDir);
+            MohFileStore.InboxCopy inboxCopy = MohFileStore.copyToInbox(file.toPath(), storedName, inboxDirFile);
+            if (inboxCopy == MohFileStore.InboxCopy.FAILED) {
+                // MohFileStore logged the reason; the stored upload stays in DOCUMENT_DIR.
+                return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
+            }
+            return SaveReportFileResult.ok(storedName, inboxCopy);
+        } catch (IOException | SecurityException e) {
+            MiscUtils.getLogger().error("MOH report upload could not be stored for {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     LogSafe.sanitize(fileName), e);
             return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
-
-        } catch (IOException ioe) {
-            MiscUtils.getLogger().error("MOH report upload IO error for {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(fileName), ioe);
-            return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
         }
-
-        return SaveReportFileResult.ok();
     }
 
 
@@ -454,13 +463,18 @@ public class BillingDocumentErrorReportUpload2Action extends ActionSupport imple
         }
     }
 
-    private record SaveReportFileResult(boolean success, String operatorMessage) {
-        static SaveReportFileResult ok() {
-            return new SaveReportFileResult(true, "");
+    /**
+     * Outcome of storing an upload: on success, the name it is stored under in
+     * {@code DOCUMENT_DIR} (its own or a numbered form) and what became of its inbox copy.
+     */
+    private record SaveReportFileResult(boolean success, String operatorMessage, String storedName,
+                                        MohFileStore.InboxCopy inboxCopy) {
+        static SaveReportFileResult ok(String storedName, MohFileStore.InboxCopy inboxCopy) {
+            return new SaveReportFileResult(true, "", storedName, inboxCopy);
         }
 
         static SaveReportFileResult failure(String operatorMessage) {
-            return new SaveReportFileResult(false, operatorMessage);
+            return new SaveReportFileResult(false, operatorMessage, null, null);
         }
     }
 

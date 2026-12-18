@@ -42,7 +42,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -248,14 +247,14 @@
                 </td>
                 <td><carlos:encode value='<%= demo.getFormattedDob() == null ? "" : demo.getFormattedDob() %>' context="html"/>
                 </td>
-                <td><carlos:encode value='<%= providerBean.getProperty(demo.getProviderNo()) == null ? "" : providerBean.getProperty(demo.getProviderNo()) %>' context="html"/>
+                <td><carlos:encode value='<%= demo.getProviderNo() == null ? "" : providerBean.getProperty(demo.getProviderNo(), "") %>' context="html"/>
                 </td>
             </tr>
             <%
                         bufName = new StringBuilder(demo.getLastName() + "," + demo.getFirstName());
                         bufNo = new StringBuilder(demo.getDemographicNo());
-                        bufChart = new StringBuilder(demo.getChartNo());
-                        bufDoctorNo = new StringBuilder(demo.getProviderNo());
+                        bufChart = new StringBuilder(StringUtils.noNull(demo.getChartNo()));
+                        bufDoctorNo = new StringBuilder(StringUtils.noNull(demo.getProviderNo()));
                     }
                 }
             %>
@@ -282,7 +281,7 @@
 
     <%
         if (nItems == 0 && nLastPage <= 0) {
-    %> <caisi:isModuleLoad moduleName="caisi" reverse="true">
+    %>
     <fmt:message key="demographic.search.noResultsWereFound"/>
     <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
@@ -291,7 +290,7 @@
     </c:forTokens>
 <button type="submit" class="btn btn-link p-0"><fmt:message key="demographic.search.btnCreateNew"/></button>
 </form>
-</caisi:isModuleLoad> <%
+ <%
     }
 %>
 

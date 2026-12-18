@@ -154,7 +154,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
              MockedStatic<Hl7textResultsData> hl7 = mockStatic(Hl7textResultsData.class)) {
             jdbc.execute("CREATE TABLE routing(id INT PRIMARY KEY, status CHAR(1))");
             jdbc.execute("INSERT INTO routing VALUES(169,'N'),(170,'N'),(171,'N')");
-            hl7.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171");
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171");
             when(staticRoutingDao().transitionNewRoutingRows(anyInt(), anyString(), anyString(), anyChar()))
                     .thenAnswer(call -> jdbc.update("UPDATE routing SET status=? WHERE id=? AND status='N'",
                             String.valueOf((char) call.getArgument(3)), call.getArgument(0, Integer.class)));
@@ -198,7 +198,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171");
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
@@ -244,7 +244,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         when(dao.transitionNewRoutingRows(170, "HL7", "999998", 'F')).thenReturn(1);
         when(dao.transitionNewRoutingRows(171, "HL7", "999998", destination)).thenReturn(1);
         try (MockedStatic<Hl7textResultsData> hl7 = mockStatic(Hl7textResultsData.class)) {
-            hl7.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171,172");
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171,172");
             assertThat(CommonLabResultData.updateReportStatusWithOlderVersions(
                     171, "999998", destination, "New review", "HL7", false, null))
                     .isEqualTo(destination == 'N' ? 2 : 3);
@@ -283,7 +283,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171");
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
@@ -305,7 +305,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         java.util.concurrent.atomic.AtomicBoolean lateArrival = new java.util.concurrent.atomic.AtomicBoolean();
         try (MockedStatic<CommonLabResultData> common = mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7 = mockStatic(Hl7textResultsData.class)) {
-            hl7.when(() -> Hl7textResultsData.getMatchingLabs("171"))
+            hl7.when(() -> Hl7textResultsData.getMatchingLabsForReview("171"))
                     .thenAnswer(call -> lateArrival.get() ? "169,172,171" : "169,171");
             common.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
@@ -325,7 +325,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
             assertThat(CommonLabResultData.acknowledgeReport(171, "999998", "Reviewed", "HL7", false, null))
                     .isEqualTo(2);
             assertThat(lateArrival.get()).isTrue();
-            hl7.verify(() -> Hl7textResultsData.getMatchingLabs("171"), Mockito.times(1));
+            hl7.verify(() -> Hl7textResultsData.getMatchingLabsForReview("171"), Mockito.times(1));
             Mockito.verify(staticRoutingDao(), Mockito.never()).lockRoutingReport(172);
             Mockito.verify(staticRoutingDao(), Mockito.never()).transitionNewRoutingRows(172, "HL7", "999998", 'F');
             common.verify(() -> CommonLabResultData.updateReportStatus(172, "999998", 'F', "", "HL7"), Mockito.never());
@@ -343,7 +343,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171");
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
@@ -397,6 +397,11 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                              mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(manager);
+                    var documents = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+                    Mockito.when(documents.findForPageMutation(Mockito.anyInt())).thenAnswer(call ->
+                            new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
                     return CommonLabResultData.acknowledgeReport(170, "999998", "", "DOC", false, null);
                 }
             };
@@ -465,6 +470,11 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                      MockedStatic<CommonLabResultData> common = mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS)) {
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(manager);
+                    var documents = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class);
+                    Mockito.when(documents.findForPageMutation(Mockito.anyInt())).thenAnswer(call ->
+                            new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
                     if (wholeChain) {
                         // Exercise materialization of an older routing row too, independently
                         // of the already separately tested server-side version-chain lookup.
@@ -556,7 +566,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("170")).thenReturn("170");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("170")).thenReturn("170");
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
             when(staticRoutingDao().transitionNewRoutingRows(
@@ -580,7 +590,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("171"))
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("171"))
                     .thenThrow(new IllegalStateException("database unavailable"));
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
@@ -602,7 +612,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CommonLabResultData> commonLabResultData =
                      mockStatic(CommonLabResultData.class, CALLS_REAL_METHODS);
              MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("170")).thenReturn("170");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("170")).thenReturn("170");
             commonLabResultData.when(() -> CommonLabResultData.updateReportStatus(
                     anyInt(), anyString(), anyChar(), any(), any(), anyBoolean())).thenReturn(true);
 
@@ -621,7 +631,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         registerStaticInitializerMocks();
 
         try (MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("171")).thenReturn("169,170,171");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("171")).thenReturn("169,170,171");
 
             assertThat(CommonLabResultData.olderVersionsOf(171, "HL7", "169,170,171"))
                     .containsExactly(169, 170);
@@ -634,7 +644,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         registerStaticInitializerMocks();
 
         try (MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("170")).thenReturn("169,170,171");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("170")).thenReturn("169,170,171");
 
             assertThat(CommonLabResultData.olderVersionsOf(170, "HL7", "169,170,171"))
                     .containsExactly(169);
@@ -647,7 +657,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         registerStaticInitializerMocks();
 
         try (MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("170")).thenReturn("169,170");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("170")).thenReturn("169,170");
 
             // Every id in the chain becomes a write to another lab's routing row, so for HL7 it
             // comes from the accession number, never from the browser. A macro that posted no
@@ -679,7 +689,7 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
         registerStaticInitializerMocks();
 
         try (MockedStatic<Hl7textResultsData> hl7Results = mockStatic(Hl7textResultsData.class)) {
-            hl7Results.when(() -> Hl7textResultsData.getMatchingLabs("170")).thenReturn("170");
+            hl7Results.when(() -> Hl7textResultsData.getMatchingLabsForReview("170")).thenReturn("170");
 
             assertThat(CommonLabResultData.olderVersionsOf(170, "HL7", "170")).isEmpty();
         }

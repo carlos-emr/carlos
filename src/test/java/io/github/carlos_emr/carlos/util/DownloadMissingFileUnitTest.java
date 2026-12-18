@@ -54,9 +54,10 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldReturnNotFound_whenTheSessionDirectoryCannotBeCanonicalized(boolean backup) throws Exception {
+    void shouldRefuseDownload_whenTheDirectoryCannotBeCanonicalized(boolean backup) throws Exception {
         var response = download(backup, "missing.txt", directory + "\u0000unavailable");
-        assertThat(response.getStatus()).isEqualTo(404);
+        // BackupDownload validates the configured root before opening any file.
+        assertThat(response.getStatus()).isEqualTo(backup ? 403 : 404);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -75,7 +76,7 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldReportUnavailableStorage_whenTheSessionDirectoryDisappears(boolean backup) throws Exception {
+    void shouldReportUnavailableStorage_whenTheDirectoryDisappears(boolean backup) throws Exception {
         Path missingDirectory = Files.createDirectory(directory.resolve("FAKE-private-mount"));
         Files.delete(missingDirectory);
         try (var warnings = mockStatic(DownloadStorageWarnings.class)) {
@@ -117,16 +118,18 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
         request.addParameter("homepath", "ohipdownload");
         var session = request.getSession();
         session.setAttribute("user", "999998");
-        session.setAttribute("backupfilepath", serverDirectory);
+        session.setAttribute("backupfilepath", directory.resolve("ignored-session-path").toString());
         session.setAttribute("ohipdownload", serverDirectory);
         var response = new MockHttpServletResponse();
         CarlosProperties props = CarlosProperties.getInstance();
         String oldHome = props != null ? props.getProperty("HOME_DIR") : null;
         String oldRegion = props != null ? props.getProperty("billregion") : null;
+        String oldBackup = props != null ? props.getProperty("backup_path") : null;
         boolean realProps = props != null && !org.mockito.Mockito.mockingDetails(props).isMock();
         if (realProps) {
             props.setProperty("HOME_DIR", directory.toString());
             props.setProperty("billregion", "ON");
+            if (backup) props.setProperty("backup_path", serverDirectory);
         }
         try (var info = mockStatic(LoggedInInfo.class)) {
             info.when(() -> LoggedInInfo.getLoggedInInfoFromSession(session)).thenReturn(mock(LoggedInInfo.class));
@@ -134,6 +137,10 @@ class DownloadMissingFileUnitTest extends CarlosUnitTestBase {
             servlet.service(request, response);
         } finally {
             if (realProps) {
+                if (backup) {
+                    if (oldBackup == null) props.remove("backup_path");
+                    else props.setProperty("backup_path", oldBackup);
+                }
                 if (oldHome == null) {
                     props.remove("HOME_DIR");
                 } else {

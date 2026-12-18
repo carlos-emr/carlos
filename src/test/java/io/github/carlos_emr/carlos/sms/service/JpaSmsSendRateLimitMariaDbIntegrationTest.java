@@ -129,6 +129,7 @@ class JpaSmsSendRateLimitMariaDbIntegrationTest {
             executeMigrationStatement(fixture, "add_sms_system_of_record", "CREATE TABLE IF NOT EXISTS sms_transaction (");
             executeMigrationStatement(fixture, "add_sms_system_of_record", "CREATE TABLE IF NOT EXISTS sms_provider_rate_limit (");
             executeMigrationStatement(fixture, "add_sms_consent", "ALTER TABLE sms_transaction");
+            executeMigrationStatement(fixture, "sms_reminder_expiry", "ALTER TABLE sms_transaction");
         }
         entityManagerFactory = new Configuration().addAnnotatedClass(SmsProviderRateLimit.class)
                 .addAnnotatedClass(SmsTransaction.class)

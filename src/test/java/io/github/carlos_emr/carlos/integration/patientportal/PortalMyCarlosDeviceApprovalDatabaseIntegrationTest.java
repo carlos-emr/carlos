@@ -181,7 +181,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             dbPassword = settings.path("password").asText();
             schema = settings.path("schema").asText();
             // The test deletes every approval row in the schema: only a schema that says it is a scratch one is accepted.
-            if (!schema.matches("[a-z0-9_]*(scratch|runtime)[a-z0-9_]*")) {
+            if (!(schema.matches("[a-z0-9_]+") && (schema.contains("scratch") || schema.contains("runtime")))) {
                 throw new IllegalStateException("the MariaDB schema for this test must be a scratch schema (its name contains scratch or runtime)");
             }
             try (Connection c = connect(); Statement s = c.createStatement(); ResultSet r = s.executeQuery("SELECT DATABASE()")) {
@@ -192,7 +192,9 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
                     .setProperty("hibernate.connection.driver_class", "org.mariadb.jdbc.Driver")
                     .setProperty("hibernate.hbm2ddl.auto", "none");
         } else {
-            url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
+            // NON_KEYWORDS=VALUE: a first-device request for a patient who has a binding now reads the device-removal
+            // fence (SELECT value FROM property ... FOR UPDATE), and VALUE is a keyword to H2, not to MariaDB.
+            url = "jdbc:h2:mem:mycarlos_approval_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000;NON_KEYWORDS=VALUE";
             configuration.setProperty("hibernate.connection.provider_class", MariaDbBridge.class.getName())
                     .setProperty("hibernate.hbm2ddl.auto", "create-drop");
         }
@@ -323,8 +325,13 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_patient_binding CASCADE");
             exec("DROP TABLE IF EXISTS providerLabRoutingLock");
+            exec("DROP TABLE IF EXISTS property");
             for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
             exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
+            // The baseline's property table, empty: a request for a patient who has a binding reads the device-removal
+            // fence there (PortalMyCarlosDeliveryOutboxDao.deviceFenced); no row means the device was not removed in the portal.
+            exec("CREATE TABLE property (name VARCHAR(255) NOT NULL DEFAULT '', value VARCHAR(2000) DEFAULT NULL,"
+                    + " id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, provider_no VARCHAR(6) DEFAULT '')");
             exec("DELETE FROM demographic");
             for (int patient = 1; patient <= 2; patient++) {
                 exec("""
@@ -351,7 +358,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         when(provider.getProviderNo()).thenReturn("123");
         var identity = new Security();
         identity.setSecurityNo(7);
-        session = new LoggedInInfo(null, null, provider, identity, Locale.ENGLISH);
+        session = new LoggedInInfo(null, provider, identity, Locale.ENGLISH);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString()))
                 .thenAnswer(call -> !call.getArgument(2).equals(SecurityInfoManager.WRITE) || write);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> patientAccess);

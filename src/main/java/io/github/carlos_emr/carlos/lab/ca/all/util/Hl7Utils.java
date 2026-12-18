@@ -22,6 +22,28 @@ public final class Hl7Utils {
 
     private Hl7Utils() {} // utility class
 
+    /**
+     * Compare report contents across resends, ignoring the transmission time (MSH-7) and control ID (MSH-10).
+     * @param message the decoded HL7 message, including all segments
+     * @return the comparison value, which still contains the clinical content
+     */
+    public static String reportContentIdentity(String message) {
+        StringBuilder identity = new StringBuilder(message.length());
+        for (String segment : message.replace("\r\n", "\r").replace('\n', '\r').split("\r")) {
+            if (segment.isEmpty()) continue;
+            if (segment.startsWith("MSH") && segment.length() > 3) {
+                String separator = String.valueOf(segment.charAt(3));
+                String[] fields = segment.split(java.util.regex.Pattern.quote(separator), -1);
+                // fields[0] is "MSH" and fields[1] is MSH-2, so MSH-n is fields[n - 1].
+                if (fields.length > 6) fields[6] = "";
+                if (fields.length > 9) fields[9] = "";
+                segment = String.join(separator, fields);
+            }
+            identity.append(segment).append('\r');
+        }
+        return identity.toString();
+    }
+
     public static String safeHl7String(CheckedSupplier<String> s) {
         try {
             return Optional.ofNullable(s.get()).map(String::trim).orElse("");

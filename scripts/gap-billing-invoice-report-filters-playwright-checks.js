@@ -119,10 +119,15 @@ async function workflow(s) {
       await frame.locator('body').click({ position: { x: 4, y: 4 } });
     }
     await frame.locator('#statusTypeSubmittedOHIP').check();
-    // ALL ticks or unticks every bill type: clear them all, then tick ALL again or only the wanted types.
     const all = frame.locator('#ALL');
-    if (await all.isChecked()) await all.click();
-    if (billTypes === null) await all.click();
+    const typeBoxes = frame.locator(`${form} input[name="billType"]`);
+    const offeredTypes = await typeBoxes.evaluateAll(boxes => boxes.map(box => box.value));
+    const expectedTypes = billTypes ?? offeredTypes;
+    // A previous subset survives the reload with ALL unchecked. Clear its individual
+    // choices before selecting the next subset, using the same controls as a user.
+    await all.uncheck();
+    for (const box of await typeBoxes.all()) await box.uncheck();
+    if (billTypes === null) await all.check();
     else for (const type of billTypes) await frame.locator(`#billType_${type}`).check();
     await frame.locator(`${form} input[name="dx"]`).fill(dx);
     // The box arrives holding "%" (any code) and keeps the last search: put "%" back unless a code is wanted.
@@ -133,7 +138,14 @@ async function workflow(s) {
     await frame.locator('#xml_location').selectOption(visit === null ? { index: 0 } : visit);
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === frame, timeout: 30000 });
     navigated.catch(() => {});
-    await frame.locator(`${form} input[type="submit"][value="Create Report"]`).click();
+    const [submitted] = await Promise.all([
+      admin.waitForRequest(request => request.isNavigationRequest() && request.frame() === frame
+        && request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/billing/CA/ON/ViewBillingONStatus')),
+      frame.locator(`${form} input[type="submit"][value="Create Report"]`).click(),
+    ]);
+    const sentTypes = new URL(submitted.url()).searchParams.getAll('billType').sort();
+    h.assert(expectedTypes.length > 0 && JSON.stringify(sentTypes) === JSON.stringify([...expectedTypes].sort()),
+      'The native invoice report request did not carry the exact selected bill types');
     await navigated;
     await frame.waitForLoadState('networkidle', { timeout: 30000 });
     return ownedRows();

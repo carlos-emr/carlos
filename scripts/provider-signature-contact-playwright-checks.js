@@ -117,7 +117,7 @@ async function workflow(s) {
     await fileInput.setInputFiles(file);
     const [answer] = await Promise.all([
       prefs.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/provider/providerSignatureStamp')),
-      prefs.locator('button[onclick="uploadSignatureFile()"]').click(),
+      prefs.locator('button[data-pref-action="uploadSignatureFile"]').click(),
     ]);
     await status.waitFor({ state: 'visible' });
     return answer.json();

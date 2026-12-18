@@ -43,6 +43,14 @@ public enum PortalJob {
     /** Lists patients' picks of offered times and reports whether CARLOS booked them. */
     BOOKING_SYNC("booking-sync", Set.of(PortalJob.PERMISSION_BOOKING_PROMPT_SYNC)),
 
+    /**
+     * Reports the settlement of an existing portal payment request, and, when a payment saved in
+     * CARLOS changed an invoice's balance, withdraws the request for the old amount and asks for
+     * the new balance (the portal's job-only withdraw and create).
+     */
+    PAYMENT_SETTLEMENT("payment-settlement", Set.of(PortalJob.PERMISSION_REPORT_PAID,
+            PortalJob.PERMISSION_WITHDRAW_OPERATION, PortalJob.PERMISSION_REQUEST_PAYMENT)),
+
     /** Publishes the clinic's complete document-signing public key inventory. */
     KEY_PUBLISH("key-publish", Set.of(PortalJob.PERMISSION_CLINIC_KEYS_PUBLISH,
             PortalJob.PERMISSION_INBOX_KEY_PUBLISH)),
@@ -51,7 +59,8 @@ public enum PortalJob {
     DEVICE_APPROVAL_SYNC("device-approval-sync", Set.of(
             PortalJob.PERMISSION_APPROVAL_REQUESTS_READ, PortalJob.PERMISSION_APPROVAL_CHALLENGES_PUBLISH,
             PortalJob.PERMISSION_APPROVAL_PROOFS_READ, PortalJob.PERMISSION_APPROVAL_DECISIONS_PUBLISH,
-            PortalJob.PERMISSION_APPROVAL_DEVICES_REMOVE)),
+            PortalJob.PERMISSION_APPROVAL_DEVICES_REMOVE, PortalJob.PERMISSION_APPROVAL_CODES_READ,
+            PortalJob.PERMISSION_APPROVAL_CODES_CONSUME)),
 
     /** Uploads immutable sealed copies and collects terminal delivery evidence. */
     DELIVERY_SYNC("delivery-sync", Set.of(PortalJob.PERMISSION_DELIVERY_UPLOAD,
@@ -75,11 +84,20 @@ public enum PortalJob {
     /** Publish the clinic's signed inbox key statement (mycarlos-send/1). */
     public static final String PERMISSION_INBOX_KEY_PUBLISH = "portal.mycarlos.send.inbox_key.publish";
 
+    public static final String PERMISSION_REPORT_PAID = "portal.payment.report_paid";
+    /** Withdraw, by its operation, a request CARLOS created; job-only at the portal. */
+    public static final String PERMISSION_WITHDRAW_OPERATION = "portal.payment.withdraw";
+    /** Ask for an invoice's new balance after a payment changed it; job-only at the portal. */
+    public static final String PERMISSION_REQUEST_PAYMENT = "portal.payment.request";
     public static final String PERMISSION_APPROVAL_REQUESTS_READ = "portal.mycarlos.device_approval.requests.read";
     public static final String PERMISSION_APPROVAL_CHALLENGES_PUBLISH = "portal.mycarlos.device_approval.challenges.publish";
     public static final String PERMISSION_APPROVAL_PROOFS_READ = "portal.mycarlos.device_approval.approvals.read";
     public static final String PERMISSION_APPROVAL_DECISIONS_PUBLISH = "portal.mycarlos.device_approval.decisions.publish";
     public static final String PERMISSION_APPROVAL_DEVICES_REMOVE = "portal.mycarlos.device_approval.devices.remove";
+    /** Read the clinic codes devices sent (clinic code v1, mycarlos#141). */
+    public static final String PERMISSION_APPROVAL_CODES_READ = "portal.mycarlos.device_approval.codes.read";
+    /** Mark one sent clinic code used, which erases it on the portal. */
+    public static final String PERMISSION_APPROVAL_CODES_CONSUME = "portal.mycarlos.device_approval.codes.consume";
     public static final String PERMISSION_DELIVERY_UPLOAD = "portal.mycarlos.delivery.upload";
     public static final String PERMISSION_DELIVERY_EVENTS_READ = "portal.mycarlos.delivery.events.read";
     public static final String PERMISSION_DELIVERY_EVENTS_ACK = "portal.mycarlos.delivery.events.ack";

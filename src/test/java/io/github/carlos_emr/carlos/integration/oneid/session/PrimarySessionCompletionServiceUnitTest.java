@@ -24,10 +24,8 @@ package io.github.carlos_emr.carlos.integration.oneid.session;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.commn.dao.FacilityDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.Facility;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -99,7 +97,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     private static final String[] STR_AUTH = {"999998", "Jane", "Clinician", "", "doctor", "30"};
 
     private ProviderManager providerManager;
-    private FacilityDao facilityDao;
     private ProviderPreferenceDao providerPreferenceDao;
     private ProviderDao providerDao;
     private UserPropertyDAO userPropertyDao;
@@ -119,7 +116,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         providerManager = mock(ProviderManager.class);
-        facilityDao = mock(FacilityDao.class);
         providerPreferenceDao = mock(ProviderPreferenceDao.class);
         providerDao = mock(ProviderDao.class);
         userPropertyDao = mock(UserPropertyDAO.class);
@@ -132,7 +128,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
 
         service = new PrimarySessionCompletionService(
                 providerManager,
-                facilityDao,
                 providerPreferenceDao,
                 providerDao,
                 userPropertyDao,
@@ -165,10 +160,10 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should pre-load records and never rotate session or register user when facility lookup throws")
-    void shouldLeaveNoRegisteredSession_whenPreLoadFacilityLookupFails() {
+    @DisplayName("should pre-load records and never rotate session or register user when provider lookup throws")
+    void shouldLeaveNoRegisteredSession_whenPreLoadProviderLookupFails() {
         MockHttpSession preAuthSession = (MockHttpSession) request.getSession(true);
-        when(providerDao.getFacilityIds("999998")).thenThrow(new IllegalStateException("DB unreachable"));
+        when(providerManager.getProvider("999998")).thenThrow(new IllegalStateException("DB unreachable"));
         AtomicBoolean failureCallbackInvoked = new AtomicBoolean(false);
 
         PrimarySessionCompletionRequest req = PrimarySessionCompletionRequest
@@ -190,10 +185,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should hold PENDING_PRIMARY_COMPLETION during attribute population and clear it after registration")
     void shouldHoldPendingPrimaryCompletion_duringActivationAndClearAfterCommit() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
 
         AtomicBoolean pendingObservedDuringRegistration = new AtomicBoolean(false);
         doAnswer(invocation -> {
@@ -210,7 +201,7 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
                 .remoteIp("127.0.0.1")
                 .oneIdGrantCommitCallback((pending, fid) -> {
                     assertThat(pending).isFalse();
-                    assertThat(fid).isEqualTo(10);
+                    assertThat(fid).isNull();
                     return committed;
                 })
                 .build();
@@ -222,7 +213,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
         HttpSession session = outcome.getSession();
         assertThat(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION)).isNull();
         assertThat(session.getAttribute("user")).isEqualTo("999998");
-        assertThat(session.getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(facility);
         assertThat(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)).isEqualTo("handle-abc");
         assertThat(LoggedInInfo.getLoggedInInfoFromSession(session)).isNotNull();
         assertThat(session.getMaxInactiveInterval()).isEqualTo(7200);
@@ -252,10 +242,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should preserve OAuth 1 nonces across session rotation and discard unrelated pre-auth attributes")
     void shouldPreserveOAuthNonces_acrossSessionRotation() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
 
         MockHttpSession oldSession = (MockHttpSession) request.getSession(true);
         String nonce = OAuthAuthorizationSessionState.stageNonce(oldSession, "req-token-1");
@@ -275,66 +261,21 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should handle zero assigned facilities with deferred fallback assignment and zero-active null guard")
-    void shouldHandleZeroAssignedFacilities_forActiveFallbackAndZeroActiveNullGuard() {
-        // Case 0: If grant commit fails, fallback facility MUST NOT be assigned to provider!
-        Facility fallback = new Facility();
-        fallback.setId(42);
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
-        when(facilityDao.findAll(true)).thenReturn(List.of(fallback));
-        when(facilityDao.find(42)).thenReturn(fallback);
-
-        assertThatThrownBy(() -> service.completePrimarySession(
-                PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
-                        .oneIdGrantCommitCallback((pending, fid) -> {
-                            throw new IllegalStateException("grant commit failed");
-                        })
-                        .build()))
-                .isInstanceOf(IllegalStateException.class);
-        verify(providerDao, never()).addProviderToFacility("999998", 42);
-
-        // Case 1: >= 1 active facility assigns first active facility after activation succeeds
-        MockHttpServletRequest req1 = new MockHttpServletRequest("POST", "/carlos/login");
-        req1.setContextPath("/carlos");
-        PrimarySessionCompletionOutcome assigned = service.completePrimarySession(
-                PrimarySessionCompletionRequest.builder(req1, new MockHttpServletResponse(), security, STR_AUTH).build());
-
-        verify(providerDao).addProviderToFacility("999998", 42);
-        assertThat(assigned.getResolvedFacility()).isSameAs(fallback);
-        assertThat(assigned.getSession().getAttribute(SessionConstants.CURRENT_FACILITY)).isSameAs(fallback);
-
-        // Case 2: 0 active facilities leaves currentFacility strictly null
-        MockHttpServletRequest req2 = new MockHttpServletRequest("POST", "/carlos/login");
-        req2.setContextPath("/carlos");
-        when(facilityDao.findAll(true)).thenReturn(Collections.emptyList());
-
-        PrimarySessionCompletionOutcome noneActive = service.completePrimarySession(
-                PrimarySessionCompletionRequest.builder(req2, new MockHttpServletResponse(), security, STR_AUTH).build());
-
-        assertThat(noneActive.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.COMPLETED);
-        assertThat(noneActive.getResolvedFacility()).isNull();
-        assertThat(noneActive.getSession().getAttribute(SessionConstants.CURRENT_FACILITY)).isNull();
-    }
-
-    @Test
-    @DisplayName("should stage multi-facility Direct ONE ID session, revalidate link/epoch/expiry, and promote atomically")
-    void shouldStagePendingFacilityAndPromote_whenMultiFacilityDirectOneIdCompletes() {
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10, 11));
+    @DisplayName("should activate without a facility and revalidate legacy pending grants")
+    void shouldActivateWithoutFacility_andRevalidateLegacyPendingGrants() {
         CommittedOneIdPrimaryGrant staged =
                 new CommittedOneIdPrimaryGrant("opaque-multi-handle", 77L, "deploy-on", 101);
 
         PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
                 PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)
                         .oneIdGrantCommitCallback((pending, fid) -> {
-                            assertThat(pending).isTrue();
+                            assertThat(pending).isFalse();
                             assertThat(fid).isNull();
                             return staged;
                         })
                         .build());
 
-        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.PENDING_FACILITY);
-        assertThat(outcome.getSession().getAttribute(SessionConstants.PENDING_FACILITY_SELECTION))
-                .isEqualTo(Boolean.TRUE);
+        assertThat(outcome.getStatus()).isEqualTo(PrimarySessionCompletionOutcome.Status.COMPLETED);
         assertThat(outcome.getSession().getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE))
                 .isEqualTo("opaque-multi-handle");
 
@@ -399,11 +340,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should unregister and invalidate the new session without auditing or assigning a facility when revoked mid-login")
     void shouldAuditNothingAndAssignNoFacility_whenRevokedAfterRegistration() {
-        Facility fallback = new Facility();
-        fallback.setId(42);
-        when(providerDao.getFacilityIds("999998")).thenReturn(Collections.emptyList());
-        when(facilityDao.findAll(true)).thenReturn(List.of(fallback));
-        when(facilityDao.find(42)).thenReturn(fallback);
 
         AtomicReference<HttpSession> registered = new AtomicReference<>();
         doAnswer(invocation -> {
@@ -426,7 +362,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
         assertThat(outcome.getSession()).isNull();
         assertThat(revocationAskedAfterRegistration).isTrue();
         assertThat(audited).isFalse();
-        verify(providerDao, never()).addProviderToFacility(any(), anyInt());
         verify(userSessionManager).unregisterUserSession(101, registered.get());
         assertThat(((MockHttpSession) registered.get()).isInvalid()).isTrue();
     }
@@ -434,10 +369,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should write the ONE ID sign-in audit after registration and the revocation check, beside the native audit")
     void shouldWriteOneIdSignInAudit_afterRegistrationAndRevocationCheck() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
         AtomicReference<HttpSession> registered = new AtomicReference<>();
         doAnswer(invocation -> {
             registered.set(invocation.getArgument(1));
@@ -467,10 +398,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should write no ONE ID sign-in audit and clean up the grant when the sign-in is revoked during completion")
     void shouldWriteNoOneIdSignInAudit_whenRevokedDuringCompletion() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
         CommittedOneIdPrimaryGrant committed =
                 new CommittedOneIdPrimaryGrant("handle-revoked", 78L, "deploy-on", 101);
         AtomicReference<CommittedOneIdPrimaryGrant> compensated = new AtomicReference<>();
@@ -492,10 +419,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should run no ONE ID sign-in audit for a sign-in that committed no ONE ID grant")
     void shouldSkipOneIdSignInAudit_whenNoGrantWasCommitted() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
         AtomicBoolean audited = new AtomicBoolean(false);
 
         PrimarySessionCompletionOutcome outcome = service.completePrimarySession(
@@ -510,10 +433,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should invalidate and unregister failed new session and run ONE ID compensating cleanup on mid-activation failure")
     void shouldCleanUpFailedNewSessionAndGrant_whenMidActivationFails() throws Exception {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
 
         CommittedOneIdPrimaryGrant committed =
                 new CommittedOneIdPrimaryGrant("handle-rollback", 88L, "deploy-on", 101);
@@ -548,10 +467,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should preserve committed session and ONE ID grant handle when post-commit redirect delivery fails")
     void shouldPreserveCommittedState_whenPostCommitRedirectThrowsIOException() throws Exception {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
 
         CommittedOneIdPrimaryGrant committed =
                 new CommittedOneIdPrimaryGrant("handle-survives-io", 91L, "deploy-on", 101);
@@ -617,10 +532,6 @@ class PrimarySessionCompletionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should apply mobileOptimized and fullSite flags consistently")
     void shouldSetMobileOrFullSiteFlag_whenMobileOptimizedRequested() {
-        Facility facility = new Facility();
-        facility.setId(10);
-        when(providerDao.getFacilityIds("999998")).thenReturn(List.of(10));
-        when(facilityDao.find(10)).thenReturn(facility);
 
         PrimarySessionCompletionOutcome mobileOutcome = service.completePrimarySession(
                 PrimarySessionCompletionRequest.builder(request, response, security, STR_AUTH)

@@ -90,7 +90,7 @@ class EmailManagerPassphraseUnitTest extends CarlosUnitTestBase {
         emailManager.prepareEmailForOutbox(loggedInInfo, emailData);
 
         ArgumentCaptor<EmailLog> emailLogCaptor = ArgumentCaptor.forClass(EmailLog.class);
-        verify(emailLogDao).persist(emailLogCaptor.capture());
+        verify(emailLogDao).persistForCurrentRecipients(emailLogCaptor.capture());
         EmailLog persistedLog = emailLogCaptor.getValue();
         assertThat(persistedLog.getPassword()).isEmpty();
         assertThat(persistedLog.getPasswordClue()).isEmpty();

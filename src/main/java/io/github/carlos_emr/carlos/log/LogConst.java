@@ -87,6 +87,7 @@ public class LogConst {
     public static final String CON_ROLE = "role";
     public static final String CON_PRIVILEGE = "privilege";
     public static final String CON_FORM = "form";
+    public static final String CON_ANNUAL_REVIEW_CONFIG = "annual review configuration";
     public static final String CON_ANTENATAL_RISK_CONFIG = "antenatal risk configuration";
     public static final String CON_PRESCRIPTION = "prescription";
     public static final String CON_MEDICATION = "medication";
@@ -113,5 +114,9 @@ public class LogConst {
     public static final String CON_FAX = "fax";
     public static final String CON_PHARMACY = "pharmacy";
     public static final String CON_PROVIDER_INBOX = "provider_inbox";
+    /** AI prototype rows (content column); each names the feature, never generated text. */
+    public static final String CON_AI_CHART_UPDATE = "AI chart update";
+    public static final String CON_AI_CLINICAL_SUMMARY = "AI clinical summary";
+    public static final String CON_AI_DOCUMENT_SUMMARY = "AI document summary";
 
 }

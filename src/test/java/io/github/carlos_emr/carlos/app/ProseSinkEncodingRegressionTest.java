@@ -128,7 +128,7 @@ class ProseSinkEncodingRegressionTest extends CarlosUnitTestBase {
         assertThat(source)
                 .as("no attribute or script prints the key raw")
                 .doesNotContainPattern("\\$\\{\\s*consentType\\.type\\s*\\}")
-                .contains("consentClearBtn('${carlos:forJavaScript(consentType.type)}')")
+                .contains("data-consent=\"${carlos:forHtmlAttribute(consentType.type)}\"")
                 .contains("name=\"${carlos:forHtmlAttribute(consentType.type)}\"");
     }
 

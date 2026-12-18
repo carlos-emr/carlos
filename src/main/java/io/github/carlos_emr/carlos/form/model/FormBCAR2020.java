@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.form.model;
 
-import com.sun.istack.NotNull;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
 import jakarta.persistence.Column;
@@ -50,11 +49,9 @@ public class FormBCAR2020 extends AbstractModel<Integer> implements Serializable
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer formId;
 
-    @NotNull
     @Column(name = "demographic_no")
     Integer demographicNo;
 
-    @NotNull
     @Column(name = "provider_no")
     String providerNo;
 

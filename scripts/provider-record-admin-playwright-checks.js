@@ -185,7 +185,7 @@ async function workflow(s) {
     const form = frame.locator('form[name="updatearecord"]');
     await form.locator('input[name="specialty"]').fill('Playwright QA');
     await form.locator('input[name="team"]').fill(team);
-    await form.locator('input[name="phone"]').fill('555-0100');
+    await form.locator('input[name="phone"]').fill('613-555-0100');
     await form.locator('input[name="email"]').fill('fake-pw@example.invalid');
     await form.locator('input[name="officialFirstName"]').fill(officialFirst);
     await form.locator('#statusActive').check();
@@ -194,7 +194,7 @@ async function workflow(s) {
       && /Update a Provider Record Successfully/.test(await frame.locator('h2').first().innerText())
       && await frame.locator(`h2 a[href*="ViewProviderUpdateProvider?keyword=${providerNo}"]`).count() === 1, 'The update did not report success');
     const expected = [...created];
-    expected[5] = 'Playwright QA'; expected[6] = team; expected[10] = '555-0100'; expected[21] = 'fake-pw@example.invalid'; expected[16] = '1';
+    expected[5] = 'Playwright QA'; expected[6] = team; expected[10] = '+16135550100'; expected[21] = 'fake-pw@example.invalid'; expected[16] = '1';
     h.assert(JSON.stringify(snapshot()) === JSON.stringify(expected), 'The provider row did not change exactly as submitted');
     h.assert(sql.value(`SELECT lastUpdateDate >= NOW() - INTERVAL 5 MINUTE FROM provider WHERE provider_no=${no}`) === '1',
       'The update did not stamp lastUpdateDate');

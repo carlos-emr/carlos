@@ -84,6 +84,10 @@ public final class ChartProgramContext {
             token(request);
             return;
         }
+        if (!io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
+            remember(request, "0");
+            return;
+        }
         String selected = null;
         for (String alias : new String[]{"programId", "case_program_id"}) {
             String[] values = request.getParameterValues(alias);
@@ -125,7 +129,13 @@ public final class ChartProgramContext {
         HttpSession session = request.getSession();
         token(request); // Never replace a supplied forged or patient-mismatched context.
         String chosen = validProgram(program) ? program : null;
-        byte[] payload = (patient + ":" + (chosen == null ? "" : chosen)).getBytes(StandardCharsets.US_ASCII);
+        // A clinic has one program (0), but can have several editors open for the
+        // same patient. Sign a per-window nonce with the selection. Reloads retain
+        // the issued token, and neither the nonce nor the token is a program ID.
+        byte[] nonce = new byte[16];
+        RANDOM.nextBytes(nonce);
+        byte[] payload = (patient + ":" + (chosen == null ? "" : chosen) + ":" + ENCODER.encodeToString(nonce))
+                .getBytes(StandardCharsets.US_ASCII);
         String current;
         synchronized (WebUtils.getSessionMutex(session)) {
             Object existing = session.getAttribute(SIGNING_KEY);
@@ -160,8 +170,39 @@ public final class ChartProgramContext {
             if (current != null) throw new SecurityException("Invalid chart patient context");
             return null;
         }
+        return capturedProgram(request, patient, current);
+    }
+
+    /**
+     * Resolves the chart program after a server-side lookup has already authorized the patient.
+     *
+     * @param request request with an optional patient and chart token
+     * @param patientId positive patient identifier from the authorized record
+     * @return the captured program, or null when the patient has no capture
+     * @throws SecurityException if the patient is invalid or a supplied patient or chart token names another chart
+     */
+    public static String resolveForPatient(HttpServletRequest request, int patientId) {
+        if (patientId <= 0) throw new SecurityException("Invalid chart patient context");
+        String patient = Integer.toString(patientId);
+        if (request.getParameterValues("demographicNo") != null || request.getParameterValues("demographic_no") != null) {
+            try {
+                if (!patient.equals(EncounterPatientContext.requireDemographicNo(request))) {
+                    throw new SecurityException("Chart patient context mismatch");
+                }
+            } catch (IllegalArgumentException _) {
+                throw new SecurityException("Invalid chart patient context");
+            }
+        }
+        return capturedProgram(request, patient, token(request));
+    }
+
+    private static String capturedProgram(HttpServletRequest request, String patient, String current) {
         HttpSession session = request.getSession(false);
-        if (current != null) return captured(session, current).program();
+        if (current != null) {
+            CapturedProgram capture = captured(session, current);
+            if (!patient.equals(capture.patient())) throw new SecurityException("Chart patient context mismatch");
+            return capture.program();
+        }
         Object value = session == null ? null : session.getAttribute(PREFIX + patient);
         return value instanceof String program ? program : null;
     }
@@ -210,7 +251,9 @@ public final class ChartProgramContext {
         if (current != null && !captured(request.getSession(false), current).patient().equals(canonical)) {
             throw new SecurityException("Chart patient context mismatch");
         }
-        return "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        String key = "caseManagementEntryForm" + canonical + (current == null ? "" : "." + current);
+        if (current != null) ChartEditorForms.touch(request.getSession(false), key);
+        return key;
     }
 
     /**
@@ -265,7 +308,9 @@ public final class ChartProgramContext {
                 throw new SecurityException("Invalid chart context");
             }
             String[] fields = new String(payload, StandardCharsets.US_ASCII).split(":", -1);
-            if (fields.length != 2 || !fields[0].matches("[1-9][0-9]{0,9}")
+            // Accept existing two-field tokens from an open chart across an upgrade.
+            if ((fields.length != 2 && (fields.length != 3 || !fields[2].matches("[A-Za-z0-9_-]{22}")))
+                    || !fields[0].matches("[1-9][0-9]{0,9}")
                     || Integer.parseInt(fields[0]) <= 0
                     || (!fields[1].isEmpty() && !validProgram(fields[1]))) {
                 throw new SecurityException("Invalid chart context");

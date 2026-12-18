@@ -319,7 +319,8 @@
      * set with textContent only, so autocomplete data can never become markup.
      * AC (active) and RO (rostered) are the expected defaults and show no status
      * banner. The roster label comes from the banner's data-roster-label, which
-     * the page renders from its message bundle.
+     * the page renders from its message bundle. NR is expanded to its
+     * localized roster label for readers; the stored/API status remains NR.
      */
     function showPatientBanners(doc, item) {
         var alertBanner = doc.getElementById('patientAlertBanner');
@@ -340,7 +341,9 @@
         var rawStatus = text(item.status);
         var rawRoster = text(item.rosterStatus);
         var displayStatus = rawStatus === 'AC' ? '' : rawStatus;
-        var displayRoster = rawRoster === 'RO' ? '' : rawRoster;
+        var normalizedRoster = rawRoster.trim().toUpperCase();
+        var displayRoster = normalizedRoster === 'RO' ? '' :
+            (normalizedRoster === 'NR' ? (statusBanner.getAttribute('data-roster-not-rostered') || rawRoster) : rawRoster);
         if (displayStatus || displayRoster) {
             var parts = [];
             if (displayStatus) {
@@ -395,14 +398,27 @@
      * @returns {Object} the controller, as create() returns it
      */
     function attach(doc) {
+        // Only Edit has these additional fields. Keep the labels and the rest of the
+        // footer in place when clearing the previous patient's contact information.
+        function updateDetails(item) {
+            var chart = doc.getElementById('chart_no');
+            var phone = doc.getElementById('appointmentPatientPhone');
+            var roster = doc.getElementById('appointmentPatientRoster');
+            if (chart) chart.value = text(item.chartNo);
+            if (phone) phone.textContent = text(item.phone);
+            if (roster) roster.textContent = text(item.rosterStatus);
+        }
+
         return create({
             nameField: doc.getElementById('keyword'),
             demographicField: doc.getElementById('demographic_no'),
             providerField: doc.getElementById('mrp'),
             onCommit: function (item) {
+                updateDetails(item);
                 showPatientBanners(doc, item);
             },
             onUnlink: function () {
+                updateDetails({});
                 hidePatientBanners(doc);
             }
         });

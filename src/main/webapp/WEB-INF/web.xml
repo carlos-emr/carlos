@@ -320,6 +320,20 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
+    <!-- Sends the OSCAR 19 page addresses that installed eForms still open (the Rourke Baby
+         Record's "Record Vaccines" and "Community Resources" links) to the routes that replaced
+         them. Closed list, GET/HEAD only. After LoginFilter, so a visitor without a session is
+         sent to the login page first; before Struts, which leaves *.jsp to the container. -->
+    <filter>
+        <filter-name>LegacyPageRedirectFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.app.LegacyPageRedirectFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>LegacyPageRedirectFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
 	<filter>
 		<filter-name>struts2-prepare</filter-name>
 		<filter-class>org.apache.struts2.dispatcher.filter.StrutsPrepareFilter</filter-class>
@@ -339,10 +353,6 @@
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
-  <filter-mapping>
-    <filter-name>PMMFilter</filter-name>
-    <url-pattern>/PMmodule/*</url-pattern>
-  </filter-mapping>
     <filter>
         <filter-name>ChartProgramContextFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContextFilter</filter-class>
@@ -437,10 +447,6 @@
         <filter-name>SectionRootCompatibilityFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.app.SectionRootCompatibilityFilter</filter-class>
     </filter>
-	<filter>
-		<filter-name>PMMFilter</filter-name>
-		<filter-class>io.github.carlos_emr.carlos.PMmodule.web.PMMFilter</filter-class>
-	</filter>
 
   <!-- filter-mapping for DbConnectionFilter is declared earlier in the file, as the first
        application filter, so its cleanup encloses Struts actions and their JSP forwards. -->

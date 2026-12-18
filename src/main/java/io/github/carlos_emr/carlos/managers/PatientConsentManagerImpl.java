@@ -201,7 +201,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
 
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);
 
-        if (consentType != null && consentType.isActive()) {
+        if (consentType != null && consentType.isActive() && !consentType.isRetiredProviderFilter()) {
             // Edit the deciding record, the one staff were shown, and retire any other live
             // duplicates below so the chart ends with exactly one record (#3845).
             // The patient lock is held until commit, so a concurrent save, clear or opt-out of this
@@ -296,7 +296,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
 
         Consent consent = getConsentByDemographicAndConsentType(loggedinInfo, demographic_no, consentTypeId);
 
-        if (consent != null) {
+        if (consent != null && (consent.getConsentType() == null || !consent.getConsentType().isRetiredProviderFilter())) {
 
             addEditConsentRecord(loggedinInfo, demographic_no, consentTypeId, consent.isExplicit(), true);
 
@@ -337,6 +337,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
                     LOG_CONSENT_ID + consentId + " skipped: no live record");
             return;
         }
+        if (consent.getConsentType() != null && consent.getConsentType().isRetiredProviderFilter()) return;
         if (consent.getDemographicNo() == null) {
             // A record without a patient cannot be checked against one or locked, so it is left alone.
             LogAction.addLogSynchronous(loggedinInfo, "PatientConsentManager.optoutConsent[consentID]",
@@ -389,6 +390,9 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
             throw new SecurityException("missing required sec object (_admin)");
         }
 
+        if (consentType.isRetiredProviderFilter()) {
+            throw new IllegalArgumentException("Provider-specific consent filters are retired");
+        }
         consentTypeDao.persist(consentType);
         LogAction.addLog(loggedinInfo.getLoggedInProviderNo(), "PatientConsentManager.addConsentType",
                 consentType.getType(), "consentTypeId=" + consentType.getId());
@@ -416,7 +420,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
      */
     @Transactional(propagation = Propagation.SUPPORTS)
     public List<ConsentType> getActiveConsentTypes() {
-        return consentTypeDao.findAllActive();
+        return consentTypeDao.findAllActive().stream().filter(type -> !type.isRetiredProviderFilter()).toList();
     }
 
     /**
@@ -444,7 +448,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
     public Consent getConsentByDemographicAndConsentType(LoggedInInfo loggedinInfo, int demographic_no, int consentTypeId) {
         Consent consent = null;
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);
-        if (consentType != null && consentType.isActive()) {
+        if (consentType != null && consentType.isActive() && !consentType.isRetiredProviderFilter()) {
             consent = getConsentByDemographicAndConsentType(loggedinInfo, demographic_no, consentType);
         }
         return consent;
@@ -510,7 +514,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         }
 
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);
-        if (consentType == null || !consentType.isActive()) {
+        if (consentType == null || !consentType.isActive() || consentType.isRetiredProviderFilter()) {
             return false;
         }
         // As every consent write: lock the patient first, so a concurrent save, clear or opt-out
@@ -636,11 +640,11 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         Consent consent = null;
         boolean consented = Boolean.FALSE;
 
-        if (consentType != null && consentType.isActive()) {
+        if (consentType != null && consentType.isActive() && !consentType.isRetiredProviderFilter()) {
             consent = consentDao.findByDemographicAndConsentTypeId(demographic_no, consentType.getId());
         }
 
-        if (consent != null) {
+        if (consent != null && (consent.getConsentType() == null || !consent.getConsentType().isRetiredProviderFilter())) {
             consented = consent.getPatientConsented();
         }
 
@@ -686,7 +690,7 @@ public class PatientConsentManagerImpl implements PatientConsentManager {
         }
 
         ConsentType consentType = getConsentTypeByConsentTypeId(consentTypeId);
-        if (consentType == null || !consentType.isActive()) {
+        if (consentType == null || !consentType.isActive() || consentType.isRetiredProviderFilter()) {
             return;
         }
         // Delete every live record: with duplicates, deleting only one left the others deciding.

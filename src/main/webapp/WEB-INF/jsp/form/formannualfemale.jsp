@@ -285,7 +285,7 @@
                 <td><big><i><b><fmt:message key='encounter.formFemaleAnnual.msgAnnualFemaleReview'/></b></i></big></td>
                 <td><b><fmt:message key='encounter.formFemaleAnnual.formName'/>:</b> <input
                         type="text" class="Input" name="pName" readonly="true" size="30"
-                        value="<%= props.getProperty("pName", "") %>"/></td>
+                        value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/></td>
                 <td><b><fmt:message key='encounter.formFemaleAnnual.formAge'/>:</b> <input type="text"
                                                                                     class="Input" readonly="true"
                                                                                     name="age" size="11"

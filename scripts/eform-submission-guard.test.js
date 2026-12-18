@@ -31,7 +31,7 @@ const start = source.indexOf('// Guard the actual submission');
 const end = source.indexOf('/*\n * The server adds a hidden newForm', start);
 assert.ok(start >= 0 && end > start);
 
-function setup({ navigation = true, templateBindings = "" } = {}) {
+function setup({ navigation = true, templateBindings = "", windowName = "" } = {}) {
   const listeners = {};
   const nextTasks = [];
   const button = { disabled: false };
@@ -39,7 +39,12 @@ function setup({ navigation = true, templateBindings = "" } = {}) {
   let spinnerHidden = 0;
   let throws = false;
   class Form {
-    constructor(guarded = true) { this.guarded = guarded; }
+    constructor(guarded = true) { this.guarded = guarded; this.attributes = {}; }
+    // As in the DOM, the target property reflects the target attribute, and a control named
+    // "target" (an own property here) hides the property but not the attribute.
+    get target() { return this.attributes.target ?? ''; }
+    set target(value) { this.attributes.target = String(value); }
+    getAttribute(name) { return Object.hasOwn(this.attributes, name) ? this.attributes[name] : null; }
     querySelector() { return this.guarded ? {} : null; }
     submit() { if (throws) throw new Error('synthetic navigation error'); submitted++; }
   }
@@ -49,6 +54,7 @@ function setup({ navigation = true, templateBindings = "" } = {}) {
     HideSpin: () => spinnerHidden++,
     document: { getElementById: () => button },
     window: {
+      name: windowName,
       addEventListener: (type, listener) => { listeners[type] = listener; },
       navigation: navigation ? { addEventListener: (type, listener) => { listeners[type] = listener; } } : undefined,
     },
@@ -135,4 +141,55 @@ test('legacy unload cancellation recovers while ordinary navigation remains guar
   s.listeners.beforeunload({ defaultPrevented: true, returnValue: '' }); s.flush();
   assert.equal(s.button.disabled, false);
   s.form.submit(); assert.equal(s.submitted(), 2);
+});
+
+test('a submission into another window neither locks the form nor disables Save', () => {
+  // The OSCAR 19 Rourke form posts the whole form to target="_blank" for each growth chart; this
+  // page never navigates, so a guard taken here was never released.
+  const s = setup();
+  s.form.target = '_blank';
+  s.form.submit(); s.form.submit();
+  assert.equal(s.submitted(), 2);
+  assert.equal(s.button.disabled, false);
+  s.form.target = 'growthChartWindow';
+  s.form.submit();
+  assert.equal(s.submitted(), 3);
+  assert.equal(s.button.disabled, false);
+  // The form puts its target back before saving, and that save is guarded as before.
+  s.form.target = '_self';
+  s.form.submit(); s.form.submit();
+  assert.equal(s.submitted(), 4);
+  assert.equal(s.button.disabled, true);
+});
+test('a submit button aimed at another window does not reserve the form', () => {
+  const s = setup(); const chart = submitEvent(s.form);
+  chart.submitter = { formTarget: '_BLANK' };
+  s.listeners.submit(chart); s.flush();
+  assert.equal(chart.defaultPrevented, false);
+  assert.equal(s.button.disabled, false);
+  const save = submitEvent(s.form); save.submitter = { formTarget: '' };
+  s.listeners.submit(save); s.flush();
+  assert.equal(save.defaultPrevented, false);
+  assert.equal(s.button.disabled, true);
+});
+test('a control named target does not take the form out of the guard', () => {
+  // OSCAR-era forms name fields "target" (a target date or value). The control replaces the
+  // form's target property, which used to read as another window's name and drop the guard.
+  for (const attribute of [null, '_self']) {
+    const s = setup({ windowName: 'eformWindow' });
+    if (attribute !== null) s.form.target = attribute;
+    Object.defineProperty(s.form, 'target', { value: { name: 'target', value: '2027-01-15' }, configurable: true });
+    s.form.submit(); s.form.submit();
+    assert.equal(s.submitted(), 1, String(attribute));
+    assert.equal(s.button.disabled, true, String(attribute));
+  }
+});
+test('a target naming this window, its parent or the top window is still guarded', () => {
+  for (const target of ['eformWindow', '_parent', '_top', ' _SELF ']) {
+    const s = setup({ windowName: 'eformWindow' });
+    s.form.target = target;
+    s.form.submit(); s.form.submit();
+    assert.equal(s.submitted(), 1, target);
+    assert.equal(s.button.disabled, true, target);
+  }
 });

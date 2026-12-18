@@ -46,6 +46,7 @@ class AntenatalReportDaoIntegrationTest extends CarlosTestBase {
     void shouldRetainPhysicalPlannerTextAndTinyintFlags_whenPatientOwnsTheForm() {
         // This unmapped legacy table is absent from the maintained schema. The opt-in
         // MariaDB harness owns its complete disposable database, including this fixture.
+        assertThat(reports.findPlanner(5547, 101)).isNull();
         entityManager.createNativeQuery("CREATE TABLE formAR (ID INT PRIMARY KEY, demographic_no INT,"
                 + " c_finalEDB DATE, c_pName VARCHAR(80), pg1_wt DECIMAL(6,2), pg1_ht VARCHAR(20),"
                 + " risk_yes TINYINT, risk_no TINYINT, risk_null TINYINT, nonflag INT)").executeUpdate();

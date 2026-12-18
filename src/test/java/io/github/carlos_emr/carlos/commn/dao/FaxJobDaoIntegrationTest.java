@@ -25,13 +25,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -57,6 +62,9 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private FaxJobDao faxJobDao;
 
+    @Autowired
+    private FaxConfigDao faxConfigDao;
+
     @Test
     @Tag("query")
     @DisplayName("should return only WAITING jobs without a job id when getting ready-to-send faxes")
@@ -77,6 +85,81 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         assertThat(result.get(0).getId()).isEqualTo(ready.getId());
         assertThat(result.get(0).getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
         assertThat(result.get(0).getJobId()).isNull();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldHoldQueuedJob_whenLineChangesAccounts() {
+        FaxJob queued = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        try {
+            assertThat(faxJobDao.claimForSending(queued.getId(), FAX_LINE, "other")).isNull();
+            assertThat(faxJobDao.find(queued.getId()).getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(faxJobDao.getReadyToSendFaxes(FAX_LINE)).isEmpty();
+        } finally {
+            faxJobDao.remove(queued);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("should commit only one of cancellation and dispatch despite stale queue snapshots")
+    void shouldSerializeCancellationAndDispatch_whenBothReadWaiting() {
+        // Independent transactions exercise both orders of the race and any subsequent poll.
+        FaxJob first = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        FaxJob second = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        FaxJob remote = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 444L);
+        try {
+            assertThat(faxJobDao.getReadyToSendFaxes(FAX_LINE)).extracting(FaxJob::getId)
+                    .containsExactlyInAnyOrder(first.getId(), second.getId());
+            assertThat(faxJobDao.claimForSending(first.getId(), "9055550111", "-1")).isNull();
+            FaxJob payload = faxJobDao.claimForSending(first.getId(), FAX_LINE, "-1");
+            assertThat(payload.getId()).isEqualTo(first.getId());
+            assertThat(payload.getStatus()).isEqualTo(FaxJob.STATUS.WAITING);
+            assertThat(payload.getFile_name()).isEqualTo(first.getFile_name());
+
+            // While one handoff is in flight another sender cannot claim it, and
+            // a cancellation can succeed only for the other, still waiting job.
+            assertThat(faxJobDao.claimForSending(first.getId(), FAX_LINE, "-1")).isNull();
+            assertThat(faxJobDao.cancelWaiting(first.getId(), FAX_LINE)).isFalse();
+            assertThat(faxJobDao.cancelWaiting(second.getId(), FAX_LINE)).isTrue();
+            assertThat(faxJobDao.claimForSending(second.getId(), FAX_LINE, "-1")).isNull();
+            assertThat(faxJobDao.find(first.getId()).getStatus()).isEqualTo(FaxJob.STATUS.UNKNOWN);
+            assertThat(faxJobDao.find(second.getId()).getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+            assertThat(faxJobDao.getReadyToSendFaxes(FAX_LINE)).isEmpty();
+
+            // Even a WAITING row with a provider id requires provider-side cancellation.
+            assertThat(faxJobDao.cancelWaiting(remote.getId(), FAX_LINE)).isFalse();
+            assertThat(faxJobDao.claimForSending(remote.getId(), FAX_LINE, "-1")).isNull();
+        } finally {
+            faxJobDao.remove(first);
+            faxJobDao.remove(second);
+            faxJobDao.remove(remote);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldCommitExactlyOneOutcome_whenSendAndCancelRaceOnTheSameRow() throws Exception {
+        FaxJob queued = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        Integer id = queued.getId();
+        var start = new CyclicBarrier(2);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var dispatch = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return faxJobDao.claimForSending(id, FAX_LINE, "-1") != null;
+            });
+            var cancel = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return faxJobDao.cancelWaiting(id, FAX_LINE);
+            });
+
+            boolean claimed = dispatch.get(20, TimeUnit.SECONDS);
+            assertThat(cancel.get(20, TimeUnit.SECONDS)).isNotEqualTo(claimed);
+            assertThat(faxJobDao.find(id).getStatus())
+                    .isEqualTo(claimed ? FaxJob.STATUS.UNKNOWN : FaxJob.STATUS.CANCELLED);
+        } finally {
+            faxJobDao.remove(queued);
+        }
     }
 
     @Test
@@ -138,10 +221,15 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     // -- helper methods --
 
     private FaxJob persistFaxJob(FaxJob.STATUS status, String faxLine, Long jobId) {
+        return persistFaxJob(status, faxLine, jobId, null);
+    }
+
+    private FaxJob persistFaxJob(FaxJob.STATUS status, String faxLine, Long jobId, FaxJob.Direction direction) {
         FaxJob job = new FaxJob();
         job.setStatus(status);
         job.setFax_line(faxLine);
         job.setJobId(jobId);
+        job.setDirection(direction);
         job.setUser("-1");
         job.setDestination("9055550122");
         job.setFile_name("test-fax.pdf");
@@ -149,5 +237,145 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
         faxJobDao.persist(job);
         assertThat(job.getId()).isPositive();
         return job;
+    }
+
+    @Test
+    void shouldSeparatePendingFromUnconfirmedJobs_whenReportingRetiredLines() {
+        persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 51L);
+        persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 52L);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 53L).setDirection(FaxJob.Direction.OUT);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 56L);
+        persistFaxJob(FaxJob.STATUS.ERROR, FAX_LINE, 54L).setDirection(FaxJob.Direction.IN);
+        persistFaxJob(FaxJob.STATUS.COMPLETE, FAX_LINE, 55L);
+        persistFaxJob(FaxJob.STATUS.WAITING, "9055550112", null);
+        assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(1, 2, 1, 1));
+        assertThat(faxJobDao.countBlockedWork("1" + FAX_LINE)).isEqualTo(faxJobDao.countBlockedWork(FAX_LINE));
+        assertThat(faxJobDao.countBlockedWork(null)).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0, 0));
+        assertThat(faxJobDao.countBlockedWork(" ")).isEqualTo(new FaxJobDao.BlockedWork(0, 0, 0, 0));
+    }
+
+    @Test
+    void shouldOmitBlockedLinesFromStatusSweep_withoutChangingJobsOrHidingOrphans() {
+        String shared = "4165550121";
+        String eligible = "4165550122";
+        for (String line : List.of(FAX_LINE, shared, shared, eligible)) {
+            var account = new FaxConfig();
+            account.setFaxNumber(line);
+            account.setActive(true);
+            account.setProviderType(FAX_LINE.equals(line)
+                    ? FaxConfig.ProviderType.MIDDLEWARE
+                    : FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(account);
+        }
+        var retired = persistFaxJob(FaxJob.STATUS.SENT, "1" + FAX_LINE, 71L);
+        var ambiguous = persistFaxJob(FaxJob.STATUS.WAITING, shared, 72L);
+        var supported = persistFaxJob(FaxJob.STATUS.SENT, eligible, 73L);
+        var orphan = persistFaxJob(FaxJob.STATUS.WAITING, "4165550123", 74L);
+        assertThat(faxJobDao.getInprogressFaxesByJobId()).extracting(FaxJob::getId)
+                .containsExactlyInAnyOrder(supported.getId(), orphan.getId());
+        assertThat(faxJobDao.find(retired.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.SENT);
+        assertThat(faxJobDao.find(ambiguous.getId())).extracting(FaxJob::getStatus).isEqualTo(FaxJob.STATUS.WAITING);
+    }
+
+    @Test
+    void shouldCancelOnlyBlockedOutboundWaitingJobsWithoutRemoteId_whenManuallyRetiringWork() {
+        String supported = "4165550122";
+        for (String line : List.of(FAX_LINE, supported)) {
+            var account = new FaxConfig();
+            account.setFaxNumber(line);
+            account.setActive(true);
+            account.setProviderType(FAX_LINE.equals(line) ? FaxConfig.ProviderType.MIDDLEWARE : FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(account);
+        }
+        var pending = persistFaxJob(FaxJob.STATUS.WAITING, "1" + FAX_LINE, null);
+        var inbound = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, null);
+        inbound.setDirection(FaxJob.Direction.IN);
+        var submitted = persistFaxJob(FaxJob.STATUS.WAITING, FAX_LINE, 74L);
+        var sent = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, null);
+        var live = persistFaxJob(FaxJob.STATUS.WAITING, supported, null);
+        var missingLine = persistFaxJob(FaxJob.STATUS.WAITING, "", null);
+        // Flush the direction before the locking refresh re-reads the row.
+        faxJobDao.getInprogressFaxesByJobId();
+
+        assertThat(faxJobDao.cancelBlockedWaitingJob(pending.getId())).isTrue();
+        assertThat(faxJobDao.cancelBlockedWaitingJob(pending.getId())).isFalse();
+        assertThat(pending.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
+        assertThat(pending.getStatusString()).contains("locally only", "Remote delivery not verified");
+        for (var protectedJob : List.of(inbound, submitted, sent, live, missingLine)) {
+            var original = protectedJob.getStatus();
+            assertThat(faxJobDao.cancelBlockedWaitingJob(protectedJob.getId())).isFalse();
+            assertThat(protectedJob.getStatus()).isEqualTo(original);
+        }
+        assertThat(faxJobDao.cancelBlockedWaitingJob(-1)).isFalse();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Tag("query")
+    @DisplayName("should match and claim WAITING jobs across 10-digit and 11-digit line formats while excluding incoming jobs")
+    void shouldMatchAndClaimWaitingJobsAcrossLineFormats_whileExcludingIncoming() {
+        String tenDigit = "6045551234";
+        String elevenDigit = "16045551234";
+        FaxJob elevenDigitJob = persistFaxJob(FaxJob.STATUS.WAITING, elevenDigit, null, FaxJob.Direction.OUT);
+        FaxJob tenDigitJob = persistFaxJob(FaxJob.STATUS.WAITING, tenDigit, null, null);
+        FaxJob incomingJob = persistFaxJob(FaxJob.STATUS.WAITING, elevenDigit, null, FaxJob.Direction.IN);
+        try {
+            assertThat(faxJobDao.getReadyToSendFaxes(tenDigit))
+                    .extracting(FaxJob::getId)
+                    .containsExactlyInAnyOrder(elevenDigitJob.getId(), tenDigitJob.getId())
+                    .doesNotContain(incomingJob.getId());
+            assertThat(faxJobDao.getReadyToSendFaxes(elevenDigit))
+                    .extracting(FaxJob::getId)
+                    .containsExactlyInAnyOrder(elevenDigitJob.getId(), tenDigitJob.getId())
+                    .doesNotContain(incomingJob.getId());
+            assertThat(faxJobDao.getReadyToSendFaxes(null)).isEmpty();
+            assertThat(faxJobDao.getReadyToSendFaxes(" ")).isEmpty();
+
+            FaxJob claimedFromTenDigit = faxJobDao.claimForSending(elevenDigitJob.getId(), tenDigit, "-1");
+            assertThat(claimedFromTenDigit).isNotNull();
+            assertThat(claimedFromTenDigit.getId()).isEqualTo(elevenDigitJob.getId());
+
+            FaxJob claimedFromElevenDigit = faxJobDao.claimForSending(tenDigitJob.getId(), elevenDigit, "-1");
+            assertThat(claimedFromElevenDigit).isNotNull();
+            assertThat(claimedFromElevenDigit.getId()).isEqualTo(tenDigitJob.getId());
+
+            assertThat(faxJobDao.claimForSending(incomingJob.getId(), tenDigit, "-1")).isNull();
+        } finally {
+            faxJobDao.remove(elevenDigitJob);
+            faxJobDao.remove(tenDigitJob);
+            faxJobDao.remove(incomingJob);
+        }
+    }
+
+    @Test
+    @Tag("query")
+    @DisplayName("should count outbound UNKNOWN jobs as unconfirmed while excluding incoming UNKNOWN jobs")
+    void shouldCountUnknownOutboundJobsAsUnconfirmed_whenCountingBlockedWork() {
+        persistFaxJob(FaxJob.STATUS.UNKNOWN, FAX_LINE, null, FaxJob.Direction.OUT);
+        persistFaxJob(FaxJob.STATUS.UNKNOWN, "1" + FAX_LINE, 81L, null);
+        persistFaxJob(FaxJob.STATUS.UNKNOWN, FAX_LINE, 82L, FaxJob.Direction.IN);
+
+        assertThat(faxJobDao.countBlockedWork(FAX_LINE)).isEqualTo(new FaxJobDao.BlockedWork(0, 2, 0, 0));
+    }
+
+    @Test
+    @Tag("query")
+    @DisplayName("should omit formatted legacy blocked lines from status sweeps and allow local cancellation")
+    void shouldBlockAndCancelFormattedLegacyLines_inStatusSweepAndLocalCancellation() {
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("(416) 555-0190");
+        retired.setActive(true);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+        faxConfigDao.persist(retired);
+
+        FaxJob formattedInProgress = persistFaxJob(FaxJob.STATUS.SENT, "416-555-0190", 901L, FaxJob.Direction.OUT);
+        FaxJob waitingFormatted = persistFaxJob(FaxJob.STATUS.WAITING, "1-416-555-0190", null, FaxJob.Direction.OUT);
+
+        assertThat(faxJobDao.getInprogressFaxesByJobId())
+                .extracting(FaxJob::getId)
+                .doesNotContain(formattedInProgress.getId());
+        assertThat(faxJobDao.cancelBlockedWaitingJob(waitingFormatted.getId())).isTrue();
+        assertThat(waitingFormatted.getStatus()).isEqualTo(FaxJob.STATUS.CANCELLED);
     }
 }

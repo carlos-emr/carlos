@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -212,15 +213,15 @@ public class CdsExportConsultationLetterComposer implements CdsExportDataSummary
                 new ConsultationLetterDto.Letterhead(
                         letterheadName(text(request.text("letterheadName")), letterheadTitle, clinicName),
                         text(request.text("letterheadAddress")),
-                        text(request.text("letterheadPhone")),
-                        text(request.text("letterheadFax")),
+                        text(PhoneColumn.shown(request.text("letterheadPhone"))),
+                        text(PhoneColumn.shown(request.text("letterheadFax"))),
                         clinicName,
                         clinic == null ? null : clinic.address(),
                         clinic == null ? null : clinic.city(),
                         clinic == null ? null : clinic.province(),
                         clinic == null ? null : clinic.postal(),
-                        clinic == null ? null : clinic.phone(),
-                        clinic == null ? null : clinic.fax()),
+                        clinic == null ? null : PhoneColumn.shown(clinic.phone()),
+                        clinic == null ? null : PhoneColumn.shown(clinic.fax())),
                 new ConsultationLetterDto.Request(
                         "1".equals(request.text("patientWillBook")) ? "1" : "0",
                         text(request.text("referalDate")),
@@ -234,9 +235,9 @@ public class CdsExportConsultationLetterComposer implements CdsExportDataSummary
                         name(demographic),
                         text(demographic.get("address")) + "\n" + text(demographic.get("city")) + ","
                                 + text(demographic.get("province")) + "\n" + text(demographic.get("postal")),
-                        text(demographic.get("phone")),
-                        text(cellPhone(demographic.get("demographic_no"))),
-                        text(demographic.get("phone2")),
+                        text(PhoneColumn.shown(demographic.get("phone"))),
+                        text(PhoneColumn.shown(cellPhone(demographic.get("demographic_no")))),
+                        text(PhoneColumn.shown(demographic.get("phone2"))),
                         text(demographic.get("email")),
                         birth(demographic),
                         demographic.get("sex"),
@@ -370,7 +371,7 @@ public class CdsExportConsultationLetterComposer implements CdsExportDataSummary
         title.setLastName(found.lastName());
         title.setProfessionalLetters(found.letters());
         return new ConsultationLetterDto.Specialist(
-                title.getFormattedTitle(), found.phone(), found.fax(), found.address());
+                title.getFormattedTitle(), PhoneColumn.shown(found.phone()), PhoneColumn.shown(found.fax()), found.address());
     }
 
     private CdsExportPrintedFormReadDao.Provider provider(String providerNo) {

@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -58,6 +59,7 @@ import org.openpdf.text.*;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.printing.FontSettings;
+import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -214,6 +216,18 @@ public class EFormPDFServlet extends HttpServlet {
 
         } catch (jakarta.servlet.ServletException | java.io.IOException e) {
             throw e;
+        } catch (InvalidGraphLayoutNameException _) {
+            // A __cfgGraphicFile value that leaves no usable file name. Reported as the layout it
+            // is, not as the PDF template the next clause names; the value is not logged or echoed.
+            log.warn("Rejected an invalid eForm growth graph layout name");
+            if (!res.isCommitted()) {
+                try {
+                    res.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid growth graph layout.");
+                } catch (IOException ioe) {
+                    log.warn("Unable to send 400 for an invalid eForm growth graph layout: {}",
+                            LogSafe.exceptionTrace(ioe));
+                }
+            }
         } catch (FileValidationException _) {
             // A missing or rejected __template value is a bad request, not a server fault; the value
             // itself is not logged or echoed. The sendError IOException is handled here so it never
@@ -225,6 +239,21 @@ public class EFormPDFServlet extends HttpServlet {
                 } catch (IOException ioe) {
                     log.warn("Unable to send 400 for an invalid eForm PDF template: {}", LogSafe.exceptionTrace(ioe));
                 }
+            }
+        } catch (EFormPdfFileMissingException missing) {
+            // The files are the clinic's own, uploaded with the form, so this is a set-up gap an
+            // administrator can close: say which file, instead of the 500 this used to end in.
+            // The response is still untouched: this servlet writes nothing until every PDF of
+            // the request has been generated, and the exception is raised before a document opens.
+            log.warn("An eForm PDF was not produced: a file it needs is not in the eForm image directory");
+            try {
+                EFormNotice.forward(req, res, HttpServletResponse.SC_NOT_FOUND, NOTICE_TITLE_KEY,
+                        missing.getMessageKey(), missing.getFileName(), UPLOAD_ADVICE_KEY);
+            } catch (jakarta.servlet.ServletException | IOException noticeFailure) {
+                // Handled here so it never escapes doPost() (Sonar S1989). The 404 was set before
+                // the forward, so the browser still learns that no PDF was produced.
+                log.warn("Unable to show the missing eForm PDF file notice: {}",
+                        LogSafe.exceptionTrace(noticeFailure));
             }
         } catch (Exception e) {
             log.error("Error generating eForm PDF: {}", LogSafe.exceptionTrace(e));
@@ -244,6 +273,29 @@ public class EFormPDFServlet extends HttpServlet {
         }
     }
 
+
+    /** Heading of the notice shown when a PDF cannot be produced; see {@link EFormNotice}. */
+    static final String NOTICE_TITLE_KEY = "eform.pdf.title";
+    static final String TEMPLATE_MISSING_KEY = "eform.pdf.templateMissing";
+    static final String LAYOUT_MISSING_KEY = "eform.pdf.layoutMissing";
+    static final String UPLOAD_ADVICE_KEY = "eform.pdf.uploadAdvice";
+
+    /**
+     * Chart PDFs CARLOS bundles, by the template name an eForm asks for them under. Used only when
+     * the clinic's eForm image directory holds no file of that name: a clinic's own file always wins.
+     *
+     * <p>The OSCAR 19 "Rourke Baby Record" asks its first growth-graph button ("Length/Wt GRAPH
+     * &lt;24m") to draw on {@code GrowthChartRourke2009Boys0_24m.pdf} or the Girls file, two pages:
+     * birth to 24 months, then 2 to 19 years. No package of the form ever carried a file of that
+     * name ({@code release/rbr2014.zip} does not), so the button ended in a 500 at every clinic
+     * that had not found the PDF elsewhere. The chart its layouts were measured against
+     * ({@code GrowthChartRourke2009BoyGraphic.txt}/{@code 2} on page 1, {@code 5}/{@code 6} on
+     * page 2; same origins and scales as the Rourke 2009 form's own) is the two-page WHO chart
+     * CARLOS already ships for that form.</p>
+     */
+    static final Map<String, String> BUNDLED_TEMPLATES = Map.of(
+            "GrowthChartRourke2009Boys0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Boys.pdf",
+            "GrowthChartRourke2009Girls0_24m.pdf", "/oscar/form/prop/GrowthChartRourke2009Girls.pdf");
 
     /**
      * Generates a PDF document by overlaying e-form field values onto a PDF template.
@@ -306,6 +358,13 @@ public class EFormPDFServlet extends HttpServlet {
                 throw new FileValidationException("PDF template is outside the eForm image directory.", outside);
             }
             String propFilename = templateFile.getPath();
+            // Decided now, before the document opens, for the same reason as the checks above. A
+            // template the library does not hold is drawn from the chart CARLOS bundles under that
+            // name, if there is one; otherwise the request is answered by naming the missing file.
+            String bundledTemplate = templateFile.isFile() ? null : BUNDLED_TEMPLATES.get(template);
+            if (bundledTemplate == null && !templateFile.isFile()) {
+                throw new EFormPdfFileMissingException(TEMPLATE_MISSING_KEY, template);
+            }
 
             int numPages = 1;
             String pages = req.getParameter("__numPages" + suffix);
@@ -336,7 +395,11 @@ public class EFormPDFServlet extends HttpServlet {
 
 
             try {
-                reader = new PdfReader(propFilename);
+                // A bundled chart is read whole from the classpath; were it ever missing from the
+                // WAR, the null URL fails here like any other unreadable template.
+                reader = bundledTemplate == null
+                        ? new PdfReader(propFilename)
+                        : new PdfReader(EFormPDFServlet.class.getResource(bundledTemplate));
                 log.debug("Found form template");
             } catch (Exception dex) {
                 log.warn("Cannot find template");
@@ -511,7 +574,8 @@ public class EFormPDFServlet extends HttpServlet {
         return printCfg;
     }
 
-    private Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages) {
+    private Properties[][] loadGraphicCfg(HttpServletRequest req, String suffix, int numPages)
+            throws EFormPdfFileMissingException {
         Properties[][] graphicCfg = new Properties[numPages][];
         String[] cfgGraphicFile;
         String paramName;
@@ -551,8 +615,19 @@ public class EFormPDFServlet extends HttpServlet {
                         }
                     }
                     
-                    // Use sanitized filename or empty string
-                    graphicCfg[idx][idx2] = getCfgProp(safeFilename != null ? safeFilename : "");
+                    // A value that names something but leaves no usable file name once cleaned
+                    // ("../", "***") is not a blank slot: refuse it as a bad request instead of
+                    // returning a chart with that graph silently missing.
+                    if (safeFilename == null && userInput != null && !userInput.isBlank()) {
+                        throw new InvalidGraphLayoutNameException();
+                    }
+                    // A blank slot stays an empty layout (the Rourke form posts its unused slots
+                    // empty) and plots nothing. A named layout that cannot be loaded has nowhere
+                    // to put the graph's points: that used to be a NullPointerException and a 500.
+                    graphicCfg[idx][idx2] = safeFilename == null ? new Properties() : getCfgProp(safeFilename);
+                    if (safeFilename != null && graphicCfg[idx][idx2].isEmpty()) {
+                        throw new EFormPdfFileMissingException(LAYOUT_MISSING_KEY, safeFilename);
+                    }
                 }
             }
         }
@@ -797,6 +872,9 @@ public class EFormPDFServlet extends HttpServlet {
     }
 
     private void plotProperties(Properties tp, Properties props, List<String> xDate, List<String> yHeight, float height, PdfContentByte cb, boolean countEven) {
+        if (tp.isEmpty()) {
+            return; // a blank __cfgGraphicFile slot: no layout, so nothing to plot
+        }
         StringBuilder temp = null;
         String tempValue = null;
         String className = null;

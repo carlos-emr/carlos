@@ -38,8 +38,8 @@ import java.util.List;
 import jakarta.jws.WebMethod;
 import jakarta.jws.WebParam;
 import jakarta.jws.WebService;
+import jakarta.xml.ws.WebServiceException;
 
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.Gender;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer;
 import io.github.carlos_emr.carlos.webserv.transfer_objects.DemographicTransfer2;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +55,6 @@ import org.springframework.stereotype.Component;
 @WebService(targetNamespace = "http://ws.oscarehr.org/")
 @Component
 public class DemographicWs extends AbstractWs {
-    private static final Logger logger = MiscUtils.getLogger();
     private static final String DEMOGRAPHIC_OBJECT = "_demographic";
 
     @Autowired
@@ -95,14 +93,10 @@ public class DemographicWs extends AbstractWs {
         return (DemographicTransfer.toTransfers(filterReadableDemographics(demographics)));
     }
 
-    /**
-     * @programId can be null for all / any program
-     */
+    /** Keeps the SOAP operation available to existing clients so it can report retirement. */
     public Integer[] getAdmittedDemographicIdsByProgramProvider(Integer programId, String providerNo) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");
-        logger.debug("programId=" + programId + ", providerNo=" + providerNo);
-        List<Integer> results = demographicManager.getAdmittedDemographicIdsByProgramAndProvider(getLoggedInInfo(), programId, providerNo);
-        return results.stream().filter(patientRows(DEMOGRAPHIC_OBJECT, id -> id)).toArray(Integer[]::new);
+        throw new WebServiceException("Legacy CAISI admissions have been retired");
     }
 
 
@@ -190,14 +184,7 @@ public class DemographicWs extends AbstractWs {
                 : readableRows(DEMOGRAPHIC_OBJECT, demographics, Demographic::getDemographicNo);
     }
 
-    /**
-     * Switched off: CXF does not publish this as a SOAP operation, so a caller gets a SOAP fault.
-     *
-     * <p>A remnant of OSCAR's 2019 PHR sharing work. Despite its name it returns the ids of every
-     * patient whose data-sharing consent record was edited after {@code lastUpdate}, including
-     * patients who opted out, and nothing in CARLOS calls it. The code is kept until
-     * #4090 decides whether to remove it.</p>
-     */
+    /** Retained for Java callers only. Consent discovery is retired from the SOAP contract. */
     @WebMethod(exclude = true)
     public Integer[] getConsentedDemographicIdsAfter(@WebParam(name = "lastUpdate") Calendar lastUpdate) {
         requirePrivilege(DEMOGRAPHIC_OBJECT, "r");

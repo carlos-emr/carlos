@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
@@ -199,11 +200,19 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     private Document prepareMetadata() {
         authorizeEdocWrite();
-        request.setMethod("POST"); request.setParameter("documentId", "42"); request.setParameter("demog", "10");
-        request.setParameter("documentDescription", "Updated description"); request.setParameter("docType", "Lab");
+        when(incomingDemographicDao.lockForMerge(anyInt())).thenReturn(true);
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class);
+        request.setMethod("POST");
+        request.setParameter("documentId", "42");
+        request.setParameter("demog", "10");
+        request.setParameter("documentDescription", "Updated description");
+        request.setParameter("docType", "Lab");
         request.setParameter("observationDate", "2026-09-28");
-        Document document = new Document(42); document.setRestrictToProgram(false); document.setStatus('A');
-        when(documentDao.find(42)).thenReturn(document); when(documentDao.findForPageMutation(42)).thenReturn(document);
+        Document document = new Document(42);
+        document.setRestrictToProgram(false);
+        document.setStatus('A');
+        when(documentDao.find(42)).thenReturn(document);
+        when(documentDao.findForPageMutation(42)).thenReturn(document);
         when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(patientLink(10));
         when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(10)));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
@@ -218,7 +227,10 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edoc = mockStatic(EDocUtil.class)) {
             if ("ajax".equals(route)) action.documentUpdateAjax();
             else if ("legacy".equals(route)) action.documentUpdate();
-            else {request.removeParameter("method"); action.execute();}
+            else {
+                request.removeParameter("method");
+                action.execute();
+            }
         }
     }
 
@@ -233,9 +245,13 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest @CsvSource({"ajax,GET", "ajax,HEAD", "legacy,GET", "legacy,HEAD", "fallback,GET", "fallback,HEAD"})
     void metadataRequiresPostEvenThroughNoMethodFallback(String route, String verb) {
-        prepareMetadata(); request.setMethod(verb); metadata(route);
-        assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertNoMetadataWrites(); verify(documentDao, Mockito.never()).findForPageMutation(anyInt());
+        prepareMetadata();
+        request.setMethod(verb);
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertNoMetadataWrites();
+        verify(documentDao, Mockito.never()).findForPageMutation(anyInt());
     }
 
     @ParameterizedTest @CsvSource({"ajax,ctl", "legacy,ctl", "ajax,routing", "legacy,routing", "ajax,program", "legacy,program", "ajax,queue", "legacy,queue", "ajax,target", "legacy,target", "ajax,targetPrivilege", "legacy,targetPrivilege"})
@@ -247,83 +263,223 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
                 when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(20))).thenReturn(false);
             }
             case "routing" -> {
-                var linked = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(); linked.setDemographicNo(20);
+                var linked = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+                linked.setDemographicNo(20);
                 when(patientLabRoutingDao.findByLabNoAndLabType(42, "DOC")).thenReturn(List.of(linked));
                 when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(20))).thenReturn(false);
             }
-            case "program" -> {document.setRestrictToProgram(true); document.setProgramId(17);}
+            case "program" -> {
+                document.setRestrictToProgram(true);
+                document.setProgramId(17);
+            }
             case "queue" -> {
                 var queues = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
-                var link = new io.github.carlos_emr.carlos.commn.model.QueueDocumentLink(); link.setQueueId(7); link.setStatus("A");
+                var link = new io.github.carlos_emr.carlos.commn.model.QueueDocumentLink();
+                link.setQueueId(7);
+                link.setStatus("A");
                 when(queues.getQueueFromDocument(42)).thenReturn(List.of(link));
                 registerMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class, queues);
             }
-            case "target" -> {request.setParameter("demog", "20"); when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(20))).thenReturn(false);}
-            case "targetPrivilege" -> {request.setParameter("demog", "20"); when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("20"))).thenReturn(false);}
+            case "target" -> {
+                request.setParameter("demog", "20");
+                when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(20))).thenReturn(false);
+            }
+            case "targetPrivilege" -> {
+                request.setParameter("demog", "20");
+                when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("20"))).thenReturn(false);
+            }
             default -> throw new AssertionError();
         }
-        metadata(route); assertThat(response.getStatus()).isEqualTo(403); assertNoMetadataWrites();
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertNoMetadataWrites();
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-        assertThat(json.path("accepted").asBoolean()).isFalse(); assertThat(json.path("document").asInt()).isEqualTo(42);
+        assertThat(json.path("accepted").asBoolean()).isFalse();
+        assertThat(json.path("document").asInt()).isEqualTo(42);
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
     void metadataRechecksProgramAfterWaitingForDocumentLock(String route) {
         Document document = prepareMetadata();
-        when(documentDao.findForPageMutation(42)).thenAnswer(invocation -> {document.setRestrictToProgram(true); document.setProgramId(99); return document;});
-        metadata(route); assertThat(response.getStatus()).isEqualTo(403); assertNoMetadataWrites();
+        when(documentDao.findForPageMutation(42)).thenAnswer(invocation -> {
+            document.setRestrictToProgram(true);
+            document.setProgramId(99);
+            return document;
+        });
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertNoMetadataWrites();
         assertThat(metadataTransactions.rollbacks).isEqualTo(1);
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
     void metadataRejectsDuplicateTargetsAndMalformedProviderLists(String route) {
-        prepareMetadata(); request.setParameter("demog", new String[]{"10", "20"}); metadata(route);
-        assertThat(response.getStatus()).isEqualTo(403); assertNoMetadataWrites();
-        response.reset(); request.setParameter("demog", "10"); request.setParameter("flagproviders", new String[]{"999998", "bad provider"}); metadata(route);
-        assertThat(response.getStatus()).isEqualTo(403); assertNoMetadataWrites();
+        prepareMetadata();
+        request.setParameter("demog", new String[]{"10", "20"});
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertNoMetadataWrites();
+        response.reset();
+        request.setParameter("demog", "10");
+        request.setParameter("flagproviders", new String[]{"999998", "bad provider"});
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertNoMetadataWrites();
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
     void repeatedMetadataClassificationSaveDoesNotDuplicateDocRouting(String route) throws Exception {
         Document document = prepareMetadata();
         var routes = new java.util.ArrayList<io.github.carlos_emr.carlos.commn.model.PatientLabRouting>();
-        when(patientLabRoutingDao.findByLabNoAndLabType(42, "DOC")).thenReturn(routes);
-        Mockito.doAnswer(invocation -> {routes.add(invocation.getArgument(0)); return null;}).when(patientLabRoutingDao).persist(any());
-        metadata(route); response.reset(); request.setParameter("docType", "Consult"); metadata(route);
-        assertThat(response.getStatus()).isEqualTo(200); assertThat(document.getDoctype()).isEqualTo("Consult");
-        assertThat(routes).hasSize(1); assertThat(routes.get(0).getLabType()).isEqualTo("DOC");
+        when(patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(42, "DOC")).thenReturn(routes);
+        Mockito.doAnswer(invocation -> {
+            routes.add(invocation.getArgument(0));
+            return null;
+        }).when(patientLabRoutingDao).persist(any());
+        metadata(route);
+        response.reset();
+        request.setParameter("docType", "Consult");
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDoctype()).isEqualTo("Consult");
+        assertThat(routes).hasSize(1);
+        assertThat(routes.get(0).getLabType()).isEqualTo("DOC");
         assertThat(routes.get(0).getDemographicNo()).isEqualTo(10);
         verify(patientLabRoutingDao, Mockito.never()).findByLabNoAndLabType(42, "Lab");
         verify(patientLabRoutingDao, Mockito.never()).findByLabNoAndLabType(42, "Consult");
         assertThat(metadataTransactions.commits).isEqualTo(2);
         if ("ajax".equals(route)) {
             var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-            assertThat(data.path("success").asBoolean()).isTrue(); assertThat(data.path("accepted").asBoolean()).isTrue();
-            assertThat(data.path("document").asInt()).isEqualTo(42); assertThat(data.path("patientId").asText()).isEqualTo("10");
+            assertThat(data.path("success").asBoolean()).isTrue();
+            assertThat(data.path("accepted").asBoolean()).isTrue();
+            assertThat(data.path("document").asInt()).isEqualTo(42);
+            assertThat(data.path("patientId").asText()).isEqualTo("10");
         }
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void movesOnlyTheSelectedDocumentAndReplaysWithoutDuplicatingItsHistory(String entry) {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        var old = patientLink(10);
+        var ownership = new java.util.ArrayList<>(List.of(old));
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setLabNo(42); route.setLabType("DOC"); route.setDemographicNo(10);
+        var routes = new java.util.ArrayList<>(List.of(route));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenAnswer(call -> List.copyOf(ownership));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenAnswer(call -> ownership.getFirst());
+        Mockito.doAnswer(call -> { ownership.add(call.getArgument(0)); return null; }).when(ctlDocumentDao).persist(any());
+        when(ctlDocumentDao.remove(old.getId())).thenAnswer(call -> ownership.remove(old));
+        when(patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(42, "DOC")).thenAnswer(call -> List.copyOf(routes));
+        Mockito.doAnswer(call -> { routes.remove(route); return null; }).when(patientLabRoutingDao).remove(route);
+        Mockito.doAnswer(call -> { routes.add(call.getArgument(0)); return null; }).when(patientLabRoutingDao).persist(any());
+
+        request.setParameter("demog", "20");
+        request.setParameter("filedPatient", "10");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+        response.reset();
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(20));
+        assertThat(routes).singleElement().satisfies(link -> assertThat(link.getDemographicNo()).isEqualTo(20));
+        verify(history).record(any(), eq(document), eq(java.util.Set.of(10)), eq(20), eq(true));
+        Mockito.verifyNoMoreInteractions(history);
+        assertThat(metadataTransactions.commits).isEqualTo(2);
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,30", "legacy,30", "ajax,0", "legacy,0"})
+    void staleFiledPatientDoesNotMoveTheDocumentAgain(String entry, String originalPatient) {
+        prepareMetadata();
+        request.setParameter("filedPatient", originalPatient);
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertNoMetadataWrites();
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void originalUnassignedViewerCanRetryTheSameDestination(String entry) {
+        prepareMetadata();
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "10");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})
+    void unavailableDestinationPreservesTheFormerChartRoutingAndHistory(String entry, String reason) {
+        Document document = prepareMetadata();
+        document.setDocdesc("Original description");
+        var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
+        route.setDemographicNo(10);
+        when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        if ("missing".equals(reason)) {
+            when(incomingDemographicDao.lockForMerge(20)).thenReturn(false);
+        } else {
+            var retired = new io.github.carlos_emr.carlos.commn.model.DemographicMerged();
+            when(SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao.class)
+                    .findCurrentByDemographicNo(20)).thenReturn(List.of(retired));
+        }
+        request.setParameter("filedPatient", "10");
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(document.getDocdesc()).isEqualTo("Original description");
+        assertThat(route.getDemographicNo()).isEqualTo(10);
+        assertThat(metadataTransactions.rollbacks).isOne();
+        assertNoMetadataWrites();
+        verify(patientLabRoutingDao, Mockito.never()).remove(any());
+        verifyNoInteractions(history);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void chartHistoryFailureRollsBackTheDocumentMove(String entry) throws Exception {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        when(ctlDocumentDao.remove(any(CtlDocumentPK.class))).thenReturn(true);
+        doThrow(new IllegalStateException("failed note")).when(history).record(any(), eq(document),
+                eq(java.util.Set.of(10)), eq(20), eq(true));
+        request.setParameter("demog", "20");
+        metadata(entry);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(metadataTransactions.rollbacks).isEqualTo(1);
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
+                .path("accepted").booleanValue()).isFalse();
     }
 
     @ParameterizedTest @CsvSource({"ajax,0", "legacy,0", "ajax,-1", "legacy,-1", "ajax,provider", "legacy,provider"})
     void metadataOnlyUnfiledAndProviderCasesNeverCreateOrRewritePatientLinks(String route, String target) {
         prepareMetadata();
         if ("provider".equals(target)) {
-            CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("provider", 999998, 42));
-            when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(link); request.setParameter("demog", "999998");
+            CtlDocument link = new CtlDocument();
+            link.setId(new CtlDocumentPK("provider", 999998, 42));
+            when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(link);
+            request.setParameter("demog", "999998");
         } else request.setParameter("demog", target);
-        metadata(route); assertThat(response.getStatus()).isEqualTo(200);
-        verify(patientLabRoutingDao, Mockito.never()).persist(any()); verify(ctlDocumentDao, Mockito.never()).persist(any());
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(patientLabRoutingDao, Mockito.never()).persist(any());
+        verify(ctlDocumentDao, Mockito.never()).persist(any());
         verify(ctlDocumentDao, Mockito.never()).remove(any(CtlDocumentPK.class));
     }
 
     @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
     void routingFailureRollsBackAndUnknownCommitNeverClaimsUnaccepted(String route) throws Exception {
-        prepareMetadata(); request.setParameter("flagproviders", "999998");
+        prepareMetadata();
+        request.setParameter("flagproviders", "999998");
         doThrow(new IllegalStateException("routing failed")).when(providerInboxRoutingDao).addToProviderInboxStrict("999998", 42, "DOC");
-        metadata(route); assertThat(response.getStatus()).isEqualTo(500); assertThat(metadataTransactions.rollbacks).isEqualTo(1);
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(metadataTransactions.rollbacks).isEqualTo(1);
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         assertThat(mapper.readTree(response.getContentAsString()).path("accepted").asBoolean()).isFalse();
-        response.reset(); request.removeParameter("flagproviders"); metadataTransactions.failCommit = true;
-        metadata(route); assertThat(response.getStatus()).isEqualTo(500);
+        response.reset();
+        request.removeParameter("flagproviders");
+        metadataTransactions.failCommit = true;
+        metadata(route);
+        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(mapper.readTree(response.getContentAsString()).path("accepted").asBoolean()).isTrue();
     }
 
@@ -384,38 +540,64 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest @ValueSource(strings = {"GET", "HEAD"})
     void providerUnlinkRequiresPost(String verb) {
-        prepareMetadata(); request.setMethod(verb); action.removeLinkFromDocument();
-        assertThat(response.getStatus()).isEqualTo(405); assertNoMetadataWrites();
+        prepareMetadata();
+        request.setMethod(verb);
+        action.removeLinkFromDocument();
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertNoMetadataWrites();
     }
 
     @Test void providerUnlinkChecksTypeAndActualSourceBeforeRemovingAnything() throws Exception {
-        Document document = prepareMetadata(); request.setParameter("docId", "42"); request.setParameter("providerNo", "999998");
-        request.setParameter("docType", "HL7"); action.removeLinkFromDocument();
-        assertThat(response.getStatus()).isEqualTo(403); verifyNoInteractions(providerInboxRoutingDao);
-        response.reset(); request.setParameter("docType", "DOC"); document.setRestrictToProgram(true); document.setProgramId(99);
-        action.removeLinkFromDocument(); assertThat(response.getStatus()).isEqualTo(403); verifyNoInteractions(providerInboxRoutingDao);
-        response.reset(); document.setRestrictToProgram(false); action.removeLinkFromDocument();
-        assertThat(response.getStatus()).isEqualTo(200); verify(providerInboxRoutingDao).removeLinkFromDocument("DOC", 42, "999998");
+        Document document = prepareMetadata();
+        request.setParameter("docId", "42");
+        request.setParameter("providerNo", "999998");
+        request.setParameter("docType", "HL7");
+        action.removeLinkFromDocument();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(providerInboxRoutingDao);
+        response.reset();
+        request.setParameter("docType", "DOC");
+        document.setRestrictToProgram(true);
+        document.setProgramId(99);
+        action.removeLinkFromDocument();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(providerInboxRoutingDao);
+        response.reset();
+        document.setRestrictToProgram(false);
+        action.removeLinkFromDocument();
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(providerInboxRoutingDao).removeLinkFromDocument("DOC", 42, "999998");
         var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-        assertThat(data.path("success").asBoolean()).isTrue(); assertThat(data.path("document").asInt()).isEqualTo(42);
+        assertThat(data.path("success").asBoolean()).isTrue();
+        assertThat(data.path("document").asInt()).isEqualTo(42);
         assertThat(data.path("linkedProviders").isArray()).isTrue();
     }
 
     @Test void providerUnlinkFailureCannotClaimSuccess() throws Exception {
-        prepareMetadata(); request.setParameter("docId", "42"); request.setParameter("providerNo", "999998"); request.setParameter("docType", "DOC");
+        prepareMetadata();
+        request.setParameter("docId", "42");
+        request.setParameter("providerNo", "999998");
+        request.setParameter("docType", "DOC");
         when(providerInboxRoutingDao.removeLinkFromDocument("DOC", 42, "999998")).thenReturn(false);
         action.removeLinkFromDocument();
-        assertThat(response.getStatus()).isEqualTo(500); assertThat(metadataTransactions.rollbacks).isEqualTo(1);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(metadataTransactions.rollbacks).isEqualTo(1);
         var data = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
-        assertThat(data.path("success").asBoolean()).isFalse(); assertThat(data.path("accepted").asBoolean()).isFalse();
+        assertThat(data.path("success").asBoolean()).isFalse();
+        assertThat(data.path("accepted").asBoolean()).isFalse();
     }
 
     @Test void providerUnlinkResponseExcludesRetainedAuditRows() throws Exception {
-        prepareMetadata(); request.setParameter("docId", "42"); request.setParameter("providerNo", "999998"); request.setParameter("docType", "DOC");
+        prepareMetadata();
+        request.setParameter("docId", "42");
+        request.setParameter("providerNo", "999998");
+        request.setParameter("docType", "DOC");
         var removed = new io.github.carlos_emr.carlos.commn.model.ProviderInboxItem();
-        removed.setProviderNo("999998"); removed.setStatus("X");
+        removed.setProviderNo("999998");
+        removed.setStatus("X");
         var remaining = new io.github.carlos_emr.carlos.commn.model.ProviderInboxItem();
-        remaining.setProviderNo("999997"); remaining.setStatus("N");
+        remaining.setProviderNo("999997");
+        remaining.setStatus("N");
         when(providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", 42)).thenReturn(List.of(removed, remaining));
         action.removeLinkFromDocument();
         assertThat(response.getStatus()).isEqualTo(200);
@@ -426,13 +608,15 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private static final class MetadataTransactions extends org.springframework.transaction.support.AbstractPlatformTransactionManager {
-        int commits, rollbacks; boolean failCommit;
+        int commits, rollbacks;
+        boolean failCommit;
         @Override protected Object doGetTransaction() {return new Object();}
         @Override protected void doBegin(Object transaction, org.springframework.transaction.TransactionDefinition definition) {
             // Only commit and rollback are observed by this in-memory transaction fixture.
         }
         @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus status) {
-            if (failCommit) throw new org.springframework.transaction.TransactionSystemException("Unconfirmed commit"); commits++;
+            if (failCommit) throw new org.springframework.transaction.TransactionSystemException("Unconfirmed commit");
+            commits++;
         }
         @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus status) {rollbacks++;}
     }
@@ -459,6 +643,53 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         assertThat(action.getActionErrors()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "storedHtml", "file"})
+    void shouldHandleOriginalDocument_withOrWithoutStoredContent(String source) throws Exception {
+        Provider provider = new Provider();
+        provider.setProviderNo("999998");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(provider);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter("method", "display");
+        request.setParameter("doc_no", "42");
+        when(ctlDocumentDao.getCtrlDocument(42)).thenReturn(nonDemographicCtlDocument());
+        Document document = new Document();
+        document.setDocumentNo(42);
+        document.setDocfilename("original.txt");
+        document.setContenttype("text/plain");
+        if (source.equals("storedHtml")) document.setDocxml("<p>Stored original</p>");
+        when(documentDao.getDocument("42")).thenReturn(document);
+        Path file = tempDir.resolve("original.txt");
+        if (source.equals("file")) Files.writeString(file, "Readable original");
+        try (var paths = mockStatic(PathValidationUtils.class)) {
+            paths.when(() -> PathValidationUtils.resolveConfiguredDirectory(any(), eq("DOCUMENT_DIR")))
+                    .thenReturn(tempDir.toFile());
+            paths.when(() -> PathValidationUtils.validateExistingPath(any(File.class), eq(tempDir.toFile())))
+                    .thenReturn(file.toFile());
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            if (source.equals("missing")) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+                assertThat(response.getErrorMessage()).contains("original document file is missing");
+            } else if (source.equals("storedHtml")) {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(response.getContentType()).startsWith("text/html");
+                String viewer = response.getContentAsString();
+                assertThat(viewer).doesNotContain("<p>Stored original</p>");
+                assertThat(org.jsoup.Jsoup.parse(viewer).select("iframe#storedDocument"))
+                        .singleElement().satisfies(frame -> {
+                            assertThat(frame.attr("sandbox")).isEqualTo("allow-same-origin");
+                            assertThat(frame.attr("srcdoc")).isEqualTo("<p>Stored original</p>");
+                        });
+            } else {
+                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+                assertThat(response.getContentAsString()).isEqualTo("Readable original");
+            }
+        }
     }
 
     @Test
@@ -725,9 +956,12 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         authorizeEdocWrite();
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        route.setDemographicNo(20); route.setLabType("DOC");
+        route.setDemographicNo(20);
+        route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
-        request.setParameter("method", method); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         request.setParameter("demoNo", "10"); // A caller's different patient cannot authorize this routing.
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
@@ -735,7 +969,9 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(response.getContentAsByteArray()).isEmpty();
-            metadata.verifyNoInteractions(); paths.verifyNoInteractions(); logActionMock.verifyNoInteractions();
+            metadata.verifyNoInteractions();
+            paths.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
             verify(documentDao, Mockito.never()).getDocument(anyString());
             verify(securityInfoManager).isAllowedAccessToPatientRecord(any(), eq(20));
         }
@@ -748,9 +984,12 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(10)));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        route.setDemographicNo(20); route.setLabType("DOC");
+        route.setDemographicNo(20);
+        route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
-        request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", "showPage");
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(403);
         verify(documentDao, Mockito.never()).getDocument(anyString());
@@ -763,9 +1002,12 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(20))).thenReturn(true);
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        route.setDemographicNo(20); route.setLabType("DOC");
+        route.setDemographicNo(20);
+        route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
-        request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", "showPage");
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(403);
         verify(securityInfoManager).hasPrivilege(any(), eq("_edoc"), eq("r"), eq("20"));
@@ -778,9 +1020,13 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         var queues = Mockito.mock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class, queues);
-        var queue = new io.github.carlos_emr.carlos.commn.model.QueueDocumentLink(); queue.setQueueId(17); queue.setStatus("A");
+        var queue = new io.github.carlos_emr.carlos.commn.model.QueueDocumentLink();
+        queue.setQueueId(17);
+        queue.setStatus("A");
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue));
-        request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", "showPage");
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         request.setParameter("queueId", "1");
         action.execute();
         assertThat(response.getStatus()).isEqualTo(403);
@@ -791,27 +1037,35 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     void authorizedDocRoutingServesCacheButAnIndependentSessionCannotReuseIt() throws Exception {
         byte[] cached = new byte[] {3, 7, 11};
         Files.write(tempDir.resolve("fixture.pdf_1.png"), cached);
-        Document document = new Document(); document.setDocfilename("fixture.pdf");
+        Document document = new Document();
+        document.setDocfilename("fixture.pdf");
         when(documentDao.getDocument("42")).thenReturn(document);
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
-        route.setDemographicNo(20); route.setLabType("DOC");
+        route.setDemographicNo(20);
+        route.setLabType("DOC");
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
         authorizeEdocWrite();
         LoggedInInfo allowed = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(allowed, "_edoc", "r", "20")).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(allowed, 20)).thenReturn(true);
-        request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", "showPage");
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         try (MockedStatic<PathValidationUtils> paths = cachePaths()) {
             action.execute();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(cached);
-            request = new MockHttpServletRequest(); response = new MockHttpServletResponse();
+            request = new MockHttpServletRequest();
+            response = new MockHttpServletResponse();
             servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
             servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-            request.setParameter("method", "showPage"); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
-            action = new TestManageDocument2Action(); action.execute();
+            request.setParameter("method", "showPage");
+            request.setParameter("page", "1");
+            request.setParameter("doc_no", "42");
+            action = new TestManageDocument2Action();
+            action.execute();
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -845,16 +1099,21 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
         when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(patientLink(10)));
-        Document restricted = new Document(); restricted.setRestrictToProgram(true); restricted.setProgramId(17);
+        Document restricted = new Document();
+        restricted.setRestrictToProgram(true);
+        restricted.setProgramId(17);
         when(documentDao.find(42)).thenReturn(restricted);
-        request.setParameter("method", method); request.setParameter("page", "1"); request.setParameter("doc_no", "42");
+        request.setParameter("method", method);
+        request.setParameter("page", "1");
+        request.setParameter("doc_no", "42");
         request.setParameter("programId", "18");
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getContentAsByteArray()).isEmpty();
-            metadata.verifyNoInteractions(); paths.verifyNoInteractions();
+            metadata.verifyNoInteractions();
+            paths.verifyNoInteractions();
             verify(documentDao, Mockito.never()).getDocument(anyString());
         }
     }
@@ -991,8 +1250,9 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", tempDir.toString());
         Files.delete(tempDir.resolve("stored.pdf"));
 
-        assertThatThrownBy(action::display).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Local document file is missing");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getErrorMessage()).contains("original document file is missing");
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -2302,8 +2562,10 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     private Document descriptionCandidate(int number, String description) {
-        Document document = new Document(number); document.setDocdesc(description);
-        document.setRestrictToProgram(false); document.setStatus('A');
+        Document document = new Document(number);
+        document.setDocdesc(description);
+        document.setRestrictToProgram(false);
+        document.setStatus('A');
         return document;
     }
 
@@ -2340,8 +2602,14 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
         java.util.Map<Integer, Integer> owners = new java.util.HashMap<>();
         java.util.List<Document> first = new java.util.ArrayList<>();
         java.util.List<Document> second = new java.util.ArrayList<>();
-        for (int id = 300; id >= 201; id--) { owners.put(id, 11); first.add(descriptionCandidate(id, "LOCKED-"+id)); }
-        for (int id = 200; id >= 176; id--) { owners.put(id, 10); second.add(descriptionCandidate(id, "Open-"+id)); }
+        for (int id = 300; id >= 201; id--) {
+            owners.put(id, 11);
+            first.add(descriptionCandidate(id, "LOCKED-"+id));
+        }
+        for (int id = 200; id >= 176; id--) {
+            owners.put(id, 10);
+            second.add(descriptionCandidate(id, "Open-"+id));
+        }
         authorizeDescriptionSearch(owners);
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(first);
         when(documentDao.findDocumentDescriptionCandidates("%", 201, 100)).thenReturn(second);
@@ -2375,7 +2643,10 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     void shouldAuthorizeEachOfferedDescriptionOnce_whenNewerDocumentsRepeatIt() throws Exception {
         java.util.Map<Integer, Integer> owners = new java.util.HashMap<>();
         java.util.List<Document> rows = new java.util.ArrayList<>();
-        for (int id = 200; id > 150; id--) { owners.put(id, 10); rows.add(descriptionCandidate(id, "Repeated")); }
+        for (int id = 200; id > 150; id--) {
+            owners.put(id, 10);
+            rows.add(descriptionCandidate(id, "Repeated"));
+        }
         authorizeDescriptionSearch(owners);
         when(documentDao.findDocumentDescriptionCandidates("%", null, 100)).thenReturn(rows);
         action.searchDocumentDescriptions();
@@ -2731,13 +3002,14 @@ class ManageDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should throw IllegalStateException when local eDoc file is missing and docxml is empty")
-    void shouldThrowIllegalStateException_whenLocalFileIsMissingAndDocxmlEmpty() {
+    void shouldReturnNotFound_whenLocalFileIsMissingAndDocxmlEmpty() throws Exception {
         prepareDisplayDocument("missing.pdf", "application/pdf", "");
 
-        assertThatThrownBy(() -> action.display())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Local document file is missing");
+        action.display();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(response.getErrorMessage()).contains("original document file is missing");
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test

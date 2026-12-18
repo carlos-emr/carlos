@@ -102,8 +102,6 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/login/index.jsp");
     private static final Path LOGIN_FAILED_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp");
-    private static final Path SELECT_FACILITY_JSP =
-            Path.of("src/main/webapp/WEB-INF/jsp/login/select_facility.jsp");
     private static final Path THIRD_PARTY_LOGIN_JSP =
             Path.of("src/main/webapp/WEB-INF/jsp/login/3rdpartyLogin.jsp");
     private static final Path MFA_HANDLER_JSP =
@@ -256,8 +254,8 @@ class LoginJspMigrationRegressionTest {
         assertThat(struts).contains("<action name=\"forcepasswordreset\"");
         assertThat(struts).contains("<action name=\"forcepasswordresetSubmit\"");
         assertThat(struts).contains("<action name=\"mfa/loginMfa\"");
-        assertThat(struts).contains("<action name=\"location\"");
-        assertThat(struts).contains("<action name=\"select_facility\"");
+        assertThat(struts).doesNotContain("<action name=\"location\"");
+        assertThat(struts).doesNotContain("<action name=\"select_facility\"");
         assertThat(struts).contains("<action name=\"securityError\"");
         assertThat(struts).contains("<action name=\"errorpage\"");
         assertThat(struts).contains("<action name=\"failure\"");
@@ -265,9 +263,6 @@ class LoginJspMigrationRegressionTest {
         assertThat(struts).contains("/WEB-INF/jsp/login/index.jsp");
         assertThat(struts).contains("/WEB-INF/jsp/error/errorpage.jsp");
         assertThat(struts).contains("/WEB-INF/jsp/common/closenreload.jsp");
-        assertThat(actionBlock(struts, "select_facility"))
-                .contains("io.github.carlos_emr.carlos.login.gate.SelectFacility2Action")
-                .contains("<result name=\"provider\" type=\"redirect\">/provider/providercontrol</result>");
         assertThat(actionBlock(struts, "login"))
                 .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
         assertThat(actionBlock(struts, "forcepasswordresetSubmit"))
@@ -294,17 +289,32 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("owasp.encoder.jakarta.advanced");
     }
 
+    /**
+     * A refused sign-in, the lockout included, reaches the person on {@code loginfailed.jsp}:
+     * through the {@code /loginfailed} redirect after a password, or the {@code error} result of
+     * the password, reset and second-factor routes. That page must be the sign-in page's own
+     * layout with the notice as an alert, not a bare paragraph (#7291).
+     */
     @Test
-    @DisplayName("facility selector should submit selection with CSRF token")
-    void facilitySelectorShouldSubmitSelection_withCsrfToken() throws IOException {
-        String selectFacilityJsp = Files.readString(SELECT_FACILITY_JSP, StandardCharsets.UTF_8);
+    @DisplayName("refused sign-in notice should render inside the sign-in page layout")
+    void shouldRenderRefusalInsideSignInLayout_forEveryRouteThatShowsIt() throws IOException {
+        String struts = Files.readString(STRUTS_LOGIN_XML, StandardCharsets.UTF_8);
+        String failedJsp = Files.readString(LOGIN_FAILED_JSP, StandardCharsets.UTF_8);
 
-        assertThat(selectFacilityJsp)
-                .contains("method=\"post\"")
-                .contains("action=\"${pageContext.request.contextPath}/select_facility\"")
-                .contains("csrf:tokenname")
-                .contains("csrf:tokenvalue")
-                .doesNotContain("href='?nextPage=");
+        for (String action : List.of("login", "forcepasswordresetSubmit", "mfa/loginMfa")) {
+            assertThat(actionBlock(struts, action))
+                    .as("%s error result", action)
+                    .contains("<result name=\"error\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
+        }
+        assertThat(actionBlock(struts, "loginfailed"))
+                .contains("<result name=\"success\">/WEB-INF/jsp/login/loginfailed.jsp</result>");
+        assertThat(failedJsp)
+                .contains("<%@ include file=\"/WEB-INF/jspf/login-shell-head.jspf\" %>")
+                .contains("<body class=\"login-page\">")
+                .contains("<div class=\"login-shell\">")
+                .contains("<div class=\"login-error\" role=\"alert\">"
+                        + "<carlos:encode value=\"${errormsg}\" context=\"html\"/></div>")
+                .contains("<fmt:message key=\"loginApplication.returnToSignIn\"/>");
     }
 
     @Test
@@ -476,7 +486,6 @@ class LoginJspMigrationRegressionTest {
                 "src/main/webapp/WEB-INF/jsp/login/index.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp",
-                "src/main/webapp/WEB-INF/jsp/login/select_facility.jsp",
                 "src/main/webapp/WEB-INF/jsp/login/logout.jsp",
                 "src/main/webapp/WEB-INF/jsp/mfa/mfa_handler.jsp");
         for (Path page : framePages) {

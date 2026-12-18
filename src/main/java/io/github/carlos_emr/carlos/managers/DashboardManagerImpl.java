@@ -183,7 +183,7 @@ public class DashboardManagerImpl implements DashboardManager {
     @Override
     public void toggleIndicatorActive(LoggedInInfo loggedInInfo, int indicatorId, Boolean state) {
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.WRITE, null)) {
             LogAction.addLog(loggedInInfo, "DashboardManager.toggleIndicatorActive", null, null, null,
                     "User missing _dashboardManager role with write access");
             return;

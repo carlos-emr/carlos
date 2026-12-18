@@ -158,6 +158,25 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).getEditors(any(CaseManagementNote.class));
     }
 
+    @ParameterizedTest
+    @CsvSource({"full,41,41", "compact,41,41", "full,'',0", "compact,'',0"})
+    void shouldPassTheOpenedDraftToTheRevisionSave_whenTheEditorPostsItsSelection(
+            String editor, String selection, int expected) throws Exception {
+        request.setParameter("encounterDraftId", selection);
+        var revision = note.copyForRevision();
+        revision.setId(600L);
+        if ("full".equals(editor)) {
+            when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                    any(), any(), any(), any(), any(), any(), eq("7"), isNull(), eq(expected))).thenReturn(revision);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            when(manager.saveCompactNoteRevision(any(), any(), anyList(), eq("7"), eq(expected)))
+                    .thenReturn(new CaseManagementManager.CompactSaveResult(revision, List.of()));
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+        assertThat(form.getCaseNote().getId()).isEqualTo(600L);
+    }
+
     @Test
     void shouldPreserveUnknownEncounterDate_whenExistingImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);
@@ -577,7 +596,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         WebApplicationContext context = action.getSpringContext();
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        String expectedProgram = captured ? "7" : "11";
+        String expectedProgram = captured ? "7" : "0";
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", expectedProgram)).thenReturn(readOnly);
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
             CaseManagementNote submitted = call.getArgument(1);
@@ -909,20 +928,20 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         WebApplicationContext context = action.getSpringContext();
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "11")).thenReturn(readOnly);
+        when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(readOnly);
         CaseManagementIssue persistedIssue = new CaseManagementIssue();
         persistedIssue.setId(74L);
         persistedIssue.setIssue_id(73L);
         persistedIssue.setIssue(manager.getIssue("73"));
-        persistedIssue.setProgram_id(11);
+        persistedIssue.setProgram_id(0);
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
             CaseManagementNote submitted = call.getArgument(0);
             assertThat(submitted.getId()).isNull();
-            assertThat(submitted.getProgram_no()).isEqualTo("11");
+            assertThat(submitted.getProgram_no()).isEqualTo("0");
             assertThat(submitted.getIssues()).singleElement().satisfies(issue -> {
                 assertThat(issue.getId()).isNull();
                 assertThat(issue.getIssue_id()).isEqualTo(73L);
-                assertThat(issue.getProgram_id()).isEqualTo(11);
+                assertThat(issue.getProgram_id()).isEqualTo(0);
             });
             CaseManagementNote saved = submitted.copyForRevision();
             saved.setId(600L);
@@ -934,7 +953,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.issueNoteSave()).isEqualTo(readOnly ? "none" : null);
 
         assertThat(response.getStatus()).isEqualTo(readOnly ? 403 : 200);
-        verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "11");
+        verify(manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         assertThat(ChartProgramContext.resolve(request)).isNull();
         assertThat(ChartProgramContext.formKey(request, "101")).isEqualTo(legacyFormKey);
         assertThat(request.getSession().getAttribute(legacyFormKey)).isSameAs(form);
@@ -1010,6 +1029,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         CaseManagementNote firstSibling = prepareCppSave();
         CaseManagementNote secondSibling = new CaseManagementNote();
         secondSibling.setId(503L);
+        secondSibling.setDemographic_no("101");
+        secondSibling.setProgram_no("7");
         note.setPosition(oldPosition);
         firstSibling.setPosition(oldPosition == 0 ? 1 : 0);
         secondSibling.setPosition(oldPosition == 0 ? 2 : 1);
@@ -1077,6 +1098,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.getIssueInfoByCode("999998", "SocHistory")).thenReturn(List.of(issue));
         CaseManagementNote sibling = new CaseManagementNote();
         sibling.setId(502L);
+        sibling.setDemographic_no("101");
+        sibling.setProgram_no("7");
         sibling.setPosition(1);
         when(manager.getActiveNotes(eq("101"), any(String[].class))).thenReturn(List.of(note, sibling));
         return sibling;
@@ -1213,7 +1236,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         var issue = spy(new CaseManagementIssue());
         issue.setId(71L);
         issue.setDemographic_no(101);
-        doReturn(true).when(issue).isWriteAccess("999998", 7);
+        when(manager.canWriteIssue(eq(login), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
         injectDependency(action, "caseManagementIssueDao", issues);
@@ -1231,7 +1254,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(form.getIssueCheckList()).isSameAs(originalIssues).containsExactly(checkbox);
         verify(issues, times("expiredLock".equals(scenario) ? 0 : 1)).findById(71L);
-        verify(issue, times("expiredLock".equals(scenario) ? 0 : 1)).isWriteAccess("999998", 7);
+        verify(manager, times("expiredLock".equals(scenario) ? 0 : 1)).canWriteIssue(eq(login), same(issue), eq(7));
         verify(manager, never()).deleteIssueById(any());
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
@@ -1308,6 +1331,48 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 600L);
         verify(locks, never()).pointAtRevision(eq(other.getId()), any(), any(), any());
         if ("saveAndExit".equals(operation)) verify(locks).removeForSession("999998", 101, 600L, request.getSession().getId());
+    }
+
+    /** Records an open classic Edit attempt of patient 101 that created lock row {@code lockId}, as a granted Edit leaves it. */
+    private void openEditAttempt(String attempt, Long lockId) throws Exception {
+        Class<?> attemptType = Class.forName(CaseManagementEntry2Action.class.getName() + "$EditAttempt");
+        java.lang.reflect.Constructor<?> open = attemptType.getDeclaredConstructor(Long.class, boolean.class);
+        open.setAccessible(true);
+        Map<String, Object> attempts = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                CaseManagementEntry2Action.class, "editAttempts", request.getSession(), true);
+        String key = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                CaseManagementEntry2Action.class, "editAttemptKey", "101", attempt);
+        attempts.put(key, open.newInstance(lockId, false));
+    }
+
+    @Test
+    void shouldFinishTheClassicEditAttempt_whenSaveAndExitGivesBackItsLock() throws Exception {
+        String attempt = "0123456789abcdef0123456789abcdef";
+        openEditAttempt(attempt, 10L);
+        request.setParameter("editAttempt", attempt);
+        when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return saved;
+        });
+
+        action.saveAndExit();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks).removeForSession("999998", 101, 600L, request.getSession().getId());
+        // The attempt is over and names no row, so it no longer takes a place among the open attempts:
+        // the page's Cancel for it now finds nothing to give back.
+        MockHttpServletRequest cancel = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        cancel.setSession(request.getSession());
+        cancel.setParameter("demographicNo", "101");
+        cancel.setParameter("editAttempt", attempt);
+        MockHttpServletResponse answer = new MockHttpServletResponse();
+        action.request = cancel;
+        action.response = answer;
+        action.releaseNoteLock();
+        assertThat(answer.getContentAsString()).isEqualTo("{\"releaseNoteLock\":\"notHeld\"}");
+        verify(locks, never()).removeByIdForSession(any(), any(), any(), any());
     }
 
     @ParameterizedTest

@@ -9,10 +9,11 @@ import java.util.Objects;
 
 import jakarta.persistence.Query;
 import jakarta.persistence.LockModeType;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.commn.model.PatientPortalInviteDelivery;
@@ -47,6 +48,31 @@ import io.github.carlos_emr.carlos.commn.model.PatientPortalInviteDelivery;
  */
 @Repository
 public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailLogDao {
+
+    /** Serialize the final address check with patient edits. Release the row before SMTP. */
+    @Override
+    @Transactional
+    public void persistForCurrentRecipients(EmailLog log) {
+        Demographic patient = entityManager.find(Demographic.class, log.getDemographic().getDemographicNo(),
+                LockModeType.PESSIMISTIC_WRITE);
+        if (patient == null) {
+            throw new RecipientsChangedException();
+        }
+        entityManager.refresh(patient, LockModeType.PESSIMISTIC_WRITE);
+        String addresses = patient.getEmail();
+        if (addresses == null || addresses.isBlank()) {
+            throw new RecipientsChangedException();
+        }
+        var approved = java.util.Arrays.asList(addresses.split("[,;\\s()]+"));
+        String[] requested = log.getToEmail();
+        if (requested.length == 0 || java.util.Arrays.stream(requested)
+                .anyMatch(address -> address.isBlank() || !approved.contains(address))) {
+            throw new RecipientsChangedException();
+        }
+        log.setDemographic(patient);
+        entityManager.persist(log);
+        entityManager.flush();
+    }
 
     /**
      * Whether an email is settled: its transport is known to be over, or (NOT_ARRIVED) its code is known to be
@@ -198,6 +224,37 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         query.setParameter(3, senderEmailAddress);
         query.setParameter(4, startDate);
         query.setParameter(5, exclusiveEndDate);
+
+        return query.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<EmailLog> getEmailStatusByDateDemographicSenderStatusType(Date dateBegin, Date dateEnd, String demographicNo,
+            String senderEmailAddress, String emailStatus, EmailLog.TransactionType transactionType) {
+        if (transactionType == null) {
+            return getEmailStatusByDateDemographicSenderStatus(dateBegin, dateEnd, demographicNo, senderEmailAddress, emailStatus);
+        }
+        String hql = "SELECT el FROM EmailLog el LEFT JOIN el.emailConfig ec LEFT JOIN el.demographic d LEFT JOIN el.provider p " +
+                "WHERE 1=1 " +
+                "AND (?1 IS NULL OR d.demographicNo = ?1) " +
+                "AND (?2 IS NULL OR el.status = ?2) " +
+                "AND (?3 IS NULL OR el.fromEmail = ?3) " +
+                "AND el.timestamp >= ?4 AND el.timestamp < ?5 " +
+                "AND el.transactionType = ?6 " +
+                "ORDER BY el.timestamp DESC";
+
+        Date startDate = org.apache.commons.lang3.time.DateUtils.truncate(dateBegin, Calendar.DAY_OF_MONTH);
+        Date exclusiveEndDate = org.apache.commons.lang3.time.DateUtils.addDays(
+                org.apache.commons.lang3.time.DateUtils.truncate(dateEnd, Calendar.DAY_OF_MONTH), 1);
+
+        Query query = entityManager.createQuery(hql);
+        query.setParameter(1, parseDemographicNo(demographicNo));
+        query.setParameter(2, parseEmailStatus(emailStatus));
+        query.setParameter(3, senderEmailAddress);
+        query.setParameter(4, startDate);
+        query.setParameter(5, exclusiveEndDate);
+        query.setParameter(6, transactionType);
 
         return query.getResultList();
     }

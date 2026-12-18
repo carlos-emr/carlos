@@ -240,7 +240,7 @@ async function workflow(s) {
     if (master.isClosed()) throw new Error('The Master Record closed during the contacts save');
     await master.locator('#editBtn').click();
     await master.locator('#editDemographic').waitFor({ state: 'visible' });
-    const popup = await s.popup(master, master.locator('a[href*="referralScriptAttach2(\'r_doctor_ohip\',\'r_doctor\')"]'),
+    const popup = await s.popup(master, master.locator('a[data-record-click="referral-search"]'),
       'referral-doctor-search');
     await popup.locator('#tblDocs').waitFor();
     await popup.locator('#tblDocs_filter input').fill(marker);

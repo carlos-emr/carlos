@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      246,
+      247,
+      248,
+      395,
+      396,
+      397
+    ],
+    "missedBranchLines": [
+      185,
+      395
+    ],
+    "executableLines": 50,
+    "sourceBlob": "4bb7674cae8b7b1dda5c8e95bdfb2e58a003fa7f"
+  },
+  "evidenceSha256": "aa57ad849e0322a991bfc97194d89d021985b54d53e58dd17cbc9059538afde9"
+}

@@ -64,8 +64,15 @@
     String requestor = OntarioMD.getIncomingRequestor();
     OntarioMD omd = new OntarioMD();
 
-    Hashtable loginCreds = omd.loginToOntarioMD(uname, pword, requestor);
-    String retCode = (String) loginCreds.get("returnCode");
+    Hashtable<String, String> loginCreds = omd.loginToOntarioMD(uname, pword, requestor);
+    if (loginCreds == null) {
+        response.setStatus(503);
+%>
+OntarioMD sign-in is unavailable. Please check your settings or try again later.
+<%
+        return;
+    }
+    String retCode = loginCreds.get("returnCode");
     if ("-1".equals(retCode)) {  //Invalid Username/Password
 %>
 Username or Password incorrect. <a href="<%= request.getContextPath() %>/setProviderStaleDate?method=viewOntarioMDId">Click here to enter you
@@ -88,10 +95,8 @@ Invalid Requestor Value. - Please contact your support vendor for configuration
 <html>
 <body>
 <form id="loginFormID" name="loginForm" action="https://www.ontariomd.ca/AutoAuthentication/redirect.jsp" method="post">
-    <p>JSESSIONID:</p>
-    <input type="text" size="70" id="jsessionID" name="jsessionID" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("jsessionID"), "") %>' context="htmlAttribute"/>"/>
-    <p>PT login Token:</p>
-    <input type="text" size="70" id="ptLoginToken" name="ptLoginToken" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("ptLoginToken"), "") %>' context="htmlAttribute"/>"/>
+    <input type="hidden" id="jsessionID" name="jsessionID" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("jsessionID"), "") %>' context="htmlAttribute"/>"/>
+    <input type="hidden" id="ptLoginToken" name="ptLoginToken" value="<carlos:encode value='<%= Objects.toString(loginCreds.get("ptLoginToken"), "") %>' context="htmlAttribute"/>"/>
     <p>Keyword:</p>
     <input type="text" size="100" id="keyword" name="keyword" value="<carlos:encode value='<%= Objects.toString(keyword, "") %>' context="htmlAttribute"/>"/>
     <p>Params:</p>

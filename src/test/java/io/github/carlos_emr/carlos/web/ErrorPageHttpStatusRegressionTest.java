@@ -73,23 +73,21 @@ class ErrorPageHttpStatusRegressionTest {
     }
 
     /**
-     * An action that knows why it refused a request may add one translated sentence (ErrorPageMessage).
-     * The page takes the key from request scope only and shows the bundle text encoded, never the key's
-     * value or anything else from the request.
+     * A page whose session a logout ended while it rendered must be answered as signed out before
+     * the page turns the response into a 500 or logs an ERROR, and nothing of the page may follow.
      */
     @Test
-    @DisplayName("should show an action's translated error message from request scope, encoded")
-    void shouldRenderTranslatedErrorMessage_fromRequestScopeEncoded() throws Exception {
+    @DisplayName("should answer an ended session before setting the status or logging")
+    void shouldAnswerEndedSession_beforeStatusOrLogging() throws Exception {
         String jsp = Files.readString(ERROR_PAGE, StandardCharsets.UTF_8);
+        String call = "io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest.answer(exception, request, response)";
 
-        assertThat(jsp)
-                .contains("${not empty requestScope.carlosErrorMessageKey}")
-                .contains("<fmt:message key=\"${requestScope.carlosErrorMessageKey}\" var=\"_carlosErrorMessage\"/>")
-                .containsPattern("\\$\\{\\s*carlos:forHtml\\s*\\(\\s*_carlosErrorMessage\\s*\\)\\s*}")
-                .doesNotContain("${carlosErrorMessageKey")
-                .doesNotContain("${param.");
-        // The key is only tested and looked up in the bundle, never printed.
-        assertThat(jsp.split("\\$\\{requestScope\\.carlosErrorMessageKey}", -1).length - 1).isEqualTo(1);
+        int answer = jsp.indexOf(call);
+        assertThat(answer).isPositive();
+        assertThat(jsp.substring(answer)).containsPattern(
+                "^\\Q" + call + "\\E\\)\\s*\\{\\s*return\\s*;\\s*}");
+        assertThat(answer).isLessThan(jsp.indexOf("response.getStatus()"));
+        assertThat(answer).isLessThan(jsp.indexOf("ErrorPageLogger.logIfPresent"));
     }
 
     private static Path resolveProjectPath(Path relativePath) {

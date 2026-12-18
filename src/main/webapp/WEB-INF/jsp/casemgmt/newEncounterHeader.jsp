@@ -32,7 +32,8 @@
   Purpose: Render the eChart header bar above the encounter, in OSCAR 19's format.
   Features: One compact bar in the viewer's provider colour: MRP (underlined in the MRP's own colour),
   the patient's name (opens the Master Record), sex, date of birth or age, HIN, a phone number, email,
-  next appointment, the clinical calculators, and configured chart links.
+  next appointment and configured chart links. The clinical calculators are a drop-down beside the
+  notes' Filter button (ChartNotes.jsp), not a header link.
   What the bar shows is each provider's choice: the "eChart" section of their Preferences
   (EchartDisplayPreference) turns the date of birth (age otherwise), cell phone, HIN and email on or off.
   EchartHeaderViewModelAssembler applies those settings and OSCAR 19's phone rules, so this JSP only
@@ -111,9 +112,10 @@
     pageContext.setAttribute("popupPatientAge", popupPatientAge);
     pageContext.setAttribute("popupDemographicNo", demoNo);
     pageContext.setAttribute("summaryDemographicNo", Integer.parseInt(demoNo));
+    pageContext.setAttribute("chartUpdatesEnabled", io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled());
     pageContext.setAttribute("summaryPrototypeEnabled", "true".equals(CarlosProperties.getInstance()
             .getProperty("clinical.ai_summary_prototype.enabled", "false")));
-    // The overview resolves its CAISI program from this chart window's signed context, like the other chart links.
+    // Both AI chart links use this window's signed CAISI program context.
     pageContext.setAttribute("summaryChartContext", io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request));
 
     // Same resolution the <fmt:message> tags below perform, so the Java-formatted age and the
@@ -141,42 +143,14 @@
 <fmt:message key="demographic.demographicaddrecordhtm.formPhone" var="homePhoneLabel"/>
 <fmt:message key="demographic.demographicaddrecordhtm.formPhoneCell" var="cellPhoneLabel"/>
 <fmt:message key="demographic.demographicaddrecordhtm.formPhoneWork" var="workPhoneLabel"/>
-<script type="text/javascript">
-var CARLOS_COPIED_MSG = '${carlos:forJavaScript(copiedToClipboardMsg)}';
-function copyToClip(text, el) {
-    var orig = el.title;
-    function showFeedback() {
-        el.title = CARLOS_COPIED_MSG;
-        el.style.opacity = '0.5';
-        setTimeout(function() { el.style.opacity = '1'; el.title = orig; }, 600);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(showFeedback).catch(function() {
-            fallbackCopy(text);
-            showFeedback();
-        });
-    } else {
-        fallbackCopy(text);
-        showFeedback();
-    }
-}
-function fallbackCopy(text) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-}
-</script>
+
 <%-- OSCAR 19's eChart bar (casemgmt/newEncounterHeader.jsp + encounterStyles.css), as its users see it:
      "MRP  DOCTOR NAME" in the table font, then the patient's details in bold at 80% of that size, and
      links in OSCAR's blue, darkened to 4.5:1 contrast. The colours come from EchartHeaderViewModelAssembler,
      which only ever returns validated #RRGGBB values (a provider colour that is anything else falls
      back to OSCAR's default). --%>
 <div id="header-top-row" lang="${carlos:forHtmlAttribute(negotiatedLanguageTag)}" class="echart-header-bar"
+     data-copied="${carlos:forHtmlAttribute(copiedToClipboardMsg)}"
      style="background-color: ${carlos:forHtmlAttribute(echartHeader.headerBackground)}; color: ${carlos:forHtmlAttribute(echartHeader.headerText)}; --echart-header-link: ${carlos:forHtmlAttribute(echartHeader.headerLink)};">
    <div id="left-column">
       <c:if test="${not empty echartHeader.mrpName}">
@@ -198,18 +172,18 @@ function fallbackCopy(text) {
          <c:when test="${echartHeader.showDateOfBirth}">
             <button type="button" id="patient-dob" class="copyable echart-header-item"
                     title="${carlos:forHtmlAttribute(echartHeader.age)}"
-                    onclick="copyToClip('${carlos:forJavaScriptAttribute(echartHeader.dateOfBirth)}',this)"><carlos:encode value="${echartHeader.dateOfBirth}"/></button>
+                    data-copy="${carlos:forHtmlAttribute(echartHeader.dateOfBirth)}"><carlos:encode value="${echartHeader.dateOfBirth}"/></button>
          </c:when>
          <c:otherwise>
             <button type="button" id="patient-age" class="copyable echart-header-item"
                     title="${carlos:forHtmlAttribute(echartHeader.dateOfBirth)}"
-                    onclick="copyToClip('${carlos:forJavaScriptAttribute(echartHeader.age)}',this)"><carlos:encode value="${echartHeader.age}"/></button>
+                    data-copy="${carlos:forHtmlAttribute(echartHeader.age)}"><carlos:encode value="${echartHeader.age}"/></button>
          </c:otherwise>
       </c:choose>
       <c:if test="${not empty echartHeader.hin}">
          <button type="button" id="patient-hin" class="copyable echart-header-item"
                  title="${carlos:forHtmlAttribute(clickToCopyMsg)}"
-                 onclick="copyToClip('${carlos:forJavaScriptAttribute(echartHeader.hin)}',this)"><span class="label"><fmt:message key="demographic.patient.context.hin"/></span><carlos:encode value="${echartHeader.hin}"/><c:if
+                 data-copy="${carlos:forHtmlAttribute(echartHeader.hin)}"><span class="label"><fmt:message key="demographic.patient.context.hin"/></span><carlos:encode value="${echartHeader.hin}"/><c:if
                  test="${not empty echartHeader.hinVersion}">&nbsp;<carlos:encode value="${echartHeader.hinVersion}"/></c:if></button>
       </c:if>
       <%-- One number, or every number the patient marked preferred; the tooltip names the other
@@ -238,7 +212,7 @@ function fallbackCopy(text) {
             <c:otherwise>
                <button type="button" id="${carlos:forHtmlAttribute(phoneId)}" class="copyable echart-header-item"
                        title="${carlos:forHtmlAttribute(phoneTitle)}"
-                       onclick="copyToClip('${carlos:forJavaScriptAttribute(phone.number)}',this)"><i class="fa-solid ${carlos:forHtmlAttribute(phoneIcon)}" role="img" aria-label="${carlos:forHtmlAttribute(phoneLabel)}"></i>&nbsp;<carlos:encode value="${phone.number}"/></button>
+                       data-copy="${carlos:forHtmlAttribute(phone.number)}"><i class="fa-solid ${carlos:forHtmlAttribute(phoneIcon)}" role="img" aria-label="${carlos:forHtmlAttribute(phoneLabel)}"></i>&nbsp;<carlos:encode value="${phone.number}"/></button>
             </c:otherwise>
          </c:choose>
       </c:forEach>
@@ -252,7 +226,7 @@ function fallbackCopy(text) {
             <c:otherwise>
                <button type="button" id="patient-email" class="copyable echart-header-item"
                        title="${carlos:forHtmlAttribute(clickToCopyMsg)}"
-                       onclick="copyToClip('${carlos:forJavaScriptAttribute(echartHeader.email)}',this)"><carlos:encode value="${echartHeader.email}"/></button>
+                       data-copy="${carlos:forHtmlAttribute(echartHeader.email)}"><carlos:encode value="${echartHeader.email}"/></button>
             </c:otherwise>
          </c:choose>
       </c:if>
@@ -264,18 +238,24 @@ function fallbackCopy(text) {
          key="encounter.Header.nextAppt"/></span><carlos:encode value="${echartHeader.nextAppointment}"/></a>
       <%-- The Calculators link that sat here moved to a drop-down beside the notes' Filter button
            (ChartNotes.jsp), listing the calculators the clinic has switched on. --%>
+      <c:if test="${chartUpdatesEnabled}">
+      <span class="echart-header-item echart-header-link"><a class="chart-update-launch chart-update-workflow-link" aria-haspopup="dialog" target="_blank" rel="noopener noreferrer"
+         href="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewDocumentReport?function=demographic&amp;functionid=${carlos:forUriComponent(popupDemographicNo)}&amp;chartUpdates=1<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="chartUpdates.title"/></a></span>
+      </c:if>
       <c:if test="${summaryPrototypeEnabled}">
       <span class="echart-header-item echart-header-link"><a target="_blank" rel="noopener noreferrer" href="${carlos:forHtmlAttribute(ctx)}/clinical/AiSummaryPrototype?demographicNo=${carlos:forHtmlAttribute(summaryDemographicNo)}<c:if test="${not empty summaryChartContext}">&amp;chartContext=${carlos:forUriComponent(summaryChartContext)}</c:if>"><fmt:message key="clinical.aiSummaryPrototype.labelPatientOverview"/></a></span>
       </c:if>
       <% if (CarlosProperties.getInstance().hasProperty("ONTARIO_MD_INCOMINGREQUESTOR")) {%>
       <span class="echart-header-item echart-header-link">
-        <button type="button" id="chartOmdButton" onClick="popupPage(600,175,'Calculators','${carlos:forJavaScriptAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}'); return false;"><fmt:message key="encounter.Header.OntMD"/></button>
+        <button type="button" id="chartOmdButton" style="background: none; border: 0; padding: 0; font: inherit; color: var(--echart-header-link, #0000ee); text-decoration: underline; cursor: pointer;" data-popup-url="${carlos:forHtmlAttribute(ctx)}/common/omdDiseaseList?sex=${carlos:forUriComponent(popupPatientSex)}&amp;age=${carlos:forUriComponent(popupPatientAge)}"><fmt:message key="encounter.Header.OntMD"/></button>
       </span>
       <%}%>
       <span class="echart-header-item echart-header-link"><%=getEChartLinks() %></span>
       </span>
    </div>
 </div>
+
+<script src="${carlos:forHtmlAttribute(ctx)}/js/encounterHeader.js" integrity="sha384-MUeJtdDpTUxbLrpYSGLCEPfPN8u//LrD4WiZE2PI/Y6UNK2R++YfgxX8TLk9ij2m"></script>
 
 <%!
     String getEChartLinks() {

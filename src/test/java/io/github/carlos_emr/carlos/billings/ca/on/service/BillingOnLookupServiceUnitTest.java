@@ -34,7 +34,9 @@ import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +63,7 @@ class BillingOnLookupServiceUnitTest {
     private OscarAppointmentDao appointmentDao;
     private AppointmentArchiveDao appointmentArchiveDao;
     private BillingOnLookupService service;
+    private DemographicManager demographics;
 
     @BeforeEach
     void setUp() {
@@ -68,6 +71,7 @@ class BillingOnLookupServiceUnitTest {
         providerDao = mock(ProviderDao.class);
         appointmentDao = mock(OscarAppointmentDao.class);
         appointmentArchiveDao = mock(AppointmentArchiveDao.class);
+        demographics = mock(DemographicManager.class);
         service = new BillingOnLookupService(
                 appointmentDao,
                 mock(ProfessionalSpecialistDao.class),
@@ -75,7 +79,7 @@ class BillingOnLookupServiceUnitTest {
                 providerDao,
                 mock(BillingPaymentTypeDao.class),
                 favouriteDao,
-                mock(DemographicManager.class),
+                demographics,
                 mock(BillingONFilenameDao.class),
                 mock(ProviderSiteDao.class),
                 appointmentArchiveDao);
@@ -118,7 +122,7 @@ class BillingOnLookupServiceUnitTest {
     @Test
     void shouldSoftDeleteFavouriteAndReturnMutationState_whenDeleting() {
         BillingONFavourite favourite = new BillingONFavourite();
-        when(favouriteDao.findByNameAndProviderNo("Morning", "999998")).thenReturn(List.of(favourite));
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(favourite));
 
         BillingOnLookupService.FavouriteMutationRequest request =
                 new BillingOnLookupService.FavouriteMutationRequest(
@@ -136,6 +140,105 @@ class BillingOnLookupServiceUnitTest {
         assertThat(result.formFields()).containsEntry("name", "Morning");
         assertThat(favourite.getDeleted()).isEqualTo(1);
         verify(favouriteDao).merge(favourite);
+    }
+
+    private static BillingONFavourite favouriteRow(String providerNo, int deleted) {
+        BillingONFavourite row = new BillingONFavourite();
+        row.setName("Morning");
+        row.setProviderNo(providerNo);
+        row.setDeleted(deleted);
+        return row;
+    }
+
+    private BillingOnLookupService.FavouriteMutationResult deleteMorningAs999998() {
+        return service.saveOrDeleteFavourite(new BillingOnLookupService.FavouriteMutationRequest(
+                "Search", "Delete", "Morning", "999998", Map.of()));
+    }
+
+    private BillingOnLookupService.FavouriteMutationResult editMorningAs999998() {
+        return service.saveOrDeleteFavourite(new BillingOnLookupService.FavouriteMutationRequest(
+                "Save", "editMorning", "Morning", "999998",
+                Map.of("serviceCode0", "A001A", "dx", "123")));
+    }
+
+    @Test
+    void shouldSoftDeleteEveryCurrentRow_whenAnotherProviderDeletesSharedFavourite() {
+        BillingONFavourite a = favouriteRow("100", 0);
+        BillingONFavourite b = favouriteRow("200", 0);
+        BillingONFavourite c = favouriteRow("300", 1);
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(a, b, c));
+
+        BillingOnLookupService.FavouriteMutationResult result = deleteMorningAs999998();
+
+        assertThat(result.messageKey()).isEqualTo("billing.billingOnFavourite.msgDeleted");
+        assertThat(result.messageLevel()).isEqualTo("success");
+        assertThat(a.getDeleted()).isEqualTo(1);
+        assertThat(a.getProviderNo()).isEqualTo("999998");
+        assertThat(b.getDeleted()).isEqualTo(1);
+        assertThat(b.getProviderNo()).isEqualTo("999998");
+        assertThat(c.getProviderNo()).isEqualTo("300");
+        verify(favouriteDao).merge(a);
+        verify(favouriteDao).merge(b);
+        verify(favouriteDao, org.mockito.Mockito.never()).merge(c);
+    }
+
+    @Test
+    void shouldDeleteFavourite_whenMigratedRowHasNullProviderNo() {
+        BillingONFavourite migrated = favouriteRow(null, 0);
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(migrated));
+
+        BillingOnLookupService.FavouriteMutationResult result = deleteMorningAs999998();
+
+        assertThat(result.messageKey()).isEqualTo("billing.billingOnFavourite.msgDeleted");
+        assertThat(migrated.getDeleted()).isEqualTo(1);
+        assertThat(migrated.getProviderNo()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldReportNotFound_whenDeletingNameWithNoCurrentRow() {
+        BillingONFavourite c = favouriteRow("300", 1);
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(c));
+
+        BillingOnLookupService.FavouriteMutationResult result = deleteMorningAs999998();
+
+        assertThat(result.messageKey()).isEqualTo("billing.billingOnFavourite.msgNotFound");
+        assertThat(result.messageName()).isEqualTo("Morning");
+        assertThat(result.messageLevel()).isEqualTo("warning");
+        assertThat(result.action()).isEqualTo("search");
+        verify(favouriteDao, org.mockito.Mockito.never()).merge(any(BillingONFavourite.class));
+    }
+
+    @Test
+    void shouldUpdateEveryCurrentRowAndRecordEditor_whenEditingSharedFavourite() {
+        BillingONFavourite a = favouriteRow("100", 0);
+        BillingONFavourite b = favouriteRow("200", 0);
+        BillingONFavourite c = favouriteRow("300", 1);
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(a, b, c));
+
+        BillingOnLookupService.FavouriteMutationResult result = editMorningAs999998();
+
+        assertThat(result.messageKey()).isEqualTo("billing.billingOnFavourite.msgUpdated");
+        assertThat(a.getServiceDx()).isEqualTo("A001A|1|1|123|");
+        assertThat(a.getProviderNo()).isEqualTo("999998");
+        assertThat(b.getServiceDx()).isEqualTo("A001A|1|1|123|");
+        assertThat(b.getProviderNo()).isEqualTo("999998");
+        assertThat(c.getServiceDx()).isNull();
+        assertThat(c.getProviderNo()).isEqualTo("300");
+        verify(favouriteDao, org.mockito.Mockito.never()).merge(c);
+    }
+
+    @Test
+    void shouldReportNotFound_whenEditingNameWithNoCurrentRow() {
+        BillingONFavourite c = favouriteRow("300", 1);
+        when(favouriteDao.findByName("Morning")).thenReturn(List.of(c));
+
+        BillingOnLookupService.FavouriteMutationResult result = editMorningAs999998();
+
+        assertThat(result.messageKey()).isEqualTo("billing.billingOnFavourite.msgNotFound");
+        assertThat(result.messageName()).isEqualTo("Morning");
+        assertThat(result.messageLevel()).isEqualTo("warning");
+        assertThat(result.action()).isEqualTo("search");
+        verify(favouriteDao, org.mockito.Mockito.never()).merge(any(BillingONFavourite.class));
     }
 
     // ---- billing group number normalization (issue #4277) ----------------
@@ -228,5 +331,32 @@ class BillingOnLookupServiceUnitTest {
         service.lockAppointment("77");
 
         verify(appointmentDao).findForUpdate(Integer.valueOf(77));
+    }
+
+    @Test
+    void shouldLeaveOneSpace_whenTheSexFieldIsMissing() {
+        assertThat(BillingOnLookupService.billingSex(null)).isEqualTo(" ");
+        for (String unknown : new String[]{"", " ", "X", "O", "U", "F?", "M?"}) {
+            assertThat(BillingOnLookupService.billingSex(unknown)).as(unknown).isEqualTo(" ");
+        }
+        assertThat(BillingOnLookupService.billingSex("F")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex("M")).isEqualTo("1");
+        assertThat(BillingOnLookupService.billingSex("m")).isEqualTo("1");
+        assertThat(BillingOnLookupService.billingSex(" F ")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex("  f ")).isEqualTo("2");
+        assertThat(BillingOnLookupService.billingSex(" m ")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldKeepFieldPositions_whenTheChartHasNoRecordedSex() {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        Demographic patient = mock(Demographic.class);
+        when(demographics.getDemographic(login, "123")).thenReturn(patient);
+        when(patient.getProviderNo()).thenReturn("1234");
+        assertThat(service.getPatientCurBillingDemo(login, "123").subList(6, 9))
+                .containsExactly(" ", "", "1234");
+        assertThat(service.getPatientCurBillingDemographic(login, "123").subList(6, 9))
+                .containsExactly(" ", "", "1234");
+        assertThat(service.getPatientCurBillingDemo(login, "456")).isNull();
     }
 }

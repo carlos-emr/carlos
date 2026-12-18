@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9d3823ea72e7ee84aaeaa735c11b0474f6d1579a",
+  "comparisonSha256": "590c90e41445d13032cb95ac54e4898730b7f3b9780cad066687dc6b9726e182",
+  "baselineCommit": "62951eb0054c35cc63eb869171642d841cba9f0b",
+  "baselineSourceTree": "9d3823ea72e7ee84aaeaa735c11b0474f6d1579a",
+  "baselineReportSha256": "31e11dd24d1a97b785d31070adae410a1ca3e8752336eca3f29697c6b9a59136",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 on Ubuntu 26.04 for the combined release PR #7271. Teleplan transaction boundaries, booking configuration, reporting and multi-site regression tests.",
+  "baselineTestCounts": {
+    "tests": 180,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "f54102b6f5fa6db0062ea90daefe1ee9d1222b93",
+  "baselineSelectedTestClasses": [
+    "TeleplanResponseLogOwnTransactionIntegrationTest",
+    "BillingReProcessBill2ActionUnitTest",
+    "AppointmentSearchBookingIntegrationTest",
+    "FlowSheetCustomizationDaoIntegrationTest",
+    "SecurityDaoIntegrationTest",
+    "CdsExportSourceCatalogueUnitTest",
+    "QueryByExampleSqlValidatorUnitTest"
+  ],
+  "baselineSurefireSha256": "2f418ef11396122ce5a7445acd4e01bd97d252db405476d610edca8c43c5e5bb",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanResponseLog.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 75.0,
+      "missedLines": [],
+      "missedBranchLines": [
+        69
+      ],
+      "executableLines": 3,
+      "sourceBlob": "527e042d0126fcd384ea318fb1bc83d9ccc243df"
+    }
+  }
+}

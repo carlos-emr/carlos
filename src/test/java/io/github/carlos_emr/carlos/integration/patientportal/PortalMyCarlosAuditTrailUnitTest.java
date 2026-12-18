@@ -4,6 +4,7 @@
 package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 
@@ -48,10 +49,42 @@ class PortalMyCarlosAuditTrailUnitTest {
     }
 
     @Test
+    void shouldWriteItsOwnEntry_whenADeviceIsAReenrolmentAndNotAFirstApproval() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "accepted", "999998"));
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 13, 6001, "reenrolled", "999998"));
+            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceReenrolled", "13", null, "6001", null));
+            logging.verifyNoMoreInteractions();
+        }
+        assertThat(PortalMyCarlosAuditTrail.DEVICE_REENROLLED).isNotEqualTo(PortalMyCarlosAuditTrail.DEVICE_APPROVED);
+    }
+
+    @Test
+    void shouldRecordTheSystemProvider_whenAReenrolmentWasAcceptedByEmailedCode() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 14, 6002, "reenrolled", null));
+            logging.verify(() -> LogAction.addLog("-1", LogConst.ADD, "mycarlosDeviceReenrolled", "14", null, "6002", null));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void shouldWriteADeleteEntryWithTheStaffMember_whenADeviceIsRemoved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998"));
             logging.verify(() -> LogAction.addLog("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001", null));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void shouldWriteTheSystemProviderAndSource_whenThePatientStopsOrResumesSending() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.sendingChoice(true, 41, 6001, "device");
+            PortalMyCarlosAuditTrail.sendingChoice(false, 42, 6001, "patient");
+            logging.verify(() -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosSendingStopped", "41", null, "6001", "by=device"));
+            logging.verify(() -> LogAction.addLog("-1", LogConst.UPDATE, "mycarlosSendingResumed", "42", null, "6001", "by=patient"));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -96,6 +129,23 @@ class PortalMyCarlosAuditTrailUnitTest {
                 // the entry was written before the attempt
             }
             logging.verify(() -> LogAction.addLogSynchronous(info, LogConst.EXPORT, "mycarlosDeliverySend", DELIVERY, "6001", "retry"));
+        }
+    }
+
+    @Test
+    void shouldRefuseAsSendingStopped_whenThePortalRefusesTheUploadForThePatientsStop() {
+        // The stop crossed this send: CARLOS had not read it yet, the portal refused, and the copy is fenced.
+        var info = staff();
+        try (var logging = mockStatic(LogAction.class)) {
+            assertThatThrownBy(() -> PortalMyCarlosDeliveryApplicationService.sendAudited(info, 6001, DELIVERY, "new",
+                    row -> SendResult.STOPPED, 5L)).isInstanceOf(PortalMyCarlosDeliveryApplicationService.SendingStopped.class);
+            // The attempt is still logged: the copy was sent to the portal, which refused it.
+            logging.verify(() -> LogAction.addLogSynchronous(info, LogConst.EXPORT, "mycarlosDeliverySend", DELIVERY, "6001", "new"));
+        }
+        // Control: a copy fenced for any other reason is returned as before, with no refusal.
+        try (var logging = mockStatic(LogAction.class)) {
+            assertThat(PortalMyCarlosDeliveryApplicationService.sendAudited(info, 6001, DELIVERY, "new", row -> SendResult.FENCED, 5L))
+                    .isEqualTo(SendResult.FENCED);
         }
     }
 

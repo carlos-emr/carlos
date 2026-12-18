@@ -27,9 +27,7 @@ import io.github.carlos_emr.carlos.tickler.pageUtil.AddTickler2Action;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 
 import org.junit.jupiter.api.*;
 import org.mockito.Mock;
@@ -37,10 +35,6 @@ import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.junit.jupiter.api.Assertions.*;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Example test for Struts2 2Actions showing how to handle
@@ -75,6 +69,13 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         securityManagerField.set(action, mockSecurityInfoManager);
     }
 
+    private void allowTicklerForPatient(int patient) {
+        allowPrivilege("_tickler", "w");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999997");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, patient)).thenReturn(true);
+        when(mockTicklerManager.addTickler(same(mockLoggedInInfo), any(Tickler.class))).thenReturn(true);
+    }
+
     @Test
     @DisplayName("Should enforce security privileges")
     void testSecurityCheck() throws Exception {
@@ -94,10 +95,9 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @DisplayName("Should add tickler with valid parameters")
     void testAddTicklerSuccess() throws Exception {
         // Given
-        allowPrivilege("_tickler", "w");
-
-        // Set the "user" session attribute that the action expects for creator
-        setSessionAttribute("user", "test_provider");
+        allowTicklerForPatient(123);
+        // The legacy attribute must not override the authenticated provider.
+        setSessionAttribute("user", "other_provider");
 
         // AddTickler2Action uses "demo" not "demographic_no"
         addRequestParameter("demo", "123");
@@ -113,15 +113,16 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         assertThat(result).isEqualTo("close");
 
         // Verify the tickler was created with correct parameters
-        verify(mockTicklerManager).addTickler(
-            eq("123"),
-            eq("Test tickler message"),
-            eq(Tickler.STATUS.A),
-            eq("2025-01-15"),
-            eq("test_provider"),  // creator from session
-            eq(Tickler.PRIORITY.High),
-            eq("999998")
-        );
+        ArgumentCaptor<Tickler> saved = ArgumentCaptor.forClass(Tickler.class);
+        verify(mockTicklerManager).addTickler(same(mockLoggedInInfo), saved.capture());
+        Tickler tickler = saved.getValue();
+        assertThat(tickler.getDemographicNo()).isEqualTo(123);
+        assertThat(tickler.getMessage()).isEqualTo("Test tickler message");
+        assertThat(tickler.getStatus()).isEqualTo(Tickler.STATUS.A);
+        assertThat(tickler.getServiceDate()).isEqualTo(java.sql.Date.valueOf("2025-01-15"));
+        assertThat(tickler.getCreator()).isEqualTo("999997");
+        assertThat(tickler.getPriority()).isEqualTo(Tickler.PRIORITY.High);
+        assertThat(tickler.getTaskAssignedTo()).isEqualTo("999998");
     }
 
     @Test
@@ -156,7 +157,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @DisplayName("Should handle method-based routing")
     void testMethodBasedAction() throws Exception {
         // AddTickler2Action doesn't use method-based routing, only has execute()
-        allowPrivilege("_tickler", "w");
+        allowTicklerForPatient(12345);
         addRequestParameter("demo", "12345");
         addRequestParameter("message", "Test");
 
@@ -175,14 +176,8 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         @DisplayName("Should access LoggedInInfo from session")
         void testLoggedInInfoAccess() throws Exception {
             // Given
-            allowPrivilege("_tickler", "w");
-            setSessionAttribute("loggedInInfo", mockLoggedInInfo);
-            Provider testProvider = new Provider();
-            testProvider.setProviderNo("999998");
-            when(mockLoggedInInfo.getLoggedInProvider()).thenReturn(testProvider);
-            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-
-            addRequestParameter("demographic_no", "123");
+            allowTicklerForPatient(123);
+            addRequestParameter("demo", "123");
             addRequestParameter("message", "Session test");
 
             // When
@@ -190,7 +185,8 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
 
             // Then
             assertThat(result).isEqualTo("close");
-            // verify(mockLoggedInInfo, atLeastOnce()).getLoggedInProvider(); // Not applicable to this action
+            verify(mockTicklerManager).addTickler(same(mockLoggedInInfo), argThat(tickler ->
+                    "999997".equals(tickler.getCreator()) && "999997".equals(tickler.getTaskAssignedTo())));
         }
 
         @Test
@@ -234,9 +230,9 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     @DisplayName("Should handle AJAX response correctly")
     void testAjaxResponse() throws Exception {
         // Given
-        allowPrivilege("_tickler", "w");
+        allowTicklerForPatient(123);
         addRequestParameter("ajax", "true");
-        addRequestParameter("demographic_no", "123");
+        addRequestParameter("demo", "123");
         addRequestParameter("message", "Ajax test");
 
         // When
@@ -244,6 +240,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
 
         // Then - AddTickler2Action doesn't handle AJAX differently anymore
         assertThat(result).isEqualTo("close");
+        verify(mockTicklerManager).addTickler(same(mockLoggedInInfo), any(Tickler.class));
     }
 
     @Test
@@ -251,14 +248,10 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
     void testValidationErrors() throws Exception {
         // Given
         allowPrivilege("_tickler", "w");
-        addRequestParameter("demographic_no", "invalid");  // Non-numeric
-        addRequestParameter("message", "");  // Empty message
+        addRequestParameter("demo", "invalid");
+        addRequestParameter("message", "Test");
 
-        // When
-        String result = executeAction(action);
-
-        // Then
-        assertThat(result).isEqualTo("close");
-        // In real implementation, check for field errors
+        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(NumberFormatException.class);
+        verifyNoInteractions(mockTicklerManager);
     }
 }

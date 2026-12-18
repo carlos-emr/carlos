@@ -138,6 +138,8 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         when(clinicDao.getClinic()).thenReturn(clinic);
 
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(loggedInInfo, "_appointment", "r", "1234")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 1234)).thenReturn(true);
     }
 
     @AfterEach
@@ -188,7 +190,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=receipt_.pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(TINY_PDF);
-        assertThat(System.getProperty(CLASSPATH_PROPERTY)).isEqualTo("FAKE-classpath");
+        assertThat(System.getProperty(CLASSPATH_PROPERTY)).isEqualTo(classpathBefore);
     }
 
     @Test
@@ -258,14 +260,14 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use the Websphere class path when the Tomcat one is not set")
-    void shouldUseTheWebsphereClassPath_whenTheTomcatOneIsNotSet() throws Exception {
+    @DisplayName("should leave the Jasper compiler classpath unchanged under WebSphere")
+    void shouldPreserveTheProcessClasspath_whenWebSphereSuppliesOne() throws Exception {
         servletContext.removeAttribute("org.apache.catalina.jsp_classpath");
         servletContext.setAttribute("com.ibm.websphere.servlet.application.classpath", "FAKE-websphere-classpath");
 
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
-        assertThat(System.getProperty(CLASSPATH_PROPERTY)).isEqualTo("FAKE-websphere-classpath");
+        assertThat(System.getProperty(CLASSPATH_PROPERTY)).isEqualTo(classpathBefore);
     }
 
     @Test
@@ -298,7 +300,7 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
         assertThat(onlyFill().script())
-                .isEqualTo(PRINT_START + "params.printerName='FAKE-Printer-1';this.print(params);");
+                .isEqualTo(PRINT_START + "params.printerName='FAKE\\x2dPrinter\\x2d1';this.print(params);");
     }
 
     @ParameterizedTest
@@ -309,27 +311,21 @@ class PrintAppointmentReceipt2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
-        String expected = PRINT_START + "params.printerName='FAKE-Printer-1';"
+        String expected = PRINT_START + "params.printerName='FAKE\\x2dPrinter\\x2d1';"
                 + (silent ? "params.interactive=params.constants.interactionLevel.silent;" : "")
                 + "this.print(params);";
         assertThat(onlyFill().script()).isEqualTo(expected);
     }
 
-    /**
-     * KNOWN GAP, recorded so a fix has to change this test on purpose. The printer name is the provider's own
-     * saved preference (Preferences, Printers; one provider writes only their own) and it runs as JavaScript
-     * in the PDF viewer, so a quote breaks the script (nothing prints) and lets the same provider's own text
-     * run in their own viewer. No fix in this change.
-     */
     @Test
-    @DisplayName("known gap: a quote in the saved printer name is copied into the print script unescaped")
-    void shouldCopyAQuoteInThePrinterNameUnescaped_asAKnownGap() throws Exception {
+    @DisplayName("should encode quotes in the printer name inside the PDF print script")
+    void shouldEscapeThePrinterName_whenItContainsAQuote() throws Exception {
         savePrinter("Fiona's printer", null);
 
         assertThat(print()).isEqualTo(ActionSupport.NONE);
 
         assertThat(onlyFill().script())
-                .isEqualTo(PRINT_START + "params.printerName='Fiona's printer';this.print(params);");
+                .isEqualTo(PRINT_START + "params.printerName='Fiona\\x27s\\x20printe\\x72';this.print(params);");
     }
 
     @Test

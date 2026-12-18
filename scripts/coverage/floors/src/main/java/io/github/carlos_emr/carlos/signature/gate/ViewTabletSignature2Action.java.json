@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/signature/gate/ViewTabletSignature2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 80.76923076923077,
+    "instructions": 81.48148148148148,
+    "branches": 62.5,
+    "missedLines": [
+      76,
+      77,
+      81,
+      82,
+      83
+    ],
+    "missedBranchLines": [
+      75,
+      87,
+      89,
+      90
+    ],
+    "executableLines": 26,
+    "sourceBlob": "5bfe5a72cd9551b0fff062bde83eda9948f5eae5"
+  },
+  "evidenceSha256": "0bdf077f9127e6cb897aefac9c552dc15cad084bdd7d40a59baa154911cf5915"
+}

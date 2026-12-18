@@ -618,6 +618,38 @@ async function workflow(s) {
     await leaveChart(chart);
   });
 
+  // ---- Encounter type --------------------------------------------------------------------------
+  const typedText = `${marker} encounter type note`;
+  await s.step('the encounter type picked in the combo box is stored with the note and shown when the chart is reopened', async () => {
+    const chart = await s.chart();
+    // The provider's earlier unsaved-to-sign notes open in the editor, so start a fresh note with the New button.
+    await chart.locator('#newNoteImg').click({ timeout: TIMEOUT });
+    await noteField(chart).fill(typedText);
+    const combos = chart.locator('input.encTypeCombo[id$="_combo"]');
+    await combos.first().waitFor({ state: 'attached', timeout: TIMEOUT });
+    const combo = combos.filter({ visible: true });
+    h.assert(await combo.count() === 1, `The chart offers ${await combo.count()} visible encounter type boxes, not one`);
+    const comboId = await combo.getAttribute('id');
+    const selectId = comboId.replace(/_combo$/, '');
+    await combo.click({ timeout: TIMEOUT });
+    const option = chart.locator(`#${selectId}_options`).getByText(ENCOUNTER_TYPE, { exact: true });
+    await option.first().click({ timeout: TIMEOUT });
+    h.assert(await chart.locator(`#${selectId}`).inputValue() === ENCOUNTER_TYPE, 'Picking the type did not set the encounter type field');
+    await pressSave(chart);
+    const note = await waitForNote(typedText, 'Save did not write the note');
+    h.assert(note.encounterType === ENCOUNTER_TYPE, `The note's encounter_type is "${note.encounterType}", not "${ENCOUNTER_TYPE}"`);
+    await leaveChart(chart, note.id);
+    const reopened = await s.chart();
+    // Unsigned notes of the provider are listed in edit mode, where the type is the select's value.
+    const container = noteContainer(reopened, note.id);
+    const select = container.locator('select[name="caseNote.encounter_type"]');
+    const shown = await select.count() ? await select.inputValue() : await container.innerText();
+    h.assert(shown.includes(ENCOUNTER_TYPE), `The reopened note does not show its encounter type: ${shown.replace(/\s+/g, ' ').slice(0, 200)}`);
+    await leaveChart(reopened);
+  });
+
+  // The future-date refusals deliberately leave unsaved text. Run them last so a
+  // recovered draft cannot prompt to save while the encounter-type case opens a new note.
   await s.step('a future day picked in the calendar is stopped in the browser with the past-date message and nothing is posted', async () => {
     const chart = await s.chart();
     const text = `${marker} future day note`;
@@ -685,36 +717,6 @@ async function workflow(s) {
       }
     }
     await leaveChart(chart);
-  });
-
-  // ---- Encounter type --------------------------------------------------------------------------
-  const typedText = `${marker} encounter type note`;
-  await s.step('the encounter type picked in the combo box is stored with the note and shown when the chart is reopened', async () => {
-    const chart = await s.chart();
-    // The provider's earlier unsaved-to-sign notes open in the editor, so start a fresh note with the New button.
-    await chart.locator('#newNoteImg').click({ timeout: TIMEOUT });
-    await noteField(chart).fill(typedText);
-    const combos = chart.locator('input.encTypeCombo[id$="_combo"]');
-    await combos.first().waitFor({ state: 'attached', timeout: TIMEOUT });
-    const combo = combos.filter({ visible: true });
-    h.assert(await combo.count() === 1, `The chart offers ${await combo.count()} visible encounter type boxes, not one`);
-    const comboId = await combo.getAttribute('id');
-    const selectId = comboId.replace(/_combo$/, '');
-    await combo.click({ timeout: TIMEOUT });
-    const option = chart.locator(`#${selectId}_options`).getByText(ENCOUNTER_TYPE, { exact: true });
-    await option.first().click({ timeout: TIMEOUT });
-    h.assert(await chart.locator(`#${selectId}`).inputValue() === ENCOUNTER_TYPE, 'Picking the type did not set the encounter type field');
-    await pressSave(chart);
-    const note = await waitForNote(typedText, 'Save did not write the note');
-    h.assert(note.encounterType === ENCOUNTER_TYPE, `The note's encounter_type is "${note.encounterType}", not "${ENCOUNTER_TYPE}"`);
-    await leaveChart(chart, note.id);
-    const reopened = await s.chart();
-    // Unsigned notes of the provider are listed in edit mode, where the type is the select's value.
-    const container = noteContainer(reopened, note.id);
-    const select = container.locator('select[name="caseNote.encounter_type"]');
-    const shown = await select.count() ? await select.inputValue() : await container.innerText();
-    h.assert(shown.includes(ENCOUNTER_TYPE), `The reopened note does not show its encounter type: ${shown.replace(/\s+/g, ' ').slice(0, 200)}`);
-    await leaveChart(reopened);
   });
 
   // LAST, because a script stops at its first failing step: pinned to the finding in the manifest entry.

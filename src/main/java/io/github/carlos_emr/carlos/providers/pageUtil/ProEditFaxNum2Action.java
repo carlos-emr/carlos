@@ -30,6 +30,13 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import java.util.List;
+import java.util.Map;
+import io.github.carlos_emr.carlos.phone.PhoneFields;
+import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
+import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
+import io.github.carlos_emr.carlos.phone.PhoneFormValue;
+import io.github.carlos_emr.carlos.phone.PhoneRoute;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -44,6 +51,8 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+
+/** Saves the logged-in provider's validated fax number on POST only. */
 public class ProEditFaxNum2Action extends ActionSupport {
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -53,9 +62,6 @@ public class ProEditFaxNum2Action extends ActionSupport {
 
     public String execute()
             throws Exception {
-        // Saving the provider's fax number is a state change. The only caller (providerFax.jsp) posts
-        // its form, and CSRFGuard does not validate GET, so any other method is refused before the
-        // privilege check and before anything is stored.
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -63,23 +69,33 @@ public class ProEditFaxNum2Action extends ActionSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            return "eject";
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        String forward;
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (providerNo == null)
             return "eject";
 
-        ProviderFaxUpdater faxUpdater = new ProviderFaxUpdater(providerNo);
-        if (faxNumber != null && !faxNumber.isEmpty() && faxUpdater.setFax(faxNumber)) {
-            request.setAttribute("status", new String("complete"));
-            forward = SUCCESS;
-        } else
-            forward = ERROR;
-
-        return forward;
+        String posted = request.getParameter("faxNumber");
+        if (posted == null) {
+            return ERROR;
+        }
+        var updater = new ProviderFaxUpdater(providerNo);
+        var row = updater.firstProperty();
+        var value = new PhoneFormValue(PhoneFields.find("property", "faxnumber").orElseThrow(),
+                "faxNumber", true, row == null ? null : row.getValue(), posted, null, null, null, null, false);
+        var checked = PhoneFormValidator.check(List.of(value), PhoneRoute.FORM, null);
+        if (checked.refused()) {
+            return PhoneFormErrors.refuse(request, response, checked,
+                    Map.of("faxNumber", "provider.editRxFax.msgProviderFaxNumber"));
+        }
+        updater.saveChecked(row, checked);
+        request.setAttribute("status", "complete");
+        return SUCCESS;
 
     }
 

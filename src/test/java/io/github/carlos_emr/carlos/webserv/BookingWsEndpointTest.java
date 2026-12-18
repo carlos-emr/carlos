@@ -97,6 +97,15 @@ class BookingWsEndpointTest extends CarlosSoapTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999");
     }
 
+    @Test
+    @DisplayName("should return empty types and a booking error without a provider search configuration")
+    void shouldHandleMissingConfig_whenSearchingForAppointments() {
+        when(appointmentSearchManager.getProviderSearchConfig(anyString())).thenReturn(null);
+        BookingWs proxy = createClient(BookingWs.class);
+        assertThat(proxy.getAppointmentTypesByProvider("001")).isNullOrEmpty();
+        assertThat(proxy.findAppointment(100, "Regular", java.util.Calendar.getInstance()).getBookingError()).isNotNull();
+    }
+
     /** Tests for the getAppointmentTypesByProvider SOAP operation. */
     @Nested
     @DisplayName("getAppointmentTypesByProvider operation")

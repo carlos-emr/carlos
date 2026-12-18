@@ -56,6 +56,8 @@ import json
 import os
 import re
 import sys
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -73,7 +75,9 @@ MANIFEST_FORMAT = 1
 #: `clinic_wins`) and the DX_CODE_TABLES / APPOINTMENT_STATUS_RULES keys. A
 #: format 3 CLI would ignore the two table attributes and let CARLOS's seed
 #: win on every clinic-customised status: it must refuse, not misread.
-SCHEMA_MANIFEST_FORMAT = 4
+#: Format 6 requires the importer to derive clinic preferences after
+#: replacing the Facility seed. Format 5 silently keeps install defaults.
+SCHEMA_MANIFEST_FORMAT = 6
 #: Preflight format 2 adds APPOINTMENT_STATUS_RULES to the inlined block.
 PREFLIGHT_MANIFEST_FORMAT = 2
 
@@ -2963,6 +2967,28 @@ def schema_map_version(tables, ov, province: str, primitives: Dict[str, List[str
         + sorted(tables.items()))
 
 
+def phone_conversion_section() -> Dict:
+    """Compile the field registry in isolation so --check sees source edits, never stale classes."""
+    helper = Path(__file__).with_name("PhoneConversionFields.java")
+    with tempfile.TemporaryDirectory() as classes:
+        subprocess.run(["javac", "-proc:none", "-d", classes, "-sourcepath", str(JAVA_ROOT),
+                        str(helper)], check=True)
+        rows = subprocess.check_output(["java", "-cp", classes, helper.stem], text=True)
+    sections = ("contact_columns", "contact_keys", "whole_columns",
+                "notes_columns", "notes_keys", "added_row_keys")
+    result = {"version": 1, "archive_table": "phone_number_original",
+              **{section: {} for section in sections}}
+    for line in rows.splitlines():
+        section, table, name = line.split("\t")
+        # XML tags share an archived column. Multiple phones can share a notes target.
+        names = result[section].setdefault(table, [])
+        if name not in names:
+            names.append(name)
+    if not all(result[section] for section in sections):
+        raise ValueError("Incomplete phone conversion registry")
+    return result
+
+
 def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
                          o19_commit: str, extras: Optional[Dict] = None,
                          profiles: Optional[Dict] = None) -> Dict:
@@ -3064,6 +3090,7 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     data["APPOINTMENT_STATUS_RULES"] = dict(
         extras.get("status_rules") or {"columns": [], "stock": [],
                                        "carlos": [], "carlos_added": []})
+    data["PHONE_CONVERSION"] = phone_conversion_section()
     data["PROFILES"] = _schema_profiles(ov, extras, profiles)
     return data
 
@@ -3264,9 +3291,8 @@ def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
     than a warning. Credential-bearing stock defaults are never
     emitted.
 
-    * O19_DEFAULTS: active keys of the stock O19 oscar_mcmaster.properties
-      — the baseline-diff reference: clinic keys equal to these defaults
-      are ignored (CARLOS defaults win).
+    * O19_DEFAULTS: stock values eligible for baseline comparison.
+      An explicit carry decision can require review even at the stock value.
     * SECRET_DEFAULT_KEYS: stock keys whose value is a credential; their
       defaults are deliberately not shipped — the props phase always
       surfaces these for review instead of baseline-diffing them.
@@ -3290,6 +3316,14 @@ def props_manifest_data(o19_defaults, ov, carlos_defaults=None,
             "of the migration without anyone deciding that:\n  ".format(
                 len(undisposed)) + "\n  ".join(undisposed))
     defaults, secret_keys = split_secret_defaults(o19_defaults)
+    # The installed importer compares stock defaults before classifying a
+    # property. Exclude explicit choices from that comparison only. Missing
+    # properties still inherit the new installation's defaults.
+    for key, spec in ov.KEYS.items():
+        if spec.get("preserve_explicit"):
+            if spec["d"] != "carry" or key not in defaults:
+                raise ValueError("expected a stock, non-secret carry property: " + key)
+            del defaults[key]
     data: Dict = {}
     data["PROPS_MAP_VERSION"] = content_version(
         ov.PROPS_MAP_VERSION,
@@ -3874,7 +3908,6 @@ def main() -> int:
     commit = "unknown"
     head = oscar / ".git"
     if head.exists():
-        import subprocess
         cp = subprocess.run(["git", "-C", str(oscar), "rev-parse", "HEAD"],
                             capture_output=True, text=True)
         if cp.returncode == 0:

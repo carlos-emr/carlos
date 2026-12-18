@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bcffd682074b2a82c9255b5ffda5734a32882dab",
+  "comparisonSha256": "b67365726d18b6f2ca473bfd12d0ffe2e8ed5c6538f2f7ff13015668da3bcd7f",
+  "baselineCommit": "47c8be6e6c8bf0e9ab00711e7c87b04956ee9449",
+  "baselineSourceTree": "bcffd682074b2a82c9255b5ffda5734a32882dab",
+  "baselineReportSha256": "f3262b3c97aa20b86e15e6c5f60c05ee615136ea736fa64d57116d0ce9306f43",
+  "baselineLane": "Focused Java 25 Surefire and JaCoCo 0.8.16 on Ubuntu 26.04 for the combined release PR #7271. Report refresh, archive import, signatures, editing, cache and scheduling tests against the combined release sources.",
+  "baselineTestCounts": {
+    "tests": 747,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestTree": "b8c82541599e3ecc631b36938acb72a63f10211d",
+  "baselineSelectedTestClasses": [
+    "AppointmentSearchManagerImplUnitTest",
+    "CaseManagementCppSaveRegressionTest",
+    "ConsultationSignatureServiceUnitTest",
+    "DelegateFactoryUnitTest",
+    "DigitalSignatureUtilsUnitTest",
+    "EFormConstructorsUnitTest",
+    "EFormReportToolDaoImplTest",
+    "EFormReportToolManagerUnitTest",
+    "EFormReportToolRefreshIntegrationTest",
+    "EctConsultationFormRequest2ActionUnitTest",
+    "FrmCustomedPDFServletUnitTest",
+    "ImageRenderingServletUnitTest",
+    "ImportZipInputStreamUnitTest",
+    "MeasurementManagerUnitTest",
+    "MoveMohFiles2ActionUnitTest",
+    "NativeQueryLegacyTypesUnitTest",
+    "NotesServiceDraftAccessUnitTest",
+    "NotesServiceEncounterTypeIsolationUnitTest",
+    "NotesServiceNewNoteResponseUnitTest",
+    "NotesServiceUnitTest",
+    "PreventionManagerUnitTest",
+    "ProviderPropertyActionFullFormUnitTest",
+    "ResourceRefreshUnitTest",
+    "SaveSignatureUpload2ActionTest",
+    "ScheduleManagerUnitTest",
+    "ScheduleNavigationAssetRegressionTest",
+    "ScheduleProviderSearchCsrfRegressionTest",
+    "ScheduleWeekLinkUnitTest",
+    "ViewSignatureControl2ActionTest",
+    "ViewTabletSignature2ActionTest",
+    "ZipUtilTest"
+  ],
+  "baselineSurefireSha256": "49bf8ec4aeb2682f7c560bcea5ca0369c77475f7f79e8b2940e82cf29280a60d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EFormReportToolDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 83.33333333333333,
+      "missedLines": [],
+      "missedBranchLines": [
+        71,
+        115
+      ],
+      "executableLines": 22,
+      "sourceBlob": "2c9cf786b61349f1ea1c37fc006a6d433137c6d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/DelegateFactory.java": {
+      "lines": 92.85714285714286,
+      "instructions": 88.80597014925372,
+      "branches": 72.72727272727273,
+      "missedLines": [
+        86,
+        156
+      ],
+      "missedBranchLines": [
+        64,
+        66,
+        81,
+        85
+      ],
+      "executableLines": 28,
+      "sourceBlob": "83bbdbabd23ab07b245900e77e947045cc89cf3d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/PreventionManagerImpl.java": {
+      "lines": 95.0,
+      "instructions": 95.05154639175258,
+      "branches": 77.90697674418605,
+      "missedLines": [
+        164,
+        442,
+        572,
+        573,
+        574
+      ],
+      "missedBranchLines": [
+        176,
+        285,
+        287,
+        441,
+        464,
+        506,
+        507,
+        572,
+        573,
+        574
+      ],
+      "executableLines": 100,
+      "sourceBlob": "fa86a12aff220e71a8c4ada0f62c3768391e386f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/QuickBookingService.java": {
+      "lines": 100.0,
+      "instructions": 97.20930232558139,
+      "branches": 73.52941176470588,
+      "missedLines": [],
+      "missedBranchLines": [
+        54,
+        57,
+        59,
+        77,
+        89
+      ],
+      "executableLines": 31,
+      "sourceBlob": "d76b2f9bee388df55daeb925960708278c58c0a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/zip.java": {
+      "lines": 88.0952380952381,
+      "instructions": 90.66666666666667,
+      "branches": 81.81818181818181,
+      "missedLines": [
+        138,
+        196,
+        199,
+        208,
+        209
+      ],
+      "missedBranchLines": [
+        124,
+        164,
+        172
+      ],
+      "executableLines": 42,
+      "sourceBlob": "6ec7b7cc05a4678f28eaed3a6d8a83caa605df14"
+    }
+  }
+}

@@ -142,7 +142,7 @@ class EmailManagerUnitTest extends CarlosUnitTestBase {
         assertThat(emailLog.getStatus()).isEqualTo(EmailStatus.BLOCKED);
         assertThat(emailLog.getConsentStatus()).isEqualTo(EmailConsentStatus.OPT_OUT);
         assertThat(emailLog.getConsentId()).isEqualTo(55);
-        verify(emailLogDao).persist(any(EmailLog.class));
+        verify(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         verify(emailLogDao).merge(emailLog);
         verify(emailLogDao).transitionEmailStatus(
                 eq(emailLog.getId()), eq(EmailStatus.PENDING), eq(EmailStatus.BLOCKED), any(), any(Date.class));
@@ -444,7 +444,7 @@ class EmailManagerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class);
 
         // Nothing is left PENDING: no row was written and nothing reached a sender.
-        verify(emailLogDao, never()).persist(any());
+        verify(emailLogDao, never()).persistForCurrentRecipients(any());
         verifyNoInteractions(emailSenderFactory, emailSender);
     }
 

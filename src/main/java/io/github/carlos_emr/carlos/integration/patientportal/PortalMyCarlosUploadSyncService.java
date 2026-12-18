@@ -54,7 +54,7 @@ import org.springframework.stereotype.Service;
  * off with one warning. A step that fails is logged by its class only and the next step still runs; each
  * run's counts are logged by outcome name only: no message id, patient, file name or path.
  *
- * <p>Requires the V1.0.100 migration (the any-time switches, the new states, the stored answers and the file
+ * <p>Requires the V1.0.111 migration (numbered V1.0.100 before it merged: the any-time switches, the new states, the stored answers and the file
  * description column) and the slice 2a kit's closed-request cursor table; with the feature off nothing here
  * touches the database.
  *

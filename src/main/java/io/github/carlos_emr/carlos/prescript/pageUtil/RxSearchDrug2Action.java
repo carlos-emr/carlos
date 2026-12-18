@@ -120,8 +120,12 @@ public final class RxSearchDrug2Action extends ActionSupport {
                 drugSearch = drugData.listDrugFromElement(genericSearch);
             } else if (!searchRoute.equals("")) {
                 drugSearch = drugData.listDrugByRoute(searchString, searchRoute);
-            } else {
+            } else if (searchString != null) {
                 drugSearch = drugData.listDrug(searchString);
+            } else {
+                // Back to Search supplies only the patient. DrugRef treats a null term as
+                // a request for every product. Keep explicit searches, including route-only ones.
+                request.setAttribute("rxSearchNotSubmitted", Boolean.TRUE);
             }
         } catch (Exception connEx) {
             MiscUtils.getLogger().error("Error", connEx);
@@ -193,7 +197,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         try {
             jsonify(results, response);
         } catch (IOException e) {
-            logger.error("Exception creating JSON Object for " + results, e);
+            logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());
             return ERROR;
         }
         return null;
@@ -213,7 +217,7 @@ public final class RxSearchDrug2Action extends ActionSupport {
         try {
             jsonify(results, response);
         } catch (IOException e) {
-            logger.error("Exception creating JSON Object for " + results, e);
+            logger.error("Drug search JSON encoding failed ({})", e.getClass().getSimpleName());
             return ERROR;
         }
         return null;

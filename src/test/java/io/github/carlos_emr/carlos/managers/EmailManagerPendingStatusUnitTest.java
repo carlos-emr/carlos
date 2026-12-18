@@ -143,7 +143,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(emailSenders.constructed()).isEmpty();
         }
         verify(emailConfigDao, never()).findActiveEmailConfigById(anyInt());
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getDemographic()).isNull();
@@ -171,7 +171,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(emailSenders.constructed()).isEmpty();
         }
         verify(emailConfigDao).findActiveEmailConfigById(123);
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getDemographic()).isNull();
@@ -194,7 +194,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(emailSenders.constructed()).isEmpty();
         }
         verify(emailConfigDao, never()).findActiveEmailConfigById(anyInt());
-        verify(emailLogDao, never()).persist(any(EmailLog.class));
+        verify(emailLogDao, never()).persistForCurrentRecipients(any(EmailLog.class));
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyInt());
         verify(providerManager, never()).getProvider(any(LoggedInInfo.class), anyString());
         assertThat(result.getEmailAttachments()).isEmpty();
@@ -236,7 +236,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(persisted.getStatus()).isEqualTo(EmailStatus.PENDING);
             assertThat(persisted.getErrorMessage()).isNull();
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         EmailLog result;
         try (MockedConstruction<EmailSender> emailSenders = mockConstruction(EmailSender.class)) {
@@ -244,7 +244,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
 
             assertThat(emailSenders.constructed()).hasSize(1);
             org.mockito.InOrder lifecycle = inOrder(emailLogDao, emailSenders.constructed().get(0));
-            lifecycle.verify(emailLogDao).persist(any(EmailLog.class));
+            lifecycle.verify(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
             lifecycle.verify(emailSenders.constructed().get(0)).sendPrepared();
             lifecycle.verify(emailLogDao).transitionEmailStatus(
                     nullable(Integer.class), eq(EmailStatus.PENDING), eq(EmailStatus.SUCCESS),
@@ -263,7 +263,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(((EmailLog) invocation.getArgument(0)).getStatus())
                     .isEqualTo(EmailStatus.PENDING);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
 
         EmailLog result;
         try (MockedConstruction<EmailSender> ignored = mockConstruction(
@@ -343,7 +343,7 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
             assertThat(emailLog.getStatus()).isEqualTo(EmailStatus.PENDING);
             persistedLog.set(emailLog);
             return null;
-        }).when(emailLogDao).persist(any(EmailLog.class));
+        }).when(emailLogDao).persistForCurrentRecipients(any(EmailLog.class));
         doThrow(new IllegalStateException("database unavailable"))
                 .when(emailLogDao).transitionEmailStatus(
                         nullable(Integer.class), eq(EmailStatus.PENDING), eq(EmailStatus.SUCCESS),
@@ -567,6 +567,28 @@ class EmailManagerPendingStatusUnitTest extends CarlosUnitTestBase {
         assertThat(invitationResult.isResolvable()).isFalse();
         assertThat(ordinaryResult.getPortalInviteDemographicNo()).isNull();
         assertThat(ordinaryResult.isResolvable()).isTrue();
+    }
+
+    /** #5887: Manage Emails labels the reminder job's emails, and its Type filter reaches the query. */
+    @Test
+    @DisplayName("should label appointment reminders and pass the Type filter to the query")
+    void shouldLabelAppointmentReminders_andFilterByType() {
+        EmailLog reminder = new EmailLog(null, "", new String[] {"patient@example.invalid"},
+                "Appointment reminder: FAKE Clinic", "Body", EmailStatus.SUCCESS);
+        injectDependency(reminder, "id", 51);
+        reminder.setDemographic(demographic);
+        reminder.setProvider(provider);
+        reminder.setTransactionType(TransactionType.APPOINTMENT_REMINDER);
+        when(emailLogDao.getEmailStatusByDateDemographicSenderStatusType(any(), any(), nullable(String.class),
+                nullable(String.class), nullable(String.class), eq(TransactionType.APPOINTMENT_REMINDER)))
+                .thenReturn(List.of(reminder));
+
+        List<EmailStatusResult> results = emailManager.getEmailStatusByDateDemographicSenderStatus(
+                loggedInInfo, "2026-11-12", "2026-11-12", null, null, null, TransactionType.APPOINTMENT_REMINDER);
+
+        assertThat(results).singleElement().satisfies(result -> assertThat(result.isAppointmentReminder()).isTrue());
+        verify(emailLogDao, never()).getEmailStatusByDateDemographicSenderStatus(any(), any(), nullable(String.class),
+                nullable(String.class), nullable(String.class));
     }
 
     private EmailLog portalInvitation(int id, EmailStatus status) {

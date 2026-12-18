@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -50,6 +49,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -84,15 +86,15 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
 
     public String execute() throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
-
         // A plain GET or HEAD only opens the page and its Activity List; anything else is a request to generate.
         String method = request.getMethod();
         boolean readOnly = ("GET".equals(method) || "HEAD".equals(method)) && request.getParameter("providers") == null;
         if (readOnly) {
+            BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
             return renderPage(loggedInInfo);
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
+            throw new SecurityException("missing required sec object (_billing)");
         }
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
@@ -103,10 +105,7 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
             return renderPage(loggedInInfo);
         }
 
-        // The _billing w gate above admits every billing writer, but generating marks the selected
-        // providers' claims billed. Hold this route to the same provider/site/team scope as the legacy
-        // generator (ViewGenTeleplanGroupReport2Action): the selection is checked here, before anything
-        // is read, and every practitioner the files cover is checked before the batch is committed.
+        // Check both the provider selection and the practitioners on the final claim lines.
         String selection = request.getParameter("providers");
         ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
         BcTeleplanAccessValidator.requireGeneratePrivilege(securityInfoManager, loggedInInfo, selection,
@@ -118,77 +117,67 @@ public class GenerateTeleplanFile2Action extends ActionSupport {
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String provider = request.getParameter("providers");
-        String providerBillingNo = request.getParameter("providers");
-        if (provider != null && provider.equals("all")) {
-            providerBillingNo = "%";
-        }
-        ProviderData pd = new ProviderData();
-        List list = pd.getProviderListWithInsuranceNo(providerBillingNo);
+        ProviderData[] providers = selectedProviders(selection);
 
-        ProviderData[] pdArr = new ProviderData[list.size()];
-
-        for (int i = 0; i < list.size(); i++) {
-            String provNo = (String) list.get(i);
-            pdArr[i] = new ProviderData(provNo);
-        }
-
-        //This needs to be replaced for sim
-        boolean testRun = false;
-        //To prevent multiple submissions being generated at the same time
+        // Serialize exports across the clinic. The publisher locks the selected claims during rendering.
         try {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator.class).generate(() -> {
-
-                BillingmasterDAO billingmasterDAO = (BillingmasterDAO) SpringUtils.getBean(BillingmasterDAO.class);
-                DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-                TeleplanFileWriter teleplanWr = new TeleplanFileWriter();
-                teleplanWr.setBillingmasterDAO(billingmasterDAO);
-                teleplanWr.setDemographicManager(demographicManager);
-                TeleplanSubmission submission = teleplanWr.getSubmission(LoggedInInfo.getLoggedInInfoFromSession(request), testRun, pdArr, dataCenterId);
-
-                if (submission.getNumClaims() == 0) {
-                    throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
-                }
-                // A corrected invoice can carry claim lines of a practitioner outside the selection, so
-                // refuse before any file is written or claim marked billed.
-                for (String practitioner : submission.getCoveredPractitioners()) {
-                    if (!writeScope.permitsOhipNo(practitioner)) {
-                        throw new SecurityException("missing required sec object (_admin.billing)");
+            SpringUtils.getBean(TeleplanExportCoordinator.class).generate(() -> {
+                TeleplanFileWriter writer = newWriter();
+                SpringUtils.getBean(TeleplanBatchPublisher.class).publish(home_dir, () -> {
+                    TeleplanSubmission submission = writer.getSubmission(loggedInInfo, false, providers, dataCenterId);
+                    if (submission.getNumClaims() == 0) {
+                        throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
                     }
-                }
-                BillActivityDAO bActDao = new BillActivityDAO();
-                String batchCount = bActDao.getNextMonthlySequence("");
-
-                // -commit the record to Bill Activity
-                //Create Filename
-                String filename = "H" + bActDao.getMonthCode() + UtilDateUtilities.getToday("yyMMdd_HHmmss") + "_" + Misc.forwardZero(batchCount, 3);
-
-                MiscUtils.getLogger().debug("filename: " + filename + " home_dir " + home_dir);
-                MiscUtils.getLogger().debug("Preparing Teleplan batch with {} claims", submission.getNumClaims());
-            
-            
-            /*
-              -Saves the html and msp file
-              -commits updated for billing, billingmaster
-              -commits log statements
-              -commits Submission Links
-             */
-                //submission.commit(filename,home_dir);
-                submission.commit(filename, home_dir, bActDao.getMonthCode(), batchCount, providerNo);
-
+                    BcTeleplanAccessValidator.requireContributors(writeScope, submission.getCoveredPractitioners());
+                    BillActivityDAO activity = new BillActivityDAO();
+                    String batchCount = activity.getNextMonthlySequence("");
+                    String month = activity.getMonthCode();
+                    String filename = "H" + month + UtilDateUtilities.getToday("yyMMdd_HHmmss")
+                            + "_" + Misc.forwardZero(batchCount, 3);
+                    return submission.prepareBatch(filename, month, batchCount, providerNo);
+                });
+                if (writer.hasMoreInvoices()) request.setAttribute("teleplanMoreInvoices", true);
                 return null;
             });
         } catch (SecurityException refused) {
             // An out-of-scope practitioner is an authorization failure, not an export error.
             throw refused;
         } catch (Exception failure) {
-            var error = io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors.describe(failure);
+            var error = TeleplanExportErrors.describe(failure);
             MiscUtils.getLogger().error("BC Teleplan generation failed: " + error.message(),
-                    io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors.diagnostic(failure));
+                    TeleplanExportErrors.diagnostic(failure));
             response.setStatus(error.status());
             request.setAttribute("error", error.message());
         }
         return renderPage(loggedInInfo);
+    }
+
+    /**
+     * Both Teleplan menus and the writer use the same active billing providers. A practitioner
+     * number can also belong to a non-physician, for example a nurse practitioner.
+     *
+     * @param selection exact practitioner number or {@code all}
+     * @return provider names and practitioner numbers for the menu and the writer
+     */
+    public static ProviderData[] selectedProviders(String selection) {
+        return SpringUtils.getBean(ProviderDataDao.class).findAllBilling("1").stream()
+                .filter(p -> StringUtils.isNotBlank(p.getOhipNo()))
+                .filter(p -> "all".equals(selection) || p.getOhipNo().equals(selection))
+                .map(p -> {
+                    ProviderData provider = new ProviderData();
+                    provider.setProviderNo(p.getId());
+                    provider.setOhip_no(p.getOhipNo());
+                    provider.setFirst_name(p.getFirstName());
+                    provider.setLast_name(p.getLastName());
+                    return provider;
+                }).toArray(ProviderData[]::new);
+    }
+
+    static TeleplanFileWriter newWriter() {
+        TeleplanFileWriter writer = new TeleplanFileWriter();
+        writer.setBillingmasterDAO(SpringUtils.getBean(BillingmasterDAO.class));
+        writer.setDemographicManager(SpringUtils.getBean(DemographicManager.class));
+        return writer;
     }
 
     /** Renders the page with the choices {@link #publishPageScopes} allows this caller. */

@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
+import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -70,20 +72,22 @@ public class User2Action extends ActionSupport {
     }
 
     public String changePassword() throws Exception {
-        try {
-
-            UserProperty prop = userPropertyDAO.getProp(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            if (prop == null) {
-                prop = new UserProperty();
-                prop.setName(UserProperty.MCEDT_ACCOUNT_PASSWORD);
-            }
-            prop.setValue(this.getPassword());
-            userPropertyDAO.saveProp(prop);
-            request.getSession().setAttribute("isPassChange", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
-        } catch (Exception e) {
-            request.getSession().setAttribute("isPassChange", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
+        String submitted = password;
+        password = null;
+        var session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("MCEDT password change requires a signed-in session");
         }
-
+        boolean changed = false;
+        try {
+            if (submitted == null || submitted.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
+            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(submitted));
+            DelegateFactory.refreshDelegates();
+            changed = true;
+        } catch (Exception e) {
+            logger.warn("Could not update the MCEDT account ({})", e.getClass().getSimpleName());
+        }
+        session.setAttribute("isPassChange", Boolean.toString(changed));
         return SUCCESS;
     }
 

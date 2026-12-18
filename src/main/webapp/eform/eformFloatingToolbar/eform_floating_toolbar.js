@@ -109,9 +109,27 @@ function getEForm() {
         return form instanceof HTMLFormElement && !!form.querySelector('input[name="carlosEformSubmission"]');
     }
 
+    // Only a submission that replaces this page is guarded. One aimed at another window (the
+    // OSCAR 19 Rourke form's growth charts post the whole form to target="_blank") leaves this page
+    // in place, so no navigation ever releases the guard: marking it locked the form until a reload,
+    // and the next chart, the form's own Save Draft and the toolbar's Save did nothing. Repeated
+    // saves are still refused by the server's single-use carlosEformSubmission token.
+    //
+    // The form's target is read as the ATTRIBUTE, through the prototype: a template control named
+    // "target" (OSCAR-era forms use the name for a target date or value) replaces the form's target
+    // property with that element, which read as some other window's name and dropped the guard. A
+    // submitter's formTarget is the button's own property, which no form control can shadow.
+    function replacesThisPage(form, submitter) {
+        const formTarget = HTMLFormElement.prototype.getAttribute.call(form, "target");
+        const target = String((submitter && submitter.formTarget) || formTarget || "").trim();
+        const keyword = target.toLowerCase();
+        if (target === "" || keyword === "_self" || keyword === "_parent" || keyword === "_top") return true;
+        return keyword !== "_blank" && target === window.name;
+    }
+
     const eformNativeSubmit = HTMLFormElement.prototype.submit;
     HTMLFormElement.prototype.submit = function () {
-        if (!isGuardedEForm(this)) return eformNativeSubmit.apply(this, arguments);
+        if (!isGuardedEForm(this) || !replacesThisPage(this, null)) return eformNativeSubmit.apply(this, arguments);
         if (submittingEForms.has(this)) {
             const pending = pendingEFormSubmits.get(this);
             if (!pending) return;
@@ -131,7 +149,7 @@ function getEForm() {
 
     window.addEventListener("submit", function (event) {
         const form = event.target;
-        if (!isGuardedEForm(form)) return;
+        if (!isGuardedEForm(form) || !replacesThisPage(form, event.submitter)) return;
         if (submittingEForms.has(form)) {
             event.preventDefault();
             return;
@@ -324,6 +342,321 @@ document.addEventListener("formdata", function (event) {
  * AJAX post of that form to addEForm needs.
  */
 // <eform-data-uri-carrier>
+// <eform-field-carrier>
+/** 128 random bits as 32 lower-case hex digits: carrier nonce shape. */
+function newEFormCarrierNonce() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
+}
+
+// A preflight FormData must expose the original values to validation, before either carrier rewrites them.
+const eformPreflights = new WeakSet();
+
+function appendEFormSelectEntries(entries, control) {
+    const options = control.selectedOptions || control.options || [];
+    for (const opt of options) {
+        if (opt.selected && !opt.matches(":disabled")) {
+            entries.push([control.name, opt.value]);
+        }
+    }
+}
+
+function appendEFormInputEntry(entries, control, submitter) {
+    const type = String(control.type || "text").toLowerCase();
+    if (type === "checkbox" || type === "radio") {
+        if (control.checked) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (type === "submit") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+        return;
+    }
+    if (!/^(?:button|file|image|reset)$/.test(type)) {
+        entries.push([control.name, control.value]);
+    }
+}
+
+/** Appends all successful [name, value] entries contributed by one enabled form control. */
+function appendEFormControlEntries(entries, control, submitter) {
+    const tag = control.tagName;
+    if (tag === "TEXTAREA") {
+        entries.push([control.name, control.value]);
+    } else if (tag === "SELECT") {
+        appendEFormSelectEntries(entries, control);
+    } else if (tag === "BUTTON") {
+        if (control === submitter) {
+            entries.push([control.name, control.value]);
+        }
+    } else if (tag === "INPUT") {
+        appendEFormInputEntry(entries, control, submitter);
+    }
+}
+
+/** Collects all successful [name, value] entries that an eForm submission will post. */
+function collectEFormSubmittableEntries(form, submitter) {
+    const entries = [];
+    for (const control of form.elements || []) {
+        if (control.name && !(typeof control.matches === "function" && control.matches(":disabled"))) {
+            appendEFormControlEntries(entries, control, submitter);
+        }
+    }
+    return entries;
+}
+
+/** Collects enabled text/non-button controls and their [name, value] pairs from an eForm. */
+function collectEFormCarrierControls(form) {
+    const controls = Array.prototype.filter.call(form.elements || [], function (control) {
+        const tag = control.tagName;
+        return control.name && !control.matches(":disabled")
+            && (tag === "TEXTAREA" || (tag === "INPUT"
+                && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
+    });
+    return {
+        controls: controls,
+        entries: controls.map(function (control) { return [control.name, control.value]; }),
+    };
+}
+
+/**
+ * Builds a client-side eForm field carrier that moves selected values into a fixed WAF-scoped
+ * parameter before POSTing to /eform/addEForm and leaves "<referencePrefix><nonce>:<n>" in place.
+ */
+function createEFormFieldCarrier(options) {
+    const PARAMETER = options.parameter;
+    const NONCE_PARAMETER = options.nonceParameter;
+    const REFERENCE_PREFIX = options.referencePrefix;
+    const MAX_VALUES = options.maxValues;
+    const shouldCarry = options.shouldCarry;
+    const findLimitViolation = options.findLimitViolation;
+    const onLimitViolation = options.onLimitViolation;
+
+    /**
+     * True when this submission is a same-origin POST to the eForm save route. A submit button's
+     * formaction/formmethod override the form's own, so a button that posts elsewhere (or by GET)
+     * is never rewritten for a destination that could not restore it. Read through the attributes:
+     * a template field named "action" or "method" replaces form.action/form.method.
+     */
+    function postsToEFormSave(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) {
+            return false;
+        }
+        const overrides = function (name) {
+            return typeof submitter?.hasAttribute === "function" && submitter.hasAttribute(name);
+        };
+        const method = overrides("formmethod") ? submitter.getAttribute("formmethod") : form.getAttribute("method");
+        if (String(method || "").toLowerCase() !== "post") {
+            return false;
+        }
+        let action;
+        try {
+            action = new URL((overrides("formaction") ? submitter.getAttribute("formaction")
+                : form.getAttribute("action")) || "", document.baseURI);
+        } catch (e) {
+            return false;
+        }
+        return action.origin === window.location.origin && /\/eform\/addEForm(?:;[^/]*)?$/.test(action.pathname);
+    }
+
+    // The submitter of the submission in progress, per form. A native submission fires submit, then
+    // (in the same task, if not cancelled) builds its request; form.submit() fires no submit event
+    // and has no submitter. Forgotten on the next task, so a cancelled click never applies to a later
+    // form.submit().
+    const submitters = new WeakMap();
+    function rememberSubmitter(form, submitter) {
+        if (!(form instanceof HTMLFormElement)) return;
+        submitters.set(form, submitter || null);
+        setTimeout(function () {
+            if (submitters.get(form) === (submitter || null)) submitters.delete(form);
+        }, 0);
+    }
+
+    function checkEntriesLimit(entries) {
+        if (typeof findLimitViolation !== "function") return null;
+        const violation = findLimitViolation(entries);
+        if (violation && typeof onLimitViolation === "function") {
+            onLimitViolation(violation);
+        }
+        return violation;
+    }
+
+    function checkFormLimits(form, submitter) {
+        if (typeof findLimitViolation !== "function") return null;
+        return checkEntriesLimit(collectEFormSubmittableEntries(form, submitter));
+    }
+
+    // Let the browser apply textarea hard wrapping and template formdata listeners while
+    // cancellation is still possible. Older FormData constructors ignore a second argument,
+    // so include the active button separately.
+    function checkSubmissionLimits(form, submitter) {
+        if (typeof findLimitViolation !== "function") return null;
+        if (typeof FormData !== "function") return checkFormLimits(form, submitter);
+        eformPreflights.add(form);
+        try {
+            const entries = Array.from(new FormData(form).entries());
+            if (submitter && submitter.form === form && submitter.name && !submitter.matches(":disabled")) {
+                appendEFormControlEntries(entries, submitter, submitter);
+            }
+            return checkEntriesLimit(entries);
+        } finally {
+            eformPreflights.delete(form);
+        }
+    }
+
+    /**
+     * Plans one submission: for [name, value] entries in posting order, returns the replacement value
+     * for each carried entry (by entry index), the carried values (an identical value carried once)
+     * and the nonce the references bear.
+     */
+    function plan(entries, nonce) {
+        const replacements = new Map();
+        const carried = [];
+        const positions = new Map();
+        entries.forEach(function (entry, i) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!shouldCarry(name, value)) return;
+            let position = positions.get(value);
+            if (position === undefined) {
+                if (carried.length >= MAX_VALUES) return;
+                position = carried.length;
+                positions.set(value, position);
+                carried.push(value);
+            }
+            replacements.set(i, REFERENCE_PREFIX + nonce + ":" + position);
+        });
+        return {replacements: replacements, carried: carried, nonce: nonce};
+    }
+
+    /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
+    function carryFormData(formData) {
+        const entries = Array.from(formData.entries());
+        const violation = checkEntriesLimit(entries);
+        if (violation) {
+            throw new RangeError("eForm carrier limit exceeded: " + violation);
+        }
+        if (formData.getAll(PARAMETER).length > 0) return 0;
+        const result = plan(entries, newEFormCarrierNonce());
+        if (result.carried.length === 0) return 0;
+        new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
+            formData.delete(name);
+        });
+        entries.forEach(function (entry, i) {
+            formData.append(entry[0], result.replacements.has(i) ? result.replacements.get(i) : entry[1]);
+        });
+        result.carried.forEach(function (value) { formData.append(PARAMETER, value); });
+        formData.append(NONCE_PARAMETER, result.nonce);
+        return result.carried.length;
+    }
+
+    /**
+     * Without the formdata event: disables each carried control for this one submission and posts its
+     * reference and the carried values from temporary hidden inputs, all undone on the next task (the
+     * browser has built the request by then). A cancelled submission is undone the same way.
+     */
+    function carryControls(form, submitter) {
+        if (checkFormLimits(form, submitter || null)) return -1;
+        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
+        const collected = collectEFormCarrierControls(form);
+        const controls = collected.controls;
+        const result = plan(collected.entries, newEFormCarrierNonce());
+        if (result.carried.length === 0) return 0;
+        const added = [];
+        function addHidden(name, value, after) {
+            const input = document.createElement("input");
+            input.type = "hidden";
+            input.name = name;
+            input.value = value;
+            if (after) {
+                // Directly after the control it stands in for, so a repeated name keeps its value
+                // order (the server stores a name's first value), and in the same form.
+                if (after.hasAttribute("form")) input.setAttribute("form", after.getAttribute("form"));
+                after.after(input);
+            } else {
+                form.appendChild(input);
+            }
+            added.push(input);
+        }
+        const disabled = [];
+        result.replacements.forEach(function (reference, i) {
+            const control = controls[i];
+            control.disabled = true;
+            disabled.push(control);
+            addHidden(control.name, reference, control);
+        });
+        result.carried.forEach(function (value) { addHidden(PARAMETER, value); });
+        addHidden(NONCE_PARAMETER, result.nonce);
+        setTimeout(function () {
+            added.forEach(function (input) { input.remove(); });
+            disabled.forEach(function (control) { control.disabled = false; });
+        }, 0);
+        return result.carried.length;
+    }
+
+    const nativeSubmit = HTMLFormElement.prototype.submit;
+    if (eformFormDataEventSupported) {
+        document.addEventListener("submit", function (event) {
+            rememberSubmitter(event.target, event.submitter);
+        }, true);
+        if (typeof findLimitViolation === "function") {
+            document.addEventListener("submit", function (event) {
+                const submitter = event.submitter || submitters.get(event.target) || null;
+                if (!event.defaultPrevented
+                        && postsToEFormSave(event.target, submitter)
+                        && checkSubmissionLimits(event.target, submitter)) {
+                    event.preventDefault();
+                }
+            });
+        }
+        // form.submit() never uses a submitter's overrides, even when a submit handler calls it
+        // while the clicked button's submission is still being dispatched.
+        HTMLFormElement.prototype.submit = function () {
+            submitters.delete(this);
+            if (postsToEFormSave(this, null) && checkSubmissionLimits(this, null)) {
+                return undefined;
+            }
+            return nativeSubmit.apply(this, arguments);
+        };
+        document.addEventListener("formdata", function (event) {
+            if (event.formData && !eformPreflights.has(event.target) && postsToEFormSave(event.target, submitters.get(event.target))) {
+                carryFormData(event.formData);
+            }
+        }, true);
+    } else {
+        HTMLFormElement.prototype.submit = function () {
+            if (postsToEFormSave(this, null) && carryControls(this, null) < 0) {
+                return undefined;
+            }
+            return nativeSubmit.apply(this, arguments);
+        };
+        // These browsers lack SubmitEvent.submitter too: take it from the click that starts a native
+        // submission (implicit Enter submission dispatches that click as well).
+        let clicked = null;
+        document.addEventListener("click", function (event) {
+            const control = event.target instanceof Element
+                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
+            if (!control || (control.type !== "submit" && control.type !== "image")) return;
+            clicked = control;
+            setTimeout(function () { clicked = null; }, 0);
+        }, true);
+        // Bubble phase on document, after the template's own submit handlers have written the pads.
+        document.addEventListener("submit", function (event) {
+            const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
+            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
+                    && carryControls(event.target, submitter) < 0) {
+                event.preventDefault();
+            }
+        });
+    }
+
+    return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
+        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave};
+}
+// </eform-field-carrier>
 const eformDataUriCarrier = (function () {
     const PARAMETER = "carlos-data-uri";
     const NONCE_PARAMETER = "carlos-data-uri-nonce";
@@ -369,191 +702,159 @@ const eformDataUriCarrier = (function () {
         return !!strokes && strokes[1].length <= MAX_PAYLOAD_CHARS;
     }
 
-    /**
-     * True when this submission is a same-origin POST to the eForm save route. A submit button's
-     * formaction/formmethod override the form's own, so a button that posts elsewhere (or by GET)
-     * is never rewritten for a destination that could not restore it. Read through the attributes:
-     * a template field named "action" or "method" replaces form.action/form.method.
-     */
-    function postsToEFormSave(form, submitter) {
-        if (!(form instanceof HTMLFormElement)) {
-            return false;
-        }
-        const overrides = function (name) {
-            return typeof submitter?.hasAttribute === "function" && submitter.hasAttribute(name);
-        };
-        const method = overrides("formmethod") ? submitter.getAttribute("formmethod") : form.getAttribute("method");
-        if (String(method || "").toLowerCase() !== "post") {
-            return false;
-        }
-        let action;
-        try {
-            action = new URL((overrides("formaction") ? submitter.getAttribute("formaction")
-                : form.getAttribute("action")) || "", document.baseURI);
-        } catch (e) {
-            return false;
-        }
-        return action.origin === window.location.origin && /\/eform\/addEForm(?:;[^/]*)?$/.test(action.pathname);
-    }
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: function (name, value) { return name !== PARAMETER && isCarriable(value); },
+    });
 
-    // The submitter of the submission in progress, per form. A native submission fires submit, then
-    // (in the same task, if not cancelled) builds its request; form.submit() fires no submit event
-    // and has no submitter. Forgotten on the next task, so a cancelled click never applies to a later
-    // form.submit().
-    const submitters = new WeakMap();
-    function rememberSubmitter(form, submitter) {
-        if (!(form instanceof HTMLFormElement)) return;
-        submitters.set(form, submitter || null);
-        setTimeout(function () {
-            if (submitters.get(form) === (submitter || null)) submitters.delete(form);
-        }, 0);
-    }
-
-    /** 128 random bits as 32 lower-case hex digits: EFormDataUriCarrier's nonce shape. */
-    function newNonce() {
-        const bytes = new Uint8Array(16);
-        crypto.getRandomValues(bytes);
-        return Array.from(bytes, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join("");
-    }
-
-    /**
-     * Plans one submission: for [name, value] entries in posting order, returns the replacement value
-     * for each carried entry (by entry index), the carried values (an identical value carried once)
-     * and the nonce the references bear.
-     */
-    function plan(entries, nonce) {
-        const replacements = new Map();
-        const carried = [];
-        const positions = new Map();
-        entries.forEach(function (entry, i) {
-            const value = entry[1];
-            if (entry[0] === PARAMETER || !isCarriable(value)) return;
-            let position = positions.get(value);
-            if (position === undefined) {
-                if (carried.length >= MAX_VALUES) return;
-                position = carried.length;
-                positions.set(value, position);
-                carried.push(value);
-            }
-            replacements.set(i, REFERENCE_PREFIX + nonce + ":" + position);
-        });
-        return {replacements: replacements, carried: carried, nonce: nonce};
-    }
-
-    /** Rewrites a FormData in place, keeping every entry's position. Returns the number carried. */
-    function carryFormData(formData) {
-        if (formData.getAll(PARAMETER).length > 0) return 0;
-        const entries = Array.from(formData.entries());
-        const result = plan(entries, newNonce());
-        if (result.carried.length === 0) return 0;
-        new Set(entries.map(function (entry) { return entry[0]; })).forEach(function (name) {
-            formData.delete(name);
-        });
-        entries.forEach(function (entry, i) {
-            formData.append(entry[0], result.replacements.has(i) ? result.replacements.get(i) : entry[1]);
-        });
-        result.carried.forEach(function (value) { formData.append(PARAMETER, value); });
-        formData.append(NONCE_PARAMETER, result.nonce);
-        return result.carried.length;
-    }
-
-    /**
-     * Without the formdata event: disables each carried control for this one submission and posts its
-     * reference and the carried values from temporary hidden inputs, all undone on the next task (the
-     * browser has built the request by then). A cancelled submission is undone the same way.
-     */
-    function carryControls(form) {
-        if (form.querySelector('input[name="' + PARAMETER + '"]:not(:disabled)')) return 0;
-        const controls = Array.prototype.filter.call(form.elements, function (control) {
-            const tag = control.tagName;
-            return control.name && !control.matches(":disabled")
-                && (tag === "TEXTAREA" || (tag === "INPUT"
-                    && !/^(?:button|checkbox|file|image|radio|reset|submit)$/i.test(control.type)));
-        });
-        const result = plan(controls.map(function (control) { return [control.name, control.value]; }),
-            newNonce());
-        if (result.carried.length === 0) return 0;
-        const added = [];
-        function addHidden(name, value, after) {
-            const input = document.createElement("input");
-            input.type = "hidden";
-            input.name = name;
-            input.value = value;
-            if (after) {
-                // Directly after the control it stands in for, so a repeated name keeps its value
-                // order (the server stores a name's first value), and in the same form.
-                if (after.hasAttribute("form")) input.setAttribute("form", after.getAttribute("form"));
-                after.after(input);
-            } else {
-                form.appendChild(input);
-            }
-            added.push(input);
-        }
-        const disabled = [];
-        result.replacements.forEach(function (reference, i) {
-            const control = controls[i];
-            control.disabled = true;
-            disabled.push(control);
-            addHidden(control.name, reference, control);
-        });
-        result.carried.forEach(function (value) { addHidden(PARAMETER, value); });
-        addHidden(NONCE_PARAMETER, result.nonce);
-        setTimeout(function () {
-            added.forEach(function (input) { input.remove(); });
-            disabled.forEach(function (control) { control.disabled = false; });
-        }, 0);
-        return result.carried.length;
-    }
-
-    const nativeSubmit = HTMLFormElement.prototype.submit;
-    if (eformFormDataEventSupported) {
-        document.addEventListener("submit", function (event) {
-            rememberSubmitter(event.target, event.submitter);
-        }, true);
-        // form.submit() never uses a submitter's overrides, even when a submit handler calls it
-        // while the clicked button's submission is still being dispatched.
-        HTMLFormElement.prototype.submit = function () {
-            submitters.delete(this);
-            return nativeSubmit.apply(this, arguments);
-        };
-        document.addEventListener("formdata", function (event) {
-            if (event.formData && postsToEFormSave(event.target, submitters.get(event.target))) {
-                carryFormData(event.formData);
-            }
-        }, true);
-    } else {
-        HTMLFormElement.prototype.submit = function () {
-            if (postsToEFormSave(this, null)) carryControls(this);
-            return nativeSubmit.apply(this, arguments);
-        };
-        // These browsers lack SubmitEvent.submitter too: take it from the click that starts a native
-        // submission (implicit Enter submission dispatches that click as well).
-        let clicked = null;
-        document.addEventListener("click", function (event) {
-            const control = event.target instanceof Element
-                ? event.target.closest("button, input[type=submit], input[type=image]") : null;
-            if (!control || (control.type !== "submit" && control.type !== "image")) return;
-            clicked = control;
-            setTimeout(function () { clicked = null; }, 0);
-        }, true);
-        // Bubble phase on document, after the template's own submit handlers have written the pads.
-        document.addEventListener("submit", function (event) {
-            const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
-            if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)) {
-                carryControls(event.target);
-            }
-        });
-    }
-
-    return {isCarriable: isCarriable, plan: plan, carryFormData: carryFormData, carryControls: carryControls,
-        postsToEFormSave: postsToEFormSave};
+    return {isCarriable: isCarriable, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
 })();
 // </eform-data-uri-carrier>
+
+/*
+ * Clinical prose in author-named eForm fields (#7058). Author-defined field names cannot be listed
+ * in ModSecurity rules, so ordinary clinical wording ("day 3 post op", "; find attached", "head CT",
+ * "<?>", pasted internal IP links) in a clinic's own eForm fields triggers CRS PL1 rules and 403s
+ * the save. Using the same carrier pattern as eformDataUriCarrier above, this moves non-structural
+ * prose values into the fixed "carlos-eform-prose" argument (covered by rule 1168 for the six
+ * clinical-prose families only; attack-xss stays enabled) and leaves "carlos-eform-prose:<nonce>:<n>"
+ * in place for AddEForm2Action to restore through EFormProseCarrier.
+ */
+// <eform-prose-carrier>
+const eformProseCarrier = (function () {
+    const PARAMETER = "carlos-eform-prose";
+    const NONCE_PARAMETER = "carlos-eform-prose-nonce";
+    const REFERENCE_PREFIX = "carlos-eform-prose:";
+    // Keep aligned with EFormProseCarrier.MAX_VALUES and MAX_VALUE_CHARS.
+    const MAX_VALUES = 512;
+    const MAX_VALUE_CHARS = 256 * 1024;
+    const DATA_URI_REFERENCE_PREFIX = "carlos-data-uri:";
+    const SAFE_NUMERIC_OR_DATE = /^[0-9./:\-+, ]+$/;
+    const SAFE_SIMPLE_TOKEN = /^[A-Za-z0-9_-]{1,32}$/;
+    const RESERVED = new Set([
+        "efmfid",
+        "efmdemographic_no",
+        "efmprovider_no",
+        "eform_link",
+        "parentajaxid",
+        "newform",
+        "subject",
+        "letter",
+        "faxeform",
+        "print",
+        "skipsave",
+        "saveasedoc",
+        "saveanddownloadeform",
+        "emaileform",
+        "docno",
+        "labno",
+        "formno",
+        "eformno",
+        "hrmno",
+        "recipient",
+        "recipientfaxnumber",
+        "letterheadfax",
+        "csrf-token",
+        "carloseformsubmission",
+        "carlos-image-link",
+        "carlos-data-uri",
+        "carlos-data-uri-nonce",
+        PARAMETER,
+        NONCE_PARAMETER,
+    ]);
+
+    function isReservedName(name) {
+        return typeof name !== "string" || name.length === 0 || RESERVED.has(name.toLowerCase());
+    }
+
+    function isProseCandidate(name, value) {
+        if (isReservedName(name) || typeof value !== "string" || value.length === 0) {
+            return false;
+        }
+        if (value.lastIndexOf(DATA_URI_REFERENCE_PREFIX, 0) === 0 || value.lastIndexOf("data:image/", 0) === 0) {
+            return false;
+        }
+        return !(SAFE_NUMERIC_OR_DATE.test(value) || SAFE_SIMPLE_TOKEN.test(value));
+    }
+
+    /** True when this author-named field value should travel via carlos-eform-prose. */
+    function isCarriable(name, value) {
+        return isProseCandidate(name, value) && value.length <= MAX_VALUE_CHARS;
+    }
+
+    /** Returns a limit violation code when entries exceed prose carrier bounds, or null when within limits. */
+    function findLimitViolation(entries) {
+        const distinct = new Set();
+        for (const entry of entries) {
+            const name = entry[0];
+            const value = entry[1];
+            if (!isProseCandidate(name, value)) {
+                continue;
+            }
+            // Native encoders expand lone line breaks to CRLF after the formdata event.
+            if (value.length > MAX_VALUE_CHARS || (value.length > MAX_VALUE_CHARS / 2
+                    && value.replace(/\r\n|[\r\n]/g, "\r\n").length > MAX_VALUE_CHARS)) {
+                return "value-too-large";
+            }
+            distinct.add(value);
+            if (distinct.size > MAX_VALUES) {
+                return "too-many-values";
+            }
+        }
+        return null;
+    }
+
+    function reportLimitViolation(violation) {
+        if (typeof clearWorkflowFlags === "function") {
+            clearWorkflowFlags();
+        }
+        if (typeof HideSpin === "function") {
+            HideSpin();
+        }
+        const message = violation === "value-too-large"
+            ? "This eForm cannot be saved because a text field exceeds the 256 KB limit. Shorten the text and try again."
+            : "This eForm cannot be saved because more than 512 distinct text fields were entered. Reduce the number of filled fields and try again.";
+        if (typeof alert === "function") {
+            alert(message);
+        }
+    }
+
+    const carrier = createEFormFieldCarrier({
+        parameter: PARAMETER,
+        nonceParameter: NONCE_PARAMETER,
+        referencePrefix: REFERENCE_PREFIX,
+        maxValues: MAX_VALUES,
+        shouldCarry: isCarriable,
+        findLimitViolation: findLimitViolation,
+        onLimitViolation: reportLimitViolation,
+    });
+
+    return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
+        checkFormLimits: carrier.checkFormLimits, plan: carrier.plan, carryFormData: carrier.carryFormData,
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
+})();
+// </eform-prose-carrier>
 
 function submitEForm() {
 	const ef = getEForm();
 	if (!ef) {
+		// Nothing will be submitted. This happens when a template's own script points the form
+		// elsewhere, as the Rourke form's growth chart buttons do until its Save Draft or Sign & Save
+		// puts the form back. The abandoned action's flag must go, or the form's own Save Draft
+		// would carry it into the download, fax or email workflow; and the locked spinner Download
+		// and Fax raise must come down, or it covers the form until a reload loses what was entered.
+		clearWorkflowFlags();
+		HideSpin();
 		showErrorAlert();
+		return false;
+	}
+	if (typeof eformProseCarrier !== "undefined"
+			&& eformProseCarrier.postsToEFormSave(ef, null)
+			&& eformProseCarrier.checkFormLimits(ef, null)) {
 		return false;
 	}
 	ef.submit();
@@ -744,11 +1045,32 @@ function eFormValidationBlocked() {
 	return true;
 }
 
+// The toolbar fax field can live outside the eForm it will be copied into.
+function checkEFormPhoneInputs() {
+    if (!window.carlosPhoneInput) return true;
+    const form = getEForm();
+    const fax = document.getElementById('remoteFaxNumber');
+    for (const scope of [form, fax]) {
+        if (!scope || window.carlosPhoneInput.check(scope)) continue;
+        const invalid = scope.querySelector?.('[aria-invalid="true"]') || scope;
+        const section = invalid.closest?.('details');
+        if (section) section.open = true;
+        invalid.focus?.();
+        return false;
+    }
+    return true;
+}
+
 	/**
 	 * Triggers the eForm save/submit function
 	 */
 function remoteSave() {
-	if (window.__carlosEformSubmissionGuard.isSubmitting(getEForm())) return false;
+    if (window.__carlosEformSubmissionGuard.isSubmitting(getEForm())) return false;
+    if (!checkEFormPhoneInputs()) {
+        HideSpin();
+        clearWorkflowFlags();
+        return false;
+    }
 
 	try {
 		// Last line of defense for direct callers (the plain Save button): composite callers
@@ -775,6 +1097,12 @@ function remoteSave() {
 		// submit-bound spinner is armed: an abort after those leaves the toolbar's inputs on a form
 		// the user is still editing.
 		if (eFormValidationBlocked()) {
+			return false;
+		}
+		const proseForm = getEForm();
+		if (proseForm && typeof eformProseCarrier !== "undefined"
+				&& eformProseCarrier.postsToEFormSave(proseForm, null)
+				&& eformProseCarrier.checkFormLimits(proseForm, null)) {
 			return false;
 		}
 
@@ -850,40 +1178,57 @@ function eformDialogHost() {
 }
 
 /**
+ * The jQuery the toolbar's attachment dialog runs on: the copy CARLOS loaded with jQuery UI, kept by
+ * eform_page_jquery.js before the form's own scripts ran. A form that loads its own jQuery (the
+ * OSCAR 19 Rourke Baby Record, FIB-4, the Rich Text Letter) replaces window.jQuery with a copy that
+ * has no .dialog(). Falls back to window.jQuery on a page that did not load that script.
+ */
+function eformToolbarJQuery() {
+    return window.__carlosEformJQuery || window.jQuery;
+}
+
+/**
  * Triggers the eForm attach function
  */
-jQuery(document).on('click', '*[data-poload]', function () {
+eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
+    const jq = eformToolbarJQuery();
+    if (typeof jq.fn.dialog !== "function") {
+        // No jQuery UI on this page. Say so here: failing inside .dialog() would leave the toolbar
+        // disabled by the picker's load callback, with no dialog to close and re-enable it.
+        showError("The attachment picker could not be opened on this form. Save your work and reload the page.");
+        return;
+    }
     const demographicNo = document.getElementById("demographicNo").value;
     const fdid = document.getElementById("fdid").value;
     const context = document.getElementById("context").value;
-    let trigger = jQuery(this);
+    let trigger = jq(this);
     trigger.data('poload', context + '/previewDocs?method=fetchEFormDocuments&demographicNo=' + demographicNo + '&fdid=' + fdid);
     trigger.off('click');
     let title = trigger.attr("title");
     let pickerLoaded = false;
-    jQuery("#attachDocumentDisplay").load(trigger.data('poload'), function (response, status, xhr) {
-        if (status === "success" && jQuery('#attachDocumentsForm').length) {
+    jq("#attachDocumentDisplay").load(trigger.data('poload'), function (response, status, xhr) {
+        if (status === "success" && jq('#attachDocumentsForm').length) {
             pickerLoaded = true;
             // Disable the floating toolbar when the attachment window opens
             const eformFloatingToolbar = document.getElementById("eform_floating_toolbar");
             eformFloatingToolbar.classList.add("disabled-toolbar");
 
-            jQuery('#attachDocumentList').find(".delegateAttachment").each(function (index, data) {
+            jq('#attachDocumentList').find(".delegateAttachment").each(function (index, data) {
                 let delegate = "#" + this.id.split("_")[1];
-                let element = jQuery('#attachDocumentsForm').find(delegate);
+                let element = jq('#attachDocumentsForm').find(delegate);
                 if (element.length === 0) {
                     if (this.name === 'formNo' && document.getElementById('entry_formNo' + this.value)) {
                         element = addFormIfNotFound(data, demographicNo, delegate);
                     } else {
                         // Unlisted/restricted attachments cannot disappear merely because the
                         // picker does not offer them. Show an explicit removal choice instead.
-                        element = jQuery('<input>', {
+                        element = jq('<input>', {
                             type: 'checkbox', name: this.name, value: this.value,
                             id: this.id.substring('delegate_'.length), class: 'unlisted_attachment_check'
                         });
-                        const label = jQuery('<label>').append(element).append(
+                        const label = jq('<label>').append(element).append(
                             document.createTextNode(' Existing attachment unavailable in this list; uncheck to remove.'));
-                        jQuery('#attachDocumentsForm').append(jQuery('<div>').append(label));
+                        jq('#attachDocumentsForm').append(jq('<div>').append(label));
                     }
                 }
                 element.attr("checked", true);
@@ -903,15 +1248,26 @@ jQuery(document).on('click', '*[data-poload]', function () {
         width: 'auto',
         resizable: true,
         open: function (event, ui) {
-            jQuery(this).parent().css({
+            jq(this).parent().css({
                 top: 0,
                 left: 0
             });
 
-            let closeBtn = jQuery(this).parent().find(".ui-dialog-titlebar-close");
+            let closeBtn = jq(this).parent().find(".ui-dialog-titlebar-close");
             closeBtn.removeClass("ui-button-icon-only");
             closeBtn.addClass("save-and-close-button");
             closeBtn.html("Save and Close");
+        },
+
+        close: function () {
+            // The picker fragment cancels a preview still loading on dialogclose, but binds that
+            // handler through window.jQuery. A form that loads its own jQuery has replaced it, and
+            // this dialog's events, raised through the saved copy, never reach it: closing (Escape
+            // included) would leave the preview's locked spinner over the form. Cancelling twice
+            // where both run is harmless.
+            if (typeof window.cancelAttachmentPreview === "function") {
+                window.cancelAttachmentPreview();
+            }
         },
 
         beforeClose: function (event, ui) {
@@ -919,9 +1275,9 @@ jQuery(document).on('click', '*[data-poload]', function () {
             // before the dialog is closed:
 
             // check if list exists, if yes then empty it otherwise create new
-            if (jQuery('#attachDocumentList').length === 0) {
-                const attachDocumentList = jQuery('<div>', {'id': 'attachDocumentList'});
-                jQuery('form:first').append(attachDocumentList);
+            if (jq('#attachDocumentList').length === 0) {
+                const attachDocumentList = jq('<div>', {'id': 'attachDocumentList'});
+                jq('form:first').append(attachDocumentList);
             }
             // Build and validate every delegate before touching the stored list: a selection
             // that eformAttachmentSubmissionValue refuses (a lab checkbox without a valid
@@ -929,10 +1285,10 @@ jQuery(document).on('click', '*[data-poload]', function () {
             // silently drop the attachments the form already had.
             let inputs;
             try {
-                inputs = jQuery('#attachDocumentsForm').find(".document_check:checked:not(input[disabled='disabled']), .lab_check:checked:not(input[disabled='disabled']), .form_check:checked:not(input[disabled='disabled']), .eForm_check:checked:not(input[disabled='disabled']), .hrm_check:checked:not(input[disabled='disabled']), .unlisted_attachment_check:checked"
+                inputs = jq('#attachDocumentsForm').find(".document_check:checked:not(input[disabled='disabled']), .lab_check:checked:not(input[disabled='disabled']), .form_check:checked:not(input[disabled='disabled']), .eForm_check:checked:not(input[disabled='disabled']), .hrm_check:checked:not(input[disabled='disabled']), .unlisted_attachment_check:checked"
                 ).map(function () {
-                    const element = jQuery(this);
-                    return jQuery("<input />", {
+                    const element = jq(this);
+                    return jq("<input />", {
                         type: 'hidden',
                         name: element.attr('name'),
                         value: eformAttachmentSubmissionValue(element),
@@ -946,10 +1302,10 @@ jQuery(document).on('click', '*[data-poload]', function () {
             }
 
             // pass the checked documents to the eForm document list(attachDocumentList)
-            jQuery('#attachDocumentList').empty().append(inputs);
+            jq('#attachDocumentList').empty().append(inputs);
 
             // show total attachments
-            jQuery('#remoteTotalAttachments').empty().append(jQuery('.delegateAttachment').length);
+            jq('#remoteTotalAttachments').empty().append(jq('.delegateAttachment').length);
 
             // Enable the floating toolbar when the attachment window closes
             const eformFloatingToolbar = document.getElementById("eform_floating_toolbar");
@@ -1118,13 +1474,19 @@ function remoteFax() {
         return;
     }
     clearWorkflowFlags();
+    if (!checkEFormPhoneInputs()) return;
     // Resolve the recipient before declaring the fax intent, so a failure here cannot leave
     // faxEForm=true on the form for a later plain Save to ride into the fax workflow.
     const chosen = selectedEformFaxRecipient();
+    const answer = window.carlosPhoneInput?.read(chosen.fax, 'fax');
+    if (answer?.outcome === 'flagged') {
+        window.alert(window.carlosPhoneInput.messageText(answer));
+        return;
+    }
     setHiddenFormInput("faxAction", "faxEForm", "true");
     // Include empty overrides too: clearing a recipient must not resurrect a template's old number.
     setHiddenFormInput("recipient", "recipient", chosen.name);
-    setHiddenFormInput("recipientFaxNumber", "recipientFaxNumber", chosen.fax);
+    setHiddenFormInput("recipientFaxNumber", "recipientFaxNumber", answer?.shown ?? chosen.fax);
 
     remoteSave();
 }
@@ -1242,6 +1604,9 @@ function remotePrint() {
     }
     // Same reason as remoteSaveOnly above: Print saves, and must not inherit a cancelled Fax's intent.
     clearWorkflowFlags();
+    if (!isAdminPreview() && (!checkEFormPhoneInputs() || eFormValidationBlocked())) {
+        return;
+    }
 
     if (typeof formPrint === "function") {
         try {
@@ -1482,7 +1847,9 @@ function openToolbar() {
 /**
  * Many eforms will already have various buttons for printing, submitting, etc.
  * These buttons should not necessarily be removed because remotesave() and remoteprint() may rely on these buttons
- * To avoid user confusion as to which button to click, this function hides these buttons
+ * To avoid user confusion as to which button to click, this function hides these buttons.
+ * The one exception is a script-only SubmitButton the toolbar's Save cannot press: see
+ * isScriptOnlySubmitButton().
  */
 function hideElements() {
     const idsOfButtonsToHide = ["SubmitButton", "ResetButton", "PrintButton", "PrintSubmitButton",
@@ -1494,6 +1861,11 @@ function hideElements() {
             el = document.getElementsByName(idsOfButtonsToHide[i]);
         }
 
+        if (idsOfButtonsToHide[i] === "SubmitButton" && isScriptOnlySubmitButton(el)) {
+            prepareSaveBeforeScriptOnlySubmit(el);
+            continue;
+        }
+
         if (el && el.constructor === NodeList && el.length > 0) {
             for (let i = 0; i < el.length; i++) {
                 el[i].style.display = "none";
@@ -1502,6 +1874,62 @@ function hideElements() {
             el.style.display = "none";
         }
     }
+}
+
+/**
+ * True when the form's own SubmitButton is one the toolbar's Save cannot stand in for, so
+ * hideElements() must leave it for the clinician.
+ *
+ * <p>hideElements() hides the form's submit button because remoteSave() presses it, and
+ * remoteSave() finds that button by NAME only. A control that has the id but not the name is never
+ * pressed: Save falls through to a plain HTMLFormElement.submit(). For a native submit control
+ * that is the same request. For a script button (type="button") it is not, because the button's
+ * own handler is the only thing that runs the form's logic. The OSCAR 19 Rourke Baby Record's
+ * "Sign & Save" is such a button: its handler marks the record signed, sends the risk factors and
+ * family history to the chart and opens the next screening form. Hidden, none of that could be
+ * done from the page.</p>
+ *
+ * <p>The manager preview stays as it was: it has no patient to save into, so nothing that saves
+ * is offered there.</p>
+ */
+function isScriptOnlySubmitButton(el) {
+    if (!el || el.constructor === NodeList || isAdminPreview()) {
+        return false;
+    }
+    if (document.getElementsByName("SubmitButton").length > 0) {
+        return false;
+    }
+    return String(el.getAttribute("type") || "").toLowerCase() === "button";
+}
+
+/**
+ * Runs the toolbar Save's own steps before a script-only SubmitButton's handler does the form's save
+ * (see isScriptOnlySubmitButton): the subject check, then the image placeholders and the toolbar's
+ * subject copied into the form. Without them that button saved what the toolbar's Save would not:
+ * a subject the clinician typed in the toolbar never reached the form, and a form whose subject
+ * check fails was saved anyway.
+ *
+ * <p>A capture listener on the document runs before every listener on the button, its inline
+ * onclick included, so a failed check stops the click before the form's handler sees it. The form's
+ * handler may still overwrite the subject afterwards (the Rourke form's Sign &amp; Save writes its
+ * own "Submitted ..." subject); the toolbar only supplies what Save would have.</p>
+ *
+ * @param {HTMLElement} button the form's visible script-only SubmitButton
+ */
+function prepareSaveBeforeScriptOnlySubmit(button) {
+    document.addEventListener("click", function (event) {
+        const target = event.target;
+        if (target !== button && !(typeof button.contains === "function" && button.contains(target))) {
+            return;
+        }
+        if (!checkEFormPhoneInputs() || eFormValidationBlocked()) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        appendImageInputs();
+        moveSubject();
+    }, true);
 }
 
 /**
@@ -1630,7 +2058,7 @@ function selectedEformFaxRecipient() {
     const name = document.getElementById('remoteFaxRecipient');
     // The edited number wins even when the name field is missing: falling through to the eForm's
     // own recipient would fax a number the clinician had replaced.
-    if (fax && fax.dataset.edited === 'true') return {name: name ? name.value.trim() : '', fax: fax.value.trim()};
+    if (fax && fax.dataset.edited === 'true') return {name: name ? name.value.trim() : '', fax: fax.value};
     const chosen = window.carlosEformFax ? window.carlosEformFax.recipient() : {name: '', fax: ''};
     if (name && name.dataset.edited === 'true') chosen.name = name.value.trim();
     return chosen;
@@ -1640,11 +2068,16 @@ function initializeFaxRecipient() {
     const fax = document.getElementById('remoteFaxNumber');
     const name = document.getElementById('remoteFaxRecipient');
     if (!fax) return;
+    let chosenOptionValue = '';
     // Edit tracking for the number does not depend on the name field: without it a replacement
     // number typed here was never marked edited, and Fax sent the eForm's own recipient instead.
     ['input', 'change'].forEach(event => {
         // Any number entered or chosen in the field itself replaces the pending cleared state.
-        fax.addEventListener(event, () => { fax.dataset.edited = 'true'; delete fax.dataset.cleared; });
+        fax.addEventListener(event, () => {
+            chosenOptionValue = '';
+            fax.dataset.edited = 'true';
+            delete fax.dataset.cleared;
+        });
     });
     // A number the clinician typed is theirs; one filled in from the directory, the eForm or the
     // list belongs to the recipient it was chosen for. Directory selection assigns both fields and
@@ -1654,10 +2087,13 @@ function initializeFaxRecipient() {
     // Everything below except the name handling also runs without a recipient-name field: the
     // displayed number must keep following the eForm's list and designer choices, because that
     // is where Fax sends when the number has not been edited here.
+    function setFaxValue(value) {
+        if (!window.carlosPhoneInput?.setValue(fax, value)) fax.value = value;
+    }
     function refresh() {
         if (fax.dataset.edited === 'true') return;
         const chosen = selectedEformFaxRecipient();
-        fax.value = chosen.fax;
+        setFaxValue(chosen.fax);
         // A number the clinician typed into the form's own other-fax field is theirs, like one
         // typed here, so editing the recipient name must keep it. Numbers from a list, the
         // designer or the directory stay tied to their recipient.
@@ -1682,13 +2118,14 @@ function initializeFaxRecipient() {
                 fromForm.add(item);
             });
         });
-        if (fax.dataset.edited === 'true') fromForm.value = fax.value;
+        fromForm.value = seen.has(chosenOptionValue) ? chosenOptionValue : '';
     }
     if (fromForm) fromForm.addEventListener('change', () => {
         const option = fromForm.options[fromForm.selectedIndex];
+        chosenOptionValue = option?.value || '';
         delete fax.dataset.cleared;
         if (option && option.value) {
-            fax.value = option.value;
+            setFaxValue(option.value);
             // A recipient chosen from the menu names itself, so it is no longer a typed name.
             if (name) { name.value = option.dataset.recipientName; delete name.dataset.edited; }
             fax.dataset.edited = 'true';
@@ -1716,7 +2153,8 @@ function initializeFaxRecipient() {
         // on the eForm itself can still fill the number for the newly typed recipient.
         name.addEventListener('input', event => {
             if (!event.isTrusted || fax.dataset.typed === 'true') return;
-            fax.value = '';
+            setFaxValue('');
+            chosenOptionValue = '';
             fax.dataset.edited = 'true';
             fax.dataset.cleared = 'true';
             if (fromForm) fromForm.value = '';
@@ -1729,6 +2167,7 @@ function initializeFaxRecipient() {
         if (event.isTrusted) {
             // The clinician chose a number on the eForm itself after a toolbar or directory choice:
             // the latest explicit choice wins. Programmatic copies (untrusted) never lift an override.
+            chosenOptionValue = '';
             delete fax.dataset.edited;
             delete fax.dataset.typed;
             delete fax.dataset.cleared;

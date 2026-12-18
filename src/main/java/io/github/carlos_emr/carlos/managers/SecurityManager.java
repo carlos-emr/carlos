@@ -34,6 +34,9 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
+import io.github.carlos_emr.carlos.security.PinCredentials;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -575,6 +578,33 @@ public class SecurityManager {
             return false;
         }
 
+        return true;
+    }
+
+    /** Recheck the verified version under lock. Migration does not rotate the PIN or password. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean upgradeVerifiedPin(Security verified, String raw) {
+        String previous = verified.getPin();
+        String password = verified.getPassword();
+        String provider = verified.getProviderNo();
+        if (!PinCredentials.matches(this, raw, previous)) {
+            return false;
+        }
+        Security current = securityDao.findForUpdate(verified.getId());
+        if (current == null || !java.util.Objects.equals(password, current.getPassword())
+                || !java.util.Objects.equals(provider, current.getProviderNo())) {
+            return false;
+        }
+        if (PinCredentials.isHashed(current.getPin())) {
+            // A concurrent eligible login may already have migrated this exact value.
+            return PinCredentials.matches(this, raw, current.getPin());
+        }
+        if (!java.util.Objects.equals(previous, current.getPin())) {
+            return false;
+        }
+        String hashed = PinCredentials.encode(this, raw);
+        current.setPin(hashed);
+        verified.setPin(hashed);
         return true;
     }
 }

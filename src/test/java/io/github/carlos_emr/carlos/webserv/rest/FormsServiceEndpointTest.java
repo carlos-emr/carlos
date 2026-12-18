@@ -76,7 +76,10 @@ class FormsServiceEndpointTest extends CarlosRestTestBase {
         FormsService service = new FormsService();
         injectDependency(service, "formsManager", mockFormsManager);
         injectDependency(service, "appDefinitionDao", mockAppDefinitionDao);
-        injectDependency(service, "securityInfoManager", authorizeEndpoint("r", "_eform", "_newCasemgmt.forms"));
+        var security = authorizeEndpoint("r", "_eform", "_newCasemgmt.forms");
+        org.mockito.Mockito.when(security.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        injectDependency(service, "securityInfoManager", security);
         return service;
     }
 

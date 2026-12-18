@@ -44,11 +44,48 @@ class EChartLayoutRegressionTest {
 
         assertThat(layout).contains("<jsp:include page=\"/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp\"/>");
         // The initial AJAX render is the only render of the notes panel.
-        assertThat(layout).contains("viewFullChart(false);");
+        assertThat(layout).contains("/js/encounterLayout.js", "/js/chartNotes.js");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/encounterLayout.js")))
+                .contains("viewFullChart(false);");
         assertThat(layout).doesNotContain("<jsp:include page=\"/WEB-INF/jsp/casemgmt/ChartNotes.jsp\"");
         assertThat(layout).doesNotContain("eChartLayoutIncludesDependencies");
         // viewFullChart() and the filter/save reloads all replace this container.
         assertThat(view).contains("<div id=\"notCPP\">");
+    }
+
+    @Test
+    @DisplayName("should load the chart-update dialog and assets only when the feature is enabled")
+    void shouldLoadChartUpdateAssets_onlyWhenFeatureEnabled() throws IOException {
+        String layout = Files.readString(NEW_ENCOUNTER_LAYOUT, StandardCharsets.UTF_8);
+
+        // The header is a separate <jsp:include>, so the layout reads the shared flag itself.
+        assertThat(layout).contains("io.github.carlos_emr.carlos.clinical.summary.ChartUpdateContext.enabled()");
+        for (String asset : new String[] {"/css/ai-chart-updates-navigation.css",
+                "<%@ include file=\"/WEB-INF/jspf/chart-update-workflow-dialog.jspf\" %>",
+                "/js/ai-chart-updates-modal.js"}) {
+            int at = layout.indexOf(asset);
+            assertThat(at).as(asset).isPositive().isEqualTo(layout.lastIndexOf(asset));
+            int guard = layout.lastIndexOf("<c:if test=\"${chartUpdatesEnabled}\">", at);
+            assertThat(guard).as("%s must sit inside the chartUpdatesEnabled guard", asset).isPositive();
+            assertThat(layout.indexOf("</c:if>", guard)).as("%s must sit inside the chartUpdatesEnabled guard", asset)
+                    .isGreaterThan(at);
+        }
+    }
+
+    @Test
+    @DisplayName("should version chart-update assets with one shared page clock, without raw scriptlet output")
+    void shouldVersionChartUpdateAssets_withOneSharedPageClock() throws IOException {
+        String layout = Files.readString(NEW_ENCOUNTER_LAYOUT, StandardCharsets.UTF_8);
+
+        // The JSP raw-output baseline only goes down (JspOutputEncodingPolicyUnitTest), so these two assets take
+        // their cache-busting number from one java.util.Date bean through EL rather than from a raw
+        // <%= System.currentTimeMillis() %> each; the number still changes on every request.
+        assertThat(layout)
+                .contains("<jsp:useBean id=\"aiAssetClock\" class=\"java.util.Date\"/>")
+                .contains("/css/ai-chart-updates-navigation.css?v=${aiAssetClock.time}\"")
+                .contains("/js/ai-chart-updates-modal.js?v=${aiAssetClock.time}\"")
+                .doesNotContain("ai-chart-updates-navigation.css?v=<%=")
+                .doesNotContain("ai-chart-updates-modal.js?v=<%=");
     }
 
     @Test
@@ -63,7 +100,9 @@ class EChartLayoutRegressionTest {
         // between the first page and where paging had reached are never shown again; and the
         // poll it arms must stop the previous one first, or a reload leaves a timer polling
         // for the life of the chart.
-        assertThat(jsp).contains("notesLoadFirstPage();");
+        assertThat(jsp).contains("/js/chartNotes.js", "data-chart-notes");
+        assertThat(Files.readString(Path.of("src/main/webapp/js/chartNotes.js")))
+                .contains("notesLoadFirstPage();");
         assertThat(jsp).doesNotContain("setInterval(");
         String js = Files.readString(NOTES_PAGINATION_JS, StandardCharsets.UTF_8);
         assertThat(js)

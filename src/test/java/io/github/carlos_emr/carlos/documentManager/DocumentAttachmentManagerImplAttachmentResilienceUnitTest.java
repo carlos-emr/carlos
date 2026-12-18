@@ -760,6 +760,8 @@ class DocumentAttachmentManagerImplAttachmentResilienceUnitTest extends CarlosUn
         ownDocument(81);
         deletedDocument(80);
         otherPatientsEForm(915);
+        var charts = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
+        when(charts.findForUpdate(1)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Demographic(1));
 
         // The reopened form lists document 82 only; the user unticked document 81 and lab 80.
         manager.attachToConsult(loggedInInfo, DocumentType.DOC, new String[] {"82"}, "999998", 9, 1);

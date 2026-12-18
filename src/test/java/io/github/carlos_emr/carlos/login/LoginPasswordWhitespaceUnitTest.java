@@ -262,7 +262,7 @@ class LoginPasswordWhitespaceUnitTest extends CarlosUnitTestBase {
             assertThat(bean.authenticate()).isNull();
         }
         // A missing required PIN leaves the account password and its hash untouched.
-        verify(manager).validatePin("", account);
+        verify(manager, never()).upgradeVerifiedPin(any(), any());
         verifyAccountHashUntouched(hash);
         verify(dao, never()).merge(any(Security.class));
     }

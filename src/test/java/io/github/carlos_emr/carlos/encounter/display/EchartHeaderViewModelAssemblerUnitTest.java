@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.encounter.display;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModelAssembler.PatientPhones;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.Phone;
 import io.github.carlos_emr.carlos.encounter.display.EchartHeaderViewModel.PhoneKind;
@@ -82,6 +84,24 @@ class EchartHeaderViewModelAssemblerUnitTest extends CarlosUnitTestBase {
             assertThat(header.showDateOfBirth()).isTrue();
             assertThat(header.dateOfBirth()).isEqualTo("1980-01-02");
             assertThat(header.age()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("should show no date of birth when the record has only part of it")
+        void shouldShowNoDateOfBirth_whenRecordHasOnlyPartOfIt() {
+            Demographic yearOnly = patient();
+            yearOnly.setMonthOfBirth(null);
+            yearOnly.setDateOfBirth(null);
+            Demographic textNull = patient();
+            textNull.setDateOfBirth("null");
+
+            EchartHeaderViewModel yearOnlyHeader = assembler.assemble(VIEWER, yearOnly, EchartDisplayPreferences.defaults(), Locale.CANADA);
+            EchartHeaderViewModel textNullHeader = assembler.assemble(VIEWER, textNull, EchartDisplayPreferences.defaults(), Locale.CANADA);
+
+            assertThat(yearOnlyHeader.dateOfBirth()).isEmpty();
+            assertThat(yearOnlyHeader.age()).as("a year alone still gives an age").isNotBlank();
+            assertThat(textNullHeader.dateOfBirth()).isEmpty();
+            assertThat(textNullHeader.age()).as("a part that is not a number leaves the age blank").isEmpty();
         }
 
         @Test
@@ -163,22 +183,56 @@ class EchartHeaderViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     class PhoneChoice {
 
         @Test
+        void shouldUseLatestWorkPreferenceAndExtension_whenPhonesHaveBeenConverted() {
+            Demographic patient = patient();
+            patient.setExtras(new DemographicExt[]{
+                    new DemographicExt(VIEWER, 42, "phone_preference", "cell"),
+                    new DemographicExt(VIEWER, 42, "wPhoneExt", "24"),
+                    new DemographicExt(VIEWER, 42, "wPhoneExt", "047"),
+                    new DemographicExt(VIEWER, 42, "phone_preference", "work"),
+                    new DemographicExt(VIEWER, 42, "PHONE_PREFERENCE", "home")});
+            var header = assembler.assemble(VIEWER, patient, EchartDisplayPreferences.defaults(), Locale.CANADA);
+            assertThat(header.phones()).containsExactly(
+                    new Phone(PhoneKind.WORK, "416-555-0123 ext. 047", PhoneKind.CELL, "905-555-0100"));
+            assertThat(header.phones().getFirst().telHref()).isEqualTo("tel:4165550123;ext=047");
+        }
+
+        @Test
+        void shouldRespectClearsAndMissingNumbers_whenLegacyMarksRemain() {
+            var cleared = new PatientPhones("555-0100", "555-0199*", "", "");
+            assertThat(cleared.selected(true)).extracting(Phone::kind).containsExactly(PhoneKind.CELL);
+            var missing = new PatientPhones("", "555-0199", "", "work");
+            assertThat(missing.selected(true)).extracting(Phone::kind).containsExactly(PhoneKind.HOME);
+        }
+
+        @Test
+        void shouldShowTheNewestCell_whenRepeatedExtrasExist() {
+            var patient = patient();
+            patient.setExtras(new DemographicExt[]{
+                    new DemographicExt(VIEWER, 42, "demo_cell", "905-555-0119"),
+                    new DemographicExt(VIEWER, 42, "demo_cell", "905-555-0120"),
+                    new DemographicExt(VIEWER, 42, "phone_preference", "cell")});
+            var numbers = EchartHeaderViewModelAssembler.patientPhones(patient);
+            assertThat(numbers.selected(false)).extracting(Phone::number).containsExactly("905-555-0120");
+        }
+
+        @Test
         @DisplayName("should fall back to the home number when no cell is on file")
         void shouldFallBackToHome_whenNoCell() {
-            assertThat(EchartHeaderViewModelAssembler.selectPhones("", "905-555-0199", "", true))
+            assertThat(new PatientPhones("", "905-555-0199", "", null).selected(true))
                     .containsExactly(new Phone(PhoneKind.HOME, "905-555-0199", null, ""));
         }
 
         @Test
         @DisplayName("should show nothing when the patient has no number")
         void shouldShowNothing_whenNoNumber() {
-            assertThat(EchartHeaderViewModelAssembler.selectPhones(null, " ", null, true)).isEmpty();
+            assertThat(EchartHeaderViewModelAssembler.patientPhones(new Demographic()).selected(true)).isEmpty();
         }
 
         @Test
         @DisplayName("should show every number the patient marked preferred, whatever the setting")
         void shouldShowMarkedNumbers_whateverTheSetting() {
-            List<Phone> phones = EchartHeaderViewModelAssembler.selectPhones("905-555-0100", "905-555-0199*", "416-555-0123*", true);
+            List<Phone> phones = new PatientPhones("905-555-0100", "905-555-0199*", "416-555-0123*", null).selected(true);
 
             assertThat(phones).extracting(Phone::kind).containsExactly(PhoneKind.HOME, PhoneKind.WORK);
             assertThat(phones.get(0).number()).isEqualTo("905-555-0199*");

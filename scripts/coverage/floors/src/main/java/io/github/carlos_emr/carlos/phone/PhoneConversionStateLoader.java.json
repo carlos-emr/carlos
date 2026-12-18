@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneConversionStateLoader.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.55172413793103,
+    "instructions": 95.95959595959596,
+    "branches": 100.0,
+    "sourceBlob": "93834a33db20bb7987a486d652f7c9a04a870f51"
+  },
+  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+}

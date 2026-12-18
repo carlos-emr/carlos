@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingEdtObecOutputSpecificationRecordDto;
@@ -47,6 +48,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  */
 
 public class BillingEdtObecOutputSpecificationParser {
+
+    /** OBEC unauthorized-validation-user codes 9A-9M (case-sensitive); not numeric, but valid. */
+    private static final Pattern UNAUTHORIZED_USER_CODE = Pattern.compile("9[A-M]");
 
     private final BatchEligibilityDao batchEligibilityDao;
     private final DemographicManager demographicManager;
@@ -113,10 +117,15 @@ public class BillingEdtObecOutputSpecificationParser {
                             osBean.setIdentifier(provider.getLastName());
                         }
                     }
-                    BatchEligibility batchEligibility = batchEligibilityDao.find(Integer.parseInt(obecResponse));
+                    // 9A-9M (unauthorized validation user) are not numeric and have no MOH text; the
+                    // record is kept so the apply step can report it. Any other non-numeric code
+                    // still throws and refuses the file.
+                    if (!UNAUTHORIZED_USER_CODE.matcher(obecResponse).matches()) {
+                        BatchEligibility batchEligibility = batchEligibilityDao.find(Integer.parseInt(obecResponse));
 
-                    if (batchEligibility != null) {
-                        osBean.setMOH(batchEligibility.getMOHResponse());
+                        if (batchEligibility != null) {
+                            osBean.setMOH(batchEligibility.getMOHResponse());
+                        }
                     }
 
                     if (nextline.length() > 14) {

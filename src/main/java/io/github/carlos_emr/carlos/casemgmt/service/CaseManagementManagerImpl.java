@@ -48,7 +48,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramQueueDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
@@ -104,10 +103,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private UserPropertyDAO userPropertyDAO;
     private DxresearchDAO dxresearchDAO;
+    @Autowired
+    private io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao secUserRoleDao;
     private ProgramProviderDAO programProviderDao;
     private ProgramAccessDAO programAccessDAO;
     private SecRoleDao secRoleDao;
-    private ProgramQueueDao programQueueDao;
 
     private AppointmentArchiveDao appointmentArchiveDao;
     private DxDao dxDao;
@@ -233,12 +233,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public String saveNote(CaseManagementCPP cpp, CaseManagementNote note, String cproviderNo, String userName,
                            String lastStr, String roleName) {
-        try {
-            return persistNote(cpp, note, userName, lastStr);
-        } catch (NullPointerException e) {
-            logger.error("Note is null", e);
-            return "Note is null";
-        }
+        if (note == null || note.getNote() == null) return "Note is null";
+        return persistNote(cpp, note, userName, lastStr);
     }
 
     private String persistNote(CaseManagementCPP cpp, CaseManagementNote note,
@@ -1028,6 +1024,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     // TODO terrible performance here. TERRIBLE. at LEAST cache this - rwd
     @Override
     public List<AccessType> getAccessRight(String providerNo, String demoNo, String programId) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return List.of();
         List<Integer> progList = new ArrayList<Integer>();
 
         if (programId == null) {
@@ -1220,6 +1217,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public void tmpSave(String providerNo, String demographicNo, String programId, String noteId, String note) {
+        persistDraft(providerNo, demographicNo, programId, noteId, note);
+    }
+
+    private Integer persistDraft(String providerNo, String demographicNo, String programId, String noteId, String note) {
         CaseManagementTmpSave tmp = new CaseManagementTmpSave();
         tmp.setProviderNo(providerNo);
         tmp.setDemographicNo(Integer.valueOf(demographicNo).intValue());
@@ -1231,26 +1232,44 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         tmp.setNote(note);
         tmp.setUpdateDate(new Date());
         caseManagementTmpSaveDao.persist(tmp);
+        return tmp.getId();
     }
 
     @Override
     public void replaceTmpSave(String providerNo, String demographicNo, String programId, String noteId, String note) {
+        replaceDraft(providerNo, demographicNo, programId, noteId, note, null);
+    }
+
+    private Integer replaceDraft(String providerNo, String demographicNo, String programId, String noteId, String note,
+                                 Integer openedDraftId) {
         // The public manager transaction owns both operations. Calling the delete and insert
         // separately from an action committed the deletion even when the replacement failed.
-        deleteTmpSave(providerNo, demographicNo, programId);
-        tmpSave(providerNo, demographicNo, programId, noteId, note);
+        if (usesClinicDraft(programId)) {
+            int patient = Integer.parseInt(demographicNo);
+            int reference = StringUtils.isEmpty(noteId) ? 0 : Integer.parseInt(noteId);
+            Integer previous = clinicDraftId(providerNo, patient, reference, openedDraftId);
+            if (previous != null) caseManagementTmpSaveDao.removeCaptured(previous);
+        } else {
+            deleteTmpSave(providerNo, demographicNo, programId);
+        }
+        return persistDraft(providerNo, demographicNo, programId, noteId, note);
     }
 
     @Override
-    public boolean replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
+    public Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note) {
+        return replaceTmpSaveWithOwnedLock(observed, programId, noteId, note, null);
+    }
+
+    @Override
+    public Integer replaceTmpSaveWithOwnedLock(CasemgmtNoteLock observed, String programId, String noteId, String note,
+                                                Integer openedDraftId) {
         String provider = observed.getProviderNo();
         Integer patient = observed.getDemographicNo();
         if (!casemgmtNoteLockDao.lockOwnedNote(observed.getId(), provider, patient,
                 observed.getNoteId(), observed.getSessionId())) {
-            return false;
+            return null;
         }
-        replaceTmpSave(provider, patient.toString(), programId, noteId, note);
-        return true;
+        return replaceDraft(provider, patient.toString(), programId, noteId, note, openedDraftId);
     }
 
     @Override
@@ -1272,21 +1291,68 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void deleteTmpSave(String providerNo, String demographicNo, String programId) {
         Integer intDemoNo = ConversionUtils.fromIntString(demographicNo);
+        if (usesClinicDraft(programId)) return;
         Integer intProgramId = ConversionUtils.fromIntString(programId);
         caseManagementTmpSaveDao.remove(providerNo, intDemoNo, intProgramId);
     }
 
     @Override
-    public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId) {
-        // If maxTmpSave is "true", "yes", "on", it is treated as active
-        if (CarlosProperties.getInstance().isPropertyActive("maxTmpSave")) {
-            Calendar cal = Calendar.getInstance();
-            cal.add(Calendar.DAY_OF_MONTH, -14);
-            Date twoWeeksAgo = cal.getTime();
-            return restoreTmpSave(providerNo, demographicNo, programId, twoWeeksAgo);
-        } else {
-            return restoreTmpSave(providerNo, demographicNo, programId);
+    public void discardTmpSave(String providerNo, String demographicNo, String programId, int draftId) {
+        caseManagementTmpSaveDao.removeOwnedDraft(draftId, providerNo, Integer.parseInt(demographicNo),
+                usesClinicDraft(programId) ? null : Integer.valueOf(programId));
+    }
+
+    private static boolean usesClinicDraft(String programId) {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        return "0".equals(programId) && !properties.isProgramsEnabled() && !properties.isFacilityFilteringEnabled();
+    }
+
+    private Integer captureClinicDraftForSave(CaseManagementNote submitted, String programId, Integer openedDraftId) {
+        if (!usesClinicDraft(programId)) return null;
+        long reference = submitted.getId() == null ? 0 : submitted.getId();
+        return clinicDraftId(submitted.getProviderNo(), Integer.parseInt(submitted.getDemographic_no()), reference,
+                openedDraftId);
+    }
+
+    // Multiple independent drafts may refer to the same note (including zero for a new note).
+    // Only older callers without a selection use the same ranked, age-limited lookup as restore.
+    // A blank editor or a missing/replaced row must never consume the next draft in that ranking.
+    private Integer clinicDraftId(String provider, int patient, long reference, Integer openedDraftId) {
+        if (openedDraftId != null && openedDraftId <= 0) return null;
+        CaseManagementTmpSave draft = openedDraftId == null
+                ? caseManagementTmpSaveDao.findClinicDraft(provider, patient, draftCutoff())
+                : caseManagementTmpSaveDao.find(openedDraftId);
+        if (draft == null || !Objects.equals(provider, draft.getProviderNo())
+                || !Objects.equals(patient, draft.getDemographicNo())) return null;
+        long original = Objects.requireNonNullElse(draft.getNoteId(), 0);
+        if (original == reference) return draft.getId();
+        // The editor restores a draft whose original note was removed as a new note.
+        if (openedDraftId != null && reference == 0 && original > 0 && caseManagementNoteDAO.getNote(original) == null) {
+            return draft.getId();
         }
+        return null;
+    }
+
+    private void clearSavedDraft(CaseManagementNote note, String programId, Integer capturedDraft) {
+        if (usesClinicDraft(programId)) {
+            if (capturedDraft != null) caseManagementTmpSaveDao.removeCaptured(capturedDraft);
+        } else if (programId != null) {
+            deleteTmpSave(note.getProviderNo(), note.getDemographic_no(), programId);
+        }
+    }
+
+    @Override
+    public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId) {
+        Date since = draftCutoff();
+        return since == null ? restoreTmpSave(providerNo, demographicNo, programId)
+                : restoreTmpSave(providerNo, demographicNo, programId, since);
+    }
+
+    private static Date draftCutoff() {
+        if (!CarlosProperties.getInstance().isPropertyActive("maxTmpSave")) return null;
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_MONTH, -14);
+        return cal.getTime();
     }
 
     @Override
@@ -1298,7 +1364,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         if (demographicNo != null && ! demographicNo.isEmpty() && StringUtils.isNumeric(demographicNo)
                 && programId != null && ! programId.isEmpty() && StringUtils.isNumeric(programId)) {
-            obj = caseManagementTmpSaveDao.find(providerNo, Integer.valueOf(demographicNo), Integer.valueOf(programId));
+            obj = usesClinicDraft(programId)
+                    ? caseManagementTmpSaveDao.findClinicDraft(providerNo, Integer.valueOf(demographicNo), null)
+                    : caseManagementTmpSaveDao.find(providerNo, Integer.valueOf(demographicNo), Integer.valueOf(programId));
         }
 
 
@@ -1337,9 +1405,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 || programId == null || programId.isEmpty() || !StringUtils.isNumeric(programId)) {
             return null;
         }
-        CaseManagementTmpSave obj = caseManagementTmpSaveDao.find(providerNo, Integer.valueOf(demographicNo),
-                Integer.valueOf(programId), date);
-        return obj;
+        return usesClinicDraft(programId)
+                ? caseManagementTmpSaveDao.findClinicDraft(providerNo, Integer.valueOf(demographicNo), date)
+                : caseManagementTmpSaveDao.find(providerNo, Integer.valueOf(demographicNo), Integer.valueOf(programId), date);
     }
 
     @Override
@@ -1370,6 +1438,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
         if (notes.isEmpty()) {
             return filteredNotes;
+        }
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            notes.stream().filter(Objects::nonNull).forEach(filteredNotes::add);
+            return applyNoteFacilityFilter(loggedInInfo, "0", filteredNotes);
+        }
+        if (positiveProgramId(programId) == null) {
+            for (CaseManagementNote note : notes) {
+                if (note != null && isGlobalNote(note.getProgram_no(), note.getReporter_caisi_role())) filteredNotes.add(note);
+            }
+            return applyNoteFacilityFilter(loggedInInfo, "0", filteredNotes);
         }
 
         // Get Role - if no ProgramProvider record found, show no issues.
@@ -1441,14 +1519,39 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
         }
 
-        // filter notes based on facility
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
-            filteredNotes = notesFacilityFiltering(loggedInInfo, filteredNotes);
+        return applyNoteFacilityFilter(loggedInInfo, programId, filteredNotes);
+    }
+
+    private List<CaseManagementNote> applyNoteFacilityFilter(LoggedInInfo loggedInInfo,
+            String programId, List<CaseManagementNote> filteredNotes) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
+            var allowed = noteFacilityAccess(loggedInInfo, programId);
+            filteredNotes.removeIf(note -> !allowsNoteFacility(note.getProgram_no(), allowed));
         }
 
         return filteredNotes;
     }
 
+    @Override
+    public List<EChartNoteEntry> filterNotes1(LoggedInInfo actor, Collection<EChartNoteEntry> notes, String programId) {
+        boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
+        Long selected = usePrograms ? positiveProgramId(programId) : null;
+        List<EChartNoteEntry> visible = filterNotes1(actor.getLoggedInProviderNo(), notes,
+                selected == null ? "0" : selected.toString());
+        if (usePrograms && selected == null) {
+            visible.removeIf(note -> "local_note".equals(note.getType())
+                    && !isGlobalNote(Long.toString(note.getProgramId()), note.getRole()));
+        }
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
+            var allowed = noteFacilityAccess(actor, selected == null ? "0" : selected.toString());
+            visible.removeIf(note -> "local_note".equals(note.getType()) && note.getProgramId() != 0
+                    && !allowed.test(note.getProgramId()));
+        }
+        return visible;
+    }
+
+    /** Role-only selection for legacy callers that further constrain the result. */
+    @Deprecated
     @Override
     public List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId) {
 
@@ -1457,6 +1560,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         if (notes.isEmpty()) {
             return filteredNotes;
         }
+
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return new ArrayList<>(notes);
 
         // If no valid program ID, return all notes unfiltered
         if (programId == null || programId.equals("0") || programId.isEmpty()) {
@@ -1476,6 +1581,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         ProgramProvider pp = (ProgramProvider) ppList.get(0);
         Secrole role = pp.getRole();
+        if (role == null || role.getId() == null) {
+            return notes.stream().filter(note -> !"local_note".equals(note.getType()))
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        }
 
         Map programAccessMap = ProgramAccessCache.getAccessMap(Long.valueOf(programId));
 
@@ -1549,6 +1658,12 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return filteredNotes;
     }
 
+    /** A legacy chart note without a program or role restriction. */
+    private static boolean isGlobalNote(String program, String role) {
+        return (StringUtils.isBlank(program) || "0".equals(program))
+                && (StringUtils.isBlank(role) || "0".equals(role));
+    }
+
     @Override
     public boolean isRoleIncludedInAccess(ProgramAccess pa, Secrole role) {
         boolean result = false;
@@ -1601,6 +1716,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
      */
     @Override
     public Integer searchIssuesCount(String providerNo, String programId, String search) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            return issueDAO.searchCount(search, clinicIssueRoles(providerNo, false));
+        }
+
         // No selected program is an empty issue search, not an invalid numeric query.
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return 0;
@@ -1678,6 +1797,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                     "Can only return a maximum of " + AbstractDao.MAX_LIST_RETURN_SIZE + " results");
         }
 
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            return issueDAO.search(search, clinicIssueRoles(providerNo, false), startIndex, numToReturn);
+        }
+
         // No selected program is an empty issue search, not an invalid numeric query.
         Long programKey = positiveProgramId(programId);
         if (programKey == null) return new ArrayList<>();
@@ -1752,6 +1875,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
         if (issues.isEmpty()) {
             return issues;
+        }
+
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            Set<String> names = new HashSet<>();
+            for (Secrole role : clinicIssueRoles(providerNo, true)) {
+                names.add(role.getName().toLowerCase(java.util.Locale.ROOT));
+            }
+            List<CaseManagementIssue> visible = issues.stream()
+                    .filter(issue -> issue.getIssue() != null && issue.getIssue().getRole() != null
+                            && names.contains(issue.getIssue().getRole().toLowerCase(java.util.Locale.ROOT)))
+                    .toList();
+            return CarlosProperties.getInstance().isFacilityFilteringEnabled()
+                    ? issuesFacilityFiltering(loggedInInfo, visible) : new ArrayList<>(visible);
         }
 
         // No selected program is an empty issue search, not an invalid numeric query.
@@ -1832,42 +1968,54 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         // filter issues based on facility
-        if (CarlosProperties.getInstance().getBooleanProperty("FILTER_ON_FACILITY", "true")) {
+        if (CarlosProperties.getInstance().isFacilityFilteringEnabled()) {
             filteredIssues = issuesFacilityFiltering(loggedInInfo, filteredIssues);
         }
 
         return filteredIssues;
     }
 
-    private List<CaseManagementIssue> issuesFacilityFiltering(LoggedInInfo loggedInInfo,
-                                                              List<CaseManagementIssue> issues) {
-        ArrayList<CaseManagementIssue> results = new ArrayList<CaseManagementIssue>();
-
-        for (CaseManagementIssue caseManagementIssue : issues) {
-            Integer programId = caseManagementIssue.getProgram_id();
-            if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, programId))
-                results.add(caseManagementIssue);
+    @Override
+    public boolean canWriteIssue(LoggedInInfo actor, CaseManagementIssue issue, Integer programId) {
+        if (actor == null || StringUtils.isBlank(actor.getLoggedInProviderNo())) return false;
+        var settings = CarlosProperties.getInstance();
+        if (settings.isProgramsEnabled()) {
+            return programId != null && issue.isWriteAccess(actor.getLoggedInProviderNo(), programId);
         }
-
-        return results;
+        String roleName = issue.getIssue() == null ? null : issue.getIssue().getRole();
+        return !StringUtils.isBlank(roleName) && clinicIssueRoles(actor.getLoggedInProviderNo(), false)
+                .stream().anyMatch(role -> com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), roleName));
     }
 
-    private List<CaseManagementNote> notesFacilityFiltering(LoggedInInfo loggedInInfo, List<CaseManagementNote> notes) {
+    private List<Secrole> clinicIssueRoles(String providerNo, boolean includeRead) {
+        var assignments = secUserRoleDao.getUserRoles(providerNo);
+        List<Secrole> roles = roleManager.getRoles();
+        List<Secrole> actorRoles = roles.stream()
+                .filter(role -> assignments.stream().anyMatch(assignment ->
+                        assignment.getRoleName() != null
+                        && com.google.common.base.Ascii.equalsIgnoreCase(role.getName(), assignment.getRoleName())))
+                .toList();
+        return roles.stream().filter(role -> {
+            String target = com.google.common.base.Ascii.toLowerCase(role.getName()) + " issues";
+            return actorRoles.contains(role) || actorRoles.stream().anyMatch(actor ->
+                    roleProgramAccessDAO.hasAccess("write " + target, actor.getId())
+                    || (includeRead && roleProgramAccessDAO.hasAccess("read " + target, actor.getId())));
+        }).toList();
+    }
 
-        ArrayList<CaseManagementNote> results = new ArrayList<CaseManagementNote>();
+    private List<CaseManagementIssue> issuesFacilityFiltering(LoggedInInfo loggedInInfo,
+                                                              List<CaseManagementIssue> issues) {
+        return new ArrayList<CaseManagementIssue>(issues);
+    }
 
-        for (CaseManagementNote caseManagementNote : notes) {
-            String programId = caseManagementNote.getProgram_no();
+    private static boolean allowsNoteFacility(String noteProgram, java.util.function.IntPredicate allowed) {
+        if (StringUtils.isBlank(noteProgram) || "0".equals(noteProgram)) return true;
+        int id = org.apache.commons.lang3.math.NumberUtils.toInt(noteProgram, -1);
+        return id > 0 && allowed.test(id);
+    }
 
-            if (programId == null || "".equals(programId)) {
-                results.add(caseManagementNote);
-            } else {
-                if (programManager.hasAccessBasedOnCurrentFacility(loggedInInfo, Integer.parseInt(programId)))
-                    results.add(caseManagementNote);
-            }
-        }
-
-        return results;
+    private java.util.function.IntPredicate noteFacilityAccess(LoggedInInfo login, String selectedProgram) {
+        return id -> true;
     }
 
     @Override
@@ -2023,26 +2171,32 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote submitted,
             List<CaseManagementIssue> submittedIssues, String originatingProgram) {
+        return saveCompactNoteRevision(login, submitted, submittedIssues, originatingProgram, null);
+    }
+
+    @Override
+    public CompactSaveResult saveCompactNoteRevision(LoggedInInfo login, CaseManagementNote submitted,
+            List<CaseManagementIssue> submittedIssues, String originatingProgram, Integer openedDraftId) {
         if (login == null || !Objects.equals(login.getLoggedInProviderNo(), submitted.getProviderNo())) {
             throw new SecurityException("Compact note writer does not match the login");
         }
         // Lock and validate the revision before issue writes. Keep the submitted note
         // and issue identities untouched so the same editor can retry a failed commit.
         CaseManagementNote previous = previousRevision(submitted);
+        Integer capturedDraft = captureClinicDraftForSave(submitted, originatingProgram, openedDraftId);
         CaseManagementNote note = submitted.copyForRevision();
         note.setId(submitted.getId());
         note.setRevision(revisionAfter(previous));
-        ProgramManager programs = SpringUtils.getBean(ProgramManager.class);
-        if (isPositiveProgram(originatingProgram)) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            note.setProgram_no(previous == null ? "0" : previous.getProgram_no());
+            note.setReporter_caisi_role(previous == null ? "0" : previous.getReporter_caisi_role());
+            note.setReporter_program_team(previous == null ? "0" : previous.getReporter_program_team());
+        } else if (isPositiveProgram(originatingProgram)) {
+            ProgramManager programs = SpringUtils.getBean(ProgramManager.class);
             note.setReporter_caisi_role(writerRoleForChart(programs, note.getProviderNo(),
                     note.getProgram_no(), originatingProgram).getId().toString());
         } else {
-            try {
-                note.setReporter_caisi_role(programs.getProgramProvider(note.getProviderNo(),
-                        note.getProgram_no()).getRole().getId().toString());
-            } catch (Exception missingLegacyRole) {
-                note.setReporter_caisi_role("0");
-            }
+            throw new SecurityException("Select a program before saving a note");
         }
         Map<CaseManagementIssue, CaseManagementIssue> copies = new IdentityHashMap<>();
         List<CaseManagementIssue> issues = new ArrayList<>();
@@ -2067,9 +2221,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // New issue IDs affect hashing; assemble the selected set after persistence.
         note.setIssues(new LinkedHashSet<>(selected));
         note = saveNoteRevisionSimple(note);
-        if (originatingProgram != null) {
-            deleteTmpSave(note.getProviderNo(), note.getDemographic_no(), originatingProgram);
-        }
+        clearSavedDraft(note, originatingProgram, capturedDraft);
         return new CompactSaveResult(note, List.copyOf(issues));
     }
 
@@ -2104,7 +2256,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     private CaseManagementNote getLegacyNoteForUpdate(CaseManagementNote submitted) {
-        CaseManagementNote original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        CaseManagementNote original;
+        try {
+            original = caseManagementNoteDAO.getNoteForUpdate(submitted.getId());
+        } catch (RuntimeException failure) {
+            if (StaleNoteRevisionException.isConflict(failure)) throw new StaleNoteRevisionException(failure);
+            throw failure;
+        }
         if (original == null) throw new StaleNoteRevisionException();
         if (!Objects.equals(original.getDemographic_no(), submitted.getDemographic_no())) {
             throw new SecurityException("Note belongs to a different demographic");
@@ -2136,12 +2294,64 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             copy.setOtherId(old.getOtherId());
             saveNoteLink(copy);
         }
+        repairChainLinks(revision);
+    }
+
+    /**
+     * Gives the latest revision of a document or prescription note the association its chain's first
+     * revision holds, when the copy above did not carry it (#6132). An older chain whose current row
+     * has no history and whose prescription or document link sits only on its first revision copies
+     * no link at all from the previous row. Opening such a note to read no longer repairs it (a read
+     * writes nothing, and the classic Edit button does not reach the repair done when the chart's
+     * editor opens by POST), so the repair belongs to the revision save itself, in its transaction.
+     * It adds a link only when the revision holds none of that kind, so a chain that was already
+     * repaired is left alone.
+     */
+    private void repairChainLinks(CaseManagementNote revision) {
+        String uuid = revision.getUuid();
+        if (revision.getId() == null || uuid == null || uuid.isBlank()) return;
+        CaseManagementNote first = null;
+        for (CaseManagementNote row : caseManagementNoteDAO.getNotesByUUID(uuid)) {
+            if (row.getId() != null && (first == null || row.getId() < first.getId())) first = row;
+        }
+        if (first == null || first.getId().equals(revision.getId())) return;
+        List<CaseManagementNoteLink> held = caseManagementNoteLinkDAO.getLinkByNoteForUpdate(revision.getId());
+        if (first.isDocumentNote()) {
+            if (held.stream().anyMatch(link -> Objects.equals(CaseManagementNoteLink.DOCUMENT, link.getTableName()))) return;
+            Long tableId = EDocUtil.getTableIdFromNoteId(first.getId());
+            if (tableId == null || tableId == 0L) return;
+            CaseManagementNoteLink link = new CaseManagementNoteLink();
+            link.setNoteId(revision.getId());
+            link.setTableName(CaseManagementNoteLink.DOCUMENT);
+            link.setTableId(tableId);
+            saveNoteLink(link);
+        } else if (first.isRxAnnotation()) {
+            if (held.stream().anyMatch(link -> Objects.equals(CaseManagementNoteLink.DRUGS, link.getTableName()))) return;
+            CaseManagementNoteLink latest = getLatestLinkByNote(first.getId());
+            if (latest == null) return;
+            CaseManagementNoteLink link = new CaseManagementNoteLink();
+            link.setNoteId(revision.getId());
+            link.setTableName(CaseManagementNoteLink.DRUGS);
+            link.setTableId(latest.getTableId());
+            saveNoteLink(link);
+        }
     }
 
     @Override
     public void saveNoteSimple(CaseManagementNote note) {
         this.caseManagementNoteDAO.saveNote(note);
 
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void saveTicklerNote(CaseManagementNote note, long ticklerId) {
+        caseManagementNoteDAO.saveNote(note);
+        CaseManagementNoteLink link = new CaseManagementNoteLink();
+        link.setNoteId(Objects.requireNonNull(note.getId(), "Tickler note was not persisted"));
+        link.setTableName(CaseManagementNoteLink.TICKLER);
+        link.setTableId(ticklerId);
+        caseManagementNoteLinkDAO.save(link);
     }
 
     @Override
@@ -2152,6 +2362,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     public boolean isClientInProgramDomain(String providerNo, String demographicNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
         List providerPrograms = programProviderDao.getProgramProviderByProviderNo(providerNo);
 
         List allAdmissions = this.admissionManager.getAdmissions(Integer.valueOf(demographicNo));
@@ -2212,25 +2423,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
         }
 
-        return false;
-    }
-
-    @Override
-    public boolean isClientReferredInProgramDomain(String providerNo, String demographicNo) {
-        List<ProgramProvider> providerPrograms = programProviderDao.getProgramProviderByProviderNo(providerNo);
-        return isClientReferredInProgramDomain(providerPrograms, demographicNo);
-    }
-
-    @Override
-    public boolean isClientReferredInProgramDomain(List<ProgramProvider> providerPrograms, String demographicNo) {
-        for (int x = 0; x < providerPrograms.size(); x++) {
-            ProgramProvider pp = providerPrograms.get(x);
-            long programId = pp.getProgramId().longValue();
-            ProgramQueue queue = programQueueDao.getActiveProgramQueue(programId, Long.valueOf(demographicNo));
-            if (queue != null) {
-                return true;
-            }
-        }
         return false;
     }
 
@@ -2305,11 +2497,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Override
     public void setProgramProviderDao(ProgramProviderDAO programProviderDao) {
         this.programProviderDao = programProviderDao;
-    }
-
-    @Override
-    public void setProgramQueueDao(ProgramQueueDao programQueueDao) {
-        this.programQueueDao = programQueueDao;
     }
 
     @Override
@@ -2536,7 +2723,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
      * Gets all the notes.
      * Caisi - filter notes.
      * Grab the last unsigned note by this provider in the requested program.
-     * Cross-program read permission does not make another program's note an editor or append target.
+     * In clinic-wide mode, use the provider's latest legacy unsigned note if there is no
+     * current clinic note. Callers still check the selected note's patient and visibility.
      *
      * @param programId the program ID
      * @param demono the demographic number
@@ -2551,14 +2739,13 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // Gets some of the note data, no relationships, not the note/history..just
         // enough
         List<Map<String, Object>> notes = caseManagementNoteDAO.getUnsignedRawNoteInfoMapByDemographic(demono);
-        Map<String, Object> filteredNotes = new LinkedHashMap<String, Object>();
+        Set<String> seenRevisions = new HashSet<>();
 
         // This gets rid of old revisions (better than left join on a computed subset of
         // itself
         for (Map<String, Object> note : notes) {
-            if (filteredNotes.get(note.get("uuid")) != null)
-                continue;
-            filteredNotes.put((String) note.get("uuid"), true);
+            String uuid = (String) note.get("uuid");
+            if (StringUtils.isNotBlank(uuid) && !seenRevisions.add(uuid)) continue;
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(note.get("id"));
             e.setDate((Date) note.get("observation_date"));
@@ -2580,15 +2767,22 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         Collections.sort(entries, EChartNoteEntry.getDateComparatorDesc());
 
         for (EChartNoteEntry entry : entries) {
-            if (entry.getProgramId() != requestedProgramId) {
+            if (entry.getProgramId() != requestedProgramId || !providerNo.equals(entry.getProviderNo())) {
                 continue;
             }
             CaseManagementNote n = getNote(String.valueOf(entry.getId()));
-            if (n.getProviderNo().equals(providerNo)) {
+            if (n != null && providerNo.equals(n.getProviderNo())) {
                 return n;
             }
         }
 
+        if (usesClinicDraft(programId)) {
+            for (EChartNoteEntry entry : entries) {
+                if (entry.getProgramId() == 0 || !providerNo.equals(entry.getProviderNo())) continue;
+                CaseManagementNote note = getNote(String.valueOf(entry.getId()));
+                if (note != null && providerNo.equals(note.getProviderNo())) return note;
+            }
+        }
         return null;
     }
 
@@ -2690,7 +2884,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         // Preserve the historical contract for REST and other integrations whose
         // originating program is the note's program.
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, note.getProgram_no(), false, null);
+                now, userName, user, remoteAddr, lastSavedNoteString, note.getProgram_no(), false, null, null);
     }
 
     @Override
@@ -2700,7 +2894,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram) throws Exception {
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, null);
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, null, null);
     }
 
     @Override
@@ -2709,35 +2903,44 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, CaseManagementIssue removedIssue) throws Exception {
-        if (removedIssue == null || removedIssue.getId() == null || removedIssue.getId() <= 0
-                || !Objects.equals(note.getDemographic_no(), String.valueOf(removedIssue.getDemographic_no()))) {
+        if (removedIssue == null) throw new SecurityException("Issue deletion does not belong to the note patient");
+        return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, removedIssue, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
+            List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
+            Date now, String userName, String user, String remoteAddr, String lastSavedNoteString,
+            String draftProgram, CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception {
+        if (removedIssue != null && (removedIssue.getId() == null || removedIssue.getId() <= 0
+                || !Objects.equals(note.getDemographic_no(), String.valueOf(removedIssue.getDemographic_no())))) {
             throw new SecurityException("Issue deletion does not belong to the note patient");
         }
         return saveCaseManagementNote(loggedInInfo, note, issuelist, cpp, ongoing, verify, locale,
-                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, removedIssue);
+                now, userName, user, remoteAddr, lastSavedNoteString, draftProgram, true, removedIssue, openedDraftId);
     }
 
     private CaseManagementNote saveCaseManagementNote(LoggedInInfo loggedInInfo, CaseManagementNote note,
                                                      List<CaseManagementIssue> issuelist, CaseManagementCPP cpp, String ongoing, boolean verify, Locale locale,
                                                      Date now, String userName, String user, String remoteAddr,
                                                      String lastSavedNoteString, String draftProgram, boolean explicitChartOrigin,
-                                                     CaseManagementIssue removedIssue) throws Exception {
+                                                     CaseManagementIssue removedIssue, Integer openedDraftId) throws Exception {
         // A failed transaction leaves the editor's submitted object available for retry.
         // Do not retain a failed attempt's added signature or revision counter on it.
         CaseManagementNote submitted = note;
         note = submitted.copyForRevision();
         note.setId(submitted.getId());
-        ProgramManager programManager = (ProgramManager) SpringUtils.getBean(ProgramManager.class);
-        AdmissionManager admissionManager = (AdmissionManager) SpringUtils.getBean(AdmissionManager.class);
+        boolean usePrograms = CarlosProperties.getInstance().isProgramsEnabled();
+        ProgramManager programManager = usePrograms ? SpringUtils.getBean(ProgramManager.class) : null;
+        CaseManagementNote retained = previousRevision(note);
+        Integer capturedDraft = captureClinicDraftForSave(submitted, draftProgram, openedDraftId);
 
         Long old_note_id = note.getId();
 
-        boolean inCaisi = CarlosProperties.getInstance().isCaisiLoaded();
-
         if (removedIssue != null) {
-            // Lock the source revision before removing its issue. CPP medical history below
-            // must be derived after the deletion, and all later failures roll it back.
-            previousRevision(note);
+            // Lock the source revision before removing its issue. All later failures roll it back.
             CaseManagementIssue storedIssue = caseManagementIssueDAO.findById(removedIssue.getId());
             if (storedIssue == null
                     || !Objects.equals(note.getDemographic_no(), String.valueOf(storedIssue.getDemographic_no()))
@@ -2748,11 +2951,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             // stored links: a stale form must never delete historical note associations.
             if (!storedIssue.getNotes().isEmpty()) throw new StaleNoteRevisionException();
             deleteIssueById(storedIssue);
-            if (inCaisi) removeIssueFromCPP(note.getDemographic_no(), storedIssue);
         }
 
         String role = null;
-        String team = null;
 
         boolean newNote = false;
         if (note.getCreate_date() == null) {
@@ -2761,7 +2962,11 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
 
         String roleName;
-        if (explicitChartOrigin && isPositiveProgram(draftProgram)) {
+        if (!usePrograms) {
+            note.setProgram_no(retained == null ? "0" : retained.getProgram_no());
+            role = retained == null ? "0" : retained.getReporter_caisi_role();
+            roleName = "";
+        } else if (explicitChartOrigin && isPositiveProgram(draftProgram)) {
             // Preserve the writer's existing role in the stored note's program.
             // A shared-note editor may instead belong only to the originating chart.
             Secrole writerRole = writerRoleForChart(programManager, note.getProviderNo(), note.getProgram_no(), draftProgram);
@@ -2783,25 +2988,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
          */
         note.setReporter_caisi_role(role);
 
-        try {
-            // Only get admission if we have a valid programId
-            String programNo = note.getProgram_no();
-            if (programNo != null && !programNo.equals("0") && !programNo.isEmpty()) {
-                Admission admission = admissionManager.getAdmission(programNo,
-                        Integer.valueOf(note.getDemographic_no()));
-                if (admission != null) {
-                    team = String.valueOf(admission.getTeamId());
-                } else {
-                    team = "0";
-                }
-            } else {
-                team = "0";
-            }
-        } catch (Exception e) {
-            logger.error("Error", e);
-            team = "0";
-        }
-        note.setReporter_program_team(team);
+        note.setReporter_program_team(retained == null ? "0" : retained.getReporter_program_team());
 
         OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
 
@@ -2815,7 +3002,6 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
         /* save all issue changes for demographic after appointment ownership is checked */
         saveAndUpdateCaseIssues(issuelist);
-        if (inCaisi) cpp.setOngoingConcerns(ongoing);
         String appointmentStatus = null;
 
         if (verify) {
@@ -2877,22 +3063,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             }
         }
 
-        /*
-         * if providers is a doctor or nurse, get all major and resolved medical issue for
-         * demograhhic and append them to CPP medical history
-         */
-        if (inCaisi) {
-            /* get access right */
-            List<AccessType> accessRight = getAccessRight(note.getProviderNo(), note.getDemographic_no(),
-                    note.getProgram_no());
-            setCPPMedicalHistory(cpp, note.getProviderNo(), accessRight);
-            cpp.setUpdate_date(now);
-            saveCPP(cpp, note.getProviderNo());
-        }
-
         // Derive the published count from the locked database row. A legacy
         // UUID-null source reports zero until its first revision initializes the chain.
-        note.setRevision(revisionAfter(previousRevision(note)));
+        note.setRevision(revisionAfter(retained));
 
         /* save note including add signature */
         note = saveNoteRevision(cpp, note, note.getProviderNo(), userName, lastSavedNoteString, roleName).note();
@@ -2906,13 +3079,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             appointmentDao.merge(appointment);
         }
 
-        if (draftProgram != null) {
-            // A shared note keeps its original program, while the draft belongs
-            // to the chart that submitted it. Both writes share this transaction.
-            // A cleanup failure must roll back the revision, rather than report a
-            // successful save while a stale draft is still available to restore.
-            this.deleteTmpSave(note.getProviderNo(), note.getDemographic_no(), draftProgram);
-        }
+        // A shared note keeps its original program. Draft cleanup belongs to the chart
+        // that submitted the revision and must commit in the same transaction.
+        clearSavedDraft(note, draftProgram, capturedDraft);
 
         if (old_note_id != null) {
             // Not a new note, look for old CMS4 import dump link

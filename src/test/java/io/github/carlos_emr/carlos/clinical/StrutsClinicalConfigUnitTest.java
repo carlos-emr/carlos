@@ -74,12 +74,13 @@ class StrutsClinicalConfigUnitTest {
     /**
      * Sanity lower bound: PR #1682 introduced ~129 clinical view-gate mappings
      * in struts-clinical.xml (now split across {@code ViewClinical2Action} and
-     * stricter module gates such as {@code ViewMeasurementMap2Action}). If this
+     * stricter module gates such as {@code ViewMeasurementMap2Action}); retiring
+     * the legacy CAISI/PMmodule clinical views leaves 119 mappings. If this
      * count drops far below that, mappings have been deleted wholesale — either
      * intentionally (document the deletion) or accidentally (a merge conflict
      * dropped the block).
      */
-    private static final int MIN_GATE_MAPPINGS = 120;
+    private static final int MIN_GATE_MAPPINGS = 115;
 
     @Test
     @DisplayName("every ViewClinical2Action and ViewMeasurementMap2Action mapping should forward to a /WEB-INF/jsp/ result")

@@ -55,7 +55,7 @@ class BillingBcPatientEncodingRegressionTest {
                 .contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>");
 
         for (String patientField : BILLING_CORRECTION_REVIEW_PATIENT_FIELDS) {
-            assertUsesHtmlEncodingForScriptlet(jsp, patientField);
+            assertThat(jsp).contains("<%= SafeEncode.forHtmlContent(" + patientField + ") %>");
         }
 
         assertThat(jsp)

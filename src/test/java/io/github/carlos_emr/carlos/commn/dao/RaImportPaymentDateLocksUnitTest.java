@@ -1,0 +1,86 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.commn.dao;
+
+import io.github.carlos_emr.carlos.billings.ca.on.service.RaImportLockException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.Set;
+import java.util.function.LongSupplier;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@Tag("billing")
+class RaImportPaymentDateLocksUnitTest {
+    @Test
+    void shouldAcquireAnUncontendedDate_whenAnEarlierAcquisitionUsedTheWaitBudget() throws Exception {
+        var connection = mock(Connection.class);
+        var statement = mock(PreparedStatement.class);
+        var first = mock(ResultSet.class);
+        var second = mock(ResultSet.class);
+        var clock = mock(LongSupplier.class);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement("SELECT GET_LOCK(?, ?)")).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(first, second);
+        when(first.next()).thenReturn(true);
+        when(second.next()).thenReturn(true);
+        when(first.getInt(1)).thenReturn(1);
+        when(second.getInt(1)).thenReturn(1);
+        when(clock.getAsLong()).thenReturn(0L, 1L, 5_000_000_000L);
+
+        new RaImportPaymentDateLocks(connection, mock(DataSource.class), clock)
+                .acquire(Set.of("20261115", "20261215"));
+
+        var order = inOrder(statement);
+        order.verify(statement).setInt(2, 4);
+        order.verify(statement).setInt(2, 0);
+    }
+
+    @Test
+    void shouldReportBusy_whenTheImmediateRetryIsActuallyContended() throws Exception {
+        var connection = mock(Connection.class);
+        var statement = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        var clock = mock(LongSupplier.class);
+        when(connection.getCatalog()).thenReturn("fake_ra_database");
+        when(connection.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        when(connection.prepareStatement("SELECT GET_LOCK(?, ?)")).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenReturn(true);
+        when(rows.getInt(1)).thenReturn(0);
+        when(clock.getAsLong()).thenReturn(0L, 5_000_000_000L);
+
+        assertThatThrownBy(() -> new RaImportPaymentDateLocks(connection, mock(DataSource.class), clock)
+                .acquire(Set.of("20261115"))).isInstanceOfSatisfying(RaImportLockException.class,
+                refused -> org.assertj.core.api.Assertions.assertThat(refused.isBusy()).isTrue());
+
+        org.mockito.Mockito.verify(statement).setInt(2, 0);
+    }
+}

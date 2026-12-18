@@ -36,6 +36,14 @@ import java.util.List;
  */
 public interface EmailLogDao extends AbstractDao<EmailLog> {
 
+    /** The patient address list changed before outbox insertion. */
+    final class RecipientsChangedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** Recheck the current patient address list under lock and record the outbox entry atomically. */
+    void persistForCurrentRecipients(EmailLog log);
+
     /**
      * Retrieves email log records filtered by date range, patient, sender, and delivery status.
      * <p>
@@ -61,6 +69,13 @@ public interface EmailLogDao extends AbstractDao<EmailLog> {
      * @return List&lt;EmailLog&gt; list of email log records matching the specified criteria, ordered by timestamp
      */
     public List<EmailLog> getEmailStatusByDateDemographicSenderStatus(Date dateBegin, Date dateEnd, String demographicNo, String senderEmailAddress, String emailStatus);
+
+    /**
+     * As {@link #getEmailStatusByDateDemographicSenderStatus}, keeping only emails of {@code transactionType}
+     * (Manage Emails' Type filter, #5887). A {@code null} type keeps every email.
+     */
+    public List<EmailLog> getEmailStatusByDateDemographicSenderStatusType(Date dateBegin, Date dateEnd, String demographicNo,
+            String senderEmailAddress, String emailStatus, EmailLog.TransactionType transactionType);
 
     /**
      * Replaces the stored body of one email, in its own transaction.

@@ -1,11 +1,16 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
+import io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice;
+import io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderService;
+import io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel;
 import io.github.carlos_emr.carlos.appt.location.AppointmentLocationResolver;
 import io.github.carlos_emr.carlos.appt.location.AppointmentLocationUnavailableException;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -40,18 +45,22 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 @Transactional
 class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Autowired private OscarAppointmentDao appointments;
+    @Autowired private ScheduleDateDao scheduleDates;
     @Autowired private AppointmentArchiveDao archives;
     @Autowired private PlatformTransactionManager transactions;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LookupListDao lookupLists = mock(LookupListDao.class);
+    private final AppointmentReminderService reminders = mock(AppointmentReminderService.class);
     private RecurringAppointmentService service;
     private Map<String, String> values;
 
     @BeforeEach void setup() {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(eq(user), eq("_appointment"), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(eq(user), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         service = proxied(appointments);
         values = new HashMap<>(Map.of("provider_no", "999998", "appointment_date", "2027-01-31",
                 "start_time", "10:00", "end_time", "10:14", "demographic_no", "1", "keyword", "Recurrence fixture",
@@ -62,8 +71,8 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     }
 
     private RecurringAppointmentService proxied(OscarAppointmentDao dao) {
-        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security,
-                new AppointmentLocationResolver(lookupLists)));
+        ProxyFactory factory = new ProxyFactory(new RecurringAppointmentService(dao, archives, security, scheduleDates,
+                new AppointmentLocationResolver(lookupLists), reminders));
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (RecurringAppointmentService) factory.getProxy();
     }
@@ -112,8 +121,9 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3);
     }
 
-    @Test
-    void shouldAllowSeries_whenBlocksAreCancelledDeletedOrInAnotherProgram() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRespectProgramScope_whenOnlyActiveBlockIsInAnotherProgram(boolean programsEnabled) {
         for (String status : List.of("C", "D", "t")) {
             Appointment block = new Appointment();
             block.setProviderNo("999998");
@@ -127,8 +137,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
             appointments.persist(block);
         }
         em.flush();
-        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
-        assertThat(rows()).hasSize(3);
+        CarlosProperties settings = mock(CarlosProperties.class);
+        when(settings.isProgramsEnabled()).thenReturn(programsEnabled);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            if (programsEnabled) {
+                assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+                assertThat(rows()).hasSize(3);
+            } else {
+                assertThatThrownBy(() -> service.apply(user, values, 10016))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Do Not Book");
+                assertThat(rows()).isEmpty();
+            }
+        }
     }
 
     @Test void createsRepeatsFromSavedAppointmentAndRepeatedSubmitDoesNotDuplicate() {
@@ -174,6 +195,120 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated\nreason"));
     }
 
+    @Test
+    void shouldManageAndExtendSeriesWithoutDuplicatingAnchor_whenProgramIdIsNull() {
+        values.put("endDate", "31/01/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(1);
+        Appointment anchor = rows().getFirst();
+        em.createNativeQuery("UPDATE appointment SET program_id = NULL WHERE appointment_no = :id")
+                .setParameter("id", anchor.getId())
+                .executeUpdate();
+        em.clear();
+
+        values.put("appointment_no", anchor.getId().toString());
+        values.put("endDate", "14/02/2027");
+        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        em.flush();
+        em.clear();
+        assertThat(rows()).extracting(a -> a.getAppointmentDate().toString())
+                .containsExactly("2027-01-31", "2027-02-07", "2027-02-14");
+
+        values.put("groupappt", "Group Update");
+        values.put("reason", "Updated with null program");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getReason()).isEqualTo("Updated with null program"));
+
+        values.put("groupappt", "Group Cancel");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).hasSize(3).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
+
+        values.put("groupappt", "Group Delete");
+        assertThat(service.apply(user, values, 0)).isEqualTo(3);
+        em.flush();
+        em.clear();
+        assertThat(rows()).isEmpty();
+    }
+
+    /** #5887: Add's Repeat Booking carries the Email Reminder box; every appointment it books gets the choice. */
+    @Test
+    void shouldRecordTheTickedReminderBox_forEveryRepeatItBooks() {
+        values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.PARAMETER, "on");
+
+        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+
+        for (Appointment booked : rows()) {
+            verify(reminders).recordRequest(user, booked.getId(), 1, ReminderChannel.EMAIL, true);
+        }
+        verify(reminders, times(3)).recordRequest(any(), anyInt(), anyInt(), any(), anyBoolean());
+    }
+
+    @Test
+    void shouldRecordAnUntickedBoxAndLeaveChoicesAlone_whenTheFormHadNoBox() {
+        values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
+        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        verify(reminders, times(3)).recordRequest(eq(user), anyInt(), eq(1), eq(ReminderChannel.EMAIL), eq(false));
+
+        values.remove(AppointmentReminderChoice.SHOWN_PARAMETER);
+        values.put("appointment_no", rows().getFirst().getId().toString());
+        values.put("endDate", "28/02/2027");
+        assertThat(service.apply(user, values, 10016)).isEqualTo(2);
+        verify(reminders, times(3)).recordRequest(any(), anyInt(), anyInt(), any(), anyBoolean());
+    }
+
+    /** #884: the Text Reminder box rides along on its own; each box on the form is recorded on its channel. */
+    @Test
+    void shouldRecordEachReminderBox_onItsOwnChannelForEveryRepeat() {
+        values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.SMS_PARAMETER, "on");
+
+        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+
+        for (Appointment booked : rows()) {
+            verify(reminders).recordRequest(user, booked.getId(), 1, ReminderChannel.EMAIL, false);
+            verify(reminders).recordRequest(user, booked.getId(), 1, ReminderChannel.SMS, true);
+        }
+        verify(reminders, times(6)).recordRequest(any(), anyInt(), anyInt(), any(), anyBoolean());
+    }
+
+    @Test
+    void shouldLeaveTheEmailChoiceAlone_whenOnlyTheTextBoxWasOnTheForm() {
+        values.put(AppointmentReminderChoice.PARAMETER, "on");
+        values.put(AppointmentReminderChoice.SMS_SHOWN_PARAMETER, "1");
+
+        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+
+        verify(reminders, times(3)).recordRequest(eq(user), anyInt(), eq(1), eq(ReminderChannel.SMS), eq(false));
+        verify(reminders, times(3)).recordRequest(any(), anyInt(), anyInt(), any(), anyBoolean());
+    }
+
+    /** A series Group Update applies the box to every member; Cancel and Delete leave the choices alone. */
+    @Test
+    void shouldApplyTheBoxToEverySeriesMember_onGroupUpdateButNotOnCancelOrDelete() {
+        service.apply(user, values, 10016);
+        verifyNoInteractions(reminders);
+        values.put("appointment_no", rows().getFirst().getId().toString());
+        values.put(AppointmentReminderChoice.SHOWN_PARAMETER, "1");
+        values.put(AppointmentReminderChoice.PARAMETER, "on");
+        values.put("groupappt", "Group Update");
+
+        assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+        for (Appointment member : rows()) {
+            verify(reminders).recordRequest(user, member.getId(), 1, ReminderChannel.EMAIL, true);
+        }
+
+        values.put("groupappt", "Group Cancel");
+        service.apply(user, values, 10016);
+        values.put("groupappt", "Group Delete");
+        service.apply(user, values, 10016);
+        verify(reminders, times(3)).recordRequest(any(), anyInt(), anyInt(), any(), anyBoolean());
+    }
+
     @Test void updatesCancelsAndArchivesEveryMatchingDate() {
         service.apply(user, values, 10016);
         values.put("appointment_no", rows().getFirst().getId().toString());
@@ -185,6 +320,7 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).allSatisfy(a -> assertThat(a.getStatus()).isEqualTo("C"));
         values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "u", null)).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
         assertThat(rows()).isEmpty();
         Number count = (Number) em.createNativeQuery("SELECT COUNT(*) FROM appointmentArchive WHERE notes='PW_RECURRENCE_INTEGRATION'").getSingleResult();
@@ -424,6 +560,19 @@ class RecurringAppointmentServiceIntegrationTest extends CarlosTestBase {
     @Test void preservesWriteOnlyAccessForNewRecurringBookings() {
         when(security.hasPrivilege(eq(user), eq("_appointment"), eq("u"), isNull())).thenReturn(false);
         assertThat(service.apply(user, values, 10016)).isEqualTo(3);
+    }
+
+    @Test void refusesDeleteWithoutDeleteRightAndRefusesLockedSeriesBeforeArchiving() {
+        service.apply(user, values, 10016);
+        values.put("appointment_no", rows().getFirst().getId().toString());
+        values.put("groupappt", "Group Delete");
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(user, "_appointment", "d", null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 1)).thenReturn(false);
+        assertThatThrownBy(() -> service.apply(user, values, 10016))
+                .isInstanceOf(jakarta.ws.rs.ForbiddenException.class);
+        assertThat(rows()).hasSize(3);
     }
 
     @Test void requiresAppointmentPrivileges() {

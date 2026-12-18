@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONExt;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -419,6 +420,34 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(result).isEmpty();
     }
 
+    @Test
+    @Tag("read")
+    @DisplayName("should return row created on last day when end is exclusive next day")
+    void shouldReturnRowCreatedOnLastDay_whenEndIsExclusiveNextDay() throws Exception {
+        persistGst("1.30", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-02-28 14:30:00"));
+        persistGst("2.60", io.github.carlos_emr.carlos.util.ConversionUtils.fromTimestampString("2026-03-01 00:00:00"));
+        hibernateTemplate.flush();
+
+        Date start = io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-01");
+        List<BillingONExt> inclusive = dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-03-01"));
+        assertThat(inclusive).extracting(BillingONExt::getValue).containsExactly("1.30");
+
+        assertThat(dao.find(parentHeader.getId(), "gst", start,
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-02-28"))).isEmpty();
+    }
+
+    private void persistGst(String value, Date when) {
+        BillingONExt e = new BillingONExt();
+        e.setBillingNo(parentHeader.getId());
+        e.setDemographicNo(1);
+        e.setKeyVal("gst");
+        e.setValue(value);
+        e.setDateTime(when);
+        e.setStatus('1');
+        dao.persist(e);
+    }
+
     // --- getClaimExtItem 8-branch named-param whitelist tests (S6 + R6 M-2) ---
 
     @Test
@@ -531,6 +560,18 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("read")
+    @DisplayName("portal payment requests read the stored GST from a third-party invoice")
+    void shouldReadGstForPortalRequests_whenTaxWasRecordedAtInvoiceCreation() {
+        Integer billingNo = parentHeader.getId();
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isZero();
+        accountRow(BillingONExtDao.KEY_GST, "13.00", oscar19Payment().getId());
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isEqualByComparingTo("13.00");
+        accountRow(BillingONExtDao.KEY_GST, "6.50", null);
+        assertThat(dao.getAccountVal(billingNo, BillingONExtDao.KEY_GST)).isEqualByComparingTo("6.50");
+    }
+
+    @Test
+    @Tag("read")
     @DisplayName("account reads prefer the invoice row over rows linked to OSCAR 19 payments")
     void shouldReadInvoiceRow_whenAccountKeyAlsoHasPaymentLinkedRows() {
         BillingONPayment first = oscar19Payment();
@@ -634,5 +675,55 @@ public class BillingONExtDaoIntegrationTest extends CarlosTestBase {
         assertThat(ledger.netPaid()).isEqualByComparingTo("50.00");
         assertThat(ledger.entry(legacy.getId()).paid()).isEqualByComparingTo("20.00");
         assertThat(ledger.entry(legacy.getId()).recordedByOscar19()).isTrue();
+    }
+
+    // --- payMethod lookups (C5) ---
+
+    private BillingPaymentType persistPaymentType(String name) {
+        BillingPaymentType type = new BillingPaymentType();
+        type.setPaymentType(name);
+        entityManager.persist(type);
+        entityManager.flush();
+        return type;
+    }
+
+    private BillingONExt payMethodExt(String value) {
+        BillingONExt ext = new BillingONExt();
+        ext.setBillingNo(parentHeader.getId());
+        ext.setKeyVal("payMethod");
+        ext.setValue(value);
+        ext.setStatus('0');
+        return ext;
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodNamesRemovedType() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("99999"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnNull_whenPayMethodIsNotANumber() {
+        assertThat(dao.getPayMethodDesc(payMethodExt("cash"))).isNull();
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReturnTypeName_whenPayMethodNamesExistingType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+
+        assertThat(dao.getPayMethodDesc(payMethodExt(String.valueOf(type.getId())))).isEqualTo("FAKE Cheque");
+    }
+
+    @Test
+    @Tag("read")
+    void shouldReportPayMethodInUse_whenExtRowNamesType() {
+        BillingPaymentType type = persistPaymentType("FAKE Cheque");
+        dao.persist(payMethodExt(String.valueOf(type.getId())));
+        hibernateTemplate.flush();
+
+        assertThat(dao.existsByKeyAndValue("payMethod", String.valueOf(type.getId()))).isTrue();
+        assertThat(dao.existsByKeyAndValue("payMethod", "99999")).isFalse();
     }
 }

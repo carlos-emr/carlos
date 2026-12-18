@@ -308,8 +308,7 @@ test('save-on-switch serializes before disabling controls and tears down only af
 // noteIssues in the signature, so deleting that issue subtree alone left their
 // names and IDs active in the next note's full-form Save.
 function durationTeardown(values) {
-  const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime',
-    'hourOfEncTransportationTime', 'minuteOfEncTransportationTime'];
+  const durationNames = ['hourOfEncounterTime', 'minuteOfEncounterTime'];
   const signatures = [];
   function signature(id, times) {
     const node = { id, children: [], querySelectorAll(selector) {
@@ -328,7 +327,7 @@ function durationTeardown(values) {
     return node;
   }
   const retiring = signature('sig101', values);
-  const current = signature('sig202', ['3', '21', '4', '32']);
+  const current = signature('sig202', ['3', '21']);
   const parent = {id: 'n101', insertAdjacentHTML() {}, style: {}};
   const editor = {id: 'editor101', parentNode: parent};
   const fields = {editor101: editor, n101: parent, edit101: {insertAdjacentHTML() {}}, editWarn101: {value: 'false'}};
@@ -350,16 +349,16 @@ function durationTeardown(values) {
   return {context, retiring, current, durationNames, get, events};
 }
 
-for (const values of [['1', '12', '2', '34'], ['', '', '', '']]) {
+for (const values of [['1', '12'], ['', '']]) {
   for (const saving of [true, false]) {
     test(`retiring ${saving ? 'a saved' : 'an unchanged'} note removes optional duration fields before the next note saves ${JSON.stringify(values)}`, () => {
       const h = durationTeardown(values);
       const nextControls = [...h.current.children];
       h.context.finishChangeToView('editor101', saving, 'clinical note');
-      assert.deepEqual(h.retiring.children.slice(0, 4).map(node => node.textContent), values,
+      assert.deepEqual(h.retiring.children.slice(0, 2).map(node => node.textContent), values,
         'the previous note retains its exact displayed duration as text');
-      assert.ok(h.retiring.children.slice(0, 4).every(node => node.nodeType === 3));
-      assert.equal(h.retiring.children[4].name, 'unrelated', 'other signature fields remain untouched');
+      assert.ok(h.retiring.children.slice(0, 2).every(node => node.nodeType === 3));
+      assert.equal(h.retiring.children[2].name, 'unrelated', 'other signature fields remain untouched');
       assert.deepEqual(h.current.children, nextControls, 'the next editor retains its exact controls');
       const serialized = new URLSearchParams(h.retiring.children.concat(h.current.children)
         .filter(node => node.tagName === 'INPUT' && !node.disabled).map(node => [node.name, node.value]));
@@ -369,7 +368,9 @@ for (const values of [['1', '12', '2', '34'], ['', '', '', '']]) {
           'native full-form serialization submits exactly one current duration');
       });
       assert.equal(h.context.noteIssuesChanged, false);
-      assert.deepEqual(h.events, [['release lock', '101'], ['clear timer', 41], ['delete draft']]);
+      const expected = [['release lock', '101'], ['clear timer', 41]];
+      if (!saving) expected.push(['delete draft']);
+      assert.deepEqual(h.events, expected);
     });
   }
 }
@@ -423,7 +424,7 @@ test('full-chart navigation waits for acknowledgement of an encounter-type-only 
   h.context.origCaseNote = h.editor.value;
   const markup = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   const select = markup.match(/<select[^>]+class="encTypeCombo"[^>]+>/)[0];
-  vm.runInContext(select.match(/onchange="([^"]+)"/)[1], h.context);
+  require('./lib/chart-notes-test').install(h.context).change(select);
   let loads = 0;
   vm.runInContext(source.slice(source.indexOf('    var fullChart ='), source.indexOf('    var socHistoryLabel;')), h.context);
   h.context.loadFullChart = () => loads++;
@@ -446,10 +447,8 @@ for (const [index, kind] of ['resolved', 'unresolved'].entries()) {
     const inputs = markup.split('\n')
       .filter(line => line.includes('<input type="checkbox"') && line.includes('data-issue-id='));
     assert.equal(inputs.length, 2);
-    const handler = inputs[index].match(/onchange="([^"]+)"/);
-    assert.ok(handler, 'AJAX-rendered checkboxes must retain their change handler');
-    h.context.changedCheckbox = {form: h.form};
-    vm.runInContext('(function () {' + handler[1] + '}).call(changedCheckbox)', h.context);
+    assert.match(inputs[index], /data-track-issue-change/);
+    require('./lib/chart-notes-test').install(h.context).change(inputs[index]);
     assert.equal(h.context.noteIssuesChanged, true);
     h.context.changeToView('editor1');
     assert.equal(h.updates.length, 1, 'an issue-only change must save before the UI is removed');
@@ -528,8 +527,9 @@ test('the editable note Print control follows its committed revision after an ac
   vm.runInContext(source.slice(source.indexOf('    function notePrintButton('), source.indexOf('    function finishChangeToView(')), context);
   const start = source.indexOf('        var printimg =', source.indexOf('    function editNote('));
   vm.runInContext(source.slice(start, source.indexOf('\n', start)), context);
-  const handler = context.printimg.match(/onclick='([^']+)'/)[1];
-  vm.runInContext(`(function(event) { ${handler}; }).call(control, event);`, context);
+  const action = context.printimg.match(/data-note-action='([^']+)'/)[1];
+  context.document = {forms: {}};
+  require('./lib/chart-notes-test').install(context)(action, context.control);
   assert.deepEqual(calls, ['202']);
   assert.ok(context.printimg.includes("<button type='button'"));
   assert.ok(context.printimg.includes("alt='Toggle Print Note'"), 'the image supplies the native button accessible name');

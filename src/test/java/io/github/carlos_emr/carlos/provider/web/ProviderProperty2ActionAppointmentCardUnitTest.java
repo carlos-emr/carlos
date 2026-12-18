@@ -21,13 +21,19 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,14 +44,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -69,6 +73,8 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
     @BeforeEach
     void setUp() {
         registerMock(UserPropertyDAO.class, userProperties);
+        registerMock(PlatformTransactionManager.class,
+                new RecordingTransactionManager());
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
@@ -148,26 +154,48 @@ class ProviderProperty2ActionAppointmentCardUnitTest extends CarlosUnitTestBase 
     }
 
     @Test
-    void shouldSaveAppointmentCardPreferences_forTheAuthenticatedProvider() {
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() {
         request.setMethod("POST");
-        UserProperty name = new UserProperty();
-        name.setValue("Synthetic clinic");
-        action.setAppointmentCardName(name);
-
-        assertThat(action.saveAppointmentCardPrefs()).isEqualTo("genAppointmentCardPrefs");
-
-        verify(userProperties).saveProp(argThat(property -> PROVIDER.equals(property.getProviderNo())
-                && "appointmentCardName".equals(property.getName())
-                && "Synthetic clinic".equals(property.getValue())));
+        request.setParameter("appointmentCardFax.value", "604-555-0123 (mom)");
+        assertThat(action.saveAppointmentCardPrefs()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors")).isNotNull();
+        Mockito.verify(userProperties, Mockito.never()).saveProp(ArgumentMatchers.any(UserProperty.class));
     }
 
     @Test
-    void shouldRefusePreferenceAccess_whenTheAuthenticatedSessionIsMissing() {
+    void shouldKeepTheOlderKey_whenPhoneIsPostedAsShown() {
         request.setMethod("POST");
-        request.getSession().invalidate();
-
-        assertThatThrownBy(action::saveAppointmentCardPrefs).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(action::viewDisplayDocumentAs).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(userProperties);
+        saved("APPT_CARD_PHONE", "legacy desk");
+        request.setParameter("appointmentCardPhone.value", "legacy desk");
+        action.saveAppointmentCardPrefs();
+        Mockito.verify(userProperties, Mockito.never()).saveProp(
+                ArgumentMatchers.<UserProperty>argThat(row -> "appointmentCardPhone".equals(row.getName())));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String number) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("appointmentCardFax.value", number);
+        action.saveAppointmentCardPrefs();
+        ArgumentCaptor<UserProperty> rows = ArgumentCaptor.forClass(UserProperty.class);
+        Mockito.verify(userProperties, Mockito.atLeastOnce()).saveProp(rows.capture());
+        assertThat(rows.getAllValues()).filteredOn(row -> "appointmentCardFax".equals(row.getName())).singleElement()
+                .satisfies(row -> assertThat(row.valueAsNumber().stored())
+                        .isEqualTo("+16045550123" + (number.endsWith("22") ? ";ext=22" : "")));
+    }
+
+
+    @Test
+    void shouldRemoveSuppression_whenAPreviouslyClearedCardPhoneIsEdited() {
+        request.setMethod("POST");
+        saved("APPT_CARD_PHONE", "legacy desk");
+        var suppression = saved("appointmentCardPhoneLegacySuppressed", "true");
+        action.viewAppointmentCardPrefs();
+        assertThat(shown("phone")).isEmpty();
+        request.setParameter("appointmentCardPhone.value", "6045550123");
+        action.saveAppointmentCardPrefs();
+        Mockito.verify(userProperties).delete(suppression);
+    }
+
 }

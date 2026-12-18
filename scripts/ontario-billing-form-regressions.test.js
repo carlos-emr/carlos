@@ -109,3 +109,209 @@ test('private totals remain synchronized when their fields are present', () => {
   context.calculateTotal();
   for (const field of Object.values(fields)) assert.equal(field.value, '12.34');
 });
+
+test('percentage premium subtotal rounds half-cents up like the server', () => {
+  const context = load(review, ['percentSubtotal'], {});
+  const cases = [
+    [['1.0050'], '1.01'], [['0.5025', '0.5025'], '1.01'], [['0.5750'], '0.58'], [['2.1350'], '2.14'],
+    [['1.0049'], '1.00'], [['1.0051'], '1.01'], [['12'], '12.00'], [['-1.0050'], '-1.01'], [['abc'], null],
+    [[], '0.00'], [['1.0050', 'x'], null], [['1.00501'], null],
+  ];
+  for (const [values, expected] of cases) {
+    assert.equal(context.percentSubtotal(values), expected, JSON.stringify(values));
+  }
+});
+
+test('percentage subtotal inputs are found by the total', () => {
+  assert.ok(review.includes('id="percCodeSubtotal_${prow.rowIndex}" name="percCodeSubtotal_${prow.rowIndex}"'));
+  assert.match(review, /id="percCodeSubtotal_\$\{prow\.rowIndex\}"[^>]*onBlur="calculateTotal\(\);"/);
+  const fields = { total: { value: '0.00' }, gstBilledTotal: { value: '' }, stotal: { value: '' } };
+  const context = load(review, ['updateElement', 'calculateTotal'], {
+    document: {
+      getElementById: id => fields[id],
+      querySelectorAll: selector => {
+        assert.equal(selector, "input[id^='percCodeSubtotal_']");
+        return [{ value: '30.00' }, { value: '15.01' }];
+      },
+    },
+  });
+  context.calculateTotal();
+  for (const field of Object.values(fields)) assert.equal(field.value, '45.01');
+});
+
+test('premium checkboxes total through calculateTotal', () => {
+  const start = review.indexOf('function onCheckMaster');
+  const end = review.indexOf('var ntotal', start);
+  assert.ok(start >= 0 && end > start);
+  const body = review.slice(start, end);
+  assert.ok(body.includes('percentSubtotal('));
+  assert.ok(body.includes('calculateTotal();'));
+  assert.ok(!body.includes('Math.round'));
+});
+
+// Renders the JSP's onCheckMaster for the given handlers (the c:forEach over percJsHandlers) and
+// runs it against fake form controls named as the page names them.
+function premiumHandlerHarness(handlers, boxes, extraSubtotals = []) {
+  const start = review.indexOf('function onCheckMaster() {');
+  const end = review.indexOf('var ntotal', start);
+  assert.ok(start >= 0 && end > start);
+  const template = review.slice(start, end);
+  const loop = /<c:forEach var="ph" items="\$\{reviewModel\.percJsHandlers\}">([\s\S]*?)<\/c:forEach>/.exec(template);
+  assert.ok(loop, 'percJsHandlers loop not found');
+  const rendered = handlers.map(h => loop[1]
+    .replaceAll('${ph.iCheckNo}', String(h.n))
+    .replaceAll('${carlos:forJavaScript(ph.min)}', h.min)
+    .replaceAll('${carlos:forJavaScript(ph.max)}', h.max)).join('\n');
+  const fn = template.replace(loop[0], rendered).trim().replace(/\}\s*$/, '}');
+  const form = { total: { value: '0.00' } };
+  const subtotals = [];
+  for (const h of handlers) {
+    form['percCode_' + h.n] = boxes[h.n];
+    form['percCodeSubtotal_' + h.n] = { value: '0.00' };
+    subtotals.push(form['percCodeSubtotal_' + h.n]);
+  }
+  const context = {
+    document: {
+      forms: [form],
+      getElementById: id => (id === 'total' ? form.total : null),
+      querySelectorAll: () => subtotals.concat(extraSubtotals),
+    },
+  };
+  load(review, ['percentSubtotal', 'updateElement', 'calculateTotal'], context);
+  vm.runInContext(fn, context);
+  return { context, form };
+}
+
+test('premium checkbox handler sums only checked boxes and totals through the page', () => {
+  // (a) a single checkbox is a bare element, not a list, and must not be counted twice
+  let h = premiumHandlerHarness([{ n: 1, min: '0', max: '100' }], { 1: { checked: true, value: '1.0050' } });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_1.value, '1.01');
+  assert.equal(h.form.total.value, '1.01');
+
+  // (b) several boxes, only the checked ones are summed
+  const list = [{ checked: true, value: '0.5025' }, { checked: false, value: '9.99' }, { checked: true, value: '0.5025' }];
+  h = premiumHandlerHarness([{ n: 2, min: '0', max: '100' }], { 2: list });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_2.value, '1.01');
+  list[0].checked = false;
+  list[2].checked = false;
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_2.value, '0.00');
+
+  // (c) min and max clamp
+  h = premiumHandlerHarness([{ n: 3, min: '5', max: '8' }], { 3: [{ checked: true, value: '2.00' }, { checked: false, value: '1' }] });
+  h.context.onCheckMaster();
+  assert.equal(Number(h.form.percCodeSubtotal_3.value), 5);
+  h = premiumHandlerHarness([{ n: 3, min: '5', max: '8' }], { 3: [{ checked: true, value: '20.00' }, { checked: false, value: '1' }] });
+  h.context.onCheckMaster();
+  assert.equal(Number(h.form.percCodeSubtotal_3.value), 8);
+
+  // (d) an unparseable fee gives 0.00 instead of NaN
+  h = premiumHandlerHarness([{ n: 4, min: '0', max: '100' }], { 4: { checked: true, value: 'abc' } });
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_4.value, '0.00');
+  assert.equal(h.form.total.value, '0.00');
+
+  // (e) the total includes the premium subtotal and an edited service subtotal
+  h = premiumHandlerHarness([{ n: 5, min: '0', max: '100' }], { 5: { checked: true, value: '2.1350' } }, [{ value: '30.00' }]);
+  h.context.onCheckMaster();
+  assert.equal(h.form.percCodeSubtotal_5.value, '2.14');
+  assert.equal(h.form.total.value, '32.14');
+});
+
+// ---- Task 8: bill entry checks, SLI echo, grid click, favourites header ----
+function dateChecks(fields, alerts) {
+  const formNoCif = form.replace(/<\/?c:if[^>]*>/g, '');
+  const f = {
+    xml_provider: { value: '999998' },
+    xml_visittype: { options: [{ selected: false }, { selected: false }, { selected: false }] },
+    xml_vdate: { value: '' }, service_date: { value: '' }, referralCode: { value: '' },
+  };
+  for (const [name, value] of Object.entries(fields)) f[name].value = value;
+  return load(formNoCif, ['checkAllDates', 'checkServiceDate', 'isInteger'], {
+    document: { forms: [f] }, alert: message => alerts.push(message),
+  });
+}
+
+test('referral code is checked when a service date is set', () => {
+  for (const [referral, expected] of [['12', false], ['123456', true], ['', true], ['12345a', false]]) {
+    const alerts = [];
+    const context = dateChecks({ service_date: '2026-01-15', referralCode: referral }, alerts);
+    assert.equal(context.checkAllDates(), expected, referral);
+    assert.deepEqual(alerts, expected ? [] : ['Wrong referral code!'], referral);
+  }
+});
+
+test('service date is checked even when an admission date is set', () => {
+  const alerts = [];
+  const context = dateChecks({ xml_vdate: '2026-01-10', service_date: '2999-01-01' }, alerts);
+  assert.equal(context.checkAllDates(), false);
+  assert.match(alerts.join('|'), /Wrong year/);
+});
+
+test('an unselected provider and a missing admission date are still refused with their alerts', () => {
+  let alerts = [];
+  assert.equal(dateChecks({ xml_provider: '000000' }, alerts).checkAllDates(), false);
+  assert.deepEqual(alerts, ['Please select a provider.']);
+  alerts = [];
+  const context = dateChecks({}, alerts);
+  context.document.forms[0].xml_visittype.options[2].selected = true;
+  assert.equal(context.checkAllDates(), false);
+  assert.deepEqual(alerts, ['Need an admission date.']);
+});
+
+test('service grid checkboxes keep their posted keys and use the guarded native click handler', () => {
+  const blocks = form.match(/<input[^>]*name="xml_\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"[\s\S]*?\/>/g) || [];
+  assert.equal(blocks.length, 3);
+  for (const block of blocks) {
+    assert.equal((block.match(/\bonclick\s*=/gi) || []).length, 1);
+    assert.ok(block.includes('onclick="return activateGridCheckbox(event, this);"'));
+    assert.match(block, /aria-label="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
+  }
+});
+
+test('every service grid uses native non-submit buttons for its code and description', () => {
+  const codes = form.match(/<button type="button" class="service-grid-button" data-service-code=[\s\S]*?<\/button>/g) || [];
+  const descriptions = form.match(/<button type="button" class="service-grid-button service-grid-description"[\s\S]*?<\/button>/g) || [];
+  assert.equal(codes.length, 3);
+  assert.equal(descriptions.length, 3);
+  for (const button of [...codes, ...descriptions]) {
+    assert.doesNotMatch(button, /\bid\s*=/i);
+    assert.ok(button.includes('onclick="activateGridButton(event, this);"'));
+  }
+  for (const button of codes) {
+    assert.ok(button.includes('not formModel.visit.singleClickEnabled}">ondblclick="doubleClickGridCode(event, this);"'));
+    assert.match(button, /data-service-code="\$\{carlos:forHtmlAttribute\(entry\.serviceCode\)\}"/);
+  }
+});
+
+test('a repeated native checkbox click is cancelled before changing the grid counter or code slots', () => {
+  const fields = { serviceCode0: { value: '' }, serviceCode1: { value: '' } };
+  const grid = { dataset: { singleClick: 'true' }, elements: fields };
+  const box = { form: grid, name: 'xml_A007A', checked: true };
+  const updates = [];
+  const context = load(form, ['activateGridCheckbox', 'addGridServiceCode', 'isRepeatedGridClick'], {
+    refreshServicesChecked: item => updates.push(item.checked),
+  });
+  context.activateGridCheckbox({ detail: 1 }, box);
+  box.checked = false; // Browsers tentatively toggle before the click callback.
+  assert.equal(context.activateGridCheckbox({ detail: 2 }, box), false);
+  assert.deepEqual(updates, [true]);
+  assert.equal(fields.serviceCode0.value, 'A007A');
+  assert.equal(fields.serviceCode1.value, '');
+  context.activateGridCheckbox({ detail: 2 }, { form: grid, name: 'xml_A008A', checked: true });
+  assert.deepEqual(updates, [true, true]);
+  assert.equal(fields.serviceCode1.value, 'A008A');
+});
+
+test('every SLI option re-selects from the echoed value', () => {
+  for (const code of ['HDS', 'HED', 'HIP', 'HOP', 'HRP', 'IHF', 'OFF', 'OTN', 'PDF', 'RTF']) {
+    assert.ok(form.includes(`__sliEcho eq '${code}' ? 'selected' : ''`), code);
+  }
+});
+
+test('favourites header has no inert help icon and the pen labels the Edit link', () => {
+  assert.ok(!form.includes('fa-circle-question'));
+  assert.match(form, /<a href="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/billing\/CA\/ON\/ViewBillingONFavourite"[^>]*>\s*<i class="fa-solid fa-pen-to-square" aria-hidden="true"><\/i>/);
+});

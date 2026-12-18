@@ -470,7 +470,7 @@ class EmailSendPassphraseUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("success");
         assertThat(request.getAttribute("fdid")).isEqualTo("456");
         assertThat(request.getAttribute("isOpenEForm")).isEqualTo(true);
-        verify(eformDataManager).removeEFormData(loggedInInfo, "456");
+        verify(eformDataManager).removeEFormData(loggedInInfo, 456, 123);
     }
 
     @Test

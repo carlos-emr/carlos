@@ -28,6 +28,7 @@ import java.util.Locale;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -104,6 +105,12 @@ public final class ViewDocumentReportRead2Action extends ViewDocumentRead2Action
         if ("demographic".equals(fn) && !sim.isAllowedAccessToPatientRecord(loggedInInfo, functionId)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "unauthorized access to patient record");
             return false;
+        }
+
+        if ("demographic".equals(fn) && "1".equals(request.getParameter("chartUpdates"))
+                && request.getParameterValues(ChartProgramContext.PARAMETER) != null) {
+            ChartProgramContext.resolveForPatient(request, functionId);
+            request.setAttribute("chartUpdateContextToken", ChartProgramContext.token(request));
         }
 
         // Forward the validated, lowercased function token so the report JSP (which is also

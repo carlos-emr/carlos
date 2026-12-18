@@ -484,25 +484,15 @@ public class AlphaHandler extends DefaultGenericHandler implements MessageHandle
     }
 
     public boolean isOBXAbnormal(int i, int j) {
-        try {
-            if (getOBXAbnormalFlag(i, j).equals("H") || getOBXAbnormalFlag(i,
-                    j).equals("L") || getOBXAbnormalFlag(i, j).equals("HH") ||
-                    getOBXAbnormalFlag(i, j).equals("LL"))
-                return (true);
-            else
-                return (false);
-
-        } catch (Exception e) {
-            return (false);
-        }
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
             if (version.equals("2.2")) {
-                return (getString(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+                return MessageHandler.abnormalFlags(msg22.getPATIENT_RESULT().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
             } else {
-                return (getString(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+                return MessageHandler.abnormalFlags(msg23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
             }
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);

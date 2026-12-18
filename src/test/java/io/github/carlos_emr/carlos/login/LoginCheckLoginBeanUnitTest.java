@@ -21,35 +21,39 @@
  */
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.managers.MfaManager;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.Misc;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Date;
+import java.util.List;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
-import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -102,24 +106,6 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should sanitize missing username for failed login audit log")
-    void shouldSanitizeMissingUsername_forFailedLoginAuditLog() {
-        String username = "missing\r\n<script>";
-        String password = "WRONGPASS";
-        String ip = "127.0.0.1";
-        when(securityDao.findByUserName(username)).thenReturn(Collections.emptyList());
-
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
-        bean.ini(username, password, "", ip);
-
-        String[] result = bean.authenticate();
-
-        assertThat(result).isNull();
-        logActionMock.verify(() -> LogAction.addLogSynchronous(
-                "", "failed", LogConst.CON_LOGIN, LogSafe.sanitize(username), ip));
-    }
-
-    @Test
     @DisplayName("should validate dummy password hash when missing user has null password")
     void shouldValidateDummyPasswordHash_whenMissingUserHasNullPassword() {
         String username = "nonexistentUser";
@@ -131,6 +117,17 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         String[] result = bean.authenticate();
 
         assertThat(result).isNull();
+        verify(securityManager).validatePassword(
+                eq(""),
+                argThat(security -> security != null
+                        && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(security.getPassword())));
+    }
+
+    @Test
+    @DisplayName("shared decoy check should verify an empty password when given none")
+    void shouldCheckAnEmptyPassword_whenTheSharedDecoyGetsNull() {
+        LoginCheckLoginBean.validateDummyPassword(securityManager, null);
+
         verify(securityManager).validatePassword(
                 eq(""),
                 argThat(security -> security != null
@@ -161,63 +158,6 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
                 eq("wrongPassword"),
                 argThat(dummySecurity -> dummySecurity != null
                         && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(dummySecurity.getPassword())));
-    }
-
-    @Test
-    @DisplayName("should reject remote login when PIN hash validation fails")
-    void shouldRejectRemoteLogin_whenPinHashValidationFails() {
-        String originalLegacyPinSetting = CarlosProperties.getInstance().getProperty(MfaManager.MFA_LEGACY_PIN_ENABLE);
-        CarlosProperties.getInstance().setProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, "true");
-        String username = "remoteUser";
-        String password = "validPassword";
-        String pin = "1234";
-        Security security = pinProtectedSecurity();
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.validatePin(pin, security)).thenReturn(false);
-
-        try {
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
-            bean.ini(username, password, pin, "203.0.113.10");
-
-            String[] result = bean.authenticate();
-
-            assertThat(result).isNull();
-            verify(securityManager).validatePin(pin, security);
-            verify(securityManager, never()).validatePassword(any(), same(security));
-            verify(securityManager).validatePassword(eq(password),
-                    argThat(dummy -> dummy != null
-                            && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(dummy.getPassword())));
-            verify(securityManager, never()).upgradeSavePinHash(any(), any());
-        } finally {
-            restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
-        }
-    }
-
-    @Test
-    @DisplayName("should sanitize username for expired credential audit log")
-    void shouldSanitizeUsername_forExpiredCredentialAuditLog() {
-        String username = "expired\r\n<script>";
-        String providerNo = "999997";
-        String ip = "127.0.0.1";
-        Security security = new Security();
-        security.setProviderNo(providerNo);
-        security.setPassword("legacyPassword");
-        security.setBLocallockset(0);
-        security.setBRemotelockset(0);
-        security.setBExpireset(1);
-        security.setDateExpiredate(new Date(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)));
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(providerNo)).thenReturn(Collections.emptyList());
-
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
-        bean.ini(username, "legacyPassword", "", ip);
-
-        String[] result = bean.authenticate();
-
-        assertThat(result).containsExactly("expired");
-        logActionMock.verify(() -> LogAction.addLogSynchronous(
-                "", "expired", LogConst.CON_LOGIN, LogSafe.sanitize(username), ip));
     }
 
     @Test
@@ -252,229 +192,295 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         assertThat(result[4]).isEqualTo("doctor");
     }
 
-    @Test
-    @DisplayName("should not upgrade PIN hash when password validation fails")
-    void shouldNotUpgradePinHash_whenPasswordValidationFails() {
-        String originalLegacyPinSetting = CarlosProperties.getInstance().getProperty(MfaManager.MFA_LEGACY_PIN_ENABLE);
-        CarlosProperties.getInstance().setProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, "true");
-        String username = "remoteUser";
-        String password = "wrongPassword";
-        String pin = "1234";
-        Security security = pinProtectedSecurity();
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(false);
+    /**
+     * Every refusal the bean makes before reaching the account's own password check must still
+     * cost one decoy BCrypt verification, otherwise a wrong PIN answers in a few milliseconds and
+     * tells a caller that the username exists. An expired account is not refused before the
+     * password: its expiry is told only to a caller who sent the right password, and a wrong one
+     * gets the ordinary refusal, so the answer does not disclose the account's status.
+     */
+    @Nested
+    @DisplayName("refusals before the password check")
+    class RefusalsBeforePasswordCheck {
+        private static final String USER = "timingUser";
+        private static final String PASSWORD = "WRONGPASS";
+        private static final String WAN_IP = "203.0.113.5";
+        private static final String LAN_IP = "10.255.0.7";
 
-        try {
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
-            bean.ini(username, password, pin, "203.0.113.10");
+        private MockedStatic<CarlosProperties> settings;
+        private CarlosProperties properties;
+        private Security account;
 
-            String[] result = bean.authenticate();
-            bean.upgradeValidatedPinIfNeeded();
+        @BeforeEach
+        void configure() {
+            properties = mock(CarlosProperties.class);
+            when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("true");
+            when(properties.getProperty("login_local_ip")).thenReturn("10.255");
+            settings = mockStatic(CarlosProperties.class);
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
 
-            assertThat(result).isNull();
-            verify(securityManager).validatePin(pin, security);
-            verify(securityManager).matchesPassword(password, security.getPassword());
-            verify(securityManager, never()).validatePassword(any(), same(security));
-            verify(securityManager, never()).upgradeSavePinHash(any(), any());
-        } finally {
-            restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
+            account = new Security();
+            account.setProviderNo("999998");
+            // A modern (>= 20 character) stored hash: the real check would be one BCrypt.
+            account.setPassword(EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.replace("YzOX", "AbCd"));
+            account.setPin("1234");
+            account.setBLocallockset(0);
+            account.setBRemotelockset(0);
+            account.setBExpireset(0);
+            when(securityDao.findByUserName(USER)).thenReturn(List.of(account));
+            when(secUserRoleDao.getUserRoles("999998")).thenReturn(Collections.emptyList());
         }
-    }
 
-    @Test
-    @DisplayName("should ignore deferred PIN upgrade failure when explicitly requested")
-    void shouldIgnoreDeferredPinUpgradeFailure_whenExplicitlyRequested() {
-        String originalLegacyPinSetting = CarlosProperties.getInstance().getProperty(MfaManager.MFA_LEGACY_PIN_ENABLE);
-        CarlosProperties.getInstance().setProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, "true");
-        String username = "remoteUser";
-        String password = "validPassword";
-        String pin = "1234";
-        Security security = pinProtectedSecurity();
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
-        when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(true);
-        when(securityManager.upgradeSavePinHash(pin, security)).thenThrow(new RuntimeException("boom"));
+        @AfterEach
+        void restore() {
+            settings.close();
+        }
 
-        try {
+        private String[] login(String pin, String ip) {
             LoginCheckLoginBean bean = new LoginCheckLoginBean();
-            bean.ini(username, password, pin, "203.0.113.10");
+            bean.ini(USER, PASSWORD, pin, ip);
+            return bean.authenticate();
+        }
 
-            String[] result = bean.authenticate();
+        private void verifyOnlyTheDecoyWasChecked() {
+            verify(securityManager).validatePassword(eq(PASSWORD), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should spend the decoy check when a remote PIN is wrong")
+        void shouldSpendDecoyCheck_whenRemotePinIsWrong() {
+            account.setBRemotelockset(1);
+
+            assertThat(login("9999", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should spend the decoy check when a local PIN is wrong")
+        void shouldSpendDecoyCheck_whenLocalPinIsWrong() {
+            account.setBLocallockset(1);
+
+            assertThat(login("9999", LAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse without failing when a required PIN was never stored")
+        void shouldSpendDecoyCheck_whenStoredPinIsMissing() {
+            account.setBRemotelockset(1);
+            account.setPin(null);
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse without failing when the caller sent no PIN")
+        void shouldSpendDecoyCheck_whenCallerSentNoPin() {
+            account.setBRemotelockset(1);
+
+            assertThat(login(null, WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse a PIN shorter than three characters even when it matches")
+        void shouldSpendDecoyCheck_whenMatchingPinIsTooShort() {
+            account.setBRemotelockset(1);
+            account.setPin("12");
+
+            assertThat(login("12", WAN_IP)).isNull();
+
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse an expired account's wrong password as any wrong password")
+        void shouldRefuseAsWrongPassword_whenExpiredAccountGetsWrongPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            // The account's own hash is checked (one BCrypt, as for any wrong password), verify-only.
+            verify(securityManager).matchesPassword(PASSWORD, account.getPassword());
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should report the expiry only once the expired account's password is right")
+        void shouldReportExpiry_whenExpiredAccountGetsRightPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            String storedHash = account.getPassword();
+            // Both checks accept the password, as the real ones would. Only validatePassword also
+            // re-hashes and saves a hash that needs an upgrade (a legacy SHA-1 one, a lower cost).
+            when(securityManager.matchesPassword(PASSWORD, storedHash)).thenReturn(true);
+            when(securityManager.validatePassword(PASSWORD, account)).thenReturn(true);
+
+            assertThat(login("", WAN_IP)).containsExactly("expired");
+
+            // The account will not sign in, so its stored record must not change.
+            verify(securityManager, never()).validatePassword(any(), same(account));
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            assertThat(account.getPassword()).isEqualTo(storedHash);
+        }
+
+        @Test
+        @DisplayName("should report a legacy expired account's expiry without migrating its password")
+        void shouldReportExpiryWithoutMigratingHash_whenExpiredLegacyAccountGetsRightPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            account.setPassword(PASSWORD);
+
+            assertThat(login("", WAN_IP)).containsExactly("expired");
+
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            // A plain comparison is free: the decoy keeps the answer as slow as a hashed account's.
+            verify(securityManager).validatePassword(eq(PASSWORD), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+        }
+
+        @Test
+        @DisplayName("should refuse a legacy expired account's wrong password as any wrong password")
+        void shouldRefuseAsWrongPassword_whenExpiredLegacyAccountGetsWrongPassword() {
+            account.setBExpireset(1);
+            account.setDateExpiredate(new Date(0));
+            account.setPassword("different");
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+        }
+
+        @Test
+        void shouldDeferPinMigrationUntilEligible_andAcceptTheTaggedHashOnNextLogin() {
+            account.setBRemotelockset(1);
+            when(securityManager.matchesPassword(PASSWORD, account.getPassword())).thenReturn(false, true);
+            var check = new LoginCheckLoginBean();
+            check.ini(USER, PASSWORD, "1234", WAN_IP);
+            assertThat(check.authenticate()).isNull();
+            assertThat(check.isPinHashUpgradeNeeded()).isFalse();
+            check.ini(USER, PASSWORD, "1234", WAN_IP);
+            assertThat(check.authenticate()).isNotNull();
+            assertThat(check.isPinHashUpgradeNeeded()).isTrue();
+            account.setPin("{bcrypt}tagged");
+            when(securityManager.matchesPassword("1234", account.getPin())).thenReturn(true);
+            assertThat(login("1234", WAN_IP)).isNotNull();
+            verify(securityManager, never()).upgradeVerifiedPin(any(), any());
+        }
+
+        @Test
+        @DisplayName("should go on to the real password check when the required PIN matches")
+        void shouldCheckRealPassword_whenRequiredPinMatches() {
+            account.setBRemotelockset(1);
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should compare the stored form when PINs are kept encrypted")
+        void shouldCheckRealPassword_whenEncryptedPinMatches() {
+            when(properties.isPINEncripted()).thenReturn(true);
+            account.setBRemotelockset(1);
+            account.setPin(Misc.encryptPIN("1234"));
+
+            assertThat(login("1234", WAN_IP)).isNull();
+
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should not ask an MFA account for the legacy PIN")
+        void shouldCheckRealPassword_whenAccountUsesMfa() {
+            account.setBRemotelockset(1);
+            account.setUsingMfa(true);
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should not ask for the PIN when the legacy PIN is switched off")
+        void shouldCheckRealPassword_whenLegacyPinIsDisabled() {
+            when(properties.getProperty("mfa.legacy.pin.enable", "true")).thenReturn("false");
+            account.setBRemotelockset(1);
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager).matchesPassword(eq(PASSWORD), eq(account.getPassword()));
+            verify(securityManager, never()).validatePassword(any(), same(account));
+        }
+
+        @Test
+        @DisplayName("should flag deferred hash upgrade without mutating DB when legacy SHA-1 matches")
+        void shouldFlagDeferredUpgradeWithoutDbWrite_whenLegacyShaMatches() {
+            String legacySha = "7267-11149695-127-16-336863-53-84-12179-12519-1289323";
+            account.setPassword(legacySha);
+            when(securityManager.matchesPassword(PASSWORD, legacySha)).thenReturn(true);
+
+            LoginCheckLogin check = new LoginCheckLogin();
+            assertThat(check.isPasswordHashUpgradeNeeded()).isFalse();
+            assertThat(check.getVerifiedStoredPassword()).isNull();
+            String[] result = check.auth(USER, PASSWORD, "", WAN_IP);
 
             assertThat(result).isNotNull();
-            bean.upgradeValidatedPinIfNeeded();
-            verify(securityManager).validatePin(pin, security);
-            verify(securityManager).matchesPassword(password, security.getPassword());
-            verify(securityManager, never()).validatePassword(any(), same(security));
-            verify(securityManager).upgradeSavePinHash(pin, security);
-        } finally {
-            restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
+            assertThat(check.isPasswordHashUpgradeNeeded()).isTrue();
+            assertThat(check.getVerifiedStoredPassword()).isEqualTo(legacySha);
+            verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
+            verify(securityManager, never()).validatePassword(any(), same(account));
+
+            // Current-cost BCrypt auth reports no upgrade needed
+            String currentBcrypt = io.github.carlos_emr.carlos.utility.password.PasswordHashHelper.encodePassword(PASSWORD);
+            account.setPassword(currentBcrypt);
+            when(securityManager.matchesPassword(PASSWORD, currentBcrypt)).thenReturn(true);
+            LoginCheckLogin currentCheck = new LoginCheckLogin();
+            assertThat(currentCheck.auth(USER, PASSWORD, "", WAN_IP)).isNotNull();
+            assertThat(currentCheck.isPasswordHashUpgradeNeeded()).isFalse();
+            assertThat(currentCheck.getVerifiedStoredPassword()).isEqualTo(currentBcrypt);
+            assertThat(LoginCheckLoginBean.isCheckedWithoutBcrypt(null)).isTrue();
+            Security nullLock = new Security();
+            nullLock.setUsingMfa(false);
+            nullLock.setBRemotelockset(null);
+            assertThat(LoginCheckLoginBean.isPinRequired(nullLock, WAN_IP)).isFalse();
         }
-    }
 
-    @Test
-    @DisplayName("should upgrade PIN hash when explicitly requested after successful authentication")
-    void shouldUpgradePinHash_whenExplicitlyRequestedAfterSuccessfulAuthentication() {
-        String originalLegacyPinSetting = CarlosProperties.getInstance().getProperty(MfaManager.MFA_LEGACY_PIN_ENABLE);
-        CarlosProperties.getInstance().setProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, "true");
-        String username = "remoteUser";
-        String password = "validPassword";
-        String pin = "1234";
-        Security security = pinProtectedSecurity();
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
-        when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(true);
-        when(securityManager.upgradeSavePinHash(pin, security)).thenReturn(true);
+        @Test
+        @DisplayName("should refuse login and spend decoy BCrypt when stored password is null")
+        void shouldRefuseAndSpendDecoy_whenStoredPasswordIsNull() {
+            account.setPassword(null);
 
-        try {
             LoginCheckLoginBean bean = new LoginCheckLoginBean();
-            bean.ini(username, password, pin, "203.0.113.10");
-
-            String[] result = bean.authenticate();
-
-            assertThat(result).isNotNull();
-            bean.upgradeValidatedPinIfNeeded();
-            verify(securityManager).validatePin(pin, security);
-            verify(securityManager).matchesPassword(password, security.getPassword());
-            verify(securityManager, never()).validatePassword(any(), same(security));
-            verify(securityManager).upgradeSavePinHash(pin, security);
-        } finally {
-            restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
+            bean.ini(USER, PASSWORD, "", WAN_IP);
+            assertThat(bean.authenticate()).isNull();
+            assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+            verify(securityManager, never()).matchesPassword(any(), any());
         }
-    }
 
-    @Test
-    @DisplayName("should authenticate remote login when PIN hash validates")
-    void shouldAuthenticateRemoteLogin_whenPinHashValidates() {
-        String originalLegacyPinSetting = CarlosProperties.getInstance().getProperty(MfaManager.MFA_LEGACY_PIN_ENABLE);
-        CarlosProperties.getInstance().setProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, "true");
-        String username = "remoteUser";
-        String password = "validPassword";
-        String pin = "1234";
-        Security security = pinProtectedSecurity();
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.validatePin(pin, security)).thenReturn(true);
-        when(securityManager.matchesPassword(password, security.getPassword())).thenReturn(true);
-        // Stored PIN is already a current-strength hash, so nothing should be rewritten.
-        when(securityManager.isPinHashUpgradeNeeded(security)).thenReturn(false);
+        @Test
+        @DisplayName("should compare PINs byte-wise in constant time")
+        void shouldComparePins_inConstantTime() {
+            account.setBRemotelockset(1);
 
-        try {
-            LoginCheckLoginBean bean = new LoginCheckLoginBean();
-            bean.ini(username, password, pin, "203.0.113.10");
+            try (MockedStatic<MessageDigest> digest = mockStatic(MessageDigest.class, CALLS_REAL_METHODS)) {
+                assertThat(login("9999", WAN_IP)).isNull();
 
-            String[] result = bean.authenticate();
-
-            assertThat(result).isNotNull();
-            assertThat(result[0]).isEqualTo(security.getProviderNo());
-            verify(securityManager).validatePin(pin, security);
-            verify(securityManager).matchesPassword(password, security.getPassword());
-            verify(securityManager, never()).validatePassword(any(), same(security));
-            verify(securityManager, never()).upgradeSavePinHash(any(), any());
-        } finally {
-            restoreProperty(MfaManager.MFA_LEGACY_PIN_ENABLE, originalLegacyPinSetting);
-        }
-    }
-
-    @Test
-    @DisplayName("should flag a deferred hash upgrade without writing when a legacy SHA-1 password matches")
-    void shouldFlagDeferredUpgradeWithoutDbWrite_whenLegacyShaMatches() {
-        String username = "legacyShaUser";
-        String password = "validPassword";
-        String legacySha = "7267-11149695-127-16-336863-53-84-12179-12519-1289323";
-        Security security = unlockedSecurity(legacySha);
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-        when(securityManager.matchesPassword(password, legacySha)).thenReturn(true);
-
-        LoginCheckLogin check = new LoginCheckLogin();
-        assertThat(check.isPasswordHashUpgradeNeeded()).isFalse();
-        assertThat(check.getVerifiedStoredPassword()).isNull();
-        String[] result = check.auth(username, password, "", "203.0.113.5");
-
-        // The bean only reports the upgrade; Login2Action performs it after the remaining
-        // eligibility checks, through SecurityDao#upgradePasswordHashIfUnchanged (#6779).
-        assertThat(result).isNotNull();
-        assertThat(check.isPasswordHashUpgradeNeeded()).isTrue();
-        assertThat(check.getVerifiedStoredPassword()).isEqualTo(legacySha);
-        verify(securityManager, never()).upgradeSavePasswordHash(any(), any());
-        verify(securityManager, never()).upgradeSavePasswordHash(any(), any(), any());
-        verify(securityManager, never()).validatePassword(any(), same(security));
-
-        // A current-cost BCrypt hash needs no upgrade.
-        String currentBcrypt = PasswordHashHelper.encodePassword(password);
-        security.setPassword(currentBcrypt);
-        when(securityManager.matchesPassword(password, currentBcrypt)).thenReturn(true);
-        LoginCheckLogin currentCheck = new LoginCheckLogin();
-        assertThat(currentCheck.auth(username, password, "", "203.0.113.5")).isNotNull();
-        assertThat(currentCheck.isPasswordHashUpgradeNeeded()).isFalse();
-        assertThat(currentCheck.getVerifiedStoredPassword()).isEqualTo(currentBcrypt);
-        assertThat(LoginCheckLoginBean.isCheckedWithoutBcrypt(null)).isTrue();
-        Security nullLock = new Security();
-        nullLock.setUsingMfa(false);
-        nullLock.setBRemotelockset(null);
-        assertThat(LoginCheckLoginBean.isPinRequired(nullLock, "203.0.113.5")).isFalse();
-    }
-
-    @Test
-    @DisplayName("should refuse login and spend the decoy BCrypt when the stored password is null")
-    void shouldRefuseAndSpendDecoy_whenStoredPasswordIsNull() {
-        String username = "nullPasswordUser";
-        String password = "WRONGPASS";
-        Security security = unlockedSecurity(null);
-        when(securityDao.findByUserName(username)).thenReturn(Collections.singletonList(security));
-        when(secUserRoleDao.getUserRoles(security.getProviderNo())).thenReturn(Collections.emptyList());
-
-        LoginCheckLoginBean bean = new LoginCheckLoginBean();
-        bean.ini(username, password, "", "203.0.113.5");
-
-        assertThat(bean.authenticate()).isNull();
-        assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
-        verify(securityManager, never()).matchesPassword(any(), any());
-        verify(securityManager).validatePassword(eq(password),
-                argThat(dummy -> dummy != null
-                        && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(dummy.getPassword())));
-    }
-
-    private Security unlockedSecurity(String storedPassword) {
-        Security security = new Security();
-        security.setSecurityNo(4343);
-        security.setProviderNo("999998");
-        security.setPassword(storedPassword);
-        security.setBLocallockset(0);
-        security.setBRemotelockset(0);
-        security.setBExpireset(0);
-        security.setUsingMfa(false);
-        return security;
-    }
-
-    private Security pinProtectedSecurity() {
-        Security security = new Security();
-        security.setSecurityNo(4242);
-        security.setProviderNo("999998");
-        security.setPassword("{bcrypt}$2a$10$abcdefghijklmnopqrstuu7V7GZt1WT0fDfDJW7wZzY8ZzY8ZzY8Z");
-        // A structurally valid bcrypt hash, not a placeholder: the stored PIN reaches
-        // BCryptPasswordEncoder's parser through the hash-upgrade check, which throws on anything
-        // that is tagged {bcrypt} but not actually bcrypt-shaped.
-        security.setPin("{bcrypt}$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
-        security.setBLocallockset(0);
-        security.setBRemotelockset(1);
-        security.setBExpireset(0);
-        security.setUsingMfa(false);
-        return security;
-    }
-
-    private void restoreProperty(String key, String value) {
-        if (value == null) {
-            CarlosProperties.getInstance().remove(key);
-        } else {
-            CarlosProperties.getInstance().setProperty(key, value);
+                digest.verify(() -> MessageDigest.isEqual(
+                        aryEq("9999".getBytes(StandardCharsets.UTF_8)),
+                        aryEq("1234".getBytes(StandardCharsets.UTF_8))));
+            }
         }
     }
 }

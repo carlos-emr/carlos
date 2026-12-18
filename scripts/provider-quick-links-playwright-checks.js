@@ -17,7 +17,7 @@ async function workflow(s) {
   });
   const open = () => s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'provider-quick-links');
   let page = await open();
-  const add = () => page.locator('button[onclick="addQuickLink()"]');
+  const add = () => page.locator('button[data-pref-action="addQuickLink"]');
   const remove = () => page.locator('div.scroll-box > div').filter({ hasText: name }).locator('input[type="button"]');
   const query = `SELECT url FROM ${table} WHERE providerNo=${provider} AND name=${h.sqlString(name)}`;
   await s.step('empty link is visibly rejected without a write', async () => {

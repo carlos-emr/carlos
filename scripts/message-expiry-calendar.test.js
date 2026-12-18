@@ -58,17 +58,6 @@ function pick(page, openerForm, openerElement, closedOpener = false) {
     return self.closed;
 }
 
-for (const file of ['src/main/webapp/WEB-INF/jsp/caisicore/SystemMessageForm.jsp',
-                    'src/main/webapp/WEB-INF/jsp/caisicore/FacilityMessageForm.jsp']) {
-    test(`picking a day writes it into ${path.basename(file, '.jsp')}'s Expiry Day box and closes the popup`, () => {
-        const shape = editor(file);
-        const page = openerPage(shape);
-        assert.ok(shape.fields.includes(shape.openerElement), `the form has no ${shape.openerElement} field`);
-        assert.equal(pick(page, shape.openerForm, shape.openerElement), 1);
-        assert.equal(page.field(shape.openerElement).value, '2026-10-5');
-    });
-}
-
 test('a form found only by its field name still gets the date', () => {
     const page = openerPage({ formName: undefined, fields: ['system_message.expiry_day'] });
     assert.equal(pick(page, 'systemMessageForm', 'system_message.expiry_day'), 1);

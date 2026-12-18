@@ -120,6 +120,7 @@
 
 
 
+<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
@@ -264,6 +265,9 @@
     // button was live for a read-only user and the click ended on the security error page.
     boolean canAnnotate = docIsPdf
         && securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null);
+    boolean aiDocumentSummaryEnabled = "true".equals(CarlosProperties.getInstance()
+        .getProperty("clinical.ai_document_summary.enabled", "false"))
+        && "true".equals(CarlosProperties.getInstance().getProperty("clinical.ai_summary_generation.enabled", "false"));
 
     Set<Integer> docFiledQueues = new HashSet<>();
 
@@ -277,6 +281,9 @@
     Integer numTickler = 0;
     boolean isLinkedToDemographic = demographicID != null && !demographicID.isEmpty()
                                     && !demographicID.equals("-1") && !demographicID.equalsIgnoreCase("null");
+    boolean canChangeFiledPatient = "demographic".equals(curdoc.getModule()) && isLinkedToDemographic
+            && io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
+                    .mayChangeFiledPatient(securityInfoManager, loggedInInfo, documentNo, demographicID);
     if (isLinkedToDemographic) {
         try {
             demoI = Integer.parseInt(demographicID);
@@ -499,8 +506,16 @@
                 }
             }
             if (myCarlosRoute) {
+                // The dialog (mycarlosSendDialog.jspf) is rendered after the last form below.
+                pageContext.setAttribute("mycarlosSendDialog", Boolean.TRUE);
+                pageContext.setAttribute("mycarlosSendDocumentId", docId);
+                pageContext.setAttribute("mycarlosSendPatient", String.valueOf(demoI));
         %>
-        <a class="btn btn-outline-primary btn-sm" id="mycarlos-document-send"
+        <%-- Opens the document's Send to myCarlos dialog (mycarlos-send-dialog.js); without script,
+             or where there is no <dialog>, the link opens the standalone page as before. --%>
+        <a class="btn btn-outline-primary btn-sm" id="mycarlos-document-send-<carlos:encode value='<%=docId%>' context="htmlAttribute"/>"
+           data-mycarlos-dialog="mycarlos-send-dialog-<carlos:encode value='<%=docId%>' context="htmlAttribute"/>"
+           aria-haspopup="dialog"
            href="<carlos:encode value='<%=request.getContextPath()%>' context="htmlAttribute"/>/demographic/PortalDelivery?demographicNo=<carlos:encode value='<%=String.valueOf(demoI)%>' context="uriComponent"/>&amp;documentId=<carlos:encode value='<%=docId%>' context="uriComponent"/>"
            target="_blank" rel="noopener"><fmt:message key="mycarlos.delivery.send"/></a>
         <% } else if (myCarlosRouteUnavailable) { %>
@@ -510,6 +525,10 @@
                onClick="window.close()">
         <input type="button" class="btn btn-outline-secondary btn-sm" id="printBtn_<%=docId%>" value=" <fmt:message key="global.btnPrint"/> "
                onClick="popup(700,960,'<%=url2%>','file download')">
+        <%if (aiDocumentSummaryEnabled) {%>
+        <input type="button" class="btn btn-outline-secondary btn-sm" id="summarizeBtn_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" value="<fmt:message key="documentSummary.summarize"/>"
+               onClick="popup(760,960,'${pageContext.servletContext.contextPath}/documentManager/AiDocumentSummary?documentId=<carlos:encode value='<%= docId %>' context="uriComponent"/>','document summary')">
+        <%}%>
         <%if (faxEnabled) {%>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="faxBtn_<%=docId%>"
                value=" <fmt:message key="showDocument.btnFax"/> "
@@ -732,25 +751,34 @@
                                 <td><%
                                     if (!demographicID.equals("-1")) {%>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="true">
+                                    <% if (canChangeFiledPatient) { %>
+                                    <input type="hidden" name="filedPatient" id="demofind<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>">
+                                    <% } else { %>
                                     <input type="hidden" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>" name="demog"
                                            id="demofind<%=docId%>">
+                                    <% } %>
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/><%} else {%>
+                                    <carlos:encode value='${demoName}' context="html"/><carlos:encode value='${mrpProviderName}' context="html"/>
+                                    <% if (canChangeFiledPatient) { %>
+                                    <details id="changeFiledPatient<carlos:encode value='<%= docId %>' context="htmlAttribute"/>"><summary><fmt:message key="showDocument.changeFiledPatient"/></summary>
+                                    <% } } else { %>
                                     <input id="saved<%=docId%>" type="hidden" name="saved" value="false">
+                                    <input type="hidden" name="filedPatient" value="0">
                                     <input type="hidden" name="demog" value="<carlos:encode value='<%= demographicID %>' context="htmlAttribute"/>"
                                            id="demofind<%=docId%>">
                                     <input type="hidden" name="demofindName" value="${carlos:forHtmlAttribute(demoName)}"
                                            id="demofindName<%=docId%>">
-
+                                    <% } if ("-1".equals(demographicID) || canChangeFiledPatient) { %>
                                     <input type="checkbox" id="activeOnly<%=docId%>" name="activeOnly" checked="checked"
                                            value="true"><fmt:message key="showDocument.lblActiveOnly"/><br>
                                     <fmt:message key="showDocument.placeholderSearchDemographic" var="placeholderSearchDemographic"/>
                                     <input type="text" id="autocompletedemo<%=docId%>"
-                                           onchange="checkSave('<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');" name="demographicKeyword"
+                                           name="demographicKeyword"
                                            placeholder="${fn:escapeXml(placeholderSearchDemographic)}">
                                     <div id="autocomplete_choices<%=docId%>" class="autocomplete"></div>
-
+                                    <% if (canChangeFiledPatient) { %></details><% } %>
                                     <%}%>
                                     <input type="button" class=" btn btn-light btn-sm" id="createNewDemo" value="<fmt:message key="dms.incomingDocs.createNewDemographic"/>"
                                            onclick="popup(700,960,'${pageContext.servletContext.contextPath}/demographic/ViewDemographicAddARecordHtm','demographic')">
@@ -940,6 +968,9 @@
         </tr>
     </table>
 </div>
+<c:if test="${pageScope.mycarlosSendDialog}">
+    <%@ include file="/WEB-INF/jsp/documentManager/mycarlosSendDialog.jspf" %>
+</c:if>
 
 <script type="text/javascript"
         src="${pageContext.servletContext.contextPath}/library/dompurify/purify.min.js"></script>
@@ -949,6 +980,12 @@
         src="${pageContext.servletContext.contextPath}/share/javascript/oscarMDSIndex.js"></script>
 <script type="text/javascript" src="showDocument.js"></script>
 <script type="text/javascript" src="${pageContext.servletContext.contextPath}/share/javascript/csrfTokenFetch.js"></script>
+<c:if test="${pageScope.mycarlosSendDialog}">
+    <%-- In the inbox, which does not run this page's scripts, the host pages load these too. The version
+         query is set by mycarlosSendDialog.jspf above. --%>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/demographic/mycarlos-send.js?v=${carlos:forUriComponent(mycarlosSendVersion)}"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/demographic/mycarlos-send-dialog.js?v=${carlos:forUriComponent(mycarlosSendVersion)}"></script>
+</c:if>
 <script type="text/javascript">
     /**
      * Override removeLink for the single-document popup view.
@@ -983,94 +1020,7 @@
         showPDF('<%=docId%>', contextpath);
     }
 
-    function setupDemoAutoCompletion() {
-        var inputEl = document.getElementById('autocompletedemo<%=docId%>');
-        var dropdownEl = document.getElementById('autocomplete_choices<%=docId%>');
-        var activeOnlyEl = document.getElementById('activeOnly<%=docId%>');
-        if (!inputEl || !dropdownEl) return;
-
-        inputEl.setAttribute('autocomplete', 'off');
-        var abortCtrl = null;
-
-        inputEl.addEventListener('input', function () {
-            var term = inputEl.value.trim();
-            // Clear any previous demographic selection to prevent saving against wrong chart
-            document.getElementById('demofind<%=docId%>').value = '';
-            document.getElementById('demofindName<%=docId%>').value = '';
-            ['save<%=docId%>', 'saveNext<%=docId%>', 'msgBtn_<%=docId%>', 'mainTickler_<%=docId%>', 'mainEchart_<%=docId%>', 'mainMaster_<%=docId%>', 'mainApptHistory_<%=docId%>']
-                .forEach(function(id) {
-                    var el = document.getElementById(id);
-                    if (el) el.disabled = true;
-                });
-            if (term.length < 2) {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-                return;
-            }
-            var activeOnly = activeOnlyEl ? activeOnlyEl.checked : true;
-            var url = '${pageContext.servletContext.contextPath}/demographic/SearchDemographic';
-            var csrfToken = getCsrfToken();
-            var body = 'jqueryJSON=true&activeOnly=' + encodeURIComponent(String(activeOnly)) + '&term=' + encodeURIComponent(term);
-            if (abortCtrl) { abortCtrl.abort(); }
-            abortCtrl = new AbortController();
-            fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'CSRF-TOKEN': csrfToken
-                },
-                body: body,
-                credentials: 'same-origin',
-                signal: abortCtrl.signal
-            })
-                .then(function (r) { return r.json(); })
-                .then(function (items) {
-                    dropdownEl.innerHTML = '';
-                    if (!items || items.length === 0) {
-                        dropdownEl.style.display = 'none';
-                        return;
-                    }
-                    items.forEach(function (item) {
-                        var div = document.createElement('div');
-                        div.className = 'ac-item';
-                        div.textContent = item.label;
-                        div.addEventListener('mousedown', function (e) {
-                            e.preventDefault();
-                            inputEl.value = item.label;
-                            document.getElementById('demofind<%=docId%>').value = item.value;
-                            document.getElementById('demofindName<%=docId%>').value = item.formattedName;
-                            selectedDemos.push(item.label);
-                            if (item.providerNo !== undefined && item.providerNo !== null && item.providerNo !== '' && item.providerNo !== 'null') {
-                                addDocToList(item.providerNo, item.provider + ' (MRP)', '<%=docId%>');
-                            }
-                            // enable Save button whenever a selection is made
-                            document.getElementById('save<%=docId%>').disabled = false;
-                            document.getElementById('saveNext<%=docId%>').disabled = false;
-                            document.getElementById('msgBtn_<%=docId%>').disabled = false;
-                            document.getElementById('mainTickler_<%=docId%>').disabled = false;
-                            document.getElementById('mainEchart_<%=docId%>').disabled = false;
-                            document.getElementById('mainMaster_<%=docId%>').disabled = false;
-                            document.getElementById('mainApptHistory_<%=docId%>').disabled = false;
-                            dropdownEl.innerHTML = '';
-                            dropdownEl.style.display = 'none';
-                        });
-                        dropdownEl.appendChild(div);
-                    });
-                    dropdownEl.style.display = 'block';
-                })
-                .catch(function () {});
-        });
-
-        inputEl.addEventListener('blur', function () {
-            setTimeout(function () {
-                dropdownEl.innerHTML = '';
-                dropdownEl.style.display = 'none';
-            }, 200);
-        });
-    }
-
-    setupDemoAutoCompletion();
+    setupDemoAutoCompletion('<carlos:encode value='<%= docId %>' context="javaScriptBlock"/>', contextpath);
 
     function setupProviderAutoCompletion() {
         var inputEl = document.getElementById('autocompleteprov<%=docId%>');

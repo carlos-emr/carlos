@@ -41,6 +41,9 @@ class DSGuideline2ActionUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
         when(security.hasPrivilege(user, "_eChart", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         ReflectionTestUtils.setField(action, "dsService", service);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         request.setParameter("provider_no", "42");
@@ -138,5 +141,13 @@ class DSGuideline2ActionUnitTest extends CarlosUnitTestBase {
     void shouldNotShowValues_whenConditionHasNoModule() {
         assertFalse(action.new ConditionResult(new DSCondition(), null, null).isValuesShown());
         assertFalse(action.new ConditionResult(null, null, null).isValuesShown());
+    }
+
+    @Test
+    void shouldRefuseEvaluation_whenTheChartIsLocked() {
+        request.setParameter("demographic_no", "101");
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);
+        assertThrows(SecurityException.class, () -> action.execute());
+        verifyNoInteractions(service);
     }
 }

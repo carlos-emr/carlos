@@ -535,7 +535,7 @@ class EmailSend2ActionUnitTest extends EmailWorkflowUnitTestBase {
             assertThat(sent.getDemographicNo()).isEqualTo(10001);
             assertThat(sent.getAttachments()).extracting(EmailAttachment::getDocumentId).containsExactly(501);
             verify(ownership).allBelongToDemographic(Map.of(DocumentType.EFORM, List.of(501)), 10001);
-            verify(eformDataManager).removeEFormData(any(), eq("20001"));
+            verify(eformDataManager).removeEFormData(any(), eq(20001), eq(10001));
         }
 
         @Test

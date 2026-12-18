@@ -33,12 +33,10 @@ package io.github.carlos_emr.carlos.eform.actions;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.io.FilenameUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
@@ -48,6 +46,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
+import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -85,36 +86,67 @@ public class DelImage2Action extends ActionSupport {
             return NONE;
         }
         
-        // Use FilenameUtils.getName to extract just the filename, removing any path components
-        String sanitizedFilename = FilenameUtils.getName(imgname);
-        
-        String imgpath = CarlosProperties.getInstance().getEformImageDirectory();
-        
-        // Construct the file using the base directory and sanitized filename only
-        File imageDir = new File(imgpath);
-        // the basename is containment-checked by validateExistingPath below, before Files.delete.
-        // nosemgrep: carlos.httpservlet-path-traversal
-        File image = new File(imageDir, sanitizedFilename);
-        
         try {
-            // Validate using PathValidationUtils to ensure the path is within the expected directory
-            image = PathValidationUtils.validateExistingPath(image, imageDir);
+            String sanitizedFilename = PathValidationUtils.validatePathComponent(imgname, "image name");
+            File imageDir = PathValidationUtils.resolveConfiguredDirectory(
+                    CarlosProperties.getInstance().getEformImageDirectory(), "eForm images");
+            File image = PathValidationUtils.validateGeneratedChildPath(sanitizedFilename, imageDir);
+            String pdfPage = EFormPdfPages.canonicalPageName(sanitizedFilename);
+            if (pdfPage == null) {
+                try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
+                    deleteRegularImage(image, imageDir);
+                }
+                return SUCCESS;
+            }
 
-            // Delete the file
-            Path imagePath = image.toPath();
-            Files.delete(imagePath);
+            // Scan templates and date-bounded filed snapshots outside the publication lock so large
+            // eform_data tables do not stall concurrent image uploads or imports.
+            EFormDao eFormDao = SpringUtils.getBean(EFormDao.class);
+            EFormDao.ImageReferenceStatus refStatus = eFormDao.checkImageReferences(
+                    pdfPage, EFormPdfPages.pageDate(pdfPage), EFormDao.DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS);
+            if (refStatus == EFormDao.ImageReferenceStatus.REFERENCED) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
+            if (refStatus == EFormDao.ImageReferenceStatus.SCAN_LIMIT_EXCEEDED) {
+                response.sendError(HttpServletResponse.SC_CONFLICT,
+                        "Too many filed eForms since this PDF page was created to verify deletion synchronously");
+                return NONE;
+            }
+            boolean inUse;
+            try (var _ = EFormImagePublicationLock.acquire(imageDir)) {
+                // Re-validate and re-check templates under the lock; a concurrent PDF save
+                // holds the same lock until its template commit or rollback.
+                image = PathValidationUtils.validateExistingPath(image, imageDir);
+                inUse = eFormDao.referencesTemplateImage(pdfPage);
+                if (!inUse) {
+                    deleteRegularImage(image, imageDir);
+                }
+            }
+            if (inUse) {
+                response.sendError(HttpServletResponse.SC_CONFLICT, "An eForm still uses this PDF page");
+                return NONE;
+            }
 
         } catch (SecurityException _) {
             // Path validation failed: the name did not resolve inside the image directory.
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid image name");
             return NONE;
         } catch (IOException e) {
-            MiscUtils.getLogger().error("Error deleting the image file: " + imgpath, e);
+            MiscUtils.getLogger().error("Image deletion failed ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "the image could not be deleted");
             return NONE;
         }
         
         return SUCCESS;
+    }
+
+    private static void deleteRegularImage(File image, File directory) throws IOException {
+        var validated = PathValidationUtils.validateExistingPath(image, directory).toPath();
+        if (!Files.isRegularFile(validated, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new SecurityException("Expected a regular image file");
+        }
+        Files.delete(validated);
     }
 
     /**

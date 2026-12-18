@@ -159,7 +159,8 @@ body {
 .pages {
     display: flex;
     flex-direction: column;
-    align-items: center;
+    /* Keep the left edge reachable when a zoomed page exceeds the viewport. */
+    align-items: safe center;
     gap: 20px;
     padding: 20px 12px 60px;
 }
@@ -169,12 +170,11 @@ body {
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
-    max-width: 100%;
 }
 
 .page img {
     display: block;
-    max-width: min(920px, 100%);
+    max-width: none;
     height: auto;
     /* A page that has not loaded yet still needs height, or the lazy loader sees every
        page as on-screen at once and requests the whole document immediately. */
@@ -186,9 +186,7 @@ body {
    ones after it out of the lazy loader's window, so a jump to the end of a long fax showed
    blank pages until the next scroll. */
 .page img.pending {
-    /* No percentage here: .page shrink-wraps its image, so 100% would resolve against the
-       placeholder itself. max-width above still keeps it inside a narrow window. */
-    width: min(var(--page-placeholder-width, 816px), 920px);
+    width: var(--page-placeholder-width, 816px);
     aspect-ratio: 8.5 / 11;
     min-height: 0;
 }

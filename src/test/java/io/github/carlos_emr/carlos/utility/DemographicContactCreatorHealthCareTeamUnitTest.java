@@ -86,6 +86,18 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
     }
 
     @Test
+    void shouldLeaveDetailsEmptyForMalformedAndOverflowingDirectoryLinks() {
+        var invalid = link(DemographicContact.TYPE_CONTACT, "invalid");
+        var overflow = link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "999999999999999");
+        var team = DemographicContactCreator.addContactDetailsToDemographicContact(
+                new ArrayList<>(List.of(invalid, overflow)));
+        assertThat(team).hasSize(2).allSatisfy(member -> {
+            assertThat(member.getDetails()).isNull();
+            assertThat(member.getContactName()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("should leave details empty instead of throwing when a link's target row is gone")
     void shouldLeaveDetailsEmpty_whenTargetRowIsMissing() {
         ProfessionalContact present = new ProfessionalContact();
@@ -140,4 +152,16 @@ class DemographicContactCreatorHealthCareTeamUnitTest extends CarlosUnitTestBase
         assertThat(specialistLink.getDetails()).isNull();
         assertThat(specialistLink.getContactName()).isNull();
     }
+    @Test
+    void shouldKeepTheDirectoryExtension_forPickerAndListDisplay() {
+        ProfessionalSpecialist entry = specialist(false);
+        entry.setPhoneNumber("604-555-0100 x22");
+        when(specialists.find(17)).thenReturn(entry);
+        var link = DemographicContactCreator.addContactDetailsToDemographicContact(
+                link(DemographicContact.TYPE_PROFESSIONALSPECIALIST, "17"));
+        assertThat(link.getDetails().getWorkPhone()).isEqualTo("604-555-0100");
+        assertThat(link.getDetails().getWorkPhoneExtension()).isEqualTo("22");
+        assertThat(link.getDetails().workPhoneForDisplay()).isEqualTo("604-555-0100 ext. 22");
+    }
+
 }

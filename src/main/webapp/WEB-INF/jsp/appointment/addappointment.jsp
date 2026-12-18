@@ -106,11 +106,8 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Facility" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProviderManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -136,6 +133,8 @@ Ontario, Canada
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<% pageContext.setAttribute("appointmentLocale", io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request)); %>
+<fmt:setLocale value="${appointmentLocale}"/>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (Polish: kliknij przycisk "szukaj"),
@@ -169,7 +168,14 @@ Ontario, Canada
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-    int everyMin = providerPreference.getEveryMin();
+    // A signed-in provider may reach quick booking without a cached preference.
+    // Keep the login defaults local to this view and respect any explicit slot duration.
+    if (providerPreference == null) {
+        providerPreference = new ProviderPreference();
+    }
+    Integer configuredInterval = providerPreference.getEveryMin();
+    int everyMin = configuredInterval != null && configuredInterval > 0
+            ? configuredInterval : new ProviderPreference().getEveryMin();
 
     boolean appointmentTextRetry = Boolean.TRUE.equals(request.getAttribute("appointmentTextRetry"))
             || request.getAttribute("appointmentValidationErrors") != null;
@@ -210,9 +216,8 @@ Ontario, Canada
     ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
 
     String providerNo = loggedInInfo.getLoggedInProviderNo();
-    Facility facility = loggedInInfo.getCurrentFacility();
 
-    List<Program> programs = programManager.getActiveProgramByFacility(providerNo, facility.getId());
+    List<Program> programs = programManager.getActiveProgramDomain(providerNo);
 
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo, "reasonCode");
@@ -220,6 +225,8 @@ Ontario, Canada
 
     int iPageSize = 5;
 
+    AppointmentLocationList appointmentLocations = SpringUtils.getBean(AppointmentLocationResolver.class).load();
+    boolean locationMode = appointmentLocations.isLocationMode();
     ApptData apptObj = ApptUtil.getAppointmentFromSession(request);
 
     CarlosProperties pros = CarlosProperties.getInstance();
@@ -228,25 +235,13 @@ Ontario, Canada
 
     AppointmentStatusMgr apptStatusMgr = new AppointmentStatusMgrImpl();
     List<AppointmentStatus> allStatus = apptStatusMgr.getAllActiveStatus();
-
-    String useProgramLocation = CarlosProperties.getInstance().getProperty("useProgramLocation");
-    String moduleNames = CarlosProperties.getInstance().getProperty("ModuleNames");
-    boolean caisiEnabled = moduleNames != null && org.apache.commons.lang3.StringUtils.containsIgnoreCase(moduleNames, "Caisi");
-    boolean locationEnabled = caisiEnabled && (useProgramLocation != null && useProgramLocation.equals("true"));
-
-    ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
-
-    // The Location List replaces the free-text location only while it has an active item and no
-    // site setup (multisite, scheduleSiteID, CAISI programs) is configured; those keep their controls.
-    AppointmentLocationList appointmentLocations = SpringUtils.getBean(AppointmentLocationResolver.class).load();
-    boolean locationMode = appointmentLocations.isLocationMode();
 %>
 
 <html>
     <head>
         <fmt:message key="appointment.type.reason.length.error" var="typeReasonLengthError"/>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/appointmentTypeReason.js"></script>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/appointmentLocationSelect.js"></script>
+        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosPhoneInput.js"></script>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js"></script>
         <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -1022,13 +1017,9 @@ Ontario, Canada
                     document.getElementById("search_mode").value = "search_hin";
                 }
 
-                //phone xxx-xxx-xxxx with varying delimiters
-                const rePhone = /^\d{3}[-\s.]\d{3}[-\s.]\d{4}$/;
-                if (rePhone.exec(keyVal)) {
-                    const area = keyVal.substring(0, 3);
-                    const p1 = keyVal.substring(4, 7);
-                    const p2 = keyVal.substring(8);
-                    const phone = area + "-" + p1 + "-" + p2;
+                // Unseparated nine- and ten-digit terms are health numbers in this search.
+                const phone = window.carlosPhoneInput?.searchTerm(keyVal);
+                if (!reHIN.test(keyVal) && phone) {
                     keyObj.value = phone;
                     document.getElementById("search_mode").value = "search_phone";
                 }
@@ -1168,7 +1159,9 @@ Ontario, Canada
                     }
 
                     rosterStatus = d.getRosterStatus();
-                    if (rosterStatus == null || rosterStatus.equalsIgnoreCase("RO")) {
+                    if ("NR".equalsIgnoreCase(rosterStatus == null ? "" : rosterStatus.trim())) {
+                        rosterStatus = d.getRosterStatusDisplay(io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+                    } else if (rosterStatus == null || rosterStatus.equalsIgnoreCase("RO")) {
                         rosterStatus = "";
                     }
                 }
@@ -1176,12 +1169,15 @@ Ontario, Canada
         %>
         <%-- Patient status banner: always rendered so JavaScript can show/hide when patient is selected via autocomplete --%>
         <%
-            String statusExp = " null-undefined\n IN-inactive ID-deceased OP-out patient\n NR-not signed\n FS-fee for service\n TE-terminated\n SP-self pay\n TP-third party";
+            String statusExp = "Patient status codes: null-undefined, IN-inactive, ID-deceased, OP-out patient, NR-not signed, FS-fee for service, TE-terminated, SP-self pay, TP-third party.\nEnrolment status codes: RO-rostered, NR-not rostered, TE-terminated, FS-fee for service.";
             boolean showStatusBanner = !patientStatus.equals("") || !rosterStatus.equals("");
         %>
+        <fmt:message key="Appointment.msgRosterStatus" var="rosterStatusLabel"/>
+        <fmt:message key="demographic.enrollementhistory.notrostered" var="rosterNotRosteredLabel"/>
         <div id="patientStatusBanner" class="alert alert-info alert-dismissible"
              title='<carlos:encode value='<%= statusExp %>' context="htmlAttribute"/>'
-             data-roster-label="<fmt:message key="Appointment.msgRosterStatus"/>"
+             data-roster-label="${carlos:forHtmlAttribute(rosterStatusLabel)}"
+             data-roster-not-rostered="${carlos:forHtmlAttribute(rosterNotRosteredLabel)}"
              style="<%= showStatusBanner ? "" : "display:none" %>" role="alert">
             <span id="patientStatusText"><carlos:encode value='<%= patientStatus %>' context="html"/>&nbsp;<fmt:message key="Appointment.msgRosterStatus"/>:&nbsp;<carlos:encode value='<%= rosterStatus %>' context="html"/></span>
             <button type="button" class="btn-close" onclick="this.closest('.alert').style.display='none'" aria-label="Close"></button>
@@ -1341,7 +1337,7 @@ Ontario, Canada
                                         <c:when test="${ not empty reasonCodes  }">
                                             <c:forEach items="${ reasonCodes.items }" var="reason">
                                                 <c:if test="${ reason.active }">
-                                                    <option value="${ reason.id }" id="${ reason.value }">
+                                                    <option value="${carlos:forHtmlAttribute(reason.id)}" id="${carlos:forHtmlAttribute(reason.value)}">
                                                         ${carlos:forHtml(reason.label)}
                                                     </option>
                                                 </c:if>
@@ -1373,7 +1369,7 @@ Ontario, Canada
                         %>
                         <div class="mb-2 row">
                             <%-- The label names whichever location control this clinic's setup shows. --%>
-                            <label class="col-sm-4 col-form-label" for="<%= bMultisites ? "location" : locationEnabled ? "locationSite" : locationMode ? "locationCode" : "locationText" %>"
+                            <label class="col-sm-4 col-form-label" for="<%= bMultisites ? "location" : locationMode ? "locationCode" : "locationText" %>"
                                    id="apptLocationLabel"><fmt:message key="Appointment.formLocation"/>:</label>
                             <div class="col-sm-8">
                                 <% if (bMultisites) { %>
@@ -1393,24 +1389,6 @@ Ontario, Canada
                                             style="background-color: <%=safeBgColorAttr%>" <%=s.getName().equals(loc) ? "selected" : "" %>><carlos:encode value='<%= s.getName() %>' context="html"/>
                                     </option>
                                     <% } %>
-                                </select>
-                                <% } else if (locationEnabled) { %>
-                                <select id="locationSite" aria-labelledby="apptLocationLabel" name="location" class="form-select form-select-sm">
-                                    <%
-                                        String sessionLocation = "";
-                                        ProgramProvider programProvider = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-                                        if (programProvider != null && programProvider.getProgram() != null) {
-                                            sessionLocation = programProvider.getProgram().getId().toString();
-                                        }
-                                        if (programs != null && !programs.isEmpty()) {
-                                            for (Program program : programs) {
-                                                String description = StringUtils.isBlank(program.getLocation()) ? program.getName() : program.getLocation();
-                                    %>
-                                    <option value="<%=program.getId()%>" <%=program.getId().toString().equals(sessionLocation) ? "selected='selected'" : ""%>><carlos:encode value='<%= description %>' context="html"/>
-                                    </option>
-                                    <% }
-                                    }
-                                    %>
                                 </select>
                                 <% } else if (locationMode) {
                                     // A re-render (patient search) starts on what the form posted, as an option value.
@@ -1561,6 +1539,35 @@ Ontario, Canada
                                 </div>
                             </div>
                         </div>
+                        <%-- #5887: the same switch as the reminder job (yes, true or on). --%>
+                        <% if (pros.isPropertyActive("emailApptReminder")) { %>
+                        <div class="mb-2 row">
+                            <label class="col-sm-4 col-form-label" for="emailPt"><fmt:message key="Appointment.formEmailReminder"/>:</label>
+                            <div class="col-sm-8">
+                                <div class="form-check mt-1">
+                                    <%-- #5887: emailPtShown tells the action the box was on this form. --%>
+                                    <input type="checkbox" class="form-check-input" name="emailPt" id="emailPt" value="email reminder"
+                                           <% if (io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request)) { %>checked<% } %>>
+                                    <input type="hidden" name="emailPtShown" value="1">
+                                </div>
+                            </div>
+                        </div>
+                        <% } %>
+                        <%-- #884: the Text Reminder box, on the switch the reminder job reads for texts. smsPtShown
+                             plays the part emailPtShown plays for the email box. --%>
+                        <% if (pros.isPropertyActive(io.github.carlos_emr.carlos.appointment.reminder.SmsReminderChannel.ENABLED_PROPERTY)) { %>
+                        <div class="mb-2 row">
+                            <label class="col-sm-4 col-form-label" for="smsPt"><fmt:message key="Appointment.formTextReminder"/>:</label>
+                            <div class="col-sm-8">
+                                <div class="form-check mt-1">
+                                    <input type="checkbox" class="form-check-input" name="smsPt" id="smsPt" value="text reminder"
+                                           <% if (io.github.carlos_emr.carlos.appointment.reminder.AppointmentReminderChoice.isTicked(request,
+                                                   io.github.carlos_emr.carlos.appointment.reminder.ReminderChannel.SMS)) { %>checked<% } %>>
+                                    <input type="hidden" name="smsPtShown" value="1">
+                                </div>
+                            </div>
+                        </div>
+                        <% } %>
                     </div>
                 </div>
                 <input type="hidden" name="orderby" value="last_name, first_name">

@@ -30,8 +30,10 @@ const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
-const labels = { draftSavingLabel: 'Saving draft...', draftSaveFailedLabel: 'Draft failed; retrying.',
-  draftSaveConflictLabel: recoveryMessage, draftSavedLabel: 'Draft saved' };
+const labels = { noteLockLostLabel: 'Your note lock has been lost.', draftSavingLabel: 'Saving draft...', draftSaveFailedLabel: 'Draft failed; retrying.',
+  draftSaveConflictLabel: recoveryMessage, draftSavedLabel: 'Draft saved',
+  draftUnsavedChangesLabel: 'Draft has unsaved changes.',
+  noteLockReleaseFailedLabel: 'Your note lock could not be released.' };
 const renderLabels = source => source.replace(/\$\{carlos:forJavaScriptBlock\((\w+)\)\}/g,
   (_, key) => { assert.ok(labels[key]); return labels[key]; });
 
@@ -81,6 +83,8 @@ function modern() {
   };
   vm.createContext(context);
   // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    function advanceDraftEditor('),
+    modernSource.indexOf('    function finishChangeToView(')), context);
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
   // Checking the lock again after a late release asks the server; here that check ends at once.
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
@@ -191,14 +195,17 @@ test('a native timeout releases serialization even if updating the failure statu
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
-test('explicit native XHR cancellation stays silent and a stale timeout does not establish a retry baseline', () => {
+test('a cancelled first native autosave retries reverted text once without reporting a stale timeout', () => {
   const h = modernNativeAjax(); h.context.origCaseNote = '';
   h.context.backup(); const first = h.nativeRequests[0]; h.context.clearAutoSaveTimer();
   assert.equal(first.aborted, true); first.ontimeout();
   assert.notEqual(h.status.attributes['data-autosave-state'], 'failed');
-  assert.equal(h.context.acknowledgedDrafts.get(h.editor), undefined);
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).needsRetry, true);
   h.editor.value = ''; h.context.backup();
-  assert.equal(h.nativeRequests.length, 1); assert.equal(h.diagnostics.length, 0);
+  assert.equal(h.nativeRequests.length, 2);
+  assert.equal(new URLSearchParams(h.nativeRequests[1].body).get('note'), '');
+  h.nativeRequests[1].finish(); h.context.backup();
+  assert.equal(h.nativeRequests.length, 2); assert.equal(h.diagnostics.length, 0);
 });
 
 for (const code of [0, 400, 403, 500]) {
@@ -398,6 +405,51 @@ test('modern cleared text is submitted and saved is announced only after acknowl
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
+for (const noteId of ['0', '501']) {
+  test(`opening a recovered draft for note ${noteId} requires an explicit save before switching`, () => {
+    const h = modern();
+    const events = [];
+    const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp'), 'utf8');
+    assert.match(jsp, /data-restored-draft-pending="[^\n]+cform\.isRestoredDraftPending\(\)/);
+    const script = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/chartNotes.js'), 'utf8');
+    const start = script.indexOf('    caseNote = "caseNote_note" + data.savedId;');
+    const end = script.indexOf("    if (data.locked === 'true')", start);
+    assert.ok(start > 0 && end > start);
+    const render = pending => {
+      h.context.data = {savedId: noteId, restoredDraftPending: String(pending)};
+      vm.runInContext('{' + script.slice(start, end) + '}', h.context);
+    };
+    h.editor.parentNode = {id: 'n' + noteId};
+    h.elements['caseNote_note' + noteId] = h.editor;
+    h.context.document.forms.caseManagementEntryForm.noteId.value = noteId;
+    let confirmSave = false;
+    let saved;
+    Object.assign(h.context, {
+      noteIssuesChanged: false, unsavedNoteWarning: 'Save?', deferNoteSaveUntilIssues: () => false,
+      confirm: message => { events.push(message); return confirmSave; },
+      ajaxSaveNote: (_sig, id, text, done) => { events.push([id, text]); saved = done; return true; },
+      finishChangeToView: (_id, saving) => events.push(saving ? 'saved' : 'discarded'),
+    });
+    vm.runInContext(modernSource.slice(modernSource.indexOf('    function changeToView('),
+      modernSource.indexOf('    function notePrintButton(')), h.context);
+    render(true);
+    h.context.backup();
+    assert.equal(h.requests.length, 0, 'a recovered draft already has a backup');
+    const leave = () => h.context.changeToView(h.context.caseNote, () => events.push('switched'));
+    assert.equal(leave(), false);
+    assert.deepEqual(events, ['Save?'], 'declining keeps the draft');
+    confirmSave = true;
+    assert.equal(leave(), false);
+    saved(false);
+    assert.deepEqual(events, ['Save?', 'Save?', [noteId, h.editor.value]], 'a failed save keeps the draft');
+    assert.equal(leave(), false);
+    saved(true);
+    assert.deepEqual(events.slice(-2), ['saved', 'switched']);
+    render(false);
+    assert.equal(leave(), true, 'ordinary unchanged text needs no prompt');
+  });
+}
+
 test('periodic backup replaces an acknowledged nonempty draft when the clinician reverts a new note to empty', () => {
   const h = modern(); h.context.origCaseNote = ''; h.editor.value = '';
   h.context.backup();
@@ -442,13 +494,43 @@ test('a failed initial request remains retryable after the clinician reverts its
   assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), '');
 });
 
+test('cancelling an in-flight draft retries the last acknowledged text if the editor stays open', () => {
+  const h = modern(); h.context.origCaseNote = '';
+  h.editor.value = 'Recovered'; h.context.backup();
+  h.requests[0].options.onSuccess(ack()); h.requests[0].options.onComplete();
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  h.editor.value = 'Recovered'; h.context.backup();
+  assert.equal(h.requests.length, 3);
+  assert.equal(new URLSearchParams(h.requests[2].options.postBody).get('note'), 'Recovered');
+  h.requests[2].options.onSuccess(ack()); h.requests[2].options.onComplete();
+  h.context.backup();
+  assert.equal(h.requests.length, 3);
+});
+
+test('first autosave cancelled by a failed explicit save retries only for its original note', () => {
+  const h = modern(); h.context.origCaseNote = 'Original';
+  const note = h.context.document.forms.caseManagementEntryForm.noteId;
+  const originalId = note.value;
+  h.editor.value = 'Possibly committed'; h.context.backup();
+  h.context.clearAutoSaveTimer();
+  note.value = '502'; h.editor.value = 'Original'; h.context.backup();
+  assert.equal(h.requests.length, 1, 'the retry must not follow the textarea to a different note');
+  note.value = originalId; h.context.backup();
+  assert.equal(h.requests.length, 2);
+  assert.equal(new URLSearchParams(h.requests[1].options.postBody).get('note'), 'Original');
+  h.requests[1].options.onSuccess(ack()); h.requests[1].options.onComplete(); h.context.backup();
+  assert.equal(h.requests.length, 2);
+});
+
 test('cancelled and replaced editor requests cannot create a draft baseline for a new pristine editor', () => {
   const h = modern(); h.context.origCaseNote = '';
   h.context.backup(); const cancelled = h.requests[0]; h.context.clearAutoSaveTimer();
-  h.editor.value = ''; cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
+  h.elements.editor = { value: '' };
+  cancelled.options.onSuccess(ack()); cancelled.options.onComplete();
   h.context.backup();
   assert.equal(h.requests.length, 1, 'an explicitly cancelled response is not an acknowledgment');
-  h.editor.value = 'Previous editor text'; h.context.backup();
+  h.elements.editor.value = 'Previous editor text'; h.context.backup();
   const previous = h.requests[1];
   h.elements.editor = { value: '' };
   previous.options.onSuccess(ack()); previous.options.onComplete(); h.context.backup();
@@ -519,7 +601,7 @@ test('modern acknowledgments accept empty response bytes when the transport has 
   assert.equal(h.status.attributes['data-autosave-state'], 'saved');
 });
 
-function legacy() {
+function legacy(ownsLock = true) {
   const status = statusElement();
   const editor = { value: 'Legacy H&P + clinical text' };
   const requests = [];
@@ -537,7 +619,8 @@ function legacy() {
     abort() { this.aborted = true; this.onabort(); }
   }
   const context = {
-    document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor },
+    document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor,
+      forms: { caseManagementEntryForm: { elements: { encounterDraftId: {value: ''}, encounterDraftEditor: {value: 'editor'} } } } },
     XMLHttpRequest: FakeXhr, clearTimeout: id => activeTimers.delete(id),
     setTimeout: fn => { timers.push(fn); activeTimers.set(timers.length, fn); return timers.length; },
     URL, window: { XMLHttpRequest: FakeXhr, location: { href: 'https://clinic.example/carlos/CaseManagementEntry' },
@@ -550,8 +633,41 @@ function legacy() {
     .replace(/var demographicNo = [\s\S]+?XMLHttpRequestObject.send\(/,
       "var demographicNo = '101'; var noteId = '0'; var programId = '11'; var chartContext = 'valid'; XMLHttpRequestObject.send(");
   vm.createContext(context); vm.runInContext(renderLabels(source), context);
+  context.legacyNoteLockOwned = ownsLock;
   return { context, status, editor, requests, timers, activeTimers, listeners };
 }
+
+for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]) {
+  for (const opened of ['', '41']) {
+    test(`${name} autosave posts the ${opened ? 'opened' : 'empty'} draft identity and follows the replacement`, () => {
+      const h = harness();
+      const form = h.context.document.forms.caseManagementEntryForm;
+      form.elements = {encounterDraftId: {value: opened}, encounterDraftEditor: {value: 'editor.1'}};
+      const requests = h.nativeRequests ?? h.requests;
+      h.context.autoSave();
+      assert.equal(new URLSearchParams(requests[0].body).get('encounterDraftEditor'), 'editor.1');
+      assert.deepEqual(new URLSearchParams(requests[0].body).getAll('encounterDraftId'), [opened]);
+      if (h.nativeRequests) {
+        requests[0].responseHeaders = {'x-carlos-encounter-draft-id': '42'};
+        requests[0].finish();
+      } else {
+        requests[0].finish(200, {'X-Carlos-Encounter-Draft-Id': '42'});
+      }
+      h.editor.value += ' extra text &encounterDraftId=99';
+      h.context.autoSave();
+      assert.equal(new URLSearchParams(requests[1].body).get('encounterDraftEditor'), 'editor.1');
+      assert.deepEqual(new URLSearchParams(requests[1].body).getAll('encounterDraftId'), ['42']);
+    });
+  }
+}
+
+test('opening the classic form for reading neither autosaves nor starts an autosave timer', () => {
+  const h = legacy(false);
+  h.context.setTimer();
+  h.context.autoSave();
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.timers.length, 0);
+});
 
 for (const code of [0, 403, 500]) {
   test(`legacy HTTP ${code} failure is visible and retries once without losing text or scheduling duplicate timers`, () => {
@@ -702,6 +818,261 @@ test('both editors expose an atomic polite status region', () => {
   }
 });
 
+// The classic editor's Edit and Cancel buttons (#6132). The page script is loaded as the JSP ships it,
+// with its server-rendered values filled in.
+function classicEditor({ ownedAtRender = false, attemptAtRender = '' } = {}) {
+  const requests = [];
+  const closed = [];
+  const alerts = [];
+  class FakeXhr {
+    constructor() { this.readyState = 0; this.status = 0; this.responseText = ''; requests.push(this); }
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader() {}
+    send(body) { this.body = body; }
+    answer(status, json) { this.status = status; this.responseText = typeof json === 'string' ? json : JSON.stringify(json);
+      this.readyState = 4; this.onreadystatechange(); }
+  }
+  const fields = [{ disabled: true }, { disabled: true }];
+  const edit = { disabled: false, hidden: false };
+  const note = { readOnly: true, value: 'text', focused: false, focus() { this.focused = true; } };
+  const attemptField = { value: '' };
+  const timers = [];
+  let draws = 0;
+  // A distinct, repeatable "random" draw per attempt.
+  const crypto = { getRandomValues(bytes) { draws += 1; for (let i = 0; i < bytes.length; i += 1) bytes[i] = (draws * 37 + i * 11) & 255; return bytes; } };
+  const context = {
+    alert: message => alerts.push(message), URL,
+    XMLHttpRequest: FakeXhr, clearTimeout() {}, setTimeout: fn => { timers.push(fn); return timers.length; },
+    document: {
+      getElementById: id => ({ editLegacyNote: edit, caseNote_note: note, editAttemptField: attemptField }[id] || { setAttribute() {} }),
+      querySelectorAll: () => fields,
+    },
+    window: { XMLHttpRequest: FakeXhr, close: () => closed.push('closed'), opener: null, crypto,
+      location: { href: 'https://clinic.example/carlos/CaseManagementEntry' }, addEventListener() {} },
+  };
+  const fill = text => renderLabels(text)
+    .replace(/<%=request\.getContextPath\(\) %>/g, '/carlos')
+    .replace(/var demographicNo = '\$\{carlos:forJavaScript\(param\.demographicNo\)\}';/, "var demographicNo = '101';")
+    .replace(/var noteId = '<carlos:encode[\s\S]+?<%--[\s\S]+?--%>/, "var noteId = '5009';")
+    .replace(/var chartContext = '<%=[\s\S]+?%>';/, "var chartContext = 'valid';")
+    .replace(/var legacyEditAttempt = '<%=[\s\S]+?%>';/, `var legacyEditAttempt = '${attemptAtRender}';`);
+  const first = legacySource.indexOf('        var XMLHttpRequestObject = false;');
+  const second = legacySource.indexOf('        function init() {', first);
+  const third = legacySource.indexOf('        function restore() {', second);
+  vm.createContext(context);
+  vm.runInContext(fill(legacySource.slice(first, second)) + fill(legacySource.slice(second, third)), context);
+  context.noteLockOwnedAtRender = ownedAtRender;
+  const submitted = [];
+  const form = { elements: { method: { value: 'save' } }, submit() { submitted.push(this.elements.method.value); } };
+  return { context, requests, closed, alerts, fields, edit, note, timers, form, submitted, attemptField };
+}
+
+const fields = request => new URLSearchParams(request.body);
+const GRANTED = { isNoteEdited: 'unlocked', ownedBySession: true, lockTaken: true };
+
+test('Edit takes the lock and starts editing only once this session owns it', () => {
+  const h = classicEditor();
+  h.context.takeNoteLock();
+  assert.equal(h.requests.length, 1);
+  assert.equal(fields(h.requests[0]).get('method'), 'isNoteEdited');
+  // The page says it is the one asking, so the server can refuse a reload when its form is gone.
+  assert.equal(fields(h.requests[0]).get('classicEdit'), 'true');
+  // The attempt's identity, which Cancel names later.
+  assert.match(fields(h.requests[0]).get('editAttempt'), /^[0-9a-f]{32}$/);
+  assert.equal(h.note.readOnly, true, 'nothing is editable while the request is in flight');
+  h.requests[0].answer(200, GRANTED);
+  assert.equal(h.note.readOnly, false);
+  assert.ok(h.fields.every(field => field.disabled === false));
+  assert.equal(h.edit.hidden, true);
+  assert.equal(h.timers.length, 1, 'autosave starts');
+  assert.equal(h.attemptField.value, fields(h.requests[0]).get('editAttempt'), 'the form carries the attempt into a Save');
+});
+
+test('Edit refused as stale or while another note is open keeps the page read-only and says so', () => {
+  for (const state of ['stale', 'editorOpen', 'other', 'reload']) {
+    const h = classicEditor();
+    h.context.takeNoteLock();
+    h.requests[0].answer(200, { isNoteEdited: state, ownedBySession: false, lockTaken: false });
+    assert.equal(h.note.readOnly, true, state);
+    assert.deepEqual(h.alerts, [labels.noteLockLostLabel], state);
+    assert.equal(h.edit.disabled, false, 'Edit can be tried again');
+    assert.equal(h.timers.length, 0);
+  }
+});
+
+test('a retried Edit repeats an attempt whose answer was lost, and a refused Edit starts a new one', () => {
+  const h = classicEditor();
+  h.context.takeNoteLock();
+  const first = fields(h.requests[0]).get('editAttempt');
+  h.requests[0].answer(0, '');
+  assert.equal(h.note.readOnly, true);
+  assert.equal(h.edit.disabled, false);
+  h.context.takeNoteLock();
+  assert.equal(fields(h.requests[1]).get('editAttempt'), first, 'the server may have granted it: the same attempt asks again');
+  h.requests[1].answer(200, { isNoteEdited: 'other', ownedBySession: false, lockTaken: false });
+  h.context.takeNoteLock();
+  const third = fields(h.requests[2]).get('editAttempt');
+  assert.match(third, /^[0-9a-f]{32}$/);
+  assert.notEqual(third, first, 'a refused attempt took nothing');
+});
+
+test('Cancel while Edit is in flight waits, releases the lock Edit took, and closes only afterwards', () => {
+  const h = classicEditor();
+  h.context.takeNoteLock();
+  assert.equal(h.context.cancelLegacyNote(h.form), false, 'the form is not submitted');
+  assert.deepEqual(h.closed, [], 'the window stays open until the answer is in');
+  assert.equal(h.requests.length, 1, 'no release before the lock is known');
+  h.requests[0].answer(200, GRANTED);
+  // A cancelled reader never starts editing.
+  assert.equal(h.note.readOnly, true);
+  assert.equal(h.timers.length, 0);
+  assert.equal(h.requests.length, 2);
+  const release = fields(h.requests[1]);
+  assert.equal(release.get('method'), 'releaseNoteLock');
+  assert.equal(release.get('noteId'), '5009');
+  assert.equal(release.get('demographicNo'), '101');
+  assert.equal(release.get('editAttempt'), fields(h.requests[0]).get('editAttempt'), 'Cancel names the attempt Edit sent');
+  assert.equal(release.get('classicEdit'), null, 'only the Edit request carries it');
+  assert.equal(h.requests[1].method, 'POST');
+  assert.deepEqual(h.closed, [], 'closed only after the release answers');
+  h.requests[1].answer(200, { releaseNoteLock: 'released' });
+  assert.deepEqual(h.closed, ['closed']);
+  assert.deepEqual(h.alerts, []);
+});
+
+test('Cancel while Edit is in flight releases nothing when Edit was refused or took no lock', () => {
+  for (const answer of [
+    [200, { isNoteEdited: 'user', ownedBySession: true, lockTaken: false }],
+    [200, { isNoteEdited: 'other', ownedBySession: false, lockTaken: false }],
+    [200, { isNoteEdited: 'editorOpen', ownedBySession: false, lockTaken: false }],
+  ]) {
+    const h = classicEditor();
+    h.context.takeNoteLock();
+    h.context.cancelLegacyNote(h.form);
+    h.requests[0].answer(...answer);
+    assert.equal(h.requests.length, 1, JSON.stringify(answer));
+    assert.deepEqual(h.closed, ['closed'], JSON.stringify(answer));
+    assert.equal(h.note.readOnly, true);
+  }
+});
+
+test('Cancel while Edit is in flight asks the server to settle the attempt when the Edit answer is lost', () => {
+  for (const [lost, settled] of [
+    [[0, ''], 'released'], [[403, 'Forbidden'], 'notHeld'], [[500, 'Server error'], 'cancelled'], [[200, 'not json'], 'notHeld'],
+  ]) {
+    const h = classicEditor();
+    h.context.takeNoteLock();
+    h.context.cancelLegacyNote(h.form);
+    h.requests[0].answer(...lost);
+    assert.equal(h.requests.length, 2, `${JSON.stringify(lost)}: the server knows whether this attempt took the lock`);
+    const release = fields(h.requests[1]);
+    assert.equal(release.get('method'), 'releaseNoteLock');
+    assert.equal(release.get('editAttempt'), fields(h.requests[0]).get('editAttempt'));
+    assert.deepEqual(h.closed, []);
+    h.requests[1].answer(200, { releaseNoteLock: settled });
+    assert.deepEqual(h.closed, ['closed'], JSON.stringify(lost));
+    assert.equal(h.note.readOnly, true);
+  }
+});
+
+test('a failed or uncertain release keeps the window open, says so, and Cancel asks again for the same attempt', () => {
+  for (const failure of [
+    [500, { releaseNoteLock: 'failed' }], [0, ''], [200, ''], [200, '<html>Login</html>'], [200, { releaseNoteLock: 'surprise' }],
+  ]) {
+    const h = classicEditor();
+    h.context.takeNoteLock();
+    h.context.cancelLegacyNote(h.form);
+    h.requests[0].answer(200, GRANTED);
+    const attempt = fields(h.requests[1]).get('editAttempt');
+    assert.equal(h.context.cancelLegacyNote(h.form), false);
+    assert.equal(h.requests.length, 2, 'a second Cancel waits for the release on its way');
+    h.requests[1].answer(...failure);
+    assert.deepEqual(h.closed, [], JSON.stringify(failure));
+    assert.deepEqual(h.alerts, [labels.noteLockReleaseFailedLabel], JSON.stringify(failure));
+    assert.equal(h.context.cancelLegacyNote(h.form), false);
+    assert.equal(h.requests.length, 3, 'Cancel asks again');
+    assert.equal(fields(h.requests[2]).get('method'), 'releaseNoteLock');
+    assert.equal(fields(h.requests[2]).get('editAttempt'), attempt);
+    h.requests[2].answer(200, { releaseNoteLock: 'released' });
+    assert.deepEqual(h.closed, ['closed'], JSON.stringify(failure));
+  }
+});
+
+test('Cancel with no Edit closes at once; Cancel after Edit gives the lock back first, then submits the cancel', () => {
+  const idle = classicEditor();
+  assert.equal(idle.context.cancelLegacyNote(idle.form), false);
+  assert.deepEqual(idle.closed, ['closed']);
+  assert.equal(idle.requests.length, 0);
+
+  const editing = classicEditor();
+  editing.context.takeNoteLock();
+  editing.requests[0].answer(200, GRANTED);
+  assert.equal(editing.timers.length, 1);
+  assert.equal(editing.context.cancelLegacyNote(editing.form), false, 'nothing is submitted before the lock is given back');
+  assert.equal(editing.requests.length, 2);
+  assert.equal(fields(editing.requests[1]).get('method'), 'releaseNoteLock');
+  assert.equal(fields(editing.requests[1]).get('editAttempt'), fields(editing.requests[0]).get('editAttempt'));
+  // Cancel is final: the editor takes no more changes, and no draft is sent while the lock is given back.
+  assert.equal(editing.note.readOnly, true);
+  assert.ok(editing.fields.every(field => field.disabled === true));
+  editing.timers[0]();
+  assert.equal(editing.requests.length, 2);
+  assert.deepEqual(editing.submitted, []);
+  editing.requests[1].answer(200, { releaseNoteLock: 'released' });
+  assert.deepEqual(editing.submitted, ['cancel'], 'the cancel request discards the draft and closes the window');
+  assert.deepEqual(editing.closed, []);
+
+  // A failed release leaves the editor closed to changes and drafts, says so, and Cancel asks again.
+  const kept = classicEditor();
+  kept.context.takeNoteLock();
+  kept.requests[0].answer(200, GRANTED);
+  kept.context.cancelLegacyNote(kept.form);
+  kept.requests[1].answer(500, { releaseNoteLock: 'failed' });
+  assert.deepEqual(kept.submitted, []);
+  assert.deepEqual(kept.alerts, [labels.noteLockReleaseFailedLabel]);
+  assert.equal(kept.note.readOnly, true, 'editing does not resume while the lock may be gone');
+  assert.ok(kept.fields.every(field => field.disabled === true));
+  assert.equal(kept.timers.length, 1, 'no autosave is scheduled again');
+  kept.timers[0]();
+  assert.equal(kept.requests.length, 2, 'no draft is sent');
+  assert.equal(kept.context.cancelLegacyNote(kept.form), false);
+  assert.equal(fields(kept.requests[2]).get('method'), 'releaseNoteLock');
+  assert.equal(fields(kept.requests[2]).get('editAttempt'), fields(kept.requests[0]).get('editAttempt'));
+  kept.requests[2].answer(200, { releaseNoteLock: 'released' });
+  assert.deepEqual(kept.submitted, ['cancel']);
+});
+
+test('a page rendered after a Save that kept the lock goes straight to editing; a fresh GET does not', () => {
+  const attempt = '0123456789abcdef0123456789abcdef';
+  const saved = classicEditor({ ownedAtRender: true, attemptAtRender: attempt });
+  saved.context.init();
+  assert.equal(saved.note.readOnly, false);
+  assert.ok(saved.fields.every(field => field.disabled === false));
+  assert.equal(saved.edit.hidden, true);
+  assert.equal(saved.timers.length, 1);
+  assert.equal(saved.note.focused, false, 'the cursor is not moved');
+  assert.equal(saved.requests.length, 0, 'no second lock request');
+  assert.equal(saved.attemptField.value, attempt, 'the next Save carries the attempt on');
+  // Its Cancel gives back what the attempt that opened this editor took, then submits the cancel.
+  assert.equal(saved.context.cancelLegacyNote(saved.form), false);
+  assert.equal(fields(saved.requests[0]).get('method'), 'releaseNoteLock');
+  assert.equal(fields(saved.requests[0]).get('editAttempt'), attempt);
+  saved.requests[0].answer(200, { releaseNoteLock: 'notHeld' });
+  assert.deepEqual(saved.submitted, ['cancel']);
+
+  // An editor that no Edit attempt opened submits its cancel as before.
+  const unnamed = classicEditor({ ownedAtRender: true });
+  unnamed.context.init();
+  assert.equal(unnamed.context.cancelLegacyNote(unnamed.form), true);
+  assert.equal(unnamed.form.elements.method.value, 'cancel');
+  assert.equal(unnamed.requests.length, 0);
+
+  const fresh = classicEditor();
+  fresh.context.init();
+  assert.equal(fresh.note.readOnly, true);
+  assert.equal(fresh.timers.length, 0);
+  assert.equal(fresh.requests.length, 0);
+});
 
 // Execute editor activation through its DOM and form updates.
 function editorAfterLostLock(kind, accepted) {
@@ -836,63 +1207,6 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
 
     assert.equal(h.context.lostNoteLock, outcome !== 'activated');
     assert.equal(forms.caseManagementEntryForm === previous, outcome !== 'activated');
-    assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
-  });
-}
-
-for (const outcome of ['clean', 'blocked', 'failed', 'saved', 'switched']) {
-  test(`Attach Note keeps a dirty draft until its save succeeds (${outcome})`, () => {
-    const h = modern();
-    const form = h.context.document.forms.caseManagementEntryForm;
-    form.noteId.value = '515';
-    h.editor.parentNode = {id: 'n515'};
-    const opened = [];
-    const removed = [];
-    let deleted = 0;
-    let finishSave;
-    const jquery = {off() { return this; }};
-    Object.assign(h.context, {
-      ctx: '/carlos', chartContext: 'FAKE-context',
-      origCaseNote: outcome === 'clean' ? h.editor.value : 'Previous note',
-      ajaxSaveNote(sig, noteId, text, callback, preserveEditor) {
-        assert.equal(sig, 'sig515');
-        assert.equal(noteId, '515');
-        assert.equal(text, h.editor.value);
-        assert.equal(preserveEditor, true);
-        if (outcome === 'blocked') return false;
-        finishSave = callback;
-        return true;
-      },
-      deleteAutoSave() { deleted++; },
-      jQuery: () => jquery,
-      Element: {stopObserving() {}, remove(id) { removed.push(id); delete h.elements[id]; }},
-      monitorCaseNote() {}, getActiveText() {}, destroyNoteIssueAutocomplete() {},
-      popupPage(_height, _width, _name, url) { opened.push(url); },
-    });
-    const from = modernSource.indexOf('    function assign(');
-    vm.runInContext(modernSource.slice(from, modernSource.indexOf('    function setIssueCheckbox(', from)), h.context);
-
-    h.context.assign('11', '101');
-    if (outcome === 'clean') {
-      assert.equal(opened.length, 1);
-      assert.match(opened[0], /noteId=515/);
-    } else {
-      assert.equal(opened.length, 0);
-      assert.equal(deleted, 0);
-      assert.equal(h.elements.editor, h.editor);
-      if (outcome === 'failed') finishSave(false);
-      if (outcome === 'saved' || outcome === 'switched') {
-        form.noteId.value = '600';
-        if (outcome === 'switched') h.context.caseNote = 'anotherEditor';
-        finishSave(true);
-      }
-      if (outcome === 'saved') {
-        assert.equal(opened.length, 1);
-        assert.match(opened[0], /noteId=600/);
-      } else assert.equal(opened.length, 0);
-    }
-    assert.equal(deleted, outcome === 'saved' ? 1 : 0);
-    assert.equal(removed.includes('editor'), outcome === 'saved');
     assert.equal(h.editor.value, 'Unsaved H&P + clinical text');
   });
 }
@@ -1092,3 +1406,235 @@ test('autosave itself sends no keep-alive', () => {
   assert.equal(h.heartbeats.length, 0);
   assert.equal(renewals(h).length, 0);
 });
+
+const measurementText = '\nHR    72 bpm\n';
+const measurementReceipt = () => Response.json({draftSaved: true, submission: 'form-a', demographicNo: '101', encounterText: measurementText});
+
+function chartMeasurement() {
+  const h = modern();
+  const source = {};
+  const form = h.context.document.forms.caseManagementEntryForm;
+  const sign = {disabled: false};
+  Object.assign(h.editor, {value: 'Original draft', disabled: false, isConnected: true, focus() {}});
+  Object.assign(form, {elements: [h.editor], querySelectorAll: () => [sign], setAttribute() {}, removeAttribute() {}});
+  h.status.appendChild = function (button) { this.retryButton = button; };
+  h.context.document.createElement = () => ({});
+  const chart = {location: new URL('https://clinic.example/carlos/encounter')};
+  Object.assign(h.context, {window: chart, AbortSignal, AbortController, Response, ctx: '/carlos', chartContext: 'program-window',
+    isExpectedMeasurementSource: candidate => candidate === source, heldNoteReference: () => '0',
+    issueUpdatesPending: 0, noteSwitchSavePending: false, noteSavingMessage: 'Saving', alert() {},
+    adjustCaseNote() {}, setCaretPosition() {}, noteSaveAwaitingConfirmation: false});
+  function declarations(from, to) {
+    const start = modernSource.indexOf(from);
+    const end = modernSource.indexOf(to, start);
+    assert.ok(start >= 0 && end > start);
+    vm.runInContext(modernSource.slice(start, end), h.context);
+  }
+  declarations('var noteSignPreflightPending', 'var insertTemplateError');
+  declarations('function beginNoteSwitchSave(', 'function setNoteIssueControlsBusy(');
+  declarations('var measurementDraftPending', 'function receiveMessage(');
+  function post(value = '72', token = 'form-a') {
+    const params = new URLSearchParams({demographicNo: '101', carlosFormSubmission: token, 'inputValue-0': value, 'date-0': '2026-10-15'});
+    return h.context.beginMeasurementDraft(source, params)('/carlos/encounter/Measurements?ajax=true', {
+      method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}, body: params.toString(),
+    });
+  }
+  return {...h, source, chart, sign, post};
+}
+
+test('a server-rotated token releases an uncertain measurement retry for correction', async () => {
+  const h = chartMeasurement();
+  const tokenField = {value: 'form-a'};
+  const replacement = '487fb4f1-8fc1-4d2e-9e60-e875f13474a4';
+  h.source.document = {querySelector: () => tokenField};
+  h.source.fetch = async () => { throw new Error('Connection closed'); };
+  h.chart.fetch = async () => Response.json({errors: ['Invalid reading'], demographicNo: '101',
+    submission: 'form-a', replacementSubmission: replacement});
+  assert.deepEqual((await (await h.post('invalid')).json()).errors, ['Invalid reading']);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.sign.disabled, false);
+  assert.equal(tokenField.value, replacement);
+  h.source.fetch = async (url, options) => {
+    assert.equal(new URLSearchParams(options.body).get('inputValue-0'), '72');
+    return Response.json({draftSaved: true, submission: replacement, demographicNo: '101', encounterText: measurementText});
+  };
+  await h.post('72', replacement);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+});
+
+test('backup leaves an unchanged acknowledged measurement draft alone and still detects an observation date edit', async () => {
+  const h = chartMeasurement();
+  h.context.origCaseNote = h.editor.value;
+  h.context.showAutosaveStatus('failed', 'The previous draft save failed');
+  h.source.fetch = async () => measurementReceipt();
+  await h.post();
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, h.editor.value);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  assert.match(h.status.textContent, /^Draft saved /);
+  h.context.backup();
+  assert.equal(h.requests.length, 0, 'the measurement transaction already saved this text');
+  assert.equal(h.context.origCaseNote, 'Original draft', 'the explicit save/discard baseline stays intact');
+
+  h.elements.observationDate.value = 'tomorrow';
+  h.context.backup();
+  assert.equal(h.requests.length, 1, 'the observation date edit still schedules a backup');
+});
+
+test('a stalled measurement response body times out and recovers without AbortSignal.timeout', async () => {
+  const h = chartMeasurement();
+  h.context.AbortSignal = {};
+  h.status.textContent = '';
+  const timers = new Map();
+  let sequence = 0;
+  h.context.setTimeout = (fn, ms) => { timers.set(++sequence, {fn, ms}); return sequence; };
+  h.context.clearTimeout = id => timers.delete(id);
+  let started;
+  const readingBody = new Promise(resolve => { started = resolve; });
+  let firstSignal;
+  h.source.fetch = async (url, options) => {
+    firstSignal = options.signal;
+    return {ok: true, clone: () => ({json() { started(); return new Promise(() => {}); }})};
+  };
+  h.chart.fetch = async () => measurementReceipt();
+  const saving = h.post();
+  await Promise.race([readingBody, saving.then(() => assert.fail('the incomplete response body was accepted'))]);
+  assert.equal(timers.size, 1);
+  const deadline = [...timers.values()][0];
+  assert.equal(deadline.ms, 30000);
+  deadline.fn();
+  await saving;
+  assert.equal(firstSignal.aborted, true);
+  assert.equal(timers.size, 0);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  assert.match(h.status.textContent, /^Draft saved /);
+});
+
+test('a lost measurement receipt replaces the opened draft ID on retry without a second backup', async () => {
+  const h = chartMeasurement();
+  h.context.origCaseNote = h.editor.value;
+  const openedDraft = {value: '41'};
+  h.context.document.forms.caseManagementEntryForm.elements.encounterDraftId = openedDraft;
+  const requests = [];
+  h.source.fetch = async (url, options) => {
+    requests.push(options.body);
+    throw new TypeError('The first acknowledgment was lost');
+  };
+  h.chart.fetch = async (url, options) => {
+    requests.push(options.body);
+    const replay = measurementReceipt();
+    replay.headers.set('X-Carlos-Encounter-Draft-Id', '42');
+    return replay;
+  };
+  await h.post();
+  assert.equal(requests.length, 2);
+  assert.equal(new URLSearchParams(requests[0]).get('encounterDraftId'), '41');
+  assert.equal(requests[1], requests[0]);
+  assert.equal(openedDraft.value, '42');
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+  h.context.backup();
+  assert.equal(h.requests.length, 0);
+});
+
+test('a lost measurement receipt retries the same request and keeps concurrent template text unsaved', async () => {
+  const h = chartMeasurement();
+  h.context.showAutosaveStatus('saved', 'Earlier draft saved');
+  const attempts = [];
+  let loseFirst;
+  h.source.fetch = (url, options) => { attempts.push(options); return new Promise((resolve, reject) => { loseFirst = reject; }); };
+  h.chart.fetch = async (url, options) => { attempts.push(options); return measurementReceipt(); };
+  const saving = h.post();
+  h.context.writeToEncounterNote({responseText: '\nTemplate text'});
+  assert.equal(h.editor.value, 'Original draft');
+  h.editor.value += ' local edit';
+  loseFirst(new TypeError('The first acknowledgment was lost'));
+  await saving;
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].body, attempts[1].body);
+  assert.equal(new URLSearchParams(attempts[1].body).get('note'), 'Original draft');
+  assert.equal(h.editor.value, 'Original draft local edit' + measurementText + '\nTemplate text');
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, 'Original draft' + measurementText);
+  assert.equal(h.status.attributes['data-autosave-state'], 'unsaved');
+  assert.equal(h.status.textContent, 'Draft has unsaved changes.');
+  h.context.backup();
+  assert.equal(new URLSearchParams(h.requests[0].options.postBody).get('note'), h.editor.value);
+});
+
+test('two uncertain measurement replies block stale saves and signing until the original receipt is confirmed', async () => {
+  const h = chartMeasurement();
+  const attempts = [];
+  h.source.fetch = async (url, options) => { attempts.push(options.body); throw new TypeError('First reply lost'); };
+  h.chart.fetch = async (url, options) => { attempts.push(options.body); return Response.json({draftSaved: true, submission: 'wrong'}); };
+  await assert.rejects(h.post());
+  assert.equal(h.editor.disabled, true);
+  assert.equal(h.sign.disabled, true);
+  assert.equal(h.context.noteSaveAwaitingConfirmation, true);
+  h.context.backup();
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.context.deferNoteSaveUntilIssues(() => assert.fail('A stale draft must not be signed')), true);
+  h.context.writeToEncounterNote({responseText: '\nLate template'});
+  assert.throws(() => h.post('90'), 'A changed measurement form cannot replace the retained request');
+  let confirm;
+  h.chart.fetch = (url, options) => { attempts.push(options.body); return new Promise(resolve => { confirm = resolve; }); };
+  h.status.retryButton.onclick();
+  const fromPopup = h.post();
+  confirm(measurementReceipt());
+  await fromPopup;
+  assert.equal((await h.post()).status, 200, 'the original popup can retrieve the confirmed chart retry');
+  assert.equal(attempts.length, 3, 'chart and popup share one reconciliation');
+  assert.equal(new Set(attempts).size, 1);
+  assert.equal(h.editor.value, 'Original draft' + measurementText + '\nLate template');
+  assert.equal(h.context.acknowledgedDrafts.get(h.editor).text, 'Original draft' + measurementText);
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.sign.disabled, false);
+  assert.equal(h.context.noteSaveAwaitingConfirmation, false);
+});
+
+test('measurement validation releases the editor while an ambiguous HTTP failure is reported immediately and stays recoverable', async () => {
+  const h = chartMeasurement();
+  let calls = 0;
+  h.chart.fetch = () => assert.fail('An explicit HTTP failure must be returned before a user retries');
+  h.source.fetch = async () => { ++calls; return Response.json({errors: ['Invalid reading']}, {status: 400}); };
+  const invalid = await h.post();
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(await invalid.json(), {errors: ['Invalid reading']});
+  assert.equal(h.editor.disabled, false);
+  h.source.fetch = async () => { ++calls; return new Response('Gateway timeout', {status: 504}); };
+  const gateway = await h.post();
+  assert.equal(gateway.status, 504);
+  assert.equal(await gateway.text(), 'Gateway timeout');
+  assert.equal(calls, 2);
+  assert.equal(h.editor.disabled, true);
+  h.chart.fetch = async () => Response.json({errors: ['Receipt unavailable']}, {status: 409});
+  assert.equal((await h.post()).status, 409);
+  assert.equal(h.editor.disabled, true, 'a subsequent refusal cannot disprove the earlier commit');
+  h.chart.fetch = async () => measurementReceipt();
+  await h.post();
+  assert.equal(h.editor.disabled, false);
+  assert.equal(h.editor.value, 'Original draft' + measurementText);
+});
+
+for (const [status, uncertain] of [[422, false], [408, true], [503, true]]) {
+  test(`a stalled HTTP ${status} measurement error body releases the popup with the received status`, async () => {
+    const h = chartMeasurement();
+    let started;
+    const readingBody = new Promise(resolve => { started = resolve; });
+    h.source.fetch = async () => ({status, ok: false, clone: () => ({text() {
+      started();
+      return new Promise(() => {});
+    }})});
+    h.chart.fetch = () => assert.fail('The received error status must not automatically resubmit the group');
+    const saving = h.post();
+    await Promise.race([readingBody, saving.then(() => assert.fail('The unread error body escaped its deadline'))]);
+    assert.equal(h.timers.length, 1);
+    h.timers[0]();
+    const response = await saving;
+    assert.equal(response.status, status);
+    await assert.rejects(response.json(), SyntaxError, 'the popup can immediately display its failure message');
+    assert.equal(h.editor.disabled, uncertain);
+    assert.equal(h.sign.disabled, uncertain);
+    assert.equal(h.editor.value, 'Original draft');
+    if (uncertain) assert.equal(typeof h.status.retryButton.onclick, 'function');
+  });
+}

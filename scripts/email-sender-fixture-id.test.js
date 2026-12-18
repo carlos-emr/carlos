@@ -12,9 +12,26 @@ test('sender allocation skips all orphan log identities without changing any row
 });
 test('sender allocation preserves a higher existing auto increment',()=>assert.equal(nextEmailSenderId(runner({allocation:[['4','8','100']]})),'100'));
 test('empty tables allocate the first identity without a foreign key requirement',()=>assert.equal(nextEmailSenderId(runner({foreign:[],allocation:[['0','0','1']]})),'1'));
+// The migrated schema has two: emailLog.configId and outboundEmailArchive.configId (V1.0.70), both foreign keys.
+const ARCHIVE={logical:[['emailLog','configId'],['outboundEmailArchive','configId']],
+  foreign:[['emailLog','configId','id'],['outboundEmailArchive','configId','id']]};
+test('sender allocation skips identities held by the outbound email archive as well as the log',()=>{
+  const sql=runner({...ARCHIVE,allocation:[['4','8','12','5']]});assert.equal(nextEmailSenderId(sql),'13');
+  const allocation=sql.queries.find(query=>query.includes('AUTO_INCREMENT'));
+  assert(allocation.includes('MAX(configId),0) FROM emailLog')&&allocation.includes('MAX(configId),0) FROM outboundEmailArchive'));
+  assert(sql.queries.at(-1).includes('emailLog WHERE configId=13')&&sql.queries.at(-1).includes('outboundEmailArchive WHERE configId=13'));
+});
+test('sender allocation counts a reference found only by its foreign key',()=>{
+  const sql=runner({foreign:[['emailLog','configId','id'],['outboundEmailArchive','senderConfig','id']],allocation:[['4','8','20','5']]});
+  assert.equal(nextEmailSenderId(sql),'21');
+  assert(sql.queries.at(-1).includes('outboundEmailArchive WHERE senderConfig=21'));
+});
+test('sender allocation counts a later table that records its sender',()=>
+  assert.equal(nextEmailSenderId(runner({logical:[['emailLog','configId'],['futureLog','configId']],allocation:[['4','8','30','5']]})),'31'));
 for(const [label,options,reason] of [
-  ['unknown logical reference',{logical:[['emailLog','configId'],['futureLog','configId']]},/logical reference/],
-  ['unknown foreign reference',{foreign:[['other','sender','id']]},/foreign reference/],
+  ['a foreign key to another emailConfig column',{foreign:[['other','sender','senderEmail']]},/foreign reference/],
+  ['an unreadable reference name',{logical:[['emailLog','configId'],['bad`name','configId']]},/reference name/],
+  ['allocation evidence for fewer references than found',{...ARCHIVE,allocation:[['4','8','5']]},/allocation evidence/],
   ['missing allocation evidence',{allocation:[]},/allocation evidence/],
   ['unreadable allocation evidence',{allocation:[['4','not a count','5']]},/allocation evidence/],
   ['exhausted reference range',{allocation:[['4','2147483647','5']]},/range exhausted/],

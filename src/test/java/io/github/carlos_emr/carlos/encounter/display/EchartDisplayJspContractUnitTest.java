@@ -209,9 +209,9 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
         assertThat(header)
                 .contains("<fmt:message key=\"encounter.Index.msgMRP\"/>")
                 .contains("key=\"encounter.Header.nextAppt\"")
-                // The calculators moved to the drop-down beside the notes' Filter button (#7012).
+                // On release/2026.08 the Calculators link moved to a drop-down beside the notes'
+                // Filter button (ChartNotes.jsp, #7012), so the bar no longer carries it.
                 .doesNotContain("id=\"chartCalculatorsLink\"")
-                .doesNotContain("/encounter/ViewCalculators")
                 .doesNotContain("/encounter/ViewAbout")
                 .doesNotContain("/encounter/ViewLicense")
                 .doesNotContain("global.help");
@@ -220,6 +220,38 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
                     .as("encounter.Index.windowTitle in oscarResources_%s", locale)
                     .isEqualTo("E");
         }
+    }
+
+    @Test
+    @DisplayName("should format notes and offer the formatting bar only behind OSCAR 19's opt-in")
+    void shouldGateNoteFormatting_behindClinicAndProviderOptIn() throws IOException {
+        String preferences = source(PREFERENCES_JSP);
+        int gate = preferences.indexOf("<% if (NoteMarkdown.isClinicEnabled()) { %>");
+        int row = preferences.indexOf("echartYesNo(EchartDisplayPreference.FORMAT_NOTES");
+        assertThat(gate).as("the Format notes row is offered only when the clinic has formatting on").isPositive();
+        assertThat(row).isGreaterThan(gate);
+        assertThat(preferences.indexOf("<% } %>", gate)).isGreaterThan(row);
+
+        String layout = source(LAYOUT_JSP);
+        int bar = layout.indexOf("<c:if test=\"${noteFormattingShown}\">");
+        assertThat(layout).contains(".isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())");
+        assertThat(bar).as("the formatting bar loads only for a provider with formatting on").isPositive();
+        assertThat(layout.indexOf("data-bold=")).isGreaterThan(bar);
+        assertThat(layout.indexOf("/js/noteFormatToolbar.js")).isGreaterThan(bar)
+                .isLessThan(layout.indexOf("</c:if>", bar));
+
+        String notes = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp"));
+        assertThat(notes)
+                .contains("boolean renderMarkdown = SpringUtils.getBean(EchartDisplayPreferenceResolver.class)\n"
+                        + "            .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo());")
+                .contains("boolean formattedNote = renderMarkdown && note.isTypedEncounterNote();");
+        assertThat(notes.indexOf("NoteMarkdown.toHtml(rawNote)"))
+                .isGreaterThan(notes.indexOf("if (fulltxt && formattedNote) {"));
+
+        String expanded = source(WEBAPP.resolve("WEB-INF/jsp/casemgmt/displayNote.jsp"));
+        assertThat(expanded.indexOf("NoteMarkdown.toHtml(rawNote)"))
+                .isGreaterThan(expanded.indexOf("} else if (formattedNote) {"));
+        assertThat(expanded).contains("shown = noteStr.replaceAll(\"\\n\", \"<br>\");");
     }
 
     private static String source(Path path) throws IOException {

@@ -1182,3 +1182,171 @@ not execute are still the left-hand summary checks in `getSummary`. The
 importer keeps the earlier floors and binds them to the new blobs. This
 measurement does not qualify the release coverage.
 [Measured evidence](../../scripts/coverage/evidence/40055b45de7683708d48ef6bcc4d94bea1a9bf942c89cd6a507ec7781a04ec04.json)
+
+## PR #7138 pre-release audit fixes coverage
+
+The focused measurement at `c3570a064e` covers the 32 Java sources changed by
+PR #7138. That PR fixes the pre-release audit issues #7106 to #7110 and #7112
+to #7115:
+- encoding in the HRM viewer, the chart's left-navigation titles and the
+  legacy lab pages;
+- refusing GET writes to the provider fax number and colour;
+- routing uploaded labs only to active providers;
+- rejecting a whole IHAPOI file when any message fails, or when two of its
+  messages share a message id;
+- staging each BC billing correction per window, with a digest that sees
+  in-place edits to any detail field;
+- saving each BC bill review once: a review posted without its token is
+  refused, and only one review of a bill saves at a time, against the bill
+  revision it was rendered from.
+
+Nine of these sources had no floor, and 23 had floors bound to earlier source
+blobs. `release/2026.08` had not moved since the branch point.
+
+One local Temurin JDK 25.0.5.1 Maven run with JaCoCo 0.8.16 ran the 132 test
+classes that name those sources: 2,754 cases, with no failures or errors and
+52 skips. All the skips are in `LegacyBcTeleplanExportMariaDbIntegrationTest`
+and `BcBillingNativeMariaDbIntegrationTest`, which need a MariaDB server this
+run did not provide. Against the fixed comparison base, the 32 sources have
+891 changed executable lines. The run covered 683 of them (76.66%), with
+76.45% of their instructions and 71.36% of their branches.
+
+The first measurement found lines the PR changed that no test executed.
+Several were in sources whose retained floors the release-lane union would
+then have missed. These included:
+- the Disease Registry, resolved-issue, decision-support and measurement
+  titles, which had been pinned only by a source-text check;
+- `BillingDao.findForUpdate`;
+- the IHAPOI unreadable-file, empty-batch and missing-audit rejections.
+
+New tests drive them. Of the 374 executable lines the PR itself changed, the
+run executes all but four:
+- the two lines of the `NoSuchAlgorithmException` handler for SHA-256 in
+  `BillingCorrectionSubmitService.rowState`, which a conforming Java platform
+  cannot reach;
+- one title line each in `EctDisplayLabAction2` and
+  `EctDisplayLabAction22Action`, whose records are seed zero floors.
+
+The importer gave the nine sources their first floors and bound the other 23
+to their current blobs. It raised `BillingSaveBilling2Action` to 98.44% lines,
+97.73% instructions and 86.96% branches, and `MrpRoutingService` to 100% on
+all three. Seven sources keep floors above this run: `BillingmasterDAO` (lines
+and instructions), `BillingDaoImpl` (all three), `EctDisplayDxAction` and
+`EctDisplayHRM2Action` (lines and instructions), `EctDisplayPrevention2Action`
+(all three), `MessageUploader` (instructions and branches) and
+`IHAPOIHandler` (lines and instructions). Their shortfalls are all on lines
+that other release pull requests wrote; the kept floors still have to be met
+by the release-lane union. No waiver was added, and the 60 unreviewed zero
+floors are unchanged. This is a focused measurement, not the release-lane
+union, and it does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/183ccf1a44c9eaeb7974adae699271000b38df3f1cef30159826221ce045a437.json)
+
+`f59d636b0e` then changed `MessageUploader` and `MrpRoutingService` again
+(#7112): an uploaded lab is still routed to a matched provider whose own
+record is inactive when their HL7 forwarding rules lead, directly or through
+a chain, to an active provider. Both were measured at `d1e3f606f0`, the
+merge of release/2026.08 (`87cc584476`, #7142) after that commit, in a
+focused run of the 27 test classes that name either source: 362 cases, with
+no failures, errors or skips. Against the fixed comparison base the two
+sources have 75 changed executable lines, and the run executed all of them
+(97.17% of their instructions, 90.74% of their branches). Every line and
+branch `f59d636b0e` wrote was executed. The missed instructions and branches
+are all in `MessageUploader` lines 267 to 275, which other release pull
+requests wrote. `MrpRoutingService` measures 100% on all three metrics.
+`MessageUploader` keeps its earlier 100% instruction and branch floors
+(96.25% and 88.10% measured). The importer binds both records to the new
+blobs. This measurement does not qualify the release coverage.
+[Measured evidence](../../scripts/coverage/evidence/f46f0271c1698110905b6fd9b24d4dc4e4302990cf0cf8f1b080b1ae74812e1d.json)
+
+The OAuth 1.0a, measurement write/correction, Rx lookup, and REST hardening
+reconciliation (Refs #6177, #6136) was measured at `9522b435df` on OpenJDK 25
+in a focused run of 40 unit and integration test classes: 929 tests, with zero
+failures, errors, or skips. All 15 changed Java sources meet or exceed their
+previous release floors (`MeasurementDao`, `MeasurementDaoImpl`,
+`MeasurementManager`, `MeasurementManagerImpl`, `OscarOAuthDataProvider`,
+`AccessTokenResource`, `Client`, `OAuth1SignatureVerifierImplementation`,
+`OAuthInterceptor`, `RxLookupService`, `GeneralExceptionMapper`, and
+`WebServiceLoggingAdvice` measure 100% on lines, instructions, and branches;
+`OscarRequestTokenService` rises to 100% / 100% / 90.00%; `MeasurementService`
+rises to 100% / 99.80% / 97.76%; `DrugLookUpManager` measures 100% / 100% /
+93.18%). The importer binds all 15 per-source floor records to their current
+blobs without lowering any floor or adding any zero-floor waiver. This focused
+measurement does not qualify full release coverage.
+[Measured evidence](../../scripts/coverage/evidence/ba99ca4fe262051c33463dc9b62dfd7939601e103eef43fda027567d6afdbc4d.json)
+
+`e9965454da` retains internal DST overlap-offset extensions on archived
+corrections (`originalId`) and restores them during archived-retry detection in
+`MeasurementManagerImpl`. It was measured at `e9965454da` on OpenJDK 25 in a
+focused run of the 7 measurement unit and integration test classes: 345 tests,
+with zero failures, errors, or skips. `MeasurementManagerImpl` measures 100% on
+lines, instructions, and branches (295 changed executable lines, zero missed
+lines or branches). The importer binds `MeasurementManagerImpl`'s per-source
+floor record to its new blob without lowering any floor or adding any
+zero-floor waiver. This focused measurement does not qualify full release
+coverage.
+[Measured evidence](../../scripts/coverage/evidence/56d6140bdc65add6055232fcdd70f4aff887e4e68a850ad14fc4afcbc4b5a03c.json)
+
+At `de230dbdc6`, all 937 tests in the 40 selected classes passed on OpenJDK 25
+with no skips. The ten Java sources changed during review have 100% changed-line
+coverage. The measurement manager and both DAO implementations also have
+100% instruction and branch coverage on changed lines. The import preserved or
+raised every existing threshold. This focused run covers the reviewed changes
+and leaves full release qualification to the combined suite.
+[Measured evidence](../../scripts/coverage/evidence/eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116.json)
+
+The combined release pull request #7271 review follow-ups (unmatched lab
+review, flowsheet undo, schedule template codes, waiting-list removal, BC bill
+reprocessing, digital signatures, the document inbox, the DHIR claim release,
+the Ocean eReferral fetch and imported eForm pad signatures) were measured at
+`e063ffd3e0` on OpenJDK 25 in a focused run of 60 test classes: 1013 tests,
+with no failures or errors. The one skip is the DHIR review browser test,
+which aborts by assumption when no browser driver is configured. The importer
+binds the 14 changed sources to their new blobs. It raises
+`DhirSubmissionService` to 93.94% lines, 92.67% instructions and 80.00%
+branches, `DHIRSubmissionManager` to 98.17% instructions,
+`DigitalSignatureUtils` to 73.68% branches and `WaitingListAvailabilityService`
+to 96.55% instructions and 68.18% branches. Every other floor is kept, including
+those above this run (`BillingReProcessBill2Action`, `FlowSheetCustom2Action`,
+`DmsInboxManage2Action`, `SubmitImmunization2Action`, `CommonLabResultData`,
+`ScheduleTemplateCodeSetting2Action` and `ConsultationWebService` on all three
+metrics, `AddEForm2Action` and `DHIRSubmissionManager` on branches,
+`DigitalSignatureUtils` on lines and instructions); the release-lane union
+must still meet them. No waiver was added, and the 54 unreviewed zero floors
+are unchanged. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c.json)
+
+The PR #7271 SonarCloud blocker and reliability fixes (`EmailSend2Action`,
+`HL7A04Data`, `MeasurementManagerImpl`, the five demographic view gate actions,
+`DHIRSubmissionManager`, `InboxService` and `PreventionManagerImpl`) were
+measured at `0fc09124d6` on OpenJDK 25.0.5.1 in a focused run of 26 test
+classes: 784 recorded Surefire test cases (785 total with JUnit nested
+summary), with zero failures, errors or skips. The importer binds all 11
+changed sources to their new blobs without lowering any floor or adding any
+waiver. It raises `EmailSend2Action` to 98.48% lines and 98.13% instructions,
+and `DHIRSubmissionManager` to 98.26% instructions; `MeasurementManagerImpl`
+and all five demographic gate actions measure 100% on lines, instructions and
+branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
+`DHIRSubmissionManager` (branches) retain their higher existing floors for the
+release-lane union. This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)
+
+The 2026.08 promotion through #7276 combines changes from both branches in
+17 Java sources. At `eae055e8c11`, a focused Java 25 run of 64 test classes
+passed 3,701 tests without failures, errors or skips. The JaCoCo 0.8.16 report
+binds the merged source versions to the existing comparison base. Each metric
+retains at least the higher floor from the two branches. No waivers were added.
+The full release coverage check still requires the complete test suite.
+[Measured evidence](../../scripts/coverage/evidence/aa57ad849e0322a991bfc97194d89d021985b54d53e58dd17cbc9059538afde9.json)
+
+### Promotion review for [#7301](https://github.com/carlos-emr/carlos/pull/7301)
+
+At `23f7adf56c6`, 1,410 focused tests across 56 classes passed
+on Java 25 without failures, errors or skips. The [JaCoCo 0.8.16 evidence](../../scripts/coverage/evidence/4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224.json)
+covers the 21 Java sources changed during review. Higher existing thresholds
+remain in effect for the full release suite. This run verifies source freshness
+and adds no waivers.
+
+The HRM follow-up at `37f12f630e9` passed 86 tests across 11 classes
+with no failures, errors or skips. The [updated evidence](../../scripts/coverage/evidence/7d37c72f9a2f7ba5b9fe269f192f361485037507ea1ddda3c2b768f65e314239.json)
+covers three Java files and retains all higher thresholds. The H2 cases use
+a parsed report with and without an optional health card in both inbox date modes.

@@ -18,9 +18,17 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 final class PortalMyCarlosAuditTrail {
     static final String DEVICE_APPROVED = "mycarlosDeviceApproved";
+    /**
+     * A device accepted on a patient's existing binding after every earlier device was lost (a re-enrolment, by staff
+     * or by emailed code; lost-device design, section 2 item 5): its own entry, so the log report tells a replaced
+     * phone from a first one. Ben approved the separate entry on 4 Dec 2026.
+     */
+    static final String DEVICE_REENROLLED = "mycarlosDeviceReenrolled";
     static final String DEVICE_REMOVED = "mycarlosDeviceRemoved";
     static final String DELIVERY_SEND = "mycarlosDeliverySend";
     static final String DELIVERY_RETRY = "mycarlosDeliveryRetry";
+    static final String SENDING_STOPPED = "mycarlosSendingStopped";
+    static final String SENDING_RESUMED = "mycarlosSendingResumed";
     static final String READINESS = "mycarlosReadiness";
     static final String SEND_FILED = "mycarlosSendFiled";
     /** The provider recorded for an approval imported from the portal: no staff member acted in CARLOS. */
@@ -40,8 +48,13 @@ final class PortalMyCarlosAuditTrail {
     /** A committed approval or removal, from the approval service's after-commit audit consumer. */
     static void deviceDecision(PortalMyCarlosDeviceApprovalService.Audit event) {
         boolean removed = "removed".equals(event.operation());
+        String content = switch (event.operation()) {
+            case "removed" -> DEVICE_REMOVED;
+            case "reenrolled" -> DEVICE_REENROLLED;
+            default -> DEVICE_APPROVED;
+        };
         LogAction.addLog(event.provider() == null ? SYSTEM_PROVIDER : event.provider(),
-                removed ? LogConst.DELETE : LogConst.ADD, removed ? DEVICE_REMOVED : DEVICE_APPROVED,
+                removed ? LogConst.DELETE : LogConst.ADD, content,
                 Long.toString(event.deviceId()), null, Integer.toString(event.demographicNo()), null);
     }
 
@@ -51,6 +64,16 @@ final class PortalMyCarlosAuditTrail {
      */
     static void delivery(LoggedInInfo info, String content, int demographicNo, String deliveryId, String detail) {
         LogAction.addLogSynchronous(info, LogConst.EXPORT, content, deliveryId, Integer.toString(demographicNo), detail);
+    }
+
+    /**
+     * The patient's own "stop sending" or its undo, as CARLOS applied it from the portal's delivery feed. No staff
+     * member acted, so the provider is {@link #SYSTEM_PROVIDER}; the content id is the feed sequence and the detail
+     * says only where the patient asked ({@code by=patient} on the portal, {@code by=device} from the app).
+     */
+    static void sendingChoice(boolean stopped, long sequence, int demographicNo, String by) {
+        LogAction.addLog(SYSTEM_PROVIDER, LogConst.UPDATE, stopped ? SENDING_STOPPED : SENDING_RESUMED,
+                Long.toString(sequence), null, Integer.toString(demographicNo), "by=" + by);
     }
 
     /**

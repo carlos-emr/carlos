@@ -29,7 +29,10 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -41,11 +44,12 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.inbox.InboxManagerQuery;
 import io.github.carlos_emr.carlos.inbox.InboxManagerResponse;
 import io.github.carlos_emr.carlos.managers.InboxManager;
+import io.github.carlos_emr.carlos.lab.service.InboxReportAccessService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.InboxResponse;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.InboxTo1;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,18 +62,37 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 @Consumes(MediaType.APPLICATION_JSON)
 public class InboxService extends AbstractServiceImpl {
 
-    @Autowired
-    private InboxManager inboxManager;
+    private final InboxManager inboxManager;
+    private final InboxReportAccessService access;
+    private final ProviderLabRoutingDao labRoutes;
 
     /**
-     * Lists the logged-in provider's new (unacknowledged) inbox items: the first page of 20 labs
-     * and documents, mixed, as the Inbox's "all" view selects them.
+     * Creates the inbox REST service with its query manager and report access service.
+     *
+     * @param inboxManager InboxManager manager used to query inbox pages
+     * @param labRoutes provider routes for labs and documents
+     * @param access InboxReportAccessService stored-owner access checker for inbox items
+     */
+    @Autowired
+    public InboxService(InboxManager inboxManager, InboxReportAccessService access, ProviderLabRoutingDao labRoutes) {
+        this.inboxManager = inboxManager;
+        this.access = access;
+        this.labRoutes = labRoutes;
+    }
+
+    private enum Source { DOCUMENT, LAB }
+
+    private record Candidate(LabResultData report, Integer id, Integer patient) {}
+
+    /**
+     * Lists the logged-in provider's new (unacknowledged) inbox items: up to 20 readable labs,
+     * documents and hospital reports, newest first.
      *
      * <p>Each item's {@code discipline} is a document's type, in full, or a lab's discipline
      * display string; it is empty for a document saved without a type (#5685). The response's
-     * {@code total} counts every new item routed to the provider, not just this page.</p>
+     * {@code total} counts readable new items across pages.</p>
      *
-     * @param limit echoed in the response; it does not cap the page, which is always the first 20
+     * @param limit requested page size, with a default and maximum of 20
      * @return the page of items with the provider's total count of new items
      */
     @GET
@@ -78,6 +101,7 @@ public class InboxService extends AbstractServiceImpl {
     public InboxResponse getMyUnacknowlegedReports(@QueryParam("limit") int limit) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo();
+        access.requireInbox(loggedInInfo);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         InboxManagerQuery query = new InboxManagerQuery();
@@ -85,52 +109,58 @@ public class InboxService extends AbstractServiceImpl {
         query.setSearchProviderNo(providerNo);
         query.setStatus("N");
         query.setScannedDocStatus("I");
-        query.setPage(0);
         query.setPageSize(20);
-        query.setView("all");
         query.setPatientFirstName("");
         query.setPatientLastName("");
         query.setPatientHIN("");
 
 
-        InboxManagerResponse response = inboxManager.getInboxResults(loggedInInfo, query);
+        int maximum = limit <= 0 ? 20 : Math.min(limit, 20);
+        // Use the same visible version groups for the merged page and its total.
+        var candidates = readableHospitalReports(loggedInInfo);
+        int hospitalCount = candidates.size();
+        // Filling a page with documents says nothing about the next readable lab.
 
-        List<LabResultData> labDocs = response.getLabdocs();
-        List<InboxTo1> responseItems = new ArrayList<InboxTo1>();
-
-        for (LabResultData result : labDocs) {
-            InboxTo1 inboxItem = new InboxTo1();
-            String segmentID = result.getSegmentID();
-
-
-            // A document's discipline is its type, shown in full (#5685); a lab's is its display string.
-            String discipline = result.isDocument() ? Objects.toString(result.getDiscipline(), "") : result.getDisciplineDisplayString();
-            String status = ((result.isReportCancelled()) ? "Cancelled" : result.isFinal() ? "Final" : "Partial");
-
-            inboxItem.setId(Integer.parseInt(segmentID));
-            inboxItem.setDemographicName(result.getPatientName());
-            inboxItem.setDemographicNo(result.getLabPatientId() != null ? Integer.parseInt(result.getLabPatientId()) : null);
-            inboxItem.setDiscipline(discipline);
-            inboxItem.setDateReceived(result.getDateTime() + (result.isDocument() ? " / " + result.lastUpdateDate : ""));
-            inboxItem.setPriority(result.getPriority());
-            inboxItem.setStatus(status);
-            // Part of the published inbox item: clients match a result to its patient by health card number.
-            inboxItem.setHin(result.getHealthNumber());
-
-            responseItems.add(inboxItem);
-
-            if (responseItems.size() > limit) {
-                continue;
+        var counts = new EnumMap<Source, Integer>(Source.class);
+        var seen = new java.util.HashSet<String>();
+        for (int page = 0; ; page++) {
+            // visibleDocuments already scans until it has a full authorized page or runs out.
+            // A later lab offset must never restart that scan from document zero.
+            query.setView(page == 0 ? InboxManager.LABS_AND_DOCUMENTS : InboxManager.REMAINING_LABS);
+            // The manager treats both 0 and 1 as its first page.
+            query.setPage(page == 0 ? 0 : page + 1);
+            InboxManagerResponse response = inboxManager.getInboxResults(loggedInInfo, query);
+            var advancing = EnumSet.noneOf(Source.class);
+            for (LabResultData result : response.getLabdocs().stream().sorted().toList()) {
+                String type = result.isDocument() ? LabResultData.DOCUMENT : result.getLabType();
+                if (LabResultData.HRM.equals(type)) continue;
+                Source source = result.isDocument() ? Source.DOCUMENT : Source.LAB;
+                if (counts.getOrDefault(source, 0) >= maximum) continue;
+                Integer id = HRMReportAccess.number(result.getSegmentID());
+                if (!seen.add(type + ":" + id)) continue;
+                advancing.add(source);
+                Integer patient = HRMReportAccess.number(result.getLabPatientId());
+                if (access.canRead(loggedInInfo, id, type, patient)) {
+                    candidates.add(new Candidate(result, id, patient));
+                    counts.merge(source, 1, Integer::sum);
+                }
             }
-
+            // A short batch may reflect accession collapsing. Only an empty or repeated
+            // source page, or a full quota for that source, lets us stop looking.
+            if (advancing.stream().allMatch(source -> counts.getOrDefault(source, 0) >= maximum)) break;
         }
+        List<InboxTo1> responseItems = candidates.stream()
+                .sorted(Comparator.comparing(Candidate::report))
+                .limit(maximum)
+                .map(item -> toInboxItem(item.report(), item.id(), item.patient()))
+                .toList();
 
         InboxResponse resp = new InboxResponse();
         resp.setContent(responseItems);
-        resp.setLimit(limit);
+        resp.setLimit(maximum);
         resp.setOffset(0);
         resp.setTimestamp(new Date());
-        resp.setTotal(getMyUnacknowlegedReportsCount());
+        resp.setTotal(hospitalCount + labAndDocumentCount(loggedInInfo));
 
         return resp;
     }
@@ -139,11 +169,44 @@ public class InboxService extends AbstractServiceImpl {
     @Path("/mine/count")
     public int getMyUnacknowlegedReportsCount() {
         LoggedInInfo loggedInInfo = getLoggedInInfo();
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        access.requireInbox(loggedInInfo);
+        return readableHospitalReports(loggedInInfo).size() + labAndDocumentCount(loggedInInfo);
+    }
 
-        ProviderLabRoutingDao dao = SpringUtils.getBean(ProviderLabRoutingDao.class);
-        int count = dao.findByProviderNo(providerNo, "N").size();
+    private int labAndDocumentCount(LoggedInInfo user) {
+        var pending = labRoutes.findByProviderNo(user.getLoggedInProviderNo(), "N");
+        return access.countVisible(user, pending.stream()
+                .filter(route -> !LabResultData.HRM.equals(route.getLabType())).toList());
+    }
 
-        return count;
+    private List<Candidate> readableHospitalReports(LoggedInInfo user) {
+        var reports = new ArrayList<Candidate>();
+        for (var result : inboxManager.getUnsignedHospitalReports(user)) {
+            Integer id = HRMReportAccess.number(result.getSegmentID());
+            Integer patient = HRMReportAccess.number(result.getLabPatientId());
+            if (access.canRead(user, id, LabResultData.HRM, patient)) {
+                reports.add(new Candidate(result, id, patient));
+            }
+        }
+        return reports;
+    }
+
+    private static InboxTo1 toInboxItem(LabResultData result, Integer id, Integer patient) {
+        InboxTo1 inboxItem = new InboxTo1();
+        // A document's discipline is its type, shown in full (#5685); a lab's is its display string.
+        String discipline = result.isDocument() ? Objects.toString(result.getDiscipline(), "") : result.getDisciplineDisplayString();
+        String status = ((result.isReportCancelled()) ? "Cancelled" : result.isFinal() ? "Final" : "Partial");
+
+        inboxItem.setId(id);
+        inboxItem.setDemographicName(result.getPatientName());
+        inboxItem.setDemographicNo(patient);
+        inboxItem.setDiscipline(discipline);
+        inboxItem.setDateReceived(result.getDateTime() + (result.isDocument() ? " / " + result.lastUpdateDate : ""));
+        inboxItem.setPriority(result.getPriority());
+        inboxItem.setStatus(status);
+        // Part of the published inbox item: clients match a result to its patient by health card number.
+        inboxItem.setHin(result.getHealthNumber());
+
+        return inboxItem;
     }
 }

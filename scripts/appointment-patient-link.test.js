@@ -548,9 +548,41 @@ function bannerPage() {
   make('patientAlertBanner');
   make('patientAlertText');
   make('patientStatusBanner').attributes['data-roster-label'] = 'Roster Status';
+  elements.patientStatusBanner.attributes['data-roster-not-rostered'] = 'Not Rostered';
   make('patientStatusText');
   return { doc, elements };
 }
+
+test('Edit replaces chart, phone and roster together on selection and clears them on unlink or paste', () => {
+  const { doc, elements } = bannerPage();
+  const markup = fs.readFileSync(path.join(JSP_DIR, 'editappointment.jsp'), 'utf8');
+  assert.match(markup, /includeChartNo: 'true'/);
+  for (const id of ['chart_no', 'appointmentPatientPhone', 'appointmentPatientRoster']) {
+    assert.ok(markup.includes('id="' + id + '"'));
+    elements[id] = new FakeElement();
+  }
+  const details = () => [elements.chart_no.value, elements.appointmentPatientPhone.textContent,
+    elements.appointmentPatientRoster.textContent];
+  const link = PatientLink.attach(doc);
+  const first = {...SMITH, chartNo: 'A-111', phone: '555-0101', rosterStatus: 'RO'};
+  const second = {...JONES, chartNo: 'B-222', phone: '555-0202', rosterStatus: 'NR'};
+  link.commit(first);
+  link.highlight(second);
+  assert.deepEqual(details(), ['A-111', '555-0101', 'RO'], 'a highlight alone preserves the current patient');
+  elements.keyword.fire('blur');
+  assert.deepEqual(details(), ['B-222', '555-0202', 'NR']);
+  link.commit(SMITH);
+  assert.deepEqual(details(), ['', '', ''], 'missing values never carry across patients');
+  link.commit(first);
+  elements.demographic_no.value = JONES.value;
+  elements.keyword.value = JONES.formattedName;
+  link.rebase();
+  assert.deepEqual(details(), ['', '', '']);
+  link.commit(second);
+  type(elements.keyword, 'No linked chart');
+  elements.keyword.fire('blur');
+  assert.deepEqual(details(), ['', '', '']);
+});
 
 test('attach() links the shared page fields and shows the alert and status banners', () => {
   const { doc, elements } = bannerPage();
@@ -571,6 +603,14 @@ test('attach() hides the status banner for the AC/RO defaults and the alert bann
   PatientLink.attach(doc).commit({ ...JONES, status: 'AC', rosterStatus: 'RO' });
   assert.equal(elements.patientAlertBanner.style.display, 'none');
   assert.equal(elements.patientStatusBanner.style.display, 'none');
+});
+
+test('attach() expands NR to the full localized roster label without changing the status code', () => {
+  const { doc, elements } = bannerPage();
+  const item = { ...SMITH, status: 'AC', rosterStatus: 'NR' };
+  PatientLink.attach(doc).commit(item);
+  assert.equal(elements.patientStatusText.textContent, 'Roster Status:\u00a0Not Rostered');
+  assert.equal(item.rosterStatus, 'NR');
 });
 
 test('attach() hides both banners when the link is removed, without moving the layout', () => {
@@ -617,5 +657,14 @@ test('both appointment JSPs use attach() instead of their own banner copies', ()
       `../src/main/webapp/WEB-INF/jsp/appointment/${page}.jsp`), 'utf8');
     assert.match(source, /CarlosAppointmentPatientLink\.attach\(document\)/, page);
     assert.doesNotMatch(source, /function showPatientBanners/, page);
+    assert.match(source, /data-roster-not-rostered=/, page);
+    assert.match(source, /getRosterStatusDisplay\(/, page);
+    if (page === 'addappointment') {
+      assert.match(source, /carlos:encode value='<%= rosterStatus %>' context="html"/);
+      assert.match(source, /Enrolment status codes: RO-rostered, NR-not rostered/);
+    } else {
+      assert.match(source, /SafeEncode\.forHtmlContent\(/);
+      assert.match(source, /<carlos:encode value='<%= StringUtils\.trimToEmpty\(/);
+    }
   }
 });

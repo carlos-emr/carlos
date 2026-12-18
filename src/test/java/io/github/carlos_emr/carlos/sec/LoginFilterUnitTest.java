@@ -513,7 +513,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "/js/bootstrap",
                 "/css/bootstrap",
-                "/library/future-library/future-asset.min.js"
+                "/library/future-library/future-asset.min.js",
+                // Reached without a session only by the PDF renderer, through its per-render grant.
+                "/share/javascript/prototype-compat.js"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
         void shouldRedirectNonExemptAssetRoutes_whenUnauthenticated(String assetPath)
@@ -892,105 +894,6 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 assertThat(request.getSession(false).getAttribute("last_request_time"))
                         .isSameAs(lastRequestDate);
             }
-        }
-    }
-
-    @Nested
-    @DisplayName("Facility selection boundary")
-    class FacilitySelectionBoundary {
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/provider/providercontrol",
-                "/encounter/IncomingEncounter",
-                "/css/encounter.css",
-                "/js/other.js",
-                // The chooser is drawn in the sign-in frame and no longer loads these.
-                "/css/caisi_css.css",
-                "/js/global.js",
-                "/css/caisi_css.css.bak",
-                "/js/global.js.bak",
-                "/js/global.js/extra"
-        })
-        @DisplayName("should redirect protected route when facility selection pending")
-        void shouldRedirectProtectedRoute_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/select_facility");
-            assertThat(chain.getRequest()).isNull();
-        }
-
-        @Test
-        @DisplayName("should pass select facility route when facility selection pending")
-        void shouldPassSelectFacilityRoute_whenFacilitySelectionPending()
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + "/select_facility");
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(chain.getRequest()).isSameAs(request);
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/login",
-                "/forcepasswordresetSubmit",
-                "/mfa/loginMfa",
-                "/ws/rs/status",
-                "/Download/report.pdf"
-        })
-        @DisplayName("should redirect broad public exemptions when facility selection pending")
-        void shouldRedirectBroadPublicExemptions_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + "/select_facility");
-            assertThat(chain.getRequest()).isNull();
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/library/bootstrap/5.3.8/css/bootstrap.min.css",
-                "/share/css/global.css",
-                "/csrfguard",
-                "/status/SessionHeartbeat",
-                // The facility chooser is drawn in the sign-in flow's shared frame.
-                "/images/carlos-logo.png",
-                "/share/css/login-shell.css",
-                "/css/Roboto.css",
-                "/css/font/Roboto/Roboto-Medium.woff2"
-        })
-        @DisplayName("should pass required support routes when facility selection pending")
-        void shouldPassSupportRoutes_whenFacilitySelectionPending(String path)
-                throws ServletException, IOException {
-            MockHttpServletRequest request = authenticatedRequest();
-            request.setRequestURI(CONTEXT_PATH + path);
-            request.getSession(false).setAttribute(SessionConstants.PENDING_FACILITY_SELECTION, Boolean.TRUE);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(chain.getRequest()).isSameAs(request);
         }
     }
 

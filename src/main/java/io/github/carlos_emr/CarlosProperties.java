@@ -181,6 +181,8 @@ public class CarlosProperties extends Properties {
         // The modern chart is mandatory (#4793), including on installs with an old false
         // override. Keep this at the shared reader so getProperty(key, defaultValue) and
         // boolean accessors agree. Remove the obsolete flag and legacy branches in #5599.
+        if ("program".equals(key)) return "off";
+
         if (ABANDON_OLD_CHART.equals(key)) {
             return "true";
         }
@@ -350,6 +352,13 @@ public class CarlosProperties extends Properties {
             }
             // A failed/malformed read must not partially replace the current key
             // or settings before its source can be recorded.
+            String program = incoming.getProperty("program", "off").strip().toLowerCase(java.util.Locale.ROOT);
+            if (!java.util.Set.of("off", "false", "no").contains(program)) {
+                MiscUtils.getLogger().warn("Programs is unavailable in this release and is a feature under development. "
+                        + "The configured program setting was ignored.");
+            }
+            incoming.setProperty("program", "off");
+            warnAndStripRetiredLegacySettings(incoming);
             putAll(incoming);
             // Bundled resources are not operator-writable configuration files.
             loadedPropertiesFile = propertyFile;
@@ -364,6 +373,58 @@ public class CarlosProperties extends Properties {
                  FileChannel channel = input.getChannel();
                  FileLock _ = channel.lock(0, Long.MAX_VALUE, true)) {
                 incoming.load(input);
+            }
+        }
+    }
+
+    private static void warnAndStripRetiredLegacySettings(Properties incoming) {
+        String caisi = incoming.getProperty("caisi", "off").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!caisi.isEmpty() && !java.util.Set.of("off", "false", "no").contains(caisi)) {
+            MiscUtils.getLogger().warn("Legacy 'caisi' setting is retired and has been ignored. "
+                    + "Remove 'caisi' from your carlos.properties file.");
+        }
+        incoming.setProperty("caisi", "off");
+
+        String rfq = incoming.getProperty("TORONTO_RFQ", "no").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!rfq.isEmpty() && !java.util.Set.of("off", "false", "no").contains(rfq)) {
+            MiscUtils.getLogger().warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
+                    + "Remove 'TORONTO_RFQ' from your carlos.properties file.");
+        }
+        incoming.setProperty("TORONTO_RFQ", "no");
+
+        String useProgLoc = incoming.getProperty("useProgramLocation", "false").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!useProgLoc.isEmpty() && !java.util.Set.of("off", "false", "no").contains(useProgLoc)) {
+            MiscUtils.getLogger().warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
+                    + "Remove 'useProgramLocation' from your carlos.properties file.");
+        }
+        incoming.setProperty("useProgramLocation", "false");
+
+        String filterOnFacility = incoming.getProperty("FILTER_ON_FACILITY", "false").strip().toLowerCase(java.util.Locale.ROOT);
+        if (!filterOnFacility.isEmpty() && !java.util.Set.of("off", "false", "no").contains(filterOnFacility)) {
+            MiscUtils.getLogger().warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
+                    + "Remove 'FILTER_ON_FACILITY' from your carlos.properties file.");
+        }
+        incoming.setProperty("FILTER_ON_FACILITY", "false");
+
+        String moduleNames = incoming.getProperty("ModuleNames");
+        if (moduleNames != null) {
+            java.util.List<String> kept = new java.util.ArrayList<>();
+            boolean hadCaisi = false;
+            for (String token : moduleNames.split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                if (com.google.common.base.Ascii.equalsIgnoreCase("caisi", trimmed)) {
+                    hadCaisi = true;
+                } else {
+                    kept.add(trimmed);
+                }
+            }
+            if (hadCaisi) {
+                MiscUtils.getLogger().warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
+                        + "Remove 'Caisi' from ModuleNames in your carlos.properties file.");
+                incoming.setProperty("ModuleNames", String.join(",", kept));
             }
         }
     }
@@ -509,6 +570,24 @@ public class CarlosProperties extends Properties {
         return getProperty(key, "").trim().equalsIgnoreCase(val);
     }
 
+    public static final String DEFAULT_PROGRAM_NAME = "CARLOS";
+
+    public boolean isProgramsEnabled() {
+        return isPropertyActive("program");
+    }
+
+    public static boolean clinicalSwitch(String key, String value) {
+        return switch (com.google.common.base.Ascii.toLowerCase(value.strip())) {
+            case "on", "true", "yes" -> true;
+            case "off", "false", "no" -> false;
+            default -> throw new IllegalStateException("Invalid setting: " + key);
+        };
+    }
+
+    public boolean isFacilityFilteringEnabled() {
+        return clinicalSwitch("FILTER_ON_FACILITY", getProperty("FILTER_ON_FACILITY", "false"));
+    }
+
     /**
      * Will check the properties to see if that property is set and if it's set to "true", "yes" or "on".
      * If it is method returns true if not method returns false.
@@ -537,10 +616,6 @@ public class CarlosProperties extends Properties {
         } catch (Exception e) {/* No Date Found */
         }
         return ret;
-    }
-
-    public boolean isTorontoRFQ() {
-        return isPropertyActive("TORONTO_RFQ");
     }
 
     public boolean isProviderNoAuto() {
@@ -581,10 +656,6 @@ public class CarlosProperties extends Properties {
 
     public boolean isAlbertaBillingRegion() {
         return ("AB".equals(getProperty("billregion")));
-    }
-
-    public boolean isCaisiLoaded() {
-        return isPropertyActive("caisi");
     }
 
     public String getDbType() {

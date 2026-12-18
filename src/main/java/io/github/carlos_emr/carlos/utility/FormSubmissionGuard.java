@@ -86,6 +86,8 @@ public final class FormSubmissionGuard {
 
     /** The guarded forms. A token only ever answers for the scope it was issued for. */
     public enum Scope {
+        APPOINTMENT_LOCATION_ADD,
+        ONEID_LINK_CONFIRM,
         /** {@code appointment/AddRecord} from the Add Appointment popup. */
         APPOINTMENT_ADD,
         /**
@@ -106,6 +108,18 @@ public final class FormSubmissionGuard {
          * without one.
          */
         BILLING_ON_THIRD_PARTY_PAYMENT,
+        /**
+         * {@code billing/CA/BC/BillingCorrectionSubmit} from the BC correction review page, bound
+         * to the staged correction's key.
+         */
+        BILLING_BC_CORRECTION,
+        /**
+         * {@code billing/CA/BC/SaveBilling} from the BC bill review page ({@code billingCreated.jsp}),
+         * bound to the bill's {@code BcBillStaging} key.
+         */
+        BILLING_BC_SAVE,
+        /** One BC private payment or refund per rendering, bound to the invoice and billing line. */
+        BILLING_BC_PAYMENT,
         /** {@code demographic/DemographicAddRecord} from the Add Demographic form. */
         DEMOGRAPHIC_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
@@ -113,21 +127,24 @@ public final class FormSubmissionGuard {
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */
         RX_FAVORITE_GROUP,
         PREGNANCY_CREATE,
-        /** Appointment Settings location creation. */
-        APPOINTMENT_LOCATION_ADD,
-        /** Messenger compose submission. */
+        /** {@code messenger/CreateMessage} from the Messenger compose page (new, reply, reply all, forward). */
         MESSENGER_SEND,
-        /** Ontario ONE ID explicit account-link confirmation submission. */
-        ONEID_LINK_CONFIRM,
         /** New patient medication-history form, shared by Save and first Print. */
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
-        FLOWSHEET_CREATE
+        FLOWSHEET_CREATE,
+        /** One patient-bound encounter measurement group. */
+        ENCOUNTER_MEASUREMENTS,
+        /**
+         * The INR Batch Billing generate actions ({@code billing/CA/ON/ViewInrGenINRbilling} and
+         * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
+         */
+        INR_BATCH
     }
 
-    private enum State { ISSUED, SAVING, SAVED }
+    private enum State { ISSUED, SAVING, SAVED, REPLACED }
 
     /** {@code result} is what the first submission saved, once it is {@code SAVED} and recorded one. */
     private record Entry(Scope scope, String binding, State state, String result) implements Serializable { }
@@ -183,6 +200,27 @@ public final class FormSubmissionGuard {
         return token;
     }
 
+    /** Replace a token after input validation only when no save has started or may have committed. */
+    public static String replaceUnused(HttpSession session, String token, Scope scope, String binding) {
+        if (token == null || token.length() != TOKEN_LENGTH) return null;
+        String key = normalize(binding);
+        synchronized (WebUtils.getSessionMutex(session)) {
+            LinkedHashMap<String, Entry> entries = copyEntries(session);
+            Entry entry = entries.get(token);
+            if (entry == null || entry.scope() != scope || !entry.binding().equals(key)) return null;
+            if (entry.state() == State.REPLACED) {
+                Entry replacement = entries.get(entry.result());
+                return replacement != null && replacement.state() == State.ISSUED ? entry.result() : null;
+            }
+            if (entry.state() != State.ISSUED) return null;
+            String replacement = UUID.randomUUID().toString();
+            entries.put(token, new Entry(scope, key, State.REPLACED, replacement));
+            putBounded(entries, replacement, new Entry(scope, key, State.ISSUED, null));
+            session.setAttribute(SESSION_KEY, new Pending(entries));
+            return replacement;
+        }
+    }
+
     /**
      * Claims {@code token} for a save, or says why this submission must not write. A token whose
      * first submission is still saving is polled until that save ends or {@code waitMillis} runs out.
@@ -204,37 +242,37 @@ public final class FormSubmissionGuard {
         String bindingKey = normalize(binding);
         long deadline = System.nanoTime() + Math.max(0, waitMillis) * 1_000_000L;
         while (true) {
-            Attempt current = attemptOnce(session, token, scope, bindingKey);
-            if (current.verdict() != Verdict.IN_PROGRESS || System.nanoTime() - deadline >= 0) {
-                return current;
+            synchronized (WebUtils.getSessionMutex(session)) {
+                LinkedHashMap<String, Entry> entries = copyEntries(session);
+                Entry entry = entries.get(token);
+                if (entry == null || entry.scope() != scope || !entry.binding().equals(bindingKey)) {
+                    return Attempt.of(Verdict.STALE);
+                }
+                switch (entry.state()) {
+                    case ISSUED -> {
+                        entries.put(token, new Entry(entry.scope(), entry.binding(), State.SAVING, null));
+                        session.setAttribute(SESSION_KEY, new Pending(entries));
+                        return new Attempt(Verdict.PROCEED, new Claim(session, token, entry), null);
+                    }
+                    case SAVED -> {
+                        return entry.result() == null ? Attempt.of(Verdict.UNCONFIRMED)
+                                : new Attempt(Verdict.ALREADY_SAVED, null, entry.result());
+                    }
+                    case REPLACED -> { return Attempt.of(Verdict.STALE); }
+                    default -> {
+                        // SAVING: the first submission is still writing; poll until it settles.
+                        if (System.nanoTime() - deadline >= 0) {
+                            return Attempt.of(Verdict.IN_PROGRESS);
+                        }
+                    }
+                }
             }
             try {
                 Thread.sleep(POLL_MILLIS);
-            } catch (InterruptedException _) {
+            } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return Attempt.of(Verdict.IN_PROGRESS);
             }
-        }
-    }
-
-    /** Checks and claims atomically; callers may poll only after releasing the session mutex. */
-    private static Attempt attemptOnce(HttpSession session, String token, Scope scope, String bindingKey) {
-        synchronized (WebUtils.getSessionMutex(session)) {
-            LinkedHashMap<String, Entry> entries = copyEntries(session);
-            Entry entry = entries.get(token);
-            if (entry == null || entry.scope() != scope || !entry.binding().equals(bindingKey)) {
-                return Attempt.of(Verdict.STALE);
-            }
-            return switch (entry.state()) {
-                case ISSUED -> {
-                    entries.put(token, new Entry(entry.scope(), entry.binding(), State.SAVING, null));
-                    session.setAttribute(SESSION_KEY, new Pending(entries));
-                    yield new Attempt(Verdict.PROCEED, new Claim(session, token, entry), null);
-                }
-                case SAVED -> entry.result() == null ? Attempt.of(Verdict.UNCONFIRMED)
-                        : new Attempt(Verdict.ALREADY_SAVED, null, entry.result());
-                case SAVING -> Attempt.of(Verdict.IN_PROGRESS);
-            };
         }
     }
 
@@ -285,6 +323,7 @@ public final class FormSubmissionGuard {
         if (!entries.containsKey(token)
                 && entries.values().stream().filter(item -> item.scope() == entry.scope()).count() >= MAX_PENDING_PER_SCOPE) {
             String evicted = firstIn(entries, entry.scope(), State.SAVED);
+            if (evicted == null) evicted = firstIn(entries, entry.scope(), State.REPLACED);
             if (evicted == null) evicted = firstIn(entries, entry.scope(), State.ISSUED);
             if (evicted == null) evicted = firstIn(entries, entry.scope(), State.SAVING);
             entries.remove(evicted);
@@ -372,7 +411,7 @@ public final class FormSubmissionGuard {
                     putBounded(entries, token, outcome);
                     session.setAttribute(SESSION_KEY, new Pending(entries));
                 }
-            } catch (IllegalStateException _) {
+            } catch (IllegalStateException invalidated) {
                 // The session ended while the save ran (a logout in another tab). Its tokens went
                 // with it, so there is nothing to record, and the save's own outcome must not be
                 // turned into an error page.

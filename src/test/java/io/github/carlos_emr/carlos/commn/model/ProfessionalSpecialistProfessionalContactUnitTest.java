@@ -34,6 +34,25 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("unit")
 class ProfessionalSpecialistProfessionalContactUnitTest {
+    @Test
+    void shouldKeepUnreadableTextExactly_whenPhoneAndFaxAreAssigned() {
+        var specialist = new ProfessionalSpecialist();
+        String phone = " \t604-555-0123 (desk) \r\n ";
+        String fax = " 604-555-0145 (shared)  ";
+
+        specialist.setPhoneNumber(phone);
+        specialist.setFaxNumber(fax);
+
+        assertThat(specialist.getPhoneNumber()).isEqualTo(phone);
+        assertThat(specialist.getFaxNumber()).isEqualTo(fax);
+
+        specialist.setPhoneNumber("");
+        specialist.setFaxNumber("");
+
+        assertThat(specialist.getPhoneNumber()).isNull();
+        assertThat(specialist.getFaxNumber()).isNull();
+    }
+
     private static ProfessionalContact contact() {
         var contact = new ProfessionalContact();
         contact.setId(40);
@@ -111,6 +130,16 @@ class ProfessionalSpecialistProfessionalContactUnitTest {
         assertThat(specialist.getStreetAddress()).isEqualTo("8 Care Rd Suite 2, Testville, A1A 1A1, ON, Canada,");
         assertThat(specialist.getPhoneNumber()).isEqualTo("555-0500 ext 12");
         assertThat(specialist.getReferralNo()).isEqualTo("12345");
+    }
+
+    @Test
+    void shouldKeepTheUnchangedNativeFax_whenCopyingAMachineContact() {
+        var target = new ProfessionalSpecialist();
+        org.springframework.test.util.ReflectionTestUtils.setField(target, "faxNumber", "legacy fax");
+        var input = contact();
+        input.setFax("legacy fax");
+        target.applyProfessionalContact(input);
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(target, "faxNumber")).isEqualTo("legacy fax");
     }
 
     @Test

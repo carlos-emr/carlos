@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
@@ -130,6 +131,9 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         org.mockito.Mockito.when(securityInfoManager.isAllowedAccessToPatientRecord(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any())).thenReturn(true);
+        org.mockito.Mockito.when(securityInfoManager.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq("_con"), org.mockito.ArgumentMatchers.eq("r"),
+                org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         injectDependency(service, "securityInfoManager", securityInfoManager);
         // Attachment listing filters attached rows by the consultation patient (issue #3867); a real
         // ownership service over mocked lookups keeps the endpoint wiring realistic.
@@ -155,10 +159,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             result.setServiceName("Cardiology");
             results.add(result);
 
-            when(mockConsultationManager.getConsultationCount(any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(1);
-            when(mockConsultationManager.search(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(results);
+            when(mockConsultationManager.searchPage(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(new ConsultationManager.VisiblePage<>(results, 1));
 
             ObjectMapper mapper = new ObjectMapper();
             ObjectNode json = mapper.createObjectNode();
@@ -181,8 +183,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
         @Test
         @DisplayName("should return 200 with empty results when no consultations match")
         void shouldReturn200WithEmptyResults_whenNoConsultationsMatch() {
-            when(mockConsultationManager.getConsultationCount(any(ConsultationRequestSearchFilter.class)))
-                .thenReturn(0);
+            when(mockConsultationManager.searchPage(any(LoggedInInfo.class), any(ConsultationRequestSearchFilter.class)))
+                .thenReturn(new ConsultationManager.VisiblePage<>(List.of(), 0));
 
             ObjectMapper mapper = new ObjectMapper();
             ObjectNode json = mapper.createObjectNode();
@@ -221,6 +223,20 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
             when(mockLoggedInInfo.getLoggedInProviderNo())
                 .thenReturn("999001");
 
+            FaxConfig retired = new FaxConfig();
+            retired.setActive(true);
+            retired.setFaxNumber("6045550111");
+            retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+            FaxConfig shared = new FaxConfig();
+            shared.setActive(true);
+            shared.setFaxNumber(retired.getFaxNumber());
+            shared.setProviderType(FaxConfig.ProviderType.SRFAX);
+            FaxConfig sender = new FaxConfig();
+            sender.setActive(true);
+            sender.setFaxNumber("6045550112");
+            sender.setProviderType(FaxConfig.ProviderType.SRFAX);
+            when(mockFaxConfigDao.findAll(null, null)).thenReturn(List.of(retired, shared, sender));
+
             var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
             clinic.setClinicName("Synthetic Clinic");
             when(mockClinicDAO.getClinic()).thenReturn(clinic);
@@ -237,6 +253,8 @@ class ConsultationWebServiceEndpointTest extends CarlosRestTestBase {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var wireJson = responseJson(response);
                 assertThat(wireJson.at("/demographicId").intValue()).isEqualTo(1);
+                assertThat(wireJson.at("/faxList")).hasSize(1);
+                assertThat(wireJson.at("/faxList/0/faxNumber").textValue()).isEqualTo(sender.getFaxNumber());
                 assertThat(wireJson.at("/providerNo").textValue()).isEqualTo("999001");
             }
 

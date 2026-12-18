@@ -94,6 +94,7 @@
             <result name="input">/WEB-INF/jsp/email/myEmailFooter.jsp</result>
         </action>
         <action name="setProviderStaleDate" class="io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action" method="execute">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/provider/setNoteStaleDate.jsp</result>
             <result name="gen">/WEB-INF/jsp/provider/setGenProperty.jsp</result>
             <result name="genRxPageSize">/WEB-INF/jsp/provider/setGenRxPageSizeProperty.jsp</result>
@@ -127,6 +128,7 @@
             <result name="scratchPadVersion">/WEB-INF/jsp/scratch/version.jsp</result>
         </action>
         <action name="provider/UserPreference" class="io.github.carlos_emr.carlos.provider.web.UserPreference2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="form">/WEB-INF/jsp/provider/UserPreferences.jsp</result>
         </action>
         <action name="provider/providerSignatureImage" class="io.github.carlos_emr.carlos.provider.web.ProviderSignatureImage2Action"/>
@@ -246,9 +248,6 @@
         <action name="provider/ViewTabAlertsRefresh" class="io.github.carlos_emr.carlos.providers.gate.ViewTabAlertsRefresh2Action">
             <result name="success">/WEB-INF/jsp/provider/tabAlertsRefresh.jsp</result>
         </action>
-        <action name="provider/ViewVaccineProvider" class="io.github.carlos_emr.carlos.providers.gate.ViewVaccineProvider2Action">
-            <result name="success">/WEB-INF/jsp/provider/vaccine_provider.jsp</result>
-        </action>
         <action name="provider/ViewAppointmentAdminDay" class="io.github.carlos_emr.carlos.providers.gate.ViewAppointmentAdminDay2Action">
             <result name="success">/WEB-INF/jsp/provider/appointmentprovideradminday.jsp</result>
         </action>
@@ -260,6 +259,33 @@
         </action>
         <action name="provider/ViewProviderFaxErr" class="io.github.carlos_emr.carlos.providers.gate.ViewProviderFaxErr2Action">
             <result name="success">/WEB-INF/jsp/provider/providerFaxErr.jsp</result>
+        </action>
+        <action name="EnterSignature" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignature2Action">
+            <result name="success">/WEB-INF/jsp/provider/providerSignature.jsp</result>
+        </action>
+        <action name="EditPhoneNum" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNum2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
+            <result name="success">/WEB-INF/jsp/provider/providerPhone.jsp</result>
+            <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
+        </action>
+        <action name="EditAddress" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action">
+            <result name="success">/WEB-INF/jsp/provider/providerAddress.jsp</result>
+            <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
+        </action>
+        <action name="EditPrinter" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditPrinter2Action">
+            <result name="success">/WEB-INF/jsp/provider/providerPrinter.jsp</result>
+            <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
+        </action>
+        <action name="EditFaxNum" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action">
+            <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
+            <result name="success">/WEB-INF/jsp/provider/providerFax.jsp</result>
+            <result name="error">/WEB-INF/jsp/provider/providerFaxErr.jsp</result>
+            <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
+        </action>
+        <action name="setProviderColour" class="io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action">
+            <result name="success">/WEB-INF/jsp/provider/providerColourPicker.jsp</result>
+            <result name="error">/WEB-INF/jsp/provider/providerColourErr.jsp</result>
+            <result name="eject">/WEB-INF/jsp/login/index.jsp</result>
         </action>
     </package>
 </struts>

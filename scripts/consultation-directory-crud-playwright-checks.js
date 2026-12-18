@@ -37,7 +37,7 @@ async function workflow(s) {
         await page.locator('#address').fill('123 Synthetic Street');
         await page.locator('#city').fill('Test City');
         await page.locator('#province').fill('ON');
-        await page.locator('#phone').fill('555-0142');
+        await page.locator('#phone').fill('613-555-0142');
         await page.locator('#email').fill('directory@example.invalid');
       }
       await clickAndAwaitReload(page, page.locator('input[type="submit"]'));
@@ -50,13 +50,13 @@ async function workflow(s) {
       await clickAndAwaitReload(page, page.getByRole('link', { name, exact: true }));
       assert(await page.locator(def.name).inputValue() === name, `${def.table} edit lost its name`);
       if (def.table === 'Institution') {
-        assert(await page.locator('#phone').inputValue() === '555-0142', 'Institution phone was lost');
-        await page.locator('#phone').fill('555-0143');
+        assert(await page.locator('#phone').inputValue() === '613-555-0142', 'Institution phone was lost');
+        await page.locator('#phone').fill('613-555-0143');
       }
       await page.locator(def.name).fill(`${name}-EDIT`);
       await clickAndAwaitReload(page, page.locator('input[type="submit"]'));
       await expectValue(sql, saved(), `${name}-EDIT`, `${def.table} edit did not persist`);
-      if (def.table === 'Institution') assert(sql.value(`SELECT phone FROM Institution WHERE id=${id}`) === '555-0143', 'Institution phone edit was lost');
+      if (def.table === 'Institution') assert(sql.value(`SELECT phone FROM Institution WHERE id=${id}`) === '+16135550143', 'Institution phone edit was lost');
       await navigate(def.edit);
       await page.getByRole('link', { name: `${name}-EDIT`, exact: true }).waitFor({ state: 'visible' });
     });

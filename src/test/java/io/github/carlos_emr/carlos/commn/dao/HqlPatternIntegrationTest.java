@@ -25,7 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.commn.model.Facility;
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -302,22 +302,22 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should compare boolean column with boolean literal in HQL")
         void shouldCompareBooleanColumn_withBooleanLiteralInHql() {
             // Given
-            Facility f = new Facility();
+            ClinicalProgram f = new ClinicalProgram();
             f.setName("Bool Test");
-            f.setDisabled(false);
+            f.setActive(false);
             entityManager.persist(f);
             entityManager.flush();
 
             // When — boolean comparison (Hibernate 6 is stricter about boolean types)
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.disabled = false");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.active = false");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then - seed data may include other non-disabled facilities
             assertThat(results).isNotEmpty();
-            assertThat(results).allSatisfy(r -> assertThat(r.isDisabled()).isFalse());
-            assertThat(results).extracting(Facility::getName).contains("Bool Test");
+            assertThat(results).allSatisfy(r -> assertThat(r.isActive()).isFalse());
+            assertThat(results).extracting(ClinicalProgram::getName).contains("Bool Test");
         }
     }
 
@@ -333,17 +333,17 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
 
         @BeforeEach
         void setUp() {
-            Facility f1 = new Facility();
+            ClinicalProgram f1 = new ClinicalProgram();
             f1.setName("Alpha Clinic");
             f1.setDescription("First");
             entityManager.persist(f1);
 
-            Facility f2 = new Facility();
+            ClinicalProgram f2 = new ClinicalProgram();
             f2.setName("Alpha Medical Center");
             f2.setDescription("Second");
             entityManager.persist(f2);
 
-            Facility f3 = new Facility();
+            ClinicalProgram f3 = new ClinicalProgram();
             f3.setName("Beta Hospital");
             f3.setDescription("Third");
             entityManager.persist(f3);
@@ -356,11 +356,11 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should match exact string when LIKE used without wildcards")
         void shouldMatchExactString_whenLikeUsedWithoutWildcards() {
             // When — LIKE without % behaves as = (exact match)
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.name LIKE :name");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.name LIKE :name");
             query.setParameter("name", "Alpha Clinic");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then — only exact match
             assertThat(results).hasSize(1);
@@ -372,11 +372,11 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should match partial string when LIKE used with both wildcards")
         void shouldMatchPartialString_whenLikeUsedWithBothWildcards() {
             // When
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.name LIKE :name");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.name LIKE :name");
             query.setParameter("name", "%Alpha%");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then — should match both Alpha entries
             assertThat(results).hasSize(2);
@@ -387,11 +387,11 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should return no matches for LIKE without wildcard on partial value")
         void shouldReturnNoMatches_forLikeWithoutWildcardOnPartialValue() {
             // When — LIKE 'Alpha' without % should NOT match 'Alpha Clinic'
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.name LIKE :name");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.name LIKE :name");
             query.setParameter("name", "Alpha");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then
             assertThat(results).isEmpty();
@@ -413,17 +413,17 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should bind single positional parameter")
         void shouldBindSinglePositionalParameter() {
             // Given
-            Facility f = new Facility();
+            ClinicalProgram f = new ClinicalProgram();
             f.setName("Positional Test");
             entityManager.persist(f);
             entityManager.flush();
 
             // When
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.name = ?1");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.name = ?1");
             query.setParameter(1, "Positional Test");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then
             assertThat(results).hasSize(1);
@@ -434,19 +434,19 @@ public class HqlPatternIntegrationTest extends CarlosTestBase {
         @DisplayName("should bind multiple positional parameters")
         void shouldBindMultiplePositionalParameters() {
             // Given
-            Facility f = new Facility();
+            ClinicalProgram f = new ClinicalProgram();
             f.setName("Multi Param");
             f.setDescription("Test Description");
             entityManager.persist(f);
             entityManager.flush();
 
             // When
-            Query query = entityManager.createQuery("SELECT f FROM Facility f WHERE f.name = ?1 AND f.description = ?2");
+            Query query = entityManager.createQuery("SELECT f FROM ClinicalProgram f WHERE f.name = ?1 AND f.description = ?2");
             query.setParameter(1, "Multi Param");
             query.setParameter(2, "Test Description");
 
             @SuppressWarnings("unchecked")
-            List<Facility> results = query.getResultList();
+            List<ClinicalProgram> results = query.getResultList();
 
             // Then
             assertThat(results).hasSize(1);

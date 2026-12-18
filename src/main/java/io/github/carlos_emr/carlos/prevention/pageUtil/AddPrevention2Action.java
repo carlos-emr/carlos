@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -165,7 +166,13 @@ public class AddPrevention2Action extends ActionSupport {
             return NONE;
         }
         String preventionType = request.getParameter("prevention");
-        String demographic_no = request.getParameter("demographic_no");
+        String demographic_no = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (demographic_no == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographic_no, "_prevention", "w");
         String id = request.getParameter("id");
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
@@ -407,13 +414,15 @@ public class AddPrevention2Action extends ActionSupport {
                     Bundle bundle = fbb.getBundle();
                     request.setAttribute("bundle", bundle);
 
-                    Map<String, Bundle> bundles = (Map<String, Bundle>) request.getSession().getAttribute("bundles");
-                    if (bundles == null) {
-                        bundles = new HashMap<String, Bundle>();
+                    synchronized (request.getSession()) {
+                        Map<String, Bundle> bundles = (Map<String, Bundle>) request.getSession().getAttribute("bundles");
+                        if (bundles == null) {
+                            bundles = new HashMap<String, Bundle>();
+                        }
+                        bundles.put(bundle.getId(), bundle);
+                        // nosemgrep: tainted-session-from-http-request -- bundles map contains DAO-sourced FHIR Bundle objects, not raw user input
+                        request.getSession().setAttribute("bundles", bundles);
                     }
-                    bundles.put(bundle.getId(), bundle);
-                    // nosemgrep: tainted-session-from-http-request -- bundles map contains DAO-sourced FHIR Bundle objects, not raw user input
-                    request.getSession().setAttribute("bundles", bundles);
 
                     request.setAttribute("preventionId", preventionId);
                     request.setAttribute("demographicNo", demographic_no);

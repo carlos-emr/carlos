@@ -976,10 +976,15 @@
             else
                 url = "";
 
-            //oscarLog('url='+url);
-            var data = "segmentID=" + docNo + "&providerNo=" + providerNo + "&searchProviderNo=" + searchProviderNo + "&status=" + status + "&demoName=" + demoName;
+            // A patient name or status may hold "&", "%", "+" or "#": encode every parameter
+            // so Tomcat 11 never rejects the request or splits the query string (#6909, W3B-D01-04).
+            var data = "segmentID=" + encodeURIComponent(docNo == null ? "" : docNo)
+                + "&providerNo=" + encodeURIComponent(providerNo == null ? "" : providerNo)
+                + "&searchProviderNo=" + encodeURIComponent(searchProviderNo == null ? "" : searchProviderNo)
+                + "&status=" + encodeURIComponent(status == null ? "" : status)
+                + "&demoName=" + encodeURIComponent(demoName == null ? "" : demoName);
             if (inQueue)
-                data += "&inQueue=" + inQueue;
+                data += "&inQueue=" + encodeURIComponent(inQueue);
             // oscarLog('url='+url+'+-+ \n data='+data+"----div:"+div);
             var placeholder = document.getElementById('docPlaceholder_' + docNo);
             var ajaxOptions = {
@@ -2325,6 +2330,13 @@
     </script>
     <script type="text/javascript"
             src="${pageContext.servletContext.contextPath}/documentManager/showDocument.js"></script>
+    <%-- Send to myCarlos dialogs of the documents shown here (mycarlosSendDialog.jspf). This page inserts them without running their scripts. --%>
+    <%-- The version query changes with the assets' bytes (MyCarlosSendAssets). --%>
+    <% pageContext.setAttribute("mycarlosSendVersion", io.github.carlos_emr.carlos.integration.patientportal.web.MyCarlosSendAssets.version(application)); %>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/mycarlos-send.css?v=${carlos:forUriComponent(mycarlosSendVersion)}">
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/demographic/mycarlos-send.js?v=${carlos:forUriComponent(mycarlosSendVersion)}"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/demographic/mycarlos-send-dialog.js?v=${carlos:forUriComponent(mycarlosSendVersion)}"></script>
 
 
     <link rel="stylesheet" type="text/css" media="all"

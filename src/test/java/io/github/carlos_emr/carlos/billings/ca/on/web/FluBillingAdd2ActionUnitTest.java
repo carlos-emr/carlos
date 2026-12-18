@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -51,6 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -63,6 +67,7 @@ import static org.mockito.Mockito.when;
  *   <li>GET request → 405 with {@code Allow: POST}</li>
  *   <li>missing session → {@code SecurityException} before {@code hasPrivilege}</li>
  *   <li>missing privilege → {@code SecurityException}</li>
+ *   <li>the bill creator is the session provider, never the posted {@code doccreator} (#7154 F7)</li>
  * </ul>
  *
  * @since 2026-04-29
@@ -177,5 +182,38 @@ class FluBillingAdd2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
+    }
+
+    // --- #7154 F7: the creator is the session provider, not a request parameter ---
+
+    private Billing postFluBill() throws Exception {
+        mockRequest.setMethod("POST");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        mockRequest.setParameter("functionid", "101");
+        mockRequest.setParameter("svcCode", "G590A");
+        mockRequest.setParameter("providers", "123456##999998");
+        mockRequest.setParameter("clinicNo", "1");
+        mockRequest.setParameter("appointment_no", "0");
+        BillingService fee = new BillingService();
+        fee.setValue("12.34");
+        when(mockBillingServiceDao.findByServiceCode("G590A")).thenReturn(java.util.List.of(fee));
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        ArgumentCaptor<Billing> saved = ArgumentCaptor.forClass(Billing.class);
+        verify(mockFluBillingPersistenceService).persistFluBilling(saved.capture(), any());
+        return saved.getValue();
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsPosted() throws Exception {
+        mockRequest.setParameter("doccreator", "spoofed");
+
+        assertThat(postFluBill().getCreator()).isEqualTo("999998");
+    }
+
+    @Test
+    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsAbsent() throws Exception {
+        assertThat(postFluBill().getCreator()).isEqualTo("999998");
     }
 }

@@ -26,7 +26,7 @@
 
     Security: authorization is enforced by DemographicEdit2Action (_demographic read) before this
     fragment renders. Everything shown here is PHI: encode every value for its output context with the
-    carlos encoder. nhpup.popup() assigns its argument to innerHTML, so text passed to it must be
+    carlos encoder. The popup helper assigns its argument to innerHTML, so text passed to it must be
     HTML-encoded and then JavaScript-attribute-encoded (see the consent description popup).
 
     @since 2026-04-04
@@ -46,26 +46,20 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.OtherIdManager" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ContactDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.CountryCodeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicContactDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicCustDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DemographicExtDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Admission" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicArchive" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicExtArchive" %>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CountryCode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicCust" %>
@@ -81,13 +75,14 @@
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.QuickBookingService" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.ScheduleManager" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
 
 
 <%@ page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.LookupListManager" %>
 
-<%@ page import="io.github.carlos_emr.carlos.managers.ProgramManager2" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -96,17 +91,17 @@
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
-<%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
 
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib prefix="record" tagdir="/WEB-INF/tags" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -125,7 +120,6 @@
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
     List<Provider> midwifes = (List<Provider>) request.getAttribute("midwifes");
-    List<CountryCode> countryList = (List<CountryCode>) request.getAttribute("countryList");
     boolean hasImportExtra = Boolean.TRUE.equals(request.getAttribute("hasImportExtra"));
     String usSigned = (String) request.getAttribute("usSigned");
     String privacyConsent = (String) request.getAttribute("privacyConsent");
@@ -148,7 +142,6 @@
     ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) request.getAttribute("scheduleTemplateCodeDao");
     WaitingListDao waitingListDao = (WaitingListDao) request.getAttribute("waitingListDao");
     WaitingListNameDao waitingListNameDao = (WaitingListNameDao) request.getAttribute("waitingListNameDao");
-    UserPropertyDAO pref = (UserPropertyDAO) request.getAttribute("userPropertyDAO");
     DemographicDao demographicDao = (DemographicDao) request.getAttribute("demographicDao");
     DemographicExtDao demographicExtDao = (DemographicExtDao) request.getAttribute("demographicExtDao");
     DemographicArchiveDao demographicArchiveDao = (DemographicArchiveDao) request.getAttribute("demographicArchiveDao");
@@ -157,16 +150,13 @@
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
     ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
-    CountryCodeDao ccDAO = (CountryCodeDao) request.getAttribute("ccDAO");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
-    boolean showConsentsThisTime = false;
     // Cross-fragment variables (computed locally since they depend on request context)
     Admission bedAdmission = null;
-    
+
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
     String printEnvelope, printLbl, printAddressLbl, printChartLbl, printSexHealthLbl, printHtmlLbl, printLabLbl;
@@ -188,7 +178,7 @@
         printLabLbl = demoPath + "printClientLabLabelAction?demographic_no=";
     }
 
-    
+
     String warningLevel = demoExt != null ? demoExt.get("rxInteractionWarningLevel") : null;
     if (warningLevel == null) warningLevel = "0";
 
@@ -198,7 +188,7 @@
     java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd");
     LookupList phuLookupList = (LookupList) request.getAttribute("phuLookupList");
     LookupList firstNationCommunities = (LookupList) request.getAttribute("firstNationCommunities");
-    
+
     // View section variables also used in edit sections
     String hasPrimaryCarePhysician = "N/A";
     String employmentStatus = "N/A";
@@ -221,13 +211,12 @@
         propDemoExt = demographicExt.split("\\|");
     }
 
-    
+
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     java.util.ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-    
+
     int nStrShowLen = 20;
-    String deepcolor = "#CCCCFF", weakcolor = "#EEEEFF";
 %>
 <%!
     // Helper methods available in each fragment (delegating to DemographicEditHelper)
@@ -240,9 +229,6 @@
     public String isProgramSelected(List<Admission> admissions, Integer programId) {
         return DemographicEditHelper.isProgramSelected(admissions, programId);
     }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
-    }
 %>
 <%
     // Computed intermediate values (set by action)
@@ -251,14 +237,13 @@
     String family_doc = (String) request.getAttribute("family_doc");
     String resident = (String) request.getAttribute("resident");
     String nurse = (String) request.getAttribute("nurse");
-    String alert = (String) request.getAttribute("alert");
     String notes = (String) request.getAttribute("notes");
     String midwife = (String) request.getAttribute("midwife");
     String birthYear = (String) request.getAttribute("birthYear");
     String birthMonth = (String) request.getAttribute("birthMonth");
     String birthDate = (String) request.getAttribute("birthDate");
     DemographicCust demographicCust = (DemographicCust) request.getAttribute("demographicCust");
-    
+
     // providerBean is session-scoped, populated during login
 %>
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
@@ -269,7 +254,7 @@
                                                     <div class="demographicWrapper">
                                                         <div class="leftSection">
                                                             <div class="demographicSection" id="demographic">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3>
+                                                                <h3><i class="fa-solid fa-id-card" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgDemographic"/></h3>
                                                                 <% if (StringUtils.isNotBlank(demographic.getSourceOfIncome())) { %>
                                                                 <div id="legacyDemographicText" style="margin-top: 6px;">
                                                                     <span class="label"><fmt:message key="demographic.legacySourceOfIncome"/></span>
@@ -327,16 +312,11 @@
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgDemoLanguage"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getOfficialLanguage()) %>' context="html"/></span>
                                                                     </li>
-                                                                    <% if (demographic.getCountryOfOrigin() != null && !demographic.getCountryOfOrigin().equals("") && !demographic.getCountryOfOrigin().equals("-1")) {
-                                                                        CountryCode countryCode = ccDAO.getCountryCode(demographic.getCountryOfOrigin());
-                                                                        if (countryCode != null) {
-                                                                    %>
+                                                                    <c:if test="${not empty requestScope.selectedCountry}">
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgCountryOfOrigin"/>:</span>
-                                                                        <span class="info"><carlos:encode value='<%= countryCode.getCountryName() %>' context="html"/></span>
+                                                                        <span class="info">${carlos:forHtml(requestScope.selectedCountry.countryName)}</span>
                                                                     </li>
-                                                                    <% }
-                                                                    }
-                                                                    %>
+                                                                    </c:if>
                                                                     <% String sp_lang = demographic.getSpokenLanguage();
                                                                         if (sp_lang != null && sp_lang.length() > 0) { %>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgSpokenLang"/>:</span>
@@ -387,15 +367,15 @@
                                                             <%if (!oscarProps.isPropertyActive("NEW_CONTACTS_UI")) { %>
 
                                                             <div class="demographicSection" id="otherContacts">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>
-                                                                    <a class="h3-pill" href="javascript: function myFunction() {return false; }"
-                                                                            onClick="popup(700,960,'<%= request.getContextPath() %>/demographic/AddRelation?demo=<%=demographic.getDemographicNo()%>','AddRelation')">
+                                                                <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>
+                                                                    <a class="h3-pill" href="#"
+                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="<%= request.getContextPath() %>/demographic/AddRelation?demo=<%=demographic.getDemographicNo()%>" data-window="AddRelation">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgAddRelation"/></a>
                                                                 </h3>
                                                                 <ul>
                                                                     <%
                                                                         DemographicRelationship demoRelation = new DemographicRelationship();
-                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), loggedInInfo.getCurrentFacility().getId());
+                                                                        List relList = demoRelation.getDemographicRelationshipsWithNamePhone(loggedInInfo, demographic.getDemographicNo().toString(), null);
                                                                         for (int reCounter = 0; reCounter < relList.size(); reCounter++) {
                                                                             HashMap relHash = (HashMap) relList.get(reCounter);
                                                                             String dNo = (String) relHash.get("demographicNo");
@@ -407,7 +387,9 @@
                                                                             String sdb = relHash.get("subDecisionMaker") == null ? "" : ((Boolean) relHash.get("subDecisionMaker")).booleanValue() ? "<span title=\"SDM\" >/SDM</span>" : "";
                                                                             String ec = relHash.get("emergencyContact") == null ? "" : ((Boolean) relHash.get("emergencyContact")).booleanValue() ? "<span title=\"Emergency Contact\">/EC</span>" : "";
                                                                             String masterLink = "<a target=\"demographic" + dNo + "\" href=\"" + request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + dNo + "\">M</a>";
-                                                                            String encounterLink = "<a target=\"encounter" + dNo + "\" href=\"javascript: function myFunction() {return false; }\" onClick=\"popupEChart(800,1200,'" + request.getContextPath() + "/encounter/IncomingEncounter?demographicNo=" + dNo + "&providerNo=" + loggedInInfo.getLoggedInProviderNo() + "&appointmentNo=&curProviderNo=&reason=&appointmentDate=&startTime=&status=&userName=" + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8) + "&curDate=" + dateString + "');return false;\">E</a>";
+                                                                            String encounterUrl = request.getContextPath() + "/encounter/IncomingEncounter?demographicNo=" + dNo + "&providerNo=" + loggedInInfo.getLoggedInProviderNo() + "&appointmentNo=&curProviderNo=&reason=&appointmentDate=&startTime=&status=&userName=" + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8) + "&curDate=" + dateString;
+                                        String encounterLink = "<a target=\"encounter" + dNo + "\" data-popup=\"chart\" data-height=\"800\" data-width=\"1200\" href=\""
+                                                + SafeEncode.forHtmlAttribute(encounterUrl) + "\">E</a>";
                                                                     %>
                                                                     <%-- SDM/EC and link fragments are server-generated markup; encode only patient-controlled text fields here. --%>
                                                                     <li><span
@@ -422,10 +404,10 @@
                                                             <% } else { %>
 
                                                             <div class="demographicSection" id="otherContacts2">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
+                                                                <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
                                                                     <b><a
-                                                                            href="javascript: function myFunction() {return false; }"
-                                                                            onClick="popup(700,960,'${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>','ManageContacts')">
+                                                                            href="#"
+                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>" data-window="ManageContacts">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgManageContacts"/><!--i18n--></a></b>
                                                                 </h3>
                                                                 <ul>
@@ -459,11 +441,11 @@
 
                                                             <% } %>
                                                             <div class="demographicSection" id="clinicStatus">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/>
+                                                                <h3><i class="fa-solid fa-hospital" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgClinicStatus"/>
                                                                     <c:set var="__encEnrollmentHistoryDemoNo"><carlos:encode value='<%= demographic_no %>' context="uriComponent"/></c:set>
                                                                     <c:set var="__encEnrollmentHistoryUrl" value="${pageContext.request.contextPath}/demographic/ViewEnrollmentHistory?demographicNo=${__encEnrollmentHistoryDemoNo}" />
                                                                     <a class="h3-pill" href="#"
-                                                                        onclick="popup(1000, 650, '<carlos:encode value='${__encEnrollmentHistoryUrl}' context="javaScriptAttribute"/>', 'enrollmentHistory'); return false;"><fmt:message key="demographic.demographiceditdemographic.msgEnrollmentHistory"/></a>
+                                                                        data-popup="named" data-height="1000" data-width="650" data-popup-url="<carlos:encode value='${__encEnrollmentHistoryUrl}' context="htmlAttribute"/>" data-window="enrollmentHistory"><fmt:message key="demographic.demographiceditdemographic.msgEnrollmentHistory"/></a>
                                                                 </h3>
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formRosterStatus"/>:</span>
@@ -560,16 +542,9 @@
                                                                 </ul>
                                                             </div>
 
-                                                            <div class="demographicSection" id="alert">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.formAlert"/></h3>
-                                                                <b style="color: brown;"><carlos:encode value='<%= alert %>' context="html"/>
-                                                                </b>
-                                                                &nbsp;
-                                                            </div>
-
                                                             <div class="demographicSection"
                                                                  id="rxInteractionWarningLevelDisplay">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3>
+                                                                <h3><i class="fa-solid fa-pills" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.rxInteractionWarningLevel"/></h3>
                                                                 <%
                                                                     // warningLevel already defined in preamble
                                                                     String warningLevelStr = "Not Specified";
@@ -593,7 +568,7 @@
                                                             </div>
 
                                                             <div class="demographicSection" id="paperChartIndicator">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.paperChartIndicator"/></h3>
+                                                                <h3><i class="fa-solid fa-folder" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.paperChartIndicator"/></h3>
                                                                 <%
                                                                     String archived = demoExt.get("paper_chart_archived");
                                                                     String archivedStr = "", archivedDate = "", archivedProgram = "";
@@ -628,23 +603,11 @@
                                                                                         value="true">
 
                                                                 <div class="demographicSection" id="consent">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.consent"/></h3>
+                                                                    <h3><i class="fa-solid fa-file-signature" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.consent"/></h3>
 
                                                                     <ul>
 
-                                                                        <%
-                                                                            String[] privateConsentPrograms = oscarProps.getProperty("privateConsentPrograms", "").split(",");
-                                                                            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
-
-                                                                            if (pp != null) {
-                                                                                for (int x = 0; x < privateConsentPrograms.length; x++) {
-                                                                                    if (privateConsentPrograms[x].equals(pp.getProgramId().toString())) {
-                                                                                        showConsentsThisTime = true;
-                                                                                    }
-                                                                                }
-                                                                            }
-
-                                                                            if (showConsentsThisTime) { %>
+                                                                        <c:if test="${masterRecord.programConsent}">
 
                                                                         <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.privacyConsent"/>:</span>
                                                                             <span class="info"><carlos:encode value='<%= privacyConsent %>' context="html"/></span>
@@ -657,7 +620,7 @@
                                                                         </li>
 
 
-                                                                        <% } %>
+                                                                        </c:if>
 
                                                                             <%-- ENABLE THE NEW PATIENT CONSENT MODULE --%>
                                                                         <oscar:oscarPropertiesCheck
@@ -671,9 +634,10 @@
                                                                                         <c:if test="${ patientConsent.consentType.active }">
                           			<%-- Admin-entered text, spliced in as bare script before. nhpup sets innerHTML, so encode for HTML, then for a JS string in an attribute. --%>
                           			<span class="popup label"
-                                          onmouseover="nhpup.popup('${carlos:forJavaScriptAttribute(carlos:forHtmlContent(patientConsent.consentType.description))}',{'width':350} );">
+                                          data-record-mouseover="consent-help" data-description="${carlos:forHtmlAttribute(carlos:forHtml(patientConsent.consentType.description))}">
 										${carlos:forHtml(patientConsent.consentType.name)}
-									</span>
+									    <span class="visually-hidden"> ${carlos:forHtml(patientConsent.consentType.description)}</span>
+                                    </span>
 
                                                                                             <c:choose>
                                                                                                 <c:when test="${ patientConsent.optout }">
@@ -721,7 +685,7 @@
                                                                 if (hasDemoExt || hasHasPrimary || hasEmpStatus) {
                                                             %>
                                                             <div id="special" class="demographicSection">
-                                                                <h3>&nbsp;Custom</h3>
+                                                                <h3><i class="fa-solid fa-sliders" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgCustom"/></h3>
                                                                 <ul>
 
                                                                     <%
@@ -761,33 +725,29 @@
 
                                                         <div class="rightSection">
                                                             <div class="demographicSection" id="contactInformation">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3>
+                                                                <h3><i class="fa-solid fa-phone" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgContactInfo"/></h3>
                                                                 <ul>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<span
-                                                                            class="popup"
-                                                                            onmouseover="nhpup.popup(homePhoneHistory);"
-                                                                            title="Home phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/></span>
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneH"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="phone"
+                                                                            title="Home phone History"><fmt:message key="web.record.details.history"/></button>):</span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("hPhoneExt")) %>' context="html"/> <% if ("home".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<span
-                                                                            class="popup"
-                                                                            onmouseover="nhpup.popup(workPhoneHistory);"
-                                                                            title="Work phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/></span>
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneW"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="phone2"
+                                                                            title="Work phone History"><fmt:message key="web.record.details.history"/></button>):</span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPhone2()) %>' context="html"/> <carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("wPhoneExt")) %>' context="html"/> <% if ("work".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<span
-                                                                            class="popup"
-                                                                            onmouseover="nhpup.popup(cellPhoneHistory);"
-                                                                            title="cell phone History">History</span>):</span>
-                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/></span>
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formPhoneC"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="cell"
+                                                                            title="cell phone History"><fmt:message key="web.record.details.history"/></button>):</span>
+                                                                        <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("demo_cell")) %>' context="html"/> <% if ("cell".equals(demoExt.get("phone_preference"))) { %><span class="badge text-bg-secondary"><fmt:message key="phone.preferred"/></span><% } %></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographicaddrecordhtm.formPhoneComment"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demoExt.get("phoneComment")) %>' context="html"/></span>
                                                                     </li>
-                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formAddr"/>(<span
-                                                                            class="popup"
-                                                                            onmouseover="nhpup.popup(addressHistory);"
-                                                                            title="Address History">History</span>):</span>
+                                                                    <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formAddr"/>(<button
+                                                                            class="popup" type="button" aria-haspopup="dialog" data-history="address"
+                                                                            title="Address History"><fmt:message key="web.record.details.history"/></button>):</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getAddress()) %>' context="html"/></span>
                                                                     </li>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formCity"/>:</span>
@@ -836,7 +796,7 @@
                                                             </div>
 
                                                             <div class="demographicSection" id="healthInsurance">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3>
+                                                                <h3><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgHealthIns"/></h3>
                                                                 <ul>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.formHin"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getHin()) %>' context="html"/>
@@ -874,12 +834,12 @@
                                                             <oscar:oscarPropertiesCheck value="true"
                                                                                         property="workflow_enhance">
                                                                 <div class="demographicSection">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3>
-                                                                    <div style="background-color: #EEEEFF;">
+                                                                    <h3><i class="fa-solid fa-user-doctor" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgInternalProviders"/></h3>
+                                                                    <div class="provider-schedule">
                                                                         <ul>
-                                                                            <%-- timeStrToMins() is now in DemographicEditHelper and available via preamble --%>
+
                                                                             <% // ===== quick appointment booking =====
-                                                                                // database access object, data objects for looking things up
+                                                                                ScheduleManager quickSchedule = SpringUtils.getBean(ScheduleManager.class);
 
 
                                                                                 String[] twoLetterDate = {"", "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
@@ -894,22 +854,22 @@
                                                                                 // build list of providers associated with this patient
                                                                                 Map<String, Map<String, Map<String, String>>> provMap = new HashMap<String, Map<String, Map<String, String>>>();
                                                                                 if (demographic != null) {
-                                                                                    provMap.put("doctor", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("doctor", new TreeMap<>());
                                                                                     provMap.get("doctor").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("doctor").get("prov_no").put("no", demographic.getProviderNo());
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) {
-                                                                                    provMap.put("prov1", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov1", new TreeMap<>());
                                                                                     provMap.get("prov1").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov1").get("prov_no").put("no", resident);
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) {
-                                                                                    provMap.put("prov2", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov2", new TreeMap<>());
                                                                                     provMap.get("prov2").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov2").get("prov_no").put("no", midwife);
                                                                                 }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) {
-                                                                                    provMap.put("prov3", new HashMap<String, Map<String, String>>());
+                                                                                    provMap.put("prov3", new TreeMap<>());
                                                                                     provMap.get("prov3").put("prov_no", new HashMap<String, String>());
                                                                                     provMap.get("prov3").get("prov_no").put("no", nurse);
                                                                                 }
@@ -930,94 +890,24 @@
                                                                                         int qApptMonth = (qApptCal.get(Calendar.MONTH) + 1);
                                                                                         int qApptDay = qApptCal.get(Calendar.DAY_OF_MONTH);
                                                                                         String qApptWkDay = twoLetterDate[qApptCal.get(Calendar.DAY_OF_WEEK)];
-                                                                                        String qCurDate = qApptYear + "-" + qApptMonth + "-" + qApptDay;
-
-                                                                                        // get timecode string template associated with this day, number of minutes each slot represents
-                                                                                        ScheduleTemplateDao dao = SpringUtils.getBean(ScheduleTemplateDao.class);
-                                                                                        List<Object> timecodeResult = dao.findTimeCodeByProviderNo2(thisProvNo, ConversionUtils.fromDateString(qCurDate));
-
-                                                                                        // if theres a template on this day, continue
-                                                                                        if (!timecodeResult.isEmpty()) {
-
-                                                                                            String timecode = StringUtils.trimToEmpty(String.valueOf(timecodeResult.get(0)));
-
-                                                                                            int timecodeInterval = 1440 / timecode.length();
-
-                                                                                            // build schedArr, which has 1s where template slots are
-                                                                                            int[] schedArr = new int[timecode.length()];
-                                                                                            String schedChar;
-                                                                                            for (int i = 0; i < timecode.length(); i++) {
-                                                                                                schedChar = "" + timecode.charAt(i);
-                                                                                                if (!schedChar.equals("_")) {
-                                                                                                    if (templateMap.get("" + timecode.charAt(i)) != null) {
-                                                                                                        schedArr[i] = 1;
-                                                                                                    }
-                                                                                                }
+                                                                                        java.time.LocalDate quickDay = java.time.LocalDate.of(qApptYear, qApptMonth, qApptDay);
+                                                                                        List<QuickBookingService.Offer> visits =
+                                                                                                QuickBookingService.offers(quickSchedule, thisProvNo, quickDay, templateMap);
+                                                                                        if (!visits.isEmpty()) {
+                                                                                            String label = quickDay + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay;
+                                                                                            Map<String, String> times = new TreeMap<>();
+                                                                                            for (QuickBookingService.Offer visit : visits) {
+                                                                                                times.put(visit.start() + "," + visit.code(), request.getContextPath()
+                                                                                                        + "/appointment/addappointment?demographic_no=" + demographic.getDemographicNo()
+                                                                                                        + "&name=" + SafeEncode.forUriComponent(demographic.getLastName() + "," + demographic.getFirstName())
+                                                                                                        + "&provider_no=" + SafeEncode.forUriComponent(thisProvNo)
+                                                                                                        + "&bFirstDisp=true&year=" + qApptYear + "&month=" + qApptMonth + "&day=" + qApptDay
+                                                                                                        + "&start_time=" + visit.start() + "&end_time=" + visit.through()
+                                                                                                        + "&duration=" + visit.duration() + "&search=true");
                                                                                             }
-
-                                                                                            // get list of appointments on this day
-                                                                                            int start_index, end_index;
-                                                                                            OscarAppointmentDao apptDao = SpringUtils.getBean(OscarAppointmentDao.class);
-                                                                                            // put 0s in schedArr where appointments are
-                                                                                            for (Appointment appt : apptDao.findByProviderAndDayandNotStatuses(thisProvNo, ConversionUtils.fromDateString(qCurDate), new String[]{"N", "C"})) {
-                                                                                                start_index = timeStrToMins(StringUtils.trimToEmpty(ConversionUtils.toTimeString(appt.getStartTime()))) / timecodeInterval;
-                                                                                                end_index = timeStrToMins(StringUtils.trimToEmpty(ConversionUtils.toTimeString(appt.getEndTime()))) / timecodeInterval;
-
-                                                                                                // very late appts may push us past the time range we care about
-                                                                                                // trying to invalidate these times will lead to a ArrayIndexOutOfBoundsException
-                                                                                                // fix this so we stay within the bounds of schedArr
-                                                                                                if (end_index > (timecode.length() - 1)) {
-                                                                                                    end_index = timecode.length() - 1;
-                                                                                                }
-
-                                                                                                // protect against the dual case as well
-                                                                                                if (start_index < 0) {
-                                                                                                    start_index = 0;
-                                                                                                }
-
-                                                                                                // handle appts of duration longer than template interval
-                                                                                                for (int i = start_index; i <= end_index; i++) {
-                                                                                                    schedArr[i] = 0;
-                                                                                                }
-                                                                                            }
-
-                                                                                            // list slots that can act as start times for appointments of template specified length
-                                                                                            boolean enoughRoom;
-                                                                                            boolean validDay = false;
-                                                                                            int templateDuration, startHour, startMin;
-                                                                                            String startTimeStr, endTimeStr, sortDateStr;
-                                                                                            String timecodeChar;
-                                                                                            for (int i = 0; i < timecode.length(); i++) {
-                                                                                                if (schedArr[i] == 1) {
-                                                                                                    enoughRoom = true;
-                                                                                                    timecodeChar = "" + timecode.charAt(i);
-                                                                                                    templateDuration = Integer.parseInt(templateMap.get(timecodeChar));
-                                                                                                    for (int n = 0; n < templateDuration / timecodeInterval; n++) {
-                                                                                                        if (((i + n) < (schedArr.length - 1)) && (schedArr[i + n] != 1)) {
-                                                                                                            enoughRoom = false;
-                                                                                                        }
-                                                                                                    }
-                                                                                                    if (enoughRoom) {
-                                                                                                        validDay = true;
-                                                                                                        sortDateStr = qApptYear + "-" + String.format("%02d", qApptMonth) + "-" + String.format("%02d", qApptDay);
-                                                                                                        if (!provMap.get(thisProv).containsKey(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay)) {
-                                                                                                            provMap.get(thisProv).put(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay, new HashMap<String, String>());
-                                                                                                        }
-                                                                                                        startHour = i * timecodeInterval / 60;
-                                                                                                        startMin = i * timecodeInterval % 60;
-                                                                                                        startTimeStr = String.format("%02d", startHour) + ":" + String.format("%02d", startMin);
-                                                                                                        endTimeStr = String.format("%02d", startHour) + ":" + String.format("%02d", startMin + timecodeInterval - 1);
-
-                                                                                                        provMap.get(thisProv).get(sortDateStr + "," + qApptWkDay + " " + qApptMonth + "-" + qApptDay).put(startTimeStr + "," + timecodeChar, request.getContextPath() + "/appointment/addappointment?demographic_no=" + demographic.getDemographicNo() + "&name=" + SafeEncode.forUriComponent(demographic.getLastName() + "," + demographic.getFirstName()) + "&provider_no=" + thisProvNo + "&bFirstDisp=true&year=" + qApptYear + "&month=" + qApptMonth + "&day=" + qApptDay + "&start_time=" + startTimeStr + "&end_time=" + endTimeStr + "&duration=" + templateDuration + "&search=true");
-                                                                                                    }
-                                                                                                }
-                                                                                            }
-
-                                                                                            if (validDay) {
-                                                                                                numDays++;
-                                                                                            }
+                                                                                            provMap.get(thisProv).put(label, times);
+                                                                                            numDays++;
                                                                                         }
-
                                                                                         // look at the next day
                                                                                         qApptCal.add(Calendar.DATE, 1);
                                                                                         maxLookahead--;
@@ -1033,204 +923,29 @@
                                                                                 <% } %>:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(demographic.getProviderNo(), ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for doctor =====
-                                                                                    if (provMap.get("doctor") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                boolean firstBar = true;
-                                                                                ArrayList<String> sortedDays = new ArrayList(provMap.get("doctor").keySet());
-                                                                                Collections.sort(sortedDays);
-                                                                                for (String thisDate : sortedDays) {
-                                                                                    if (!thisDate.equals("prov_no")) {
-                                                                                        if (!firstBar) {%>|<%
-                                                                                }
-                                                                                ;
-                                                                                firstBar = false;
-                                                                                String[] thisDateArr = thisDate.split(",");
-                                                                                String thisDispDate = thisDateArr[1];
-                                                                            %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   onclick="return !showAppt('_doctor_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_doctor_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("doctor").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("doctor").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <% }
-                                                                                }
-                                                                                }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="doctor" days='<%= provMap.get("doctor") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(resident, ""))) { %>
                                                                             <li>Alt. Provider 1:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(resident, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov1 =====
-                                                                                    if (provMap.get("prov1") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov1").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   onclick="return !showAppt('_prov1_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov1_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov1").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov1").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov1" days='<%= provMap.get("prov1") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(midwife, ""))) { %>
                                                                             <li>Alt. Provider 2:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(midwife, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov2 =====
-                                                                                    if (provMap.get("prov2") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov2").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   onclick="return !showAppt('_prov2_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov2_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov2").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov2").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov2" days='<%= provMap.get("prov2") %>'/>
+                                                                                </li>
                                                                             <% }
                                                                                 if (StringUtils.isNotEmpty(providerBean.getProperty(nurse, ""))) { %>
                                                                             <li>Alt. Provider 3:
                                                                                 <b><%=SafeEncode.forHtmlContent(providerBean.getProperty(nurse, ""))%>
                                                                                 </b>
-                                                                                <% // ===== quick appointment booking for prov3 =====
-                                                                                    if (provMap.get("prov3") != null) {
-                                                                                %><br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<%
-                                                                                    boolean firstBar = true;
-                                                                                    ArrayList<String> sortedDays = new ArrayList(provMap.get("prov3").keySet());
-                                                                                    Collections.sort(sortedDays);
-                                                                                    for (String thisDate : sortedDays) {
-                                                                                        if (!thisDate.equals("prov_no")) {
-                                                                                            if (!firstBar) {%>|<%
-                                                                                    }
-                                                                                    ;
-                                                                                    firstBar = false;
-                                                                                    String[] thisDateArr = thisDate.split(",");
-                                                                                    String thisDispDate = thisDateArr[1];
-                                                                                %>
-                                                                                <a style="text-decoration: none;"
-                                                                                   href="#"
-                                                                                   onclick="return !showAppt('_prov3_<%=thisDateArr[0]%>', event);"><b><%=thisDispDate%>
-                                                                                </b></a>
-                                                                                <div id='menu_prov3_<%=thisDateArr[0]%>'
-                                                                                     class='menu'
-                                                                                     onclick='event.cancelBubble = true;'>
-                                                                                    <h3 style='text-align: center; color: black;'>
-                                                                                        Available Appts.
-                                                                                        (<%=thisDispDate%>)</h3>
-                                                                                    <ul>
-                                                                                        <%
-                                                                                            ArrayList<String> sortedTimes = new ArrayList(provMap.get("prov3").get(thisDate).keySet());
-                                                                                            Collections.sort(sortedTimes);
-                                                                                            for (String thisTime : sortedTimes) {
-                                                                                                String[] thisTimeArr = thisTime.split(",");
-                                                                                        %>
-                                                                                        <li>[<%=thisTimeArr[1]%>] <a
-                                                                                                href="#"
-                                                                                                onClick="popupPage(400,780,'<%=provMap.get("prov3").get(thisDate).get(thisTime) %>');return false;"><%= thisTimeArr[0] %>
-                                                                                        </a></li>
-                                                                                        <%
-                                                                                            }
-                                                                                        %></ul>
-                                                                                </div>
-                                                                                <%
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                %>
-                                                                            </li>
+                                                                                <record:appointmentDays providerRole="prov3" days='<%= provMap.get("prov3") %>'/>
+                                                                                </li>
                                                                             <% } %>
                                                                         </ul>
                                                                     </div>
@@ -1256,7 +971,7 @@
 
                                                                 <div class="demographicSection"
                                                                      id="patientClinicStatus">
-                                                                    <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.msgPatientClinicStatus"/></h3>
+                                                                    <h3><i class="fa-solid fa-users" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgPatientClinicStatus"/></h3>
                                                                     <ul>
                                                                         <li><span class="label">
 							<% if (oscarProps.getProperty("demographicLabelDoctor") != null) {
@@ -1295,9 +1010,9 @@
 
 
                                                             <div class="demographicSection" id="notes">
-                                                                <h3>&nbsp;<fmt:message key="demographic.demographiceditdemographic.formNotes"/></h3>
+                                                                <h3><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.formNotes"/></h3>
 
-                                                                <carlos:encode value='<%= notes %>' context="html"/>&nbsp;
+                                                                <div class="record-text"><carlos:encode value='<%= notes %>' context="html"/></div>
                                                             </div>
 
                                                             <%-- Portal booking requests (#3849): their own box, after Notes. --%>
@@ -1314,7 +1029,7 @@
                                                                     property="DEMOGRAPHIC_PROGRAM_ADMISSIONS"
                                                                     value="true">
                                                                 <div class="demographicSection" id="programs">
-                                                                    <h3>Programs</h3>
+                                                                    <h3><i class="fa-solid fa-building" aria-hidden="true"></i> Programs</h3>
                                                                     <ul>
                                                                         <%
                                                                             for (Admission adm : serviceAdmissions) {
@@ -1331,6 +1046,46 @@
                                                                 </div>
                                                             </oscar:oscarPropertiesCheck>
                                                                 <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
+
+                                                            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="r">
+                                                                <% pageContext.setAttribute("clinicalProgramDemoNo", demographic.getDemographicNo()); %>
+                                                                <div class="demographicSection" id="clinicalPrograms">
+                                                                    <h3><i class="fa-solid fa-hospital-user" aria-hidden="true"></i> Clinical Programs
+                                                                        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="w">
+                                                                            <a href="${pageContext.request.contextPath}/programs/ProgramReferral?demographicNo=${carlos:forUriComponent(clinicalProgramDemoNo)}"
+                                                                               target="_blank" rel="noopener"
+                                                                               style="font-size:12px;margin-left:8px;">[+ Refer to Program]</a>
+                                                                        </security:oscarSec>
+                                                                    </h3>
+                                                                    <ul>
+                                                                        <%
+                                                                            try {
+                                                                                io.github.carlos_emr.carlos.programs.service.ProgramReferralManager progRefMgr =
+                                                                                        SpringUtils.getBean(io.github.carlos_emr.carlos.programs.service.ProgramReferralManager.class);
+                                                                                java.util.List<io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary> progSummaries =
+                                                                                        progRefMgr != null ? progRefMgr.getPatientProgramSummaries(loggedInInfo, demographic.getDemographicNo()) : java.util.Collections.emptyList();
+                                                                                if (progSummaries.isEmpty()) {
+                                                                        %>
+                                                                        <li><span class="info text-muted">No clinical program referrals.</span></li>
+                                                                        <%
+                                                                                } else {
+                                                                                    for (io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary s : progSummaries) {
+                                                                        %>
+                                                                        <li><span class="label"><carlos:encode value="<%= s.getStatus() %>" context="html"/>:</span>
+                                                                            <span class="info"><carlos:encode value="<%= s.getDisplayName() %>" context="html"/></span>
+                                                                        </li>
+                                                                        <%
+                                                                                    }
+                                                                                }
+                                                                            } catch (SecurityException se) {
+                                                                                throw se;
+                                                                            } catch (RuntimeException ignored) {
+                                                                                // Clinical program summaries unavailable
+                                                                            }
+                                                                        %>
+                                                                    </ul>
+                                                                </div>
+                                                            </security:oscarSec>
 
                                                         </div>
 

@@ -196,7 +196,7 @@ STATEMENT_CLASSES = GATE.STATEMENT_CLASSES | {"PRIVILEGE_READ"}
 # The import gate's classifier plus PRIVILEGE_READ: a read naming an authorization table
 # (security objects/roles, program membership/admission, note access grants, facility membership).
 # MariaDB normalizes digest identifiers in backquotes, so only exact table names match.
-STATEMENT_DIGEST_SQL = """SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_TEXT,256)),
+STATEMENT_DIGEST_SQL = f"""SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_TEXT,256)),
  CASE
  WHEN DIGEST_TEXT LIKE '%performance_schema%' OR DIGEST_TEXT LIKE 'SHOW GLOBAL STATUS%' THEN 'OBSERVATION'
  WHEN DIGEST_TEXT LIKE '%information_schema%' OR DIGEST_TEXT LIKE 'SHOW %' THEN 'SCHEMA_CATALOGUE'
@@ -210,7 +210,7 @@ STATEMENT_DIGEST_SQL = """SELECT COALESCE(DIGEST,'OVERFLOW'),LOWER(SHA2(DIGEST_T
  WHEN DIGEST_TEXT REGEXP '^(INSERT|UPDATE|DELETE|REPLACE) ' THEN 'NATIVE_WRITE'
  ELSE 'OTHER' END,SUM(COUNT_STAR),SUM(SUM_TIMER_WAIT)
  FROM performance_schema.events_statements_summary_by_digest WHERE COUNT_STAR>0
- GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST LIMIT 4097"""
+ GROUP BY DIGEST,DIGEST_TEXT ORDER BY DIGEST LIMIT {GATE.MAX_STATEMENT_DIGESTS + 1}"""
 
 
 def profile_parts(profile: str) -> tuple[str, str]:
@@ -856,7 +856,7 @@ def main() -> None:
                 timeout=30,
                 check=False,
             )
-            if completed.returncode or len(completed.stdout) > 1048576:
+            if completed.returncode or len(completed.stdout) > GATE.MAX_METRIC_OUTPUT:
                 matched = re.search(r"ERROR\s+([0-9]+)\s+\(([A-Z0-9]{5})\)", completed.stderr)
                 result["metricQueryFailure"] = {
                     "exitCode": completed.returncode,

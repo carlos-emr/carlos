@@ -1,9 +1,24 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  */
+/* The patient's "stop sending" line: the same look as in the Send to myCarlos dialog. */
+#mycarlos-devices .delivery-warning {
+    padding: .8rem;
+    margin: 0 0 1rem;
+    border-left: 4px solid #9b6400;
+    background: #fff5de;
+}
 #mycarlos-devices pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+/* The clinic-wide "codes paused" notice: set apart from the device list it precedes. */
+.mycarlos-devices-notice {
+    border-left: 4px solid #b45309;
+    background: #fffbeb;
+    color: #451a03;
+    padding: 8px 12px;
+    margin: 0 0 12px;
 }
 .mycarlos-device-approval-form {
     display: grid;

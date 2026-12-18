@@ -53,7 +53,7 @@ function row(form, index, caseIssueId, { acute = false, readOnly = false } = {})
 
 function harness() {
   const requests = []; const reloads = []; const alerts = []; const removed = [];
-  const form = { method: { value: 'save' }, ajax: { value: 'false' }, change_diagnosis_id: { value: '' }, elements: [] };
+  const form = { method: { value: 'save' }, ajax: { value: 'false' }, changeDiagnosisIssueId: { value: '' }, elements: [] };
   let rows = [];
   const container = { id: 'sig31' };
   const noteIssues = {
@@ -228,14 +228,14 @@ test('Change cannot select a diagnosis target during a refresh or a note-switch 
   h.render([{ id: 9 }, { id: 10 }]);
   h.context.ajaxUpdateIssues('edit', 'sig31', true);
   assert.equal(h.context.changeDiagnosis('9'), false);
-  assert.equal(h.form.change_diagnosis_id.value, '');
+  assert.equal(h.form.changeDiagnosisIssueId.value, '');
   h.respond(200);
   h.context.noteSwitchSavePending = true;
   assert.equal(h.context.changeDiagnosis('10'), false);
-  assert.equal(h.form.change_diagnosis_id.value, '');
+  assert.equal(h.form.changeDiagnosisIssueId.value, '');
   h.context.noteSwitchSavePending = false;
   h.context.changeDiagnosis('10');
-  assert.equal(h.form.change_diagnosis_id.value, '10');
+  assert.equal(h.form.changeDiagnosisIssueId.value, '10');
   assert.equal(h.fields.asgnIssues.getAttribute('data-issue-method'), 'ajaxChangeDiagnosis');
 });
 

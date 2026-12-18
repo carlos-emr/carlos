@@ -248,7 +248,13 @@ public class DocumentAnnotationParser {
     }
 
     private static List<double[]> parsePoints(JsonNode points) {
-        if (points == null || !points.isArray() || points.isEmpty()) {
+        if (points == null) {
+            throw new IllegalArgumentException("A freehand annotation has no points.");
+        }
+        if (points.isTextual()) {
+            return parseCompactPoints(points.textValue());
+        }
+        if (!points.isArray() || points.isEmpty()) {
             throw new IllegalArgumentException("A freehand annotation has no points.");
         }
         if (points.size() > MAX_POINTS_PER_STROKE) {
@@ -270,5 +276,64 @@ public class DocumentAnnotationParser {
             parsed.add(new double[]{px, py});
         }
         return parsed;
+    }
+
+    /**
+     * Parses a flat comma-separated sequence {@code "x0,y0,x1,y1,..."} produced by the viewer
+     * so large ink strokes serialize as one JSON scalar instead of two WAF arguments per point.
+     */
+    private static List<double[]> parseCompactPoints(String encoded) {
+        if (encoded.isEmpty()) {
+            throw new IllegalArgumentException("A freehand annotation has no points.");
+        }
+        List<double[]> parsed = new ArrayList<>();
+        int len = encoded.length();
+        int start = 0;
+        boolean hasX = false;
+        double px = 0d;
+        for (int i = 0; i <= len; i++) {
+            if (i < len && encoded.charAt(i) != ',') {
+                continue;
+            }
+            double value = parseCompactCoordinate(encoded, start, i);
+            if (!hasX) {
+                px = value;
+                hasX = true;
+            } else {
+                if (parsed.size() >= MAX_POINTS_PER_STROKE) {
+                    throw new IllegalArgumentException(
+                            "A freehand annotation has more than " + MAX_POINTS_PER_STROKE + " points.");
+                }
+                parsed.add(new double[]{px, value});
+                hasX = false;
+            }
+            start = i + 1;
+        }
+        if (hasX) {
+            throw new IllegalArgumentException("A freehand point is not an [x, y] pair.");
+        }
+        return parsed;
+    }
+
+    private static double parseCompactCoordinate(String encoded, int start, int end) {
+        if (start >= end) {
+            throw new IllegalArgumentException("A freehand point is not an [x, y] pair.");
+        }
+        for (int i = start; i < end; i++) {
+            char ch = encoded.charAt(i);
+            if (!((ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+' || ch == 'e' || ch == 'E')) {
+                throw new IllegalArgumentException("A freehand point is not an [x, y] pair.");
+            }
+        }
+        double value;
+        try {
+            value = Double.parseDouble(encoded.substring(start, end));
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException("A freehand point is not an [x, y] pair.");
+        }
+        if (!Double.isFinite(value) || value < 0d || value > 1d) {
+            throw new IllegalArgumentException("A freehand point lies outside the page.");
+        }
+        return value;
     }
 }

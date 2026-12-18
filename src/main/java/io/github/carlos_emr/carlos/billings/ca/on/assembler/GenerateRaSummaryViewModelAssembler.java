@@ -25,15 +25,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
-import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingRaReportService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GenerateRaSummaryViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
@@ -121,16 +120,6 @@ public class GenerateRaSummaryViewModelAssembler {
 
         b.providerOptions(loadProviderOptions(raNo, proNo));
 
-        // OB / colposcopy bill-numbers — used to flag rows for the OB column.
-        Set<String> obBillingNos = new HashSet<>();
-        for (Integer i : raDetailDao.search_raob(raNo)) {
-            obBillingNos.add(i.toString());
-        }
-        Set<String> coBillingNos = new HashSet<>();
-        for (Integer i : raDetailDao.search_racolposcopy(raNo)) {
-            coBillingNos.add(i.toString());
-        }
-
         // Provider-name lookup keyed on both ohipNo and "no_<providerNo>".
         // Mirrors the legacy `propProvierName` Properties bag used to render
         // demographic-doctor names alongside the bill row.
@@ -139,7 +128,7 @@ public class GenerateRaSummaryViewModelAssembler {
         Totals totals = new Totals();
         List<GenerateRaSummaryViewModel.ReportRow> rows = new ArrayList<>();
         for (RaDetail rad : raDetailDao.search_rasummary_dt(raNo, filterPattern)) {
-            rows.add(buildRow(rad, providerNames, obBillingNos, coBillingNos, totals));
+            rows.add(buildRow(rad, providerNames, totals));
         }
 
         BigDecimal localTotal = totals.clinic.add(totals.localHospital);
@@ -184,8 +173,6 @@ public class GenerateRaSummaryViewModelAssembler {
 
     private GenerateRaSummaryViewModel.ReportRow buildRow(RaDetail rad,
                                                      Properties providerNames,
-                                                     Set<String> obBillingNos,
-                                                     Set<String> coBillingNos,
                                                      Totals totals) {
         String account = String.valueOf(rad.getBillingNo());
         String demoHin = nullToEmpty(rad.getHin());
@@ -236,10 +223,11 @@ public class GenerateRaSummaryViewModelAssembler {
         totals.invoiced = totals.invoiced.add(invoiced);
         totals.paid = totals.paid.add(paid);
 
-        boolean isOb = obBillingNos.contains(account);
+        boolean linkedClaim = rad.getBillingNo() > 0;
+        boolean isOb = linkedClaim && BillingRaReportService.OB_CODES.contains(serviceCode);
         // CO is computed for parity with the legacy code but not exposed
         // in the rendered view; the legacy template never showed a CO column.
-        boolean isCo = coBillingNos.contains(account);
+        boolean isCo = linkedClaim && BillingRaReportService.COLPOSCOPY_CODES.contains(serviceCode);
         if (isCo) {
             totals.colposcopy = totals.colposcopy.add(paid);
         }
