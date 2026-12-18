@@ -519,7 +519,6 @@
 1	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Search.jsp
 37	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 4	0	src/main/webapp/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
-3	0	src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp
 6	0	src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp
 2	0	src/main/webapp/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp
 91	0	src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
