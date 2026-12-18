@@ -46,9 +46,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Prints one line per document and writes the extracted text and a report to {@code
  * -Dcarlos.realpdf.out=<dir>} (default: the system temp directory). Counts and ids only: FAKE data, and the
  * rule's own message never carries the number.</p>
+ *
+ * <p>Named {@code ...ManualRun}, not {@code ...Test}, so the normal Surefire run never selects it (CI refuses
+ * unrouted skipped tests). Run it by name: {@code mvn test -Dtest=DocumentSummaryRealPdfRouteManualRun
+ * -Dcarlos.realpdf.pdfs=... -Dcarlos.realpdf.docs=...}.</p>
  */
 @Tag("unit")
-class DocumentSummaryRealPdfRouteManualTest {
+class DocumentSummaryRealPdfRouteManualRun {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test

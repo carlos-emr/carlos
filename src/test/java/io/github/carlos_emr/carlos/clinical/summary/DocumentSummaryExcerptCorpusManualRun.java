@@ -40,9 +40,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * unless {@code -Dcarlos.m6.manifest=<extraction manifest.json>}, {@code -Dcarlos.m6.plan=<corpus-plan.json>} and
  * {@code -Dcarlos.m6.records=<dev.jsonl>} are set; writes {@code -Dcarlos.m6.out} (default: the temp directory)
  * {@code excerpt-corpus.json} and prints a table. Counts only: FAKE data, no quote is printed.
+ *
+ * <p>Named {@code ...ManualRun}, not {@code ...Test}, so the normal Surefire run never selects it (CI refuses
+ * unrouted skipped tests). Run it by name: {@code mvn test -Dtest=DocumentSummaryExcerptCorpusManualRun
+ * -Dcarlos.m6.manifest=... -Dcarlos.m6.plan=... -Dcarlos.m6.records=...}.</p>
  */
 @Tag("unit")
-class DocumentSummaryExcerptCorpusManualTest {
+class DocumentSummaryExcerptCorpusManualRun {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
