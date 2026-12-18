@@ -664,22 +664,22 @@
 
 
 	<servlet>
-		<servlet-name>CleanRoomPendingEFormSignatureServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingServlet</servlet-class>
+		<servlet-name>EFormPdfSignatureServlet</servlet-name>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormPdfSignatureServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>
-		<servlet-name>CleanRoomPendingEFormSignatureServlet</servlet-name>
+		<servlet-name>EFormPdfSignatureServlet</servlet-name>
 		<url-pattern>/EFormSignatureViewForPdfGenerationServlet</url-pattern>
 	</servlet-mapping>
 
 	<servlet>
-		<servlet-name>CleanRoomPendingEFormImageServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingServlet</servlet-class>
+		<servlet-name>EFormPdfAssetServlet</servlet-name>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormPdfAssetServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>
-		<servlet-name>CleanRoomPendingEFormImageServlet</servlet-name>
+		<servlet-name>EFormPdfAssetServlet</servlet-name>
 		<url-pattern>/EFormImageViewForPdfGenerationServlet</url-pattern>
 	</servlet-mapping>
 

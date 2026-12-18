@@ -331,7 +331,7 @@ public class DisplayImage2Action extends ActionSupport {
     }
 
     private String resolveContentType(File file) {
-        // Shared with CleanRoomPendingServlet: EFormAssetContentType owns the
+        // Shared with EFormPdfAssetServlet: EFormAssetContentType owns the
         // allowlist AND the extension parsing/lowercasing, so the paths cannot drift on either.
         return EFormAssetContentType.forFilename(file.getName())
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported eform asset type"));
