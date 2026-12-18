@@ -197,7 +197,7 @@
                 <param name="status">204</param>
             </result>
         </action>
-        <action name="admin/ViewClinicNbrManage" class="io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManage2Action">
+        <action name="admin/ViewClinicNbrManage" class="viewClinicNbrManage2Action">
             <result name="success">/WEB-INF/jsp/admin/clinicNbrManage.jsp</result>
         </action>
         <!-- Replaces /admin/clinicNbrManage.json.jsp; enforces _admin write. -->

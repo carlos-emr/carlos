@@ -7,17 +7,44 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 minimal Tier B ABI stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.commn.model.enumerator;
 
+/**
+ * Canonical active extension keys persisted in the {@code demographicExt} table.
+ *
+ * @since 2026-12-18
+ */
 public enum DemographicExtKey {
-    MIDWIFE,
-    NURSE,
-    RESIDENT;
+    MIDWIFE("midwife"),
+    NURSE("nurse"),
+    RESIDENT("resident");
 
+    private final String key;
+
+    DemographicExtKey(String key) {
+        this.key = key;
+    }
+
+    /**
+     * Returns the canonical {@code key_val} stored in {@code demographicExt}.
+     *
+     * @return String database extension key
+     */
     public String getKey() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        return key;
     }
 }
