@@ -295,6 +295,23 @@ def cuts(source):
     return sorted(offset for offset in found if 0 < offset < len(source))
 
 
+NOTICE_SEGMENT_SPLIT = re.compile(r"(?<=[.:;!?])\s+")
+# The words the rest of a confidentiality notice is made of ("this report is for the named patient's care team", "please
+# notify the sender"). A clause with none of them ("Resuscitation status DNAR.") is not part of the notice.
+NOTICE_WORDING = re.compile(
+    r"\b(?:recipients?|addressee|care team|treating team|sender|notify|destroy|delete|intended|in error|privileged|"
+    r"disclos\w*|prohibited|copying|distribut\w*|disseminat\w*|unauthori[sz]ed|confidential\w*)\b", re.I)
+
+
+def is_notice_line(text):
+    """Whether the whole line is a confidentiality notice. The line must carry the notice wording (``NOTICE``) AND every
+    sentence or clause of it must be notice wording: "Confidential report: Resuscitation status DNAR." names the notice
+    but its tail is clinical, so the line stays text and the DNAR reaches the summary."""
+    if not NOTICE.search(text):
+        return False
+    return all(NOTICE.search(part) or NOTICE_WORDING.search(part) for part in NOTICE_SEGMENT_SPLIT.split(text.strip()) if part)
+
+
 def boilerplate_lines(source):
     """The stripped lines the model is never offered because they are page furniture. THE RULE IS TO DROP LESS: a line is
     furniture only if it is (1) a page marker or a ``Page n of m`` line, (2) a phone or fax line (a number after Tel,
@@ -328,7 +345,7 @@ def boilerplate_lines(source):
                 continue  # a clinical line is never furniture, whatever its shape (rules 2 to 4 below)
             elif i in edge and len(text) <= MAX_REPEATED_LINE and is_phone_line(text):
                 found.add(text)
-            elif len(text) <= MAX_REPEATED_LINE and NOTICE.search(text):
+            elif len(text) <= MAX_REPEATED_LINE and is_notice_line(text):
                 found.add(text)
         # Rule 4: the same line in the SAME edge position (top or bottom of the page) on two or more pages is the letterhead or
         # the running footer. The same line in the middle of two pages is the text's own repetition ("Continue current medications.").

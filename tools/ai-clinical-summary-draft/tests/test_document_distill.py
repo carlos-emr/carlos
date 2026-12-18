@@ -210,6 +210,22 @@ class BalancedDocumentTest(unittest.TestCase):
         self.assertEqual(2, len(result['points']))
         self.assertEqual('Observations\nHR 80', result['points'][1]['text'])
 
+    def test_results_that_differ_only_in_a_comparison_sign_are_both_kept(self):
+        source = 'History\nCough for three days.\n\nInvestigations\nTroponin <5\n\nInvestigations\nTroponin >5'
+        draft = {'points': [{'text': 'Cough for three days.', 'evidence_ids': ['1']}]}
+        replies = iter([draft, {'issues': []}])
+        result = distill.run(self.config, source, lambda _: copy.deepcopy(next(replies)), protect=True)
+        texts = [p['text'] for p in result['points']]
+        self.assertIn('Investigations\nTroponin <5', texts)
+        self.assertIn('Investigations\nTroponin >5', texts)
+
+    def test_a_genuinely_repeated_protected_passage_is_still_shown_once(self):
+        source = 'History\nCough for three days.\n\nInvestigations\nTroponin <5\n\nInvestigations\nTroponin <5'
+        draft = {'points': [{'text': 'Cough for three days.', 'evidence_ids': ['1']}]}
+        replies = iter([draft, {'issues': []}])
+        result = distill.run(self.config, source, lambda _: copy.deepcopy(next(replies)), protect=True)
+        self.assertEqual(['Cough for three days.', 'Investigations\nTroponin <5'], [p['text'] for p in result['points']])
+
     def test_history_and_systems_review_preserve_ambiguous_terms_and_positive_findings(self):
         source = ('Family History\nMother: AO (early onset).\n\n'
                   'Review of Systems\nNo dysuria. Reduced urinary output reported.\n\n'

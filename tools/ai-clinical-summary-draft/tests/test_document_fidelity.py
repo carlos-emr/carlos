@@ -93,9 +93,11 @@ class DocumentFidelityTest(unittest.TestCase):
         source = 'Dose\n1-2 tablets\n\nDose\n1/2 tablets'
         output = fidelity.resolve({'selected_ids': ['1', '2']}, fidelity.prepare(source))
         self.assertEqual(2, len(output['points']))
-        # The existing host rejects normalized duplicates; never hide that by dropping a dose.
-        with self.assertRaises(ValueError):
-            document.validate_output(output, source)
+        # The comparison key keeps "-" and "/", so the two doses are two points: both are shown, neither is dropped.
+        document.validate_output(output, source)
+        shown = '\n'.join(point['text'] for point in output['points'])
+        self.assertIn('1-2 tablets', shown)
+        self.assertIn('1/2 tablets', shown)
 
     def test_combined_mandatory_and_selected_points_are_bounded(self):
         source = '\n\n'.join(f'Plan\nAction {i}' for i in range(51))

@@ -96,6 +96,16 @@ class DocumentSummaryTest(unittest.TestCase):
                 self.gateway.run_document(request)
         self.assertFalse(self.calls)
 
+    def test_validator_tells_points_apart_by_comparison_sign_but_refuses_a_true_duplicate(self):
+        source = 'Investigations\nTroponin <5\nTroponin >5'
+        output = {'overview': 'Troponin results.', 'points': [
+            {'text': 'Troponin <5', 'evidence': ['Troponin <5']}, {'text': 'Troponin >5', 'evidence': ['Troponin >5']}]}
+        document.validate_output(output, source)
+        output['points'][1] = {'text': 'troponin  <5', 'evidence': ['Troponin <5']}
+        with self.assertRaisesRegex(Exception, 'Duplicate document point'):
+            document.validate_output(output, source)
+        self.assertEqual(document.point_key('Troponin <5'), pertinent_negatives.point_key('Troponin <5'))
+
     def test_size_limit_precedes_transport(self):
         self.gateway.config["request_bytes"] = 50
         with self.assertRaises(ValueError):

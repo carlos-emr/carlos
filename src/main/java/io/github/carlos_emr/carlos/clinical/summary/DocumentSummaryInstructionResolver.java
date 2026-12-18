@@ -219,7 +219,11 @@ final class DocumentSummaryInstructionResolver {
         // How many passages the guard flagged, so a clinician who reads about one does not miss the others.
         String text = noticeText(passageCount(source, flagged), quote(noticeEvidence));
         if (!hasNotice) {
-            if (kept.size() >= MAX_POINTS) kept.remove(kept.size() - 1);
+            // A full answer has no room for the notice. Dropping a supported clinical point to make room would lose it
+            // silently (the repair step's left-out count never sees it), so the summary is refused instead.
+            if (kept.size() >= MAX_POINTS) {
+                throw new IllegalArgumentException("Summary has no room for the instruction notice without dropping a point");
+            }
             ObjectNode notice = kept.addObject().put("text", text);
             notice.putArray("evidence").add(noticeEvidence);
         }

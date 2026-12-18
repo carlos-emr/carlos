@@ -117,7 +117,7 @@ def names_another_person(sentence):
 
 def point_key(text):
     """What the host's own validation compares to call two points duplicates (``document_summary.validate_output``)."""
-    return ' '.join(re.findall(r"[^\W_]+", document.normalize(text)))
+    return document.point_key(text)
 
 
 def unseen(texts, seen):

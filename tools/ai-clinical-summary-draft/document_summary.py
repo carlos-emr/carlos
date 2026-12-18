@@ -59,6 +59,18 @@ def normalize(value):
     return unicodedata.normalize("NFKC", value).lower()
 
 
+# Signs that change what a clinical text says ("Troponin <5" against ">5", "-2" against "2", "5%" against "5", "1-2 tablets"
+# against "1/2 tablets"): the comparison key keeps them, so two texts that differ only in one are never taken for the same
+# point or passage.
+MEANING_SIGNS = r"[<>≤≥=±+\-−%/]"
+
+
+def point_key(value):
+    """What two points or passages are compared by to call them duplicates: their words and numbers, plus the signs that
+    change their meaning. One rule for the output validator, the host's protected-passage copy and its added points."""
+    return " ".join(re.findall(r"[^\W_]+|" + MEANING_SIGNS, normalize(value)))
+
+
 def words(value):
     return {word for word in re.findall(r"[^\W_]+", normalize(value))
             if len(word) >= 4 or word.isdecimal()}
@@ -79,7 +91,7 @@ def validate_output(output, source):
     for point in points:
         require(isinstance(point, dict) and set(point) == {"text", "evidence"}, "Invalid document point")
         statement = text(point["text"], 2000)
-        key = " ".join(re.findall(r"[^\W_]+", normalize(statement)))
+        key = point_key(statement)
         require(key not in seen, "Duplicate document point")
         seen.add(key)
         evidence = point["evidence"]

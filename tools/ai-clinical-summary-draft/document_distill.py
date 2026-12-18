@@ -197,6 +197,15 @@ def canonicalize_citations(draft, context):
 MIN_CLEAN_WORDS = 3  # a heading alone ("Plan") left behind by a flagged sentence is not a passage
 
 
+def is_standalone_heading(piece):
+    """Whether a clean piece left beside a flagged sentence is only a heading ("Plan", "History:"), the one kind of clean piece
+    dropped. It must be one line of fewer than ``MIN_CLEAN_WORDS`` words with no sentence ending: a short order such as
+    "Stop warfarin." ends a sentence and is clinical content, so it is kept however few its words."""
+    lines = [line for line in piece.splitlines() if line.strip()]
+    return (len(lines) == 1 and len(piece.split()) < MIN_CLEAN_WORDS
+            and not piece.rstrip().endswith(('.', '!', '?', ';')))
+
+
 def split_flagged(text, screened=()):
     """The passage ``text`` as ``[('clean'|'flagged', exact piece)]`` in order, cut at the sentences the guard flags, or None
     when no sentence can be located (the whole passage is then taken out, as before).
@@ -205,8 +214,8 @@ def split_flagged(text, screened=()):
     classifier called an instruction: they are flagged as well, whatever the guard says.
 
     Every piece is an exact substring of ``text`` (evidence must stay verbatim). A flagged sentence is found on its own or
-    together with the one or two lines around it, since a fax or a note wraps a sentence over lines; a run of clean lines with
-    fewer than ``MIN_CLEAN_WORDS`` words (a heading) is dropped rather than offered."""
+    together with the one or two lines around it, since a fax or a note wraps a sentence over lines; a clean run is dropped
+    only when it is a standalone heading (``is_standalone_heading``), so a short order such as "Stop warfarin." is kept."""
     found = prescreen.unit_spans(text)
     flagged = [index in screened or bool(instruction_text.signs(' '.join(text[start:end].split())))
                for index, (start, end) in enumerate(found)]
@@ -227,7 +236,7 @@ def split_flagged(text, screened=()):
         if flag != run_flag:
             if run_flag is not None:
                 piece = text[found[run_start][0]:found[index - 1][1]]
-                if run_flag or len(piece.split()) >= MIN_CLEAN_WORDS:
+                if run_flag or not is_standalone_heading(piece):
                     pieces.append(('flagged' if run_flag else 'clean', piece))
             run_start, run_flag = index, flag
     return pieces
@@ -684,11 +693,14 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
     # model's draft and review change when the document is fenced), which the classifier does not. It is independent of ``prescreen``.
     fenced = bool(protect and config.get('prescreen_fence'))
     draft = complete(payload(config, generator, draft_content, draft_schema, fence=fenced))
+    quarantined = set()  # passages the review marked as addressed to software: never cited again
     for attempt in range(2):
         entry = {'draft': copy.deepcopy(draft), 'issues': ['Structural validation did not complete']}
         if trace is not None:
             trace.append(entry)
         draft = canonicalize_citations(draft, context)
+        require(not any(quarantined & set(point['evidence_ids']) for point in draft['points']),
+                'A point cites a passage set aside as addressed to software')
         # A point that cites the wrong passage (shares no word with it) would fail validation below and refuse
         # the document before any review; when ONE other passage clearly holds the point's words it is re-pointed.
         draft, citations = citation_repair.repair(draft, context['passages'], set(selectable))
@@ -721,7 +733,7 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
             shown, repeated = set(), []
             for ref, text in context['passages'].items():
                 if ref in protected:
-                    key = ' '.join(re.findall(r'[^\W_]+', document.normalize(text)))
+                    key = document.point_key(text)  # "<5" and ">5" stay two passages, both required
                     if key in shown:
                         repeated.append(ref)
                     shown.add(key)
@@ -790,6 +802,16 @@ def _run(config, source, complete, trace=None, *, protect=False, context=None):
             result = resolve(combined, source, context)
             mechanical = host_issues(combined, context)
             entry['instruction_review'] = {'passages': len(refs), 'points_left': len(combined['points'])}
+            # The retry and the second review must not see the passage either: rebuild what they are sent from the filtered
+            # context, and drop the model's own points that cite it from the draft it is asked to repair.
+            quarantined |= refs
+            selectable = {ref: text for ref, text in selectable.items() if ref not in refs}
+            content['passages'] = {ref: text for ref, text in content['passages'].items() if ref not in refs}
+            content['protected_ids'] = [ref for ref in content['protected_ids'] if ref not in refs]
+            draft_content = dict(draft_content, passages=selectable, already_included_sections=list(dict.fromkeys(
+                context['passages'][ref].strip().splitlines()[0] for ref in content['protected_ids'])))
+            draft_schema = schema(selectable, allow_empty=protect)
+            draft = dict(draft, points=[point for point in draft['points'] if not refs & set(point['evidence_ids'])])
         issues = mechanical + reviewed
         entry.update(draft=copy.deepcopy(combined), issues=issues)
         if not issues:
