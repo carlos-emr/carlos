@@ -513,6 +513,7 @@ class PhotoMetadataUnitTest {
         segment(jpeg, 0xcc, bytes(0, 1)); // arithmetic conditioning: 0xCC is not a frame
         segment(jpeg, 0xc8, bytes(0, 2)); // reserved JPG marker: 0xC8 is not a frame
         segment(jpeg, 0xf0, ascii("FAKE-extension")); // JPEG extension, above the application range
+        segment(jpeg, 0x02, bytes(0, 3)); // reserved marker, below the frame range: not a frame
         segment(jpeg, 0xc0, FRAME);
         segment(jpeg, 0xe1, exif(8)); // after the rotation was written: dropped, rotation unchanged
         segment(jpeg, 0xda, SCAN_HEADER);
@@ -526,6 +527,7 @@ class PhotoMetadataUnitTest {
         segment(expected, 0xcc, bytes(0, 1));
         segment(expected, 0xc8, bytes(0, 2));
         segment(expected, 0xf0, ascii("FAKE-extension"));
+        segment(expected, 0x02, bytes(0, 3));
         orientationSegment(expected, 6);
         segment(expected, 0xc0, FRAME);
         segment(expected, 0xda, SCAN_HEADER);

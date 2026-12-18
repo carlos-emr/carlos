@@ -178,7 +178,9 @@ final class PhotoMetadata {
                 throw new Unreadable("segment length out of range");
             }
             if (isDroppedSegment(marker, in, at + 2, length - 2)) {
-                if (marker == APP1 && orientation == 0 && !orientationWritten) {
+                // The first EXIF segment's rotation is the photo's. A rotation is written back only
+                // once one was read (orientation > 1), so none has been written while this is 0.
+                if (marker == APP1 && orientation == 0) {
                     orientation = exifOrientation(in, at + 2, length - 2);
                 }
             } else {

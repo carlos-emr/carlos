@@ -306,7 +306,7 @@ class CppNoteBlockLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should be empty when the issue lookup or the note list comes back null")
+    @DisplayName("should be empty when the issue lookup, the note list or the filtered note list comes back null")
     void shouldBeEmpty_whenLookupsReturnNull() {
 
         when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(null);
@@ -317,6 +317,10 @@ class CppNoteBlockLoaderUnitTest {
         issue.setId(7L);
         when(notes.getIssueInfoByCode(eq("999998"), any(String[].class))).thenReturn(List.of(issue));
         when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(null);
+        assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
+
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("Smoker")));
+        when(notes.filterNotes(any(), any(), org.mockito.ArgumentMatchers.anyCollection(), any())).thenReturn(null);
         assertThat(load(null).status()).isEqualTo(BlockStatus.EMPTY);
     }
 
