@@ -68,6 +68,7 @@ class QueryByExampleReportingClassificationUnitTest {
     /** The grant list, relative to the project directory Maven runs tests from. */
     private static final Path GRANTS = Path.of("src/main/resources/db/reporting/carlos_report_grants.sql");
     private static final Path MIGRATIONS = Path.of("database/mysql/migration");
+    private static final Path O19_SCHEMA = Path.of("debian/assets/o19-manifest/o19map_schema.json");
     private static final List<String> MIGRATION_LOCATIONS = List.of("common", "on", "bc");
 
     private static final Pattern CREATE_TABLE = Pattern.compile(
@@ -154,8 +155,7 @@ class QueryByExampleReportingClassificationUnitTest {
     @Test
     @DisplayName("hides only columns declared by Flyway or added by the OSCAR importer")
     void shouldHideExistingColumns_whenTableExcludesColumns() throws IOException {
-        JsonNode tables = new ObjectMapper().readTree(
-                Path.of("debian/assets/o19-manifest/o19map_schema.json").toFile()).required("TABLES");
+        JsonNode tables = new ObjectMapper().readTree(O19_SCHEMA.toFile()).path("TABLES");
         for (ReportingGrantList.Entry entry : classified.values()) {
             Set<String> columns = migrationColumns.getOrDefault(entry.table(), Set.of()).stream()
                     .map(column -> column.toLowerCase(Locale.ROOT))
@@ -163,8 +163,13 @@ class QueryByExampleReportingClassificationUnitTest {
             // Grant sync runs both before and after import. A table-wide grant would
             // immediately expose the new columns as soon as the importer adds them.
             if (Set.of("CVCImmunization", "DHIRSubmissionLog").contains(entry.table())) {
-                JsonNode dropped = tables.required(entry.table()).required("dropped");
-                assertThat(dropped.size()).isPositive();
+                JsonNode table = tables.path(entry.table());
+                assertThat(table.isObject()).as("Hidden columns require %s TABLES.%s", O19_SCHEMA, entry.table())
+                        .isTrue();
+                JsonNode dropped = table.path("dropped");
+                assertThat(dropped.isObject() && !dropped.isEmpty())
+                        .as("Hidden columns require nonempty %s TABLES.%s.dropped", O19_SCHEMA, entry.table())
+                        .isTrue();
                 dropped.fieldNames().forEachRemaining(name -> {
                     String archived = "import_archived_" + name;
                     columns.add(archived.toLowerCase(Locale.ROOT));

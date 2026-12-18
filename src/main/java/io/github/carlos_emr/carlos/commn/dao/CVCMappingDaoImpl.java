@@ -49,20 +49,11 @@ public class CVCMappingDaoImpl extends AbstractDaoImpl<CVCMapping> implements CV
 
     @Override
     public CVCMapping findByOscarName(String oscarName) {
-        List<CVCMapping> mappings = findMultipleByOscarName(oscarName);
-        if (mappings.isEmpty()) {
-            return null;
-        }
-        // A single-result reader cannot choose between conflicting clinic mappings.
-        // Keep all candidates available to the prevention disambiguation screen.
-        CVCMapping first = mappings.getFirst();
-        for (CVCMapping mapping : mappings) {
-            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
-                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
-                return null;
-            }
-        }
-        return first;
+        // The unattended CDS importer must use the configured name. A preferred
+        // retired alias must not suppress the configured healthCanadaType.
+        return findMultipleByOscarName(oscarName).stream()
+                .filter(mapping -> Objects.equals(oscarName, mapping.getOscarName()))
+                .findFirst().orElse(null);
     }
 
     public CVCMapping findBySnomedId(String cvcSnomedId) {

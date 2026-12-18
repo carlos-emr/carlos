@@ -32,15 +32,34 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 
 public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatientTableReadDao {
-    /** Return a mapping only when the stored names agree on the SNOMED code and CVC preference. */
+    /** The mapping under this configured name, without falling back to a retired alias. */
     CVCMapping findByOscarName(String oscarName);
 
     CVCMapping findBySnomedId(String cvcSnomedId);
 
     /** All candidates for the current and retired names, including conflicting clinic mappings. */
     List<CVCMapping> findMultipleByOscarName(String oscarName);
+
+    /** For interactive prevention selection, use aliases only if the candidates agree. */
+    default CVCMapping findByPreventionType(String oscarName) {
+        List<CVCMapping> mappings = findMultipleByOscarName(oscarName);
+        if (mappings.isEmpty()) {
+            return null;
+        }
+        // A single-result reader cannot choose between conflicting clinic mappings.
+        // Keep all candidates available to the prevention disambiguation screen.
+        CVCMapping first = mappings.getFirst();
+        for (CVCMapping mapping : mappings) {
+            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
+                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
+                return null;
+            }
+        }
+        return first;
+    }
 }

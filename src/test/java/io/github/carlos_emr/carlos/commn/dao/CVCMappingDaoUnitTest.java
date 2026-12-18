@@ -63,16 +63,26 @@ class CVCMappingDaoUnitTest {
     void shouldFindRetiredMapping_whenLookingUpCurrentCode() {
         CVCMapping flu = mapping("Flu", "123", true);
         CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu);
-        assertThat(dao.findByOscarName("Inf")).isSameAs(flu);
+        assertThat(dao.findByPreventionType("Inf")).isSameAs(flu);
         assertThat(dao.findMultipleByOscarName("Flu")).containsExactly(flu);
+    }
+
+    @Test
+    @DisplayName("should keep a preferred Flu alias from suppressing the configured Inf type in CDS import")
+    void shouldUseOnlyConfiguredName_whenImportingCdsImmunizations() {
+        CVCMapping flu = mapping("Flu", "123", true);
+        CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu);
+        assertThat(dao.findByOscarName("Inf")).isNull();
+        assertThat(dao.findByOscarName("Flu")).isSameAs(flu);
+        assertThat(dao.findByPreventionType("Inf")).isSameAs(flu);
     }
 
     @Test
     @DisplayName("should return no mapping for missing or unknown prevention codes")
     void shouldReturnNoMapping_whenCodeIsAbsent() {
         CVCMappingDao dao = dao(List.of("Unknown"));
-        assertThat(dao.findByOscarName(null)).isNull();
-        assertThat(dao.findByOscarName("Unknown")).isNull();
+        assertThat(dao.findByPreventionType(null)).isNull();
+        assertThat(dao.findByPreventionType("Unknown")).isNull();
         assertThat(dao.findMultipleByOscarName(null)).isEmpty();
     }
 
@@ -82,8 +92,10 @@ class CVCMappingDaoUnitTest {
         CVCMapping flu = mapping("Flu", "123", true);
         CVCMapping current = mapping("Inf", "123", true);
         CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, current);
-        assertThat(dao.findByOscarName("Inf")).isSameAs(flu);
-        assertThat(dao.findByOscarName("Flu")).isSameAs(flu);
+        assertThat(dao.findByPreventionType("Inf")).isSameAs(flu);
+        assertThat(dao.findByPreventionType("Flu")).isSameAs(flu);
+        assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(flu, current);
+        assertThat(dao.findByOscarName("Inf")).isSameAs(current);
     }
 
     @Test
@@ -92,7 +104,7 @@ class CVCMappingDaoUnitTest {
         CVCMapping flu = mapping("Flu", "123", true);
         for (CVCMapping other : List.of(mapping("Inf", "456", true), mapping("Inf", "123", false))) {
             CVCMappingDao dao = dao(List.of("Inf", "Flu"), flu, other);
-            assertThat(dao.findByOscarName("Inf")).isNull();
+            assertThat(dao.findByPreventionType("Inf")).isNull();
             assertThat(dao.findMultipleByOscarName("Inf")).containsExactly(flu, other);
         }
     }
@@ -102,7 +114,7 @@ class CVCMappingDaoUnitTest {
     void shouldKeepPediatricCodeSeparate_whenCollationIgnoresCase() {
         CVCMapping pediatric = mapping("DTaP", "123", true);
         CVCMapping adult = mapping("dTap", "456", true);
-        assertThat(dao(List.of("Tdap", "dTap"), pediatric, adult).findByOscarName("Tdap")).isSameAs(adult);
-        assertThat(dao(List.of("DTaP"), pediatric, adult).findByOscarName("DTaP")).isSameAs(pediatric);
+        assertThat(dao(List.of("Tdap", "dTap"), pediatric, adult).findByPreventionType("Tdap")).isSameAs(adult);
+        assertThat(dao(List.of("DTaP"), pediatric, adult).findByPreventionType("DTaP")).isSameAs(pediatric);
     }
 }

@@ -493,8 +493,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCImmunization mmr = mock(CVCImmunization.class);
         when(mmr.getSnomedConceptId()).thenReturn("FAKE-MMR");
         when(mmr.getPicklistName()).thenReturn("FAKE-MMR-picklist");
-        when(mappings.findByOscarName("Td")).thenReturn(mapped);
-        when(mappings.findByOscarName("MMR")).thenReturn(preferred);
+        when(mappings.findByPreventionType("Td")).thenReturn(mapped);
+        when(mappings.findByPreventionType("MMR")).thenReturn(preferred);
         when(immunizations.findBySnomedConceptId("FAKE-Td")).thenReturn(td);
         when(catalogue.getGenericImmunizationList()).thenReturn(List.of(td, mmr));
         try {

@@ -894,9 +894,11 @@ Before cutover, check two kinds of links.
   Count links needing confirmation with
   `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
   Review these in the eForm and reselect the correct lab before printing.
-- CVC mappings retain the original clinic names. CARLOS checks the current
+- CVC mappings retain the original clinic names. The prevention screens check the current
   and retired names together (for example, `Inf` and `Flu`). If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
+  CDS import uses the configured name so a retired mapping cannot suppress
+  the configured immunization type.
   Reconcile conflicting mappings with the clinic before clinical use.
 
 Populated tables outside the manifest still require review, including

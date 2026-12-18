@@ -164,7 +164,7 @@ public class PreventionDisplayConfig {
 
     /** Enrich a configured item, or leave its preferred CVC replacement to the generic list. */
     private boolean includeConfiguredPrevention(Map<String, String> prevention, List<String> addedSnomeds) {
-        CVCMapping mapping = cvcMapping.findByOscarName(prevention.get("name"));
+        CVCMapping mapping = cvcMapping.findByPreventionType(prevention.get("name"));
         if (mapping == null) {
             return true;
         }
