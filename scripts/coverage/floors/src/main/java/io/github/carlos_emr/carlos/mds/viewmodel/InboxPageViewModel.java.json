@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxPageViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 0,
+    "sourceBlob": "5d82011299aaab6359d11f8d228cb8b2a0b89392"
+  },
+  "evidenceSha256": "bb83debf2ceb80e21dab9379bd43700c075d77668a8f975ee57fd38f52326683"
+}

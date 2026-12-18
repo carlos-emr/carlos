@@ -1,0 +1,334 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8239230ba4d0a67f0ee90aa8fead19c780e1386f",
+  "comparisonSha256": "c91dd802101b6249a1d73896d084ade80faa1fd26059a356fd486b8986dad0e3",
+  "baselineCommit": "bceb305878ec92194f2d3130a0925231a27b7806",
+  "baselineSourceTree": "8239230ba4d0a67f0ee90aa8fead19c780e1386f",
+  "baselineReportSha256": "1a2822f493450776cff9a9a6187fe34df1ca5117a5d7801e0ec3695404d4098f",
+  "baselineLane": "Focused OpenJDK 25.0.5.1 and Maven Surefire tests with JaCoCo 0.8.16 for Clean-Room v2 Track 1 PR 3 (Batches 3a, 3b, 6a, 6b, 7)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8e3eeab40301427c4e061c23a74c6556491426fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUploadProcessing2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "6abbf5717da9b1d22fdd6b94c8a030d809bb1d0f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/StoredDocumentPageMutation2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "579f746faeea58b38217b5503264152f233a76d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/service/DocumentUploadStorageService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f9d83854411309abb6a3cde6d1544ed8b1477976"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/service/StoredDocumentMutationPersister.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "d7e2c9cbf2caae2eaa0ef62deb049e50028cc4ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/service/StoredDocumentPdfStagingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "63c85b639ce580a01fe25c7565f573a4cdb7c6b7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "737aae31e7b2452b8ebe292d3b12f7ead379de05"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "703ae19fe4682e1d75eaaa954ae5e57ec7e85959"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReportParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "323db495db97c772b9e738b6fbdc5328178e293b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "88f7ac042b2ee0289a3e3d3eba6fa8137d3be121"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmDisplayNameResolver.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8b8bdd70664723e5a66240f5ac1810e53b0639d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmPatientReportListingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "62522fb223e00ba7c9da8e8ee9ceb3441b5e90c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportDateFormatter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "86e6af031f8803957dcaa6f96ab09d7855026905"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportRoutingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "e8f9323530f6e206d8d86b3a763bd3cb660faf32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmXmlMessageParser.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "cb6f2d7cf5ad379e817724b62c1b880894e9b42f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMCategoryDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "2f8cffd94f055cd49fe3f496b3a1d6f746cc8039"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentCommentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "e62e2a598c776538b1fedc8636a75f9643562d7c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "bf542e5b58e50b99b1011a515173ebf2ee5ee4a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToDemographicDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f48126c75b856480c33a506418fd878897d62908"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "be2bc33d59d1b2bdf27cd2b94f18481cf3b89456"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HrmDocumentSubClassDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "ebd4a825e99a2352a430d332c98f3ba052d9dc98"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HrmSubClassMappingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "7d63f5c434c5b67e15fd52560eb867ec1c694955"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/gate/ViewHRMDocList2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "849352f51016b41ffa24a590fe5b62b3fd0987b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMCategory.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b74096fd68b79fbf0e65d60744b176d4c5c64ce8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocument.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "00489eacfc371f3f46f79fdd2efa53d458035a46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentComment.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "4665b49ad67adb4128dffc596c8a0574c695f09b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "09f9be0c10a28d57d6c796e62c02ffcdafb5b3c2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToDemographic.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8138d4e86ffe51cfb7fe834b368809245fc2c8af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentToProvider.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f8ef43bb9919089ef93d46a94d5dbc83421cfeb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HrmSubClassMapping.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "d5f598109af771d6381ac047d87aa26b9e1926c7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/service/HrmReportMutationService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "361e5a91a1af0047e1aaf36c714de892e6a7b9f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/viewmodel/HrmDocListViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f65cfbb9432e5146ece0785f6c9a5ab2634dc1ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/viewmodel/HrmReportDisplayRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "267fc9a3506c36183fba7fa7235d65aa18f05cdf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/viewmodel/HrmReportDisplayViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f0e4ec198fd35ddc3dc349f6e1f4a3ec18908fe5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/viewmodel/HrmReportDisplayViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "95ebdc34fce6baa20a8419827b66d2678b84a450"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/web/HrmReportDisplay2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "cf0e4741186a0eed2c7fad393a6bee31923aa0ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/web/HrmReportMutation2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "e9fed0c2128566408fa86da2010410c9e5961124"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8f3b374ccf4e01f5209bcdfd11fd14160a134477"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HrmInboxResultsService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "6d842143e6f105141cedb2a8c7eda46fcce2802f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/gate/ViewSplit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "326e98bc0c6fcee2bdcad78b5e99d55af74164a9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxIndexViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "bbb533589d2c3c20c64516c2ebb9601fac8086e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxItemKind.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b35eb71547635d71252ab7016037390b17cda0e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxPageRowViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "91e42f426f53037fd4b7f4bcaf94c4e2c9ffb9d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxPageViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "5d82011299aaab6359d11f8d228cb8b2a0b89392"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/InboxViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "fb8a4cb4abbe8d290fe6ce6f0f6b3d413bb76b29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/viewmodel/SplitViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "178e8880222ece4f625f2cf7de63983009839d62"
+    }
+  }
+}
