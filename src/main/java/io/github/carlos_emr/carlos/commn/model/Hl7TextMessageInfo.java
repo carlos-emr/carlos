@@ -1,34 +1,47 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.commn.model;
-
-import java.io.Serializable;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.io.Serializable;
 
+/**
+ * Projection entity mapped by native HL7 lab-matching queries.
+ *
+ * @since 2026-12-18
+ */
 @Entity
 @Table(name = "hl7TextMessageInfo")
 public class Hl7TextMessageInfo extends AbstractModel<Integer> implements Serializable {
 
+    private static final long serialVersionUID = 1L;
 
     public String message;
-
     public int lab_no_A;
     public int lab_no_B;
     public String labDate_A;
@@ -38,12 +51,13 @@ public class Hl7TextMessageInfo extends AbstractModel<Integer> implements Serial
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
+    @Override
     public Integer getId() {
         return id;
+    }
+
+    public void setId(Integer id) {
+        this.id = id;
     }
 
     public String getMessage() {
@@ -85,6 +99,4 @@ public class Hl7TextMessageInfo extends AbstractModel<Integer> implements Serial
     public void setLabDate_B(String labDate_B) {
         this.labDate_B = labDate_B;
     }
-
-
 }

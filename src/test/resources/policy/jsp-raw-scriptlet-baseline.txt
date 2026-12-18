@@ -9,7 +9,6 @@
 9	0	src/main/webapp/WEB-INF/jsp/admin/billingSettings.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/billingreferralAdmin.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/clinicAdmin.jsp
-5	0	src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/configureEmail.jsp
 19	0	src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp
 13	0	src/main/webapp/WEB-INF/jsp/admin/demographicmergerecord.jsp
@@ -144,7 +143,6 @@
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
-1	0	src/main/webapp/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 7	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp
 24	0	src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp

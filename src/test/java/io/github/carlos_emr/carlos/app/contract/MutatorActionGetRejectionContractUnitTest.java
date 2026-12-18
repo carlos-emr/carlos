@@ -1047,7 +1047,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // params exist.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario third-party payments window (#7154 C1): listing and viewing payments
                     // permit GET; method=savePayment and method=deletePayment write and need POST,
                     // refused before any DAO call. Covered by conditionalMethodMutators() and
@@ -1419,7 +1419,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario payments window (#7154 C1), conditional mutator above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",

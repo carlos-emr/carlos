@@ -270,7 +270,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
             "lab/ca/all/util/Utilities.java",
             "form/pdfservlet/FrmPDFServlet.java",
             "integration/mcedt/mailbox/Upload2Action.java",
-            "billings/ca/on/web/MoveMohFiles2Action.java",
+            "billings/ca/on/web/OnMohFiles2Action.java",
             "utility/PathValidationUtils.java"})
     @DisplayName("should keep known PathValidationUtils-guarded files quiet")
     void shouldKeepKnownSafeFilesQuiet_whenGuardedByPathValidationUtils(String relativeToPackage) {

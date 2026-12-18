@@ -157,8 +157,10 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                         (Callable<String>) () -> new EditBillingPaymentType2Action(
                                 mockSecurity, mock(EditBillingPaymentTypeViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingLegacyReport2Action",
-                        (Callable<String>) () -> new BillingLegacyReport2Action(mockSecurity).execute()),
+                        "ViewOnMohReport2Action",
+                        (Callable<String>) () -> new ViewOnMohReport2Action(
+                                mockSecurity,
+                                mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohReportViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocation2Action",
                         (Callable<String>) () -> new ManageBillingLocation2Action(

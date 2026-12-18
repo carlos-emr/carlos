@@ -1,107 +1,97 @@
 /**
- * Copyright (c) 2024. Magenta Health. All Rights Reserved.
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- * <p>
- * Modifications made by Magenta Health in 2024.
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 
+/**
+ * Data access contract for {@link ProviderLabRoutingModel} routing records and coordination locks.
+ *
+ * @since 2026-12-18
+ */
 public interface ProviderLabRoutingDao extends AbstractDao<ProviderLabRoutingModel> {
-    /**
-     * Atomically transitions this provider's NEW routing rows for one report.
-     * Must join the caller's chain transaction so counts and subsequent metadata writes
-     * commit together. The conditional update serializes concurrent acknowledgements.
-     * @param labNo report identifier
-     * @param labType exact routing type
-     * @param providerNo acting provider
-     * @param status non-NEW destination status
-     * @return number of rows actually removed from NEW by this transaction
-     */
-    int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status);
 
-    /**
-     * Serializes routing creation/update/cleanup until the caller's transaction ends.
-     * Requires an existing transaction; acquire multiple report locks in ascending numeric order.
-     * @param labNo report identifier shared across providers and routing types
-     */
-    void lockRoutingReport(int labNo);
-
-    /** Reserved coordination key for the clinic-wide routing switch; clinical report IDs are positive. */
     int PROVIDER_LINKING_RULES_LOCK = Integer.MIN_VALUE;
 
-    /**
-     * Reads current routing rows with pessimistic write locks, refreshing managed instances.
-     * Requires an existing transaction and the report coordination lock.
-     * @param labNo report identifier
-     * @param labType exact routing type
-     * @param providerNo destination provider identifier
-     * @return all matching locked routing rows, or an empty list when none exist
-     */
-    List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo);
+    String UNCLAIMED_PROVIDER = "0";
 
-    public static final String UNCLAIMED_PROVIDER = "0";
-
-    public enum LAB_TYPE {
+    enum LAB_TYPE {
         DOC, HL7
     }
 
-    public enum STATUS {
+    enum STATUS {
         X, N, A, D, F
     }
 
-    public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType,
-                                                                            String providerNo);
+    int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status);
 
-    public List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo);
+    void lockRoutingReport(int labNo);
 
-    public List<ProviderLabRoutingModel> getProviderLabRoutingForLabProviderType(Integer labNo, String providerNo,
-                                                                                 String labType);
+    List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo);
 
-    public List<ProviderLabRoutingModel> getProviderLabRoutingForLabAndType(Integer labNo, String labType);
+    List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType, String providerNo);
 
-    public List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType);
+    List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo);
 
-    public void updateStatus(Integer labNo, String labType);
+    List<ProviderLabRoutingModel> getProviderLabRoutingForLabProviderType(Integer labNo, String providerNo, String labType);
 
-    public ProviderLabRoutingModel findByLabNo(int labNo);
+    List<ProviderLabRoutingModel> getProviderLabRoutingForLabAndType(Integer labNo, String labType);
 
-    public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo);
+    List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType);
 
-    public ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType);
+    void updateStatus(Integer labNo, String labType);
 
-    public List<Object[]> getProviderLabRoutings(Integer labNo, String labType);
+    ProviderLabRoutingModel findByLabNo(int labNo);
 
-    public List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status);
+    List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo);
 
-    public List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status);
+    ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType);
 
-    public List<ProviderLabRoutingModel> findByLabNoTypeAndStatus(int labId, String labType, String status);
+    List<Object[]> getProviderLabRoutings(Integer labNo, String labType);
 
-    public List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator);
+    List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status);
 
-    public List<Object[]> findProviderAndLabRoutingById(Integer id);
+    List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status);
 
-    public List<Object[]> findMdsResultResultDataByManyThings(String status, String providerNo, String patientLastName,
-                                                              String patientFirstName, String patientHealthNumber);
+    List<ProviderLabRoutingModel> findByLabNoTypeAndStatus(int labId, String labType, String status);
 
-    public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo);
+    List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator);
 
-    public List<Object[]> findMdsResultResultDataByDemoId(String demographicNo);
+    List<Object[]> findProviderAndLabRoutingById(Integer id);
 
-    public List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType);
+    List<Object[]> findMdsResultResultDataByManyThings(
+            String status,
+            String providerNo,
+            String patientLastName,
+            String patientFirstName,
+            String patientHealthNumber);
+
+    List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo);
+
+    List<Object[]> findMdsResultResultDataByDemoId(String demographicNo);
+
+    List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType);
 }
