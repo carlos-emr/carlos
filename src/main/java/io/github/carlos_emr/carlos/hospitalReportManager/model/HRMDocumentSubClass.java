@@ -7,29 +7,74 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 minimal Tier B ABI stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractModel;
+import java.util.Date;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import java.util.Date;
+import jakarta.persistence.Table;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
 
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
+
+/**
+ * JPA entity mapped to SQL table {@code HRMDocumentSubClass}.
+ *
+ * @since 2026-12-18
+ */
 @Entity
+@Table(name = "HRMDocumentSubClass")
 public class HRMDocumentSubClass extends AbstractModel<Integer> {
+
+    private static final long serialVersionUID = 1L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id")
     private Integer id;
 
-    public HRMDocumentSubClass() {
-    }
+    @Column(name = "hrmDocumentId")
+    private Integer hrmDocumentId;
 
-    public Integer getHrmDocumentId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    @Column(name = "isActive", nullable = false)
+    private boolean isActive;
+
+    @Column(name = "sendingFacilityId", length = 50)
+    private String sendingFacilityId;
+
+    @Column(name = "subClass", length = 50)
+    private String subClass;
+
+    @Temporal(TemporalType.DATE)
+    @Column(name = "subClassDateTime")
+    private Date subClassDateTime;
+
+    @Column(name = "subClassDescription", length = 255)
+    private String subClassDescription;
+
+    @Column(name = "subClassMnemonic", length = 50)
+    private String subClassMnemonic;
+
+    public HRMDocumentSubClass() {
     }
 
     @Override
@@ -37,39 +82,63 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
         return id;
     }
 
-    public String getSendingFacilityId() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    public void setId(Integer id) {
+        this.id = id;
     }
 
-    public String getSubClass() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public Date getSubClassDateTime() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getSubClassDescription() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public String getSubClassMnemonic() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public boolean isActive() {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
-    }
-
-    public void setActive(boolean active) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+    public Integer getHrmDocumentId() {
+        return hrmDocumentId;
     }
 
     public void setHrmDocumentId(Integer hrmDocumentId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        this.hrmDocumentId = hrmDocumentId;
+    }
+
+    public boolean isActive() {
+        return isActive;
+    }
+
+    public void setActive(boolean active) {
+        this.isActive = active;
+    }
+
+    public String getSendingFacilityId() {
+        return sendingFacilityId;
     }
 
     public void setSendingFacilityId(String sendingFacilityId) {
-        throw new UnsupportedOperationException("Clean-Room v2 ABI stub");
+        this.sendingFacilityId = sendingFacilityId;
+    }
+
+    public String getSubClass() {
+        return subClass;
+    }
+
+    public void setSubClass(String subClass) {
+        this.subClass = subClass;
+    }
+
+    public Date getSubClassDateTime() {
+        return subClassDateTime;
+    }
+
+    public void setSubClassDateTime(Date subClassDateTime) {
+        this.subClassDateTime = subClassDateTime;
+    }
+
+    public String getSubClassDescription() {
+        return subClassDescription;
+    }
+
+    public void setSubClassDescription(String subClassDescription) {
+        this.subClassDescription = subClassDescription;
+    }
+
+    public String getSubClassMnemonic() {
+        return subClassMnemonic;
+    }
+
+    public void setSubClassMnemonic(String subClassMnemonic) {
+        this.subClassMnemonic = subClassMnemonic;
     }
 }
