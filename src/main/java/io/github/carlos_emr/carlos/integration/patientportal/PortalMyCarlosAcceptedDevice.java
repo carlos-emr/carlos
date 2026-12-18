@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.integration.patientportal;
 
 import static io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Checks.*;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -47,23 +48,39 @@ record PortalMyCarlosAcceptedDevice(long id, long bindingId, String kid, Bytes x
             nonnegative(predecessorVersion);
             compact(predecessorApproval);
         }
-        require((removedAt == null) == (removalId == null) && (removedAt == null) == (removalReason == null)
-                && (removedAt == null) == (removedBy == null));
-        if (removedAt != null) { require(!removedAt.isBefore(acceptedAt));
+        require((removedAt == null) == (removalId == null) && (removedAt == null) == (removalReason == null));
+        if (removedAt == null) require(removedBy == null);
+        else {
+            require(!removedAt.isBefore(acceptedAt));
             time(removedAt);
-            uuid(removalId);
-            text(removalReason, 32);
-            text(removedBy, 6);
+            // Staff removed it in CARLOS (who is recorded), or the portal reported that it was removed there: by the
+            // patient, or by clinic staff working in the portal. The portal does not say which, so no one is named.
+            if (STAFF_REMOVAL.equals(removalReason)) {
+                uuid(removalId);
+                text(removedBy, 6);
+            } else {
+                require(PORTAL_REMOVAL.equals(removalReason) && removedBy == null);
+                require(removalId.version() == 3 && removalId.variant() == 2);
+            }
             require(version > 0);
         }
     }
+    static final String STAFF_REMOVAL = "staff";
+    static final String PORTAL_REMOVAL = "portal";
+    /** A replay of the same portal event must retain its name-based UUID. Staff commands use random UUIDs. */
+    static UUID portalRemovalId(String clinic, long sequence) {
+        return UUID.nameUUIDFromBytes(("mycarlos-portal-removal\0" + clinic + "\0" + sequence)
+                .getBytes(StandardCharsets.UTF_8));
+    }
     boolean current() { return removedAt == null;
     }
+    /** Removed by {@code actor} (a provider number), or, when {@code actor} is null, removed in the portal. */
     PortalMyCarlosAcceptedDevice removed(UUID command, String actor, Instant now) {
         require(current() && version < Long.MAX_VALUE);
         return new PortalMyCarlosAcceptedDevice(id, bindingId, kid, x25519, ed25519, kind, challengeId,
                 providerNo, securityNo, staffMethod, predecessorId, predecessorVersion, predecessorApproval,
-                acceptance, acceptanceHash, acceptedAt, now, command, "staff", actor, version + 1);
+                acceptance, acceptanceHash, acceptedAt, now, command, actor == null ? PORTAL_REMOVAL : STAFF_REMOVAL,
+                actor, version + 1);
     }
     @Override public String toString() { return "AcceptedDevice[REDACTED]";
     }

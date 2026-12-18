@@ -24,7 +24,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** One authoritative clinic collector; proof, exact pages and checkpoint commit BEFORE ack. */
+/**
+ * One authoritative clinic collector; proof, exact pages and checkpoint commit BEFORE ack.
+ *
+ * <p><b>A lasting audit-log failure stalls the whole feed.</b> A device removal the portal reports is applied together
+ * with its audit entry, in the transaction that moves the cursor. If the entry cannot be written, the whole page is
+ * rolled back and nothing on it is applied, for any patient of the clinic; the next check fetches the same page again.
+ * That is deliberate: CARLOS never stops sending to a device without a record of why. Each stalled check logs one
+ * warning (fixed text and the failure's class name only), releases the collector so the next check can retry at once,
+ * and answers the staff page as unavailable. The feed moves again by itself once the audit log accepts writes.
+ *
+ * <p>Nothing here loops on a stall. There is no scheduled collector: {@link #poll()} runs only when staff press Check
+ * status (a POST), and it never retries a stalled page itself. The only retry is the transaction owner's, at most
+ * {@code PortalMyCarlosInventoryTransactions.MAX_ATTEMPTS} attempts and only for a database lock conflict. A lasting
+ * failure therefore costs one rolled-back page and one warning per staff check.</p>
+ */
 final class PortalMyCarlosDeliverySyncService {
     private static final Logger LOGGER = LogManager.getLogger(PortalMyCarlosDeliverySyncService.class);
     private final PortalMyCarlosDeviceApprovalTransactions transactions;
@@ -39,6 +53,12 @@ final class PortalMyCarlosDeliverySyncService {
     private final Clock clock;
     private final PropertyDao properties;
     private final EventAudit audit;
+    /**
+     * Audit of an accepted device the portal reports removed; written inside the collection that applies it, so the entry
+     * commits with the removal or both are rolled back and collected again. The consumer must write in the caller's
+     * transaction and throw when it cannot.
+     */
+    private final java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removalAudit;
     private static final String COLLECTOR_BINDING = "mycarlos.delivery.collector.binding.v1";
     /**
      * How old an event about something CARLOS has no record of must be before it is passed over:
@@ -100,6 +120,17 @@ final class PortalMyCarlosDeliverySyncService {
             PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
             PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties,
             EventAudit audit) {
+        this(transactions, events, outbox, sender, devices, bindings, client, cipher, configuration, clock, properties, audit,
+                PortalMyCarlosAuditTrail::deviceDecision);
+    }
+
+    PortalMyCarlosDeliverySyncService(PortalMyCarlosDeviceApprovalTransactions transactions,
+            PortalMyCarlosDeliveryEventDao events, PortalMyCarlosDeliveryOutboxDao outbox,
+            PortalMyCarlosDeliveryOutboxService sender, PortalMyCarlosAcceptedDeviceDao devices,
+            PortalMyCarlosPatientBindingDao bindings, PortalMyCarlosDeliveryClient client,
+            PortalMyCarlosDeliveryCipher cipher, Supplier<Current> configuration, Clock clock, PropertyDao properties,
+            EventAudit audit, java.util.function.Consumer<PortalMyCarlosDeviceApprovalService.Audit> removalAudit) {
+        this.removalAudit = Objects.requireNonNull(removalAudit);
         this.transactions = Objects.requireNonNull(transactions);
         this.events = Objects.requireNonNull(events);
         this.outbox = Objects.requireNonNull(outbox);
@@ -175,7 +206,32 @@ final class PortalMyCarlosDeliverySyncService {
             });
             return Result.QUARANTINED;
         }
-        Collected collected = transactions.withApprovalState(() -> {
+        Collected collected;
+        try {
+            collected = collect(writer, exact, page);
+        } catch (PortalMyCarlosDeliveryFeedStalledException stalled) {
+            // Fixed text and the class name only: the cause may be the log insert, and its message could carry its values.
+            LOGGER.warn("myCarlos delivery feed stalled: a device removal reported by the portal could not be written to"
+                    + " the audit log, so nothing on this page was applied; the next check collects it again."
+                    + " Check that the audit log accepts writes. exceptionClass={}", stalled.getCause().getClass().getName());
+            releaseAfterStall(writer);
+            throw stalled;
+        }
+        collected.refused().forEach(r -> audit.receiptRefused(writer.clinic(), r.sequence(), r.kind(), r.outboxRowId(), r.marked()));
+        collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
+        collected.choices().forEach(choice -> audit.sendingChoice(writer.clinic(), choice.sequence(), choice.kind(),
+                choice.demographicNo(), choice.by()));
+        // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
+        // keeps the feed visibly paused until reconciled and can never become Picked up by status.
+        if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
+        else transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
+            return null; });
+        return collected.quarantined() ? Result.QUARANTINED : Result.COLLECTED;
+    }
+
+    /** Applies one fetched page and moves the cursor, all in one transaction. */
+    private Collected collect(Writer writer, byte[] exact, PortalMyCarlosDeliveryClient.Page page) {
+        return transactions.withApprovalState(() -> {
             requireWriter(writer);
             long pageId = keepPage(writer, exact, null);
             long through = writer.through();
@@ -183,11 +239,12 @@ final class PortalMyCarlosDeliverySyncService {
             List<Skip> skipped = new ArrayList<>();
             List<Choice> choices = new ArrayList<>();
             List<Refused> refused = new ArrayList<>();
+            List<PortalMyCarlosDeviceApprovalService.Audit> removed = new ArrayList<>();
             for (var event : page.events()) {
                 if (through == Long.MAX_VALUE || event.sequence() != through + 1) { failure = "event_gap";
                     break; }
                 Prepared prepared;
-                try { prepared = prepare(writer.clinic(), event); }
+                try { prepared = prepare(writer.clinic(), event, removed); }
                 catch (Untrusted invalid) { failure = invalid.code;
                     break; }
                 prepared.apply().run();
@@ -200,19 +257,32 @@ final class PortalMyCarlosDeliverySyncService {
                 through = event.sequence();
             }
             if (failure != null) events.quarantinePage(pageId, failure);
+            // A portal removal's audit entry is written in this transaction, before the cursor moves past its event:
+            // if the entry cannot be written, the removal and the cursor roll back with it, and the next collection
+            // fetches the same events and applies them again. After the commit it could be lost with nothing to retry it.
+            for (var removal : removed) {
+                try {
+                    removalAudit.accept(removal);
+                } catch (RuntimeException notWritten) {
+                    throw new PortalMyCarlosDeliveryFeedStalledException(notWritten);
+                }
+            }
             events.commitThrough(writer.clinic(), writer.token(), writer.through(), through);
             return new Collected(through, failure != null, List.copyOf(skipped), List.copyOf(choices), List.copyOf(refused));
         });
-        collected.refused().forEach(r -> audit.receiptRefused(writer.clinic(), r.sequence(), r.kind(), r.outboxRowId(), r.marked()));
-        collected.skipped().forEach(skip -> audit.skipped(writer.clinic(), skip.sequence(), skip.kind()));
-        collected.choices().forEach(choice -> audit.sendingChoice(writer.clinic(), choice.sequence(), choice.kind(),
-                choice.demographicNo(), choice.by()));
-        // Only the durable prefix may leave CARLOS as an acknowledgment. A quarantined suffix
-        // keeps the feed visibly paused until reconciled and can never become Picked up by status.
-        if (collected.through() > writer.through() || !collected.quarantined()) acknowledge(writer, collected.through());
-        else transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
-            return null; });
-        return collected.quarantined() ? Result.QUARANTINED : Result.COLLECTED;
+    }
+
+    /**
+     * Gives the collector back after a stalled page, so the next check retries at once instead of waiting out the lease.
+     * Best effort: if this fails too, the lease expires by itself within a minute.
+     */
+    private void releaseAfterStall(Writer writer) {
+        try {
+            transactions.withApprovalState(() -> { events.releaseWriter(writer.clinic(), writer.token());
+                return null; });
+        } catch (RuntimeException leaseLeft) {
+            LOGGER.debug("myCarlos delivery collector lease left to expire; exceptionClass={}", leaseLeft.getClass().getName());
+        }
     }
 
     private void acknowledge(Writer writer, long through) {
@@ -226,7 +296,8 @@ final class PortalMyCarlosDeliverySyncService {
         });
     }
 
-    private Prepared prepare(String clinic, PortalMyCarlosDeliveryClient.Event event) {
+    private Prepared prepare(String clinic, PortalMyCarlosDeliveryClient.Event event,
+            List<PortalMyCarlosDeviceApprovalService.Audit> removed) {
         // Nothing to verify, and holding it would hold every later event of the clinic. Nothing is
         // applied either, a removal included: a device CARLOS never accepted has no copies to stop,
         // and an acceptance always goes through CARLOS with the device's own signed request, so this
@@ -262,7 +333,10 @@ final class PortalMyCarlosDeliverySyncService {
                 } catch (IllegalArgumentException failure) { throw new Untrusted("invalid_proof"); }
                 return new Prepared(() -> {}, true);
             }
-            return new Prepared(() -> outbox.fenceDevice(clinic, event.deviceKid()), false);
+            return new Prepared(() -> {
+                outbox.fenceDevice(clinic, event.deviceKid());
+                removedInPortal(clinic, event, device, binding).ifPresent(removed::add);
+            }, false);
         }
         // A delivery CARLOS does not hold under this device still holds the feed: there is no copy to mark.
         var row = outbox.find(clinic, event.deliveryId(), event.deviceKid()).orElseThrow(() -> new Untrusted("unknown_binding"));
@@ -302,6 +376,26 @@ final class PortalMyCarlosDeliverySyncService {
         }
         if ("picked_up".equals(event.kind())) return new Prepared(() -> sender.keepReceipt(row, event.receipt()), true);
         return new Prepared(() -> outbox.terminal(row, event.kind()), false);
+    }
+
+    /**
+     * Records on the accepted device that the portal removed it (the patient, or staff working in the portal), so staff
+     * can approve the patient's next phone as a first device. A device CARLOS already removed is left as it is: the
+     * portal reports CARLOS's own staff removals back on this feed too.
+     *
+     * <p>The event carries no proof, and needs none for this: a removal only takes trust away. It stops what the fence
+     * already stops, and the next device still needs staff to check the patient and the full fingerprint. The removal
+     * id is derived from the clinic and the event's place in the feed, so a replayed page can never add a second one.
+     */
+    private java.util.Optional<PortalMyCarlosDeviceApprovalService.Audit> removedInPortal(String clinic,
+            PortalMyCarlosDeliveryClient.Event event, PortalMyCarlosAcceptedDevice device, PortalMyCarlosPatientBinding binding) {
+        if (!device.current()) return java.util.Optional.empty();
+        // occurred_at is the portal's clock: never before the acceptance CARLOS recorded, never after now.
+        long at = Math.max(device.acceptedAt().getEpochSecond(), Math.min(event.occurredAt(), now()));
+        UUID removal = PortalMyCarlosAcceptedDevice.portalRemovalId(clinic, event.sequence());
+        devices.markRemoved(device, device.removed(removal, null, java.time.Instant.ofEpochSecond(at)));
+        return java.util.Optional.of(new PortalMyCarlosDeviceApprovalService.Audit(clinic, binding.id(), device.id(),
+                binding.demographicNo(), "removed", null, "source=portal"));
     }
 
     /**

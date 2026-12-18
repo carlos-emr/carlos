@@ -81,7 +81,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldMakeCodeChallengeOnTheExistingBinding_whenTheOnlyDeviceWasRemoved() throws Exception {
         var f = new Fixture();
         String old = boundTo(f);
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         try (var reads = new Reads(f)) {
             var row = codeChallenge(f);
             assertEquals("code", row.kind());
@@ -95,7 +95,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldMakeStaffFirstChallenge_whenStaffAsksAndNoDeviceCanReceive() throws Exception {
         var f = new Fixture();
         String old = boundTo(f);
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         try (var reads = new Reads(f)) {
             var row = f.service.createOrReadExactChallenge(1, compact(f.first, "intent"));
             assertEquals("staff_first", row.kind());
@@ -110,6 +110,23 @@ class PortalMyCarlosReenrolmentUnitTest {
         try (var reads = new Reads(f)) {
             reads.fenced.set(true);
             assertEquals("code", codeChallenge(f).kind());
+        }
+    }
+
+    @Test
+    void shouldReplayAReenrolment_whenOnlyThePortalFenceRecordsTheRootRemoval() throws Exception {
+        var f = new Fixture();
+        String root = boundTo(f);
+        try (var reads = new Reads(f); var allowed = codeOnly("true")) {
+            reads.fenced.set(true);
+            var row = codeChallenge(f);
+            var first = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
+            assertTrue(first.reenrolled());
+            assertTrue(f.deviceRows.get(root).current());
+            var replay = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
+            assertTrue(replay.historical());
+            assertEquals(first.device(), replay.device());
+            assertEquals(1, f.audits.size());
         }
     }
 
@@ -129,7 +146,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         var f = new Fixture();
         String old = boundTo(f);
         var before = f.binding;
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         f.audits.clear();
         try (var reads = new Reads(f); var allowed = codeOnly("true")) {
             var row = codeChallenge(f);
@@ -155,7 +172,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldRefuseACodeAloneForAReenrolment_byDefault() throws Exception {
         var f = new Fixture();
         String old = boundTo(f);
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         f.audits.clear();
         try (var reads = new Reads(f); var unset = codeOnly(null)) {
             var row = codeChallenge(f);
@@ -170,7 +187,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         var f = new Fixture();
         String old = boundTo(f);
         var before = f.binding;
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         f.audits.clear();
         try (var reads = new Reads(f); var unset = codeOnly(null)) {
             var row = codeChallenge(f);
@@ -204,7 +221,7 @@ class PortalMyCarlosReenrolmentUnitTest {
         var f = new Fixture();
         String old = boundTo(f);
         var before = f.binding;
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         f.audits.clear();
         try (var reads = new Reads(f)) {
             var row = f.service.createOrReadExactChallenge(1, compact(f.first, "intent"));
@@ -259,7 +276,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldReturnTheSavedDecision_whenAReenrolmentIsAcceptedAgain() throws Exception {
         var f = new Fixture();
         String old = boundTo(f);
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         try (var reads = new Reads(f); var allowed = codeOnly("true")) {
             var row = codeChallenge(f);
             var first = f.service.acceptFromCode(1, row.challengeId(), challenge -> true);
@@ -280,7 +297,7 @@ class PortalMyCarlosReenrolmentUnitTest {
     void shouldReadTheSameChallengeBack_whenTheRequestIsRepeatedAfterRemoval() throws Exception {
         var f = new Fixture();
         String old = boundTo(f);
-        f.service.removeFromStaff(f.session, 1, old);
+        f.service.removeFromStaff(f.session, 1, old, "in_person");
         try (var reads = new Reads(f)) {
             var row = codeChallenge(f);
             assertEquals(row, codeChallenge(f));

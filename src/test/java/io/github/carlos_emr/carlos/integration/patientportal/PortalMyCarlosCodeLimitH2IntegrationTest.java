@@ -3,6 +3,7 @@
  */
 package io.github.carlos_emr.carlos.integration.patientportal;
 
+import static io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.newDeviceIntent;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
@@ -381,23 +382,6 @@ class PortalMyCarlosCodeLimitH2IntegrationTest {
                 return id;
             }
         }
-    }
-
-    /** A FAKE first-device request (no predecessor) for patient 1 from another of the fixture's FAKE devices, signed now. */
-    private static String newDeviceIntent(String device, String requestId) throws Exception {
-        var data = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.data;
-        long now = PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.NOW.get();
-        var claims = PortalMyCarlosDeviceApprovalStateTestSupport.claims(
-                data.path("flows").path("first").path("intent").path("claims"));
-        var key = data.path("keys").path(device);
-        claims.put("candidate_device_key_id", key.path("device_key_id").asText());
-        claims.put("candidate_ed25519_public_key", key.path("ed25519_public_key").asText());
-        claims.put("candidate_x25519_public_key", key.path("x25519_public_key").asText());
-        claims.put("request_id", requestId);
-        claims.put("iat", now);
-        claims.put("exp", now + 590);
-        return PortalMyCarlosDeviceApprovalCrypto.sign(Kind.INTENT, claims, PortalMyCarlosDeviceCodeSyncMariaIntegrationTest.scope,
-                PortalMyCarlosDeviceApprovalStateTestSupport.privateKey(key, "FAKE_ed25519_private_pkcs8_b64url", "Ed25519"));
     }
 
     private static FakePortal portal() {
