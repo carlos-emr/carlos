@@ -85,7 +85,8 @@ final class PhotoMetadata {
     // picture and a decoder must not show a PNG that has one.
     private static final Set<String> PNG_KEPT = Set.of("IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM",
             "sRGB", "iCCP", "cICP", "mDCV", "cLLI", "mDCv", "cLLi", "sBIT", "bKGD", "pHYs", "acTL", "fcTL", "fdAT");
-    private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    // The eight bytes every PNG starts with (its "signature" in the PNG specification).
+    private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
     // WebP chunks kept: the image (VP8X, VP8, VP8L, ALPH), its ICC profile and an animation's
     // header and frames. Every other chunk (EXIF, XMP and any chunk not known here) is left out,
     // and the EXIF and XMP flags in the VP8X header are cleared. An animation frame (ANMF) keeps its
@@ -359,12 +360,12 @@ final class PhotoMetadata {
 
     /** Walks every chunk up to IEND; a file that does not reach IEND intact is refused. */
     private static byte[] png(byte[] in) throws Unreadable {
-        if (in.length < PNG_SIGNATURE.length || !Arrays.equals(in, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length)) {
+        if (in.length < PNG_MAGIC.length || !Arrays.equals(in, 0, PNG_MAGIC.length, PNG_MAGIC, 0, PNG_MAGIC.length)) {
             throw new Unreadable("no PNG signature");
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream(in.length);
-        out.write(in, 0, PNG_SIGNATURE.length);
-        int at = PNG_SIGNATURE.length;
+        out.write(in, 0, PNG_MAGIC.length);
+        int at = PNG_MAGIC.length;
         while (true) {
             if (at + 12 > in.length) {
                 throw new Unreadable("truncated chunk");
