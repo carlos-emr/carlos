@@ -1,0 +1,8 @@
+# batch=4b
+# cleanBaseSha=ef4343dede635412568ea7d823cd59e65e54af35
+# phase=preflight
+# revision=1
+7b0a6324cde244530351fdff374f02e69a0b8ec9376cd1528bb21d30bb6322d3  clean-base-manifest.json
+a2fe64447ff298a703551cd48b66c0976ddd52e7bba4134e99da7d92f360a896  cleanroom-specs/batch-4b.md
+d69d8a44a4929766282da6d4fb6e6bfd9eb2690acd0aea6c3e812edb960527b7  docs/security/cleanroom/track1/seals/batch-4a-r1-postflight-subject.sha256
+e67e098f4403e7764e80019c9e2ef97270d6c559489d3a10beacc61555a232e3  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch4bCharacterizationTest.java
