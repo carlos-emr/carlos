@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.75,
+    "instructions": 87.34177215189874,
+    "branches": 100.0,
+    "sourceBlob": "84b70a36518c8d3b07d8e3f695511bdcdc3f6228"
+  },
+  "evidenceSha256": "dc0c99c4fdb41a806722dccee7f1488bc4d297ad3ab3f193dca2819588db8daf"
+}
