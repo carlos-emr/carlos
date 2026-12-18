@@ -3651,6 +3651,10 @@
             {
               "name": "shouldStoreTheAlertWhole_whenItFillsTheLimitAsTheFormCountsIt(String)[2]",
               "container": "OBEC apply and the patient alert column, on the database"
+            },
+            {
+              "name": "shouldStoreAFullLengthAlertOfFourByteCharactersWhole_forEachSqlMode(String)[2]",
+              "container": "OBEC apply and the patient alert column, on the database"
             }
           ]
         },
@@ -5817,7 +5821,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5827,8 +5831,9 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2688,
+      "minimumCases": 2695,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
@@ -5911,7 +5916,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5920,8 +5925,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 311,
+      "minimumCases": 318,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -6009,7 +6015,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -6018,8 +6024,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 325,
+      "minimumCases": 332,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "BcBillingNativeMariaDbIntegrationTest": 50,
@@ -15401,7 +15408,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicCust.java": {
-      "reason": "Pins the 255-character limits of the patient alert and custom fields: the full column is accepted, one more character is reported by field and limit without echoing the value, and line breaks count as stored (#5869).",
+      "reason": "Pins the patient alert (16,383 characters on TEXT, #6264) and custom-field (255 characters) limits: the full column capacity is accepted, one more character is reported by field and limit without echoing the value, and line breaks count as stored (#5869, #6264).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicCustFieldLengthUnitTest.java"
       ],
@@ -18968,7 +18975,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf": {
-      "reason": "The Master Record Add and Edit forms give the patient alert (cust3 / alert) and the waiting-list note their VARCHAR column limit in Unicode code points (maxlength twice the column, data-max-codepoints the column, both read from the schema) and count each alert line break as the CR LF the browser submits: an alert at the limit is valid, saved whole and redisplayed whole, while one more character (including one only CR LF counting exceeds) is refused with the limit named, never cut, and the form sends nothing (#5869).",
+      "reason": "The Master Record Add and Edit forms give the patient alert (cust3 / alert; TEXT -> 16,383 four-byte code points, #6264) and the waiting-list note (VARCHAR(255)) their column code-point limits (maxlength twice the limit, data-max-codepoints the limit) and count each alert line break as the CR LF the browser submits: an alert at the limit is valid, saved whole and redisplayed whole, while one more character (including one only CR LF counting exceeds) is refused with the limit named, never cut, and the form sends nothing (#5869, #6264).",
       "tests": [
         "scripts/demographic-name-codepoints.test.js",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicNameUsedLimitJspRegressionTest.java",

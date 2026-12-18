@@ -280,6 +280,9 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
     void shouldCopyTheNoteAsANewNoteOfTheClient_whenPostedByAUserWhoMayReadAndWriteBoth() throws Exception {
         CaseManagementNote source = sourceNote();
         when(notes.getNote(5L)).thenReturn(source);
+        when(manager.isClientInProgramDomain("999998", "202")).thenReturn(true);
+        when(manager.filterNotes(eq(login), eq("999998"), eq(java.util.List.of(source)), any()))
+                .thenReturn(java.util.List.of(source));
         allowAttach();
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var props = mockStatic(CarlosProperties.class)) {

@@ -14,6 +14,20 @@
 
 --%>
     <%@ page import="io.github.carlos_emr.CarlosProperties" contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
+    <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+    <%@ taglib uri="jakarta.tags.fmt" prefix="fmt"%>
+    <%@ taglib uri="carlos" prefix="carlos"%>
+    <%-- Purpose: the eForm signature library. It opens the signature pad in a frame, shows a saved
+         signature when an eForm opens and the new one after the pad saves, and keeps the stored-signature
+         address in the form's value. Parameters: none; eForms call signatureControl.initialize(options).
+         @since 2012-08-13
+
+         Served as text/javascript, but still a JSP: the notes below resolve from the user's locale
+         and are written through carlos:forJavaScript, because they land inside JS string literals. --%>
+    <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+    <fmt:setBundle basename="oscarResources"/>
+    <fmt:message key="tabletSignature.msgSavedSignatureNotShown" var="signatureNotShownNote"/>
+    <fmt:message key="tabletSignature.msgNewSignatureNotAdded" var="signatureNotAddedNote"/>
 
     <%
     CarlosProperties props = CarlosProperties.getInstance();
@@ -25,6 +39,8 @@
     }
 
     var signatureContext = "<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>";
+    var signatureNotShownNote = "${carlos:forJavaScript(signatureNotShownNote)}";
+    var signatureNotAddedNote = "${carlos:forJavaScript(signatureNotAddedNote)}";
 
     function signatureUrl(raw, path) {
         if (typeof raw !== "string" || !raw.trim()) return null;
@@ -40,18 +56,35 @@
         }
     }
 
+    // Older eForms saved a stored-signature address HTML-escaped ("&amp;" for each "&"), which the PDF
+    // path reads too. Only that exact shape is unescaped, and the result is checked like any other
+    // address; nothing else is decoded.
+    function unescapedSignatureAddress(raw) {
+        var escaped = typeof raw === "string" &&
+            /^([^&]*\?source=signature_stored)&amp;(digitalSignatureId=[0-9]+)(?:&amp;(r=[0-9]+))?$/.exec(raw);
+        return escaped ? escaped[1] + "&" + escaped[2] + (escaped[3] ? "&" + escaped[3] : "") : raw;
+    }
+
     function storedSignatureUrl(raw) {
-        var parsed = signatureUrl(raw, "/imageRenderingServlet");
-        if (!parsed) return null;
+        var parsed = signatureUrl(unescapedSignatureAddress(raw), "/imageRenderingServlet");
+        if (!parsed || parsed.searchParams.get("source") !== "signature_stored") return null;
         var id = parsed.searchParams.get("digitalSignatureId");
         if (!/^[1-9][0-9]*$/.test(id) || parsed.searchParams.getAll("digitalSignatureId").length !== 1) return null;
         parsed.search = new URLSearchParams({source: "signature_stored", digitalSignatureId: id, r: Date.now()});
         return parsed.pathname + parsed.search;
     }
 
+    // An image size option: a percentage, or a whole number of pixels up to 4096.
+    function signatureImageSize(option) {
+        var size = String(option);
+        if (/^[0-9]+%$/.test(size)) return size;
+        return /^[0-9]+$/.test(size) && Number(size) > 0 && Number(size) <= 4096 ? size : null;
+    }
+
     var signatureControl = {
         initialize: function (options) {
             var element = this;
+            var noteNotAdded = null;
             // Generating an eform configuration.
             if (typeof options == "undefined" || options == null || options.eform) {
                 options = options || {};
@@ -90,21 +123,40 @@
                     jQuery(element.signatureDisplay).css("position", "absolute");
                     jQuery(element.signatureDisplay).css("bottom", options.bottom);
                 }
+                // A short note in the signature area, so that a signature which cannot be shown is not
+                // mistaken for an unsigned form.
+                var addNote = function (text) {
+                    var display = document.querySelector(element.signatureDisplay);
+                    if (!display) return;
+                    var note = document.createElement("span");
+                    note.textContent = text;
+                    display.appendChild(note);
+                };
+                // Shows the signature at a stored-signature address as an image, its address set as the
+                // image source only, and keeps that address in the form. Any other value is left as it is.
                 element.refreshImage = function (event) {
                     var url = storedSignatureUrl(event.storedImageUrl);
                     var display = document.querySelector(element.signatureDisplay);
-                    if (!url || !display) return;
+                    if (!url || !display) return false;
                     var image = document.createElement("img");
                     image.src = url;
                     image.alt = "signature";
                     ["width", "height"].forEach(function (dimension) {
-                        var size = Number(options[dimension]);
-                        if (Number.isInteger(size) && size > 0 && size <= 4096) image[dimension] = size;
+                        var size = signatureImageSize(options[dimension]);
+                        if (size !== null) image.setAttribute(dimension, size);
                     });
                     display.replaceChildren(image);
                     jQuery(element.signatureValue).val(url);
+                    return true;
                 };
-                element.refreshImage({storedImageUrl: jQuery(element.signatureValue).val()});
+                var savedSignature = jQuery(element.signatureValue).val();
+                if (savedSignature && !element.refreshImage({storedImageUrl: savedSignature})) {
+                    addNote(signatureNotShownNote);
+                }
+                // After a pad save the check refuses, the earlier value and image stay as they were.
+                noteNotAdded = function () {
+                    addNote(signatureNotAddedNote);
+                };
             } else {
                 if (options.sigHTML == null) {
                     alert("Error, missing url for tabletSignature.jsp");
@@ -138,6 +190,7 @@
                     if (e.isSave) {
                         var url = storedSignatureUrl(e.storedImageUrl);
                         if (url) element.refreshImage(Object.assign({}, e, {storedImageUrl: url}));
+                        else if (noteNotAdded) noteNotAdded();
                     }
                 }
                 : options.signatureHandler;

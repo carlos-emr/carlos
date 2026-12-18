@@ -38,6 +38,10 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         var service = new DefaultNoteService();
         var loggedIn = mock(LoggedInInfo.class);
         when(loggedIn.getLoggedInProviderNo()).thenReturn("test-provider");
+        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(security.hasPrivilege(loggedIn, "_form", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(loggedIn, "_eform", "r", "101")).thenReturn(true);
+        ReflectionTestUtils.setField(service, "securityInfoManager", security);
         var manager = mock(CaseManagementManager.class);
         when(manager.filterNotes1(eq(loggedIn), anyCollection(), eq("test-program")))
                 .thenAnswer(invocation -> invocation.getArgument(1));

@@ -113,6 +113,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", permissions);
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
         injectDependency(action, "casemgmtNoteLockDao", locks);
@@ -136,7 +137,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         note.setHistory("Original FAKE note");
         note.setObservation_date(STORED_DATE);
         when(manager.getNote("501")).thenReturn(note);
-        when(manager.filterNotes(any(), anyString(), anyCollection(), eq("7"))).thenAnswer(call ->
+        when(manager.filterNotes(any(), anyString(), anyCollection(), org.mockito.ArgumentMatchers.nullable(String.class))).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         form = new CaseManagementEntryFormBean();
         form.setCaseNote(note);
@@ -295,6 +296,32 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         assertThat(action.saveAndExit()).isEqualTo("windowClose");
 
         assertThat(savedFullFormNote().getObservation_date()).isEqualTo(STORED_DATE);
+    }
+
+    @Test
+    void shouldKeepTheEditedTextOnTheSessionForm_whenOpeningIssueSearch() {
+        doReturn("").when(action).getDemoName(anyString());
+        doReturn("").when(action).getDemoAge(anyString());
+        doReturn("").when(action).getDemoDOB(anyString());
+
+        assertThat(action.addNewIssue()).isEqualTo("IssueSearch");
+
+        assertThat(form.getCaseNote_note()).isEqualTo("Edited FAKE note");
+        assertThat(form.getCaseNote().getObservation_date()).isEqualTo(STORED_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepThePostedEncounterTypeOnTheSelectedNoteOnly_whenRefreshingIssues(boolean hasNote) throws Exception {
+        var posted = new CaseManagementNote();
+        posted.setEncounter_type("office");
+        action.setCaseNote(posted);
+        if (!hasNote) form.setCaseNote(null);
+
+        assertThat(addIssue()).isEqualTo("view");
+
+        if (hasNote) assertThat(form.getCaseNote().getEncounter_type()).isEqualTo("office");
+        else assertThat(form.getCaseNote()).isNull();
     }
 
     private String addIssue() throws Exception {

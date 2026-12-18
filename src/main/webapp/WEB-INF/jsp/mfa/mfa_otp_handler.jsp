@@ -89,6 +89,7 @@ This JSP is a fragment that is pulled in via <jsp:include> from mfa_handler.jsp 
 <div class="card-body d-flex align-items-center justify-content-center">
 
     <form action="<%= request.getContextPath() %>/mfa/loginMfa" method="post">
+        <input type="hidden" name="mobileRequest" value="${carlos:forHtmlAttribute(param.mobileRequest)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
         <input type="hidden" name="mfaRegistrationFlow" value="${requestScope.mfaRegistrationRequired}">
         <div class="">

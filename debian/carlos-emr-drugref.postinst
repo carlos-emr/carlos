@@ -8,8 +8,21 @@ set -e
 
 CONF_DIR=/etc/carlos-emr
 SHARE=/usr/share/carlos-emr
+PROPERTIES="${CONF_DIR}/carlos.properties"
 DRUGREF_PROPERTIES="${CONF_DIR}/drugref2.properties"
 STATE=/var/lib/carlos-emr
+
+# db-users writes four account settings into carlos.properties as well as drugref2.properties, by
+# renaming a new file over it. Run directly, that turned a carlos.properties that is a link to a
+# managed file back into a regular file at every configure of this package, after carlos-emr.postinst
+# had kept it. So it runs through the same keeper carlos-emr.postinst uses (see with_kept_properties
+# there). carlos-emr ships the keeper, and this package depends on exactly this version of it, so it
+# is unpacked before this script runs. The status is the command's. The keeper passes the caller's
+# descriptors on, so the provisioning lock held on fd 9 still reaches the command.
+PROPERTIES_KEEPER=/usr/lib/carlos-emr/carlos-emr-properties-keeper
+with_kept_properties() {
+    "${PROPERTIES_KEEPER}" --properties "${PROPERTIES}" -- "$@"
+}
 
 # The provisioning lock carlos-emr.postinst and `carlos-ctl finish-install`
 # take. db-users below provisions BOTH packages' accounts and rewrites both
@@ -152,7 +165,7 @@ case "$1" in
                 echo "carlos-emr-drugref:   sudo dpkg --configure carlos-emr-drugref" >&2
                 exit 1
             fi
-            carlos-ctl db-users
+            with_kept_properties carlos-ctl db-users
             mariadb --protocol=socket --user=root -e \
                 "CREATE DATABASE IF NOT EXISTS \`drugref2\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
             mariadb --protocol=socket --user=root -e \

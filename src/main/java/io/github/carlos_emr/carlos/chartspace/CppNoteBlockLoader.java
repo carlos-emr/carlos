@@ -126,10 +126,7 @@ public class CppNoteBlockLoader implements ChartSpaceBlockLoader {
         String[] issueIds = issues.stream().map(issue -> String.valueOf(issue.getId())).toArray(String[]::new);
         List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(info, patient, issueIds);
         String program = context.programId();
-        // As the legacy box: no program (or "0") means no program filter.
-        if (program != null && !program.isBlank() && !"0".equals(program)) {
-            notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
-        }
+        notes = caseManagementManager.filterNotes(info, providerNo, notes, program);
         // As the legacy box: a provider whose CPP preferences are on sees the dates and details they
         // chose after each item (CaseManagementViewAction.getCppAdditionalData, read from the note's
         // extensions, which are only read then). Those details are optional: if they cannot be read,

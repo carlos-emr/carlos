@@ -28,13 +28,14 @@ const JSIGNATURE = 'data:image/jsignature;base30,3E13Z5Y5_1O24Z66_1O1Z3';
 const HTML_PAYLOAD = 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==';
 const SVG_PAYLOAD = 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+';
 const NONCE = '0123456789abcdef0123456789abcdef';
+const CLINICAL_NOTE = 'Synthetic signature check';
 const TYPED = 'carlos-data-uri:0';
 const expectFrontDoor = /^(1|true|yes)$/i.test(process.env.EXPECT_FRONT_DOOR || '');
 
 // The template's own pad: a canvas whose mouseup copies toDataURL() into two hidden fields (the
 // second mirrors it, as "slave" pads do), beside a jSignature-style field and an ordinary note.
 const TEMPLATE = '<html><head><title>Signature fixture</title></head><body><form method="post">'
-  + '<input name="clinicalNote" id="clinicalNote" value="Synthetic signature check">'
+  + '<input name="clinicalNote" id="clinicalNote" value="' + CLINICAL_NOTE + '">'
   + '<input name="typedNote" id="typedNote" value="' + TYPED + '">'
   + '<canvas id="pad" width="300" height="80" style="border:1px solid #000;touch-action:none"></canvas>'
   + '<input type="hidden" name="SignaturePad" id="SignaturePad">'
@@ -179,7 +180,12 @@ async function workflow(s) {
     const carried = body.getAll('carlos-data-uri');
     h.assert(carried.length === 2 && carried[0] === png && carried[1] === JSIGNATURE,
       'The save did not carry the PNG and jSignature values once each');
-    h.assert(body.get('clinicalNote') === 'Synthetic signature check', 'The ordinary field changed');
+    const proseNonces = body.getAll('carlos-eform-prose-nonce');
+    const notes = body.getAll('clinicalNote');
+    h.assert(proseNonces.length === 1 && /^[0-9a-f]{32}$/.test(proseNonces[0]) && notes.length === 1
+      && body.getAll('carlos-eform-prose').some((value, index) =>
+        value === CLINICAL_NOTE && notes[0] === `carlos-eform-prose:${proseNonces[0]}:${index}`),
+      'The clinical note did not reference its exact submitted text');
     await h.assertNotErrorPage(page, 'signature save');
     const rows = s.sql.rows('SELECT fdid FROM eform_data WHERE fid=? AND demographic_no=?', [fid, s.patient]);
     h.assert(rows.length === 1, `Expected exactly one stored revision, found ${rows.length}`);
@@ -188,6 +194,7 @@ async function workflow(s) {
 
   await s.step('the stored values are the signatures themselves', async () => {
     const value = (field) => s.sql.value('SELECT var_value FROM eform_values WHERE fdid=? AND var_name=?', [fdid, field]);
+    h.assert(value('clinicalNote') === CLINICAL_NOTE, 'Storage changed the clinical note');
     h.assert(value('SignaturePad') === png, 'eform_values does not hold the drawn PNG');
     h.assert(value('MirrorPad') === png, 'eform_values does not hold the mirrored PNG');
     h.assert(value('StoreSignature1') === JSIGNATURE, 'eform_values does not hold the jSignature strokes');
@@ -202,6 +209,7 @@ async function workflow(s) {
   await s.step('the reopened eForm holds the signature', async () => {
     await h.gotoApp(page, s.config.baseUrl, `/eform/efmshowform_data?fdid=${fdid}`);
     await page.locator('#remoteSubmitButton').waitFor();
+    h.assert(await page.locator('#clinicalNote').inputValue() === CLINICAL_NOTE, 'Reopening changed the clinical note');
     h.assert(await page.locator('#SignaturePad').inputValue() === png, 'Reopening lost the drawn signature');
     h.assert(await page.locator('#StoreSignature1').inputValue() === JSIGNATURE, 'Reopening lost the jSignature strokes');
   });

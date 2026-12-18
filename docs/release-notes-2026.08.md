@@ -708,6 +708,20 @@ provenance against the tagged build, and publishes the verified assets. An
 existing frozen draft can also use the full release qualification matrix. The
 [publication procedure](testing/release-publication.md) describes both paths.
 
+## eForm signatures
+
+A saved eForm signature is shown only when its stored address is this server's own:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
+context path (read from the server, so a context such as `/clinic+east` works) or written without
+one. The form then holds that address. Any other saved value, such as one written under a different
+context path, now shows a note that the saved signature cannot be shown, instead of an empty space
+that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
+same way.
+
+A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
+is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
+`199.5`, are ignored.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
@@ -1377,6 +1391,33 @@ Non-interactive installs leave competing services running unless explicitly
 preseeded true, so a port conflict leaves the installation **NOT ready**.
 Interactive configuration asks again whenever it finds a conflict. Free the
 ports and run `sudo carlos-ctl finish-install`; see [installation](install-deb.md).
+
+A `/etc/carlos-emr/carlos.properties` that is a link to a managed file (configuration
+management, a shared volume) stays a link through the configure and the boot-time
+provisioner. `carlos-ctl` (through 1.5.1) writes each setting by replacing the file with a
+new one that keeps only its owner, group and mode, which turned the link into a regular file
+that later edits of the managed file never reached. The package now runs the `carlos-ctl`
+commands it calls that write settings through `carlos-emr-properties-keeper`: `init-config`
+and `db-users` in the configure (the `db-users` of the `carlos-emr-drugref` package's configure
+too), and `finish-install --boot` in `carlos-emr-provision.service`.
+The keeper records what `carlos.properties` was, writes the new settings into that original
+file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
+other hard links, ACLs and extended attributes. The file takes the mode and owner `carlos-ctl`
+set, so `init-config` still repairs a `carlos.properties` whose permissions drifted, including a
+managed link's target (`0640 root:carlos`). Where that mode or owner is refused (a mount that
+rejects `chmod`), nothing is copied: `carlos.properties` stays the file `carlos-ctl` wrote and
+a warning says so (for a link, how to restore it). If the command or the keeper is stopped
+part-way, the next configure or boot finishes the job. If the managed file (or another hard
+link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
+regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
+that restores the link, and for a regular file the original is kept as
+`carlos.properties.keeper-conflict` (`carlos.properties.keeper-conflict-2`, and so on, while an
+earlier one is still there, so an unmerged one is never replaced). The one-time chart access
+defaults are appended in place to `carlos.properties`, or to the file its link names, so that file
+keeps its inode too. A `carlos-ctl init-config` or `carlos-ctl db-users` you
+run yourself, or another `carlos-ctl` command that runs them, still replaces the file: run it
+as `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the
+link.
 
 ### XML, SOAP and PDF consumers
 

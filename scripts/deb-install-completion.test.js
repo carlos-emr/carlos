@@ -90,7 +90,7 @@ test('the boot-time completion watches the same marker and runs before the EMR',
   const unit = read('debian', 'carlos-emr.carlos-emr-provision.service');
   assert.ok(unit.includes(`ConditionPathExists=${MARKER}`),
     'the unit must be skipped, not merely quick, on a healthy boot');
-  assert.match(unit, /^ExecStart=\/usr\/sbin\/carlos-ctl finish-install --boot$/m);
+  assert.match(unit, /^ExecStart=\/usr\/lib\/carlos-emr\/carlos-emr-properties-keeper -- \/usr\/sbin\/carlos-ctl finish-install --boot$/m);
   assert.match(unit, /^After=mariadb\.service/m);
   assert.match(unit, /^Before=carlos-emr\.service$/m);
   assert.match(unit, /^WantedBy=multi-user\.target$/m);
@@ -420,7 +420,7 @@ python3() {
     && [ "$3" = "$STATE/.legacy-chart-filters-disabled" ]
 }
 mark_incomplete() { echo incomplete; }
-free_front_door() { :; }
+free_front_door() { :; }; with_kept_properties() { "$@"; }
 ${block}
 `], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -810,7 +810,7 @@ test('configure removes only the stock nginx symlink before its first configurat
       const script = 'set -e\nPROVISION_LOCK_HELD=' + (locked ? '1' : '0') + '\n'
         + 'STATE="$CARLOS_TEST_NGINX"\nSHARE="$STATE"\nPROPERTIES="$STATE/carlos.properties"\n'
         + 'python3() { if [ "$1" = - ]; then command python3 "$@"; return; fi; [ "$1" = "$SHARE/disable-legacy-chart-filters.py" ]; }\n'
-        + 'free_front_door() { :; }\n'
+        + 'free_front_door() { :; }\nwith_kept_properties() { "$@"; }\n'
         + 'mark_incomplete() { printf "incomplete\\n"; }\n'
         + block;
       const result = spawnSync('sh', ['-c', script], {
