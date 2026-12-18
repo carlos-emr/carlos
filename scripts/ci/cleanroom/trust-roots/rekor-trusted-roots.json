@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "rekor": {
+    "apiBase": "https://rekor.sigstore.dev",
+    "pubkeyFile": "rekor-pubkey.pem",
+    "pubkeySha256": "dce5ef715502ec9f3cdfd11f8cc384b31a6141023d3e7595e9908a81cb6241bd",
+    "logId": "c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d",
+    "checkpointOriginPrefix": "rekor.sigstore.dev - "
+  },
+  "tsa": {
+    "url": "http://timestamp.digicert.com",
+    "rootCaFile": "tsa-root-ca.pem",
+    "rootCaSha256": "8a72858b9b92174f49158c92cd0c36ad77d46ba6c58c52bd73bfd8faed649e91",
+    "maxClockSkewSeconds": 300
+  },
+  "oneid6440RunPubkeys": {
+    "cleanroom-run-pubkey.pem": {
+      "sha256": "28e2535b589eeb3a71dfd3539bbf50ef596073b26846df23bd7784e58e6a7abf",
+      "slices": [
+        "a"
+      ]
+    },
+    "cleanroom-run-pubkey-r2.pem": {
+      "sha256": "2e3ab96e6b42d32a37b2383a0853cec3e4431842cb18737e940151ac236ed134",
+      "slices": [
+        "b",
+        "c"
+      ]
+    },
+    "cleanroom-run-pubkey-r3.pem": {
+      "sha256": "96d7593d73908320e00b98a14a4f9236f6748f190e9d154be5701662b0384a16",
+      "slices": [
+        "d",
+        "e",
+        "f"
+      ]
+    }
+  },
+  "enrolledKeysDir": "enrolled-keys"
+}

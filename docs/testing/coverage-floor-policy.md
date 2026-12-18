@@ -114,7 +114,13 @@ to different source bytes.
 
 If a source is deleted or restored exactly to the reviewed comparison base,
 add a source record at its normal path with `schemaVersion: 1`, its `path` and
-`kind: "remove"`. Removal of a still-changed source fails as a missing floor.
+`kind: "remove"` (via `python3 scripts/coverage/manage-coverage-floors.py --remove --source <path>`).
+Removal of a still-changed source fails as a missing floor. For clean-room
+rewrites under the attested Clean-Room v2 protocol where a Tier B source file is
+replaced from scratch without referencing legacy line numbers, pass
+`--allow-cleanroom-rebaseline` with `--import-from` to establish fresh measured
+floors and fresh `requiredRefusalLines` for the new source blob while leaving
+all unrelated sources unchanged.
 For exclusion updates, import the path with a documented nonexecutable
 `exclusions` entry; its measured source tree must be available to resolve the
 blob, or the input must explicitly retain it in `exclusionSourceBlobs`.

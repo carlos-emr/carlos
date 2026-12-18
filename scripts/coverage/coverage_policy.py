@@ -220,8 +220,8 @@ def retained_refusals(incoming, source, previous, floor):
     return sorted(set(floor.get('requiredRefusalLines', [])) | set(retained))
 
 
-def import_sources(path, incoming_path, sources):
-    """Import only selected paths; retain existing higher floors and refusal checks."""
+def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=False):
+    """Import only selected paths; retain existing higher floors and refusal checks unless clean-room rebaselining."""
     manifest = read_json(path)
     if manifest.get('schemaVersion') != 2:
         raise ValueError('Migrate the coverage policy before importing source records')
@@ -237,7 +237,7 @@ def import_sources(path, incoming_path, sources):
         if source in incoming.get('files', {}):
             floor = dict(incoming['files'][source])
             validate_floor(floor)
-            previous = active['files'].get(source, {})
+            previous = {} if allow_cleanroom_rebaseline else active['files'].get(source, {})
             for metric in ('lines', 'instructions', 'branches'):
                 floor[metric] = max(floor[metric], previous.get(metric, 0))
             refusals = retained_refusals(incoming, source, previous, floor)
@@ -245,7 +245,7 @@ def import_sources(path, incoming_path, sources):
                 floor['requiredRefusalLines'] = refusals
             record.update(kind='floor', floor=floor)
             waiver = incoming.get('zeroCoverageWaivers', {}).get(source)
-            if waiver is None and floor['lines'] == 0:
+            if waiver is None and floor['lines'] == 0 and not allow_cleanroom_rebaseline:
                 prior_waiver = active['zeroCoverageWaivers'].get(source)
                 if isinstance(prior_waiver, dict) and prior_waiver.get('sourceBlob') == floor.get('sourceBlob'):
                     waiver = prior_waiver
@@ -269,3 +269,18 @@ def import_sources(path, incoming_path, sources):
     for source, record in updates:
         record['evidenceSha256'] = identity
         write_json(directory / (source + '.json'), record)
+
+
+def remove_sources(path, sources):
+    """Write kind='remove' tombstones so deleted seed-covered sources do not fall back to seed floors."""
+    manifest = read_json(path)
+    if manifest.get('schemaVersion') != 2:
+        raise ValueError('Migrate the coverage policy before removing source records')
+    selected = sorted(set(sources))
+    if not selected:
+        raise ValueError('Select at least one source to remove')
+    directory = policy_directory(path, manifest['recordsDirectory'])
+    for source in selected:
+        source_path(source)
+        write_json(directory / (source + '.json'), {'schemaVersion': 1, 'kind': 'remove', 'path': source})
+

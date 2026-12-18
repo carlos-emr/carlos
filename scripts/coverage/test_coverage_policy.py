@@ -307,3 +307,52 @@ class CoveragePolicyTest(unittest.TestCase):
         (manifest.parent / 'evidence' / (seed + '.json')).write_text('{}')
         self.assertNotEqual(subprocess.run([*command, '--freshness-only'], capture_output=True).returncode, 0)
         self.assertFalse(output.exists(), 'A failed load retained an earlier result')
+
+    def test_cleanroom_rebaseline_establishes_fresh_floors_and_refusals_without_legacy_mapping(self):
+        self.policy['files'][self.source]['requiredRefusalLines'] = [1]
+        manifest = self.migrate()
+        (self.root / self.source).write_text('// FAKE clean-room rewrite\nclass Guard { int value = 9; }\n')
+        self.git('commit', '-qam', 'clean-room rewrite')
+        incoming = self.measure(self.source, 85)
+        incoming['files'][self.source]['requiredRefusalLines'] = [2]
+        incoming_path = self.root / 'cleanroom-incoming.json'
+        policy.write_json(incoming_path, incoming)
+        # Default mode still rejects unmapped shifted refusal lines on a changed blob.
+        with self.assertRaisesRegex(ValueError, 'refusal-line mapping'):
+            policy.import_sources(manifest, incoming_path, [self.source])
+        # Clean-room rebaseline bypasses legacy max() carry-over and legacy refusal mapping while preserving fresh refusals.
+        manager = Path(policy.__file__).with_name('manage-coverage-floors.py')
+        res = subprocess.run(
+            [sys.executable, str(manager), '--floors', str(manifest),
+             '--import-from', str(incoming_path), '--allow-cleanroom-rebaseline',
+             '--source', self.source],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        loaded = policy.load_policy(manifest)
+        self.assertEqual(loaded['files'][self.source]['lines'], 85)
+        self.assertEqual(loaded['files'][self.source]['requiredRefusalLines'], [2])
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+
+    def test_remove_cli_emits_tombstone_preventing_seed_fallback_for_deleted_source(self):
+        other = 'src/main/java/example/CleanReplacement.java'
+        (self.root / other).write_text('class CleanReplacement { int value = 1; }\n')
+        self.git('add', other); self.git('commit', '-qm', 'add replacement source')
+        manifest = self.migrate()
+        self.import_source(manifest, other)
+        self.git('rm', '-q', self.source)
+        self.git('commit', '-qm', 'delete Tier C class')
+        manager = Path(policy.__file__).with_name('manage-coverage-floors.py')
+        res = subprocess.run(
+            [sys.executable, str(manager), '--floors', str(manifest),
+             '--remove', '--source', self.source],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        tombstone = policy.read_json(self.record_path(manifest))
+        self.assertEqual(tombstone, {'schemaVersion': 1, 'kind': 'remove', 'path': self.source})
+        loaded = policy.load_policy(manifest)
+        self.assertNotIn(self.source, loaded['files'])
+        self.assertIn(other, loaded['files'])
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+
