@@ -492,7 +492,6 @@
 14	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
 4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
-1	0	src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp
 10	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
 2	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
@@ -680,7 +679,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/scratch/index.jsp
 20	3	src/main/webapp/WEB-INF/jsp/share/CalendarPopup.jsp
 1	0	src/main/webapp/WEB-INF/jsp/share/templates/patient.jspf
-4	0	src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp
 9	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerAttachmentsPanel.jspf
 41	2	src/main/webapp/WEB-INF/jsp/tickler/ticklerDemoMain.jsp

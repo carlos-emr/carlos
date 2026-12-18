@@ -1,0 +1,17 @@
+# batch=4a
+# batchCommit=e0468b2cb57a721535daf2332c677512eaccce43
+# cleanBaseSha=ef4343dede635412568ea7d823cd59e65e54af35
+# phase=postflight
+# revision=1
+5c4366ce7625c4403efa3feec95e701332dd9a6a4b90418f4cb1c1a4f42727d3  src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java
+da6543a8e7e1923e8b7f46eaf80a675f0e9b55761cdd0004d626238295a5bd9b  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java
+6ebc288a59f912e4ea0d42243ffdc42d89598165f4f72765a4540dc223c5145f  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java
+f33c8ec514b59bf45b5b8dfc61ed7c8304de3d4ac88ac434c69ad278c1aecb08  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfAssetRewriterAndGrantScanner.java
+52c70f9992abd722869724e3a04bd101dfbf3d335a8a755a83d6b534e6ee073f  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfLetterProcessor.java
+e4aace49d9276018cc36923d1295709ad939f3d996125f87cb3c2aecb0b66b84  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfSignatureSplicer.java
+e32cce5f9436bf5bda6eca6bed39ef02141edd5966acd8498967eff51b0b5b35  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfViewProfileTransformer.java
+46fe97bc00bb212b2e1942a46720945bde098a7fa292dc74baf360459b5d8530  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderAssetServlet.java
+8cc11792ea9ec2a440e20112bedfc1b553817588109009ef92a96ab107c31b16  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java
+a07980072ec57055310145b010c869194e833d9e58e0f24a644207cba137f9a8  src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderSignatureServlet.java
+da3a3fb4e8964a3f859da34a1234789d134c201c97f11097fb3559c6e713471f  src/main/webapp/WEB-INF/web.xml
+443ec8f39840754b41788016fa660cce32bb8bcbfc7085e8447398fabb206522  src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfPipelineUnitTest.java

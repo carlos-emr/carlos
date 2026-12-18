@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "expectedCount": 53,
+  "expectedCount": 42,
   "entries": [
     {
       "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMCategory.java",
@@ -90,61 +90,6 @@
     {
       "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java",
       "batch": "3b",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
-      "batch": "4a",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java",
-      "batch": "4a",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java",
-      "batch": "4a",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java",
-      "batch": "4a",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp",
-      "batch": "4b",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp",
-      "batch": "4b",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/webapp/WEB-INF/jsp/signature_pad/tabletSignature.jsp",
-      "batch": "4b",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
-      "batch": "5",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java",
-      "batch": "5",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java",
-      "batch": "5",
-      "category": "track1-cleanroom"
-    },
-    {
-      "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22Action.java",
-      "batch": "5",
       "category": "track1-cleanroom"
     },
     {
