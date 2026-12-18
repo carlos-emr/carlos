@@ -3,9 +3,9 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java",
   "kind": "floor",
   "floor": {
-    "lines": 75.93984962406014,
-    "instructions": 66.9849931787176,
-    "branches": 62.22222222222222,
+    "lines": 76.33587786259542,
+    "instructions": 67.44827586206897,
+    "branches": 63.333333333333336,
     "missedLines": [
       84,
       85,
@@ -14,7 +14,6 @@
       88,
       89,
       90,
-      106,
       153,
       166,
       167,
@@ -48,7 +47,6 @@
       100,
       102,
       103,
-      105,
       114,
       127,
       128,
@@ -66,5 +64,5 @@
     "executableLines": 131,
     "sourceBlob": "ca2861ef1312ea09a980c2fe24a4d0800ead50ba"
   },
-  "evidenceSha256": "96f691065b1c62e153d9aed9c4a8608cfe07cb2d135552efb883b2f80d7138a1"
+  "evidenceSha256": "a1d1a4618f00fe493c17d57bd4375ac7719280b3584b5e6caf3ec76446e18554"
 }

@@ -3,17 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.85446009389672,
-    "instructions": 83.23657474600871,
-    "branches": 62.637362637362635,
+    "lines": 88.3177570093458,
+    "instructions": 84.78731074260995,
+    "branches": 66.48351648351648,
     "missedLines": [
       52,
       59,
       74,
-      97,
-      103,
-      107,
-      130,
       165,
       190,
       196,
@@ -38,15 +34,12 @@
       362
     ],
     "missedBranchLines": [
-      43,
       67,
       73,
       92,
       94,
       96,
-      101,
       102,
-      106,
       111,
       114,
       125,
@@ -85,7 +78,7 @@
       388
     ],
     "executableLines": 214,
-    "sourceBlob": "bf1fe62fb132d5cfcb8a2000b9a3236a4f98d3a7"
+    "sourceBlob": "b7e4568d3da0e7bddddbbd0e20d0aef6d37ab173"
   },
-  "evidenceSha256": "96f691065b1c62e153d9aed9c4a8608cfe07cb2d135552efb883b2f80d7138a1"
+  "evidenceSha256": "a1d1a4618f00fe493c17d57bd4375ac7719280b3584b5e6caf3ec76446e18554"
 }
