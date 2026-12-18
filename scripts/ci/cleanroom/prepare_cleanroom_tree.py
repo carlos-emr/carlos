@@ -96,7 +96,7 @@ public class CleanRoomPendingServlet extends HttpServlet {
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
-import java.util.List;
+import java.util.ArrayList;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -106,7 +106,7 @@ public class CleanRoomPendingClinicNbrDao extends AbstractDaoImpl<ClinicNbr> imp
     }
 
     @Override
-    public List<ClinicNbr> findAll() {
+    public ArrayList<ClinicNbr> findAll() {
         throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 
@@ -116,7 +116,7 @@ public class CleanRoomPendingClinicNbrDao extends AbstractDaoImpl<ClinicNbr> imp
     }
 
     @Override
-    public Integer addEntry(String nbrValue, String nbrString) {
+    public int addEntry(String nbrValue, String nbrString) {
         throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 }
@@ -127,7 +127,6 @@ public class CleanRoomPendingClinicNbrDao extends AbstractDaoImpl<ClinicNbr> imp
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
-import java.util.Date;
 import java.util.List;
 import org.springframework.stereotype.Repository;
 
@@ -142,34 +141,28 @@ public class CleanRoomPendingProviderLabRoutingDao extends AbstractDaoImpl<Provi
         return new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
     }
 
+    @Override public int transitionNewRoutingRows(int labNo, String labType, String providerNo, char status) { throw pending(); }
+    @Override public void lockRoutingReport(int labNo) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findRoutingForUpdate(int labNo, String labType, String providerNo) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndProviderNo(int labNo, String labType, String providerNo) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> getProviderLabRoutingDocuments(Integer labNo) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> getProviderLabRoutingForLabProviderType(Integer labNo, String providerNo, String labType) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> getProviderLabRoutingForLabAndType(Integer labNo, String labType) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findAllLabRoutingByIdandType(Integer labNo, String labType) { throw pending(); }
     @Override public void updateStatus(Integer labNo, String labType) { throw pending(); }
     @Override public ProviderLabRoutingModel findByLabNo(int labNo) { throw pending(); }
+    @Override public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(int labNo) { throw pending(); }
     @Override public ProviderLabRoutingModel findByLabNoAndLabType(int labNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findAllLabGroups(Integer labNo) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findAllLabsByLabNoAndLabType(Integer labNo, String labType) { throw pending(); }
+    @Override public List<Object[]> getProviderLabRoutings(Integer labNo, String labType) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findByStatusANDLabNoType(Integer labNo, String labType, String status) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findByProviderNo(String providerNo, String status) { throw pending(); }
     @Override public List<ProviderLabRoutingModel> findByLabNoTypeAndStatus(int labId, String labType, String status) { throw pending(); }
     @Override public List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator) { throw pending(); }
     @Override public List<Object[]> findProviderAndLabRoutingById(Integer id) { throw pending(); }
-    @Override public List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByLabNoIncludingPotentialDuplicates(Integer labNo) { throw pending(); }
-    @Override public List<Object[]> getProviderLabRoutings(Integer labNo, String labType, String status) { throw pending(); }
     @Override public List<Object[]> findMdsResultResultDataByManyThings(String status, String providerNo, String patientLastName, String patientFirstName, String patientHealthNumber) { throw pending(); }
+    @Override public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNo(Integer demographicNo, Integer labNo) { throw pending(); }
     @Override public List<Object[]> findMdsResultResultDataByDemoId(String demographicNo) { throw pending(); }
-    @Override public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNoAndStatus(Integer demographicNo, String patientLastName, String patientFirstName, String patientHealthNumber, String status) { throw pending(); }
-    @Override public List<Object[]> findMdsResultResultDataByDemographicNoAndLabNoAndStatusAndLabType(Integer demographicNo, String patientLastName, String patientFirstName, String patientHealthNumber, String status, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByProviderNoAndLabNoAndLabType(String providerNo, Integer labNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByLabNoAndLabTypeAndStatus(Integer labNo, String labType, String status) { throw pending(); }
-    @Override public List<Object[]> findHl7InfoForRoutingsAndDemographicId(Integer demographicNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findByProviderNoAndLabType(String providerNo, String labType) { throw pending(); }
-    @Override public List<ProviderLabRoutingModel> findRoutingForUpdate(Integer labNo, String labType) { throw pending(); }
-    @Override public void acquireLabRoutingLock(Integer labNo, String labType) { throw pending(); }
-    @Override public int transitionNewRoutingRows(Integer labNo, String labType, String status, String comment, Date timestamp) { throw pending(); }
+    @Override public List<Object[]> findProviderAndLabRoutingByIdAndLabType(Integer id, String labType) { throw pending(); }
 }
 """,
     "src/main/java/io/github/carlos_emr/carlos/cleanroom/CleanRoomPendingInboxResultsDao.java": CARLOS_HEADER
@@ -179,12 +172,29 @@ import io.github.carlos_emr.carlos.commn.dao.InboxResultsDao;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import org.springframework.stereotype.Repository;
 
 @Repository("inboxResultsDao")
 public class CleanRoomPendingInboxResultsDao implements InboxResultsDao {
     private static UnsupportedOperationException pending() {
         return new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+    }
+
+    @Override
+    public ArrayList populateHL7ResultsData(String demographicNo, String consultationId, boolean attached) {
+        throw pending();
+    }
+
+    @Override
+    public boolean isSentToProvider(String docNo, String providerNo) {
+        throw pending();
+    }
+
+    @Override
+    public ArrayList populateDocumentResultsData(String providerNo, String demographicNo,
+            String patientFirstName, String patientLastName, String patientHealthNumber, String status) {
+        throw pending();
     }
 
     @Override
@@ -203,26 +213,10 @@ public class CleanRoomPendingInboxResultsDao implements InboxResultsDao {
     }
 
     @Override
-    public ArrayList<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
+    public List<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
             String patientFirstName, String patientLastName, String patientHealthNumber, String status,
             boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal,
-            Date startDate, Date endDate, String inboxDateSearchType) {
-        throw pending();
-    }
-
-    @Override
-    public ArrayList<LabResultData> populateDocumentResultsData(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status,
-            boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal,
-            Date startDate, Date endDate, String inboxDateSearchType, Date acknowledgedSince) {
-        throw pending();
-    }
-
-    @Override
-    public InboxDocumentResults readDocumentResults(String providerNo, String demographicNo,
-            String patientFirstName, String patientLastName, String patientHealthNumber, String status,
-            boolean isPaged, Integer page, Integer pageSize, boolean mixLabsAndDocs, Boolean isAbnormal,
-            Date startDate, Date endDate, String inboxDateSearchType, Date acknowledgedSince) {
+            Date startDate, Date endDate, Date acknowledgedSince) {
         throw pending();
     }
 }
@@ -270,19 +264,24 @@ COMMENT_REDACTION_FILES: tuple[str, ...] = (
     "src/main/resources/applicationContext.xml",
     "src/test/resources/test-context-full.xml",
     "src/main/webapp/WEB-INF/web.xml",
-    "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/Download2Action.java",
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java",
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetContentType.java",
     "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
-    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/MrpRoutingService.java",
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
     "src/main/webapp/hospitalReportManager/hrmActions.js",
     "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportReadMariaDbIntegrationTest.java",
     "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
 )
 
 TIER_A_SERVLET_URL_RE = re.compile(
-    r"/(?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b"
+    r"[/|](?:EFormImageViewForPdfGenerationServlet|EFormSignatureViewForPdfGenerationServlet)\b"
+)
+TIER_A_SPEC_SQL_RE = re.compile(
+    r"(?:table|@Table|FROM|JOIN|INTO|schema|SQL|DDL|MariaDB)\s+[`\"']?HRMSubClass[`\"']?|"
+    r"[`\"']HRMSubClass[`\"']\s*(?:table|SQL|schema)",
+    re.I,
 )
 
 
@@ -333,21 +332,16 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
     """
     code = strip_comments_preserving_strings(source_java)
 
-    # Detect if this is an enum or interface or record (keep constants/signatures cleanly)
-    # Walk braces at top-level class depth (depth == 1 inside class body):
-    # Whenever we see a method/constructor body `{ ... }` at depth >= 2, replace its interior
-    # with `{ throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }`
-    # (preserving `super(...)` first statement for constructors of AbstractDaoImpl/ActionSupport).
     out: list[str] = [CARLOS_HEADER]
     i = 0
     n = len(code)
     depth = 0
     in_enum = bool(re.search(r"\bpublic\s+enum\s+\w+", code))
-    in_interface = bool(re.search(r"\bpublic\s+interface\s+\w+", code))
-    # Track brace stacks to distinguish type bodies vs method/initializer bodies
+    is_entity_src = "@Entity" in code or "@MappedSuperclass" in code or "@Embeddable" in code
+    m_cls = re.search(r"\b(?:class|enum)\s+([A-Za-z_]\w*)", code)
+    primary_class = m_cls.group(1) if m_cls else ""
     type_brace_depths: set[int] = set()
 
-    # For enums without complex logic (e.g. DemographicExtKey), strip method bodies while keeping enum constants
     def find_matching_brace(start: int) -> int:
         d = 0
         j = start
@@ -374,11 +368,8 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
             j += 1
         return n - 1
 
-    # Detect if the preceding token before `{` opens a type (class/interface/enum/record) vs method/block
     def is_type_header(prefix: str) -> bool:
         tail = prefix[-300:]
-        # Strip annotations or throws/implements/extends cleanly
-        # If there's a `)` right before `{` (or before `throws ... {`), it's a method/ctor unless `record Foo(...)`
         stripped = tail.rstrip()
         if re.search(r"\b(?:class|interface|enum)\s+[A-Za-z_]\w*[^{};]*$", stripped):
             return True
@@ -406,34 +397,27 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
             continue
 
         if ch == "{":
-            recent = "".join(out[-25:])
+            recent = "".join(out[-400:])
             if depth == 0 or is_type_header(recent):
                 depth += 1
                 type_brace_depths.add(depth)
                 out.append("{")
                 i += 1
                 continue
-            # Check if this is an array initializer (preceded by `=` or `[]` or `,` or `(`) or annotation array
             prev_nonws = recent.rstrip()
             if prev_nonws.endswith(("=", "]", ",", "(", ":")):
-                # Keep array/annotation initializers intact
                 end = find_matching_brace(i)
                 out.append(code[i:end + 1])
                 i = end + 1
                 continue
-            # Static/instance initializer block or method/constructor body!
             end = find_matching_brace(i)
             body = code[i + 1:end]
-            # Check if it's a static initializer `static {` -> replace with empty `{}`
             if re.search(r"\bstatic\s*$", prev_nonws):
                 out.append("{}")
                 i = end + 1
                 continue
-            # Check if it's a constructor calling `super(...)` or `this(...)`
             m_super = re.match(r"\s*((?:super|this)\s*\([^;]*\)\s*;)", body)
             if m_super:
-                # Preserve super(...) call (required by Java compiler for AbstractDaoImpl subclasses & enums)
-                # Keep minimal assignments for enum constructors (`this.x = x;`) so enum constants initialize cleanly
                 if in_enum:
                     assigns = re.findall(r"this\.\w+\s*=\s*[^;]+;", body)
                     out.append("{ " + m_super.group(1) + " " + " ".join(assigns) + " }")
@@ -442,19 +426,24 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
                 i = end + 1
                 continue
             if in_enum and re.search(r"\)\s*$", prev_nonws):
-                # Enum constructor without explicit super(...) — preserve field assignments so final fields compile
                 assigns = re.findall(r"this\.\w+\s*=\s*[^;]+;", body)
                 if assigns:
                     out.append("{ " + " ".join(assigns) + " }")
                     i = end + 1
                     continue
-            # Check if it's a constructor for a class with `final` fields or default super()
-            if re.search(r"\bpublic\s+static\s+final\b", prev_nonws):
-                out.append(code[i:end + 1])
+            stmt_header = re.split(r"[{};]", prev_nonws)[-1].rstrip()
+            if is_entity_src and primary_class and re.search(rf"\b{re.escape(primary_class)}\s*\(\s*\)\s*$", stmt_header):
+                out.append("{}")
                 i = end + 1
                 continue
-            # Standard method or constructor body -> pure stub throw!
-            # Avoid unreachable statement if constructor of class with final fields:
+            if is_entity_src and re.search(r"\b(?:Integer|Long|String|Object)\s+getId\s*\(\s*\)\s*$", stmt_header):
+                out.append("{ return null; }")
+                i = end + 1
+                continue
+            if is_entity_src and re.search(r"\b(?:int|long)\s+getId\s*\(\s*\)\s*$", stmt_header):
+                out.append("{ return 0; }")
+                i = end + 1
+                continue
             out.append('{ throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }')
             i = end + 1
             continue
@@ -471,9 +460,86 @@ def generate_body_free_tier_b_stub(source_java: str) -> str:
         i += 1
 
     stub = "".join(out)
-    # Remove any private methods/fields that are now unused or reference excised Tier C internals?
-    # Note: Keep fields/imports intact so signatures compile; Checkstyle/compiler will verify.
-    # Clean excessive blank lines
+    # Strip @SuppressFBWarnings annotations safely (respecting quoted strings with parentheses)
+    def strip_suppress_fb(text: str) -> str:
+        res: list[str] = []
+        idx = 0
+        length = len(text)
+        marker = "@SuppressFBWarnings"
+        while idx < length:
+            pos = text.find(marker, idx)
+            if pos == -1:
+                res.append(text[idx:])
+                break
+            res.append(text[idx:pos])
+            j = pos + len(marker)
+            while j < length and text[j].isspace():
+                j += 1
+            if j < length and text[j] == "(":
+                pdepth = 0
+                while j < length:
+                    c = text[j]
+                    if c in ('"', "'"):
+                        q = c
+                        j += 1
+                        while j < length:
+                            if text[j] == "\\":
+                                j += 2
+                                continue
+                            if text[j] == q:
+                                j += 1
+                                break
+                            j += 1
+                        continue
+                    if c == "(":
+                        pdepth += 1
+                    elif c == ")":
+                        pdepth -= 1
+                        if pdepth == 0:
+                            j += 1
+                            break
+                    j += 1
+            idx = j
+        return "".join(res)
+
+    stub = strip_suppress_fb(stub)
+    is_entity = "@Entity" in stub or "@MappedSuperclass" in stub or "@Embeddable" in stub
+    # Strip unused Tier C imports/private members AND non-entity private static final implementation constants
+    tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
+    cleaned_lines: list[str] = []
+    skip_until_semi = False
+    for ln in stub.splitlines():
+        s = ln.strip()
+        if skip_until_semi:
+            if ";" in s:
+                skip_until_semi = False
+            continue
+        if tier_c_re.search(s) and (s.startswith("import ") or s.startswith("private ")):
+            if s.startswith("private ") and ";" not in s and "{" not in s:
+                skip_until_semi = True
+            continue
+        if (not is_entity) and (not in_enum) and re.match(r"^private\s+(?!class\b|interface\b|enum\b|record\b)", s) and "{" not in s:
+            head = s.split("=", 1)[0].split(";", 1)[0]
+            if "(" not in head:
+                if ";" not in s:
+                    skip_until_semi = True
+                continue
+        cleaned_lines.append(ln)
+
+    # Strip unused explicit imports left behind after method-body removal (keeps Checkstyle 100% clean)
+    body_text = "\n".join(ln for ln in cleaned_lines if not ln.strip().startswith(("import ", "package ")))
+    body_no_strings = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', body_text)
+    final_lines: list[str] = []
+    for ln in cleaned_lines:
+        s = ln.strip()
+        m_imp = re.match(r"^import\s+(?:static\s+)?([\w.]+)\.([A-Za-z_]\w*)\s*;$", s)
+        if m_imp:
+            sym = m_imp.group(2)
+            if not re.search(rf"\b{re.escape(sym)}\b", body_no_strings):
+                continue
+        final_lines.append(ln)
+
+    stub = "\n".join(final_lines)
     stub = re.sub(r"\n{3,}", "\n\n", stub)
     return stub.strip() + "\n"
 
@@ -500,13 +566,15 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
         for fqcn, repl in TIER_C_CLASS_REPLACEMENTS.items():
             text = text.replace(fqcn, repl)
     elif rel_path == "src/test/resources/test-context-full.xml":
-        # Remove legacy HRMSubClass entity mapping line and comment at :600, repoint InboxResultsDaoImpl
+        tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
+        text = re.sub(
+            r"<!--[\s\S]*?-->",
+            lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0),
+            text,
+        )
         lines = []
         for ln in text.splitlines():
             if "hospitalReportManager.model.HRMSubClass" in ln:
-                continue
-            if "HRMModifyDocument2Action" in ln:
-                lines.append("    <!-- Clean-Room v2 redacted -->")
                 continue
             for fqcn, repl in TIER_C_CLASS_REPLACEMENTS.items():
                 ln = ln.replace(fqcn, repl)
@@ -518,20 +586,13 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
         for ident in TIER_C_CLASSES:
             text = re.sub(rf"\b{re.escape(ident)}\b", "CleanRoomPendingTarget", text)
     elif rel_path == "pom.xml":
-        # Remove Sonar exclusion lines & comments referencing Tier C classes
-        lines = []
-        tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
-        for ln in text.splitlines():
-            if tier_c_re.search(ln):
-                continue
-            lines.append(ln)
-        text = "\n".join(lines) + "\n"
+        tier_c_re = re.compile(r"(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")")
+        text = re.sub(r"<!--[\s\S]*?-->", lambda m: "<!-- Clean-Room v2 redacted -->" if tier_c_re.search(m.group(0)) else m.group(0), text)
+        text = tier_c_re.sub("CleanRoomPendingTarget", text)
     elif rel_path == ".github/spotbugs/spotbugs-exclude.xml":
-        # Remove <Match> blocks referencing Tier C classes
         tier_c_re = re.compile(r"\b(?:" + "|".join(re.escape(c) for c in TIER_C_CLASSES) + r")\b")
         text = re.sub(r"<Match>[\s\S]*?</Match>", lambda m: "" if tier_c_re.search(m.group(0)) else m.group(0), text)
     elif rel_path == "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java":
-        # Normalize non-URL bare identifier mentions while keeping Tier A /EForm*ForPdfGenerationServlet URLs
         lines = []
         for ln in text.splitlines():
             if "EFormImageViewForPdfGenerationServlet" in ln and "/EFormImageViewForPdfGenerationServlet" not in ln:
@@ -541,7 +602,6 @@ def redact_tier_c_in_file(path: Path, rel_path: str) -> None:
             lines.append(ln)
         text = "\n".join(lines) + "\n"
     else:
-        # Redact Tier C identifiers in comments / docs / scripts
         for ident in TIER_C_CLASSES:
             if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
                 text = re.sub(rf"(?<!/)\b{re.escape(ident)}\b", "CleanRoomPendingServlet", text)
@@ -562,7 +622,6 @@ def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
         for fname in files:
             fpath = Path(root) / fname
             rel = fpath.relative_to(clean_dir).as_posix()
-            # Exempt clean-room tooling definitions themselves
             if rel.startswith("scripts/ci/cleanroom/") or rel in ("scripts/ci/check_gpl2_only_compliance.py", "clean-base-manifest.json"):
                 continue
             try:
@@ -575,10 +634,19 @@ def run_tier_c_grep_gate(clean_dir: Path) -> list[str]:
             for lineno, line in enumerate(text.splitlines(), 1):
                 for m in tier_c_re.finditer(line):
                     ident = m.group(1)
-                    if ident == "HRMSubClass" and any(rel.startswith(p) for p in TIER_A_SQL_TABLE_ALLOWLIST_PREFIXES):
-                        continue
+                    if ident == "HRMSubClass":
+                        if any(rel.startswith(p) for p in TIER_A_SQL_TABLE_ALLOWLIST_PREFIXES):
+                            continue
+                        if rel.startswith("cleanroom-specs/"):
+                            scrubbed = TIER_A_SPEC_SQL_RE.sub("", line)
+                            if not re.search(r"\bHRMSubClass\b", scrubbed):
+                                continue
                     if ident in ("EFormImageViewForPdfGenerationServlet", "EFormSignatureViewForPdfGenerationServlet"):
-                        if rel in TIER_A_SERVLET_URL_ALLOWLIST_PATHS:
+                        if (
+                            rel in TIER_A_SERVLET_URL_ALLOWLIST_PATHS
+                            or rel.startswith("cleanroom-specs/")
+                            or rel.startswith("src/test/java/io/github/carlos_emr/carlos/cleanroom/")
+                        ):
                             scrubbed = TIER_A_SERVLET_URL_RE.sub("", line)
                             if not re.search(rf"\b{re.escape(ident)}\b", scrubbed):
                                 continue

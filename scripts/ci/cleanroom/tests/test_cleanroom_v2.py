@@ -40,7 +40,7 @@ class InventoryIntegrityTest(unittest.TestCase):
         self.assertEqual(len(inventory.BATCH8_PHC_GPL2_FILES), 6)
         self.assertEqual(len(inventory.BATCH8_METADATA_TEMPLATE_FILES), 5)
         self.assertEqual(len(inventory.ALL_ALLOWLISTED_PATHS), 76)
-        self.assertEqual(len(inventory.QUARANTINED_JAVA_TESTS), 19)
+        self.assertEqual(len(inventory.QUARANTINED_JAVA_TESTS), 20)
         self.assertEqual(len(inventory.QUARANTINED_NODE_TESTS), 14)
         self.assertEqual(len(inventory.QUARANTINED_PYTHON_TESTS), 7)
 

@@ -182,6 +182,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p_bm = sub.add_parser("build-manifest", help="Build deterministic sorted SHA-256 subject manifest")
+    p_bm.add_argument("--repo-root", type=Path, required=True)
+    p_bm.add_argument("--out", type=Path, required=True)
+    p_bm.add_argument("--path", action="append", default=[], help="Repo-relative path to hash (repeatable)")
+    p_bm.add_argument("--paths-file", type=Path, default=None, help="Newline-delimited file of repo-relative paths")
+    p_bm.add_argument("--meta", action="append", default=[], help="Metadata key=value header (repeatable)")
+
     p_kg = sub.add_parser("keygen", help="Generate ephemeral ECDSA P-256 keypair inside clean VM")
     p_kg.add_argument("--out-dir", type=Path, required=True)
     p_kg.add_argument("--prefix", default="cleanroom-run")
@@ -201,7 +208,28 @@ def main(argv: list[str] | None = None) -> int:
     p_relay.add_argument("--trust-roots", type=Path, default=TRUST_ROOTS_DIR)
 
     args = parser.parse_args(argv)
-    if args.command == "keygen":
+    if args.command == "build-manifest":
+        paths = list(args.path)
+        if args.paths_file is not None:
+            for ln in args.paths_file.read_text(encoding="utf-8").splitlines():
+                s = ln.strip()
+                if s and not s.startswith("#"):
+                    paths.append(s)
+        metadata: dict[str, str] = {}
+        for item in args.meta:
+            if "=" not in item:
+                raise ValueError(f"Expected key=value for --meta, got: {item}")
+            k, v = item.split("=", 1)
+            metadata[k.strip()] = v.strip()
+        data = build_subject_manifest(args.repo_root, paths, metadata)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_bytes(data)
+        res = {
+            "manifest": str(args.out),
+            "fileCount": len(set(paths)),
+            "manifestSha256": hashlib.sha256(data).hexdigest(),
+        }
+    elif args.command == "keygen":
         res = cmd_keygen(args.out_dir, args.prefix)
     elif args.command == "offline-sign":
         res = cmd_offline_sign(args.subject, args.privkey, args.pubkey, args.out_dir, args.stem)
