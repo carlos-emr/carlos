@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "736659aab51c820020be7fd006b54db5433f9139",
+  "comparisonSha256": "bcf25de882b0ae43cca1b01684cee2ca9ad6c88716bbbbdf4595d77b3a2cb8f1",
+  "baselineCommit": "57703f4c8f5db8b6cfbbaafe20decc833086640a",
+  "baselineSourceTree": "736659aab51c820020be7fd006b54db5433f9139",
+  "baselineReportSha256": "d541b2fd891c8d4d0efdcfb1d3254d3c26593ea3e03783f4374b781f9a6ffbfe",
+  "baselineLane": "Focused OpenJDK 25.0.5.1 and Maven Surefire tests with JaCoCo 0.8.16 for Clean-Room v2 Track 1 PR 1",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ClinicNbrManageViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "47d5d2bed2f9f235c0c803a12fe73ff6a8f748b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewClinicNbrManage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "358cd5593c0e6c0a60a8e480e081bc328f439dd8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "25b6ce23e30b1f6929fc929840a0a7c468599a56"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohReportViewModelAssembler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "01faf7704bd86c62cfa67f25cc223dbefabbbff3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/OnMohFileEntryDto.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "531d9cc3ab9ec4cd6ca90828753b2748308dc329"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnEdtFolder.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "4e3f37f948185fae31379ebd6ce19c70191587ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnMohFileTransferService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "64f734abc3adecd4bc8b687afa2e4af1539d410e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/OnMohFilesViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "a532617d30300dc6c8651a4d44d345c917a6b843"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/OnMohReportViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "74abc6399c526ca7ade86500f931a204af1a441d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohFiles2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "ae13b92d67f914e9fbe48d5a8568c6c949b28075"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewOnMohReport2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8ac7b40a34c234bce631a3f7e871be128229f95a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicNbrDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "ee05d4f48a80d6cb26d50e99872891babc06303f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDataDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "776844332535b2d9b1fa5564607d796fb95ed375"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "f3076866250d8762791b6935f53e7b43e55ac466"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaClinicNbrDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "1224b06238cd949d6d2354ac29c5c325c1f3e10a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaInboxResultsDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b8e7966b4a9f807c3b9d43f927d0cb9fed79f16b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaProviderLabRoutingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "defb4779b805cf827447c23187b55de7dff78298"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b0a27023aedd4f9c379a547374695fc80db44f6d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicNbr.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "b89ed217e45fae0298f20fe5df161b0c8495b467"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Hl7TextMessageInfo.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "dd298f1c0e5c669b02ea6dee72796a5e1aab3d47"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/ProviderLabRoutingModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "07489aee0ac9f064d18c3c2cf5050d89c0c4a16c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DemographicExtKey.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "75b6540737c5db483ebe3c47676ce212ad19ff95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/DefaultGenericHandler.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "e14eb7223980cdaa0ec3e6fbc4d7ae458a819783"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/RouteReportResults.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "8f386bd9289f659f4ffef950566b1529d34a30b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/UpdateLabLabel2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "32c45a8be277da8038f7805719c5457da7a96660"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/LabLabelService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 0,
+      "sourceBlob": "3bda53be56a1f157763ae8851fa67d53590295d9"
+    }
+  }
+}

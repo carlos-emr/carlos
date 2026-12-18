@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaClinicNbrDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 0,
+    "sourceBlob": "1224b06238cd949d6d2354ac29c5c325c1f3e10a"
+  },
+  "evidenceSha256": "834d6d2c0e229abc4bb1dc2b5fa40f0c1ee08460f88901375b0a72f8fba50e15"
+}

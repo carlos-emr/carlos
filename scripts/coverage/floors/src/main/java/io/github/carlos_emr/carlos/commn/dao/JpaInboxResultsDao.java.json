@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaInboxResultsDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 0,
+    "sourceBlob": "b8e7966b4a9f807c3b9d43f927d0cb9fed79f16b"
+  },
+  "evidenceSha256": "834d6d2c0e229abc4bb1dc2b5fa40f0c1ee08460f88901375b0a72f8fba50e15"
+}
