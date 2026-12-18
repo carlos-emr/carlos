@@ -324,6 +324,7 @@ def verify_package_dir(
         return errors
 
     prev_t1: int | None = None
+    latest_sealed_blob: dict[str, tuple[str, str]] = {}
     for seal in manifest.get("seals", []):
         stem = seal["stem"]
         seals_dir = package_dir / "seals"
@@ -359,18 +360,41 @@ def verify_package_dir(
 
             if repo_root is not None:
                 sealed_blobs = parse_subject_sha256(post_subj)
+                batch_commit: str | None = None
+                for hdr_line in post_subj.read_text(encoding="utf-8").splitlines():
+                    if hdr_line.startswith("# batchCommit="):
+                        cand = hdr_line.split("=", 1)[1].strip()
+                        if HEX40_RE.fullmatch(cand):
+                            batch_commit = cand
+                        break
+                has_batch_commit = False
+                if batch_commit is not None:
+                    probe = run_cmd(["git", "-C", str(repo_root), "cat-file", "-e", f"{batch_commit}^{{commit}}"])
+                    has_batch_commit = probe.returncode == 0
                 for rel_path, expected_sha in sealed_blobs.items():
                     if rel_path.startswith("docs/security/cleanroom/"):
                         continue
-                    p = repo_root / rel_path
-                    if not p.is_file():
-                        errors.append(f"{stem}: sealed batchPath missing in working tree: {rel_path}")
-                        continue
-                    actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
-                    if actual_sha != expected_sha:
-                        errors.append(f"{stem}: blob SHA-256 mismatch for {rel_path}")
+                    latest_sealed_blob[rel_path] = (stem, expected_sha)
+                    if has_batch_commit:
+                        show_proc = run_cmd(["git", "-C", str(repo_root), "show", f"{batch_commit}:{rel_path}"])
+                        if show_proc.returncode != 0:
+                            errors.append(f"{stem}: sealed batchPath missing at batchCommit {batch_commit[:10]}: {rel_path}")
+                        else:
+                            commit_sha = hashlib.sha256(show_proc.stdout).hexdigest()
+                            if commit_sha != expected_sha:
+                                errors.append(f"{stem}: blob SHA-256 mismatch at batchCommit {batch_commit[:10]} for {rel_path}")
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             errors.append(f"{stem}: seal verification failed: {exc}")
+
+    if repo_root is not None:
+        for rel_path, (latest_stem, expected_sha) in sorted(latest_sealed_blob.items()):
+            p = repo_root / rel_path
+            if not p.is_file():
+                errors.append(f"{latest_stem}: latest sealed batchPath missing in working tree: {rel_path}")
+                continue
+            actual_sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            if actual_sha != expected_sha:
+                errors.append(f"{latest_stem}: latest sealed blob SHA-256 mismatch for {rel_path}")
 
     if repo_root is not None and pr_base_sha is not None:
         errors.extend(verify_pr_base_immutability(repo_root, pr_base_sha, head_ref))
@@ -482,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--package-dir", type=Path, help="Provenance package directory to verify")
     mode.add_argument("--verify-backport-manifest", type=Path, help="Batch 9.0b 3-bucket backport manifest JSON")
     parser.add_argument("--trust-roots", type=Path, default=DEFAULT_TRUST_ROOTS)
-    parser.add_argument("--repo", type=Path, default=None)
+    parser.add_argument("--repo", "--repo-root", dest="repo", type=Path, default=None)
     parser.add_argument("--pr-base-sha", default=None)
     parser.add_argument("--head-ref", default="HEAD")
     parser.add_argument("--json", dest="as_json", action="store_true")

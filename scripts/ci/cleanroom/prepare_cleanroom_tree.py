@@ -837,7 +837,7 @@ def prepare_track1_clean_base(
     subprocess.run(["git", "-C", str(out_dir), "init", "-b", "cleanroom-base"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(out_dir), "config", "user.name", "CARLOS Clean-Room Builder"], check=True)
     subprocess.run(["git", "-C", str(out_dir), "config", "user.email", "cleanroom@carlos-emr.org"], check=True)
-    subprocess.run(["git", "-C", str(out_dir), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(out_dir), "add", "-f", "-A"], check=True)
     subprocess.run(
         ["git", "-C", str(out_dir), "commit", "-q", "-m", f"Clean-Room v2 orphan CLEAN_BASE_SHA from {base_sha[:10]}"],
         check=True,
