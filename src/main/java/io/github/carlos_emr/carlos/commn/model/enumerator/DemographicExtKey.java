@@ -7,119 +7,140 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
 package io.github.carlos_emr.carlos.commn.model.enumerator;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
- 
+/**
+ * Canonical extension keys stored in the {@code demographicExt} table.
+ *
+ * @since 2026-12-18
+ */
 public enum DemographicExtKey {
-    ABORIGINAL("aboriginal"),
-    ALERT_ALLERGY("alertForAllergy", "allergyalert"),
-    ALERT_BOOKING("bookingAlert"),
-    AREA("AREA"),
-    CONSENT_GIVEN("given_consent"),
-    CONSULT_INCLUDE_EMAIL("includeEmailOnConsults", CustomParameter.CHECKBOX, "false"),
-    CONSENT_INFORMED("informedConsent"),
-    CONSENT_PRIVACY("privacyConsent"),
-    CONSENT_PATIENT_EMAIL("patientEmailConsent"),
-    CONSENT_PATIENT_MERGE("patientMergeConsent"),
-    CYTOLOGY_NUMBER("cytolNum"),
-    DEMOGRAPHIC_MISC_ID("demographicMiscId"),
-    DOCTOR_ROSTER("familyDoctorId", "r_doctor_id"),
-    DOCTOR_FAMILY("familyPhysicianId", "f_doctor_id"),
-    EMPLOYMENT_STATUS("EmploymentStatus"),
-    ENABLE_MAILING("enableMailing"),
-    ENROLLMENT_PROVIDER("enrollmentProvider"),
-    ETHNICITY("ethnicity"),
-    FIRST_NATION_COMMUNITY("fNationCom"),
-    FIRST_NATION_FAMILY_NUMBER("fNationFamilyNumber"),
-    FIRST_NATION_FAMILY_POSITION("fNationFamilyPosition"),
-    FORMER_NAME("former_name"),
-    INSURANCE_COMPANY("insurance_company"),
-    INSURANCE_NUMBER("insurance_number"),
-    MAILING_ADDRESS("address_mailing"),
-    MAILING_CITY("city_mailing"),
-    MAILING_POSTAL("postal_mailing"),
-    MAILING_PROVINCE("province_mailing"),
-    MIDWIFE("midwife"),
-    NOT_MRP("notMrp"),
-    NOTES("notes", true, "unotes"),
-    NURSE("nurse"),
-    PAPER_CHART_ARCHIVED("paper_chart_archived"),
-    PAPER_CHART_ARCHIVED_DATE("paper_chart_archived_date"),
-    PAPER_CHART_ARCHIVED_PROGRAM("paper_chart_archived_program"),
-    PATIENT_PORTAL_LAST_REQUEST_DATE_TIME("patient_portal_last_request_date_time"),
-    PATIENT_PORTAL_REGISTERED_DATE_TIME("patient_portal_registered_date_time"),
-    PATIENT_PORTAL_REGISTRATION_REQUEST_ID("patient_portal_registration_id"),
-    PATIENT_PORTAL_REQUESTER_NAME("patient_portal_requester_name"),
-    PATIENT_PORTAL_TERMINATION_DATE_TIME("patient_portal_termination_date_time"),
-    PATIENT_PORTAL_TERMINATOR_NAME("patient_portal_terminator_name"),
-    PATIENT_PORTAL_TERMINATION_REASON("patient_portal_termination_reason"),
-    PATIENT_TYPE("patientType"),
-    PHONE_CELL("demo_cell"),
-    PHONE_COMMENT("phoneComment"),
-    PHONE_EXT_HOME("hPhoneExt"),
-    PHONE_EXT_WORK("wPhoneExt"),
-    PHONE_PREFERENCE("phone_preference"),
-    PHU("PHU"),
-    PRESCRIBE_IT_OPT_OUT("opt_out_prescribeit"),
-    PRIMARY_EMR("primaryEMR"),
-    PRIMARY_CARE_PHYSICIAN_EXISTS("HasPrimaryCarePhysician"),
-    REFERRAL_DATE("referralDate", "referral-date"),
-    REFERRAL_SOURCE("referral_source", "referralSource"),
-    REFERRAL_SOURCE_CUSTOM("referral_source", "referralSourceCustom"),
-    REMINDER_ALLOW_REMINDERS("allow_appointment_reminders"),
-    REMINDER_CELL("reminder_cell", CustomParameter.ON, "true"),
-    REMINDER_EMAIL("reminder_email", CustomParameter.ON, "true"),
-    REMINDER_PHONE("reminder_phone", CustomParameter.ON, "true"),
-    REMINDER_PREFERENCE_ID("reminder_preference"),
-    RESIDENT("resident"),
-    RX_INTERACTION_WARNING_LEVEL("rxInteractionWarningLevel"),
-    STATUS_NUMBER("statusNum"),
-    US_SIGNED("usSigned");
+    ABORIGINAL("aboriginal", false),
+    ALERT_ALLERGY("alertForAllergy", false),
+    ALERT_BOOKING("bookingAlert", false),
+    AREA("AREA", false),
+    CONSENT_GIVEN("given_consent", false),
+    CONSULT_INCLUDE_EMAIL("includeEmailOnConsults", false),
+    CONSENT_INFORMED("informedConsent", false),
+    CONSENT_PRIVACY("privacyConsent", false),
+    CONSENT_PATIENT_EMAIL("patientEmailConsent", false),
+    CONSENT_PATIENT_MERGE("patientMergeConsent", false),
+    CYTOLOGY_NUMBER("cytolNum", false),
+    DEMOGRAPHIC_MISC_ID("demographicMiscId", false),
+    DOCTOR_ROSTER("familyDoctorId", false),
+    DOCTOR_FAMILY("familyPhysicianId", false),
+    EMPLOYMENT_STATUS("EmploymentStatus", false),
+    ENABLE_MAILING("enableMailing", false),
+    ENROLLMENT_PROVIDER("enrollmentProvider", false),
+    ETHNICITY("ethnicity", false),
+    FIRST_NATION_COMMUNITY("fNationCom", false),
+    FIRST_NATION_FAMILY_NUMBER("fNationFamilyNumber", false),
+    FIRST_NATION_FAMILY_POSITION("fNationFamilyPosition", false),
+    FORMER_NAME("former_name", false),
+    INSURANCE_COMPANY("insurance_company", false),
+    INSURANCE_NUMBER("insurance_number", false),
+    MAILING_ADDRESS("address_mailing", false),
+    MAILING_CITY("city_mailing", false),
+    MAILING_POSTAL("postal_mailing", false),
+    MAILING_PROVINCE("province_mailing", false),
+    MIDWIFE("midwife", false),
+    NOT_MRP("notMrp", false),
+    NOTES("notes", true),
+    NURSE("nurse", false),
+    PAPER_CHART_ARCHIVED("paper_chart_archived", false),
+    PAPER_CHART_ARCHIVED_DATE("paper_chart_archived_date", false),
+    PAPER_CHART_ARCHIVED_PROGRAM("paper_chart_archived_program", false),
+    PATIENT_PORTAL_LAST_REQUEST_DATE_TIME("patient_portal_last_request_date_time", false),
+    PATIENT_PORTAL_REGISTERED_DATE_TIME("patient_portal_registered_date_time", false),
+    PATIENT_PORTAL_REGISTRATION_REQUEST_ID("patient_portal_registration_id", false),
+    PATIENT_PORTAL_REQUESTER_NAME("patient_portal_requester_name", false),
+    PATIENT_PORTAL_TERMINATION_DATE_TIME("patient_portal_termination_date_time", false),
+    PATIENT_PORTAL_TERMINATOR_NAME("patient_portal_terminator_name", false),
+    PATIENT_PORTAL_TERMINATION_REASON("patient_portal_termination_reason", false),
+    PATIENT_TYPE("patientType", false),
+    PHONE_CELL("demo_cell", false),
+    PHONE_COMMENT("phoneComment", false),
+    PHONE_EXT_HOME("hPhoneExt", false),
+    PHONE_EXT_WORK("wPhoneExt", false),
+    PHONE_PREFERENCE("phone_preference", false),
+    PHU("PHU", false),
+    PRESCRIBE_IT_OPT_OUT("opt_out_prescribeit", false),
+    PRIMARY_EMR("primaryEMR", false),
+    PRIMARY_CARE_PHYSICIAN_EXISTS("HasPrimaryCarePhysician", false),
+    REFERRAL_DATE("referralDate", false),
+    REFERRAL_SOURCE("referral_source", false),
+    REFERRAL_SOURCE_CUSTOM("referral_source", false),
+    REMINDER_ALLOW_REMINDERS("allow_appointment_reminders", false),
+    REMINDER_CELL("reminder_cell", false),
+    REMINDER_EMAIL("reminder_email", false),
+    REMINDER_PHONE("reminder_phone", false),
+    REMINDER_PREFERENCE_ID("reminder_preference", false),
+    RESIDENT("resident", false),
+    RX_INTERACTION_WARNING_LEVEL("rxInteractionWarningLevel", false),
+    STATUS_NUMBER("statusNum", false),
+    US_SIGNED("usSigned", false);
+
+    private static final Map<String, DemographicExtKey> KEY_LOOKUP = buildKeyLookup();
 
     private final String key;
-    private String requestParameter;
-    private String defaultValue;
-    private CustomParameter customParameter = CustomParameter.NONE;
-    private boolean xml = false;
-    private String xmlTag = null;
+    private final boolean xml;
 
-    DemographicExtKey(String key, String requestParameter) { this.key = key; this.requestParameter = requestParameter; }
+    DemographicExtKey(String key, boolean xml) {
+        this.key = key;
+        this.xml = xml;
+    }
 
-    DemographicExtKey(String key, String requestParameter, String defaultValue) { this.key = key; this.requestParameter = requestParameter; this.defaultValue = defaultValue; }
+    /**
+     * Returns the database {@code key_val} stored in {@code demographicExt}.
+     *
+     * @return String database extension key
+     */
+    public String getKey() {
+        return key;
+    }
 
-    DemographicExtKey(
-            String key,
-            CustomParameter customParameter,
-            String defaultValue
-    ) { this.key = key; this.customParameter = customParameter; this.defaultValue = defaultValue; }
+    /**
+     * Returns whether this extension value uses an XML wrapper in storage.
+     *
+     * @return boolean {@code true} only for {@link #NOTES}
+     */
+    public boolean hasXml() {
+        return xml;
+    }
 
-    DemographicExtKey(
-            String key,
-            boolean hasXml,
-            String xmlTag
-    ) { this.key = key; this.xml = hasXml; this.xmlTag = xmlTag; }
+    /**
+     * Returns an unmodifiable map from database {@code key_val} to {@link DemographicExtKey}.
+     * When multiple constants share a database key, the later declaration wins deterministically.
+     *
+     * @return Map of database keys to enum constants
+     */
+    public static Map<String, DemographicExtKey> demographicExtKeyMap() {
+        return KEY_LOOKUP;
+    }
 
-    DemographicExtKey(String key) { this.key = key; }
-
-    public boolean hasXml() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-    public String getKey() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-    public static Map<String, DemographicExtKey> demographicExtKeyMap() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-    public enum CustomParameter {
-        CHECKBOX("true"),
-        NONE(null),
-        ON("on");
-
-        final String condition;
-
-        CustomParameter(String condition) { this.condition = condition; }
+    private static Map<String, DemographicExtKey> buildKeyLookup() {
+        Map<String, DemographicExtKey> lookup = new LinkedHashMap<>();
+        for (DemographicExtKey entry : values()) {
+            lookup.put(entry.key, entry);
+        }
+        return Collections.unmodifiableMap(lookup);
     }
 }

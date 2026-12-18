@@ -7,14 +7,21 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.commn.model;
-
-import java.io.Serializable;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,10 +29,20 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.io.Serializable;
 
+import org.apache.commons.lang3.StringUtils;
+
+/**
+ * Clinic RMA NBR reference code entity mapped to {@code clinic_nbr}.
+ *
+ * @since 2026-12-18
+ */
 @Entity
 @Table(name = "clinic_nbr")
 public class ClinicNbr extends AbstractModel<Integer> implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,18 +58,32 @@ public class ClinicNbr extends AbstractModel<Integer> implements Serializable {
     @Column(name = "nbr_status")
     private String nbrStatus = "A";
 
-    public Integer getId() { return null; }
+    @Override
+    public Integer getId() {
+        return id;
+    }
 
-    public String getNbrValue() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getNbrValue() {
+        return nbrValue;
+    }
 
-    public void setNbrValue(String nbrValue) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setNbrValue(String nbrValue) {
+        this.nbrValue = StringUtils.trimToNull(nbrValue);
+    }
 
-    public String getNbrString() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getNbrString() {
+        return nbrString;
+    }
 
-    public void setNbrString(String nbrString) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setNbrString(String nbrString) {
+        this.nbrString = StringUtils.trimToNull(nbrString);
+    }
 
-    public String getNbrStatus() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getNbrStatus() {
+        return nbrStatus;
+    }
 
-    public void setNbrStatus(String nbrStatus) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
+    public void setNbrStatus(String nbrStatus) {
+        this.nbrStatus = nbrStatus;
+    }
 }
