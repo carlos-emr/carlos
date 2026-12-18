@@ -821,7 +821,7 @@ B3_COLUMNS = {
 #
 # RENAMES is target -> source, the direction `source_expr` reads.
 #
-# Empty, and audited rather than assumed. `check-entity-names.py` compares
+# The baseline has no renames. `check-entity-names.py` compares
 # the JPA @Column mappings in both trees -- the code's own statement of
 # which field is which column, which catches a rename even where the DDL
 # comparison cannot (both sides holding a column of the matching name).
@@ -835,7 +835,9 @@ B3_COLUMNS = {
 # invisible to the comparison, and neither @JoinColumn nor the O19
 # .hbm.xml mappings are read. "No mismatches" is a statement about what
 # was compared. Re-run it when curating this file.
-RENAMES = {}
+# The lab source below is derived from document_no. A fork's unrelated
+# EFormDocs.lab_type remains an unmapped source column for archival.
+RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
 
 # Ruled coincidental: (table, o19_column) -> (why, the CARLOS columns the
 # ruling covers). Keyed by the individual column rather than the table so
@@ -1038,6 +1040,21 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
+    # V1.0.43 ran on the empty target. Resolve from the complete staging
+    # snapshot (o19import.STAGING_SCHEMA) so both the copy and its parity
+    # check see the same routes, independent of target table copy order.
+    # Only an active lab with one distinct supported source for THIS
+    # form's patient gets a source. An unresolved attachment needs review.
+    "EFormDocs": {
+        "lab_type": (
+            "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN ("
+            "SELECT MIN(UPPER(r.`lab_type`)) FROM `o19_import`.`eform_data` ef "
+            "JOIN `o19_import`.`patientLabRouting` r ON r.`demographic_no` = ef.`demographic_no` "
+            "WHERE ef.`fdid` = s.`fdid` AND r.`lab_no` = s.`document_no` "
+            "AND UPPER(r.`lab_type`) IN ('HL7','MDS','CML','BCP') "
+            "HAVING COUNT(DISTINCT UPPER(r.`lab_type`)) = 1) END"
+        ),
+    },
     # Every imported patient belongs to CARLOS (program index zero).
     # Historical program references in notes and admissions are separate.
     "demographic": {"program_id": "0"},

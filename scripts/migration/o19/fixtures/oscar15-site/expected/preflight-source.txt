@@ -1,4 +1,4 @@
-OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-11+97ff737d]
+OSCAR 19 -> CARLOS migration preflight (experimental)  [manifest o19map-11+f7180553]
 ========================================================================
 
 [BLOCKER] no enabled Facility row

@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from carlos_ctl import o19etl, o19manifest, o19map_props, o19map_schema, o19props
+from carlos_ctl import o19etl, o19import, o19manifest, o19map_props, o19map_schema, o19props
 
 
 def load_generator():
@@ -82,7 +82,9 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                     self.assertEqual(entry["class"], "copy")
                     source = stable.tables[name].keys()
                     target = profile["CARLOS_COLUMNS"][name]
-                    self.assertEqual(entry["cols"], [c for c in target if c in source])
+                    derived = {"lab_type"} if name == "EFormDocs" else set()
+                    self.assertEqual(set(entry.get("value_exprs", {})), derived)
+                    self.assertEqual(entry["cols"], [c for c in target if c in source or c in derived])
                     self.assertEqual(set(entry.get("dropped", {})), source - set(target))
                     self.assertFalse(entry.get("replace_seed"))
             self.assertEqual(profile["TABLES"]["consultationRequestsArchive"]["fk_remap"],
@@ -96,9 +98,25 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
         baseline.apply_create("EFormDocs", "clinic_column INT")
         with self.assertRaisesRegex(SystemExit, "EFormDocs already exists"):
             generator.with_stable_tables(baseline, stable, "on", overlay)
-        del stable.tables["EFormDocs"]
+        # Exercise each guard independently. The real fixture is loaded by
+        # with_stable_tables, only the simulated target lacks EFormDocs.
+        target = generator.Schema()
+        target.tables = {k: v for k, v in stable.tables.items() if k != "EFormDocs"}
         with self.assertRaisesRegex(SystemExit, "EFormDocs has no CARLOS target"):
-            generator.with_stable_tables(generator.Schema(), stable, "on", overlay)
+            generator.with_stable_tables(generator.Schema(), target, "on", overlay)
+        mismatched = SimpleNamespace(STABLE_COPY_TABLES={"common": {"EFormDocs"}})
+        with self.assertRaisesRegex(SystemExit, "fixture and STABLE_COPY_TABLES differ"):
+            generator.with_stable_tables(generator.Schema(), stable, "on", mismatched)
+
+    def test_pristine_gate_refuses_any_preexisting_stable_rows(self):
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        reviewed = load_overrides().STABLE_COPY_TABLES
+        for province in ("on", "bc"):
+            o19map_schema.bind(province)
+            for table in sorted(reviewed["common"] | reviewed.get(province, set())):
+                with self.subTest(province=province, table=table):
+                    self.assertEqual(o19import.pristine_violations({table: 0}), [])
+                    self.assertTrue(o19import.pristine_violations({table: 1}))
 
     def test_document_import_leaves_the_unrecorded_received_date_unset(self):
         for province in o19map_schema.SUPPORTED_PROVINCES:

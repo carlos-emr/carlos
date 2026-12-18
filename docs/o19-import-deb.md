@@ -882,6 +882,23 @@ assessing the source. Check the adaptation ledger for the expected
 `copy` entries and spot-check linked records after import. The five
 additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
 have no native destination and remain available as archived columns.
+The packaged Query by Example grants exclude those six columns. On a
+manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
+before import. Reports on those tables should list the live columns they use.
+
+Before cutover, check two kinds of links.
+
+- For an active eForm lab link, the copy looks up the owner in
+  `eform_data` and the patient's routes in `patientLabRouting`. Only one
+  distinct supported source (HL7, MDS, CML or BCP) may match that lab number.
+  Count links needing confirmation with
+  `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
+  Review these in the eForm and reselect the correct lab before printing.
+- CVC mappings retain the original clinic names. CARLOS checks the current
+  and retired names together (for example, `Inf` and `Flu`). If the SNOMED
+  code or CVC preference differs, CARLOS leaves the choice to the user.
+  Reconcile conflicting mappings with the clinic before clinical use.
+
 Populated tables outside the manifest still require review, including
 `SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)
 from the imported facilities. This update applies to new copies and does

@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.report.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -150,15 +152,28 @@ class QueryByExampleReportingClassificationUnitTest {
     }
 
     @Test
-    @DisplayName("hides only columns that exist")
-    void shouldHideExistingColumns_whenTableExcludesColumns() {
+    @DisplayName("hides only columns declared by Flyway or added by the OSCAR importer")
+    void shouldHideExistingColumns_whenTableExcludesColumns() throws IOException {
+        JsonNode tables = new ObjectMapper().readTree(
+                Path.of("debian/assets/o19-manifest/o19map_schema.json").toFile()).required("TABLES");
         for (ReportingGrantList.Entry entry : classified.values()) {
             Set<String> columns = migrationColumns.getOrDefault(entry.table(), Set.of()).stream()
                     .map(column -> column.toLowerCase(Locale.ROOT))
                     .collect(Collectors.toSet());
+            // Grant sync runs both before and after import. A table-wide grant would
+            // immediately expose the new columns as soon as the importer adds them.
+            if (Set.of("CVCImmunization", "DHIRSubmissionLog").contains(entry.table())) {
+                JsonNode dropped = tables.required(entry.table()).required("dropped");
+                assertThat(dropped.size()).isPositive();
+                dropped.fieldNames().forEachRemaining(name -> {
+                    String archived = "import_archived_" + name;
+                    columns.add(archived.toLowerCase(Locale.ROOT));
+                    assertThat(entry.hides(archived)).as("%s.%s", entry.table(), archived).isTrue();
+                });
+            }
             for (String excluded : entry.excludedColumns()) {
                 assertThat(columns)
-                        .as("%s hides %s, which no migration creates: a typo would grant the real column",
+                        .as("%s hides %s, which no migration or import creates: a typo would grant the real column",
                                 entry.table(), excluded)
                         .contains(excluded.toLowerCase(Locale.ROOT));
             }

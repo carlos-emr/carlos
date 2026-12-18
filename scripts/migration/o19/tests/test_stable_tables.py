@@ -4,14 +4,16 @@
 
 import os
 from pathlib import Path
-import subprocess
+import tempfile
 import unittest
+from unittest import mock
 import uuid
 
-from carlos_ctl import o19etl, o19import, o19map_schema
+from carlos_ctl import o19etl, o19import, o19map_schema, o19roles
 
 
 DDL = Path(__file__).resolve().parents[1] / "fixtures/stable-tables.sql"
+GRANTS = Path(__file__).resolve().parents[4] / "src/main/resources/db/reporting/carlos_report_grants.sql"
 
 # One synthetic row per table. Keep related ids distinct so that a swapped
 # column or a missing consultation-service remap shows up in the joins.
@@ -19,13 +21,32 @@ ROWS = """
 INSERT INTO AppointmentSearch (id, searchName, fileContents, active) VALUES (1, 'Demo', X'00FF', 1);
 INSERT INTO CVCImmunization (id, displayName, typicalDose, typicalDoseUofM, route, strength, shelfStatus)
     VALUES (2, 'Example', '1', 'mL', 'IM', 'sample', 'active');
-INSERT INTO CVCMapping (id, oscarName, cvcSnomedId) VALUES (3, 'Demo', '123');
+INSERT INTO CVCMapping (id, oscarName, cvcSnomedId) VALUES (3, 'Flu', '123');
 INSERT INTO CVCMedication (id, dinDisplayName) VALUES (4, 'Example');
 INSERT INTO CVCMedicationGTIN VALUES (5, 4, '00001234');
 INSERT INTO CVCMedicationLotNumber VALUES (6, 4, 'LOT-7', '2026-01-01');
 INSERT INTO DHIRSubmissionLog (id, preventionId, response, contentLocation) VALUES (7, 44, 'ok', 'demo');
 INSERT INTO DocumentExtraReviewer (id, documentNo, reviewerProviderNo) VALUES (8, 77, '999901');
-INSERT INTO EFormDocs VALUES (9, 66, 77, 'D', '0', '2026-01-01', '999901');
+INSERT INTO EFormDocs VALUES
+    (9, 66, 77, 'D', NULL, '2026-01-01', '999901'),
+    (10, 66, 77, 'L', NULL, '2026-01-01', '999901'),
+    (11, 66, 78, 'L', NULL, '2026-01-01', '999901'),
+    (12, 66, 79, 'L', NULL, '2026-01-01', '999901'),
+    (13, 66, 77, 'L', '1', '2026-01-01', '999901');
+CREATE TABLE eform_data (fdid INT PRIMARY KEY, demographic_no INT, showLatestFormOnly BOOLEAN,
+                         patient_independent BOOLEAN);
+INSERT INTO eform_data VALUES (66, 999901, 0, 0);
+CREATE TABLE patientLabRouting (id INT PRIMARY KEY, demographic_no INT, lab_no INT, lab_type CHAR(3), created DATETIME);
+INSERT INTO patientLabRouting VALUES
+    (1, 999901, 77, 'hl7', '2026-01-01'), (2, 999901, 77, 'HL7', '2026-01-01'),
+    (3, 999902, 77, 'MDS', '2026-01-01'), (4, 999901, 78, 'MDS', '2026-01-01'),
+    (5, 999901, 78, 'CML', '2026-01-01'), (6, 999902, 79, 'BCP', '2026-01-01');
+CREATE TABLE consultationServices (serviceId INT PRIMARY KEY, serviceDesc VARCHAR(255), active CHAR(2));
+INSERT INTO consultationServices VALUES (33, 'Referred', '1');
+CREATE TABLE Facility (id INT PRIMARY KEY, disabled BOOLEAN);
+INSERT INTO Facility VALUES (1, 0);
+CREATE TABLE clinic (clinic_no INT PRIMARY KEY);
+INSERT INTO clinic VALUES (1);
 INSERT INTO ISO36612 VALUES (10, 'CA-ON', 'ON', 'CA');
 INSERT INTO PreventionReport (id, reportName, json) VALUES (11, 'Report', '{}');
 INSERT INTO consultationRequestsArchive (Id, requestId, serviceId, reason, lastUpdateDate)
@@ -50,67 +71,91 @@ INSERT INTO formBCAR2020Text (form_id, provider_no, page_no, field, val)
                      os.environ.get("CARLOS_TEST_O19_REFERENCE_BC_DB"),
                      "requires disposable migrated Ontario and BC reference databases")
 class TestStableTableImport(unittest.TestCase):
-    def query(self, sql):
-        client = ["mariadb", "--no-defaults", "--user=root", "--batch", "--skip-column-names",
-                  "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]]
-        result = subprocess.run(client, input=sql, text=True, capture_output=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return o19import.batch_rows(result.stdout)
+    def setUp(self):
+        self.query = o19import.make_query(["--no-defaults", "--user=root",
+                                          "--socket=" + os.environ["CARLOS_TEST_MARIADB_SOCKET"]])
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
 
-    def database(self, charset):
-        name = "stable_" + uuid.uuid4().hex
+    def database(self, charset="utf8mb4", name=None):
+        # Never reuse or drop an existing staging schema.
+        name = name or "stable_" + uuid.uuid4().hex
         self.query(f"CREATE DATABASE {name} CHARACTER SET {charset}")
         self.addCleanup(self.query, f"DROP DATABASE {name}")
         return name
 
-    def counts(self, schema, tables):
-        rows = self.query(" UNION ALL ".join(f"SELECT COUNT(*) FROM {schema}.{t}" for t in tables))
-        return [int(row[0]) for row in rows]
+    def copy(self, src, dst, archive, province):
+        # Only the unrelated login and privilege setup is outside this fixture.
+        # Drive the shipped table selection, prechecks, merge, copy and checkpoints.
+        with tempfile.TemporaryDirectory() as state_dir, \
+                mock.patch.object(o19etl, "ROLES_STEP_TABLES", ("Facility", "clinic")), \
+                mock.patch.object(o19etl, "reconcile_seed_rows", return_value="999990"), \
+                mock.patch.object(o19roles, "snapshot_statements", return_value=[]), \
+                mock.patch.object(o19roles, "run_roles"):
+            ctx = {"query": self.query, "query_etl": o19import.make_etl_query(self.query.base_argv),
+                   "src_schema": src, "target_db": dst, "archive_schema": archive, "province": province,
+                   "state_dir": state_dir, "report": mock.Mock(), "accepted": set(),
+                   "admin_user": "fixtureadmin", "dev_target": True}
+            o19etl.run_etl(ctx, self.fail)
+
+    def check_grants(self, dst, user):
+        for table in ("CVCImmunization", "DHIRSubmissionLog"):
+            where = f"User = '{user}' AND Db = '{dst}' AND Table_name = '{table}'"
+            self.assertEqual(self.query(f"SELECT Table_priv FROM mysql.tables_priv WHERE {where} "
+                                        "AND FIND_IN_SET('Select', Table_priv)"), [])
+            readable = self.query(f"SELECT Column_name FROM mysql.columns_priv WHERE {where} "
+                                  "AND FIND_IN_SET('Select', Column_priv)")
+            self.assertCountEqual([r[0] for r in readable], o19map_schema.CARLOS_COLUMNS[table])
 
     def test_live_rows_and_source_only_values_survive_the_copy(self):
-        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
-        src = self.database("latin1")
+        src = self.database("latin1", o19import.STAGING_SCHEMA)
         self.query(f"USE {src};\n" + DDL.read_text(encoding="utf-8") + ROWS)
         source = o19etl.introspect_columns(self.query, src)
-        # Model a consultationServices merge that reassigned the clinic id.
-        self.query(f"CREATE TABLE {src}.consultationServices (serviceId INT PRIMARY KEY);"
-                   f"INSERT INTO {src}.consultationServices VALUES (33)")
         for province, env in (("on", "CARLOS_TEST_O19_REFERENCE_DB"),
                               ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB")):
             with self.subTest(province=province):
                 reference = os.environ[env]
                 self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
                 o19map_schema.bind(province)
-                dst = self.database("utf8mb4")
+                dst = self.database()
+                archive = self.database()
                 tables = sorted(source.keys() & o19map_schema.TABLES.keys())
-                self.assertEqual(len(tables), 18 if province == "on" else 21)
-                self.assertEqual(self.counts(reference, tables), [0] * len(tables))
-                self.query(f"CREATE TABLE {dst}.consultationServices__idmap (old_id INT, new_id INT);"
-                           f"INSERT INTO {dst}.consultationServices__idmap VALUES (33, 99);"
-                           + "".join(f"CREATE TABLE {dst}.{t} LIKE {reference}.{t};" for t in tables))
-                target = o19etl.introspect_columns(self.query, dst)
-                entries = {}
-                alters = []
-                for t in tables:
-                    entry, _ = o19etl.effective_entry(t, o19map_schema.TABLES[t], source[t])
-                    self.assertEqual(o19etl.missing_required_columns(entry, target[t]), [], t)
-                    plan = o19etl.archived_column_plan(entry, source[t])
-                    alters.extend(o19etl.add_archived_column_statements(t, dst, plan, target[t]))
-                    entries[t] = o19etl.with_archived_columns(entry, plan)
-                self.query(";".join(alters))
-                target = o19etl.introspect_columns(self.query, dst)
-                self.query(";".join(o19etl.copy_statement(t, entries[t], src, dst, target[t],
-                                                          archive_schema=dst) for t in tables))
-                self.assertEqual(self.counts(dst, tables), [1] * len(tables))
+                stable = set(tables) - {"eform_data", "patientLabRouting", "consultationServices", "Facility", "clinic"}
+                self.assertEqual(len(stable), 18 if province == "on" else 21)
+                counts = self.query(" UNION ALL ".join(f"SELECT COUNT(*) FROM {reference}.{t}" for t in stable))
+                self.assertEqual(counts, [["0"]] * len(stable))
+                self.query("".join(f"CREATE TABLE {dst}.{t} LIKE {reference}.{t};"
+                                   for t in tables + ["security"] if t not in ("Facility", "clinic"))
+                           + f"CREATE TABLE {dst}.Facility LIKE {src}.Facility;"
+                           + f"CREATE TABLE {dst}.clinic LIKE {src}.clinic;"
+                           + f"INSERT INTO {dst}.consultationServices VALUES (99, 'Referred', '1')")
+                # A grant made on the empty deploy must not grow when P4 adds
+                # columns. Reprovisioning after import must keep them hidden too.
+                user = "report_" + uuid.uuid4().hex
+                self.query(f"CREATE USER '{user}'@'localhost' ACCOUNT LOCK")
+                self.addCleanup(self.query, f"DROP USER '{user}'@'localhost'")
+                grant = f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8")
+                self.query(grant)
+                self.copy(src, dst, archive, province)
+                self.check_grants(dst, user)
+                self.query(grant)
+                self.check_grants(dst, user)
                 self.assertEqual(self.query(f"SELECT a.serviceId, e.value FROM {dst}.consultationRequestsArchive a "
                                             f"JOIN {dst}.consultationRequestExtArchive e "
                                             "ON e.consultationRequestArchiveId = a.Id"), [["99", "Demo"]])
+                self.assertEqual(self.query(f"SELECT id, IFNULL(lab_type, '-') FROM {dst}.EFormDocs ORDER BY id"),
+                                 [["9", "-"], ["10", "HL7"], ["11", "-"], ["12", "-"], ["13", "-"]])
+                self.assertEqual(self.query(f"SELECT oscarName, cvcSnomedId FROM {dst}.CVCMapping"), [["Flu", "123"]])
                 self.assertEqual(self.query(f"SELECT displayName, import_archived_route FROM {dst}.CVCImmunization"),
                                  [["Example", "IM"]])
                 self.assertEqual(self.query(f"SELECT response, import_archived_contentLocation "
                                             f"FROM {dst}.DHIRSubmissionLog"), [["ok", "demo"]])
+                target = o19etl.introspect_columns(self.query, dst)
+                copied = [t for t in tables if o19map_schema.TABLES[t]["class"] == "copy"]
+                for table in copied:
+                    self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.{table}"),
+                                     self.query(f"SELECT COUNT(*) FROM {src}.{table}"), table)
                 checked, errors = o19etl.copy_content_parity(self.query, src, dst, source, target,
-                                                             archive_schema=dst)
+                                                             archive_schema=archive)
                 self.assertEqual(errors, [])
-                self.assertEqual(len(checked), len(tables))
+                self.assertEqual(len(checked), len(copied))
                 self.assertFalse([line for line in checked if line.startswith(o19etl.UNCHECKED_PREFIX)])

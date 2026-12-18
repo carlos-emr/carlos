@@ -140,8 +140,12 @@ When changing the list, check both provincial installs for seed rows and
 review foreign keys into merge tables. For example, both current and
 historical consultations must remap `serviceId` through
 `consultationServices`. The native test in `tests/test_stable_tables.py`
-copies populated examples into clones of the migrated tables and runs the
-CLI's content checks. See [the operator guide](../../../docs/o19-import-deb.md#tables-from-oscar-stable)
+runs the CLI's ETL driver against clones of the migrated tables. It checks
+content parity, service ID remapping and the reporting grants before and
+after import. Use a disposable server with no existing `o19_import` schema.
+The test uses the fixed staging name from `o19import.STAGING_SCHEMA`
+because the eForm lab expression reads both staged tables, independent of
+the order in which their live copies are populated. See [the operator guide](../../../docs/o19-import-deb.md#tables-from-oscar-stable)
 for the scope of the live copies.
 
 ### Columns from other OSCAR lines: `adaptive` and `held`

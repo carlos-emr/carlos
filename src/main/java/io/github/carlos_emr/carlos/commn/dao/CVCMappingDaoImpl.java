@@ -32,9 +32,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import java.util.Objects;
+
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
+import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -44,11 +47,22 @@ public class CVCMappingDaoImpl extends AbstractDaoImpl<CVCMapping> implements CV
         super(CVCMapping.class);
     }
 
+    @Override
     public CVCMapping findByOscarName(String oscarName) {
-        Query query = entityManager.createQuery("SELECT x FROM CVCMapping x WHERE x.oscarName = :oscarName");
-        query.setParameter("oscarName", oscarName);
-
-        return this.getSingleResultOrNull(query);
+        List<CVCMapping> mappings = findMultipleByOscarName(oscarName);
+        if (mappings.isEmpty()) {
+            return null;
+        }
+        // A single-result reader cannot choose between conflicting clinic mappings.
+        // Keep all candidates available to the prevention disambiguation screen.
+        CVCMapping first = mappings.getFirst();
+        for (CVCMapping mapping : mappings) {
+            if (!Objects.equals(first.getCvcSnomedId(), mapping.getCvcSnomedId())
+                    || !Objects.equals(first.getPreferCVC(), mapping.getPreferCVC())) {
+                return null;
+            }
+        }
+        return first;
     }
 
     public CVCMapping findBySnomedId(String cvcSnomedId) {
@@ -58,12 +72,20 @@ public class CVCMappingDaoImpl extends AbstractDaoImpl<CVCMapping> implements CV
         return this.getSingleResultOrNull(query);
     }
 
+    @Override
     public List<CVCMapping> findMultipleByOscarName(String oscarName) {
-        Query query = entityManager.createQuery("SELECT x FROM CVCMapping x WHERE x.oscarName = :oscarName");
-        query.setParameter("oscarName", oscarName);
-
-        List<CVCMapping> results = query.getResultList();
-        return results;
+        List<String> names = PreventionTypeAliases.storedNames(oscarName);
+        if (names.isEmpty()) {
+            return List.of();
+        }
+        // Import retains the clinic's original names. MariaDB can match dTap and
+        // DTaP on the same query even though they denote different vaccines.
+        return entityManager.createQuery(
+                        "SELECT x FROM CVCMapping x WHERE x.oscarName IN :names ORDER BY x.id", CVCMapping.class)
+                .setParameter("names", names)
+                .getResultList().stream()
+                .filter(mapping -> names.contains(mapping.getOscarName()))
+                .toList();
     }
 
     /** Bounded public vocabulary capture inside the owning read-only patient snapshot. */

@@ -36,9 +36,11 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 
 public interface CVCMappingDao extends AbstractDao<CVCMapping>, CdsExportPatientTableReadDao {
+    /** Return a mapping only when the stored names agree on the SNOMED code and CVC preference. */
     CVCMapping findByOscarName(String oscarName);
 
     CVCMapping findBySnomedId(String cvcSnomedId);
 
+    /** All candidates for the current and retired names, including conflicting clinic mappings. */
     List<CVCMapping> findMultipleByOscarName(String oscarName);
 }
