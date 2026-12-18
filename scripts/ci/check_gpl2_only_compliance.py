@@ -128,7 +128,10 @@ def normalize_header(text: str, max_lines: int = 80) -> str:
         # Strip leading/trailing and wrapped inline comment markers (e.g. `#* ... *`)
         s = re.sub(r"^(?:<!--|--|/\*\*?|<%--|#+|//+|;+)\s*", "", s)
         s = re.sub(r"^\*+\s*", "", s)
-        s = re.sub(r"\s*(?:-->|--%>|\*/)$", "", s)
+        for suffix in ("--!>", "-->", "--%>", "*/"):
+            if s.endswith(suffix):
+                s = s[:-len(suffix)].rstrip()
+                break
         s = re.sub(r"\s+\*+\s+", " ", s)
         s = re.sub(r"\s+\*+$", "", s)
         cleaned.append(s)

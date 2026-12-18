@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -43,15 +44,40 @@ JS_KEYWORDS = frozenset({
 })
 
 TOKEN_RE = re.compile(
-    r"//[^\n]*|/\*[\s\S]*?\*/|<%--[\s\S]*?--%>|<!--[\s\S]*?-->"
+    r"//[^\n]*|/\*[\s\S]*?\*/|<%--[\s\S]*?--%>|<!--[\s\S]*?--!?>"
     r"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"
     r"|\b\d+(?:\.\d+)?[lLfFdD]?\b"
     r"|[A-Za-z_$][A-Za-z0-9_$]*"
     r"|[{}()\[\];,.:?+\-*/%&|^!~<>]=?"
 )
 
-SCRIPT_BLOCK_RE = re.compile(r"<script\b[^>]*>([\s\S]*?)</script>", re.I)
 SCRIPTLET_RE = re.compile(r"<%(?!@|--|=)([\s\S]*?)%>")
+
+
+class _ScriptSplitParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self._in_script = False
+        self.scripts: list[str] = []
+        self.non_scripts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() == "script":
+            self._in_script = True
+        else:
+            self.non_scripts.append(self.get_starttag_text() or f"<{tag}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "script":
+            self._in_script = False
+        else:
+            self.non_scripts.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        if self._in_script:
+            self.scripts.append(data)
+        else:
+            self.non_scripts.append(data)
 
 
 def strip_java_boilerplate(text: str) -> str:
@@ -90,8 +116,12 @@ def lex_tokens(text: str, lang: str) -> tuple[list[str], list[str]]:
 def extract_jsp_streams(text: str) -> tuple[str, str, str]:
     """Split a JSP into (scriptlet_java, inline_js, html_jstl)."""
     scriptlets = "\n".join(m.group(1) for m in SCRIPTLET_RE.finditer(text))
-    inline_js = "\n".join(m.group(1) for m in SCRIPT_BLOCK_RE.finditer(text))
-    html_only = SCRIPT_BLOCK_RE.sub("", SCRIPTLET_RE.sub("", text))
+    no_scriptlets = SCRIPTLET_RE.sub("", text)
+    parser = _ScriptSplitParser()
+    parser.feed(no_scriptlets)
+    parser.close()
+    inline_js = "\n".join(parser.scripts)
+    html_only = "".join(parser.non_scripts)
     return scriptlets, inline_js, html_only
 
 
