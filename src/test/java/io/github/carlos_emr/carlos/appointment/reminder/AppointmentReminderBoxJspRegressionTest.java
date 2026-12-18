@@ -195,10 +195,11 @@ class AppointmentReminderBoxJspRegressionTest {
                 "onclick=\"self.close()\"",
                 "self.opener.refresh();",
                 "} else if (bSucc) {",
-                "self.opener.refresh();",
-                "self.close();");
+                "<%@ include file=\"refreshScheduleAndClose.jspf\" %>");
+        assertThat(page("refreshScheduleAndClose.jspf")).containsSubsequence(
+                "DOMContentLoaded", "self.opener.refresh();", "self.close();");
         String warned = group.substring(group.indexOf("if (bSucc && AppointmentReminderChoice.notRecorded(request))"),
                 group.indexOf("} else if (bSucc) {"));
-        assertThat(warned).as("the warning is not closed away").doesNotContain("self.close();\n");
+        assertThat(warned).as("the warning is not closed away").doesNotContain("self.close();", "refreshScheduleAndClose.jspf");
     }
 }

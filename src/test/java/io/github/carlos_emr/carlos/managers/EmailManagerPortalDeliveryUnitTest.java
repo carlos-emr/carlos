@@ -96,7 +96,7 @@ class EmailManagerPortalDeliveryUnitTest extends CarlosUnitTestBase {
             assertThat(log.getPasswordClue()).isEmpty();
             ReflectionTestUtils.setField(log, "id", LOG_ID);
             return null;
-        }).when(logs).persist(any(EmailLog.class));
+        }).when(logs).persistForCurrentRecipients(any(EmailLog.class));
         doAnswer(call -> {
             encryptedWith.set(((EmailData) call.getArgument(0)).getPassword());
             return null;

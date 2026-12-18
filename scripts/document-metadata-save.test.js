@@ -136,7 +136,14 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         assert.equal(f.nodes.get('saveSucessMsg_42').style.display, ''); assert.equal(f.nodes.get('save42').disabled, false);
         assert(f.nodes.get('readonly42').disabled); assert(f.calls.length > 0);
         if (host === 'multipage') assert(f.calls.some(call => call[0] === 'refreshParent'));
-        if (host === 'popup') assert.deepEqual(f.calls[0], ['removeReport', '42', 'DOC']);
+        if (host === 'popup') {
+            assert.deepEqual(f.calls[0], ['removeReport', '42', 'DOC']);
+            f.calls.length = 0;
+            f.form.elements.filedPatient = {value: '77'};
+            f.context.window.location = {reload() { f.calls.push(['reload']); }};
+            f.context.confirmedDocumentMetadata({patientId: 78}, '42', false);
+            assert.deepEqual(f.calls, [['removeReport', '42', 'DOC'], ['reload']]);
+        }
     });
     test(host + ': typed refusal preserves form and allows only a new manual attempt', async () => {
         const f = fixture(host); f.save(); await f.answer(0, {status: 403, body: refused}); unchanged(f);

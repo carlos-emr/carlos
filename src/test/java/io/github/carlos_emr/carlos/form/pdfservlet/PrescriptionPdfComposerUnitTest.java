@@ -227,7 +227,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         // The label is whatever RxPreview.msgTel resolves to on this classpath (the key itself when the
         // bundle is absent); resolving it the way production does keeps the assertion exact either way.
         assertThat(bound.getParameter("patientPhone"))
-                .isEqualTo(LocaleUtils.getMessage(request.getLocale(), "RxPreview.msgTel") + ": 9055550101");
+                .isEqualTo(LocaleUtils.getMessage(request.getLocale(), "RxPreview.msgTel") + ": 905-555-0101");
         // Never populated by the Rx preview, so the only thing it could carry is chosen text.
         assertThat(bound.getParameter("patientChartNo")).isEmpty();
     }
@@ -800,7 +800,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
 
         // The page strips the "(nnnnnn)" clinic number and joins name, address, "city   postal".
         assertThat(bound.getParameter("clinicName")).isEqualTo("Record Clinic \n10 Record Rd\nHamilton   L8S 4L8");
-        assertThat(bound.getParameter("clinicPhone")).isEqualTo("9055550000");
+        assertThat(bound.getParameter("clinicPhone")).isEqualTo("905-555-0000");
         assertThat(bound.getParameter("useSC")).isEqualTo("false"); // always rebound from the block, never read
     }
 
@@ -831,7 +831,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         String offered = RxSatelliteClinicAddress.html("Dr A", "North Site", "2 North Ave", "Barrie", "ON", "L4M 1A1",
-                "7055551111", "7055552222", telLabel(request), faxLabel(request));
+                "705-555-1111", "705-555-2222", telLabel(request), faxLabel(request));
         request.setParameter("useSC", "true");
         request.setParameter("scAddress", offered);
 
@@ -867,7 +867,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         prescriber.setLastName("Prescriber");
         when(providerDao.getProvider("111111")).thenReturn(prescriber);
         String offered = RxSatelliteClinicAddress.html("Dr A", "North Site", "2 North Ave", "Barrie", "ON", "L4M 1A1",
-                "7055551111", "7055552222", telLabel(request), faxLabel(request));
+                "705-555-1111", "705-555-2222", telLabel(request), faxLabel(request));
         request.setParameter("useSC", "true");
         request.setParameter("scAddress", offered);
 
@@ -890,9 +890,9 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
     void shouldBindClinicFax_toClinicOfficialFax() throws Exception {
         MockHttpServletRequest request = createFaxRequest(); // clinicFax 4165553434 = the sending line
         stubStoredSignature();
-        stubPrescriberClinic(); // clinic row fax 9055550009
+        stubPrescriberClinic(); // clinic row fax 905-555-0009
 
-        assertThat(newComposer().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("9055550009");
+        assertThat(newComposer().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("905-555-0009");
 
         // The prescriber's own faxnumber preference wins over the clinic row, as on the preview.
         UserProperty faxPreference = new UserProperty();
@@ -900,7 +900,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         faxPreference.setName("faxnumber");
         faxPreference.setValue("9055551234");
         when(userPropertyDao.getProp("999998", "faxnumber")).thenReturn(faxPreference);
-        assertThat(newComposer().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("9055551234");
+        assertThat(newComposer().bindFaxContentToRecord(request).getParameter("clinicFax")).isEqualTo("905-555-1234");
     }
 
     @Test
@@ -916,7 +916,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         site.setName("Smith & Jones");
         // Also accept an already-open legacy page that posted raw text, but bind encoded fields.
         String posted = org.apache.commons.text.StringEscapeUtils.unescapeHtml4(RxSatelliteClinicAddress.html("Dr A",
-                "Smith & Jones", "2 North Ave", "Barrie", "ON", "L4M 1A1", "7055551111", "7055552222", telLabel(request), faxLabel(request)));
+                "Smith & Jones", "2 North Ave", "Barrie", "ON", "L4M 1A1", "705-555-1111", "705-555-2222", telLabel(request), faxLabel(request)));
         request.setParameter("useSC", "true");
         request.setParameter("scAddress", posted);
 
@@ -948,7 +948,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
         Site site = northSite();
         site.setName("Smith & Jones");
         String wire = org.apache.commons.text.StringEscapeUtils.unescapeHtml4(RxSatelliteClinicAddress.html("Dr A",
-                "Smith & Jones", "2 North Ave", "Barrie", "ON", "L4M 1A1", "7055551111", "7055552222", telLabel(request), faxLabel(request)));
+                "Smith & Jones", "2 North Ave", "Barrie", "ON", "L4M 1A1", "705-555-1111", "705-555-2222", telLabel(request), faxLabel(request)));
         // Same clinic, but the ampersand spelled as a numeric entity: it matches after decoding, yet
         // this spelling must never reach the parser and print as "&#38;".
         request.setParameter("useSC", "true");
@@ -1264,7 +1264,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
                                     org.apache.pdfbox.text.TextPosition::getYDirAdj).max().orElseThrow();
                             if (text.contains("1234567890")) headerPositions[0] = bottom;
                             if (text.contains("ATTENTION:")) headerPositions[1] = top;
-                            if (text.contains("4165551212")) headerPositions[2] = bottom;
+                            if (text.contains("416-555-1212")) headerPositions[2] = bottom;
                             if (text.contains("Amoxicillin")) headerPositions[3] = top;
                         }
                         super.writeString(text, positions);
@@ -1292,7 +1292,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
             }
             if ("fr".equals(language)) assertThat(pdfText).doesNotContain("Tel:");
             assertThat(pdfText).doesNotContain("Toronto,", ", ,");
-            assertThat(pdfText).contains("ATTENTION:").contains("Łukasz Nguyễn Pharmacy").contains("4165551212");
+            assertThat(pdfText).contains("ATTENTION:").contains("Łukasz Nguyễn Pharmacy").contains("416-555-1212");
             assertThat(pdfText).doesNotContainIgnoringCase("null");
             String disclaimer = CarlosProperties.getInstance().getProperty("DEFAULT_FAX_COVERPAGE_COMMENT", "");
             assertThat(pdfText.replaceAll("\\s+", " "))
@@ -1388,7 +1388,7 @@ class PrescriptionPdfComposerUnitTest extends PrescriptionPdfUnitTestBase {
             }
             double hinBottom = bottomOf(runs, "1234567890");
             double attentionTop = topOf(runs, "ATTENTION:");
-            double pharmacyFaxBottom = bottomOf(runs, "4165551212");
+            double pharmacyFaxBottom = bottomOf(runs, "416-555-1212");
             double drugTop = topOf(runs, "Amoxicillin 500 mg capsule");
             assertThat(attentionTop).as("pharmacy block starts below the patient HIN line").isGreaterThan(hinBottom);
             assertThat(drugTop).as("prescription body starts below the pharmacy block").isGreaterThan(pharmacyFaxBottom);

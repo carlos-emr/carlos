@@ -39,7 +39,7 @@ async function workflow(s) {
   requirePoppler('pdftotext');
   const faxJobs = () => sql.value(`SELECT COUNT(*) FROM faxes WHERE demographicNo=${patient}`);
   h.assert(faxJobs() === '0', 'The owned patient already has fax jobs');
-  const accounts = sql.rows(`SELECT faxNumber FROM fax_config WHERE active=1 AND faxNumber IS NOT NULL ORDER BY id`).map(([n]) => n);
+  const accounts = require('./lib/fax-config-state').activeFaxLines(sql);
   const { docs, openViewer } = viewerDocuments(s, ['fax']);
   const doc = docs.fax;
 

@@ -97,6 +97,7 @@ class GenerateRaDescriptionViewModelAssemblerUnitTest extends CarlosUnitTestBase
 
         RaHeader header = new RaHeader();
         header.setFilename(filename);
+        header.setPaymentDate("20260428");
         header.setStatus("A");
         header.setContent("<xml_local>1.00</xml_local><xml_other_total>2.00</xml_other_total>"
                 + "<xml_ob_total>3.00</xml_ob_total><xml_co_total>4.00</xml_co_total>");
@@ -145,6 +146,7 @@ class GenerateRaDescriptionViewModelAssemblerUnitTest extends CarlosUnitTestBase
 
         RaHeader header = new RaHeader();
         header.setFilename(filename);
+        header.setPaymentDate("20260428");
         header.setStatus("A");
         header.setContent("");
         when(mockRaHeaderDao.find((Object) 9)).thenReturn(header);
@@ -184,6 +186,7 @@ class GenerateRaDescriptionViewModelAssemblerUnitTest extends CarlosUnitTestBase
 
         RaHeader header = new RaHeader();
         header.setFilename(filename);
+        header.setPaymentDate("20260428");
         header.setStatus("A");
         header.setContent("");
         when(mockRaHeaderDao.find((Object) 11)).thenReturn(header);

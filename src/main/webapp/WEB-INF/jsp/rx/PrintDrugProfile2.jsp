@@ -46,26 +46,13 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
 <%
-    RxSessionBean bean = null;
+    // Resolve the authorized Rx chart once for the header, pharmacy and prescriptions.
+    RxSessionBean bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
+    if (bean == null || !bean.isValid()) {
+        response.sendRedirect("error.html");
+        return;
+    }
 %>
-<%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
-<%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,
-     or a malformed/conflicting demographicNo): redirect and stop here, before any scriptlet below
-     dereferences the bean (#3908). --%>
-<% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
-<c:if test="${empty pageScope.RxSessionBean}">
-    <c:redirect url="error.html"/>
-</c:if>
-<c:if test="${not empty pageScope.RxSessionBean}">
-    <%
-        // Directly access the RxSessionBean from the session
-        bean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r");
-        if (bean != null && !bean.isValid()) {
-            response.sendRedirect("error.html");
-            return; // Ensure no further JSP processing
-        }
-    %>
-</c:if>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
@@ -73,7 +60,6 @@
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
-    String surname = "", firstName = "", address = "", city = "", province = "", postal = "";
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_rx" rights="r" reverse="<%=true%>">
     <%authed = false; %>
@@ -86,6 +72,20 @@
 %>
 
 <%
+    RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request, bean.getDemographicNo());
+    if (patient == null) {
+        response.sendRedirect("error.html");
+        return;
+    }
+    pageContext.setAttribute("profilePatient", patient);
+    String profileDemographicNo = String.valueOf(patient.getDemographicNo());
+    String surname = patient.getSurname();
+    String firstName = patient.getFirstName();
+    String address = patient.getAddress();
+    String city = patient.getCity();
+    String province = patient.getProvince();
+    String postal = patient.getPostal();
+
     String userfirstname = (String) session.getAttribute("userfirstname");
     String userlastname = (String) session.getAttribute("userlastname");
 
@@ -130,18 +130,6 @@
                 showall = true;
             }
         }
-        RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
-        // The Show All / Show Current toggles reload this page; they must name this page's patient
-        // or the reload falls back to whichever patient's Rx was opened last (#3875).
-        String profileDemographicNo = patient != null ? String.valueOf(patient.getDemographicNo()) : "";
-        if (patient != null) {
-            surname = patient.getSurname();
-            firstName = patient.getFirstName();
-            address = patient.getAddress();
-            city = patient.getCity();
-            province = patient.getProvince();
-            postal = patient.getPostal();
-        }
     %>
     <body topmargin="0" leftmargin="0" vlink="#0000FF">
     <table border="0" cellpadding="0" cellspacing="0"
@@ -163,18 +151,20 @@
                     </tr>
                     <tr>
                         <td><!-- <b><fmt:message key="SearchDrug.nameText"/></b>-->
-                            <carlos:encode value='<%= surname %>' context="html"/>, <carlos:encode value='<%= firstName %>' context="html"/><br/>
-                            <carlos:encode value='<%= address %>' context="html"/><br/>
-                            <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/> <carlos:encode value='<%= postal %>' context="html"/><br/><br/>
+                            <carlos:encode value='<%= surname %>'/>, <carlos:encode value='<%= firstName %>'/><br/>
+                            <carlos:encode value='<%= address %>'/><br/>
+                            <carlos:encode value='<%= city %>'/>, <carlos:encode value='<%= province %>'/> <carlos:encode value='<%= postal %>'/><br/><br/>
                         </td>
                     </tr>
                     <tr>
                         <td>
                             <b><fmt:message key="SearchDrug.ageText"/></b>
-                            ${carlos:forHtml(patient.age)}
-                            <b>Gender:</b> ${carlos:forHtml(patient.sex)}
-                            <b>HC:</b> ${carlos:forHtml(patient.hin)}<br/>
-                            <b>User:</b> ${carlos:forHtml(userlastname)}, ${carlos:forHtml(userfirstname)}<br/>
+                            <c:if test="${not empty pageScope.profilePatient.DOB}">
+                                ${carlos:forHtmlContent(pageScope.profilePatient.age)}
+                            </c:if>
+                            <b>Gender:</b> ${carlos:forHtmlContent(pageScope.profilePatient.sex)}
+                            <b>HC:</b> ${carlos:forHtmlContent(pageScope.profilePatient.hin)}<br/>
+                            <b>User:</b> ${carlos:forHtmlContent(userlastname)}, ${carlos:forHtmlContent(userfirstname)}<br/>
                         </td>
                     </tr>
                     <tr>
@@ -212,7 +202,7 @@
                                             <%
 
                                                 DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-                                                List<Drug> prescriptDrugs = drugDao.getPrescriptions("" + patient.getDemographicNo(), showall);
+                                                List<Drug> prescriptDrugs = drugDao.getPrescriptions(profileDemographicNo, showall);
 
 
                                                 for (Drug drug : prescriptDrugs) {

@@ -55,6 +55,23 @@ Calendar._flatpickrReady = false;
  */
 Calendar._pendingLocaleUrl = null;
 
+// Digest the core library and the locale scripts loaded by the language shims.
+// Updated by scripts/chart-script-integrity.js before it hashes this loader.
+Calendar._flatpickrIntegrity = {
+    "flatpickr.min.js": "sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6",
+    "l10n/es.js": "sha384-j/aEP2b+3OKmGqank2qCSosSrlrF9jpIpdgApXq2ryJYBpLSbEi63/PDdL+rKmcQ",
+    "l10n/fr.js": "sha384-G+W4MJlWkqyxrTEDGqlYx0mcjIOCc60/SvgTHEM8GSs85gMIzcJ2FERdERxhEJ88",
+    "l10n/pl.js": "sha384-W0DNcxEk6/n5JfjgytuutdTkGD5dFcAQOqDuhxNIi3obt6P07XYspdjhAFJAA5f9",
+    "l10n/pt.js": "sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"
+};
+
+Calendar._localeScript = function (url) {
+    var script = document.createElement("script");
+    script.integrity = Calendar._flatpickrIntegrity[url.slice(url.lastIndexOf("l10n/"))];
+    script.src = url;
+    return script;
+};
+
 /* ── Auto-load flatpickr if not already present ─────────────────────────── */
 
 /**
@@ -69,8 +86,7 @@ Calendar._ensureFlatpickr = function () {
          * already cached), load the locale before flushing so setups get the
          * correct l10n. */
         if (Calendar._pendingLocaleUrl) {
-            var locJs = document.createElement("script");
-            locJs.src = Calendar._pendingLocaleUrl;
+            var locJs = Calendar._localeScript(Calendar._pendingLocaleUrl);
             Calendar._pendingLocaleUrl = null;
             locJs.onload = function () { Calendar._flushPending(); };
             locJs.onerror = function () {
@@ -106,13 +122,13 @@ Calendar._ensureFlatpickr = function () {
     }
 
     var js = document.createElement("script");
+    js.integrity = Calendar._flatpickrIntegrity["flatpickr.min.js"];
     js.src = basePath + "library/flatpickr/flatpickr.min.js";
     js.onload = function () {
         Calendar._flatpickrReady = true;
         /* Load any pending locale before flushing Calendar.setup() calls */
         if (Calendar._pendingLocaleUrl) {
-            var locJs = document.createElement("script");
-            locJs.src = Calendar._pendingLocaleUrl;
+            var locJs = Calendar._localeScript(Calendar._pendingLocaleUrl);
             Calendar._pendingLocaleUrl = null;
             locJs.onload = function () { Calendar._flushPending(); };
             locJs.onerror = function () {

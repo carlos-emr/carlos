@@ -51,7 +51,7 @@ function signatureControlScript() {
   const start = jsp.indexOf('%>', enabled) + 2;
   const end = jsp.lastIndexOf('<% } %>');
   assert.ok(start > 1 && end > start, 'the signatureControl script body was not found');
-  const script = jsp.slice(start, end).replaceAll('<%= request.getContextPath() %>', '/carlos');
+  const script = jsp.slice(start, end).replaceAll('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath())%>', '/carlos');
   assert.ok(!script.includes('<%'), 'unexpected JSP scriptlet inside the script body');
   return script;
 }
@@ -91,21 +91,29 @@ function loadSignatureControl({ elements = {}, search = '' } = {}) {
   const context = {
     jQuery,
     $: jQuery,
-    URLSearchParams,
+    URL, URLSearchParams,
     alert(message) { throw new Error(`unexpected alert: ${message}`); },
     console,
-    document: { getElementById: (id) => nodes[id] || null },
+    document: {
+      getElementById: (id) => nodes[id] || null,
+      querySelector: selector => nodes[selector.slice(1)] || null,
+      createElement: tag => ({ tag }),
+      createTextNode: text => ({ text }),
+    },
   };
-  context.window = { location: { search } };
+  nodes.signatureInput.replaceChildren = (...children) => {
+    nodes.signatureInput.frame = children.find(child => child.tag === 'iframe');
+  };
+  context.window = { location: new URL('https://example.test/carlos/eform/show' + search) };
   vm.createContext(context);
   vm.runInContext(signatureControlScript(), context);
   return { context, nodes };
 }
 
 function padUrl(nodes) {
-  const match = /<iframe[^>]*\ssrc="([^"]*)"/.exec(nodes.signatureInput.html);
-  assert.ok(match, `no signature iframe was written: ${JSON.stringify(nodes.signatureInput)}`);
-  return match[1];
+  const url = new URL(nodes.signatureInput.frame.src);
+  assert.equal(url.origin, 'https://example.test');
+  return url.pathname + url.search;
 }
 
 function query(url) {
@@ -139,7 +147,7 @@ test('the Rich Text Letter signature pad receives the letter patient it passes',
   });
 
   const url = padUrl(nodes);
-  assert.equal(url, '../signature_pad/tabletSignature?inWindow=true&saveToDB=true&demographicNo=17&ModuleType=E_FORM');
+  assert.equal(url, '/carlos/signature_pad/tabletSignature?inWindow=true&saveToDB=true&demographicNo=17&ModuleType=E_FORM');
 });
 
 test('the form patient fills in when the caller has no patient number', () => {
@@ -189,6 +197,6 @@ test('a form with no patient explains why it has no signature pad', () => {
   const { context, nodes } = loadSignatureControl({ elements: { demographicNo: '-1' } });
   context.signatureControl.initialize({ eform: true, height: 100, width: 300, top: 10, left: 20 });
 
-  assert.ok(!nodes.signatureInput.html.includes('<iframe'), nodes.signatureInput.html);
-  assert.match(nodes.signatureInput.text, /patient/i);
+  assert.equal(nodes.signatureInput.frame, undefined);
+  assert.match(nodes.signatureInput.textContent, /patient/i);
 });

@@ -32,7 +32,9 @@ package io.github.carlos_emr.carlos.commn.model;
 
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBooleanConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -44,6 +46,8 @@ import jakarta.persistence.TemporalType;
 @Entity
 @Table(name = "relationships")
 public class Relationships extends AbstractModel<Integer> {
+    /** Stored marker for a relationship created without a reciprocal row. */
+    public static final String UNPAIRED_TOKEN = "unpaired";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -72,9 +76,23 @@ public class Relationships extends AbstractModel<Integer> {
 
     private String notes;
 
-    private boolean deleted;
+    @Column(name = "deleted", length = 1)
+    @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
+    private Boolean deleted = Boolean.FALSE;
 
     private String creator;
+
+    @Column(name = "reciprocal_pair_id", length = 36)
+    private String reciprocalToken;
+
+    /** Returns the pairing token, or null when the writer did not record the relationship's origin. */
+    public String getReciprocalToken() {
+        return reciprocalToken;
+    }
+
+    public void setReciprocalToken(String reciprocalToken) {
+        this.reciprocalToken = reciprocalToken;
+    }
 
     public Integer getId() {
         return id;
@@ -149,7 +167,7 @@ public class Relationships extends AbstractModel<Integer> {
     }
 
     public boolean getDeleted() {
-        return deleted;
+        return Boolean.TRUE.equals(deleted);
     }
 
     public void setDeleted(boolean deleted) {

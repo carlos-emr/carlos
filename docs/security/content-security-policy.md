@@ -48,6 +48,8 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
 
+New and migrated MVC views follow the [linked script and integrity requirements](../architecture/mvc.md#linked-scripts-and-content-security-policy). The nonce pattern below supports legacy bootstrap code during migration.
+
 Enabling an enforcing nonce-based `script-src` globally today would break legacy OSCAR-lineage JSP views that still contain inline `<script>` blocks and inline `on*` event attributes. The transition is therefore staged per view:
 
 1. **Report-only telemetry**:

@@ -182,6 +182,8 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
 
         mockRequest.setParameter("efmfid", "1");
         mockRequest.setParameter("efmdemographic_no", PATIENT);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), eq(PATIENT))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.valueOf(PATIENT)))).thenReturn(true);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER,
                 EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT));
     }

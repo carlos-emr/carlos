@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartViewRoute.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "3faf3284b51a07708cd42b284cc4472edd78d1d6"
+  },
+  "evidenceSha256": "d049379657e2e2843a7cf3bdd9cc826c6249a4b9e5db9ce6f3cc73b291d419b0"
+}

@@ -18,9 +18,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const MIGRATION_ROOT = path.join(__dirname, '..', '..', 'database', 'mysql', 'migration');
+const JAVA_ROOT = path.join(__dirname, '..', '..', 'src', 'main', 'java', 'db', 'migration');
 const LOCATIONS = ['common', 'on', 'bc'];
 const SETS = { ON: ['common', 'on'], BC: ['common', 'bc'] };
-const NAME = /^V(\d+(?:[._]\d+)*)__.+\.sql$/;
+const NAME = /^V(\d+(?:[._]\d+)*)__.+\.(?:sql|java)$/;
 
 /** Version parts of "common/V1.0.60__x.sql", trailing zeros dropped as Flyway compares them. */
 function versionOf(relPath) {
@@ -49,13 +50,18 @@ function contentHash(buffer) {
 }
 
 /** Migrations in a working tree: { "common/V1.0.60__x.sql": hash }. */
-function readMigrations(root = MIGRATION_ROOT) {
+function readMigrations(root = MIGRATION_ROOT, javaRoot = root === MIGRATION_ROOT ? JAVA_ROOT : null) {
   const files = {};
   for (const location of LOCATIONS) {
-    const dir = path.join(root, location);
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
-      if (NAME.test(name)) files[`${location}/${name}`] = contentHash(fs.readFileSync(path.join(dir, name)));
+    for (const [base, extension] of [[root, '.sql'], [javaRoot, '.java']]) {
+      if (!base) continue;
+      const dir = path.join(base, location);
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        if (name.endsWith(extension) && NAME.test(name)) {
+          files[`${location}/${name}`] = contentHash(fs.readFileSync(path.join(dir, name)));
+        }
+      }
     }
   }
   return files;

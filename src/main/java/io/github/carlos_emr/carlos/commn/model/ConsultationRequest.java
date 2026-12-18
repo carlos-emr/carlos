@@ -106,10 +106,8 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
     private Integer fdid = null;
     private String source;
 
-    // This joins a non-primary-key value. Hibernate resolves it during entity loading even
-    // with LAZY; retain explicit eager loading for detached appointment-instruction labels.
-    @ManyToOne(fetch = FetchType.EAGER, targetEntity = LookupListItem.class)
-    @JoinColumn(name = "appointmentInstructions", referencedColumnName = "value", insertable = false, updatable = false)
+    // Values are unique only within their list. The detail DAO resolves consultApptInst.
+    @Transient
     private LookupListItem lookupListItem;
 
     @Transient
@@ -405,9 +403,7 @@ public class ConsultationRequest extends AbstractModel<Integer> implements Seria
     }
 
     /**
-     * This will be bound if the Appointment Instructions
-     * value is found as a unique match in the LookupListItem
-     * table.
+     * Detail reads bind the unique matching item from the consultApptInst list.
      */
     public LookupListItem getLookupListItem() {
         return lookupListItem;

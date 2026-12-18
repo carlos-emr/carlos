@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -53,13 +54,11 @@ import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramTeam;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
+import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
@@ -75,6 +74,7 @@ import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -125,9 +125,8 @@ public class CaseManagementView2Action extends ActionSupport {
     private transient TicklerManager ticklerManager;
     protected transient CaseManagementManager caseManagementMgr;
     protected transient ClientImageManager clientImageMgr;
-    protected transient RolesManager roleMgr;
     protected transient ProgramManager programMgr;
-    protected transient AdmissionManager admissionMgr;
+    protected transient RolesManager roleMgr;
     protected transient SecurityInfoManager securityInfoManager;
 
     /**
@@ -145,9 +144,8 @@ public class CaseManagementView2Action extends ActionSupport {
                 SpringUtils.getBean(TicklerManager.class),
                 SpringUtils.getBean(CaseManagementManager.class),
                 SpringUtils.getBean(ClientImageManager.class),
-                SpringUtils.getBean(RolesManager.class),
                 SpringUtils.getBean(ProgramManager.class),
-                SpringUtils.getBean(AdmissionManager.class),
+                SpringUtils.getBean(RolesManager.class),
                 SpringUtils.getBean(SecurityInfoManager.class));
     }
 
@@ -165,9 +163,8 @@ public class CaseManagementView2Action extends ActionSupport {
      * @param ticklerManager TicklerManager for tickler operations
      * @param caseManagementMgr CaseManagementManager for case management operations
      * @param clientImageMgr ClientImageManager for patient photo lookups
+     * @param programMgr ProgramManager for the program search options
      * @param roleMgr RolesManager for role management
-     * @param programMgr ProgramManager for program management
-     * @param admissionMgr AdmissionManager for admission lookups
      * @param securityInfoManager SecurityInfoManager for authorization checks
      */
     @SuppressWarnings("java:S107")
@@ -182,9 +179,8 @@ public class CaseManagementView2Action extends ActionSupport {
             TicklerManager ticklerManager,
             CaseManagementManager caseManagementMgr,
             ClientImageManager clientImageMgr,
-            RolesManager roleMgr,
             ProgramManager programMgr,
-            AdmissionManager admissionMgr,
+            RolesManager roleMgr,
             SecurityInfoManager securityInfoManager) {
         this.issueDao = issueDao;
         this.caseManagementNoteDao = caseManagementNoteDao;
@@ -197,9 +193,8 @@ public class CaseManagementView2Action extends ActionSupport {
         this.ticklerManager = ticklerManager;
         this.caseManagementMgr = caseManagementMgr;
         this.clientImageMgr = clientImageMgr;
-        this.roleMgr = roleMgr;
         this.programMgr = programMgr;
-        this.admissionMgr = admissionMgr;
+        this.roleMgr = roleMgr;
         this.securityInfoManager = securityInfoManager;
     }
 
@@ -367,7 +362,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
             return "domain-error";
         }
         String programId = ChartProgramContext.resolve(request);
@@ -419,7 +414,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
             return "domain-error";
         }
 
@@ -453,7 +448,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // check to see if there is an unsaved note
         // if there is see if casemanagemententry has already handled it
         // if it has, disregard unsaved note; if it has not then set attribute
-        CaseManagementTmpSave tmpsavenote = this.caseManagementMgr.restoreTmpSave(loggedInInfo.getLoggedInProviderNo(), demoNo, programId);
+        CaseManagementTmpSave tmpsavenote = this.caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demoNo, programId);
         if (tmpsavenote != null && offersDraftRestore(se, demoNo)) {
             request.setAttribute("can_restore", Boolean.valueOf(true));
         }
@@ -462,86 +457,10 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("tmp note {}", current - start);
         start = current;
 
-        logger.debug("Get admission");
-        String teamName = "";
-        Admission admission = null;
-        
-        // Only get admission if we have a valid programId
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            try {
-                admission = admissionMgr.getCurrentAdmission(programId, Integer.valueOf(demoNo));
-            } catch (Exception e) {
-                logger.debug("No admission found for programId: {} and demoNo: {}", LogSafe.sanitize(programId), LogSafe.sanitize(demoNo), e);
-            }
-        } else {
-            logger.debug("No valid programId available - skipping admission lookup");
-        }
-        
-        current = System.currentTimeMillis();
-        logger.debug("Get admission {}", current - start);
-        start = current;
+        request.setAttribute("readonly", Boolean.valueOf(this.caseManagementMgr.hasAccessRight(
+                "note-read-only", "access", loggedInInfo.getLoggedInProviderNo(), demoNo,
+                ChartProgramContext.resolve(request))));
 
-        if (admission != null && admission.getTeamId() != null) {
-            logger.debug("Get teams");
-            List<ProgramTeam> teams = programMgr.getProgramTeams(programId);
-            current = System.currentTimeMillis();
-            logger.debug("Get teams {}", current - start);
-            start = current;
-
-            for (Iterator<ProgramTeam> i = teams.iterator(); i.hasNext(); ) {
-                logger.debug("Searching teams");
-                ProgramTeam team = i.next();
-                String id1 = Integer.toString(team.getId());
-                String id2 = Integer.toString(admission.getTeamId());
-                if (id1.equals(id2)) teamName = team.getName();
-            }
-        }
-        request.setAttribute("teamName", teamName);
-
-        if (CarlosProperties.getInstance().isCaisiLoaded() && !useNewCaseMgmt) {
-
-            logger.debug("Get program providers");
-            List<String> teamMembers = new ArrayList<String>();
-            List<ProgramProvider> ps = new ArrayList<ProgramProvider>();
-            
-            // Only get program providers if we have a valid programId
-            if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-                try {
-                    ps = programMgr.getProgramProviders(programId);
-                } catch (Exception e) {
-                    logger.debug("Unable to get program providers for programId: {}", LogSafe.sanitize(programId), e);
-                }
-            }
-            current = System.currentTimeMillis();
-            logger.debug("Get program providers {}", current - start);
-            start = current;
-
-            for (Iterator<ProgramProvider> j = ps.iterator(); j.hasNext(); ) {
-                ProgramProvider pp = j.next();
-                logger.debug("Get program providers teams");
-                for (Iterator<ProgramTeam> k = pp.getTeams().iterator(); k.hasNext(); ) {
-                    ProgramTeam pt = k.next();
-                    if (pt.getName().equals(teamName)) {
-                        teamMembers.add(pp.getProvider().getFormattedName());
-                    }
-                }
-                current = System.currentTimeMillis();
-                logger.debug("Get program providers teams {}", current - start);
-                start = current;
-
-            }
-            request.setAttribute("teamMembers", teamMembers);
-
-            /* prepare new form list for patient */
-            EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
-            se.setAttribute("casemgmt_newFormBeans", encounterFormDao.findAll());
-
-            // The read-only right decides whether this page offers note editing. It is this
-            // patient's, so it is a request attribute: in the session it was the right of
-            // whichever chart was viewed last in any window (issue #4673).
-            request.setAttribute("readonly", Boolean.valueOf(this.caseManagementMgr.hasAccessRight("note-read-only", "access", loggedInInfo.getLoggedInProviderNo(), demoNo, ChartProgramContext.resolve(request))));
-
-        }
         /* Dx */
         List<Dxresearch> dxList = this.caseManagementMgr.getDxByDemographicNo(demoNo);
         Map<String, Dxresearch> dxMap = new HashMap<String, Dxresearch>();
@@ -612,7 +531,8 @@ public class CaseManagementView2Action extends ActionSupport {
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
             request.setAttribute("roles", roleMgr.getRoles());
-            request.setAttribute("program_domain", programMgr.getProgramDomain(getProviderNo(request)));
+            request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
+                    ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
 
         /* set form value for e-chart */
@@ -1059,7 +979,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
         List<SecUserRole> roles = secUserRoleDao.getUserRoles(loggedInInfo.getLoggedInProviderNo());
 
-        if (!loggedInInfo.getCurrentFacility().isEnableGroupNotes()) return;
+        if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
         for (GroupNoteLink noteLink : noteLinks) {
@@ -1114,7 +1034,9 @@ public class CaseManagementView2Action extends ActionSupport {
     protected IssueDisplay getIssueDisplay(String providerNo, Integer programId, CaseManagementIssue cmi) {
         IssueDisplay issueDisplay = new IssueDisplay();
 
-        if (programId != null) issueDisplay.writeAccess = cmi.isWriteAccess(providerNo, programId);
+        var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
+        issueDisplay.writeAccess = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
+                && caseManagementMgr.canWriteIssue(actor, cmi, programId);
 
         issueDisplay.acute = cmi.isAcute() ? "acute" : "chronic";
         issueDisplay.certain = cmi.isCertain() ? "certain" : "uncertain";
@@ -1123,7 +1045,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Issue issue = issueDao.getIssue(issueId);
 
         issueDisplay.code = issue.getCode();
-        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase();
+        issueDisplay.codeType = Ascii.toUpperCase(CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE"));
         issueDisplay.description = issue.getDescription();
         issueDisplay.location = "local";
         issueDisplay.major = cmi.isMajor() ? "major" : "not major";
@@ -1173,8 +1095,7 @@ public class CaseManagementView2Action extends ActionSupport {
             return NONE;
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        if (!caseManagementMgr.isClientInProgramDomain(providerNo, patient)
-                && !caseManagementMgr.isClientReferredInProgramDomain(providerNo, patient)) {
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, patient)) {
             throw new SecurityException("Patient program domain access denied");
         }
         CaseManagementNote note = this.caseManagementMgr.getNote(nId);
@@ -1205,7 +1126,32 @@ public class CaseManagementView2Action extends ActionSupport {
         }
         request.setAttribute("noteStr", note.getNote());
         request.setAttribute("raw", raw);
+        request.setAttribute("formattedNote", !raw && isNoteFormattingShown(loggedInInfo, note));
         return "displayNote";
+    }
+
+    /**
+     * Whether the expanded note shows formatted (NoteMarkdown, #4349): OSCAR 19's opt-in, the clinic
+     * property and then the viewing provider's own setting, and only for a note typed in the
+     * encounter. Otherwise it shows as typed, line breaks kept, as on release/2026.08 before.
+     */
+    private boolean isNoteFormattingShown(LoggedInInfo loggedInInfo, CaseManagementNote note) {
+        // The clinic property first: it is off by default, and then no bean or issue is read.
+        return NoteMarkdown.isClinicEnabled()
+                && SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
+                        .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())
+                && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
+    }
+
+    private boolean isGroupNotesEnabled() {
+        try {
+            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
+            return prefs != null && prefs.isReadBooleanPreference(
+                    io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Matches addGroupNotes eligibility without granting the raw editor path or changing the owner. */
@@ -1213,7 +1159,7 @@ public class CaseManagementView2Action extends ActionSupport {
         String[] rawValues = request.getParameterValues("raw");
         if (rawValues == null || rawValues.length == 0) return false;
         for (String raw : rawValues) if (!"false".equals(raw)) return false;
-        if (login.getCurrentFacility() == null || !login.getCurrentFacility().isEnableGroupNotes()
+        if (!isGroupNotesEnabled()
                 || groupNoteOwnerLocation(note.getDemographic_no()) == null
                 || note.getId() == null || note.getId() <= 0 || note.getId() > Integer.MAX_VALUE) return false;
 
@@ -1373,17 +1319,49 @@ public class CaseManagementView2Action extends ActionSupport {
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
+        return canReadIssueCode(securityInfoManager(), loggedInInfo, demoNo, code);
+    }
+
+    /**
+     * Whether a login may read the notes of one CPP issue code for a patient: {@code _casemgmt.notes}
+     * read with the optional {@code "_" + code} override, and for the four sections that have one,
+     * the section's {@code _newCasemgmt.*} read. ChartSpace's history boxes (#4349) make the same
+     * check, so a box is closed there exactly when its notes are refused here.
+     *
+     * @param securityInfoManager SecurityInfoManager resolving live active roles and privileges
+     * @param loggedInInfo        LoggedInInfo the signed-in user
+     * @param demoNo              String the patient
+     * @param code                String the CPP issue code, such as {@code RiskFactors}
+     * @return boolean {@code true} when the issue's notes may be read
+     */
+    public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                           String demoNo, String code) {
         String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
         boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                securityInfoManager(), loggedInInfo, "_casemgmt.notes", "_" + code,
+                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
                 SecurityInfoManager.READ, demoNo);
         return issueAllowed && (sectionPrivilege == null
-                || securityInfoManager().hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
+        return resolveLiveRoleCsv(securityInfoManager(), loggedInInfo);
+    }
+
+    /**
+     * The login's live active role names, trimmed and joined by commas, set on the note list's
+     * criteria as the legacy list sets them ({@code NoteSelectionCriteria.setUserRole}). No note
+     * selection reads them: notes are chosen by program and by the role each note was written under.
+     * ChartSpace's note search (#4349) passes the same names, which there only separate its cache
+     * entries.
+     *
+     * @param securityInfoManager SecurityInfoManager resolving live active roles
+     * @param loggedInInfo        LoggedInInfo the signed-in user
+     * @return String the role names, comma-separated; empty when the login has none
+     */
+    public static String resolveLiveRoleCsv(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
         StringJoiner joiner = new StringJoiner(",");
-        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager().getRoles(loggedInInfo)) {
+        for (io.github.carlos_emr.carlos.model.security.Secuserrole role : securityInfoManager.getRoles(loggedInInfo)) {
             if (StringUtils.isNotBlank(role.getRoleName())) {
                 joiner.add(role.getRoleName().trim());
             }
@@ -1788,7 +1766,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
         // if not...don't show this screen!
-        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo) && !caseManagementMgr.isClientReferredInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
+        if (!caseManagementMgr.isClientInProgramDomain(loggedInInfo.getLoggedInProviderNo(), demoNo)) {
             return "domain-error";
         }
         String programId = ChartProgramContext.resolve(request);

@@ -212,7 +212,7 @@ public class FluBillingAdd2Action extends ActionSupport {
         b.setProviderRmaNo("");
         b.setApptProviderNo(request.getParameter("apptProvider"));
         b.setAsstProviderNo("0");
-        b.setCreator(request.getParameter("doccreator"));
+        b.setCreator(loggedInInfo.getLoggedInProviderNo());
 
         BillingDetail bd = new BillingDetail();
         bd.setServiceCode(request.getParameter("svcCode"));

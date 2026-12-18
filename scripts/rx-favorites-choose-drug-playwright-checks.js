@@ -186,6 +186,8 @@ async function workflow(session) {
       ]);
       await page.locator('#searchString').waitFor({ state: 'visible', timeout: 30000 });
       await h.assertNotErrorPage(page, 'drug search after favorites');
+      h.assert(await page.locator('button.ChooseDrugName, a[href*="searchDrug?genericSearch="]').count() === 0,
+        'Returning to search without a drug name loaded the entire catalogue');
       h.assert(new URL(page.url()).searchParams.get('demographicNo') === patient,
         'favorite postback switched its Back link to the other tab patient');
       await page.close();
@@ -382,7 +384,11 @@ async function workflow(session) {
     h.assert(await page.locator('#quantityError').isVisible(), 'legacy editor hid an invalid dispense amount');
     h.assert(await field('quantity').evaluate(input => input === document.activeElement), 'legacy quantity error lost keyboard focus');
     await field('quantity').fill('2.5');
-    await field('unitName').fill(`mL's <&>`);
+    const unitLabel = input => input.labels[0]?.textContent.trim();
+    const dispensingUnit = await field('unitName').evaluate(unitLabel);
+    h.assert(dispensingUnit && !dispensingUnit.includes('???') && dispensingUnit !== await field('unit').evaluate(unitLabel),
+      'The dispensing unit needs its own translated label, distinct from the dose unit');
+    await page.locator('form#frm').getByRole('textbox', { name: dispensingUnit, exact: true }).fill(`mL's <&>`);
     await field('prn').check();
     await field('nosubs').check();
     await field('longTermFlag').check();

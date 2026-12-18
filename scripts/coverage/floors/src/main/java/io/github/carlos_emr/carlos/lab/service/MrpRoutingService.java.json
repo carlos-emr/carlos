@@ -3,10 +3,43 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.9090909090909,
-    "instructions": 90.69767441860465,
-    "branches": 50.0,
-    "sourceBlob": "9fb456764b9347800457e38ee72908996570e81e"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [
+      188,
+      214,
+      215,
+      216,
+      217,
+      218,
+      219
+    ],
+    "missedBranchLines": [
+      187,
+      192,
+      193,
+      195,
+      196,
+      197,
+      200,
+      207,
+      212,
+      213,
+      215,
+      217,
+      220,
+      233,
+      236,
+      238,
+      250,
+      258,
+      286,
+      289,
+      311
+    ],
+    "executableLines": 92,
+    "sourceBlob": "c5e6724c70c22e1ef55c90e5d6927bb57366f146"
   },
-  "evidenceSha256": "71d669f5f81fb8e61fb81fbe5e6a97a06e14673d5d36c6a3b31ab72a76517837"
+  "evidenceSha256": "d5c57688739a638eb69fa6d951480f2ec1f8c4871815bf68ede0f47e3cc1676a"
 }

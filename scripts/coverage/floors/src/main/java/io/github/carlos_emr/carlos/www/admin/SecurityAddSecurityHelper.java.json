@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityAddSecurityHelper.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [
+      154
+    ],
+    "executableLines": 4,
+    "sourceBlob": "ca8bdf33abc4f695fd889632cd9bff9e1b561b8a"
+  },
+  "evidenceSha256": "4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224"
+}

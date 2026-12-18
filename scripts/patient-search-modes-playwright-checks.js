@@ -154,31 +154,31 @@ const MODES = [
   {
     name: 'search_phone',
     title: 'phone',
-    // THREE numbers, not two. DemographicDaoImpl.searchDemographicByPhone*
-    // UNIONS its "(d.phone like :phone OR d.phone2 LIKE :phone)" branch with a
-    // second query over demographicExt:
-    //
-    //   INNER JOIN demographicExt dext ON dext.demographic_no = de.demographic_no
-    //   WHERE dext.key_val = 'demo_cell' AND dext.value LIKE :value
-    //     AND de.patient_status != 'MERGED'
-    //
-    // Modelling only phone/phone2 meant a patient whose CELL is the matching
-    // number was returned by the UI and absent from the oracle -- reported as
-    // the application showing a patient it should not have, which is the
-    // privacy direction and the most serious verdict this check can reach. A
-    // false one, from an incomplete model.
-    //
-    // All three are substring matches (the DAO wraps %...% on both branches).
-    // Unknown statuses stay eligible; explicit status filters are applied by the caller.
-    // The MERGED exclusion is on the extension branch ONLY; that asymmetry is
-    // the DAO's, and reproducing it is the point.
+    // The shared patient-list predicate searches home, work and the cell
+    // extension. Compare digit-only substrings on both sides so canonical
+    // and pre-conversion punctuation have the same matching semantics.
+    // Unknown statuses stay eligible. The MERGED exclusion applies only
+    // to the cell branch, matching the DAO.
     columns: ['phone'],
-    seedValue: (row) => row[0],
-    predicate: (alias, value) => `((${alias}.phone LIKE ${sqlString(`%${value}%`)}`
-      + ` OR ${alias}.phone2 LIKE ${sqlString(`%${value}%`)})`
-      + ` OR ((${alias}.patient_status IS NULL OR ${alias}.patient_status <> 'MERGED') AND EXISTS (`
-      + `SELECT 1 FROM demographicExt dext WHERE dext.demographic_no = ${alias}.demographic_no`
-      + ` AND dext.key_val = 'demo_cell' AND dext.value LIKE ${sqlString(`%${value}%`)})))`,
+    // Pick a positive control from ordinary dial strings. Free-text notes and
+    // extension labels are not part of the substring used for this comparison.
+    seedValue: (row) => {
+      const base = String(row[0]).trim().replace(/;ext=\d+$/i, '');
+      return /^[+0-9 ()./-]+$/.test(base) ? base : '';
+    },
+    predicate: (alias, value) => {
+      const term = String(value).trim();
+      let digits = term.replace(/[^0-9]/g, '');
+      if (term.startsWith('011') && digits.length > 3) digits = digits.slice(3);
+      if (!digits) return '1 = 0';
+      if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+      const pattern = sqlString(`%${digits}%`);
+      const matches = (column) => `REGEXP_REPLACE(${column}, '[^0-9]', '') LIKE ${pattern}`;
+      return `((${matches(`${alias}.phone`)} OR ${matches(`${alias}.phone2`)})`
+        + ` OR ((${alias}.patient_status IS NULL OR ${alias}.patient_status <> 'MERGED') AND EXISTS (`
+        + `SELECT 1 FROM demographicExt dext WHERE dext.demographic_no = ${alias}.demographic_no`
+        + ` AND dext.key_val = 'demo_cell' AND ${matches('dext.value')})))`;
+    },
   },
   {
     name: 'search_address',
@@ -375,7 +375,7 @@ async function runSearch(page, mode, value, timeout, submit = 'active') {
   await keyword.type(String(value), { delay: 15 });
   const control = submit === 'active'
     ? form.locator('input[type="submit"]').first()
-    : form.locator(`input[type="button"][onclick^="search${submit}"]`).first();
+    : form.locator(`input[type="button"][data-record-click="search-${submit.toLowerCase()}"]`).first();
   await clickAndAwaitReload(page, control, { timeout, label: `the ${mode} search` });
 }
 
@@ -416,6 +416,18 @@ async function checkMode(page, sql, mode, inactive, timeout) {
     `Searching by ${mode.title} did not show ${missing.length} patient(s) it should have. `
     + 'The one legitimate cause is the Caisi program-domain '
     + 'restriction, which narrows results to the provider\'s own programs; anything else is a defect.');
+
+  if (mode.name === 'search_phone') {
+    // Reuse digits known to match an active patient. The same digits in a note
+    // must yield an empty results table, even when the fragment is short.
+    const note = 'room ' + String(seed.value).replace(/[^0-9]/g, '').slice(-4);
+    await runSearch(page, mode.name, note, timeout);
+    await page.locator('#patientResults').waitFor({ state: 'visible', timeout });
+    assert(await page.locator('#search-page input[name="keyword"]').inputValue() === note,
+      'The results page did not receive the typed note');
+    assert((await shownDemographicNumbers(page)).length === 0,
+      'Phone search returned patients for incidental digits in free text');
+  }
 
   return { mode: mode.name, title: mode.title, matched: shown.length };
 }

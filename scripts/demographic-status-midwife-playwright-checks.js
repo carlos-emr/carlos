@@ -57,7 +57,7 @@ async function workflow(s) {
         {context: s.context, recorder: s.recorder, label: 'status-search', timeout: 20000});
       await page.locator('#keyword, input[name="keyword"]').first().fill(marker);
       const button = mode === 'active' ? page.locator('input[type="submit"]').first()
-        : page.locator(`input[onclick*="${mode === 'inactive' ? 'searchInactive' : 'searchAll'}"]`).first();
+        : page.locator(`input[data-record-click="${mode === 'inactive' ? 'search-inactive' : 'search-all'}"]`).first();
       await ui.clickAndAwaitReload(page, button, {label: 'status patient search', timeout: 20000});
       const ids = await page.locator('a[title="Master Demographic File"]').evaluateAll(links => links.map(link => /demographic_no=(\d+)/.exec(link.getAttribute('onclick') || '')?.[1]));
       h.assert(ids.includes(patient) === (mode === 'all' || (mode === 'inactive') === expectedInactive), 'Status search returned incorrect primary patient membership');
@@ -102,7 +102,7 @@ async function workflow(s) {
   for (let index = 0; index < 3; index++) {
     const fixture = throwawayLoginFixture({sql, marker: 'FAKE-PW' + randomBytes(8).toString('hex'), provider: s.provider, testUser: s.config.testUser});
     s.cleanup(() => fixture.cleanup()); fixture.create(); providers.push(fixture.providerNo);
-    if (index < 2) sql.execute(`INSERT INTO secUserRole(provider_no,role_name,orgcd) VALUES (${h.sqlString(fixture.providerNo)},'midwife','')`);
+    if (index < 2) sql.execute(`INSERT INTO secUserRole(provider_no,role_name,orgcd,activeyn,lastUpdateDate) VALUES (${h.sqlString(fixture.providerNo)},'midwife','',1,NOW())`);
     else sql.execute(`DELETE FROM secUserRole WHERE provider_no=${h.sqlString(fixture.providerNo)} AND role_name='midwife'`);
   }
   // The hidden editor's options were rendered before the owned providers

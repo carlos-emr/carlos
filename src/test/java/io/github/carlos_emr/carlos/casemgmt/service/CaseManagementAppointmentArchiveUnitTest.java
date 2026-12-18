@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -41,7 +42,7 @@ class CaseManagementAppointmentArchiveUnitTest extends CarlosUnitTestBase {
         manager = spy(new CaseManagementManagerImpl());
         ReflectionTestUtils.setField(manager, "appointmentArchiveDao", archives);
         doNothing().when(manager).saveAndUpdateCaseIssues(anyList());
-        doNothing().when(manager).deleteTmpSave(any(), any(), any());
+        manager.setCaseManagementTmpSaveDao(mock(CaseManagementTmpSaveDao.class));
         doReturn("doctor").when(manager).getRoleName(any(), any());
         doReturn("signature").when(manager).getSignature(any(), any(), any(), any(), anyInt());
         appointment = new Appointment();

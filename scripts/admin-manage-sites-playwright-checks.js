@@ -112,14 +112,14 @@ async function workflow(s) {
   await step('Add New Site ▸ Save stores the new site and lists it', async () => {
     await frameNavigation(() => addNew().click(), 'the new site form');
     for (const [name, value] of [['site.name', marker], ['site.shortName', shortName], ['site.bgColor', '#C0FFEE'],
-      ['site.phone', '555-0100'], ['site.fax', '555-0101'], ['site.address', `${marker} street`], ['site.city', 'Testville'],
+      ['site.phone', '613-555-0100'], ['site.fax', '613-555-0101'], ['site.address', `${marker} street`], ['site.city', 'Testville'],
       ['site.postal', 'A1A 1A1']]) {
       await frame.locator(`input[name="${name}"]`).fill(value);
     }
     await frame.locator('input[name="site.status"]').check();
     await frame.locator('select[name="site.province"]').selectOption('ON');
     await frameNavigation(() => save().click(), 'the site list after Save');
-    h.assert(stored() === `${shortName} #C0FFEE 1 555-0100 ON`, `Save did not store the new site as entered: "${stored()}"`);
+    h.assert(stored() === `${shortName} #C0FFEE 1 +16135550100 ON`, `Save did not store the new site as entered: "${stored()}"`);
     h.assert(await siteLink().count() === 1, 'The site list does not show the saved site');
   });
 
@@ -130,14 +130,14 @@ async function workflow(s) {
       values[name] = await frame.locator(`input[name="${name}"]`).inputValue();
     }
     h.assert(JSON.stringify(values) === JSON.stringify({'site.name': marker, 'site.shortName': shortName,
-      'site.bgColor': '#C0FFEE', 'site.phone': '555-0100'}), `The site details do not show the stored values: ${JSON.stringify(values)}`);
+      'site.bgColor': '#C0FFEE', 'site.phone': '613-555-0100'}), `The site details do not show the stored values: ${JSON.stringify(values)}`);
     h.assert(await frame.locator('input[name="site.status"]').isChecked(), 'The site details do not show the site as active');
   });
 
   await step('Save after changing the telephone updates the same site', async () => {
-    await frame.locator('input[name="site.phone"]').fill('555-0199');
+    await frame.locator('input[name="site.phone"]').fill('613-555-0199');
     await frameNavigation(() => save().click(), 'the site list after the edit');
-    h.assert(stored() === `${shortName} #C0FFEE 1 555-0199 ON`, `The edit did not update the one owned site: "${stored()}"`);
+    h.assert(stored() === `${shortName} #C0FFEE 1 +16135550199 ON`, `The edit did not update the one owned site: "${stored()}"`);
   });
 
   await s.step('the site pages load their stylesheets', async () => {

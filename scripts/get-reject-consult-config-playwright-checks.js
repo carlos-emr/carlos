@@ -173,7 +173,7 @@ async function workflow(s, { select = validatePin() } = {}) {
     ids.svc = seedService(names.service, 'service');
     ids.spec = h.insertId(sql, `INSERT INTO professionalSpecialists
       (fName,lName,phone,fax,address,lastUpdated,institutionId,departmentId,hideFromView,deleted)
-      VALUES('FAKE',${q(marker)},'555-0150','555-0151','1 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
+      VALUES('FAKE',${q(marker)},'+16135550150','+16135550151','1 Synthetic Way',NOW(),0,0,0,0)`, 'consultant');
   }
   if (has('updateinstitution')) {
     ids.inst = h.insertId(sql, `INSERT INTO Institution(name) VALUES(${q(names.institution)})`, 'institution');

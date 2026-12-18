@@ -44,7 +44,8 @@ class ConsultationRequestUnitTest {
     void shouldUseLazyFetch_whenRelationshipMappingsInspected() throws Exception {
         assertThat(fetchType("professionalSpecialist")).isEqualTo(FetchType.LAZY);
         assertThat(fetchType("demographicContact")).isEqualTo(FetchType.LAZY);
-        assertThat(fetchType("lookupListItem")).isEqualTo(FetchType.EAGER);
+        assertThat(ConsultationRequest.class.getDeclaredField("lookupListItem")
+                .isAnnotationPresent(jakarta.persistence.Transient.class)).isTrue();
     }
 
     private static FetchType fetchType(String fieldName) throws NoSuchFieldException {

@@ -52,14 +52,11 @@ public class HL7A04Generator {
      */
     public boolean generateHL7A04(Demographic demo) {
         try {
-            // generate A04 HL7
-            HL7A04Data A04Obj = new HL7A04Data(demo);
-            A04Obj.save();
-            return true;
+            return new HL7A04Data(demo).save();
         } catch (Exception e) {
             // Return the failure so callers do not treat a silently-failed A04 export as success; the
             // demographic save itself is intentionally not rolled back (A04 export is best-effort).
-            logger.error("Unable to generate HL7 A04 file", e);
+            logger.error("Unable to generate HL7 A04 file: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(e));
             return false;
         }
     }

@@ -51,7 +51,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -151,11 +150,10 @@
             return;
         }
 %>
-<caisi:isModuleLoad moduleName="caisi" reverse="true">
+
     <%
         session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
-        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view" +
-        "&demographicNo=" + bean.demographicNo +
+        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo +
         "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) +
         "&providerNo=" + bean.providerNo +
         "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
@@ -167,8 +165,10 @@
         "&start_time=" + (bean.startTime != null ? bean.startTime : "") +
         "&apptProvider=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
         "&providerview=" + (bean.curProviderNo != null ? bean.curProviderNo : "") +
-        "&noteId=" + request.getParameter("noteId") +
-        (request.getParameter("noteId") != null ? "&forceNote=true" : "");
+        (request.getParameter("noteId") == null ? "" : "&noteId=" +
+            SafeEncode.forUriComponent(request.getParameter("noteId"))) +
+        // ChartSpace's notes frame (#4349): keep asking for the notes-only page.
+        (io.github.carlos_emr.carlos.chartspace.ChartViewRoute.notesOnlyRequested(request) ? "&chartspaceNotes=true" : "");
 
         if (request.getParameter("noteBody") != null)
             hrefurl += "&noteBody=" + request.getParameter("noteBody");
@@ -178,25 +178,11 @@
             return;
         }
     %>
-</caisi:isModuleLoad>
+
 
 <% } %>
 
 <%-- CAISI module redirect --%>
-<caisi:isModuleLoad moduleName="caisi">
-    <%
-        session.setAttribute("casemgmt_oscar_baseurl", request.getContextPath());
-        // The request-owned bean is not copied into the session: under this unkeyed name it was
-        // the last-entered chart's, and every reader asks for "casemgmt_oscar_bean" + patient.
-        String hrefurl = request.getContextPath() + "/casemgmt/ViewForward?action=view&demographicNo=" + bean.demographicNo + "&chartContext=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) + "&providerNo=" + bean.providerNo + "&providerName=" + URLEncoder.encode(bean.userName, StandardCharsets.UTF_8) +
-                (bean.oscarMsgID != null && !bean.oscarMsgID.isEmpty() ? "&msgId=" + SafeEncode.forUriComponent(bean.oscarMsgID) : "");
-        // Retired bookmarks must enter the modern chart before accepting typing.
-        if (!response.isCommitted()) {
-            response.sendRedirect(hrefurl);
-            return;
-        }
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-    %>
-</caisi:isModuleLoad>
+
 
 <%-- The legacy editor is retired; this view only forwards to the modern chart. --%>

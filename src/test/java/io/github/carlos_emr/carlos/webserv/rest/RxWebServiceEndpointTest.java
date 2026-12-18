@@ -723,6 +723,8 @@ class RxWebServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "legacyProjection", org.mockito.Mockito.mock(
                 io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class));
         injectDependency(service, "securityInfoManager", mockSecurityInfoManager);
+        org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
         injectDependency(service, "rxManager", mockRxManager);
         injectDependency(service, "drugConverter", mockDrugConverter);
         injectDependency(service, "prescriptionConverter", mockPrescriptionConverter);

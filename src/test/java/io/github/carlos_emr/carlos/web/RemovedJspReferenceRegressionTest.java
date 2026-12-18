@@ -128,7 +128,10 @@ class RemovedJspReferenceRegressionTest {
     @Test
     @DisplayName("Demographic edit view should encode patient controlled read-only fields")
     void shouldEncodePatientControlledReadOnlyFields_inDemographicEditViewJsp() throws IOException {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic/edit-view.jsp"));
+        Path directory = Path.of("src/main/webapp/WEB-INF/jsp/demographic");
+        String jsp = Files.readString(directory.resolve("edit-view.jsp"));
+        assertThat(Files.readString(directory.resolve("edit.jsp")))
+                .contains("<carlos:encode value=\"${requestScope.alert}\" context=\"html\"/>");
 
         assertThat(jsp)
                 .doesNotContain("<%=StringUtils.trimToEmpty(demographic.getTitle())%>")
@@ -161,7 +164,7 @@ class RemovedJspReferenceRegressionTest {
                 .doesNotContain("<%=demographic.getHcType() == null ? \"\" : demographic.getHcType() %>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getTitle()) %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getOfficialLanguage()) %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= countryCode.getCountryName() %>' context=\"html\"/>")
+                .contains("${carlos:forHtml(requestScope.selectedCountry.countryName)}")
                 .contains("<carlos:encode value='<%= sp_lang %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= sin %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty((String) relHash.get(\"relation\")) %>' context=\"html\"/>")
@@ -184,7 +187,6 @@ class RemovedJspReferenceRegressionTest {
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getPostal()) %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(ISO36612.getInstance().translateCodeToHumanReadableString(demographic.getResidentialProvince())) %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getResidentialPostal()) %>' context=\"html\"/>")
-                .contains("<carlos:encode value='<%= alert %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= demographic.getEmail() != null ? demographic.getEmail() : \"\" %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= demographic.getNewsletter() != null ? demographic.getNewsletter() : \"Unknown\" %>' context=\"html\"/>")
                 .contains("<carlos:encode value='<%= StringUtils.trimToEmpty(demographic.getHin()) %>' context=\"html\"/>")

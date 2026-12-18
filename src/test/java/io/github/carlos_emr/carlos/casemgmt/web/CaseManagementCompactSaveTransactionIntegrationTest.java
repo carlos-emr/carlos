@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -28,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
 import io.github.carlos_emr.carlos.casemgmt.model.*;
@@ -111,6 +113,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private ProgramManager programs;
     private AdmissionManager admissions;
     private MockedStatic<SpringUtils> beans;
+    private MockedStatic<CarlosProperties> configuration;
+    private CarlosProperties properties;
     private MockedStatic<RoleCache> roles;
     private MockedStatic<ProgramAccessCache> access;
     private final Map<String, ProgramAccess> readGrants = new HashMap<>();
@@ -190,7 +194,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ProgramProvider storedRole = membership(801L, "Stored doctor");
         when(programs.getProgramProvider("999998", "7")).thenReturn(originRole);
         when(programs.getProgramProvider("999998", "8")).thenReturn(storedRole);
-        when(programs.hasAccessBasedOnCurrentFacility(any(), anyInt())).thenReturn(true);
         target.setProgramManager(programs);
         ProgramProviderDAO memberships = mock(ProgramProviderDAO.class);
         when(memberships.getProgramProviderByProviderProgramId("999998", 7L)).thenReturn(List.of(originRole));
@@ -204,6 +207,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
         manager = (CaseManagementManager) proxy.getProxy();
+        properties = spy(CarlosProperties.getInstance());
+        doReturn(true).when(properties).isProgramsEnabled();
+        configuration = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+        configuration.when(CarlosProperties::getInstance).thenReturn(properties);
         beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
         beans.when(() -> SpringUtils.getBean(ProgramManager.class)).thenReturn(programs);
         beans.when(() -> SpringUtils.getBean(AdmissionManager.class)).thenReturn(admissions);
@@ -236,8 +243,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("issue0", "on");
         request.setParameter("hourOfEncounterTime", "2");
         request.setParameter("minuteOfEncounterTime", "17");
-        request.setParameter("hourOfEncTransportationTime", "1");
-        request.setParameter("minuteOfEncTransportationTime", "29");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
         LoggedInInfo login = mock(LoggedInInfo.class);
@@ -292,6 +297,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
     @AfterEach
     void removeOnlyOwnedFixtures() {
+        if (configuration != null) configuration.close();
         if (access != null) access.close();
         if (roles != null) roles.close();
         if (beans != null) beans.close();
@@ -452,6 +458,13 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @ParameterizedTest
     @CsvSource({"7,0", "7,01", "7,0.1", "0,0", "0,01", "0,0.1"})
     void shouldSaveANewCompactEditorInItsOriginProgram_forCanonicalClientIds(String origin, String id) throws Exception {
+        if ("0".equals(origin)) {
+            doReturn(false).when(properties).isProgramsEnabled();
+            tx().executeWithoutResult(status -> entityManager.createQuery("""
+                    update CaseManagementTmpSave draft set draft.noteId=0
+                    where draft.id in :draftIds and draft.providerNo='999998' and draft.demographicNo=1 and draft.programId=0
+                    """).setParameter("draftIds", draftIds).executeUpdate());
+        }
         original.setId(null);
         lock.setNoteId(0L);
         request.setParameter("nId", id);
@@ -532,15 +545,10 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote stored = entityManager.find(CaseManagementNote.class, originalId);
             stored.setHourOfEncounterTime(5);
             stored.setMinuteOfEncounterTime(6);
-            stored.setHourOfEncTransportationTime(7);
-            stored.setMinuteOfEncTransportationTime(8);
         });
         original.setHourOfEncounterTime(5);
         original.setMinuteOfEncounterTime(6);
-        original.setHourOfEncTransportationTime(7);
-        original.setMinuteOfEncTransportationTime(8);
-        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-                "hourOfEncTransportationTime", "minuteOfEncTransportationTime")) {
+        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime")) {
             if (blank) request.setParameter(field, "");
             else request.removeParameter(field);
         }
@@ -550,19 +558,18 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
-        assertDurations(saved, blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8);
+        assertDurations(saved, blank ? null : 5, blank ? null : 6);
         tx().executeWithoutResult(status -> assertDurations(caseManagementNoteDAO.getNote(saved.getId()),
-                blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8));
+                blank ? null : 5, blank ? null : 6));
         Snapshot after = snapshot();
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
-        assertDurations(original, 5, 6, 7, 8);
+        assertDurations(original, 5, 6);
     }
 
     @ParameterizedTest
     @CsvSource({"hourOfEncounterTime,not-a-duration", "minuteOfEncounterTime,not-a-duration",
-            "hourOfEncTransportationTime,not-a-duration", "minuteOfEncTransportationTime,not-a-duration",
             "hourOfEncounterTime,' '", "minuteOfEncounterTime,' 2'"})
     void shouldRefuseMalformedDurationBeforeWrites_andKeepTheSelectedEditor(String field, String value) throws Exception {
         request.setParameter(field, value);
@@ -579,7 +586,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private void assertTimes(CaseManagementNote note) {
-        assertDurations(note, 2, 17, 1, 29);
+        assertDurations(note, 2, 17);
     }
 
     @ParameterizedTest
@@ -587,8 +594,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     void shouldClearExplicitlyBlankFullSaveDurations_andPreserveAbsentFields(String operation, boolean blank) throws Exception {
         prepareFullSave(submittedText);
         seedFullSaveDurations();
-        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime",
-                "hourOfEncTransportationTime", "minuteOfEncTransportationTime")) {
+        for (String field : List.of("hourOfEncounterTime", "minuteOfEncounterTime")) {
             if (blank) request.setParameter(field, "");
             else request.removeParameter(field);
         }
@@ -601,9 +607,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CaseManagementNote saved = form.getCaseNote();
         assertThat(saved.getNote()).isEqualTo(submittedText);
         assertThat(saved.getProgram_no()).isEqualTo("8");
-        assertDurations(saved, blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8);
+        assertDurations(saved, blank ? null : 5, blank ? null : 6);
         tx().executeWithoutResult(status -> assertDurations(caseManagementNoteDAO.getNote(saved.getId()),
-                blank ? null : 5, blank ? null : 6, blank ? null : 7, blank ? null : 8));
+                blank ? null : 5, blank ? null : 6));
         Snapshot after = snapshot();
         assertThat(after.notes().getFirst()).isEqualTo(before.notes().getFirst());
         assertThat(after.issues()).isEqualTo(before.issues());
@@ -613,7 +619,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
     @ParameterizedTest
     @CsvSource({"save,hourOfEncounterTime,not-a-duration", "saveAndExit,minuteOfEncounterTime,not-a-duration",
-            "save,hourOfEncTransportationTime,not-a-duration", "saveAndExit,minuteOfEncTransportationTime,not-a-duration",
             "save,hourOfEncounterTime,' '", "saveAndExit,minuteOfEncounterTime,' 2'"})
     void shouldRefuseMalformedFullSaveDurationsBeforeSessionMutation_andPublishTheRawRecoveryDraft(
             String operation, String field, String value) throws Exception {
@@ -629,7 +634,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(snapshot()).isEqualTo(before);
         assertThat(form.getCaseNote()).isSameAs(original);
         assertThat(original.getNote()).isEqualTo(marker + " original");
-        assertDurations(original, 5, 6, 7, 8);
+        assertDurations(original, 5, 6);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(raw);
         assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("observationDateRejected")).isNull();
@@ -1124,7 +1129,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 return replacement.getId();
             });
             target.setIssueDAO(issueDAO);
-            request.setParameter("change_diagnosis_id", caseIssueId.toString());
+            request.setParameter("changeDiagnosisIssueId", caseIssueId.toString());
             request.setParameter("newIssueId", pendingLookupId.toString());
             action.setIssueCheckList(form.getIssueCheckList());
             CheckIssueBoxBean replacement = new CheckIssueBoxBean();
@@ -1477,6 +1482,40 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     @Test
+    void shouldClearDeletedLockAndSignalFailure_whenReplacementLookupFails() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenThrow(new IllegalStateException("lookup failed"));
+
+        assertThat(action.releaseNoteLock()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+    }
+
+    @Test
+    void shouldRetainConcurrentEditor_whenAnotherLockIsFoundDuringRelease() {
+        var session = request.getSession();
+        request.setParameter("noteId", originalId.toString());
+        var newEditor = new CasemgmtNoteLock();
+        var remaining = new CasemgmtNoteLock();
+        remaining.setProviderNo("999998");
+        remaining.setSessionId(session.getId());
+        remaining.setDemographicNo(1);
+        remaining.setNoteId(0L);
+        when(locks.removeForSession("999998", 1, originalId, session.getId())).thenReturn(1);
+        when(locks.findBySession(session.getId())).thenAnswer(invocation -> {
+            assertThat(Thread.holdsLock(org.springframework.web.util.WebUtils.getSessionMutex(session))).isFalse();
+            assertThat(session.getAttribute("casemgmtNoteLock1")).isNull();
+            session.setAttribute("casemgmtNoteLock1", newEditor);
+            return List.of(remaining);
+        });
+
+        assertThat(action.releaseNoteLock()).isNull();
+        assertThat(session.getAttribute("casemgmtNoteLock1")).isSameAs(newEditor);
+    }
+
+    @Test
     void shouldKeepTheOpenNotesLockCached_whenAnAbandonedSwitchReleasesTheNoteItTook() {
         CaseManagementNote other = anotherStoredNote();
         long now = System.currentTimeMillis();
@@ -1739,6 +1778,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
+        if (cleanup) next.setParameter("encounterDraftEditor", ChartEditorForms.openPage(request, "1"));
         CaseManagementEntry2Action editor = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
         editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
@@ -2254,14 +2294,11 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             entityManager.flush();
             return stored.getId();
         });
-        io.github.carlos_emr.CarlosProperties properties = spy(io.github.carlos_emr.CarlosProperties.getInstance());
-        doReturn(true).when(properties).isCaisiLoaded();
         var securityRoles = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
         when(securityRoles.findAllNames()).thenReturn(List.of("doctor"));
         target.setSecRoleDao(securityRoles);
         target.setProgramAccessDAO(mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO.class));
-        try (var configuration = mockStatic(io.github.carlos_emr.CarlosProperties.class, CALLS_REAL_METHODS)) {
-            configuration.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(properties);
+        try {
             if ("stale".equals(scenario)) {
                 tx().executeWithoutResult(status -> {
                     CaseManagementNote concurrent = original.copyForRevision();
@@ -2279,8 +2316,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     entityManager.flush();
                     assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId)).isNull();
                     CaseManagementCPP written = cpps.getCPP("1");
-                    assertThat(written.getOngoingConcerns()).doesNotContain("Compact transaction issue");
-                    assertThat(written.getMedicalHistory()).doesNotContain("Compact transaction issue");
                     assertThat(written.getReminders()).isEqualTo(marker + " retained reminder");
                     assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
                     throw failure;
@@ -2294,8 +2329,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 tx().executeWithoutResult(status -> {
                     assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId)).isNull();
                     CaseManagementCPP committed = cpps.getCPP("1");
-                    assertThat(committed.getOngoingConcerns()).doesNotContain("Compact transaction issue");
-                    assertThat(committed.getMedicalHistory()).doesNotContain("Compact transaction issue");
+                    assertThat(committed.getOngoingConcerns()).isEqualTo("Compact transaction issue\n");
                     assertThat(committed.getReminders()).isEqualTo(marker + " retained reminder");
                 });
                 assertThat(snapshot().notes()).hasSize(2);
@@ -2408,20 +2442,14 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote stored = entityManager.find(CaseManagementNote.class, originalId);
             stored.setHourOfEncounterTime(5);
             stored.setMinuteOfEncounterTime(6);
-            stored.setHourOfEncTransportationTime(7);
-            stored.setMinuteOfEncTransportationTime(8);
         });
         original.setHourOfEncounterTime(5);
         original.setMinuteOfEncounterTime(6);
-        original.setHourOfEncTransportationTime(7);
-        original.setMinuteOfEncTransportationTime(8);
     }
 
-    private void assertDurations(CaseManagementNote note, Integer hours, Integer minutes, Integer transportHours, Integer transportMinutes) {
+    private void assertDurations(CaseManagementNote note, Integer hours, Integer minutes) {
         assertThat(note.getHourOfEncounterTime()).isEqualTo(hours);
         assertThat(note.getMinuteOfEncounterTime()).isEqualTo(minutes);
-        assertThat(note.getHourOfEncTransportationTime()).isEqualTo(transportHours);
-        assertThat(note.getMinuteOfEncTransportationTime()).isEqualTo(transportMinutes);
     }
 
     private void setSigned(boolean signed) {

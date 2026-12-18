@@ -80,7 +80,7 @@ public class FrmAdfV2Record extends FrmRecord {
                     props.setProperty(
                             "pg1_age",
                             String.valueOf(UtilDateUtilities.calcAge(date)));
-                    props.setProperty("c_phone", Misc.getString(rs, "phone"));
+                    props.setProperty("c_phone", patientPhone(rs, "phone"));
                     props.setProperty(
                             "sigDate",
                             UtilDateUtilities.DateToString(

@@ -44,6 +44,7 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    "scripts/ci/installed_o19_manifests.py",
     ".github/workflows/deb-packages.yml",
     ".github/workflows/publish-release.yml",
 })

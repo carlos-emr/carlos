@@ -227,6 +227,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         registerMock(NioFileManager.class, Mockito.mock(NioFileManager.class));
 
         // Security manager returns true for all privilege checks in unit tests
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(true);
         lenient().when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any()))
             .thenReturn(true);
 
@@ -377,6 +379,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
      */
     private Object[] buildResponseSearchRow(Integer responseId) {
         ConsultationResponse response = createResponseWithId(responseId);
+        response.setDemographicNo(TEST_DEMOGRAPHIC_NO);
 
         ProfessionalSpecialist specialist = new ProfessionalSpecialist();
         Demographic demographic = new Demographic();
@@ -573,6 +576,17 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     @Tag("create")
     @Tag("update")
     class SaveConsultationRequest {
+
+        @Test
+        void shouldKeepAnUnchangedSpecialistPhone_whenMergingItsConsultationRequest() {
+            var specialist = new ProfessionalSpecialist(37);
+            org.springframework.test.util.ReflectionTestUtils.setField(specialist, "phoneNumber", "604 555 0100");
+            var request = createRequestWithId(TEST_REQUEST_ID);
+            request.setProfessionalSpecialist(specialist);
+            consultationManager.saveConsultationRequest(mockLoggedInInfo, request);
+            verify(mockConsultRequestDao).merge(request);
+            assertThat(request.getProfessionalSpecialist().phoneNumberAsNumber().stored()).isEqualTo("604 555 0100");
+        }
 
         @Test
         @DisplayName("should persist new request when ID is null")
@@ -2046,6 +2060,22 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldArchiveOnce_afterRenderingTheLockedBatch(@TempDir Path tempDir) throws Exception {
+            var actor = Mockito.mock(LoggedInInfo.class);
+            var batch = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
+            when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
+            when(eReferAttachmentDao.lockOldestByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenReturn(batch).thenReturn(null);
+            when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any())).thenReturn(Set.of(10));
+            when(documentAttachmentManager.renderDocument(actor, DocumentType.DOC, 10))
+                    .thenReturn(Files.write(tempDir.resolve("doc.pdf"), new byte[]{1, 2}));
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO)).hasSize(1);
+            assertThat(batch.isArchived()).isTrue();
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO)).isEmpty();
+            verify(eReferAttachmentDao).merge(batch);
+        }
+
+        @Test
         @DisplayName("should render only attachments owned by the requested patient")
         void shouldRenderOnlyOwnedAttachments_whenQueueContainsForeignIds(@TempDir Path tempDir) throws Exception {
             Path pdf = Files.write(tempDir.resolve("doc.pdf"), "%PDF-1.4".getBytes());
@@ -2059,6 +2089,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             List<ConsultationAttachment> result = consultationManager.getEReferAttachments(
                     Mockito.mock(LoggedInInfo.class), null, null, TEST_DEMOGRAPHIC_NO);
 
+            assertThat(attachment.isArchived()).isFalse();
+            verify(eReferAttachmentDao, never()).merge(any());
             assertThat(result).extracting(ConsultationAttachment::getId).containsExactly(10);
             verify(documentAttachmentManager, never()).renderDocument(any(LoggedInInfo.class), eq(DocumentType.DOC), eq(999));
             verify(documentAttachmentManager, never()).renderDocument(any(LoggedInInfo.class), eq(DocumentType.LAB), eq(20));
@@ -2099,5 +2131,52 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                     .isInstanceOf(SecurityException.class);
             Mockito.verifyNoInteractions(eReferAttachmentDao, documentAttachmentManager, ownershipService);
         }
+    }
+
+    @Test
+    void shouldExcludeRestrictedPatients_fromBothConsultationSearches() {
+        var requestFilter = new ConsultationRequestSearchFilter();
+        var responseFilter = new ConsultationResponseSearchFilter();
+        when(mockConsultRequestDao.search(requestFilter))
+                .thenReturn(java.util.Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, new Date())));
+        when(mockConsultResponseDao.search(responseFilter))
+                .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, TEST_DEMOGRAPHIC_NO)).thenReturn(false);
+        assertThat(consultationManager.search(mockLoggedInInfo, requestFilter)).isEmpty();
+        assertThat(consultationManager.search(mockLoggedInInfo, responseFilter)).isEmpty();
+    }
+
+    @Test
+    void shouldCountOnlyVisiblePatients_andLoadOnlyTheRequestedPage() {
+        var requests = new ConsultationRequestSearchFilter();
+        var responses = new ConsultationResponseSearchFilter();
+        requests.setStartIndex(20);
+        responses.setStartIndex(20);
+        requests.setNumToReturn(1);
+        responses.setNumToReturn(1);
+        int excluded = TEST_DEMOGRAPHIC_NO + 1;
+        List<Object[]> counts = List.of(new Object[]{TEST_DEMOGRAPHIC_NO, 201L}, new Object[]{excluded, 80L});
+        var snapshot = Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(snapshot.hasPrivilege(eq("_con"), eq("r"), anyString())).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO)).thenReturn(true);
+        when(mockConsultRequestDao.countsByPatient(requests)).thenReturn(counts);
+        when(mockConsultResponseDao.countsByPatient(responses)).thenReturn(counts);
+        when(mockConsultRequestDao.search(requests, List.of(excluded)))
+                .thenReturn(java.util.Collections.singletonList(buildRequestSearchRow(TEST_REQUEST_ID, new Date())));
+        when(mockConsultResponseDao.search(responses, List.of(excluded)))
+                .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
+        var first = consultationManager.searchPage(mockLoggedInInfo, requests);
+        var second = consultationManager.searchPage(mockLoggedInInfo, responses);
+        verify(mockSecurityInfoManager, Mockito.times(2)).readOnlySnapshot(eq(mockLoggedInInfo), any());
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO);
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(excluded);
+        verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt());
+        assertThat(first.total()).isEqualTo(201);
+        assertThat(second.total()).isEqualTo(201);
+        assertThat(first.items()).hasSize(1);
+        assertThat(second.items()).hasSize(1);
+        assertThat(requests.getStartIndex()).isEqualTo(20);
+        assertThat(responses.getStartIndex()).isEqualTo(20);
     }
 }

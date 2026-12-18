@@ -39,6 +39,7 @@ import jakarta.persistence.Query;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
 import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter.SORTMODE;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -54,7 +55,7 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
 
     @Override
     public int getConsultationCount2(ConsultationRequestSearchFilter filter) {
-        QueryWithParams queryWithParams = buildSearchQuery(filter, true);
+        QueryWithParams queryWithParams = buildSearchQuery(filter, true, false, List.of());
         MiscUtils.getLogger().info("sql=" + queryWithParams.sql);
         Query query = entityManager.createQuery(queryWithParams.sql);
         setQueryParameters(query, queryWithParams);
@@ -65,12 +66,28 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
 
     @Override
     public List<Object[]> search(ConsultationRequestSearchFilter filter) {
-        QueryWithParams queryWithParams = buildSearchQuery(filter, false);
+        return search(filter, List.of());
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Object[]> countsByPatient(ConsultationRequestSearchFilter filter) {
+        var spec = buildSearchQuery(filter, true, true, List.of());
+        Query query = entityManager.createQuery(spec.sql);
+        setQueryParameters(query, spec);
+        return query.getResultList();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Object[]> search(ConsultationRequestSearchFilter filter, List<Integer> excludedPatients) {
+        QueryWithParams queryWithParams = buildSearchQuery(filter, false, false, excludedPatients);
         MiscUtils.getLogger().info("sql=" + queryWithParams.sql);
         Query query = entityManager.createQuery(queryWithParams.sql);
         setQueryParameters(query, queryWithParams);
-        query.setFirstResult(filter.getStartIndex());
-        query.setMaxResults(filter.getNumToReturn());
+        if (!excludedPatients.isEmpty()) query.setParameter("excludedPatients", excludedPatients);
+        query.setFirstResult(Math.max(0, filter.getStartIndex()));
+        query.setMaxResults(Math.max(0, filter.getNumToReturn()));
         return query.getResultList();
     }
 
@@ -84,12 +101,22 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
                 FROM ConsultationRequest cr
                 LEFT JOIN FETCH cr.professionalSpecialist
                 LEFT JOIN FETCH cr.demographicContact
-                LEFT JOIN FETCH cr.lookupListItem
                 WHERE cr.id = :id
                 """, ConsultationRequest.class);
         query.setParameter("id", id);
         List<ConsultationRequest> results = query.getResultList();
-        return results.isEmpty() ? null : results.get(0);
+        if (results.isEmpty()) return null;
+        ConsultationRequest request = results.getFirst();
+        String instructions = request.getAppointmentInstructions();
+        if (instructions != null && !instructions.isBlank()) {
+            var items = entityManager.createQuery("""
+                    SELECT item FROM LookupList list JOIN list.items item
+                    WHERE list.name = 'consultApptInst' AND item.value = :instructions
+                    """, LookupListItem.class)
+                    .setParameter("instructions", instructions).setMaxResults(2).getResultList();
+            request.setLookupListItem(items.size() == 1 ? items.getFirst() : null);
+        }
+        return request;
     }
 
     private static class QueryWithParams {
@@ -111,11 +138,12 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private QueryWithParams buildSearchQuery(ConsultationRequestSearchFilter filter, boolean selectCountOnly) {
+    private QueryWithParams buildSearchQuery(ConsultationRequestSearchFilter filter, boolean selectCountOnly,
+            boolean groupByPatient, List<Integer> excludedPatients) {
         QueryWithParams queryWithParams = new QueryWithParams();
         
         StringBuilder sql = new StringBuilder(
-                "select " + (selectCountOnly ? "count(*)" : "cr,specialist,cs,d,p") +
+                "select " + (groupByPatient ? "cr.demographicId, count(*)" : selectCountOnly ? "count(*)" : "cr,specialist,cs,d,p") +
                         " from ConsultationRequest cr left outer join cr.professionalSpecialist specialist join Demographic d on d.demographicNo = cr.demographicId left join ConsultationServices cs on cs.id = cr.serviceId"
                         +
                         " left outer join d.provider p where 1 = 1 ");
@@ -207,10 +235,14 @@ public class ConsultRequestDaoImpl extends AbstractDaoImpl<ConsultationRequest> 
         } else if (SORTMODE.Urgency.equals(filter.getSortMode())) {
             orderBy = "cr.urgency " + orderDir;
         }
+        if (!excludedPatients.isEmpty()) {
+            sql.append(" AND cr.demographicId NOT IN (:excludedPatients) ");
+        }
+        if (groupByPatient) sql.append(" GROUP BY cr.demographicId");
         // Skip ORDER BY for count queries - meaningless and causes SQL errors in strict mode
         if (!selectCountOnly) {
             orderBy = " ORDER BY " + orderBy;
-            sql.append(orderBy);
+            sql.append(orderBy).append(", cr.id");
         }
         queryWithParams.sql = sql.toString();
         return queryWithParams;

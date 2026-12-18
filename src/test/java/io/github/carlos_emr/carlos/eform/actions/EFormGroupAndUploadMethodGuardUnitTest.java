@@ -7,8 +7,9 @@ package io.github.carlos_emr.carlos.eform.actions;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action;
 import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -56,6 +58,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private EFormGroupDao eFormGroupDao;
     private EFormDataDao eFormDataDao;
+    private EFormInstanceService instanceService;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -67,6 +70,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         eFormGroupDao = createAndRegisterMock(EFormGroupDao.class);
         eFormDataDao = createAndRegisterMock(EFormDataDao.class);
+        instanceService = createAndRegisterMock(EFormInstanceService.class);
         createAndRegisterMock(EFormDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
         request = new MockHttpServletRequest("POST", "/carlos/eform/action");
@@ -112,7 +116,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
-        verifyNoInteractions(securityInfoManager, eFormGroupDao, eFormDataDao);
+        verifyNoInteractions(securityInfoManager, eFormGroupDao, eFormDataDao, instanceService);
     }
 
     @Test
@@ -140,13 +144,29 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(new RemoveFromGroup2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(eFormGroupDao).deleteByNameAndFormId("FAKE-GROUP", 42);
 
-        EFormData existing = new EFormData();
-        existing.setCurrent(true);
-        when(eFormDataDao.find(99)).thenReturn(existing);
         request.setParameter("fdid", "99");
         assertThat(new RemEForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(existing.isCurrent()).isFalse();
-        verify(eFormDataDao).merge(existing);
+        verify(instanceService).delete(loggedInInfo, 99);
+        verifyNoInteractions(eFormDataDao);
+    }
+
+    @Test
+    void shouldRefuseInvalidOrStaleDeletes_whenPostingFromTheFormList() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
+        var action = new RemEForm2Action();
+        request.setParameter("fdid", "invalid");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(eFormDataDao, instanceService);
+
+        doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
+                .when(instanceService).delete(loggedInInfo, 99);
+        request.setParameter("fdid", "99");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(instanceService).delete(loggedInInfo, 99);
+        verifyNoInteractions(eFormDataDao);
+        org.mockito.Mockito.verifyNoMoreInteractions(instanceService);
     }
 
     @Test
@@ -157,6 +177,7 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
+        verifyNoInteractions(eFormDataDao, instanceService);
     }
 
     @ParameterizedTest

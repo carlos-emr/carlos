@@ -29,7 +29,7 @@ class LifecycleBaselineTest(unittest.TestCase):
         candidate = candidate_cli(document)
         predecessors = [row['cliVersion'] for row in required_baselines(document)]
         self.assertEqual(predecessors, ['1.3.1', '1.3.0', '1.3.5', '1.3.7'])
-        self.assertEqual(candidate['version'], '1.4.1')
+        self.assertEqual(candidate['version'], '1.5.2')
         self.assertNotIn(candidate['version'], predecessors)
         predecessor = next(row for row in document['assets'] if row['name'].startswith('carlos-ctl_'))
         self.assertNotEqual(candidate['sha256'], predecessor['sha256'])

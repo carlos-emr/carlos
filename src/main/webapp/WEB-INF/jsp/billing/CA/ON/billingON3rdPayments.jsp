@@ -285,6 +285,12 @@
 </c:if>
 </security:oscarSec>
 
+<%-- Asking the patient to pay through the portal: renders nothing unless the portal is configured
+     and the user holds the portal payment object for this invoice's patient. --%>
+<jsp:include page="/WEB-INF/jsp/billing/CA/ON/billingONPortalPaymentRequest.jsp">
+    <jsp:param name="portalPaymentBillingNo" value="${paymentsViewModel.billingNo}"/>
+</jsp:include>
+
 <table border=0 cellspacing=0 cellpadding=0 width="100%">
     <tr bgcolor="#CCCCFF">
         <th><font face="Helvetica">PAYMENTS LIST</font></th>
@@ -337,8 +343,8 @@
 </table>
 
 <c:if test="${paymentsViewModel.amountsUnconfirmed}">
-    <p>Some payments recorded before this invoice was imported show no amount, because their
-        amounts cannot be confirmed from the stored records. The balances include them.</p>
+    <p>Some payments show no amount, because their amounts cannot be confirmed from the stored
+        records. The balances include them.</p>
 </c:if>
 
 <c:forEach var="errMsg" items="${paymentsViewModel.errors}">

@@ -45,4 +45,7 @@ public interface AppointmentSearchDao extends AbstractDao<AppointmentSearch> {
 
     public AppointmentSearch findForProvider(String providerNo);
 
+    /** Lock the active configuration until the enclosing booking transaction completes. */
+    AppointmentSearch lockForBooking(String providerNo);
+
 }

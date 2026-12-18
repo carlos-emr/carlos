@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "ef67e2265df8eb2534e5334ae63e82ffb6fda54b"
+  },
+  "evidenceSha256": "c5ebc025bd887eb29058c6ef0c2fc024d054d1ddf4a512054c7add6870bfa6dd"
+}

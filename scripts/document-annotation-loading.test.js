@@ -26,6 +26,7 @@ function viewer(randomValue = .5) {
     image.parentNode = wrap;
     images.push(image); wraps.push(wrap);
   }
+  const buttons = {btnZoomIn: {}, btnZoomOut: {}};
   const status = {appendChild() {}};
   const pages = {style: {setProperty() {}}, querySelectorAll: selector => selector === '.page' ? wraps : images};
   const context = {Math: math, window: {CARLOS_ANNOTATE: {contextPath: '/carlos', docId: '42'}, innerHeight: 720,
@@ -33,7 +34,7 @@ function viewer(randomValue = .5) {
     clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cancelled = true; }}, URL: {
     createObjectURL: () => `blob:test-${Math.random()}`, revokeObjectURL: url => revoked.push(url),
   }, document: {
-    getElementById: id => id === 'pages' ? pages : status, addEventListener() {}, createElement: () => ({}),
+    getElementById: id => id === 'pages' ? pages : buttons[id] || status, addEventListener() {}, createElement: () => ({}),
   }, fetch(url, options) {
     if (synchronousFailure) { synchronousFailure = false; throw new Error('dispatch failure'); }
     return new Promise((resolve, reject) => {
@@ -51,7 +52,7 @@ function viewer(randomValue = .5) {
     active: () => documentRequestsInFlight
   };})();`), context);
   const api = context.window.testViewer;
-  return {api, images, requests, words, saves, status, frames, timers, revoked,
+  return {api, buttons, images, requests, words, saves, status, frames, timers, revoked,
     failDispatch() { synchronousFailure = true; },
     scrollTo(page) { images.forEach((image, index) => { image.top = (index + 1 - page) * 1100; }); },
     frame() { const pending = frames.splice(0); pending.forEach(callback => callback()); },
@@ -84,6 +85,15 @@ test('rapid highlight scrolling bounds combined image and text requests and resu
   await flushPromises(); v.frame(); await flushPromises();
   assert.equal(v.api.active(), 4);
   assert.ok(v.requests.some(request => request.page === 12));
+});
+
+test('zoom disables the button at each limit and enables both between limits', () => {
+  const {api, buttons} = viewer();
+  for (const [step, atMin, atMax] of [[1, false, false], [1, false, true], [-1, false, false], [-1, true, false]]) {
+    api.zoom(step);
+    assert.equal(buttons.btnZoomIn.disabled, atMax);
+    assert.equal(buttons.btnZoomOut.disabled, atMin);
+  }
 });
 
 test('zoom retains in-flight permits and replaces only after completion with the newest resolution', async () => {

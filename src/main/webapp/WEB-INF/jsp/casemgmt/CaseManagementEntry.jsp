@@ -46,7 +46,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -249,6 +248,10 @@
                     legacyAutosavePending = false;
                     if (legacyAutosaveStopped) return;
                     if (legacyAutosaveAcknowledged(xhr, autosaveUrl)) {
+                        var draftId = xhr.getResponseHeader('X-Carlos-Encounter-Draft-Id');
+                        if (/^[1-9]\d*$/.test(draftId || '')) {
+                            document.forms.caseManagementEntryForm.elements.encounterDraftId.value = draftId;
+                        }
                         showLegacyAutosaveStatus('saved', '${carlos:forJavaScriptBlock(draftSavedLabel)}');
                     } else if (xhr.status === 409 && xhr.getResponseHeader('X-Carlos-Note-Lock-Lost') === 'true') {
                         // Only a confirmed loss stops autosave. An unmarked 409 (a session handoff
@@ -274,7 +277,9 @@
                 var noteId = '<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="javaScriptBlock"/>';<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
                 var programId = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request)) %>';
                 var chartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
-                XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "method=autosave&demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(obj.value));
+                XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "method=autosave&demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(obj.value)
+                        + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value)
+                        + "&encounterDraftEditor=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftEditor.value));
             } else {
                 showLegacyAutosaveStatus('failed', '${carlos:forJavaScriptBlock(draftSaveFailedLabel)}');
                 setTimer();
@@ -286,7 +291,17 @@
             if (legacyNoteLockOwned && !legacyAutosaveStopped) legacyAutosaveTimer = setTimeout(autoSave, 60000);
         }
 
-        window.addEventListener('pagehide', function () {
+        window.addEventListener('pagehide', function (event) {
+            var editor = document.forms.caseManagementEntryForm;
+            var token = editor?.elements['CSRF-TOKEN']?.value;
+            var context = editor?.elements.chartContext?.value;
+            var text = document.getElementById('caseNote_note');
+            if (event && !event.persisted && context && token && !legacyAutosavePending && text && text.value === text.defaultValue) {
+                navigator.sendBeacon(editor.action, new URLSearchParams({
+                    method: 'cleanup', demographicNo: editor.elements.demographicNo.value, chartContext: context,
+                    encounterDraftEditor: editor.elements.encounterDraftEditor.value, 'CSRF-TOKEN': token
+                }));
+            }
             if (!legacyAutosaveStopped) legacyAutosaveSuspended = true;
             legacyAutosaveStopped = true;
             clearTimeout(legacyAutosaveTimer);
@@ -521,6 +536,10 @@
         <input type="hidden" name="caseNote.program_no" value="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="method" value="save"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+        <input type="hidden" name="encounterDraftEditor"
+               value="<carlos:encode value='<%= io.github.carlos_emr.carlos.casemgmt.common.ChartEditorForms.openPage(request, demographicNo) %>' context="htmlAttribute"/>">
+
         <%-- The Edit attempt this editor continues (#6132): filled once editing starts, so a Save that
              renders the page again keeps it for Cancel. --%>
         <input type="hidden" name="editAttempt" id="editAttemptField" value=""/>
@@ -734,7 +753,7 @@
                 <td class="fieldValue"><input type="checkbox" id="note-include-issues" name="includeIssue" disabled data-note-lock-edit onchange="setChangeFlag(true);"/></td>
             </tr>
 
-            <caisi:isModuleLoad moduleName="TORONTO_RFQ" reverse="true">
+
                 <c:if test="${param.from=='casemgmt' || requestScope.from=='casemgmt'}">
                     <c:url value="${requestScope.billing_url}" var="url"/>
                     <caisirole:SecurityAccess accessName="billing" accessType="access"
@@ -751,7 +770,7 @@
                         </tr>
                     </caisirole:SecurityAccess>
                 </c:if>
-            </caisi:isModuleLoad>
+
 
             <tr>
                 <td class="fieldValue" colspan="2">

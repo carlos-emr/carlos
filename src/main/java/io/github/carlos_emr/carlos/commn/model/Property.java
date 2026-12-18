@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import java.util.Objects;
+
 import org.apache.commons.lang3.StringUtils;
 
 import jakarta.persistence.*;
@@ -47,6 +51,7 @@ public class Property extends AbstractModel<Integer> implements Serializable {
     public enum PROPERTY_VALUE {clinicdefault}
 
     public Property() {
+        assign(null, null);
     }
 
     public Property(String name) {
@@ -56,10 +61,12 @@ public class Property extends AbstractModel<Integer> implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
+    @Access(AccessType.FIELD)
     private String name;
     // TEXT since the email footer migration (V1.0.79): formatted email footers live here. The length
     // mirrors it so the H2 test schema, built from the entities, holds what MariaDB holds.
     @Column(length = 65535)
+    @Access(AccessType.FIELD)
     private String value;
 
     @Column(name = "provider_no")
@@ -75,15 +82,33 @@ public class Property extends AbstractModel<Integer> implements Serializable {
     }
 
     public void setName(String name) {
-        this.name = StringUtils.trimToNull(name);
+        assign(StringUtils.trimToNull(name), value);
     }
 
     public String getValue() {
-        return (value);
+        return PhoneColumn.shownKeyValue("property", name, value);
     }
 
     public void setValue(String value) {
-        this.value = StringUtils.trimToNull(value);
+        assign(name, value);
+    }
+
+    /** The number under this key, or empty for extensions, settings and free text. */
+    public PhoneNumber valueAsNumber() {
+        return PhoneColumn.numberForKey("property", name, value);
+    }
+
+    private void assign(String name, String typed) {
+        String current = Objects.equals(this.name, name) ? this.value : null;
+        this.name = name;
+        if (!io.github.carlos_emr.carlos.phone.PhoneFields.isContactKey("property", name)) {
+            this.value = StringUtils.trimToNull(typed);
+            return;
+        }
+        String assigned = PhoneColumn.assignKeyValue("property", name, current, typed);
+        // This writer historically cleared to SQL NULL. Preserve an existing blank on postback.
+        this.value = name != null && StringUtils.isBlank(assigned) && !Objects.equals(current, assigned)
+                ? null : assigned;
     }
 
     public String getProviderNo() {

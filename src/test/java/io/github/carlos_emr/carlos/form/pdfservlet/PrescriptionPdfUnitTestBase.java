@@ -222,6 +222,7 @@ public abstract class PrescriptionPdfUnitTestBase extends CarlosUnitTestBase {
 
     protected void stubActiveFaxConfig() {
         FaxConfig config = new FaxConfig();
+        config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setFaxNumber("4165553434");
         config.setFaxUser("fax-user");
         config.setSenderEmail("fax@example.invalid");

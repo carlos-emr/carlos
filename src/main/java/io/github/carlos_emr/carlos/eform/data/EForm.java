@@ -41,8 +41,10 @@ import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
 import org.jsoup.select.Elements;
 import org.owasp.encoder.Encode;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -104,6 +106,7 @@ public class EForm extends EFormBase {
     private static final String NAME_ATTRIBUTE = "name";
     /** The named elements a save writes submitted values into, as it always has. */
     private static final String VALUE_FIELDS = "input[name], select[name], textarea[name], div[name]";
+    private static final String CHECKED_ATTRIBUTE = "checked";
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
@@ -128,10 +131,37 @@ public class EForm extends EFormBase {
      * bundle that carries the compat shim, like every other pre-3.x alias, not to bare 3.7.1: code
      * written for 1.x/2.x calls APIs 3.x removed. Exact versions only, matched with the context
      * path, {@code ..} or no prefix, so an unknown build still 404s visibly.
+     *
+     * <p>{@code /js/jquery-1.9.1.min.js} is OSCAR 19's own bundled copy: the OSCAR 19 "Rourke Baby
+     * Record" eForm (Rourke 2014, script {@code rbr2014.js}) loads {@code ../js/jquery-1.9.1.min.js},
+     * and without it the form's {@code start()} never hides its resource panels.</p>
      */
     private static final java.util.List<String> LEGACY_LIBRARY_JQUERY_PATHS = java.util.List.of(
             "/library/jquery/jquery-2.2.4.min.js",
-            "/library/jquery/jquery-1.4.2.js");
+            "/library/jquery/jquery-1.4.2.js",
+            "/js/jquery-1.9.1.min.js");
+
+    /**
+     * Webapp-relative Prototype.js paths legacy clinic eForms load. CARLOS no longer ships
+     * Prototype; these are aliased to {@link #PROTOTYPE_COMPAT_PATH}, the vanilla-JS shim that
+     * provides the Prototype API legacy CARLOS code still calls ({@code $}, {@code $$},
+     * {@code Element#show/hide/update/setStyle/next}, {@code Enumerable#each}). Exact paths only,
+     * matched with the context path, {@code ..} or no prefix: an unrecognised Prototype copy still
+     * 404s visibly.
+     *
+     * <p>Observed in the OSCAR 19 "Rourke Baby Record" eForm (Rourke 2014), which loads
+     * {@code ../share/javascript/prototype.js}.</p>
+     */
+    private static final java.util.List<String> LEGACY_PROTOTYPE_PATHS = java.util.List.of(
+            "/share/javascript/prototype.js");
+
+    /**
+     * Prototype compatibility shim served in place of {@link #LEGACY_PROTOTYPE_PATHS}. The
+     * {@code legacyEform=1} flag makes the shim take over {@code $} the way real Prototype.js did:
+     * CARLOS's eForm pages load jQuery into {@code $} ahead of the form's own scripts, and without
+     * the takeover the form's {@code $('id')} calls would reach jQuery and silently do nothing.
+     */
+    private static final String PROTOTYPE_COMPAT_PATH = "/share/javascript/prototype-compat.js?legacyEform=1";
 
     /**
      * Public CDN jQuery URLs observed in the shared-eForm corpus, aliased to the local bundle by
@@ -355,7 +385,9 @@ public class EForm extends EFormBase {
      * <p>{@code values} carries one value per name, which is all a text input, textarea, radio
      * group or single select can hold. A {@code <select multiple>} submits one value per chosen
      * option under the same name, so the caller may also pass every value it received in
-     * {@code submittedValues}; a name missing from that map falls back to its single value.</p>
+     * {@code submittedValues}; a name missing from that map falls back to its single value. An
+     * empty list clears every option of a {@code <select multiple>}; a single select given an
+     * empty list still takes its single value.</p>
      *
      * <p>The form is parsed once, every value is written into the parsed document, and the
      * document becomes text again once, at the end. A field is an {@code input}, {@code select},
@@ -377,6 +409,21 @@ public class EForm extends EFormBase {
      * @throws NullPointerException when this eForm has no HTML, as when its template was not found
      */
     public void setValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, false);
+    }
+
+    /**
+     * Renders REST instance fields against the controls submitted by the chart's save form.
+     * @param names exact field names in submission order
+     * @param values parallel list of field values
+     * @param submittedValues all selected values for multiple-select controls
+     */
+    public void setInstanceValues(ArrayList<String> names, ArrayList<String> values, Map<String, List<String>> submittedValues) {
+        writeValues(names, values, submittedValues, true);
+    }
+
+    private void writeValues(ArrayList<String> names, ArrayList<String> values,
+                             Map<String, List<String>> submittedValues, boolean submittedOnly) {
         if (names.size() != values.size()) return;
         // Edits an earlier step left in the parsed document become text first, so that a form
         // with nothing to write can be put back exactly as it was.
@@ -390,7 +437,8 @@ public class EForm extends EFormBase {
         try {
             List<Element> fields = new ArrayList<>();
             Map<String, Element> firstFieldByName = new HashMap<>();
-            for (Element field : getDocument().select(VALUE_FIELDS)) {
+            List<Element> eligible = submittedOnly ? EFormSelectMarkup.submittedControls(getDocument()) : getDocument().select(VALUE_FIELDS);
+            for (Element field : eligible) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 if (!valueByName.containsKey(fieldName)) continue;
                 fields.add(field);
@@ -401,16 +449,58 @@ public class EForm extends EFormBase {
                 super.setFormHtml(unsaved);
                 return;
             }
+            if (submittedOnly) {
+                Set<String> radios = new HashSet<>();
+                for (Element field : fields) {
+                    if ("radio".equals(submittedFieldType(field))) radios.add(field.attr(NAME_ATTRIBUTE));
+                }
+                EFormSelectMarkup.clearDisabledRadioDefaults(getDocument(), radios);
+            }
             for (Element field : fields) {
                 String fieldName = field.attr(NAME_ATTRIBUTE);
                 writeSubmittedValue(firstFieldByName.get(fieldName), fieldName, submittedFieldType(field),
-                        valueByName.get(fieldName));
+                        valueByName.get(fieldName), eligible);
             }
             // Back to text: the steps that follow a save edit the text, not the document.
             super.getFormHtml();
         } finally {
             this.submittedSelectValues = Map.of();
         }
+    }
+
+    /**
+     * Apply explicit clears and restore carried checkbox groups to the rendered form in one pass.
+     * Group names use exact HTML submission semantics. Indices count only eligible checkboxes of that name.
+     * Serializes the updated document into the saved form HTML.
+     * @param clears groups to clear
+     * @param values unique carried values by field name
+     * @param checkedIndices positions to check in each group, taking precedence over values and clears
+     */
+    public void applyCheckboxSelections(Set<String> clears, Map<String, String> values,
+                                        Map<String, Set<Integer>> checkedIndices) {
+        if (clears.isEmpty() && values.isEmpty() && checkedIndices.isEmpty()) return;
+        Document document = getDocument();
+        if (document == null) return;
+        Map<String, Integer> ordinals = new HashMap<>();
+        for (Element box : EFormSelectMarkup.submittedControls(document)) {
+            if (!"checkbox".equals(submittedFieldType(box))) continue;
+            String name = box.attr(NAME_ATTRIBUTE);
+            boolean checked;
+            if (checkedIndices.containsKey(name)) {
+                int index = ordinals.merge(name, 1, Integer::sum) - 1;
+                checked = checkedIndices.get(name).contains(index);
+            } else if (values.containsKey(name)) {
+                String value = box.hasAttr(VALUE_ATTRIBUTE) ? box.attr(VALUE_ATTRIBUTE) : "on";
+                checked = value.equals(values.get(name));
+            } else if (clears.contains(name)) {
+                checked = false;
+            } else {
+                continue;
+            }
+            box.attr(CHECKED_ATTRIBUTE, checked);
+        }
+        // Later save steps edit the HTML string directly.
+        getFormHtml();
     }
 
     // ------------------Saving the Form (inserting fdid$value= statements)---------------------
@@ -612,7 +702,44 @@ public class EForm extends EFormBase {
         }
         this.formHtml = this.formHtml.replace(jsMarker, normalizedContextPath + "/library/");
         this.formHtml = rewriteLegacyRelativeJqueryReferences(this.formHtml, normalizedContextPath);
+        this.formHtml = rewriteLegacyPrototypeReferences(this.formHtml, normalizedContextPath);
         this.formHtml = injectLoadSigFallback(this.formHtml);
+    }
+
+    /**
+     * Points known Prototype.js references at CARLOS's Prototype compatibility shim.
+     *
+     * <p>Legacy OSCAR eForms load Prototype from the webapp, which CARLOS removed. The missing
+     * script takes the whole form's JavaScript down with it: the OSCAR 19 Rourke Baby Record eForm
+     * opens with every resource panel shown and no working Close button, because its
+     * {@code start()} calls Prototype's {@code $()} before it can hide them. Saved instances keep the
+     * original script tags in their stored HTML, so the alias has to run at display time, like the
+     * jQuery alias above, rather than as a one-off template edit.</p>
+     *
+     * <p>The shim is CARLOS's own same-origin file, not a third-party script, and matching is exact
+     * (see {@link #LEGACY_PROTOTYPE_PATHS}). The session-less PDF renderer reaches it through its
+     * per-render grant, which covers this rewritten {@code <script src>}
+     * ({@code EFormRendererRequestAuthorization.authorizeReferencedStaticResources}); it is not a
+     * global {@code LoginFilter} exemption.</p>
+     *
+     * @param html        form HTML, possibly {@code null} or blank
+     * @param contextPath normalized servlet context path ({@code ""} for a root deployment)
+     * @return the HTML with every recognised Prototype reference re-pointed at the shim
+     */
+    private String rewriteLegacyPrototypeReferences(String html, String contextPath) {
+        if (StringUtils.isBlank(html)) return html;
+
+        String shimUrl = contextPath + PROTOTYPE_COMPAT_PATH;
+        String rewritten = html;
+        for (String legacyPath : LEGACY_PROTOTYPE_PATHS) {
+            for (String prefix : new java.util.LinkedHashSet<>(java.util.List.of(contextPath, "..", ""))) {
+                String reference = prefix + legacyPath;
+                rewritten = rewritten
+                        .replace(attributeReference(reference), attributeReference(shimUrl))
+                        .replace(singleQuotedAttributeReference(reference), singleQuotedAttributeReference(shimUrl));
+            }
+        }
+        return html.equals(rewritten) ? html : stripSubresourceIntegrity(rewritten, shimUrl);
     }
 
     /**
@@ -979,28 +1106,38 @@ public class EForm extends EFormBase {
     }
 
     public String getTemplate() {
-        // Get content between "<!-- <template>" & "</template> -->"
+        // Extract <template>...</template> blocks from actual HTML comment nodes only, never from
+        // attribute values or textarea text populated with submitted field values.
         if (StringUtils.isBlank(formHtml)) return "";
 
-        String sTemplateBegin = "<template>";
-        String sTemplateEnd = "</template>";
-        String sCommentBegin = "<!--", sCommentEnd = "-->";
-        String text = "";
+        Document parsed = ConvertToEdoc.parseDocument(formHtml);
+        if (parsed == null) return "";
 
-        int templateBegin = -1, templateEnd = -1;
-        boolean searching = true;
-        while (searching) {
-            templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, formHtml, templateBegin + 1);
-            templateEnd = EFormUtil.findIgnoreCase(sTemplateEnd, formHtml, templateBegin);
-            int commentBegin = formHtml.lastIndexOf(sCommentBegin, templateBegin);
-            int commentEnd = formHtml.indexOf(sCommentEnd, commentBegin);
-            if (templateBegin == -1 || templateEnd == -1 || commentBegin == -1 || commentEnd == -1) {
-                searching = false;
-            } else if (commentEnd > templateEnd) {
-                text += formHtml.substring(templateBegin + sTemplateBegin.length(), templateEnd);
+        StringBuilder text = new StringBuilder();
+        collectCommentTemplates(parsed, text);
+        return text.toString();
+    }
+
+    private static void collectCommentTemplates(Node node, StringBuilder out) {
+        if (node instanceof Comment comment) {
+            String data = comment.getData();
+            String sTemplateBegin = "<template>";
+            String sTemplateEnd = "</template>";
+            int from = 0;
+            while (true) {
+                int templateBegin = EFormUtil.findIgnoreCase(sTemplateBegin, data, from);
+                if (templateBegin == -1) break;
+                int contentStart = templateBegin + sTemplateBegin.length();
+                int templateEnd = EFormUtil.findIgnoreCase(sTemplateEnd, data, contentStart);
+                if (templateEnd == -1) break;
+                out.append(data, contentStart, templateEnd);
+                from = templateEnd + sTemplateEnd.length();
             }
+            return;
         }
-        return text;
+        for (Node child : node.childNodes()) {
+            collectCommentTemplates(child, out);
+        }
     }
 
     // ----------------------------------private
@@ -1137,8 +1274,10 @@ public class EForm extends EFormBase {
      * are folded, as the browser folds them: a full Unicode fold would read a non-ASCII letter
      * such as the Kelvin sign as {@code k} and write a value into a control the browser does not
      * treat as that kind.
+     * @param field HTML control whose submitted type is needed
+     * @return normalized control type as a String
      */
-    private static String submittedFieldType(Element field) {
+    public static String submittedFieldType(Element field) {
         String tag = field.normalName();
         if ("textarea".equals(tag) || "select".equals(tag)) return tag;
         String type = field.attr("type").trim();
@@ -1153,7 +1292,7 @@ public class EForm extends EFormBase {
      * @param type the kind of control being written; a kind not listed here is left alone
      * @param value the submitted value
      */
-    private void writeSubmittedValue(Element field, String fieldName, String type, String value) {
+    private void writeSubmittedValue(Element field, String fieldName, String type, String value, List<Element> eligible) {
         switch (type) {
             case "text":
             case HIDDEN_INPUT_TYPE:
@@ -1170,12 +1309,9 @@ public class EForm extends EFormBase {
                 break;
             case "radio":
                 // The group is every radio of that name: check the submitted one, clear the rest.
-                // Search the form itself: an earlier write can detach the field passed in (text
-                // written into a div of another name drops the radios inside it), and a detached
-                // element has no owner document.
-                for (Element radio : getDocument().select("input[type=radio]")) {
-                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE))) continue;
-                    if (value.equals(radio.attr(VALUE_ATTRIBUTE))) {
+                for (Element radio : eligible) {
+                    if (!fieldName.equals(radio.attr(NAME_ATTRIBUTE)) || !"radio".equals(submittedFieldType(radio))) continue;
+                    if (value.equals(radio.hasAttr(VALUE_ATTRIBUTE) ? radio.attr(VALUE_ATTRIBUTE) : "on")) {
                         radio.attr("checked", "checked");
                     } else {
                         radio.removeAttr("checked");
@@ -1184,7 +1320,10 @@ public class EForm extends EFormBase {
                 break;
             case "select":
                 List<String> submitted = submittedSelectValues.get(fieldName);
-                selectSubmittedOptions(field, submitted == null || submitted.isEmpty() ? List.of(value) : submitted);
+                // An empty list clears a <select multiple>: the REST API sends one to clear every
+                // choice. A single select still takes its single value, as the browser save has (#6284).
+                boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr("multiple"));
+                selectSubmittedOptions(field, singleValue ? List.of(value) : submitted);
                 break;
             default:
                 // Do nothing for unknown types
@@ -1661,15 +1800,15 @@ public class EForm extends EFormBase {
 
     // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-fold in a trust path; locale-safe hardening tracked in #2496")
-    public void setSignatureCode(String contextPath, String userAgent, String demographicNo, String providerId) {
-        String signatureRequestId = DigitalSignatureUtils.generateSignatureRequestId(providerId);
-        String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
-        String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
-
+    public void setSignatureCode(String contextPath, String userAgent, String demographicNo, String providerId, HttpSession session) {
         StringBuilder html = new StringBuilder(this.formHtml);
         int signatureLoc = StringBuilderUtils.indexOfIgnoreCase(html, signatureMarker, 0);
 
         if (signatureLoc > -1) {
+            String signatureRequestId = DigitalSignatureUtils.issue(session, providerId,
+                    io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.E_FORM, Integer.parseInt(demographicNo));
+            String imageUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_preview.name() + "&" + DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY + "=" + signatureRequestId;
+            String storedImgUrl = contextPath + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=";
             String browserType = "";
             if (userAgent != null) {
                 if (userAgent.toLowerCase().indexOf("ipad") > -1) {

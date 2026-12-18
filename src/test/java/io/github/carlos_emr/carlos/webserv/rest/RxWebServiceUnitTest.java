@@ -1430,6 +1430,11 @@ class RxWebServiceUnitTest {
 
     /** Mock SecurityInfoManager that returns true for demographicNo < 5. */
     static class TestMockSecurityInfoManager extends SecurityInfoManagerImpl {
+        @Override
+        public boolean isAllowedAccessToPatientRecord(LoggedInInfo actor, Integer patient) {
+            return patient != null && patient > 0;
+        }
+
 
         @Override
         public boolean hasPrivilege(LoggedInInfo loggedInInfo, String objectName, String privilege, int demographicNo) {

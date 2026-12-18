@@ -37,7 +37,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/billing/CA/ON/billingONStatus.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp',
   'WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp',
-  'WEB-INF/jsp/casemgmt/newEncounterLayout.jsp',
   'WEB-INF/jsp/documentManager/addedithtmldocument.jsp',
   'WEB-INF/jsp/documentManager/annotateDocument.jsp',
   'WEB-INF/jsp/documentManager/documentReport.jsp',
@@ -47,7 +46,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp',
   'WEB-INF/jsp/oscarMDS/Index.jsp',
   'WEB-INF/jsp/schedule/scheduletemplateapplying.jsp',
-  'WEB-INF/jspf/csrf-token.jspf',
 ]);
 
 function listJsps(dir, out = []) {
@@ -135,7 +133,16 @@ test('the four pages from issue #4131 are checked, not skipped', () => {
     'admin/labforwardingrules.jsp', 'admin/jobs.jsp', 'demographic/demographicupdatearecord.jsp']) {
     const entry = `WEB-INF/jsp/${page}`;
     assert.ok(!UNMODELLED.has(entry), `${entry} must not be skipped`);
-    assert.ok(inlineScripts(fs.readFileSync(path.join(WEBAPP, entry), 'utf8')).length > 0, `${entry} has no inline script`);
+    const source = fs.readFileSync(path.join(WEBAPP, entry), 'utf8');
+    if (page === 'demographic/demographicupdatearecord.jsp') {
+      assert.deepEqual(inlineScripts(source), []);
+      for (const script of ['waiting-list-confirm.js', 'waiting-list-submit.js']) {
+        assert.ok(source.includes('/js/demographic/' + script));
+        new vm.Script(fs.readFileSync(path.join(WEBAPP, 'js/demographic', script), 'utf8'));
+      }
+    } else {
+      assert.ok(inlineScripts(source).length > 0, `${entry} has no inline script`);
+    }
     assert.deepEqual(compileErrors(path.join(WEBAPP, entry)), []);
   }
 });

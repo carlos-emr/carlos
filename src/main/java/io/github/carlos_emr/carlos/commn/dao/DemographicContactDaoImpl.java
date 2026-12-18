@@ -42,6 +42,12 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContact> implements DemographicContactDao {
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public DemographicContact findForUpdate(int associationId) {
+        return entityManager.find(DemographicContact.class, associationId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly = true, propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public java.util.List<io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column> readCdsExportReceiptColumns() {
@@ -189,5 +195,27 @@ public class DemographicContactDaoImpl extends AbstractDaoImpl<DemographicContac
             dContacts = Collections.emptyList();
         }
         return dContacts;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void updateTeamRole(int id, int patient, String contactId, int type, String role) {
+        var rows = entityManager.createQuery("""
+                select d from DemographicContact d where d.id = :id and d.demographicNo = :patient
+                  and d.contactId = :contactId and d.type = :type and d.category = :category and d.deleted = false
+                """, DemographicContact.class)
+                .setParameter("id", id)
+                .setParameter("patient", patient)
+                .setParameter("contactId", contactId)
+                .setParameter("type", type)
+                .setParameter("category", DemographicContact.CATEGORY_PROFESSIONAL)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (rows.isEmpty()) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("Professional association changed");
+        }
+        DemographicContact current = rows.getFirst();
+        entityManager.refresh(current, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        current.setRole(role);
     }
 }

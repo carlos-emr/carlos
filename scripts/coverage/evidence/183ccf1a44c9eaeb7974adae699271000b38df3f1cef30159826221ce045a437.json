@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8f37b811e0f186bb4a190cb909e192065d12c834",
+  "comparisonSha256": "1e4e6ccf844e1d197a73ace3db04d782b6ef68c051cfa16a0a94728e9966c066",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "c3570a064e87956279ba95671952c51c6e072965",
+  "baselineSourceTree": "8f37b811e0f186bb4a190cb909e192065d12c834",
+  "baselineReportSha256": "5cfa31143ac605dad282ee709dc89439163d355863944e794b275bfeb575d862",
+  "baselineLane": "Focused run, not a complete release lane: the 32 Java sources that PR #7138 changes (pre-release audit fixes #7106 to #7110 and #7112 to #7115: HRM viewer, chart left-navigation title and lab page encoding; refusing GET writes to the provider fax number and colour; routing uploaded labs only to active providers; rejecting a whole IHAPOI file when any message fails or repeats an earlier message's id; staging each BC billing correction per window with a stale-invoice check over the invoice header and every detail field; and saving each BC bill once, from one review at a time, in one transaction). The freshness check on the PR reported 23 of them bound to other source blobs and 9 without a floor. Measured on commit c3570a064e87956279ba95671952c51c6e072965, after the review fixes, run locally and not in CI; release/2026.08 had not moved since the branch point. Production and test classes were compiled from that commit (Temurin JDK 25.0.5.1, release 25, Maven 3.9.11). Then: mvn -B test jacoco:report with jacoco-maven-plugin 0.8.16 and -Dtest naming the 132 test classes that name any of the 32 sources (H2): 2,754 cases in the Surefire reports, no failures or errors, and 52 skips in the MariaDB-only BC suites LegacyBcTeleplanExportMariaDbIntegrationTest and BcBillingNativeMariaDbIntegrationTest, which need a MariaDB server this run did not provide. Against the fixed comparison base the 32 sources have 891 changed executable lines; the run executed 683 (76.66%), with 76.45% of their instructions and 71.36% of their branches. Of the lines PR #7138 itself changed, the run executed all but three: the NoSuchAlgorithmException handler for SHA-256 in BillingCorrectionSubmitService.rowState, which a conforming Java platform cannot reach, and one title line each in EctDisplayLabAction2 and EctDisplayLabAction22Action, whose records are seed zero floors. The other unexecuted lines are lines other release PRs changed in the same comparison, which tests outside this selection cover. Only these 32 sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 2754,
+    "skipped": 52,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "5799242f0598bb6449ec9997601ef869913ff45f5b145b43bcace542c5bf30da",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "c3570a064e87956279ba95671952c51c6e072965",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3e48004a0002bb7b9b3d38216ee6cdddab19bbed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingmasterDAO.java": {
+      "lines": 33.579335793357934,
+      "instructions": 30.98918083462133,
+      "branches": 18.0,
+      "sourceBlob": "00d910974f2d270e0a313b631906a9ff658c4a51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.23529411764706,
+      "sourceBlob": "3010434554bfe115a8ca3ef253bfb20c86f73b8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCorrectionStaging.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.44444444444444,
+      "sourceBlob": "0103b31f670b63b8f27427e37c1da91970dea069"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCorrectionSubmit2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "bb8d4f672cdab62d892954a2efd45d74df5c7ea0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCorrectionSubmitService.java": {
+      "lines": 93.33333333333333,
+      "instructions": 97.11934156378601,
+      "branches": 100.0,
+      "sourceBlob": "550972810b30f827106a9ed156240c85b2065d96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBilling2Action.java": {
+      "lines": 98.4375,
+      "instructions": 97.73462783171522,
+      "branches": 86.95652173913044,
+      "sourceBlob": "272f4f1c4e7b3004bd0b156de797c10b608f621d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrection2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ecbd4200760e5bdd47ac666db02fe6146617049"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrectionReview2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f3fbe6e0e2e198542d748f0698cf73a0a4d5ff9a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrectionValid2Action.java": {
+      "lines": 100.0,
+      "instructions": 97.84946236559139,
+      "branches": 92.85714285714286,
+      "sourceBlob": "2a12b8da6d31f935d00cc82859aea2d7ffc1fbbc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "150bf6eadb2d8bb5d9769babf39c70cedd2ca7d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "lines": 71.42857142857143,
+      "instructions": 75.0,
+      "branches": 50.0,
+      "sourceBlob": "5af2f08c29a988b84b7df1742a2477469ccdb3b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDecisionSupportAlerts2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b0def56f7f7f81b03127b49fafcc468d6bdd2716"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDocs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cb6f3de00601d10ec675f042157045d772c5a3ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDx2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "5a4482881766bc9a002d5c163e3e53d9ad2f49c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDxAction.java": {
+      "lines": 62.5,
+      "instructions": 70.0,
+      "branches": 50.0,
+      "sourceBlob": "0e7f300cc60e9a57ff543eb5ca535b115b8af9d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEpisode2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4d1aa550f83b672fab2c88d056c0a9f0dc364a9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "47295a6d6fef2227d592936e9a93c5f4c71fd5ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "lines": 76.92307692307692,
+      "instructions": 82.3529411764706,
+      "branches": 100.0,
+      "sourceBlob": "8e31d3126b45d776fc46985f7ea11d922848441a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayIssues2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d0b7b697fbbca2926dccc8776c985351233f47b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction2.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "bb5b558bc41be6d51336146bc7dbe73deaab7fb7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayLabAction22Action.java": {
+      "lines": 0.0,
+      "instructions": 0.0,
+      "branches": 0.0,
+      "sourceBlob": "9351602a2e71f5f2d6ba60a1fcd8d33bc54c056f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurements2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d37f3bc804cfef4eb26f2131578f89265928355a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMsg2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f5898a733a2549f300e8ac78b85cab39315888de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java": {
+      "lines": 82.45614035087719,
+      "instructions": 83.54978354978356,
+      "branches": 60.0,
+      "sourceBlob": "a640eddd76b5605e0735d8b33bea9ea466d2e087"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayResolvedIssues2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "df08268910077576c241b1ec30dbd02f986f55df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java": {
+      "lines": 100.0,
+      "instructions": 96.23287671232876,
+      "branches": 88.0952380952381,
+      "sourceBlob": "c76bf0ac5de51b00082d173db6ff6421b622e2b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/IHAPOIHandler.java": {
+      "lines": 97.14285714285714,
+      "instructions": 97.22222222222223,
+      "branches": 100.0,
+      "sourceBlob": "80f59a331db20692b7df2c9e461edb973f018d3f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/service/MrpRoutingService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "08d7a3ef5cf4ebecb9bec40e39db11807c2cd19a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditColour2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.9090909090909,
+      "sourceBlob": "9149d0f0ea4241b1b102485549147dc2091ec1ea"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNum2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.9090909090909,
+      "sourceBlob": "44fee05808a3f4e588b2ff715575d7a9b9d6c19f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/FormSubmissionGuard.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2206eeee68e3959a145fc1364c1a12f419643a4b"
+    }
+  }
+}

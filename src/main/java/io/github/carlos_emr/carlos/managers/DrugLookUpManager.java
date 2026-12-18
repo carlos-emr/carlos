@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.RestErrorDiagnostics;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DrugSearchTo1;
 import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -77,7 +78,7 @@ public class DrugLookUpManager implements DrugLookUp {
             }
 
         } catch (Exception e) {
-            logger.error(e.getStackTrace());
+            logger.error("Drug lookup search failed", RestErrorDiagnostics.redacted(e));
             return null;
         }
 
@@ -118,7 +119,7 @@ public class DrugLookUpManager implements DrugLookUp {
             }
 
         } catch (Exception e) {
-            logger.error("fullSearch Error", e);
+            logger.error("Drug lookup full search failed", RestErrorDiagnostics.redacted(e));
             return null;
         }
 
@@ -159,7 +160,7 @@ public class DrugLookUpManager implements DrugLookUp {
             }
 
         } catch (Exception e) {
-            logger.error("fullSearch Error", e);
+            logger.error("Drug lookup by element failed", RestErrorDiagnostics.redacted(e));
             return null;
         }
 

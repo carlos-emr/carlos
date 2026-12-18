@@ -21,14 +21,12 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
-import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,32 +46,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Pins the eForm restore action ({@code eform/unRemoveEForm}), which the two deleted-eForm list
- * pages post: the {@code _eform} write check that comes first, the POST-only answer that comes
- * second, the restore itself (find the form by {@code fdid}, mark it current, merge it) and the
- * redirect back to the list page the restore link lived on.
- *
- * <p>This class pins the action as it is, FAKE data only. Three behaviours are pinned that a
- * maintainer may want to change: the action checks the privilege before the method (its sibling
- * {@code RemEForm2Action} checks the method first); a missing or non-numeric form id and an unknown
- * form id end in an exception out of {@code execute()} (or in doing nothing); and the form is
- * restored whichever patient the posted {@code demographic_no} names, because the action never
- * compares it with the form's own patient. The route's GET/HEAD refusal in front of the action is
- * covered by {@code HttpMethodGuardFilterUnitTest}.</p>
- */
+/** The action validates the request and delegates patient checks and restoration to the service. */
 @Tag("unit")
 @Tag("security")
 @DisplayName("eForm restore action: privilege, method, restore and redirect")
@@ -84,7 +66,7 @@ class UnRemEForm2ActionUnitTest {
         final MockHttpServletRequest request = new MockHttpServletRequest();
         final MockHttpServletResponse response = new MockHttpServletResponse();
         final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        final EFormDataDao eFormDataDao = mock(EFormDataDao.class);
+        final EFormInstanceService service = mock(EFormInstanceService.class);
         final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         final MockedStatic<ServletActionContext> servletContext = mockStatic(ServletActionContext.class);
         final MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class);
@@ -95,7 +77,7 @@ class UnRemEForm2ActionUnitTest {
             servletContext.when(ServletActionContext::getRequest).thenReturn(request);
             servletContext.when(ServletActionContext::getResponse).thenReturn(response);
             springUtils.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
-            springUtils.when(() -> SpringUtils.getBean(EFormDataDao.class)).thenReturn(eFormDataDao);
+            springUtils.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
             loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                     .thenReturn(loggedInInfo);
         }
@@ -110,13 +92,6 @@ class UnRemEForm2ActionUnitTest {
         void grantEverythingBut(String object, String right) {
             when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), isNull()))
                     .thenAnswer(call -> !(object.equals(call.getArgument(1)) && right.equals(call.getArgument(2))));
-        }
-
-        EFormData storedForm(int id, boolean current) {
-            EFormData form = new EFormData();
-            form.setCurrent(current);
-            when(eFormDataDao.find(id)).thenReturn(form);
-            return form;
         }
 
         @Override
@@ -140,7 +115,7 @@ class UnRemEForm2ActionUnitTest {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_eform)");
-            verifyNoInteractions(scenario.eFormDataDao);
+            verifyNoInteractions(scenario.service);
         }
     }
 
@@ -155,7 +130,7 @@ class UnRemEForm2ActionUnitTest {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_eform)");
-            verifyNoInteractions(scenario.eFormDataDao);
+            verifyNoInteractions(scenario.service);
         }
     }
 
@@ -170,7 +145,7 @@ class UnRemEForm2ActionUnitTest {
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_eform)");
-            verifyNoInteractions(scenario.eFormDataDao);
+            verifyNoInteractions(scenario.service);
         }
     }
 
@@ -179,7 +154,6 @@ class UnRemEForm2ActionUnitTest {
     void shouldRestore_whenOnlyEformWriteIsGranted() {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantOnly("_eform", "w");
-            scenario.storedForm(5, false);
             scenario.request.setParameter("fdid", "5");
 
             String result = new UnRemEForm2Action().execute();
@@ -222,7 +196,7 @@ class UnRemEForm2ActionUnitTest {
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             // sendError, not setStatus: the answer is committed.
             assertThat(scenario.response.isCommitted()).isTrue();
-            verifyNoInteractions(scenario.eFormDataDao);
+            verifyNoInteractions(scenario.service);
         }
     }
 
@@ -239,143 +213,56 @@ class UnRemEForm2ActionUnitTest {
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             verify(failing).setHeader("Allow", "POST");
-            verifyNoInteractions(scenario.eFormDataDao);
+            verifyNoInteractions(scenario.service);
         }
     }
 
-    // ---- restore ----
-
-    @Test
-    @DisplayName("should mark the form current and merge it once, in that order, when the id is posted")
-    void shouldMarkTheFormCurrentThenMerge_whenTheIdIsPosted() {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-            EFormData form = scenario.storedForm(5, false);
-            AtomicReference<Boolean> currentWhenMerged = new AtomicReference<>();
-            doAnswer(call -> {
-                currentWhenMerged.set(call.<EFormData>getArgument(0).isCurrent());
-                return call.getArgument(0);
-            }).when(scenario.eFormDataDao).merge(any(EFormData.class));
-            scenario.request.setParameter("fdid", "5");
-
-            String result = new UnRemEForm2Action().execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(form.isCurrent()).isTrue();
-            assertThat(currentWhenMerged.get()).isTrue();
-            verify(scenario.eFormDataDao).find(5);
-            verify(scenario.eFormDataDao).merge(form);
-        }
-    }
-
-    @Test
-    @DisplayName("should keep an already current form current and still merge it")
-    void shouldKeepTheFormCurrentAndMerge_whenItIsAlreadyCurrent() {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-            EFormData form = scenario.storedForm(5, true);
-            scenario.request.setParameter("fdid", "5");
-
-            String result = new UnRemEForm2Action().execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(form.isCurrent()).isTrue();
-            verify(scenario.eFormDataDao).merge(form);
-        }
-    }
-
-    @Test
-    @DisplayName("should do nothing and succeed when no form id is posted")
-    void shouldDoNothingAndSucceed_whenNoFormIdIsPosted() {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-
-            String result = new UnRemEForm2Action().execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            verifyNoInteractions(scenario.eFormDataDao);
-        }
-    }
-
-    @ParameterizedTest(name = "fdid=\"{0}\" is not a number: the exception leaves execute and nothing is saved")
-    @ValueSource(strings = {"", "abc", " 7", "7 ", "1.5", "99999999999"})
-    @DisplayName("should throw a number format exception and merge nothing when the id is not an integer")
-    void shouldThrowNumberFormat_whenTheFormIdIsNotAnInteger(String fdid) {
+    @ParameterizedTest
+    @CsvSource({"7,7", "+7,7", "007,7"})
+    void shouldDelegateToPatientScopedService_whenIdIsValid(String fdid, int id) {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantOnly("_eform", "w");
             scenario.request.setParameter("fdid", fdid);
-            UnRemEForm2Action action = new UnRemEForm2Action();
-
-            assertThatThrownBy(action::execute).isInstanceOf(NumberFormatException.class);
-            verify(scenario.eFormDataDao, never()).find(anyInt());
-            verify(scenario.eFormDataDao, never()).merge(any(EFormData.class));
-        }
-    }
-
-    @ParameterizedTest(name = "fdid=\"{0}\" restores form {1}")
-    @CsvSource({"+7,7", "007,7"})
-    @DisplayName("should read the id the way Integer.parseInt does")
-    void shouldReadTheIdLikeParseInt_whenTheSpellingIsUnusual(String fdid, int id) {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-            EFormData form = scenario.storedForm(id, false);
-            scenario.request.setParameter("fdid", fdid);
-
-            new UnRemEForm2Action().execute();
-
-            assertThat(form.isCurrent()).isTrue();
-            verify(scenario.eFormDataDao).merge(form);
-        }
-    }
-
-    @Test
-    @DisplayName("should throw a null pointer exception and merge nothing when no form has the id")
-    void shouldThrowNullPointer_whenNoFormHasTheId() {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-            when(scenario.eFormDataDao.find(404)).thenReturn(null);
-            scenario.request.setParameter("fdid", "404");
-            UnRemEForm2Action action = new UnRemEForm2Action();
-
-            assertThatThrownBy(action::execute).isInstanceOf(NullPointerException.class);
-            verify(scenario.eFormDataDao, never()).merge(any(EFormData.class));
-        }
-    }
-
-    @Test
-    @DisplayName("should restore the form whichever patient the posted demographic_no names")
-    void shouldRestoreTheForm_whenThePostedPatientIsNotTheFormsOwn() {
-        try (Scenario scenario = new Scenario("POST")) {
-            scenario.grantOnly("_eform", "w");
-            EFormData form = scenario.storedForm(5, false);
-            form.setDemographicId(1);
-            scenario.request.setParameter("fdid", "5");
             scenario.request.setParameter("demographic_no", "999");
+            assertThat(new UnRemEForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(scenario.service).restore(scenario.loggedInInfo, id);
+        }
+    }
 
-            String result = new UnRemEForm2Action().execute();
-
-            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(form.isCurrent()).isTrue();
-            assertThat(form.getDemographicId()).isEqualTo(1);
-            verify(scenario.eFormDataDao).merge(form);
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"", "abc", " 7", "7 ", "1.5", "99999999999", "0", "-1"})
+    void shouldReturnBadRequest_whenFormIdIsMissingOrInvalid(String fdid) {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantOnly("_eform", "w");
+            if (fdid != null) scenario.request.setParameter("fdid", fdid);
+            assertThat(new UnRemEForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            verifyNoInteractions(scenario.service);
         }
     }
 
     @Test
-    @DisplayName("should use the first value when the form id is posted twice")
+    void shouldReturnConflict_whenTheStoredInstanceIsUnavailable() {
+        try (Scenario scenario = new Scenario("POST")) {
+            scenario.grantOnly("_eform", "w");
+            scenario.request.setParameter("fdid", "404");
+            doThrow(new EFormInstanceService.EFormInstanceException(
+                    EFormInstanceService.EFormInstanceException.Reason.NOT_FOUND))
+                    .when(scenario.service).restore(scenario.loggedInInfo, 404);
+            assertThat(new UnRemEForm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        }
+    }
+
+    @Test
     void shouldUseTheFirstValue_whenTheFormIdIsPostedTwice() {
         try (Scenario scenario = new Scenario("POST")) {
             scenario.grantOnly("_eform", "w");
-            EFormData first = scenario.storedForm(5, false);
-            EFormData second = scenario.storedForm(6, false);
-            scenario.request.addParameter("fdid", "5");
-            scenario.request.addParameter("fdid", "6");
-
-            new UnRemEForm2Action().execute();
-
-            assertThat(first.isCurrent()).isTrue();
-            assertThat(second.isCurrent()).isFalse();
-            verify(scenario.eFormDataDao, never()).find(6);
+            scenario.request.setParameter("fdid", new String[]{"5", "6"});
+            assertThat(new UnRemEForm2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(scenario.service).restore(scenario.loggedInInfo, 5);
+            org.mockito.Mockito.verifyNoMoreInteractions(scenario.service);
         }
     }
 

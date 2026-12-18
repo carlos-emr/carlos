@@ -39,36 +39,37 @@
 
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ taglib uri="/WEB-INF/caisi-tag.tld" prefix="caisi" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderWriteGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderAppointmentReadGate" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.gate.ProviderWriteGuard" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
+<%@ page import="io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.util.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" buffer="64kb" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDict" %>
 
-<caisi:isModuleLoad moduleName="caisi">
-    <%
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (request.getParameter(SessionConstants.CURRENT_PROGRAM_ID) != null) {
-            session.setAttribute(SessionConstants.CURRENT_PROGRAM_ID, request.getParameter(SessionConstants.CURRENT_PROGRAM_ID));
-        }
-    %>
-</caisi:isModuleLoad>
+
 
 <%
     SecurityInfoManager providerControlSecurityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     LoggedInInfo providerControlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     if (session.getAttribute("userrole") == null || providerControlLoggedInInfo == null
             || providerControlLoggedInInfo.getLoggedInProviderNo() == null) {
-        MiscUtils.getLogger().error("userrole is null? logging user out");
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        if (SessionEndedDuringRequest.sessionEnded(request)) {
+            // A logout (another tab, a teardown) ended the session after LoginFilter let this
+            // request in, so the page was handed a new, empty one: an ordinary sign-out, not a fault.
+            // Straight to the sign-in page, not /logoutPage: its logout POST would act on whatever
+            // session the browser holds by then and end a sign-in made since in another tab.
+            MiscUtils.getLogger().info("Session ended before the schedule rendered; sending the user to log in again");
+            response.sendRedirect(request.getContextPath() + "/index");
+        } else {
+            MiscUtils.getLogger().error("userrole is null? logging user out");
+            response.sendRedirect(request.getContextPath() + "/logoutPage");
+        }
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -76,12 +77,6 @@
     if (OscarRoleObjectPrivilege.hasExactActiveRole(
             providerControlSecurityInfoManager, providerControlLoggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
         response.sendRedirect(request.getContextPath() + "/provider/ViewErClerk");
-        return;
-    }
-
-    if (OscarRoleObjectPrivilege.hasExactActiveRole(
-            providerControlSecurityInfoManager, providerControlLoggedInInfo, "Vaccine Provider")) {
-        response.sendRedirect(request.getContextPath() + "/provider/ViewVaccineProvider");
         return;
     }
 
@@ -136,22 +131,11 @@
         int nowMonth = now.get(Calendar.MONTH) + 1; //be care for the month +-1
         int nowDay = now.get(Calendar.DAY_OF_MONTH);
         CarlosProperties props = CarlosProperties.getInstance();
-        String caisiView = null;
-        caisiView = request.getParameter("GoToCaisiViewFromOscarView");
         boolean viewAll_bool = true;  // false, restore original schedule view on appointment screen
 
         if (props.getProperty("default_schedule_viewall", "").startsWith("false"))
             viewAll_bool = false;
 
-        if (caisiView != null && "true".equals(caisiView)) {
-            if (viewAll_bool) {
-                response.sendRedirect(request.getContextPath() + "/provider/providercontrol?GoToCaisiViewFromOscarView=true&year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1");
-                return;
-            } else {
-                response.sendRedirect(request.getContextPath() + "/provider/providercontrol?GoToCaisiViewFromOscarView=true&year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=0");
-                return;
-            }
-        }
         if (viewAll_bool) {
 
             response.sendRedirect(request.getContextPath() + "/provider/providercontrol?year=" + nowYear + "&month=" + (nowMonth) + "&day=" + (nowDay) + "&view=0&displaymode=day&dboperation=searchappointmentday&viewall=1" + router);

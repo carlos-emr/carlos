@@ -33,9 +33,9 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   const cpp = element('form', { id: 'frmIssueNotes', elements: { issueChange: { value: '' } }, children: [list],
     querySelector: selector => selector === '#issueIdList' ? list : null });
   const note = element('form', { name: 'caseManagementEntryForm', elements: {
-    newIssueId: { value: '' }, newIssueName: { value: '' }, change_diagnosis_id: { value: '' },
+    newIssueId: { value: '' }, newIssueName: { value: '' }, changeDiagnosisIssueId: { value: '' },
   } });
-  note.change_diagnosis_id = note.elements.change_diagnosis_id;
+  note.changeDiagnosisIssueId = note.elements.changeDiagnosisIssueId;
   const input = element('input', { form: note });
   note.querySelector = selector => selector === '#issueAutocomplete' ? input : null;
   const cppInput = element('input', { form: cpp });
@@ -215,14 +215,14 @@ test('Change carries the persisted patient-issue ID from either row to the curre
   h.input.focus = () => {};
   const issueList = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
-    assert.ok(issueList.includes('data-case-issue-id='));
-    assert.ok(issueList.includes('onclick="return ' + name + "(this.getAttribute('data-case-issue-id'));"));
+    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
+      + `                        data-note-action="${name}"`));
     h.context[name](id);
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
     assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
-    assert.equal(h.note.elements.change_diagnosis_id.value, id);
+    assert.equal(h.note.elements.changeDiagnosisIssueId.value, id);
   }
 });
 

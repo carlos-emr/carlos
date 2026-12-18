@@ -115,6 +115,9 @@ async function workflow(s) {
   }
 
   async function saveOnly(rx, expected, message) {
+    // A newly staged card can still be calculating. Save Only refuses the
+    // click locally while any card is blocked, so no POST can follow it.
+    await rx.locator('#drugForm [data-calculation-blocked]').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const saved = rx.waitForResponse(response => response.request().method() === 'POST'
       && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()), { timeout: TIMEOUT });
     await rx.locator('#saveOnlyButton').click();

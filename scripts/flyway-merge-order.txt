@@ -158,6 +158,21 @@ common/V1.0.59.65__finish_oscar_text_widening.sql forward-merge
 common/V1.0.59.67__index_scratch_pad_provider_history.sql forward-merge
 common/V1.0.59.69__record_teleplan_practitioners.sql forward-merge
 bc/V1.0.59.70__seed_bc_billing_reference_data.sql forward-merge
+common/V1.0.59.71__phone_number_columns_and_archive.sql forward-merge
+common/V1.0.59.71.1__complete_adopted_phone_columns.sql forward-merge
+common/V1_0_59_72__Convert_phone_numbers.java forward-merge
+common/V1.0.59.73__record_eform_replacements.sql forward-merge
+common/V1.0.59.74__record_reciprocal_relationships.sql forward-merge
+common/V1.0.59.75__default_patient_program.sql forward-merge
+common/V1.0.59.76__preserve_legacy_form_patient_details.sql forward-merge
+common/V1.0.59.77__chartspace_layout.sql forward-merge
+common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql forward-merge
+common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql forward-merge
+common/V1.0.59.80__add_clinical_programs.sql forward-merge
+common/V1.0.59.81__fix_hibernate_schema_drift.sql forward-merge
+common/V1.0.59.82__account_mfa_attempts.sql forward-merge
+common/V1.0.59.83__appointment_search.sql forward-merge
+bc/V1.0.59.84__align_wcb_provider_no.sql forward-merge
 common/V1.0.87__mycarlos_device_approval_code.sql
 common/V1.0.88__appointment_reminder.sql
 common/V1.0.92__portal_booking_offer_visit_mode.sql
@@ -165,3 +180,4 @@ common/V1.0.101__sms_reminder_expiry.sql
 common/V1.0.104__mycarlos_sending_stopped_events.sql
 common/V1.0.106__reviewed_chart_update_receipts.sql
 common/V1.0.107__reading_aid_approval.sql
+common/V1.0.108__portal_payment_request.sql

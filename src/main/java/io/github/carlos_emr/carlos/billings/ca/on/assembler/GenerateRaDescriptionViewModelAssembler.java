@@ -102,7 +102,7 @@ public class GenerateRaDescriptionViewModelAssembler {
             return b.build();
         }
 
-        RaDescriptionFileParser.ParsedFile parsed = raDescriptionFileParser.parse(rh.getFilename());
+        RaDescriptionFileParser.ParsedFile parsed = raDescriptionFileParser.parse(rh.getFilename(), nullToEmpty(rh.getPaymentDate()));
         if (!parsed.isCompleteForHeaderMerge()) {
             b.raFileIncomplete(true)
                     .raFileWarning(parseWarning(parsed.parseFailureReason()));

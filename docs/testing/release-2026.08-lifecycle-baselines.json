@@ -157,15 +157,15 @@
   ],
   "candidateCli": {
     "mode": "source-built",
-    "tag": "1.4.1",
-    "version": "1.4.1",
-    "name": "carlos-ctl_1.4.1_all.deb",
-    "bytes": 427650,
-    "sha256": "6e747d748fe76ab358a20a0e0a8359ec4a93b43b16c8c9c6925f1a8910a8a8ed",
+    "tag": "1.5.2",
+    "version": "1.5.2",
+    "name": "carlos-ctl_1.5.2_all.deb",
+    "bytes": 445418,
+    "sha256": "d0315546ea85b1db3cba9e17b5f73afb304828198bdb8eeea47a933a817c317a",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
-    "sourceCommit": "3a4334e14aa16017dd9b007d5d282cd0058257fb"
+    "sourceCommit": "4d2d2e95b025fbd4eca8677a108957a0dd70ec67"
   },
   "candidateCliEvidence": {
-    "scope": "Companion PR 52 CI run 48929053773, Debian job 150486542855, built this 1.4.1 candidate. The downloaded ZIP matched GitHub artifact 16596853386 and its digest. The package identity and installed recovery modules match the signed source. The installed Beta 10 resume qualification is a separate check."
+    "scope": "Ubuntu 26.04 source build of carlos-ctl 1.5.2 (4d2d2e95b025fbd4eca8677a108957a0dd70ec67) with format-6 OSCAR 19 clinic preference migration and verification. CARLOS verifies these exact bytes when rebuilding the candidate and attaching the published CLI to a release."
   }
 }

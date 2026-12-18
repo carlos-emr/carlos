@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * A Teleplan reply is logged while a Send is still inside its batch transaction
- * ({@code TeleplanBatchSendService.sendOnce}). These tests run real commits and rollbacks on H2
+ * ({@code TeleplanBatchSendService.sendOnce}). These tests run real commits and rollbacks
  * to show that the log is stored in a transaction of its own: a failed log insert leaves the Send
  * able to commit, and a Send that rolls back keeps the record of the reply. The test methods run
  * outside the base class's test transaction, so each transaction here commits or rolls back for real.
@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TeleplanResponseLogOwnTransactionIntegrationTest extends CarlosTestBase {
 
     /** Longer than the {@code varchar(255)} result column, so the insert is refused. */
-    private static final String OVERLONG_RESULT = "R".repeat(300);
+    private static final String OVERLONG_RESULT = "R".repeat(256);
 
     @Autowired private TeleplanResponseLogDao replies;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -74,6 +74,16 @@ class TeleplanResponseLogOwnTransactionIntegrationTest extends CarlosTestBase {
         tx().executeWithoutResult(status -> entityManager
                 .createQuery("delete from TeleplanResponseLog l where l.transactionNo like :marker")
                 .setParameter("marker", marker + "%").executeUpdate());
+    }
+
+    @Test
+    void shouldPreserveTheWholeStatus_whenItExactlyFitsTheLogColumn() {
+        String status = "R".repeat(255);
+        replies.persistInOwnTransaction(reply("-limit", status));
+        String saved = tx().execute(ignored -> entityManager.createQuery(
+                        "select l.result from TeleplanResponseLog l where l.transactionNo = :key", String.class)
+                .setParameter("key", marker + "-limit").getSingleResult());
+        assertThat(saved).isEqualTo(status);
     }
 
     @Test

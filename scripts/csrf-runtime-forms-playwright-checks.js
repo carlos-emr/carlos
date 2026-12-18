@@ -307,7 +307,7 @@ async function workflow(s) {
     // Opened the way the Administration panel opens it: no opener. The settle page
     // used to throw on self.opener.refresh() there; it must return to the RA list.
     const ra = await open(s, '/billing/CA/ON/ViewGenRA');
-    const row = () => ra.locator('tr', { has: ra.locator(`a[onclick*="'${raNo}'"]`) });
+    const row = () => ra.locator('tr', { has: ra.locator(`a[href*="/ViewOnGenRAError?rano=${raNo}&"]`) });
     const [summaryPage] = await Promise.all([ra.context().waitForEvent('page', { timeout: 20000 }),
       row().getByRole('button', { name: 'Summary' }).click()]);
     await summaryPage.waitForLoadState('networkidle').catch(() => {});

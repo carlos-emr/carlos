@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/phone/review/package-info.java",
+  "kind": "exclusion",
+  "exclusion": {
+    "reason": "Documentation-only package declaration; no executable lines to measure in JaCoCo.",
+    "tests": [
+      "PhoneReview2ActionUnitTest",
+      "PhoneReviewViewModelAssemblerUnitTest"
+    ]
+  },
+  "sourceBlob": "c76af350e06b9d85ec75f9c55cf85b63d8aa95dc",
+  "evidenceSha256": "8bf97437211b61eed3be23e96ea4a51a547825ea6cece0cda95c0256532f116b"
+}

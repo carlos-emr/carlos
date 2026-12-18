@@ -70,6 +70,11 @@ public class ConsentType extends AbstractModel<Integer> {
         this.id = id;
     }
 
+    /** Historical provider consent decisions remain available for audit. */
+    public boolean isRetiredProviderFilter() {
+        return type != null && com.google.common.base.Ascii.equalsIgnoreCase(PROVIDER_CONSENT_FILTER, type.strip());
+    }
+
     public String getType() {
         return type;
     }

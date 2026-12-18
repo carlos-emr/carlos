@@ -42,11 +42,10 @@ public interface ConsultRequestDao extends AbstractDao<ConsultationRequest> {
 
     public List<Object[]> search(ConsultationRequestSearchFilter filter);
 
-    /**
-     * Loads a detail request with specialist, demographic contact and instruction label initialized.
-     *
-     * @param id consultation request identifier
-     * @return the request suitable for detached detail rendering, or null when absent
-     */
+    /** Returns the patient number and matching row count per chart, without loading clinical entities. */
+    List<Object[]> countsByPatient(ConsultationRequestSearchFilter filter);
+
+    /** Excludes inaccessible charts before applying the requested page boundaries. */
+    List<Object[]> search(ConsultationRequestSearchFilter filter, List<Integer> excludedPatients);
     ConsultationRequest findWithAssociations(Integer id);
 }

@@ -67,6 +67,9 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(eq(actor), anyString(), anyString(), isNull())).thenReturn(true);
+        // Even an authorized writer must not receive a success response from the retired path.
+        when(security.hasPrivilege(actor, "_form", "w", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         request.setMethod("POST");
         request.getSession().setAttribute("user", "999998");

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "54601006d5a6177c0a27cbb9f06925bd760fab1a",
+  "comparisonSha256": "f7cfff170872e03cde8f0c9f45310d10472e25d9afedc7cdf88f625fefba7f75",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0d05a0b45782cd90a47444c9007c7b9a11ca8a87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCB2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 50.0,
+      "sourceBlob": "48a6f10f9f01d4403dc58ea2fbb200afd0c6426d"
+    }
+  },
+  "baselineCommit": "27b5522889c240b406d80d5577cd0a3bc7f37e0b",
+  "baselineSourceTree": "54601006d5a6177c0a27cbb9f06925bd760fab1a",
+  "baselineReportSha256": "f930dae4a97e54ba81b66086dc89205d053fcf9d626618a197fc02fb5ddcabc6",
+  "baselineLane": "Focused JDK 25 Maven Surefire with JaCoCo 0.8.16: BC WCB claim and Teleplan correction regressions after Checkstyle import cleanup.",
+  "baselineTestCounts": {
+    "tests": 34,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestReportsSha256": "fafa2667cbdb7ecfc3c3f05b63706922a5771274fd15254e711e41346442639b",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionActionWCB2ActionUnitTest",
+    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewWCB2ActionUnitTest"
+  ]
+}

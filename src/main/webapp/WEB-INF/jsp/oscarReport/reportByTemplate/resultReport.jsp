@@ -126,7 +126,7 @@
 
     %>
 
-    <body class="rbt-page" onunload="clearSession();">
+    <body class="rbt-page" onpagehide="if (!event.persisted) clearSession()">
 
         <%@ include file="rbtAuthoring.jspf" %>
     <%@ include file="rbtTopNav.jspf" %>

@@ -263,7 +263,8 @@ class AdministrationNavigationRegressionTest {
     void shouldGateSystemManagementSection_withPerObjectReadChecks() throws IOException {
         assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "admin.admin.SystemManagement",
                 "canSeeSystemManagement", "r", "_admin", "_admin.measurements", "_admin.document",
-                "_admin.flowsheet", "_admin.misc", "_admin.userAdmin");
+                "_admin.flowsheet", "_admin.misc", "_admin.userAdmin",
+                "_admin.systemMessage", "_admin.programs");
     }
 
     @Test
@@ -356,8 +357,11 @@ class AdministrationNavigationRegressionTest {
         int count = 0;
         while (objects.find()) {
             count++;
-            assertThat(checks).contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\""
-                    + objects.group(1) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"${true}\" />");
+            String objectName = objects.group(1);
+            assertThat(checks)
+                    .as("administration-menu-gate.jspf should check %s on its own", objectName)
+                    .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
+                            + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
         }
         assertThat(count).as("objects admitted by ViewAdministrationIndex2Action").isPositive();
 
@@ -394,8 +398,10 @@ class AdministrationNavigationRegressionTest {
 
         String gate = jsp.substring(reset, test);
         for (String objectName : objectNames) {
-            assertThat(gate).contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\""
-                    + objectName + "\" rights=\"" + rights + "\">");
+            assertThat(gate)
+                    .as("%s gate should check %s on its own", flag, objectName)
+                    .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
+                            + Pattern.quote(objectName) + "\" rights=\"" + Pattern.quote(rights) + "\">");
         }
         assertThat(gate.split("<security:oscarSec", -1)).as(flag + " checks").hasSize(objectNames.length + 1);
         assertThat(gate).doesNotContainPattern("objectName=\"[^\"]*,");

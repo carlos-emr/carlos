@@ -47,6 +47,15 @@ public class WaitingListNameDaoImpl extends AbstractDaoImpl<WaitingListName> imp
         super(WaitingListName.class);
     }
 
+    @Override
+    public WaitingListName lockForMembershipChange(int id) {
+        var mode = jakarta.persistence.LockModeType.PESSIMISTIC_WRITE;
+        var row = entityManager.find(WaitingListName.class, id, mode);
+        if (row != null) entityManager.refresh(row, mode);
+        return row;
+    }
+
+    @Override
     public long countActiveWatingListNames() {
         Query query = entityManager.createQuery("SELECT COUNT(*) FROM WaitingListName n WHERE n.isHistory = 'N'");
         query.setMaxResults(1);

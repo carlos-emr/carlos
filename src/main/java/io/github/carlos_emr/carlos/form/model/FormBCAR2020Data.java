@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.form.model;
 
-import com.sun.istack.NotNull;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
 import jakarta.persistence.Column;
@@ -56,7 +55,6 @@ public class FormBCAR2020Data extends AbstractModel<CompositeFormBCAR2020DataId>
     @Column(name = "field")
     String field;
 
-    @NotNull
     @Column(name = "provider_no")
     String providerNo;
 

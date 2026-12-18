@@ -44,6 +44,13 @@ public class AntenatalReportDao {
         @SuppressWarnings("unchecked")
         List<String> flags = entityManager.createNativeQuery("SELECT COLUMN_NAME FROM information_schema.COLUMNS"
                         + " WHERE TABLE_SCHEMA=SCHEMA() AND TABLE_NAME='formAR' AND DATA_TYPE='tinyint'", String.class).getResultList();
+        // Current installations omit the legacy formAR table. Read only complete schemas.
+        Number available = (Number) entityManager.createNativeQuery("SELECT COUNT(*) FROM information_schema.COLUMNS"
+                + " WHERE TABLE_SCHEMA=SCHEMA() AND TABLE_NAME='formAR'"
+                + " AND COLUMN_NAME IN ('ID','demographic_no','c_finalEDB','c_pName','pg1_wt','pg1_ht')").getSingleResult();
+        if (available.intValue() != 6) {
+            return null;
+        }
         // Legacy form installations can store these values as dates, numbers or text.
         // Keep the driver's getString representation, including scale, whitespace and NULL.
         return entityManager.unwrap(org.hibernate.Session.class).doReturningWork(connection -> {

@@ -38,8 +38,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -74,6 +76,7 @@ import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -492,15 +495,19 @@ class TeleplanApiSendFailureUnitTest {
         });
         server.start();
         String previousDocumentDir = useDocumentDir(dir);
-        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class)) {
+        // Trigger the real cancellation task only after the loopback reply. A slow runner can
+        // legitimately take longer than 300 ms. The unfinished-reply tests use real timeouts.
+        var scheduled = new ArrayDeque<Runnable>();
+        try (LogCapture logs = LogCapture.forLogger(TeleplanAPI.class);
+             var futures = mockStatic(CompletableFuture.class, CALLS_REAL_METHODS)) {
+            futures.<Executor>when(() -> CompletableFuture.delayedExecutor(300L, TimeUnit.MILLISECONDS))
+                    .thenReturn(scheduled::add);
             TeleplanAPI api = new TeleplanAPI(Duration.ofMillis(300));
             api.CONTACT_URL = "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker";
 
             TeleplanResponse response = api.putMSPFileForSend(claimFile(dir));
-            // Wait well past the 300 ms deadline, on the same kind of delayed executor the
-            // cancellation is scheduled on, so a cancellation that was not withdrawn would have run.
-            CompletableFuture.runAsync(() -> { }, CompletableFuture.delayedExecutor(900, TimeUnit.MILLISECONDS))
-                    .join();
+            assertThat(scheduled).hasSize(1);
+            scheduled.remove().run();
 
             assertThat(response.getResult()).isEqualTo("SUCCESS");
             assertThat(logs.messages()).noneMatch(message -> message.contains("was cancelled"));

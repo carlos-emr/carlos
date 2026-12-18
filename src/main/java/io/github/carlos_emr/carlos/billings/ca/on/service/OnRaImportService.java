@@ -50,8 +50,14 @@ public class OnRaImportService {
         NOT_REQUESTED(true),
         EMPTY_FILENAME(true),
         IMPORTED(true),
+        /** A renamed copy of an RA already imported; nothing was written, the page says so. */
+        ALREADY_IMPORTED(true),
+        /** Metadata identifies a possible copy of a legacy RA. The page asks the operator to verify it. */
+        POSSIBLE_DUPLICATE(true),
         DOCUMENT_DIR_MISSING(false),
         BLOCKED_PATH(false),
+        IMPORT_BUSY(false),
+        IMPORT_LOCK_UNAVAILABLE(false),
         IMPORT_FAILED(false);
 
         private final boolean ok;
@@ -76,8 +82,10 @@ public class OnRaImportService {
      * {@code billing_on_payment} out of sync with reality and reconciliation
      * drifts.
      *
-     * @return {@code true} when no import was requested or the import
-     *         succeeded; {@code false} when an import was attempted but
+     * @return {@code true} when no import was requested, the import
+     *         succeeded, or the file was refused as a confirmed or possible copy
+     *         of an RA already imported (the request then carries {@code raAlreadyImported});
+     *         {@code false} when an import was attempted but
      *         was blocked, misconfigured, or threw. Callers should surface
      *         {@code false} to the user rather than silently rendering the
      *         post-import view.
@@ -113,6 +121,31 @@ public class OnRaImportService {
                     "Blocked unsafe RA import filename '{}'",
                     LogSafe.sanitize(filename), e);
             return ImportOutcome.BLOCKED_PATH;
+        } catch (RaAlreadyImportedException e) {
+            // The service rolled back the file. The page names the matching stored file,
+            // and tells the operator whether the match was confirmed.
+            request.setAttribute("raAlreadyImported", Boolean.TRUE);
+            request.setAttribute("raAlreadyImportedFile", e.getStoredFilename());
+            request.setAttribute("raAlreadyImportedPaymentDate", e.getPaymentDate());
+            request.setAttribute("raAlreadyImportedTotal", e.getTotal());
+            if (!e.isConfirmedCopy()) {
+                request.setAttribute("raPossiblyAlreadyImported", Boolean.TRUE);
+                MiscUtils.getLogger().info(
+                        "RA file {} was held for review: a similar legacy remittance advice was imported from {}",
+                        LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
+                return ImportOutcome.POSSIBLE_DUPLICATE;
+            }
+            MiscUtils.getLogger().info(
+                    "RA file {} was not imported: the same remittance advice was already imported from {}",
+                    LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
+            return ImportOutcome.ALREADY_IMPORTED;
+        } catch (RaImportLockException e) {
+            if (e.isBusy()) {
+                MiscUtils.getLogger().info("RA import deferred because another import still holds its lock.");
+                return ImportOutcome.IMPORT_BUSY;
+            }
+            MiscUtils.getLogger().error("RA import cancelled because its database lock could not be held.", e);
+            return ImportOutcome.IMPORT_LOCK_UNAVAILABLE;
         } catch (Exception e) {
             MiscUtils.getLogger().error(
                     "Failed to import RA file: {}",

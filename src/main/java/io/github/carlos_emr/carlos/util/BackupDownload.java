@@ -48,7 +48,6 @@ public class BackupDownload extends GenericDownload {
 
     private static final long serialVersionUID = 1L;
     private static final String BACKUP_DOWNLOAD_PRIVILEGE_REQUIRED = "Backup download privilege required.";
-    private static final String DEFAULT_BACKUP_DIRECTORY = "/home/mysql/";
 
     private static final Logger log = MiscUtils.getLogger();
 
@@ -79,12 +78,16 @@ public class BackupDownload extends GenericDownload {
                 return;
             }
 
-            String dir = (String) session.getAttribute("backupfilepath");
-            if (dir == null) {
-                dir = DEFAULT_BACKUP_DIRECTORY;
+            String configured = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("backup_path");
+            if (configured == null || configured.isBlank()) {
+                res.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Backup storage is not configured.");
+                return;
             }
-
-            download(true, res, dir, filename);
+            var directory = PathValidationUtils.resolveConfiguredDirectory(configured, "backup directory");
+            res.setHeader("Cache-Control", "no-store");
+            io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(loggedInInfo,
+                    "BackupDownload", "Authorized download requested");
+            download(true, res, directory.getPath(), filename);
         } catch (FileValidationException e) {
             log.warn("BackupDownload rejected invalid filename from {}", LogSafe.sanitize(req.getRemoteAddr()));
             sendErrorForCaughtException(res, HttpServletResponse.SC_BAD_REQUEST, "Invalid filename parameter.");

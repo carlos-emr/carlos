@@ -21,6 +21,12 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsPhoneProjection;
+
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
+
 import io.github.carlos_emr.carlos.demographic.cds.contract.*;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsDemographicRelationsDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsPhoneComponents;
@@ -85,7 +91,8 @@ public final class CdsExportRetainedPharmacyBinding {
             groups.computeIfAbsent(group, ignored -> new HashSet<>()).add(field.id());
         }
         var preparation = evidence.preparation().relations().preferredPharmacy();
-        if (!Objects.equals(preparation, projected(source))) throw new IOException("CDS_EXPORT_PHARMACY_SOURCE_PREPARATION_DIFFERS");
+        if (!Objects.equals(preparation, projected(source, true))
+                && !Objects.equals(preparation, projected(source, false))) throw new IOException("CDS_EXPORT_PHARMACY_SOURCE_PREPARATION_DIFFERS");
         String run = address.substring(0, 36), key = address.substring(37);
         var unit = index.tables().get("cds_import_unit").get(CdsImportKeys.hash(run, key));
         var refs = index.references().get(address);
@@ -114,7 +121,16 @@ public final class CdsExportRetainedPharmacyBinding {
                 || !matches(pharmacy, "status", carried.getOrDefault("status", "1"))) baseline();
         var expected = prepared(preparation);
         for (var entry : carried.entrySet()) if (!entry.getKey().equals("status")) expected.put(entry.getKey(), entry.getValue());
-        for (var entry : expected.entrySet()) if (!matches(pharmacy, entry.getKey(), entry.getValue())) baseline();
+        for (var entry : expected.entrySet()) {
+            String column = entry.getKey();
+            String value = entry.getValue();
+            if (matches(pharmacy, column, value)) continue;
+            // Old preparations contain the source spelling. Accept only the canonical bytes
+            // that the corresponding entity setter would have persisted for that spelling.
+            if (!Set.of("phone1", "phone2", "fax").contains(column)
+                    || !matches(pharmacy, column, PhoneColumn.assign(null, value,
+                            column.equals("fax") ? PhoneFieldKind.FAX : PhoneFieldKind.PHONE))) baseline();
+        }
         return result(index, address, ids, groups, fieldIds, source, preparation, link, pharmacy, values, checkpoint);
     }
     static Map<String, String> prepared(CdsDemographicRelationsDto.Pharmacy value) {
@@ -123,7 +139,7 @@ public final class CdsExportRetainedPharmacyBinding {
         result.put("province", value.province()); result.put("postalCode", value.postal()); result.put("phone1", value.phone());
         result.put("fax", value.fax()); result.put("email", value.email()); return result;
     }
-    private static CdsDemographicRelationsDto.Pharmacy projected(Map<String, String> values) throws IOException {
+    private static CdsDemographicRelationsDto.Pharmacy projected(Map<String, String> values, boolean canonical) throws IOException {
         String name = values.get("Name[1]"); if (name == null || name.isBlank()) return null;
         String formatted = available(values, "Address[1]/Formatted[1]", 255); var lines = new ArrayList<String>();
         for (String part : List.of("Line1", "Line2", "Line3")) {
@@ -134,15 +150,25 @@ public final class CdsExportRetainedPharmacyBinding {
         try {
             return new CdsDemographicRelationsDto.Pharmacy(name, formatted != null ? formatted : lines.isEmpty() ? null : String.join("\n", lines),
                     available(values, "Address[1]/Structured[1]/City[1]", 60), CdsHealthCardAuthority.normalize(values.get("Address[1]/Structured[1]/CountrySubdivisionCode[1]")),
-                    postal, phone(values, "PhoneNumber"), phone(values, "FaxNumber"), values.get("EmailAddress[1]"));
+                    postal, phone(values, "PhoneNumber", canonical), phone(values, "FaxNumber", canonical), values.get("EmailAddress[1]"));
         } catch (IllegalArgumentException invalid) { throw new IOException("CDS_EXPORT_PHARMACY_SOURCE_PREPARATION_DIFFERS"); }
     }
-    private static String phone(Map<String, String> values, String element) {
+    private static String phone(Map<String, String> values, String element, boolean canonical) {
+        if (canonical) {
+            var parts = new LinkedHashMap<String, String>();
+            for (String name : List.of("phoneNumber", "areaCode", "exchange", "number", "extension")) {
+                String value = values.get(element + "[1]/" + name + "[1]");
+                if (value != null) parts.put(name, value);
+            }
+            return CdsPhoneProjection.read(parts, element.equals("FaxNumber")
+                    ? PhoneFieldKind.FAX : PhoneFieldKind.PHONE, false, null).number();
+        }
+        // Historical sealed preparations used the source spelling and a joined extension.
         String root = element + "[1]/", number = values.get(root + "phoneNumber[1]");
         if (number == null) number = CdsPhoneComponents.combine(values.get(root + "areaCode[1]"), values.get(root + "exchange[1]"), values.get(root + "number[1]"));
         if (number == null) return null;
         String extension = values.get(root + "extension[1]"); String combined = number + (extension == null || extension.isEmpty() ? "" : " ext " + extension);
-        return combined.codePointCount(0, combined.length()) > 20 ? null : combined;
+        return combined.codePointCount(0, combined.length()) > PharmacyInfo.PHONE_MAX_LENGTH ? null : combined;
     }
     private static Result result(CdsExportRetainedIndexDto index, String address, Set<String> ids, Map<String, Set<String>> groups,
             Map<String, String> fieldIds, Map<String, String> source, CdsDemographicRelationsDto.Pharmacy preparation, CdsNativeRowState association, CdsNativeRowState pharmacy,

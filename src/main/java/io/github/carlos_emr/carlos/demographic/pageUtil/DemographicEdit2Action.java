@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.demographic.util.DemographicXml;
+import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -38,11 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
-import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.commn.model.CountryCode;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
@@ -55,6 +53,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,6 +71,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -94,25 +96,33 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * @since 2026-04-04
  */
+@Component(DemographicEdit2Action.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class DemographicEdit2Action extends ActionSupport {
+    public static final String SPRING_BEAN_NAME = "demographicEdit2Action";
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    private transient SecurityInfoManager securityInfoManager;
+    private transient MasterRecordViewModelAssembler pages;
 
-    private final transient SecurityInfoManager securityInfoManager;
-
-    public DemographicEdit2Action(SecurityInfoManager securityInfoManager) {
+    /**
+     * Creates a controller for one Struts request.
+     *
+     * @param securityInfoManager SecurityInfoManager for role and patient access checks
+     * @param pages MasterRecordViewModelAssembler for the authorized patient
+     */
+    public DemographicEdit2Action(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages) {
         this.securityInfoManager = securityInfoManager;
+        this.pages = pages;
     }
 
+    /** A container service is not action state; reacquire it if the action was deserialized. */
     private SecurityInfoManager securityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
-    }
-
-    public DemographicEdit2Action() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
+        if (securityInfoManager == null) {
+            securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+        }
+        return securityInfoManager;
     }
 
     /**
@@ -159,6 +169,7 @@ public class DemographicEdit2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @Override
     public String execute() {
+        HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             logger.warn("DemographicEdit2Action: missing session");
@@ -240,8 +251,7 @@ public class DemographicEdit2Action extends ActionSupport {
         List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
 
         // --- Country codes ---
-        CountryCodeDao ccDAO = SpringUtils.getBean(CountryCodeDao.class);
-        List<CountryCode> countryList = ccDAO.getAllCountryCodes();
+        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
 
         // --- Case management ---
         CaseManagementManager cmm = SpringUtils.getBean(CaseManagementManager.class);
@@ -340,7 +350,7 @@ public class DemographicEdit2Action extends ActionSupport {
             nurse = StringUtils.defaultString(demographicCust.getNurse());
             alert = StringUtils.defaultString(demographicCust.getAlert());
             midwife = StringUtils.defaultString(demographicCust.getMidwife());
-            notes = DemographicXml.userNotesText(demographicCust.getNotes());
+            notes = io.github.carlos_emr.carlos.commn.model.DemographicCust.patientNotesText(demographicCust.getNotes());
             notes = notes == null ? "" : notes;
         }
 
@@ -349,11 +359,11 @@ public class DemographicEdit2Action extends ActionSupport {
         if (demographic != null) {
             String fd = demographic.getFamilyDoctor();
             if (fd != null) {
-                rd = DemographicXml.referralDoctor(StringUtils.trimToEmpty(fd));
+                rd = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "rd");
                 rd = (rd != null && !"null".equals(rd)) ? rd : "";
-                rdohip = DemographicXml.referralDoctorOhip(StringUtils.trimToEmpty(fd));
+                rdohip = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "rdohip");
                 rdohip = (rdohip != null && !"null".equals(rdohip)) ? rdohip : "";
-                family_doc = DemographicXml.familyDoc(StringUtils.trimToEmpty(fd));
+                family_doc = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "family_doc");
                 family_doc = family_doc != null ? family_doc : "";
             }
         }
@@ -381,6 +391,8 @@ public class DemographicEdit2Action extends ActionSupport {
         // --- Set ALL request attributes for JSP fragments ---
         request.setAttribute("demographic_no", demographic_no);
         request.setAttribute("demographic", demographic);
+        request.setAttribute(PatientNavModel.REQUEST_ATTRIBUTE,
+                PatientNavModel.forRequest(request, demographic, PatientNavModel.Page.RECORD));
         request.setAttribute("demoExt", demoExt);
         request.setAttribute("demographicCust", demographicCust);
         request.setAttribute("demographicCustDao", demographicCustDao);
@@ -396,6 +408,7 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("nurses", nurses);
         request.setAttribute("midwifes", midwifes);
         request.setAttribute("countryList", countryList);
+        request.setAttribute("selectedCountry", MasterRecordCountries.selected(countryList, demographic.getCountryOfOrigin()));
         request.setAttribute("hasImportExtra", hasImportExtra);
         request.setAttribute("usSigned", usSigned);
         request.setAttribute("privacyConsent", privacyConsent);
@@ -437,6 +450,16 @@ public class DemographicEdit2Action extends ActionSupport {
                 CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
         request.setAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
+        if (pages == null) {
+            pages = SpringUtils.getBean(MasterRecordViewModelAssembler.class);
+        }
+        try {
+            request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
+                    String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
+                    oscarProps.getProperty("privateConsentPrograms", "")));
+        } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
+            return refuse(HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
+        }
         request.setAttribute("birthYear", birthYear);
         request.setAttribute("birthMonth", birthMonth);
         request.setAttribute("birthDate", birthDate);
@@ -454,9 +477,14 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("waitingListLinkVisible", waitingListAvailability.hasCurrentLists());
         request.setAttribute("selectableWaitingLists", waitingListAvailability.findSelectableLists(
                 (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
-        request.setAttribute(PatientNavModel.REQUEST_ATTRIBUTE,
-                PatientNavModel.forRequest(request, demographic, PatientNavModel.Page.RECORD));
-        request.setAttribute("userPropertyDAO", userPropertyDAO);
+        UserProperty tab = null;
+        try {
+            tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            logger.warn("Encounter tab preference unavailable. Using the default window.", unavailable);
+        }
+        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps,
+                tab != null && "yes".equalsIgnoreCase(tab.getValue())));
         request.setAttribute("demographicDao", demographicDao);
         request.setAttribute("demographicExtDao", demographicExtDao);
         request.setAttribute("demographicArchiveDao", demographicArchiveDao);
@@ -465,10 +493,17 @@ public class DemographicEdit2Action extends ActionSupport {
         request.setAttribute("programManager", pm);
         request.setAttribute("programDao", programDao);
         request.setAttribute("admissionManager", admissionManager);
-        request.setAttribute("ccDAO", ccDAO);
         request.setAttribute("providerDao", providerDao);
-        request.setAttribute("programManager2", SpringUtils.getBean(ProgramManager2.class));
 
+        if (request.getAttribute("phoneMessagesByInput") != null) {
+            request.setAttribute("patientPhoneEdit", true);
+            String submitted = request.getParameter(DemographicEditVersion.PARAMETER);
+            if (DemographicEditVersion.isPresent(submitted)) {
+                // A concurrent change after the initial refusal still requires a stale-edit decision.
+                request.setAttribute("demographicEditVersion", submitted);
+            }
+            return "phonePostback";
+        }
         return SUCCESS;
     }
 }

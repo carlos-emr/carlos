@@ -21,13 +21,16 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
+import io.github.carlos_emr.carlos.phone.adapter.CdsPhoneComposer;
+
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsContactDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsClinicalDiagnosticDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsFieldDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsRecordDto;
 import io.github.carlos_emr.carlos.commn.model.CdsClinicalException;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsInputException;
-import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsPhoneComponents;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsPhoneChangeDto;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
@@ -68,6 +71,8 @@ public class CdsContactNormalizationService {
         if (!"Contact".equals(record.section()))
             throw new IllegalArgumentException("Wrong CDS contact section");
         class State {
+            final List<CdsPhoneChangeDto> changes = new java.util.ArrayList<>();
+            final List<CdsPhoneProjection.Note> moved = new java.util.ArrayList<>();
             final Map<String, CdsContactDto.Phone> phones = new LinkedHashMap<>();
             final Set<String> unprojectableSlots = new LinkedHashSet<>();
             final Map<String, String> phone = new LinkedHashMap<>();
@@ -98,22 +103,33 @@ public class CdsContactNormalizationService {
                     if (!phone.containsKey("areaCode") || !phone.containsKey("number")) {
                         throw new CdsClinicalException("CDS_CONTACT_PHONE_REQUIRED", "PhoneNumber");
                     }
-                    number =
-                            CdsPhoneComponents.combine(
-                                    phone.get("areaCode"),
-                                    phone.get("exchange"),
-                                    phone.get("number"));
-                    if (number == null) phoneUnavailable = true;
-                    else notice("CDS_PHONE_COMPONENTS_COMBINED", type, scope);
                 }
-                if (number != null && number.codePointCount(0, number.length()) > 30)
-                    phoneUnavailable = true;
+                var projected = CdsPhoneProjection.read(phone, PhoneFieldKind.PHONE, type.equals("W"), null);
+                if (!phoneUnavailable) {
+                    String column = switch (type) {
+                        case "R" -> "residencePhone";
+                        case "C" -> "cellPhone";
+                        default -> "workPhone";
+                    };
+                    if (number == null && projected.number() != null)
+                        notice("CDS_PHONE_COMPONENTS_COMBINED", type, scope);
+                    projected.record(column, scope, false, changes, event -> notice(event.code(), type, event.field()));
+                    if (projected.moved() != null) {
+                        String label = switch (type) {
+                            case "R" -> "Residence phone";
+                            case "C" -> "Cell phone";
+                            default -> "Work phone";
+                        };
+                        moved.add(new CdsPhoneProjection.Note(label, projected.moved()));
+                    }
+                    if (projected.number() == null) phoneUnavailable = true;
+                }
                 if (phoneUnavailable) {
                     phones.remove(type);
                     unprojectableSlots.add(type);
                     notice("CDS_CONTACT_PHONE_SOURCE_VIEW", type, scope);
                 } else if (!unprojectableSlots.contains(type)) {
-                    var candidate = new CdsContactDto.Phone(number, phone.get("extension"));
+                    var candidate = new CdsContactDto.Phone(projected.number(), projected.extension());
                     var prior = phones.putIfAbsent(type, candidate);
                     if (prior != null && !prior.equals(candidate)) {
                         phones.remove(type);
@@ -146,9 +162,9 @@ public class CdsContactNormalizationService {
                     int capacity =
                             switch (leaf) {
                                 case "@phoneNumberType" -> 1;
-                                case "extension" -> 5;
-                                case "phoneNumber" -> 25;
-                                case "areaCode", "number", "exchange" -> 30;
+                                case "extension" -> CdsPhoneComposer.MAX_EXTENSION;
+                                case "phoneNumber" -> CdsPhoneComposer.MAX_TEXT;
+                                case "areaCode", "number", "exchange" -> CdsPhoneProjection.MAX_COMPONENT;
                                 default -> -1;
                             };
                     if (capacity >= 0) {
@@ -241,15 +257,18 @@ public class CdsContactNormalizationService {
                         : state.middle == null || state.middle.isBlank()
                                 ? state.first
                                 : state.first + " " + state.middle;
+        String note = state.note;
+        for (var moved : state.moved) note = moved.appendTo(note);
+        CdsPhoneProjection.noteChange(state.changes, "note", state.note, note);
         return new CdsContactDto(
                 combined,
                 state.last,
                 state.email,
-                state.note,
+                note,
                 state.phones,
                 List.of(state.roleSeen ? state.role : ""),
                 state.emergency,
                 state.substitute,
-                List.copyOf(state.diagnostics.values()));
+                List.copyOf(state.diagnostics.values()), state.changes);
     }
 }

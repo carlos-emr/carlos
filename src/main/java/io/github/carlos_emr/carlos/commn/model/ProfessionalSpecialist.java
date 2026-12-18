@@ -33,6 +33,10 @@ import io.github.carlos_emr.carlos.integration.fhir.interfaces.ContactInterface;
 import io.github.carlos_emr.carlos.integration.fhir.resources.constants.ContactRelationship;
 import io.github.carlos_emr.carlos.integration.fhir.resources.constants.ContactType;
 
+import io.github.carlos_emr.carlos.phone.PhoneColumn;
+import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
+import io.github.carlos_emr.carlos.phone.PhoneNumber;
+import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
 import jakarta.persistence.*;
 import java.io.Serializable;
 import java.util.Date;
@@ -60,10 +64,14 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     @Column(name = "address")
     private String streetAddress;
 
-    @Column(name = "phone")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "phone", length = 32)
     private String phoneNumber;
 
-    @Column(name = "fax")
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "fax", length = 32)
     private String faxNumber;
 
     @Column(name = "website")
@@ -82,8 +90,17 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
     private Integer institutionId = 0;
     private Integer departmentId = 0;
 
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "privatePhoneNumber", length = 32)
     private String privatePhoneNumber;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "cellPhoneNumber", length = 32)
     private String cellPhoneNumber;
+    @jakarta.persistence.Access(jakarta.persistence.AccessType.FIELD)
+    @jakarta.persistence.Convert(converter = StoredPhoneNumberConverter.class)
+    @jakarta.persistence.Column(name = "pagerNumber", length = 32)
     private String pagerNumber;
     private String salutation;
 
@@ -173,20 +190,63 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
         java.util.Arrays.fill(this.addressArray, components.length, this.addressArray.length, "");
     }
 
+    /** @return the phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPhoneNumber() {
-        return phoneNumber;
+        return PhoneColumn.shown(phoneNumber);
     }
 
+    /**
+     * Sets the phone using its stored form for numbers and keeping unreadable text as typed.
+     * Posting back the shown value keeps the original, and clearing the phone stores null.
+     *
+     * @param phoneNumber the typed value
+     */
     public void setPhoneNumber(String phoneNumber) {
-        this.phoneNumber = StringUtils.trimToNull(phoneNumber);
+        this.phoneNumber = assignNullOnClear(this.phoneNumber, phoneNumber, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber phoneNumberAsNumber() {
+        return PhoneColumn.number(phoneNumber);
+    }
+
+    /** @return the fax in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getFaxNumber() {
-        return faxNumber;
+        return PhoneColumn.shown(faxNumber);
     }
 
+    /**
+     * Sets the fax using its stored form for numbers and keeping unreadable text as typed.
+     * Posting back the shown value keeps the original, and clearing the fax stores null.
+     *
+     * @param faxNumber the typed value
+     */
     public void setFaxNumber(String faxNumber) {
-        this.faxNumber = StringUtils.trimToNull(faxNumber);
+        this.faxNumber = assignNullOnClear(this.faxNumber, faxNumber, PhoneFieldKind.FAX);
+    }
+
+    /**
+     * The fax as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber faxNumberAsNumber() {
+        return PhoneColumn.number(faxNumber);
+    }
+
+    /**
+     * {@link PhoneColumn#assign} with these setters' legacy policy of storing a changed empty
+     * value as null. An existing empty value survives an unchanged postback.
+     */
+    private static String assignNullOnClear(String current, String typed, PhoneFieldKind kind) {
+        String next = PhoneColumn.assign(current, typed, kind);
+        return "".equals(next) && !"".equals(current) ? null : next;
     }
 
     public String getWebSite() {
@@ -242,6 +302,11 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
      */
     public void setAnnotation(String annotation) {
         this.annotation = StringUtils.trimToNull(annotation);
+    }
+
+    /** Preserve both existing whitespace and the exact annotation appended by a machine import. */
+    public void applyIntakeAnnotation(String annotation) {
+        this.annotation = annotation;
     }
 
     public void setReferralNo(String referralNo) {
@@ -433,28 +498,79 @@ public class ProfessionalSpecialist extends AbstractModel<Integer> implements Se
         return extension == null ? phone : phone + " ext " + extension;
     }
 
+    /** @return the private phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPrivatePhoneNumber() {
-        return privatePhoneNumber;
+        return PhoneColumn.shown(privatePhoneNumber);
     }
 
+    /**
+     * Sets the private phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param privatePhoneNumber the typed value
+     */
     public void setPrivatePhoneNumber(String privatePhoneNumber) {
-        this.privatePhoneNumber = privatePhoneNumber;
+        this.privatePhoneNumber = PhoneColumn.assign(this.privatePhoneNumber, privatePhoneNumber, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The private phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber privatePhoneNumberAsNumber() {
+        return PhoneColumn.number(privatePhoneNumber);
+    }
+
+    /** @return the cell phone in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getCellPhoneNumber() {
-        return cellPhoneNumber;
+        return PhoneColumn.shown(cellPhoneNumber);
     }
 
+    /**
+     * Sets the cell phone from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param cellPhoneNumber the typed value
+     */
     public void setCellPhoneNumber(String cellPhoneNumber) {
-        this.cellPhoneNumber = cellPhoneNumber;
+        this.cellPhoneNumber = PhoneColumn.assign(this.cellPhoneNumber, cellPhoneNumber, PhoneFieldKind.PHONE);
     }
 
+    /**
+     * The cell phone as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber cellPhoneNumberAsNumber() {
+        return PhoneColumn.number(cellPhoneNumber);
+    }
+
+    /** @return the pager in its readable form ({@code 604-555-1234 ext. 22}); text that cannot be read as stored */
     public String getPagerNumber() {
-        return pagerNumber;
+        return PhoneColumn.shown(pagerNumber);
     }
 
+    /**
+     * Sets the pager from what was typed: a value equal to what the getter shows keeps the
+     * stored value; a number is stored in the stored form; text that cannot be read is kept.
+     *
+     * @param pagerNumber the typed value
+     */
     public void setPagerNumber(String pagerNumber) {
-        this.pagerNumber = pagerNumber;
+        this.pagerNumber = PhoneColumn.assign(this.pagerNumber, pagerNumber, PhoneFieldKind.PHONE);
+    }
+
+    /**
+     * The pager as a number object, for code that needs its parts, dial digits or stored form.
+     * Not a bean property: Jackson, EL and {@code BeanUtils} do not see it.
+     *
+     * @return the number; {@link PhoneNumber#empty()} when none is stored
+     */
+    public PhoneNumber pagerNumberAsNumber() {
+        return PhoneColumn.number(pagerNumber);
     }
 
     public String getSalutation() {

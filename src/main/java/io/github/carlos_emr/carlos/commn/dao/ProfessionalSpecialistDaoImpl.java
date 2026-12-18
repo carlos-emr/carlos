@@ -71,6 +71,10 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
         return (results);
     }
 
+    private static String escapeLike(String value) {
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
     @Override
     // S2077 reviewed: every appended predicate is a fixed literal, ordering is fixed, and all
     // search values are bound. ServerTablePagingIntegrationTest verifies SQL syntax stays data.
@@ -83,25 +87,25 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
             if (referralNo.isBlank()) {
                 where.append(" AND 1 = 0");
             } else {
-                where.append(" AND x.referralNo LIKE :referral");
+                where.append(" AND x.referralNo = :referral");
                 values.put("referral", referralNo);
             }
         }
-        if (lastName != null) {
-            where.append(" AND x.lastName LIKE :last");
-            values.put("last", "%" + lastName + "%");
+        if (lastName != null && !lastName.isEmpty()) {
+            where.append(" AND x.lastName LIKE :last ESCAPE '!'");
+            values.put("last", "%" + escapeLike(lastName) + "%");
         }
-        if (firstName != null) {
-            where.append(" AND x.firstName LIKE :first");
-            values.put("first", "%" + firstName + "%");
+        if (firstName != null && !firstName.isEmpty()) {
+            where.append(" AND x.firstName LIKE :first ESCAPE '!'");
+            values.put("first", "%" + escapeLike(firstName) + "%");
         }
         if (specialty != null && !specialty.isEmpty()) {
-            where.append(" AND x.specialtyType LIKE :specialty");
-            values.put("specialty", "%" + specialty + "%");
+            where.append(" AND x.specialtyType LIKE :specialty ESCAPE '!'");
+            values.put("specialty", "%" + escapeLike(specialty) + "%");
         }
         if (address != null && !address.isEmpty()) {
-            where.append(" AND x.streetAddress LIKE :address");
-            values.put("address", "%" + address + "%");
+            where.append(" AND x.streetAddress LIKE :address ESCAPE '!'");
+            values.put("address", "%" + escapeLike(address) + "%");
         }
         if (!includeHidden) where.append(" AND x.hideFromView = false");
         Query query = entityManager.createQuery("SELECT x" + where);
@@ -114,10 +118,22 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
     /**
      * Retrieves a list of ProfessionalSpecialist entities by their full name.
      */
+    @SuppressWarnings("java:S2077")
     public List<ProfessionalSpecialist> findByFullName(String lastName, String firstName) {
-        Query query = entityManager.createQuery("select x from ProfessionalSpecialist x WHERE x.deleted = false and x.lastName like ?1 and x.firstName like ?2 order by x.lastName");
-        query.setParameter(1, "%" + lastName + "%");
-        query.setParameter(2, "%" + firstName + "%");
+        StringBuilder sql = new StringBuilder("select x from ProfessionalSpecialist x WHERE x.deleted = false");
+        java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
+        if (lastName != null && !lastName.isEmpty()) {
+            sql.append(" and x.lastName like :lastName escape '!'");
+            params.put("lastName", "%" + escapeLike(lastName) + "%");
+        }
+        if (firstName != null && !firstName.isEmpty()) {
+            sql.append(" and x.firstName like :firstName escape '!'");
+            params.put("firstName", "%" + escapeLike(firstName) + "%");
+        }
+        sql.append(" order by x.lastName, x.firstName, x.id");
+
+        Query query = entityManager.createQuery(sql.toString());
+        params.forEach(query::setParameter);
 
         @SuppressWarnings("unchecked")
         List<ProfessionalSpecialist> cList = query.getResultList();
@@ -139,8 +155,17 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
      * Retrieves a list of ProfessionalSpecialist by specialty type.
      */
     public List<ProfessionalSpecialist> findBySpecialty(String specialty) {
-        Query query = entityManager.createQuery("select x from ProfessionalSpecialist x WHERE x.deleted = false and x.specialtyType like ?1 order by x.lastName");
-        query.setParameter(1, "%" + specialty + "%");
+        StringBuilder sql = new StringBuilder("select x from ProfessionalSpecialist x WHERE x.deleted = false");
+        boolean hasSpecialty = specialty != null && !specialty.isEmpty();
+        if (hasSpecialty) {
+            sql.append(" and x.specialtyType like ?1 escape '!'");
+        }
+        sql.append(" order by x.lastName, x.firstName, x.id");
+
+        Query query = entityManager.createQuery(sql.toString());
+        if (hasSpecialty) {
+            query.setParameter(1, "%" + escapeLike(specialty) + "%");
+        }
 
         @SuppressWarnings("unchecked")
         List<ProfessionalSpecialist> cList = query.getResultList();
@@ -155,7 +180,7 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
 
     @Override
     /**
-     * Retrieves a list of ProfessionalSpecialist entities by referral number.
+     * Retrieves a list of ProfessionalSpecialist entities by exact referral number.
      */
     public List<ProfessionalSpecialist> findByReferralNo(String referralNo) {
         if (StringUtils.isBlank(referralNo)) {
@@ -163,7 +188,7 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
         }
 
         // referral numbers often have zeros prepended and are stored as varchar.
-        Query query = entityManager.createQuery("select x from ProfessionalSpecialist x WHERE x.deleted = false and x.referralNo LIKE ?1 order by x.lastName");
+        Query query = entityManager.createQuery("select x from ProfessionalSpecialist x WHERE x.deleted = false and x.referralNo = ?1 order by x.lastName, x.firstName, x.id");
         query.setParameter(1, referralNo);
 
         @SuppressWarnings("unchecked")
@@ -175,6 +200,25 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
 
         return null;
 
+    }
+
+    @Override
+    public List<ProfessionalSpecialist> findByReferralNoPrefix(String referralNoPrefix) {
+        if (StringUtils.isBlank(referralNoPrefix)) {
+            return null;
+        }
+
+        Query query = entityManager.createQuery("select x from ProfessionalSpecialist x WHERE x.deleted = false and x.referralNo LIKE ?1 ESCAPE '!' order by x.lastName, x.firstName, x.id");
+        query.setParameter(1, escapeLike(referralNoPrefix) + "%");
+
+        @SuppressWarnings("unchecked")
+        List<ProfessionalSpecialist> cList = query.getResultList();
+
+        if (cList != null && cList.size() > 0) {
+            return cList;
+        }
+
+        return null;
     }
 
     @Override
@@ -191,17 +235,24 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
 
     @Override
     public List<ProfessionalSpecialist> search(String keyword) {
-        String[] temp = keyword.split("\\,\\p{Space}*");
+        String[] temp = keyword == null ? new String[]{""} : keyword.split("\\,\\p{Space}*", 2);
+        String last = temp[0].trim();
+        String first = temp.length > 1 ? temp[1].trim() : "";
 
-        Query query;
-        if (temp.length > 1) {
-            query = entityManager.createQuery("SELECT c from ProfessionalSpecialist c where c.deleted = false and c.lastName like :lastName and c.firstName like :firstName order by c.lastName,c.firstName");
-            query.setParameter("lastName", temp[0] + "%");
-            query.setParameter("firstName", temp[1] + "%");
-        } else {
-            query = entityManager.createQuery("SELECT c from ProfessionalSpecialist c where c.deleted = false and c.lastName like :lastName order by c.lastName,c.firstName");
-            query.setParameter("lastName", temp[0] + "%");
+        StringBuilder sql = new StringBuilder("SELECT c from ProfessionalSpecialist c where c.deleted = false");
+        java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
+        if (!last.isEmpty()) {
+            sql.append(" and c.lastName like :lastName escape '!'");
+            params.put("lastName", escapeLike(last) + "%");
         }
+        if (!first.isEmpty()) {
+            sql.append(" and c.firstName like :firstName escape '!'");
+            params.put("firstName", escapeLike(first) + "%");
+        }
+        sql.append(" order by c.lastName, c.firstName, c.id");
+
+        Query query = entityManager.createQuery(sql.toString());
+        params.forEach(query::setParameter);
 
         @SuppressWarnings("unchecked")
         List<ProfessionalSpecialist> contacts = query.getResultList();
@@ -222,33 +273,35 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
      * @param address the street address to filter by (optional)
      * @param showHidden flag indicating whether to include hidden records
      */
+    @SuppressWarnings("java:S2077")
     public List<ProfessionalSpecialist> findByFullNameAndSpecialtyAndAddress(String lastName, String firstName, String specialty, String address, Boolean showHidden) {
-        String sql = "select x from ProfessionalSpecialist x WHERE x.deleted = false AND (x.lastName like ?1 and x.firstName like ?2) ";
-        int paramIndex = 3;
-        if (!StringUtils.isEmpty(specialty)) {
-            sql += " AND x.specialtyType LIKE ?" + paramIndex++ + " ";
-        }
+        StringBuilder sql = new StringBuilder("select x from ProfessionalSpecialist x WHERE x.deleted = false");
+        java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
 
+        if (!StringUtils.isEmpty(lastName)) {
+            sql.append(" AND x.lastName LIKE :lastName ESCAPE '!'");
+            params.put("lastName", "%" + escapeLike(lastName) + "%");
+        }
+        if (!StringUtils.isEmpty(firstName)) {
+            sql.append(" AND x.firstName LIKE :firstName ESCAPE '!'");
+            params.put("firstName", "%" + escapeLike(firstName) + "%");
+        }
+        if (!StringUtils.isEmpty(specialty)) {
+            sql.append(" AND x.specialtyType LIKE :specialty ESCAPE '!'");
+            params.put("specialty", "%" + escapeLike(specialty) + "%");
+        }
         if (!StringUtils.isEmpty(address)) {
-            sql += " AND x.streetAddress LIKE ?" + paramIndex++ + " ";
+            sql.append(" AND x.streetAddress LIKE :address ESCAPE '!'");
+            params.put("address", "%" + escapeLike(address) + "%");
         }
 
         if (showHidden == null || !showHidden) {
-            sql += " AND x.hideFromView=false ";
+            sql.append(" AND x.hideFromView=false");
         }
-        sql += " order by x.lastName";
+        sql.append(" order by x.lastName, x.firstName, x.id");
 
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, "%" + lastName + "%");
-        query.setParameter(2, "%" + firstName + "%");
-
-        paramIndex = 3;
-        if (!StringUtils.isEmpty(specialty)) {
-            query.setParameter(paramIndex++, "%" + specialty + "%");
-        }
-        if (!StringUtils.isEmpty(address)) {
-            query.setParameter(paramIndex++, "%" + address + "%");
-        }
+        Query query = entityManager.createQuery(sql.toString());
+        params.forEach(query::setParameter);
 
         @SuppressWarnings("unchecked")
         List<ProfessionalSpecialist> cList = query.getResultList();
@@ -287,6 +340,24 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
     }
 
     @Override
+    // S2077: The switch maps to four fixed model attributes. The search term is bound.
+    @SuppressWarnings("java:S2077")
+    public List<ProfessionalSpecialist> findByContactNumber(String field, String term) {
+        String column = switch (field) {
+            case "workPhone" -> "x.phoneNumber";
+            case "residencePhone" -> "x.privatePhoneNumber";
+            case "cellPhone" -> "x.cellPhoneNumber";
+            case "fax" -> "x.faxNumber";
+            default -> throw new IllegalArgumentException("Unknown contact field");
+        };
+        String digits = DemographicDaoImpl.phoneSearchDigits(term);
+        if (digits.isEmpty()) return List.of();
+        return entityManager.createQuery("from ProfessionalSpecialist x where x.deleted = false and ("
+                + PhoneSearchPredicate.digits(column) + " like :term or "
+                + PhoneSearchPredicate.withoutNanpPrefix(column) + " like :term)", ProfessionalSpecialist.class)
+                .setParameter("term", digits + "%").getResultList();
+    }
+
     /**
      * Retrieves ProfessionalSpecialist entities whose phone number contains the given fragment.
      * Results are ordered by last name and first name and limited to the specified maximum count.
@@ -295,12 +366,14 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
      * @param maxResults int the maximum number of results to return
      * @return List&lt;ProfessionalSpecialist&gt; list of matching healthcare specialists, empty if none found
      */
+    @Override
     public List<ProfessionalSpecialist> findByPhoneContains(String phone, int maxResults) {
-        if (phone == null || phone.trim().isEmpty()) {
-            return java.util.Collections.emptyList();
-        }
-        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false AND x.phoneNumber LIKE :phone ORDER BY x.lastName, x.firstName");
-        query.setParameter("phone", "%" + phone + "%");
+        String digits = DemographicDaoImpl.phoneSearchDigits(phone);
+        if (digits.isEmpty()) return List.of();
+        Query query = entityManager.createQuery("SELECT x FROM ProfessionalSpecialist x WHERE x.deleted = false"
+                + " AND cast(function('regexp_replace', x.phoneNumber, '[^0-9]', '') as String) LIKE :phone"
+                + " ORDER BY x.lastName, x.firstName");
+        query.setParameter("phone", "%" + digits + "%");
         query.setMaxResults(maxResults);
 
         @SuppressWarnings("unchecked")

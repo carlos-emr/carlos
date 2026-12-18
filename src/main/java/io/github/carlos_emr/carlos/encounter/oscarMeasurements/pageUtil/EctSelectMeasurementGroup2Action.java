@@ -69,16 +69,6 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
     private MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
 
     public String execute() throws ServletException, IOException {
-        String groupName = this.getSelectedGroupName();
-
-        // CWE-501: validate groupName at trust boundary — reject control chars and excessive length
-        if (groupName == null || groupName.isEmpty() || groupName.length() > 100
-                || !groupName.matches("[^\\p{Cntrl}]+")) {
-            throw new SecurityException("Invalid measurement group name");
-        }
-
-        MiscUtils.getLogger().debug("The forward message is: " + forward);
-
         // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
         // so that one must come from the form's POST, never a link or image tag (issue #3335).
         if (DELETE.equals(forward) && !"POST".equals(request.getMethod())) {
@@ -87,20 +77,23 @@ public class EctSelectMeasurementGroup2Action extends ActionSupport {
             return NONE;
         }
 
-        HttpSession session = request.getSession();
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (actor == null || (!securityInfoManager.hasPrivilege(actor, "_admin", "w", null)
+                && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
+            throw new SecurityException("missing required sec object (_admin.measurements)");
+        }
+        String groupName = this.getSelectedGroupName();
 
-        // Delete requires admin privilege check BEFORE any session mutation
+        // CWE-501: validate groupName at trust boundary — reject control chars and excessive length
+        if (groupName == null || groupName.isBlank() || groupName.length() > 100
+                || !groupName.matches("[^<>\\p{Cntrl}]+")) {
+            throw new SecurityException("Invalid measurement group name");
+        }
+
+        MiscUtils.getLogger().debug("The forward message is: " + forward);
+
+        HttpSession session = request.getSession();
         if (DELETE.equals(forward)) {
-            if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)
-                    && !securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-                throw new SecurityException("missing required sec object (_admin.measurements)");
-            }
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin privilege verified above
             session.setAttribute("groupName", groupName);
             deleteGroup(groupName);
             return DELETE;

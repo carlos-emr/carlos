@@ -35,6 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
+import io.github.carlos_emr.carlos.integration.patientportal.payment.PortalPaymentSettlementService;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -68,15 +70,18 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
     private final transient PlatformTransactionManager transactionManager;
+    private final transient PortalPaymentSettlementService portalSettlement;
 
     public AddThirdPartyPayment2Action(SecurityInfoManager securityInfoManager,
                               BillingOnCorrectionViewModelAssembler assembler,
                               BillingCorrectionService service,
-                              PlatformTransactionManager transactionManager) {
+                              PlatformTransactionManager transactionManager,
+                              PortalPaymentSettlementService portalSettlement) {
         this.securityInfoManager = securityInfoManager;
         this.assembler = assembler;
         this.service = service;
         this.transactionManager = transactionManager;
+        this.portalSettlement = portalSettlement;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -116,8 +121,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             }
             case ALREADY_SAVED -> {
                 // This rendering's payment is recorded: end on the same page, writing nothing.
-                request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-                return SUCCESS;
+                return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, SUCCESS);
             }
             case ABSENT -> {
                 // No rendering to tie the payment to, so a retry could not be told apart.
@@ -128,10 +132,6 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
             }
         }
 
-        // Build the view model up front so re-render results see a populated
-        // correctionModel (mirrors UpdateBillingOnCorrection2Action).
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-
         // A rejected payment rolls back and frees the token for the corrected retry.
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             String result = new TransactionTemplate(transactionManager).execute(status -> {
@@ -139,7 +139,17 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 return service.addThirdPartyPayment(loggedInInfo, request);
             });
             claim.saved(invoiceNo);
-            return result;
+            settlePortalPaymentRequests(invoiceNo);
+            return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, result);
+        }
+    }
+
+    private void settlePortalPaymentRequests(String invoiceNo) {
+        try {
+            portalSettlement.afterPaymentSaved(Integer.parseInt(invoiceNo));
+        } catch (RuntimeException failed) {
+            MiscUtils.getLogger().warn("Portal payment requests were not settled after a payment; exceptionClass={}",
+                    failed.getClass().getSimpleName());
         }
     }
 }

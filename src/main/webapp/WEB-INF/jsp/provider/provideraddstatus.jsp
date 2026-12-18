@@ -158,6 +158,9 @@
       // The audit row of the change carries this login's client address and names the patient.
       io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)
     );
+  } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+    sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_FORBIDDEN);
+    return;
   } catch (AppointmentStatusTransitionException e) {
     if (e.getReason() == AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND) {
       sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_NOT_FOUND);

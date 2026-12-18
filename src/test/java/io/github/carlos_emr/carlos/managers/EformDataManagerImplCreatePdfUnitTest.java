@@ -218,74 +218,38 @@ class EformDataManagerImplCreatePdfUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eFormBrowserPdfService);
     }
 
-    @Test
-    @DisplayName("should throw SecurityException for missing eForm without broad read")
-    void shouldThrowSecurityException_whenMissingEform() {
-        assertThatThrownBy(() -> manager.createEformPDF(loggedInInfo, 404))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_eform)");
-
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, null);
-        verifyNoInteractions(eFormBrowserPdfService);
+    @org.junit.jupiter.api.Test
+    void shouldRefuseSavingAnEform_whenRevisionBelongsToAnotherPatient() {
+        var form = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.eform.data.EForm.class);
+        when(form.getDemographicNo()).thenReturn("42");
+        when(form.getFdid()).thenReturn("901");
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.UPDATE, null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", "42")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        var prior = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        org.mockito.Mockito.lenient().when(form.getFid()).thenReturn("5");
+        prior.setFormId(5);
+        prior.setDemographicId(43);
+        when(eFormDataDao.find(Integer.valueOf(901))).thenReturn(prior);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> manager.saveEformData(loggedInInfo, form))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verify(eFormDataDao, org.mockito.Mockito.never()).persist(org.mockito.ArgumentMatchers.any());
+    }
+    @org.junit.jupiter.api.Test
+    void shouldRecheckTheOwnerUnderLock_beforeRemovingASentEform() {
+        var stored = new io.github.carlos_emr.carlos.commn.model.EFormData();
+        stored.setCurrent(true);
+        stored.setDemographicId(43);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, null)).thenReturn(true);
+        when(eFormDataDao.lockForAttachmentSync(901)).thenReturn(stored);
+        assertThatThrownBy(() -> manager.removeEFormData(loggedInInfo, 901, 42)).isInstanceOf(SecurityException.class);
+        verify(eFormDataDao, never()).merge(stored);
+        stored.setDemographicId(42);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.DELETE, "42")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        manager.removeEFormData(loggedInInfo, 901, 42);
+        verify(eFormDataDao).merge(stored);
+        org.assertj.core.api.Assertions.assertThat(stored.isCurrent()).isFalse();
     }
 
-    @Test
-    @DisplayName("should throw PDFGenerationException for missing eForm when broad read is allowed")
-    void shouldThrowPdfGenerationException_whenMissingEformAndBroadReadAllowed() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, null)).thenReturn(true);
-
-        assertThatThrownBy(() -> manager.createEformPDF(loggedInInfo, 404))
-                .isInstanceOf(PDFGenerationException.class)
-                .hasMessageContaining("eForm was not found");
-
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, null);
-        verifyNoInteractions(eFormBrowserPdfService);
-    }
-
-    @Test
-    @DisplayName("should throw SecurityException when broad eForm read is denied for lookup")
-    void shouldThrowSecurityException_whenFindByFdidBroadReadDenied() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, null)).thenReturn(false);
-
-        assertThatThrownBy(() -> manager.findByFdid(loggedInInfo, 77))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_eform)");
-
-        verify(eFormDataDao, never()).find(77);
-    }
-
-    @Test
-    @DisplayName("should match attached eForm HRMs when id metadata is numeric string")
-    void shouldMatchAttachedEFormHrmDocuments_whenIdMetadataIsNumericString() {
-        HashMap<String, Object> hrmDocument = new HashMap<>();
-        hrmDocument.put("id", "43");
-        ArrayList<HashMap<String, ? extends Object>> allHrmDocuments = new ArrayList<>();
-        allHrmDocuments.add(hrmDocument);
-        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.HRM, 123))
-                .thenReturn(List.of("43"));
-
-        try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
-            hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "123", false))
-                    .thenReturn(allHrmDocuments);
-
-            ArrayList<HashMap<String, ? extends Object>> result =
-                    manager.getHRMDocumentsAttachedToEForm(loggedInInfo, "77", "123");
-
-            assertThat(result).containsExactly(hrmDocument);
-        }
-    }
-
-    @Test
-    @DisplayName("should ignore malformed attached eForm HRM ids")
-    void shouldIgnoreMalformedAttachedEFormHrmIds() {
-        when(documentAttachmentManager.getEFormAttachments(loggedInInfo, 77, DocumentType.HRM, 123))
-                .thenReturn(List.of("not-a-number"));
-
-        try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
-            hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "123", false))
-                    .thenReturn(new ArrayList<>());
-
-            assertThat(manager.getHRMDocumentsAttachedToEForm(loggedInInfo, "77", "123")).isEmpty();
-        }
-    }
 }

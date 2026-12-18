@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestPatientPhones.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 96.51006711409396,
+    "branches": 82.1917808219178,
+    "sourceBlob": "d3ba95f7f15a967cbe7f39ff4f8d32ec3d0b3a8d"
+  },
+  "evidenceSha256": "38a1eb0236bf0183bc37c3f08769820e8514e078c3d9ffae083e767d3724b590"
+}

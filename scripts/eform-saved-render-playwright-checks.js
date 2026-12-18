@@ -40,7 +40,7 @@
  *   TEST_PIN=2026
  *   MYSQL_HOST/USER/PASSWORD/DATABASE (the owned patient and its cleanup)
  *   SAVED_RENDER_SCREENSHOT_DIR=/tmp
- *   EFORM_FAX_PREVIEW_CHECK=true to test owned-preview cancellation (requires an active fax account)
+ *   EFORM_FAX_PREVIEW_CHECK=true to test owned-preview cancellation (seeds a sender on a disposable host)
  *   ALLOW_NON_LOCAL_BASE_URL=true only when intentionally targeting a non-local test app
  *
  * FIXTURE. The eForm is saved for a FAKE patient this check creates (lib/owned-patient.js: last name = a FAKE-PW run marker). It
@@ -64,6 +64,7 @@ const h = require('./lib/playwright-harness');
 const { createOwnedPatient, eformRows, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const {ownedUploadedImage}=require('./lib/owned-uploaded-image');
 const { checkPreviewCapacity } = require('./eform-preview-capacity-playwright');
+const { stageRxFaxAccount, cleanupRxFaxAccount } = require('./rx-fax-account-fixture');
 
 const baseUrl = validateBaseUrl(process.env.BASE_URL || 'http://127.0.0.1:8080/carlos');
 const chromePath = process.env.CHROME_PATH || '';
@@ -516,6 +517,7 @@ legacyHarness.runLegacyCheck('eform-saved-render',async context=>{
   let managerPage = null;
   const sql = h.createSqlRunner(h.readConfig().mysql);
   let uploadedImage=null;
+  let faxSender;
   // Taken before anything is saved, so only the run's own attachment rows are ever deleted.
   const ownedRows = eformRows(sql);
 
@@ -579,8 +581,11 @@ legacyHarness.runLegacyCheck('eform-saved-render',async context=>{
     cancellation?.throwIfCancelled();
 
     if (process.env.EFORM_FAX_PREVIEW_CHECK === 'true') {
+      if (process.env.CARLOS_DISPOSABLE_HOST === 'true') {
+        faxSender = stageRxFaxAccount(sql, '2025550178');
+      }
       await checkOwnedFaxPreview(browser, context, fdid);
-    cancellation?.throwIfCancelled();
+      cancellation?.throwIfCancelled();
     } else {
       console.log('SKIP owned fax preview cancellation (set EFORM_FAX_PREVIEW_CHECK=true with an active fax account)');
     }
@@ -612,6 +617,11 @@ legacyHarness.runLegacyCheck('eform-saved-render',async context=>{
     }
     try {
       assert(browserClosed,'Browser shutdown is unconfirmed; retain saved-render fixtures');
+      try {
+        cleanupRxFaxAccount(sql, faxSender);
+      } catch (error) {
+        cleanupErrors.push(error);
+      }
       if(uploadedImage)uploadedImage.cleanup({browserClosed});
       // The imported template by its unique name, then the instance, its values and the patient by the patient's key.
       try {

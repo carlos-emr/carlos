@@ -42,6 +42,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Unit coverage for the OBEC output-specification parser and its fixed-width field extraction rules. */
@@ -145,6 +146,28 @@ class BillingEdtObecOutputSpecificationParserUnitTest {
         assertThat(parser.getAttemptedRecordCount()).isEqualTo(1);
     }
 
+
+    @Test
+    void shouldKeepTheRecord_whenResponseCodeIsAnUnauthorizedUserCode() throws Exception {
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        BatchEligibilityDao batchEligibilityDao = mock(BatchEligibilityDao.class);
+        DemographicManager demographicManager = mock(DemographicManager.class);
+        when(demographicManager.searchByHealthCard(loggedInInfo, "1234567890")).thenReturn(List.of());
+
+        Path report = tempDir.resolve("R-unauthorized.txt");
+        Files.writeString(report, fixedWidthLine("1234567890", "AB", "9C", "20261231", "Second") + "\n");
+
+        BillingEdtObecOutputSpecificationParser parser;
+        try (FileInputStream input = new FileInputStream(report.toFile())) {
+            parser = new BillingEdtObecOutputSpecificationParser(
+                    loggedInInfo, input, batchEligibilityDao, demographicManager, mock(ProviderDao.class));
+        }
+
+        assertThat(parser.verdict).isTrue();
+        assertThat(parser.getEdtObecOutputSpecificationRecords()).singleElement().satisfies(row ->
+                assertThat(((BillingEdtObecOutputSpecificationRecordDto) row).getResponseCode()).isEqualTo("9C"));
+        verifyNoInteractions(batchEligibilityDao);
+    }
 
     @Test
     void shouldClearPreviouslyParsedRows_whenLaterRecordLayoutIsMalformed() throws Exception {

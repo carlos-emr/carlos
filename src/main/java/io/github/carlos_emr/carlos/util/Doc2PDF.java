@@ -37,16 +37,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
-import java.util.Locale;
 import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -88,9 +82,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Deprecated
 public class Doc2PDF {
     private static Logger logger = MiscUtils.getLogger();
-    private static final int INTERNAL_FETCH_CONNECT_TIMEOUT_MS = 5000;
-    private static final int INTERNAL_FETCH_READ_TIMEOUT_MS = 30000;
-
     /**
      * Sends an HTTP 500 error response if the response has not yet been committed.
      * Used by PDF generation methods to signal failure to the client instead of
@@ -176,44 +167,6 @@ public class Doc2PDF {
         } catch (InvalidPathException e) {
             return null;
         }
-    }
-
-    /**
-     * Parses JSP output to PDF and writes it to the HTTP response.
-     * Uses Jsoup for HTML parsing with UTF-8 encoding and XHTML output.
-     *
-     * @param request HttpServletRequest containing request context (protocol, host, port)
-     * @param response HttpServletResponse to write the PDF to (sets Content-Type: application/pdf)
-     * @param uri String URI of the JSP page to parse
-     * @param jsessionid String session ID for authentication
-     * @throws RuntimeException if PDF conversion fails
-     * @since 2026-01-29
-     */
-    public static void parseJSP2PDF(HttpServletRequest request, HttpServletResponse response, String uri, String jsessionid) {
-
-        try {
-
-            // Fetch the rendered JSP page via HTTP and parse it into a clean XHTML document
-            org.jsoup.nodes.Document doc;
-            try (BufferedInputStream in = openValidatedInternalFetch(request, jsessionid, uri)) {
-                if (in == null) {
-                    throw new IOException("Failed to fetch JSP content from the given URI");
-                }
-                doc = Jsoup.parse(in, StandardCharsets.UTF_8.name(), uri);
-            }
-            configureJsoupForXhtml(doc);
-
-            String cleanHtml = doc.html();
-            MiscUtils.getLogger().debug("Parsed HTML content, length: {} chars", cleanHtml.length());
-            String documentTxt = AddAbsoluteTag(request, cleanHtml, uri);
-
-            PrintPDFFromHTMLString(response, documentTxt, getFileBaseUrl(request));
-
-        } catch (Exception e) {
-            logger.error("Failed to convert JSP to PDF: {}", LogSafe.exceptionTrace(e));
-            sendErrorIfPossible(response);
-        }
-
     }
 
     /**
@@ -306,246 +259,6 @@ public class Doc2PDF {
         } catch (IOException ioe) {
             logger.error("Failed to save PDF to file: {}", LogSafe.exceptionTrace(ioe));
         }
-    }
-
-    /**
-     * Opens an internal same-application HTTP(S) connection with session authentication.
-     *
-     * <p>This legacy path is used only for server-side rendering of application JSPs
-     * into PDF. The target URI must use {@code http} or {@code https}, target a
-     * loopback/current local connector host and port, and stay under the current
-     * servlet context path. External hosts, alternate schemes, fragments, user-info,
-     * and cross-context paths are rejected before opening a connection.</p>
-     *
-     * @param jsessionid String the session ID sent in the cookie header for authentication
-     * @param uri String the target URI to fetch
-     * @return BufferedInputStream the response body, or null if the connection fails
-     */
-    public static BufferedInputStream GetInputFromURI(String jsessionid, String uri) {
-        if (jsessionid == null && uri == null) {
-            logger.warn("Blocked legacy Doc2PDF server-side fetch without request context and target data");
-        } else {
-            logger.warn("Blocked legacy Doc2PDF server-side fetch without request context");
-        }
-        return null;
-    }
-
-    /**
-     * Opens an internal same-application HTTP(S) connection with session authentication.
-     *
-     * @param request HttpServletRequest providing the allowed server name, port, and context path
-     * @param jsessionid String the session ID sent in the cookie header for authentication
-     * @param uri String the target URI to fetch
-     * @return BufferedInputStream the response body, or null if the connection fails
-     */
-    // FindSecBugs URLCONNECTION_SSRF_FD: validateInternalFetchUri rejects external hosts/schemes before openConnection.
-    @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD", justification = "validateInternalFetchUri enforces same-application http(s) targets before opening a connection")
-    static BufferedInputStream openValidatedInternalFetch(HttpServletRequest request, String jsessionid, String uri) {
-
-        HttpURLConnection conn = null;
-        try {
-            URI validatedUri = validateInternalFetchUri(request, uri);
-            String sessionCookie = sessionCookieHeader(request, jsessionid);
-            URL url = validatedUri.toURL();
-
-            MiscUtils.getLogger().debug("Opening internal Doc2PDF fetch for validated same-application target");
-
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(INTERNAL_FETCH_CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(INTERNAL_FETCH_READ_TIMEOUT_MS);
-            // Session tracking is COOKIE-only. Never put credentials in a URL or
-            // forward them to a redirect target outside the validated application.
-            conn.setInstanceFollowRedirects(false);
-            conn.setRequestProperty("Cookie", sessionCookie);
-            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
-                logger.warn("Internal Doc2PDF fetch did not return HTTP 200");
-                conn.disconnect();
-                return null;
-            }
-
-            // Wrap the stream so that closing it also disconnects the HTTP connection,
-            // preventing connection pool leaks when the caller closes the returned stream.
-            final HttpURLConnection connection = conn;
-            InputStream wrapped = new FilterInputStream(new BufferedInputStream(connection.getInputStream())) {
-                @Override
-                public void close() throws IOException {
-                    try {
-                        super.close();
-                    } finally {
-                        connection.disconnect();
-                    }
-                }
-            };
-            return new BufferedInputStream(wrapped);
-
-        } catch (IllegalArgumentException e) {
-            logger.warn("Rejected internal Doc2PDF fetch due to validation constraints");
-            if (conn != null) {
-                conn.disconnect();
-            }
-            return null;
-        } catch (URISyntaxException e) {
-            logger.warn("Rejected internal Doc2PDF fetch due to invalid URI syntax");
-            return null;
-        } catch (Exception e) {
-            logger.error("Failed to open HTTP connection to fetch URI content: {}", LogSafe.exceptionTrace(e));
-            if (conn != null) {
-                conn.disconnect();
-            }
-            return null;
-        }
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of parsed ASCII URL schemes/hosts in fail-closed SSRF validation")
-    private static URI validateInternalFetchUri(HttpServletRequest request, String uri)
-            throws URISyntaxException {
-        if (request == null) {
-            throw new IllegalArgumentException("Request context is required for internal Doc2PDF fetches");
-        }
-        if (uri == null || uri.trim().isEmpty()) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must not be empty");
-        }
-
-        URI target = new URI(uri).normalize();
-        String scheme = target.getScheme();
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must use http or https");
-        }
-        if (target.getRawUserInfo() != null) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must not include user info");
-        }
-        if (target.getRawFragment() != null) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must not include a fragment");
-        }
-
-        if (!isAllowedInternalHost(request, target.getHost())) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must target the local application connector");
-        }
-
-        validateInternalFetchTransport(target);
-
-        int targetPort = effectivePort(target.getScheme(), target.getPort());
-        int requestPort = effectivePort(request.getScheme(), getRequestLocalPort(request));
-        if (targetPort != requestPort) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must target the local application connector port");
-        }
-
-        String contextPath = request.getContextPath();
-        if (contextPath == null) {
-            contextPath = "";
-        }
-        String targetPath = target.getPath();
-        if (targetPath == null || targetPath.isEmpty()) {
-            targetPath = "/";
-        }
-        if (containsDotSegment(targetPath)) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must not contain path traversal");
-        }
-        if (!contextPath.isEmpty()
-                && !targetPath.equals(contextPath)
-                && !targetPath.startsWith(contextPath + "/")) {
-            throw new IllegalArgumentException("Internal Doc2PDF fetch URI must stay within the current context path");
-        }
-
-        return target;
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of parsed ASCII URI schemes in fail-closed transport validation")
-    private static void validateInternalFetchTransport(URI target) {
-        // Packaged nginx forwards to a loopback-only HTTP connector. Permit that
-        // same-host hop without relying on DNS; other connector names require TLS.
-        String targetHost = normalizeHost(target.getHost());
-        if ("http".equalsIgnoreCase(target.getScheme())
-                && !"127.0.0.1".equals(targetHost)
-                && !"::1".equals(targetHost)
-                && !"0:0:0:0:0:0:0:1".equals(targetHost)) {
-            throw new IllegalArgumentException("Internal HTTP fetches require a numeric loopback address");
-        }
-    }
-
-    private static boolean isAllowedInternalHost(HttpServletRequest request, String targetHost) {
-        if (targetHost == null || targetHost.trim().isEmpty()) {
-            return false;
-        }
-
-        String normalizedTarget = normalizeHost(targetHost);
-        if (isLoopbackHost(normalizedTarget)) {
-            return true;
-        }
-
-        return matchesHost(normalizedTarget, request.getLocalName())
-                || matchesHost(normalizedTarget, request.getLocalAddr());
-    }
-
-    private static boolean matchesHost(String normalizedTarget, String candidate) {
-        return candidate != null
-                && !candidate.trim().isEmpty()
-                && normalizedTarget.equals(normalizeHost(candidate));
-    }
-
-    private static boolean containsDotSegment(String path) {
-        for (String segment : path.split("/", -1)) {
-            if (".".equals(segment) || "..".equals(segment)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-folding parsed hostnames for same-connector comparison; not user identity or authorization")
-    private static String normalizeHost(String host) {
-        String normalized = host.trim().toLowerCase(Locale.ROOT);
-        if (normalized.startsWith("[") && normalized.endsWith("]")) {
-            return normalized.substring(1, normalized.length() - 1);
-        }
-        return normalized;
-    }
-
-    private static boolean isLoopbackHost(String normalizedHost) {
-        return "localhost".equals(normalizedHost)
-                || "127.0.0.1".equals(normalizedHost)
-                || "::1".equals(normalizedHost)
-                || "0:0:0:0:0:0:0:1".equals(normalizedHost);
-    }
-
-    private static int getRequestLocalPort(HttpServletRequest request) {
-        int localPort = request.getLocalPort();
-        if (localPort > 0) {
-            return localPort;
-        }
-        return request.getServerPort();
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-folding parsed ASCII URL schemes for default port selection")
-    private static int effectivePort(String scheme, int port) {
-        if (port > 0) {
-            return port;
-        }
-        String normalizedScheme = scheme == null ? "" : scheme.toLowerCase(Locale.ROOT);
-        if ("https".equals(normalizedScheme)) {
-            return 443;
-        }
-        if ("http".equals(normalizedScheme)) {
-            return 80;
-        }
-        return port;
-    }
-
-    private static String sessionCookieHeader(HttpServletRequest request, String sessionId) {
-        // Tomcat session IDs (including an optional jvmRoute) use these characters.
-        // Reject separators/control characters before constructing an HTTP header.
-        if (sessionId == null || !sessionId.matches("[A-Za-z0-9._~-]+")) {
-            throw new IllegalArgumentException("Invalid internal session cookie value");
-        }
-        String cookieName = request.getServletContext().getSessionCookieConfig().getName();
-        if (cookieName == null) {
-            cookieName = "JSESSIONID";
-        }
-        // This is an outbound request header, not a browser Set-Cookie response.
-        if (!org.apache.tomcat.util.http.parser.HttpParser.isToken(cookieName)) {
-            throw new IllegalArgumentException("Invalid internal session cookie name");
-        }
-        return cookieName + "=" + sessionId;
     }
 
     /**

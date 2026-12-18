@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 50.0,
+    "instructions": 53.06122448979592,
+    "branches": 25.0,
+    "missedLines": [
+      109,
+      110,
+      112,
+      113,
+      115,
+      116,
+      117,
+      122,
+      124,
+      133
+    ],
+    "missedBranchLines": [
+      102,
+      109,
+      112,
+      113
+    ],
+    "executableLines": 20,
+    "sourceBlob": "a98a37609b529094571a807434becd837c03d4e9"
+  },
+  "evidenceSha256": "4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224"
+}

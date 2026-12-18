@@ -138,6 +138,7 @@ class DemographicUpdate2ActionUnitTest extends CarlosWebTestBase {
     @DisplayName("should return methodNotAllowed when request is GET")
     void shouldReturnMethodNotAllowed_whenRequestIsGet() throws Exception {
         allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
 
         String result = executeAction(action);
 
@@ -156,6 +157,7 @@ class DemographicUpdate2ActionUnitTest extends CarlosWebTestBase {
     @DisplayName("should return validationError when province exceeds twenty characters")
     void shouldReturnValidationError_whenProvinceExceedsTwentyCharacters() throws Exception {
         allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
@@ -180,6 +182,7 @@ class DemographicUpdate2ActionUnitTest extends CarlosWebTestBase {
     @DisplayName("should return validationError when last name exceeds fifty characters")
     void shouldReturnValidationError_whenLastNameExceedsFiftyCharacters() throws Exception {
         allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
@@ -205,6 +208,7 @@ class DemographicUpdate2ActionUnitTest extends CarlosWebTestBase {
     @DisplayName("should refuse over-length identity fields before loading or changing the patient")
     void shouldRefuseOverlongIdentityFields_beforeChangingPatientData(String field, int length) throws Exception {
         allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         mockRequest.setMethod("POST");
         addRequestParameter("last_name", "Valid");
         addRequestParameter("first_name", "Valid");
@@ -227,6 +231,7 @@ class DemographicUpdate2ActionUnitTest extends CarlosWebTestBase {
     @DisplayName("should save no consent when the form is rejected as a HIN duplicate")
     void shouldNotSaveConsents_whenHinIsDuplicate() throws Exception {
         allowPrivilege("_demographic", "w");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         PatientConsentManager consentManager = mock(PatientConsentManager.class);
         replaceSpringUtilsBean(PatientConsentManager.class, consentManager);

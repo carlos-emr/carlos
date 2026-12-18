@@ -145,7 +145,13 @@ public class HttpMethodGuardFilter implements Filter {
             "mergerecords",
             "unlinkdemographic",
             "clientimage",
-            "seteligibility"
+            "seteligibility",
+            // Ontario invoice prints (#7154 F8): every print appends a "Printed" note to the bill's
+            // comment, so a link, prefetch or crawler GET must not reach them. BillingInvoice2Action
+            // refuses non-POST itself as well.
+            "billinginvoiceprint",
+            "billinginvoicelistprint",
+            "billinginvoice"
     );
 
     /**
@@ -178,8 +184,10 @@ public class HttpMethodGuardFilter implements Filter {
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
             "resetmfa",
-            // PMmodule write dispatches whose names do not match a general mutation verb.
-            "add_to_facility", "disable_restriction", "enable_restriction", "activetmplstatus", "inactivetmplstatus"
+            // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
+            "expire",
+            "enroll", "hold", "resume", "decline", "withdraw",
+            "deactivate", "activate", "addstaff", "removestaff", "refer"
     );
 
     /**
@@ -205,7 +213,8 @@ public class HttpMethodGuardFilter implements Filter {
             // buttonSetPrimaryRole each change a provider's role.
             Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
-            Map.entry("/messenger/HandleMessages", Set.of(DELETE)),
+            Map.entry("/messenger/HandleMessages", Set.of("delete")),
+            Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),
             // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
             Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
@@ -231,6 +240,9 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
+            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
+            Map.entry("/EditFaxNum", Set.of("faxNumber")),
+            Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),

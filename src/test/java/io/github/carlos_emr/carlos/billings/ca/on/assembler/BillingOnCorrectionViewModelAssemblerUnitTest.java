@@ -99,9 +99,9 @@ class BillingOnCorrectionViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(siteDao.getActiveSitesByProviderNo(any())).thenReturn(Collections.emptyList());
 
         assembler = new BillingOnCorrectionViewModelAssembler(
-                securityInfoManager,
+                new io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService(
+                        securityInfoManager, providerDao, providerSiteDao, siteDao),
                 providerDao,
-                providerSiteDao,
                 siteDao,
                 bCh1Dao,
                 raDetailDao,

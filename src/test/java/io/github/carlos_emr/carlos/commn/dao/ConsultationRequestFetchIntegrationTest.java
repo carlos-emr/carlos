@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -33,8 +34,7 @@ class ConsultationRequestFetchIntegrationTest extends CarlosTestBase {
         ConsultationRequest request = detailDao.find(id);
         assertThat(Hibernate.isInitialized(request.getProfessionalSpecialist())).isFalse();
         assertThat(Hibernate.isInitialized(request.getDemographicContact())).isFalse();
-        // A non-primary-key lookup resolves eagerly with the current Hibernate mapping.
-        assertThat(Hibernate.isInitialized(request.getLookupListItem())).isTrue();
+        assertThat(request.getLookupListItem()).isNull();
     }
 
     @Test
@@ -107,10 +107,22 @@ class ConsultationRequestFetchIntegrationTest extends CarlosTestBase {
             contact.setType(DemographicContact.TYPE_CONTACT);
             contact.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
             entityManager.persist(contact);
+            var instructions = new LookupList();
+            instructions.setName("consultApptInst");
+            entityManager.persist(instructions);
             LookupListItem item = new LookupListItem();
+            item.setLookupListId(instructions.getId());
             item.setValue(UUID.randomUUID().toString());
             item.setLabel("Synthetic instruction");
             entityManager.persist(item);
+            var otherList = new LookupList();
+            otherList.setName("otherInstructions");
+            entityManager.persist(otherList);
+            LookupListItem unrelated = new LookupListItem();
+            unrelated.setLookupListId(otherList.getId());
+            unrelated.setValue(item.getValue());
+            unrelated.setLabel("Other list");
+            entityManager.persist(unrelated);
             request.setProfessionalSpecialist(specialist);
             request.setDemographicContact(contact);
             request.setAppointmentInstructions(item.getValue());

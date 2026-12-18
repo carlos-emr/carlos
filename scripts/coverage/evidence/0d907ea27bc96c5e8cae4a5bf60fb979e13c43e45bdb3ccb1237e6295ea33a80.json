@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "186438184ffc22cfdec5c97eb3dc66d335ab14da",
+  "comparisonSha256": "7021b86928886f49266e2b2cdd39df3989bc2f50967a9b0957c81eaae6b5d706",
+  "baselineCommit": "06b4dc317e3cc67457ada94e30d0f9ff6e92c8fe",
+  "baselineSourceTree": "186438184ffc22cfdec5c97eb3dc66d335ab14da",
+  "baselineReportSha256": "315e56885a1326b74aebb80811669fb3e9b51e7e547ad0010ddd1be3d8d48a47",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 quickbooking. 92 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/QuickBookingService.java": {
+      "lines": 100.0,
+      "instructions": 97.19626168224299,
+      "branches": 73.52941176470588,
+      "missedLines": [],
+      "missedBranchLines": [
+        54,
+        57,
+        59,
+        77,
+        89
+      ],
+      "executableLines": 31,
+      "sourceBlob": "3f3b39ff1c61a0831aef14a8dfc9b07a4976913b"
+    }
+  }
+}

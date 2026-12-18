@@ -1,5 +1,32 @@
 {
   "schemaVersion": 1,
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/service/SecurityRecordUpdateService.java",
-  "kind": "remove"
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.57264957264957,
+    "branches": 89.02439024390245,
+    "missedLines": [
+      139,
+      140,
+      141,
+      143
+    ],
+    "missedBranchLines": [
+      140,
+      192,
+      223,
+      231,
+      232,
+      234,
+      235,
+      236,
+      237,
+      238,
+      243
+    ],
+    "executableLines": 86,
+    "sourceBlob": "a5cdba31cffa8948d3a57c4ad14e95ade9ce6bdf"
+  },
+  "evidenceSha256": "d43a08f1c69ec9742af557463f1c1a045493f4710c16a62087120ad89994a8d3"
 }

@@ -127,7 +127,7 @@ class PortalMyCarlosDeliveryStopFenceUnitTest {
         when(provider.getProviderNo()).thenReturn("999998");
         var identity = new Security();
         identity.setSecurityNo(7);
-        return new LoggedInInfo(null, null, provider, identity, Locale.ENGLISH);
+        return new LoggedInInfo(null, provider, identity, Locale.ENGLISH);
     }
 
     @Test

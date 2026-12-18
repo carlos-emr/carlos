@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.admin.web.SecurityDelete2Action;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdate2Action;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitService;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -156,6 +158,8 @@ import static org.mockito.Mockito.when;
 @Tag("contract")
 @DisplayName("Mutator 2Action GET/HEAD rejection contract")
 class MutatorActionGetRejectionContractUnitTest {
+    private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction";
+    private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction";
 
     /**
      * Unconditional POST-only mutator 2Actions. Each entry is
@@ -168,6 +172,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalInvite2Action", "_portal.invite", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalBookingPrompt2Action", "_portal.booking_prompt", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalSelfBookingAvailability2Action", "_admin", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalPaymentRequest2Action", "_portal.payment_request", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.patientportal.web.PortalAccount2Action", "_portal.account", "w"),
                 // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
                 // result, a printout reads that result, and saving a default writes a preference.
@@ -188,6 +193,11 @@ class MutatorActionGetRejectionContractUnitTest {
                 // DHDR administration: saving the settings checks _admin.dhdr.config write first.
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action", "_admin.dhdr.config", "w"),
             Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
+                // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action", "_billing", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action", "_billing", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",
                         "_demographic",
@@ -233,6 +243,15 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                         "_demographic", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
+                        "_measurement", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "_edoc", "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
+                        "_prevention", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessages2Action",
                         "_msg", "w"),
@@ -337,9 +356,47 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
                         "_billing",
                         "w"),
+                // BC billing correction (#7114): the submit applies a staged correction to its
+                // invoice, and the validation step stages one; both refuse anything but POST first.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmit2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValid2Action",
+                        "_billing",
+                        "w"),
                 // BC private code delete: refuses anything but POST before its privilege check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
+                // and refuse anything but POST before their submission token is claimed.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "_billing",
+                        "w"),
+                // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
+                // privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
+                // and refuses anything but POST after its privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                        "_admin.billing",
+                        "w"),
+                // Ontario Manage Billing Form add (#7154 D4): creates a billing form and refuses
+                // anything but POST before its privilege check.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAdd2Action",
                         "_admin.billing",
                         "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
@@ -352,6 +409,17 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManage2Action",
                         "_admin",
+                        "w"),
+                // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
+                // the clinic's.
+                Arguments.of(
+                        CHARTSPACE_LAYOUT,
+                        "_pref",
+                        "w"),
+                // Files a photo from the ChartSpace photo widget as a document (#4349).
+                Arguments.of(
+                        CHARTSPACE_PHOTO,
+                        "_edoc",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action",
@@ -721,6 +789,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.decision.gate.SaveAntenatalRiskConfig2Action",
                         "_form",
                         "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action", "_form", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action", "_form", "w"),
                 // --- prescription ---
                 // Clears the named patient's staged prescriptions. Unconditional: it rejects
                 // non-POST
@@ -902,10 +972,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     // DashboardManager2ActionUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
@@ -923,8 +992,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.Frm2Action",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
                     // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
                     "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
@@ -1019,12 +1086,16 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounter2Action",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    "io.github.carlos_emr.carlos.login.gate.SelectFacility2Action",
                     // Ontario billing: dual-purpose pages reject GET only when mutation-intent
                     // params exist.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario third-party payments window (#7154 C1): listing and viewing payments
+                    // permit GET; method=savePayment and method=deletePayment write and need POST,
+                    // refused before any DAO call. Covered by conditionalMethodMutators() and
+                    // BillingOnPayments2ActionUnitTest.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1188,6 +1259,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Message actions: reply, replyAll and forward open the compose page by GET;
                     // delete deletes the
                     // message and must be a POST. Covered by
+                    // MsgDisplayMessages2ActionTest covers the three bulk buttons.
+                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
                     // MsgHandleMessages2ActionDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
@@ -1200,9 +1273,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action",
                     // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
                     "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
-                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
-                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
-                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action",
+                    "io.github.carlos_emr.carlos.www.ClinicMessage2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action",
+                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action",
                     // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialists2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutions2Action",
@@ -1223,7 +1297,7 @@ class MutatorActionGetRejectionContractUnitTest {
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
                     "io.github.carlos_emr.carlos.integration.patientportal.web.PortalPanel2Action",
-                    "io.github.carlos_emr.carlos.integration.patientportal.web.PortalManage2Action",
+                    "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditor2Action",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReport2Action",
@@ -1253,7 +1327,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFiles2Action",
                     // CDS 4 report results: the shared report gate plus a functional centre in use.
                     // Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewCds4ReportResults2Action",
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
@@ -1305,6 +1378,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.schedule.",
                     "io.github.carlos_emr.carlos.signature.",
                     "io.github.carlos_emr.carlos.tickler.",
+                    "io.github.carlos_emr.carlos.programs.",
                     "io.github.carlos_emr.carlos.waitinglist.");
 
     /**
@@ -1316,15 +1390,18 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
+                    // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrint2Action",
+                    "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrint2Action",
                     "io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReport2Action",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.StaffManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.ProgramManager2Action",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevel2Action",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtService2Action",
                     "io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
+                    "io.github.carlos_emr.carlos.phone.review.PhoneReview2Action",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManager2Action",
@@ -1335,8 +1412,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.Frm2Action",
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
                     "io.github.carlos_emr.carlos.commn.web.ClinicManage2Action",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreference2Action",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
@@ -1349,6 +1424,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderProperty2Action",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2Action",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettings2Action",
+                    CHARTSPACE_LAYOUT,
+                    CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroup2Action",
                     // appt slice: AppointmentType2Action is the only migrated mutator; the appt
                     // package is
@@ -1376,6 +1453,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplan2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePayment2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdate2Action",
                     // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
                     // saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action",
@@ -1386,11 +1464,19 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDoc2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCode2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCode2Action",
+                    // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    // Ontario payments window (#7154 C1), conditional mutator above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",
+                    // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAdd2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustom2Action",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrug2Action",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2Action",
@@ -1399,7 +1485,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the encounter.oscarMeasurements. entry in IN_SCOPE_PACKAGE_PREFIXES.)
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUpload2Action",
-                    "io.github.carlos_emr.carlos.login.gate.SelectFacility2Action",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplate2Action",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
@@ -1526,9 +1611,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.upload.HtmlUpload2Action",
                     "io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action",
                     "io.github.carlos_emr.carlos.www.IssueAdmin2Action",
-                    "io.github.carlos_emr.carlos.www.SystemMessage2Action",
-                    "io.github.carlos_emr.carlos.www.OrganizationMessage2Action",
-                    "io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action");
+                    "io.github.carlos_emr.carlos.www.ClinicMessage2Action");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1555,26 +1638,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 "GET",
                 Map.of("method", method));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"save", "delete"})
-    @DisplayName("FacilityManager2Action should reject GET and HEAD for either facility write")
-    void shouldRejectUnsafeMethod_forFacilityManagerWriteDispatch(String method) throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.facility.FacilityManager2Action",
-                    "_admin",
-                    "w",
-                    httpMethod,
-                    Map.of("method", method, "id", "3"));
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.PMmodule.web.admin.FacilityManager2Action",
-                    "_admin",
-                    "w",
-                    httpMethod,
-                    Map.of("method", method, "id", "3"));
-        }
     }
 
     @ParameterizedTest
@@ -1706,39 +1769,32 @@ class MutatorActionGetRejectionContractUnitTest {
                         "FAKE description"));
     }
 
-    static Stream<Arguments> pmmWriteDispatches() {
-        return Stream.concat(
-                Stream.of("add_to_facility", "remove_from_facility", "assign_team", "remove_team",
-                                "assign_role", "remove_entry")
-                        .map(method -> Arguments.of("StaffManager2Action", method)),
-                Stream.of("assign_role", "assign_team", "assign_team_client", "assign_status_client",
-                                "delete", "delete_access", "delete_function", "delete_provider", "delete_team",
-                                "delete_status", "remove_queue", "remove_team", "save", "save_restriction_settings",
-                                "save_vacancy", "save_vacancy_template", "save_access", "save_function",
-                                "save_provider", "save_team", "save_status", "saveVacancyStatus",
-                                "disable_restriction", "enable_restriction", "activeTmplStatus", "inactiveTmplStatus")
-                        .map(method -> Arguments.of("ProgramManager2Action", method)));
-    }
-
-    @ParameterizedTest(name = "{0} method={1} rejects GET and HEAD")
-    @MethodSource("pmmWriteDispatches")
-    void shouldRejectGetAndHead_forPmmWriteDispatch(String actionName, String method) throws Exception {
-        for (String verb : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod("io.github.carlos_emr.carlos.PMmodule.web.admin." + actionName,
-                    "_pmm_management", "w", verb, Map.of("method", method));
-        }
-    }
-
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
+                // Ontario payments window (#7154 C1): the two write dispatches.
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "savePayment"),
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
+                        "_billing", "w", "deletePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugref2Action",
                         "_admin", "w", "updateDB"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdmin2Action", "_admin", "w", "delete"),
-                Arguments.of("io.github.carlos_emr.carlos.www.SystemMessage2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.OrganizationMessage2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.DefaultEncounterIssue2Action", "_admin", "w", "remove"));
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "expire"),
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessage2Action", "_admin", "w", "delete"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "save"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "activate"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "deactivate"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "addStaff"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdmin2Action", "_admin", "w", "removeStaff"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramReferral2Action", "_program", "w", "refer"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "enroll"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "hold"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "resume"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "complete"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "decline"),
+                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlist2Action", "_program", "w", "withdraw"));
     }
 
     @ParameterizedTest(name = "{0} method={3} rejects GET and HEAD")
@@ -1801,6 +1857,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRole2Action",
                             new String[] {"_admin", "r"}),
+                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessages2Action",
+                            new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessages2Action",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelect2Action",
@@ -1814,6 +1872,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRules2Action",
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddress2Action",
+                            new String[] {"_pref", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNum2Action",
+                            new String[] {"_pref", "w"}),
+                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditColour2Action",
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProvider2Action",
                             new String[] {"_admin.misc", "r"}),
@@ -2021,7 +2083,7 @@ class MutatorActionGetRejectionContractUnitTest {
         try (Stream<Path> paths = Files.walk(sourceRoot)) {
             for (Path source :
                     paths.filter(Files::isRegularFile)
-                            .filter(p -> p.getFileName().toString().endsWith("2Action.java"))
+                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
                             .toList()) {
                 if (Files.readString(source).contains("methodMap.put(")) {
                     found.add(fileToClassName(sourceRoot, source));
@@ -2168,10 +2230,6 @@ class MutatorActionGetRejectionContractUnitTest {
             SecurityInfoManager securityInfoManager,
             Map<Class<?>, Object> autoMocks)
             throws Exception {
-        if (actionClass.equals(io.github.carlos_emr.carlos.facility.FacilityManager2Action.class)) {
-            return new io.github.carlos_emr.carlos.facility.FacilityManager2Action(
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.FacilityDao.class), securityInfoManager);
-        }
         if (actionClass.equals(AppointmentLocationSettings2Action.class)) {
             // The shared granting SecurityInfoManager, so the declared privilege tuple is checked on it.
             return new AppointmentLocationSettings2Action(SpringUtils.getBean(SecurityInfoManager.class),
@@ -2198,6 +2256,12 @@ class MutatorActionGetRejectionContractUnitTest {
                 arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
             }
             return constructors[0].newInstance(arguments);
+        }
+        if (actionClass.equals(ViewBillingCorrectionValid2Action.class)) {
+            return new ViewBillingCorrectionValid2Action(
+                    securityInfoManager,
+                    (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
+                            BillingCorrectionSubmitService.class, Mockito::mock));
         }
         if ("io.github.carlos_emr.carlos.integration.dhdr.web".equals(actionClass.getPackageName())) {
             // DHDR actions take one constructor. The shared granting SecurityInfoManager stands
@@ -2291,11 +2355,39 @@ class MutatorActionGetRejectionContractUnitTest {
                                     Mockito::mock);
             return new SecurityUpdate2Action(methodSecurity, targetValidator, revocations);
         }
+        if (Set.of(
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRisk2Action",
+                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action",
+                        CHARTSPACE_LAYOUT,
+                        CHARTSPACE_PHOTO,
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
+                .contains(actionClass.getName())) {
+            // Constructor-injected ChartSpace and Ontario billing actions:
+            // every collaborator but the privilege gate is a tracked mock, so the transaction
+            // manager, the import service and every DAO must stay untouched.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one public constructor for %s", actionClass.getName()).hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
+        }
         if (actionClass.equals(DemographicMergeRecord2Action.class)) {
             return new DemographicMergeRecord2Action(
                     securityInfoManager,
                     (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
                     (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
+        }
+        if (actionClass.equals(io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action.class)) {
+            var type = io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService.class;
+            return new io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationship2Action(
+                    securityInfoManager, type.cast(autoMocks.computeIfAbsent(type, Mockito::mock)));
         }
         if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
             // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch
@@ -2396,13 +2488,20 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEmpty();
     }
 
+    // ChartSpace names its mapped Struts actions by purpose, without a generation number.
+    private static boolean isActionSource(Path source) {
+        String name = source.getFileName().toString();
+        return name.endsWith("2Action.java")
+                || (source.getParent().endsWith("chartspace") && name.endsWith("Action.java"));
+    }
+
     private static List<String> scanCandidates(Path sourceRoot) throws IOException {
         List<String> out = new ArrayList<>();
         List<Path> actionSources;
         try (Stream<Path> paths = Files.walk(sourceRoot)) {
             actionSources =
                     paths.filter(Files::isRegularFile)
-                            .filter(p -> p.getFileName().toString().endsWith("2Action.java"))
+                            .filter(MutatorActionGetRejectionContractUnitTest::isActionSource)
                             .toList();
         }
         for (Path actionSource : actionSources) {

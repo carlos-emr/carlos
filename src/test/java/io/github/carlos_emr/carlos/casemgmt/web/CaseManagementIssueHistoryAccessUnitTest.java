@@ -124,20 +124,11 @@ class CaseManagementIssueHistoryAccessUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
         assertRefused();
-        verify(manager).isClientReferredInProgramDomain("4249", "101");
         verify(manager, never()).getIssueHistory(anyString(), anyString());
         verify(manager, never()).getDemoName(anyString());
         verify(manager, never()).getIssue(anyString());
     }
 
-    @Test
-    void shouldRenderIssueHistory_whenPatientIsReferredIntoProviderDomain() {
-        when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        when(manager.isClientReferredInProgramDomain("4249", "101")).thenReturn(true);
-
-        assertThat(action.issuehistory()).isEqualTo("showHistory");
-        assertThat(request.getAttribute("history")).isEqualTo(List.of(note));
-    }
 
     @Test
     void shouldRefuseIssueHistory_whenSessionHasNoLoggedInProvider() {

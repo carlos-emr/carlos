@@ -43,6 +43,11 @@ java scripts/fonts/TallLineFont.java "$alternate_font" "$font_work/tall-fonts/Li
 # The CI artifact step uploads this path; the name predates the matrix covering more than Rourke.
 matrix_output="$PWD/target/rourke-font-matrix"
 mkdir -p "$matrix_output"
+# Compile once up front so the six fresh-JVM scenarios only execute Surefire.
+mvn -B -ntp "$@" test-compile > "$matrix_output/compile.log" 2>&1 || {
+    tail -60 "$matrix_output/compile.log" >&2
+    exit 1
+}
 for selection in host liberation tall; do
     for cache in writable unwritable; do
         scenario="$selection-$cache"
@@ -92,7 +97,7 @@ for selection in host liberation tall; do
         FONTCONFIG_FILE="$config" XDG_CACHE_HOME="$xdg_cache" \
             mvn -B -ntp "$@" -Dtest="$tests" -Dtest.forkCount=1 \
                 -Dtest.jvmArgs="-Duser.home=$java_home_dir" \
-                -Drourke.pdf.output="$output" -Dreport.font.output="$output" test > "$output/maven.log" 2>&1 || {
+                -Drourke.pdf.output="$output" -Dreport.font.output="$output" surefire:test > "$output/maven.log" 2>&1 || {
                     tail -60 "$output/maven.log" >&2
                     exit 1
                 }

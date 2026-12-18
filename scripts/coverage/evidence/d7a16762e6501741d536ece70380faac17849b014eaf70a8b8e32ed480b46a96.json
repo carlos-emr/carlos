@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "746e972d3a7dbcae4f16dc15185560110ebf5eb0",
+  "comparisonSha256": "ed0f64eaa009c57deda140989609c22d44d39be7cf3cc3101a3ca99d9887c880",
+  "baselineCommit": "262c029887c63dd4ae61f51c6c4ed2dd9537a78a",
+  "baselineSourceTree": "746e972d3a7dbcae4f16dc15185560110ebf5eb0",
+  "baselineReportSha256": "331d7505b0bd05213b25335c3cbcda6b06789332b6f827aad1b72affb87b869a",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for #7239 proxy. 81 tests, 0 skipped, no failures or errors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/XforwardHeaderFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 38,
+      "sourceBlob": "cdd7e94ad7eda4cad25642c9ead896f8f95e561f"
+    }
+  }
+}
