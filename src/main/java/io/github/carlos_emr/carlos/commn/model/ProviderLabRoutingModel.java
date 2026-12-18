@@ -7,15 +7,21 @@
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *
- * Clean-Room v2 ABI placeholder/stub (zero legacy implementation).
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
- 
-
 package io.github.carlos_emr.carlos.commn.model;
-
-import java.io.Serializable;
-import java.util.Date;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,10 +31,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import java.io.Serializable;
+import java.util.Date;
 
+import org.apache.commons.lang3.StringUtils;
+
+/**
+ * Provider inbox routing record for laboratory reports and documents ({@code providerLabRouting}).
+ *
+ * @since 2026-12-18
+ */
 @Entity
 @Table(name = "providerLabRouting")
 public class ProviderLabRoutingModel extends AbstractModel<Integer> implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,44 +70,97 @@ public class ProviderLabRoutingModel extends AbstractModel<Integer> implements S
     @Column(name = "lab_type")
     private String labType;
 
-     
     private Integer mrpDemographicNo;
 
-    public Integer getMrpDemographicNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public ProviderLabRoutingModel() {
+    }
 
-    public void setMrpDemographicNo(Integer mrpDemographicNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public ProviderLabRoutingModel(
+            String providerNo,
+            Integer labNo,
+            String status,
+            String comment,
+            Date timestamp,
+            String labType) {
+        setProviderNo(providerNo);
+        this.labNo = labNo;
+        setStatus(status);
+        setComment(comment);
+        this.timestamp = timestamp;
+        setLabType(labType);
+    }
 
-    public ProviderLabRoutingModel() {}
-
-    public ProviderLabRoutingModel(String providerNo, Integer labNo, String status, String comment, Date timestamp, String labType) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
-
-    public ProviderLabRoutingModel(ProviderLabRoutingModel providerLabRoutingModel) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public ProviderLabRoutingModel(ProviderLabRoutingModel other) {
+        if (other != null) {
+            this.id = other.id;
+            this.mrpDemographicNo = other.mrpDemographicNo;
+            this.providerNo = other.providerNo;
+            this.labNo = other.labNo;
+            this.status = other.status;
+            this.comment = other.comment;
+            this.timestamp = other.timestamp;
+            this.labType = other.labType;
+        }
+    }
 
     @Override
-    public Integer getId() { return null; }
+    public Integer getId() {
+        return id;
+    }
 
-    public String getProviderNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getProviderNo() {
+        return providerNo;
+    }
 
-    public void setProviderNo(String providerNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setProviderNo(String providerNo) {
+        this.providerNo = StringUtils.trimToEmpty(providerNo);
+    }
 
-    public Integer getLabNo() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Integer getLabNo() {
+        return labNo;
+    }
 
-    public void setLabNo(Integer labNo) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setLabNo(Integer labNo) {
+        this.labNo = labNo;
+    }
 
-    public String getStatus() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getStatus() {
+        return status;
+    }
 
-    public void setStatus(String status) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setStatus(String status) {
+        this.status = StringUtils.trimToNull(status);
+    }
 
-    public String getComment() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getComment() {
+        return comment == null ? "" : comment;
+    }
 
-    public void setComment(String comment) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setComment(String comment) {
+        this.comment = comment;
+    }
 
-    public Date getTimestamp() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public Date getTimestamp() {
+        return timestamp;
+    }
 
-    public void setTimestamp(Date timestamp) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setTimestamp(Date timestamp) {
+        this.timestamp = timestamp;
+    }
 
-    public String getLabType() { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public String getLabType() {
+        return labType;
+    }
 
-    public void setLabType(String labType) { throw new UnsupportedOperationException("Clean-Room v2 ABI stub"); }
+    public void setLabType(String labType) {
+        this.labType = StringUtils.trimToNull(labType);
+    }
 
+    public Integer getMrpDemographicNo() {
+        return mrpDemographicNo;
+    }
+
+    public void setMrpDemographicNo(Integer mrpDemographicNo) {
+        this.mrpDemographicNo = mrpDemographicNo;
+    }
 }

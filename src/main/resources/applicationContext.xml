@@ -178,7 +178,7 @@
 
         <bean id="queueDocumentLinkDAO" class="io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDaoImpl" autowire="byName"/>
 
-	<bean id="inboxResultsDao" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingInboxResultsDao" autowire="byName" />
+	<bean id="inboxResultsDao" class="io.github.carlos_emr.carlos.commn.dao.JpaInboxResultsDao" autowire="byName" />
     <bean id="securityDao" class="io.github.carlos_emr.carlos.commn.dao.SecurityDaoImpl" autowire="byName" />
     <bean id="oscarLogDao" class="io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl" autowire="byName" />
     <bean id="providerPreferenceDao" class="io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDaoImpl" autowire="byName" />

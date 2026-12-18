@@ -38,7 +38,7 @@
             <exception-mapping exception="java.lang.Exception" result="error"/>
         </global-exception-mappings>
 
-        <action name="lab/CA/ALL/createLabLabel" class="io.github.carlos_emr.carlos.cleanroom.CleanRoomPendingAction">
+        <action name="lab/CA/ALL/createLabLabel" class="io.github.carlos_emr.carlos.lab.ca.all.web.UpdateLabLabel2Action">
             <result name="complete">/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp</result>
         </action>
         <action name="lab/CA/ALL/PrintPDF" class="io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabs2Action">
