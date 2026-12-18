@@ -352,6 +352,7 @@ let reapplied = null;
 const SEED_ONLY_REPLAYS = new Set([
   'V1.0.85__mycarlos_accepted_device_approval.sql',
   'V1.0.86__mycarlos_sender_outbox.sql',
+  'V1.0.110__mycarlos_send_upload_requests.sql',
 ]);
 
 /**
@@ -385,16 +386,16 @@ function reappliedSecurityMigrations() {
       const stream = fs.readFileSync(path.join(captured, streams[i]), 'utf8');
       const migration = fs.readFileSync(candidates[0], 'utf8');
       if (stream !== migration) {
-        // The two myCarlos migrations (V1.0.85, V1.0.86) refuse tables that already exist, so the
-        // script replays only their closing security seed: the file's non-blank lines from the first
-        // `INSERT INTO secObjectName` on (#5292). Accept exactly that, only for the migrations the
+        // The three myCarlos migrations (V1.0.85, V1.0.86, V1.0.110) refuse tables that already exist,
+        // so the script replays only their closing security seed: the file's non-blank lines from the
+        // first `INSERT INTO secObjectName` (or `INSERT IGNORE INTO secObjectName`) on (#5292). Accept exactly that, only for the migrations the
         // script's case list names (listed here on purpose: another partial replay must change this
         // test too), and only when it grants what the whole file grants, so replaying the file below
         // stands for what mariadb was given.
         assert.ok(SEED_ONLY_REPLAYS.has(name),
           `reapply_security_migrations.sh fed mariadb something other than ${name}`);
         const lines = migration.split('\n');
-        const start = lines.findIndex((line) => line.startsWith('INSERT INTO secObjectName '));
+        const start = lines.findIndex((line) => /^INSERT (IGNORE )?INTO secObjectName /.test(line));
         const seed = start < 0 ? null : `${lines.slice(start).filter((line) => line.trim()).join('\n')}\n`;
         const grants = (sql) => {
           const table = new Map();

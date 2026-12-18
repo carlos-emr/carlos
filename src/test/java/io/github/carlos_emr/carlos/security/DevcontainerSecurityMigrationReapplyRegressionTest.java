@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * run, so {@code populate_db.sh} must re-apply every forward migration that touches them. The
  * re-apply is discovered by content, so a future migration is covered without editing the
  * script; this test pins that mechanism and the idempotency the re-run depends on.
- * The two schema-guarded myCarlos migrations replay only their guarded security seeds.
+ * The three schema-guarded myCarlos migrations replay only their guarded security seeds.
  *
  * @since 2026-10-08
  */
@@ -63,7 +63,8 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
             Path.of(".devcontainer", "db", "scripts", "reapply_security_migrations.sh");
     private static final Set<String> SCHEMA_GUARDED_MIGRATIONS = Set.of(
             "V1.0.85__mycarlos_accepted_device_approval.sql",
-            "V1.0.86__mycarlos_sender_outbox.sql");
+            "V1.0.86__mycarlos_sender_outbox.sql",
+            "V1.0.110__mycarlos_send_upload_requests.sql");
     private static final Pattern SECURITY_TABLES =
             Pattern.compile("secObjectName|secObjPrivilege|secPrivilege|secRole|secUserRole");
     private static final Pattern PLAIN_INSERT =
@@ -165,8 +166,14 @@ class DevcontainerSecurityMigrationReapplyRegressionTest {
         try {
             assertThat(sql).contains("SIGNAL SQLSTATE '45000'", "tables already exist");
             int seedStart = sql.indexOf("INSERT INTO secObjectName (");
+            if (seedStart < 0) {
+                seedStart = sql.indexOf("INSERT IGNORE INTO secObjectName (");
+            }
             assertThat(seedStart).isPositive();
-            String expectedSeed = sql.substring(seedStart).strip() + "\n";
+            // The script replays the seed's non-blank lines.
+            String expectedSeed = sql.substring(seedStart).strip().lines()
+                    .filter(line -> !line.isBlank())
+                    .collect(java.util.stream.Collectors.joining("\n")) + "\n";
             assertThat(PLAIN_CREATE_TABLE.matcher(expectedSeed).find()).isFalse();
             Path testDirectory = Files.createTempDirectory(temporary, "guarded-replay-");
             Path migrations = testDirectory.resolve("migration");
