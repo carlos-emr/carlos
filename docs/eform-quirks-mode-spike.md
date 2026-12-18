@@ -17,7 +17,7 @@ stored record.
 Recommendation: track it as one decision and one bounded fix, not as open-ended modernization.
 Decide and pin the document mode, then add a small compatibility layer for forms written without a
 doctype. In this spike that layer put every printed field back in place in 531 of those 542 forms
-(98%). The proposed issues are at the end.
+(98%). The work is tracked in issue #7367.
 
 Measured 18 December 2026 against `develop` at `d09ece3d`, with Chromium 158 (Playwright 1.63) and
 jsoup 1.23.2. The script that produced the numbers is `scripts/eform-quirks-mode-survey.js`.
@@ -210,22 +210,24 @@ stylesheet and one rewrite, measured with a script that already exists. Option 3
 fallback if the residual differences turn out to matter clinically. The shipped "Ontario Lab" form
 already runs the toolbar in quirks mode, so it is a ready test case for that question.
 
-## Proposed issues
+## Tracking
 
-1. **Decide and pin the eForm document mode** (Maintenance, 3-Medium). Add a "Document mode"
-   section to `docs/eform-oscar19-compatibility.md` recording the decision. Add a unit test that
-   pins `ConvertToEdoc.parseDocument`'s rule and the doctype of a saved instance. Correct the
-   `enableRenderNormalization` Javadoc. Link this spike.
-2. **Quirks compatibility layer for eForms written without a doctype** (Feature, 3-Medium). Decide
+Issue #7367 tracks the work in three parts:
+
+1. **Decide and pin the eForm document mode.** Add a "Document mode" section to
+   `docs/eform-oscar19-compatibility.md` recording the decision. Add a unit test that pins
+   `ConvertToEdoc.parseDocument`'s rule and the doctype of a saved instance. Correct the
+   `enableRenderNormalization` Javadoc.
+2. **Quirks compatibility layer for eForms written without a doctype.** Decide
    from the template's authored HTML, never from a saved instance. Inject the layer in both
    renderers and the PDF composer, so the screen and the PDF agree. Acceptance: a
    `--media print` survey run shows at least 531 of 542 overlay forms aligned. A run with `--all`
    shows no movement in forms that declare a doctype. The eForm toolbar and Bootstrap-isolation checks still
    pass. The Rourke, cardiac rehabilitation and Ontario Lab forms are checked in the browser and in
    their PDFs.
-3. **Survey a clinic's own forms before it migrates** (Test, 4-Low). Add this survey to
-   `docs/eform-corpus-soak-method.md` and to the OSCAR 19 adoption checklist, run against the
-   clinic's exported `eform` rows.
+3. **Survey a clinic's own forms before it migrates.** Add this survey to
+   `docs/eform-corpus-soak-method.md` and to the "Source assessment" step of the technician
+   handoff checklist in `docs/o19-import-deb.md`, run against the clinic's exported `eform` rows.
 
 ## What this spike did not cover
 
@@ -237,7 +239,8 @@ already runs the toolbar in quirks mode, so it is a ready test case for that que
 - PDFs were not printed. The print-media numbers come from the same Chromium laying out the same
   HTML with the forms' print styles, which is what the PDF renderer prints, but page breaks and the
   renderer's page sizing were not checked.
-- Forms outside the public corpus, which clinics wrote themselves, may differ. Issue 3 covers them.
+- Forms outside the public corpus, which clinics wrote themselves, may differ. Part 3 of #7367
+  covers them.
 - Quirks mode also matches CSS class and id selectors case-insensitively. A form that relied on that
   would show up as a geometry change; it was not measured separately.
 
