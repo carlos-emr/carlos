@@ -55,6 +55,9 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
+import io.github.carlos_emr.carlos.mds.viewmodel.InboxIndexViewModel;
+import io.github.carlos_emr.carlos.mds.viewmodel.InboxPageViewModel;
+import io.github.carlos_emr.carlos.mds.viewmodel.InboxViewModelAssembler;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -328,6 +331,10 @@ public class DmsInboxManage2Action extends ActionSupport {
             request.setAttribute("startDate", startDate);
             request.setAttribute("endDate", endDate);
             request.setAttribute("categoryData", cData);
+            InboxIndexViewModel indexViewModel = assembleIndexViewModel(
+                    providerNo, searchProviderNo, status, abnormalStatus,
+                    patientFirstName, patientLastName, patientHealthNumber, startDate, endDate);
+            request.setAttribute(InboxViewModelAssembler.INDEX_VIEW_MODEL_ATTRIBUTE, indexViewModel);
 
             return "dms_index";
         } catch (java.time.format.DateTimeParseException e) {
@@ -633,8 +640,59 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("totalNumDocs", totalNumDocs);
         request.setAttribute("patientIdNamesStr", patientIdNamesStr);
         request.setAttribute("oldestLab", oldestLab != null ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(oldestLab) : null);
+        InboxPageViewModel pageViewModel = assemblePageViewModel(
+                labdocs, page, pageSize, providerNo, searchProviderNo, ackStatus);
+        request.setAttribute(InboxViewModelAssembler.PAGE_VIEW_MODEL_ATTRIBUTE, pageViewModel);
 
         return "dms_page";
+    }
+
+    private InboxIndexViewModel assembleIndexViewModel(
+            String providerNo,
+            String searchProviderNo,
+            String ackStatus,
+            String abnormalStatus,
+            String patientFirstName,
+            String patientLastName,
+            String patientHealthNumber,
+            String startDate,
+            String endDate) {
+        InboxViewModelAssembler assembler = resolveViewModelAssembler();
+        InboxIndexViewModel assembled = assembler.assembleIndexViewModel(
+                request, providerNo, searchProviderNo, ackStatus, abnormalStatus,
+                patientFirstName, patientLastName, patientHealthNumber, startDate, endDate);
+        if (assembled != null) {
+            return assembled;
+        }
+        return new InboxViewModelAssembler().assembleIndexViewModel(
+                request, providerNo, searchProviderNo, ackStatus, abnormalStatus,
+                patientFirstName, patientLastName, patientHealthNumber, startDate, endDate);
+    }
+
+    private InboxPageViewModel assemblePageViewModel(
+            List<LabResultData> labdocs,
+            int pageNum,
+            Integer pageSize,
+            String providerNo,
+            String searchProviderNo,
+            String ackStatus) {
+        InboxViewModelAssembler assembler = resolveViewModelAssembler();
+        InboxPageViewModel assembled = assembler.assemblePageViewModel(
+                request, labdocs, pageNum, pageSize, providerNo, searchProviderNo, ackStatus);
+        if (assembled != null) {
+            return assembled;
+        }
+        return new InboxViewModelAssembler().assemblePageViewModel(
+                request, labdocs, pageNum, pageSize, providerNo, searchProviderNo, ackStatus);
+    }
+
+    private static InboxViewModelAssembler resolveViewModelAssembler() {
+        try {
+            InboxViewModelAssembler bean = SpringUtils.getBean(InboxViewModelAssembler.class);
+            return bean != null ? bean : new InboxViewModelAssembler();
+        } catch (RuntimeException ignored) {
+            return new InboxViewModelAssembler();
+        }
     }
 
     /**

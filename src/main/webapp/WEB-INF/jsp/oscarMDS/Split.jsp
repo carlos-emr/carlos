@@ -1,78 +1,62 @@
 <%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2008-2012 Indivica Inc.
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 2
+  of the License, or (at your option) any later version.
 
-    This software is made available under the terms of the
-    GNU General Public License, Version 2, 1991 (GPLv2).
-    License details are available via "indivica.ca/gplv2"
-    and "gnu.org/licenses/gpl-2.0.html".
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
 
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
 
+  SPDX-License-Identifier: GPL-2.0-or-later
 --%>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.commn.model.Document" %>
-<%@ page import="java.nio.charset.StandardCharsets" %>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.DocumentDao" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="r" reverse="<%=true%>">
-    <%
-        authed = false;
-        response.sendRedirect(request.getContextPath() + "/securityError?type=_lab");
-    %>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<html>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <meta charset="UTF-8">
     <title>PDF Sorter</title>
-
-    <link rel="stylesheet"
-          href="${ pageContext.servletContext.contextPath }/library/jquery/jquery-ui.theme-1.14.2.min.css"
-          type="text/css"/>
-    <link rel="stylesheet" href="${ pageContext.servletContext.contextPath }/share/css/sorter.css" type="text/css"/>
-
-    <script type="text/javascript"
-            src="${ pageContext.servletContext.contextPath }/library/jquery/jquery-3.7.1.min.js"></script>
-            <script src="${ pageContext.servletContext.contextPath }/library/jquery/jquery-compat.js"></script>
-    <script type="text/javascript"
-            src="${ pageContext.servletContext.contextPath }/library/jquery/jquery-ui-1.14.2.min.js"></script>
-
-    <script type="text/javascript"
-            src="${ pageContext.servletContext.contextPath }/share/javascript/jquery/jquery.rotate.1-1.js"></script>
-    <script>
-        var ctx = "${ pageContext.servletContext.contextPath }";
+    <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-ui.theme-1.14.2.min.css">
+    <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/sorter.css">
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-compat.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/jquery/jquery.rotate.1-1.js"></script>
+    <script type="text/javascript">
+        var ctx = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
     </script>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
-<script type="text/javascript"
-            src="${ pageContext.servletContext.contextPath }/share/javascript/sorter.js"></script>
-
-<script src="${pageContext.request.contextPath}/js/documentImageLoader.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/sorter.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/documentImageLoader.js"></script>
 </head>
 <body>
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+<input type="hidden" id="document_no" name="document_no" value="<carlos:encode value='${splitViewModel.documentId}' context='htmlAttribute'/>"/>
+<input type="hidden" id="splitSourceRevision" name="splitSourceRevision" value="<carlos:encode value='${splitViewModel.splitSourceRevision}' context='htmlAttribute'/>"/>
+<input type="hidden" id="queueID" name="queueID" value="<carlos:encode value='${splitViewModel.queueID}' context='htmlAttribute'/>"/>
+<input type="hidden" id="demoName" name="demoName" value="<carlos:encode value='${splitViewModel.demoName}' context='htmlAttribute'/>"/>
 
+<c:if test="${empty splitViewModel.splitSourceRevision}">
+    <p role="alert"><fmt:message key="documentMutation.sourceUnavailable"/></p>
+</c:if>
 
 <div id="mastercontainer">
-
     <div id="buildercontainer">
         <h2>Document 2</h2>
         <div id="builderContainerWindow">
@@ -80,56 +64,30 @@
         </div>
         <div id="pickertoolscontainer">
             <ul id="pickertools">
-                <li id="tool_add"><img
-                        src="${ pageContext.servletContext.contextPath }/images/icons/103.png"><span>Add</span></li>
-                <li id="tool_remove"><img src="${ pageContext.servletContext.contextPath }/images/icons/101.png"><span>Remove</span>
-                </li>
-                <li id="tool_rotate"><img src="${ pageContext.servletContext.contextPath }/images/icons/114.png"><span>Rotate</span>
-                </li>
-                <li id="tool_savecontinue"><img
-                        src="${ pageContext.servletContext.contextPath }/images/icons/172.png"><span>Save &amp; Continue</span>
-                </li>
-                <li id="tool_done"><img src="${ pageContext.servletContext.contextPath }/images/icons/071.png"><span>Done</span>
-                </li>
+                <li id="tool_add"><img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icons/103.png" alt=""/><span>Add</span></li>
+                <li id="tool_remove"><img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icons/101.png" alt=""/><span>Remove</span></li>
+                <li id="tool_rotate"><img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icons/114.png" alt=""/><span>Rotate</span></li>
+                <li id="tool_savecontinue"><img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icons/172.png" alt=""/><span>Save &amp; Continue</span></li>
+                <li id="tool_done"><img src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/icons/071.png" alt=""/><span>Done</span></li>
             </ul>
         </div>
     </div>
-
     <div id="pickercontainer">
         <h2>Document 1</h2>
         <div id="pickercontainerWindow">
             <ul id="picker">
-                <%
-                    String documentId = request.getParameter("document");
-                    String queueID = request.getParameter("queueID");
-                    String demoName = request.getParameter("demoName");
-                    DocumentDao docdao = SpringUtils.getBean(DocumentDao.class);
-                    Document thisDocument = docdao.getDocument(documentId);
-                    String splitSourceRevision = "";
-                    try {
-                        splitSourceRevision = io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.forDocumentFile(thisDocument.getDocfilename());
-                    } catch (java.io.IOException | SecurityException unavailableRevision) {
-                        io.github.carlos_emr.carlos.utility.MiscUtils.getLogger().warn("Split source revision could not be observed; selection requires refresh");
-                    }
-
-                    for (int i = 1; i <= thisDocument.getNumberofpages(); i++) {
-                %>
-                <li>
-                    <img class="page" alt="Document page <%=i%>"
-                         data-document-image-src='<carlos:encode value='<%= request.getContextPath() + "/documentManager/ManageDocument?method=viewDocPage&doc_no=" + java.net.URLEncoder.encode(documentId != null ? documentId : "", StandardCharsets.UTF_8) + "&curPage=" + i %>' context="htmlAttribute"/>'/>
-                </li>
-                <%
-                    }
-                %>
+                <c:if test="${splitViewModel.pageCount gt 0}">
+                    <c:forEach var="pageIdx" begin="1" end="${splitViewModel.pageCount}">
+                        <li>
+                            <img class="page"
+                                 alt="Document page ${pageIdx}"
+                                 data-document-image-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocument?method=viewDocPage&amp;doc_no=${carlos:forHtmlAttribute(carlos:forUriComponent(splitViewModel.documentId))}&amp;curPage=${pageIdx}"/>
+                        </li>
+                    </c:forEach>
+                </c:if>
             </ul>
         </div>
     </div>
 </div>
-
-<input type="hidden" id="document_no" value="<carlos:encode value='<%= documentId != null ? documentId : "" %>' context="htmlAttribute"/>"/>
-<input type="hidden" id="splitSourceRevision" value="<carlos:encode value='<%= splitSourceRevision %>' context="htmlAttribute"/>"/>
-<% if (splitSourceRevision.isEmpty()) { %><p role="alert"><fmt:message key="documentMutation.sourceUnavailable"/></p><% } %>
-<input type="hidden" id="queueID" value="${carlos:forHtmlAttribute(param.queueID)}"/>
-<input type="hidden" id="demoName" value="<carlos:encode value='<%= demoName != null ? demoName : "" %>' context="htmlAttribute"/>"/>
 </body>
 </html>

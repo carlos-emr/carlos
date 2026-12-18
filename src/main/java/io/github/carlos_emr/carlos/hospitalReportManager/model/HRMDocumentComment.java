@@ -1,27 +1,42 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.model;
 
-import java.util.Date;
-
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.util.Date;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 
+/**
+ * Provider comment attached to an HRM document ({@code HRMDocumentComment}).
+ *
+ * @since 2026-12-18
+ */
 @Entity
 public class HRMDocumentComment extends AbstractModel<Integer> {
 
@@ -31,9 +46,15 @@ public class HRMDocumentComment extends AbstractModel<Integer> {
 
     private String providerNo;
     private Integer hrmDocumentId;
+
+    @Column(columnDefinition = "MEDIUMTEXT")
     private String comment;
+
     private Date commentTime;
-    private Boolean deleted = false;
+    private Boolean deleted = Boolean.FALSE;
+
+    public HRMDocumentComment() {
+    }
 
     @Override
     public Integer getId() {
@@ -72,12 +93,11 @@ public class HRMDocumentComment extends AbstractModel<Integer> {
         this.commentTime = commentTime;
     }
 
+    public Boolean isDeleted() {
+        return deleted;
+    }
+
     public void setDeleted(Boolean deleted) {
         this.deleted = deleted;
     }
-
-    public Boolean isDeleted() {
-        return this.deleted;
-    }
-
 }

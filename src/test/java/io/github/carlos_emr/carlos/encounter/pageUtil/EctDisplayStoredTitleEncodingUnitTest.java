@@ -223,6 +223,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeReportName_andKeepUnreadMarkers(String name) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
         var readLog = mock(OscarLogDao.class);
         var report = new HashMap<String, Object>();
         report.put("id", 31);

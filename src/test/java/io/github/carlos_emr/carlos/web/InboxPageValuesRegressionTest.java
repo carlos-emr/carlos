@@ -54,10 +54,15 @@ class InboxPageValuesRegressionTest {
     private static final Path QUEUES_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarMDS", "documentsInQueues.jsp");
 
     private static List<String> reportLinks(String jsp) {
-        return Arrays.stream(jsp.split("\n"))
-                .filter(l -> l.contains("<a ") && (l.contains("reportWindow(") || l.contains("popupConsultation(")))
-                .filter(l -> !l.contains("url.toString()"))
-                .toList();
+        var matcher = java.util.regex.Pattern.compile("<a\\s+href=\"[^\"]+\"[\\s\\S]*?</a>").matcher(jsp);
+        List<String> links = new java.util.ArrayList<>();
+        while (matcher.find()) {
+            String link = matcher.group();
+            if (link.contains("reportWindow(") || link.contains("popupConsultation(")) {
+                links.add(link);
+            }
+        }
+        return links;
     }
 
     @Test
@@ -65,12 +70,12 @@ class InboxPageValuesRegressionTest {
     void shouldOpenReports_fromRealUrls() throws IOException {
         List<String> links = reportLinks(Files.readString(JSP, StandardCharsets.UTF_8));
 
-        assertThat(links).hasSize(6);
+        assertThat(links).hasSize(7);
         for (String link : links) {
             assertThat(link).as(link.strip())
                     .doesNotContain("href=\"javascript:")
                     // The consult link names its window by segment; the others open this.href.
-                    .contains(link.contains("popupConsultation(") ? "/encounter/ViewRequest?segmentId=<%=SafeEncode.forUriComponent(segmentID)%>" : "this.href")
+                    .contains(link.contains("popupConsultation(") ? "/encounter/ViewRequest?segmentId=${carlos:forUriComponent(row.segmentId)}" : "this.href")
                     .doesNotContainPattern("(providerNo|searchProviderNo|status|segmentID|segmentId|id)=<%= ?(providerNo|searchProviderNo|status|segmentID) ?%>");
         }
     }
@@ -87,7 +92,7 @@ class InboxPageValuesRegressionTest {
                 .toList()).isEmpty();
         for (String link : reportLinks(jsp)) {
             assertThat(link).as(link.strip())
-                    .contains("<carlos:encode value='<%= result.getPatientName() %>' context=\"html\"/>");
+                    .contains("<carlos:encode value=\"${row.patientName}\" context=\"html\"/>");
         }
     }
 
@@ -97,9 +102,9 @@ class InboxPageValuesRegressionTest {
         String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("<input type=\"hidden\" name=\"demoName\" value=\"<carlos:encode value='<%= result.getPatientName() %>' context=\"htmlAttribute\"/>\"/>")
-                .contains("<!-- demographic name <carlos:encode value='<%= result.getPatientName() %>' context=\"html\"/>  -->")
-                .contains("<carlos:encode value='<%= result.getSex() %>' context=\"html\"/>")
+                .contains("<input type=\"hidden\" name=\"demoName\" value=\"<carlos:encode value='${row.patientName}' context='htmlAttribute'/>\"/>")
+                .contains("<!-- demographic name <carlos:encode value=\"${row.patientName}\" context=\"html\"/>  -->")
+                .contains("<carlos:encode value=\"${row.sex}\" context=\"html\"/>")
                 .doesNotContain("<%=result.getSex() %>")
                 .doesNotContain("<%=result.getDateTime() + ");
     }

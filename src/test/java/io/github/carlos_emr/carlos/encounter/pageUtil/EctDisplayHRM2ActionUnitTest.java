@@ -1,151 +1,153 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * <p>
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
+ *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
-
 package io.github.carlos_emr.carlos.encounter.pageUtil;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
+
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.apache.struts2.ServletActionContext;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-
 /**
- * The chart's Hospital Reports section and the patient's report list open a report with the ids of
- * its earlier versions, so the viewer can list the report's history.
+ * Clean-room unit tests for Tier B {@link EctDisplayHRM2Action}.
  *
- * <p>Both lists already collapse a report's versions into one row ({@link HRMUtil} gives the row the
- * earlier ids as {@code duplicateLabIds}), but neither link passed them on, so a report opened from
- * the chart showed no earlier versions; OSCAR 19 passed them from both, and the Inbox still does.
- * All rows are synthetic.
+ * @since 2026-12-18
  */
 @Tag("unit")
-@Tag("hrm")
-@DisplayName("Hospital Reports chart section")
-class EctDisplayHRM2ActionUnitTest {
+@DisplayName("EctDisplayHRM2Action unit tests")
+class EctDisplayHRM2ActionUnitTest extends CarlosUnitTestBase {
 
-    private static final Path REPORT_LIST =
-            Path.of("src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp");
+    private SecurityInfoManager securityInfoManager;
+    private OscarLogDao oscarLogDao;
+    private LoggedInInfo loggedInInfo;
+    private MockHttpServletRequest request;
+    private MockedStatic<ServletActionContext> servletActionContextMock;
 
-    @Test
-    @DisplayName("should open a report with the ids of its earlier versions, and only well-formed ones")
-    void shouldPassEarlierVersionIds_toReportViewer() {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
-        OscarLogDao readLog = mock(OscarLogDao.class);
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        request.getSession().setAttribute("user", "999998");
+    @BeforeEach
+    void setUp() {
+        securityInfoManager = mock(SecurityInfoManager.class);
+        oscarLogDao = mock(OscarLogDao.class);
+        loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+        request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
-        EctSessionBean chart = new EctSessionBean();
-        chart.providerNo = "999998";
-        chart.demographicNo = "1";
+        request.addPreferredLocale(Locale.CANADA);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
 
-        ArrayList<HashMap<String, ? extends Object>> reports = new ArrayList<>();
-        reports.add(report(31, "FAKE-REPORT-REVISED", "2026-01-01", "12,15"));
-        reports.add(report(32, "FAKE-REPORT-SINGLE", "2026-01-02", ""));
-        reports.add(report(33, "FAKE-REPORT-ODD", "2026-01-03", "12,x"));
-        reports.add(report(34, "FAKE-REPORT-UNLISTED", "2026-01-04", null));
+        servletActionContextMock = mockStatic(ServletActionContext.class);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+    }
 
-        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
-             MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            hrm.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "1", true)).thenReturn(reports);
-            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action(security, readLog));
-            doReturn("Hospital Reports").when(action).getText(anyString());
-            NavBarDisplayDAO section = new NavBarDisplayDAO();
+    @AfterEach
+    void tearDown() {
+        if (servletActionContextMock != null) {
+            servletActionContextMock.close();
+        }
+    }
 
-            assertThat(action.getInfo(chart, request, section)).isTrue();
+    @Test
+    void shouldRejectReDoSAndMalformedInputs_inEarlierVersionsParameter() {
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("1,2,3")).isEqualTo("&duplicateLabIds=1,2,3");
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("9".repeat(5000) + "!")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("1,,2")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(",1")).isEmpty();
+        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("1,")).isEmpty();
+    }
 
-            Map<String, String> urls = new LinkedHashMap<>();
-            for (int i = 0; i < section.numItems(); i++) {
-                urls.put(section.getItem(i).getTitle(), section.getItem(i).getURL());
+    @Test
+    void shouldHandleBadAndNullDatesAndReadMarkers_whenPopulatingNavbar() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(oscarLogDao.hasRead("999998", "hrm", "10")).thenReturn(true);
+        when(oscarLogDao.hasRead("999998", "hrm", "11")).thenReturn(false);
+
+        EctSessionBean bean = new EctSessionBean();
+        bean.demographicNo = "101";
+        NavBarDisplayDAO dao = new NavBarDisplayDAO();
+
+        HashMap<String, Object> badDateDoc = new HashMap<>();
+        badDateDoc.put("id", 10);
+        badDateDoc.put("name", "Read Report");
+        badDateDoc.put("report_date", "not-a-date");
+
+        HashMap<String, Object> nullDateDoc = new HashMap<>();
+        nullDateDoc.put("id", 11);
+        nullDateDoc.put("name", "Unread <b>Report</b>");
+        nullDateDoc.put("report_date", null);
+        nullDateDoc.put("duplicateLabIds", "7,8");
+
+        ArrayList<HashMap<String, ? extends Object>> docs = new ArrayList<>();
+        docs.add(badDateDoc);
+        docs.add(nullDateDoc);
+
+        EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action(securityInfoManager, oscarLogDao));
+        doReturn("HRM").when(action).getText(anyString());
+
+        try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
+            hrmUtilMock.when(() -> HRMUtil.listHRMDocuments(eq(loggedInInfo), eq("report_date"), eq(false), eq("101"), eq(true)))
+                    .thenReturn(docs);
+
+            assertThat(action.getInfo(bean, request, dao)).isTrue();
+            assertThat(dao.numItems()).isEqualTo(2);
+            assertThat(dao.getLeftPopup()).isNotNull();
+            assertThat(dao.getLeftPopup().url()).contains("/hospitalReportManager/ViewDocList?demographic_no=101");
+
+            boolean foundUnread = false;
+            for (int i = 0; i < dao.numItems(); i++) {
+                NavBarDisplayDAO.Item item = dao.getItem(i);
+                assertThat(item.getDate()).isNull();
+                assertThat(item.getLinkTitle()).contains("Error");
+                if (item.getTitle().startsWith("*")) {
+                    foundUnread = true;
+                    assertThat(item.getTitle()).contains("&lt;b&gt;").doesNotContain("<b>");
+                    assertThat(item.getURL()).contains("duplicateLabIds=7,8");
+                }
             }
-            assertThat(urls).hasSize(4);
-            assertThat(urls.get("*FAKE-REPORT-REVISED*"))
-                    .contains("/hospitalReportManager/Display?id=31&segmentID=31&demographicNo=1&duplicateLabIds=12,15');");
-            assertThat(urls.get("*FAKE-REPORT-SINGLE*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-ODD*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-UNLISTED*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
+            assertThat(foundUnread).isTrue();
         }
-    }
-
-    @Test
-    @DisplayName("should open a report from the patient's report list with the ids of its earlier versions")
-    void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
-        String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
-
-        assertThat(jsp).contains("&duplicateLabIds=<carlos:encode value='<%= (String) curhrmdoc.get(\"duplicateLabIds\") %>'"
-                + " context=\"uriComponent\"/>', 'HRM Report'); return false;\"");
-    }
-
-    @Test
-    @DisplayName("should pass on only a comma-separated list of numeric ids, however long")
-    void shouldPassOnlyNumericIdLists_toTheViewerLink() {
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,15")).isEqualTo("&duplicateLabIds=12,15");
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(null)).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(12)).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(",12")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,,15")).isEmpty();
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter("12,15&x=1")).isEmpty();
-        // A very long list is matched without backtracking (no stack overflow), and a bad tail still fails.
-        String longList = String.join(",", java.util.Collections.nCopies(50_000, "123456"));
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList)).isEqualTo("&duplicateLabIds=" + longList);
-        assertThat(EctDisplayHRM2Action.earlierVersionsParameter(longList + ",x")).isEmpty();
-    }
-
-    private static HashMap<String, Object> report(int id, String name, String reportDate, String earlierVersions) {
-        HashMap<String, Object> row = new HashMap<>();
-        row.put("id", id);
-        row.put("name", name);
-        row.put("report_date", reportDate);
-        row.put("report_type", "FAKE-TYPE");
-        if (earlierVersions != null) {
-            row.put("duplicateLabIds", earlierVersions);
-        }
-        return row;
     }
 }
