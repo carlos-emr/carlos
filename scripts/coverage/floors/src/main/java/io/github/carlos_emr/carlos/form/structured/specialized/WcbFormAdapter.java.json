@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/specialized/WcbFormAdapter.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.16272965879266,
+    "branches": 65.9090909090909,
+    "missedLines": [],
+    "missedBranchLines": [
+      77,
+      78,
+      88,
+      89,
+      94,
+      102,
+      103,
+      105,
+      110,
+      112,
+      124,
+      126,
+      127,
+      128,
+      138
+    ],
+    "executableLines": 79,
+    "sourceBlob": "763f792afab949b04630e282998ef534788ae6e0"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

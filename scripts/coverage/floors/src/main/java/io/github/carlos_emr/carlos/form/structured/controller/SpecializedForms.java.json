@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/controller/SpecializedForms.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.41176470588235,
+    "instructions": 90.43824701195219,
+    "branches": 68.6046511627907,
+    "missedLines": [
+      69,
+      80,
+      90,
+      116,
+      153,
+      154,
+      170,
+      196,
+      203
+    ],
+    "missedBranchLines": [
+      67,
+      68,
+      74,
+      77,
+      78,
+      79,
+      89,
+      96,
+      97,
+      104,
+      115,
+      169,
+      172,
+      189,
+      191,
+      195
+    ],
+    "executableLines": 85,
+    "sourceBlob": "fcc7b0a1958022f2ef1a031b736b21889b6e7734"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}

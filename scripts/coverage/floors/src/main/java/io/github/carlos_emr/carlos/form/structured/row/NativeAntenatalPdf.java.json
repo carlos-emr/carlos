@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalPdf.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 94.1747572815534,
+    "instructions": 93.97759103641457,
+    "branches": 84.5360824742268,
+    "missedLines": [
+      84,
+      100,
+      120,
+      121,
+      192,
+      193
+    ],
+    "missedBranchLines": [
+      57,
+      71,
+      77,
+      80,
+      86,
+      118,
+      124,
+      140,
+      165,
+      171,
+      172
+    ],
+    "executableLines": 103,
+    "sourceBlob": "777e07624373dbaa60cc7cbc1239e50ad9189614"
+  },
+  "evidenceSha256": "f14b9b9bb0a86ebdd7cfc33e6445195ab94dd4a252b7d3389d322571f7f5efaa"
+}
