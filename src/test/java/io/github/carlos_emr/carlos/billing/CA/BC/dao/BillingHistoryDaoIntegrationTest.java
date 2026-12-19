@@ -59,6 +59,18 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    private static final String FAKE_PAYMENT_TYPE = "FAKE-HISTORY-PAYMENT";
+
+    /**
+     * Whether {@code billing_history.amount_received} can hold NULL here. The installed BC schema
+     * declares it {@code NOT NULL DEFAULT ''}, so a payment row there with no amount holds an empty
+     * string. The generated test schemas allow NULL, as a table an older install created may.
+     */
+    private static boolean amountReceivedAcceptsNull() {
+        return !("true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO"))
+                && "flyway".equals(System.getenv("CARLOS_TEST_MARIADB_SCHEMA")));
+    }
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -119,7 +131,9 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should return billing history with payment type for matching billing master number")
         void shouldReturnHistoryWithPaymentType_whenBillingMasterNoMatches() throws Exception {
             BillingPaymentType paymentType = new BillingPaymentType();
-            paymentType.setPaymentType("Cash");
+            // Not a seeded type: payment_type is unique and case-insensitive on MariaDB, and the
+            // provincial data already holds CASH.
+            paymentType.setPaymentType(FAKE_PAYMENT_TYPE);
             entityManager.persist(paymentType);
             entityManager.flush();
 
@@ -139,7 +153,7 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
             BillingPaymentType foundPaymentType = (BillingPaymentType) row[1];
             assertThat(foundHistory.getBillingMasterNo()).isEqualTo(700);
             assertThat(foundHistory.getAmountReceived()).isEqualTo("200.00");
-            assertThat(foundPaymentType.getPaymentType()).isEqualTo("Cash");
+            assertThat(foundPaymentType.getPaymentType()).isEqualTo(FAKE_PAYMENT_TYPE);
         }
     }
 
@@ -250,9 +264,17 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
             assertThat(totals.get(1801)).isEqualTo(dao.getTotalPaidFromHistory(1801, false));
         }
 
+        /** A payment row with no amount: the stored empty string, and NULL where the column allows it. */
+        private void historyWithoutAmount(int bill, int paymentType) throws Exception {
+            history(bill, "", paymentType);
+            if (amountReceivedAcceptsNull()) {
+                history(bill, null, paymentType);
+            }
+        }
+
         @Test
-        void shouldReturnZero_forNullOnlyAmounts() throws Exception {
-            history(1800, null, 1);
+        void shouldReturnZero_forHistoryWithoutAmounts() throws Exception {
+            historyWithoutAmount(1800, 1);
             entityManager.flush();
             assertThat(dao.getTotalPaidFromHistoryByBillingMasterNos(List.of(1800)))
                     .containsEntry(1800, 0.0);
@@ -267,7 +289,7 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
         void shouldLoadBothTotals_forSelectedBulkSettleBills() throws Exception {
             history(1800, "100.50", 1);
             history(1800, "-20.25", 10);
-            history(1801, null, 2);
+            historyWithoutAmount(1801, 2);
             history(1801, "2.25", 10);
             history(1802, "999.00", 1);
             entityManager.flush();
@@ -285,8 +307,8 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
         }
 
         @Test
-        void shouldReturnZeroTotals_forNullOnlyBulkSettleHistory() throws Exception {
-            history(1800, null, 1);
+        void shouldReturnZeroTotals_forBulkSettleHistoryWithoutAmounts() throws Exception {
+            historyWithoutAmount(1800, 1);
             entityManager.flush();
             assertThat(dao.getPaymentTotalsByBillingMasterNos(List.of(1800)))
                     .containsEntry(1800, BillingHistoryDao.PaymentTotals.ZERO);
