@@ -1495,3 +1495,23 @@ branch this PR changed unexecuted. `MessagingManagerImpl` keeps 100% on all
 three metrics, now bound to the moved source. No floor was lowered and no
 waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/ac595a48c833b88e43b27bee584a2e29d3c392181747c5d65fe95e7d727324c2.json)
+
+`1de0c9cf4` fixes Ontario hospital billing faults older than this PR. For a
+bill of several service dates, the review showed one charge, priced at the
+first date's fees, while each date's claim was saved at its own fees (#7283).
+A service code with no fee on one of the dates was left off that date's claim
+without a word, so a bill of that code alone saved a claim with no items
+(#7300). A code typed below a blank row was left off the bill, and a claim
+header the save could not write was reported saved. The fix changes
+`BillingShortcutPg2Service`, `BillingValidationException` and
+`BillingShortcutPg2ViewModel`. A focused run at `a99a5419b` passed 1,235 tests,
+with no failures, errors or skips. It ran 67 test classes: the 65 that name any
+of the three, `BillingErrorPageNavigationUnitTest` for the error page their
+refusals show, and the BC `BillingCorrectionSubmit2ActionUnitTest`, which
+shares its class name with an Ontario one. The run leaves no line or branch
+this PR changed unexecuted. `BillingShortcutPg2Service` and
+`BillingValidationException` keep 100% on all three metrics, now bound to the
+changed sources. `BillingShortcutPg2ViewModel` gets its first per-source floor:
+100% on all three metrics, over its three changed executable lines. No floor
+was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/1374b2a032bee55cc8f19388d790dcb10716dafabcc2d05c13e81dcb535bf994.json)
