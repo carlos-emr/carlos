@@ -1,0 +1,20 @@
+/**
+ * jscalendar → Flatpickr CSS compatibility shim.
+ *
+ * This file replaces the original jscalendar calendar.css. It imports
+ * Flatpickr's stylesheet so that pages including this path automatically
+ * get the correct date-picker styles.
+ *
+ * @see https://github.com/carlos-emr/carlos/issues/1355
+ * @since 2026-04-08
+ */
+@import url("../../library/flatpickr/flatpickr.min.css");
+
+/*
+ * Keep unused legacy icons hidden. Calendar.setup marks configured keyboard
+ * controls so their *_cal IDs do not hide them from Tab or the accessibility
+ * tree. Explicit page-level visibility and tabindex="-1" opt-outs still apply.
+ */
+[id$="_cal"]:not([data-calendar-trigger="true"]) {
+    display: none;
+}

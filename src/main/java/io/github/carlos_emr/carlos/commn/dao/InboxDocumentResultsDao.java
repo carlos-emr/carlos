@@ -1,0 +1,476 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.commn.dao;
+
+import io.github.carlos_emr.carlos.commn.NativeSql;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.util.NativeQueryValues;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Query;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Clean-room JPA/native-SQL implementation of {@link InboxResultsDao} registered as Spring bean
+ * {@code inboxResultsDao}.
+ *
+ * <p>Uses a single unified {@code LEFT JOIN} query anchored on {@code providerLabRouting}
+ * ({@code lab_type = 'DOC'}) so unmatched documents, single-patient queries, patient searches, and
+ * clinic-wide listings share consistent deleted-document filtering, {@code inboxDateSearchType}
+ * handling, {@code acknowledgedSince} bounds, and omission tracking.</p>
+ *
+ * @since 2026-12-19
+ */
+@Repository("inboxResultsDao")
+@Transactional(readOnly = true)
+public class InboxDocumentResultsDao implements InboxResultsDao {
+
+    private static final DateTimeFormatter DATE_ONLY_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter TIMESTAMP_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    protected EntityManager entityManager;
+
+    private DocumentDao documentDao;
+    private SystemPreferencesDao systemPreferencesDao;
+
+    /**
+     * Public no-arg constructor required by Spring proxy instantiation.
+     */
+    public InboxDocumentResultsDao() {
+    }
+
+    /**
+     * Optional Spring setter injection for {@link DocumentDao}.
+     *
+     * @param documentDao DocumentDao document entity repository
+     */
+    @Autowired(required = false)
+    public void setDocumentDao(DocumentDao documentDao) {
+        this.documentDao = documentDao;
+    }
+
+    /**
+     * Optional Spring setter injection for {@link SystemPreferencesDao}.
+     *
+     * @param systemPreferencesDao SystemPreferencesDao system preferences repository
+     */
+    @Autowired(required = false)
+    public void setSystemPreferencesDao(SystemPreferencesDao systemPreferencesDao) {
+        this.systemPreferencesDao = systemPreferencesDao;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<LabResultData> populateDocumentResultsData(
+            String providerNo,
+            String demographicNo,
+            String patientFirstName,
+            String patientLastName,
+            String patientHealthNumber,
+            String status,
+            boolean isPaged,
+            Integer page,
+            Integer pageSize,
+            boolean mixLabsAndDocs,
+            Boolean isAbnormal,
+            Date startDate,
+            Date endDate,
+            Date acknowledgedSince) {
+        return readDocumentResults(
+                providerNo,
+                demographicNo,
+                patientFirstName,
+                patientLastName,
+                patientHealthNumber,
+                status,
+                isPaged,
+                page,
+                pageSize,
+                mixLabsAndDocs,
+                isAbnormal,
+                startDate,
+                endDate,
+                acknowledgedSince).requireComplete();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    @NativeSql({"providerLabRouting", "document", "ctl_document", "demographic"})
+    public InboxDocumentResults readDocumentResults(
+            String providerNo,
+            String demographicNo,
+            String patientFirstName,
+            String patientLastName,
+            String patientHealthNumber,
+            String status,
+            boolean isPaged,
+            Integer page,
+            Integer pageSize,
+            boolean mixLabsAndDocs,
+            Boolean isAbnormal,
+            Date startDate,
+            Date endDate,
+            Date acknowledgedSince) {
+        String normalizedProvider = coalesce(providerNo);
+        String normalizedFirst = coalesce(patientFirstName);
+        String normalizedLast = coalesce(patientLastName);
+        String normalizedHin = coalesce(patientHealthNumber);
+        String normalizedStatus = coalesce(status);
+
+        String trimmedDemo = demographicNo == null ? null : demographicNo.trim();
+        if (trimmedDemo != null && trimmedDemo.isEmpty()) {
+            trimmedDemo = null;
+        }
+
+        boolean unmatchedMode = "0".equals(trimmedDemo);
+        Integer singlePatientId = null;
+        if (trimmedDemo != null && !unmatchedMode) {
+            singlePatientId = parsePositiveInt(trimmedDemo);
+            if (singlePatientId == null) {
+                return new InboxDocumentResults(List.of(), 0);
+            }
+        }
+
+        if (isPaged) {
+            int safePage = page == null ? 0 : page;
+            int safePageSize = pageSize == null ? 20 : pageSize;
+            if (safePage < 0 || safePageSize < 0) {
+                throw new IllegalArgumentException("Invalid inbox document pagination parameters");
+            }
+            if (safePageSize == 0) {
+                return new InboxDocumentResults(List.of(), 0);
+            }
+        }
+
+        boolean patientSearch = !normalizedFirst.isEmpty()
+                || !normalizedLast.isEmpty()
+                || !normalizedHin.isEmpty();
+
+        try {
+            boolean useReceivedCreated = isReceivedCreatedDateMode();
+            String activeDateCol = useReceivedCreated ? "doc.contentdatetime" : "doc.observationdate";
+
+            StringBuilder sql = new StringBuilder(
+                    "SELECT plr.lab_no, MAX(plr.status), MAX(ctl.module_id), "
+                            + "MAX(d.last_name), MAX(d.first_name), MAX(d.hin), MAX(d.sex), "
+                            + "MAX(").append(activeDateCol).append(") "
+                    + "FROM providerLabRouting plr "
+                    + "LEFT JOIN document doc ON doc.document_no = plr.lab_no "
+                    + "LEFT JOIN ctl_document ctl ON ctl.document_no = plr.lab_no AND ctl.module = 'demographic' "
+                    + "LEFT JOIN demographic d ON d.demographic_no = ctl.module_id "
+                    + "WHERE plr.lab_type = 'DOC' "
+                    + "AND (doc.status IS NULL OR doc.status <> 'D')");
+
+            Map<String, Object> params = new LinkedHashMap<>();
+
+            if (!"-1".equals(normalizedProvider)) {
+                sql.append(" AND plr.provider_no = :providerNo");
+                params.put("providerNo", normalizedProvider);
+            }
+
+            if (normalizedStatus.isEmpty()) {
+                sql.append(" AND plr.status IS NOT NULL AND plr.status <> 'X'");
+            } else {
+                sql.append(" AND plr.status = :status");
+                params.put("status", normalizedStatus);
+            }
+
+            if (unmatchedMode) {
+                sql.append(" AND ctl.module_id = -1");
+            } else if (singlePatientId != null) {
+                sql.append(" AND ctl.module_id = :demographicNo AND d.demographic_no IS NOT NULL");
+                params.put("demographicNo", singlePatientId);
+            } else if (patientSearch) {
+                sql.append(" AND d.demographic_no IS NOT NULL "
+                        + "AND LOWER(COALESCE(d.first_name, '')) LIKE :firstName "
+                        + "AND LOWER(COALESCE(d.last_name, '')) LIKE :lastName "
+                        + "AND LOWER(COALESCE(d.hin, '')) LIKE :hin");
+                params.put("firstName", "%" + normalizedFirst.toLowerCase(Locale.ROOT) + "%");
+                params.put("lastName", "%" + normalizedLast.toLowerCase(Locale.ROOT) + "%");
+                params.put("hin", "%" + normalizedHin.toLowerCase(Locale.ROOT) + "%");
+            }
+
+            if (Boolean.TRUE.equals(isAbnormal)) {
+                sql.append(" AND doc.abnormal = TRUE");
+            } else if (Boolean.FALSE.equals(isAbnormal)) {
+                sql.append(" AND (doc.abnormal = FALSE OR doc.abnormal IS NULL)");
+            }
+
+            if (startDate != null) {
+                sql.append(" AND ").append(activeDateCol).append(" >= :startDate");
+                params.put("startDate", new Timestamp(startDate.getTime()));
+            }
+            if (endDate != null) {
+                sql.append(" AND ").append(activeDateCol).append(" <= :endDate");
+                params.put("endDate", new Timestamp(endDate.getTime()));
+            }
+            if (acknowledgedSince != null) {
+                sql.append(" AND plr.timestamp >= :acknowledgedSince");
+                params.put("acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
+            }
+
+            sql.append(" GROUP BY plr.lab_no ORDER BY MAX(")
+                    .append(activeDateCol)
+                    .append(") DESC, plr.lab_no DESC");
+
+            Query query = entityManager.createNativeQuery(sql.toString());
+            params.forEach(query::setParameter);
+            if (isPaged) {
+                int safePage = page == null ? 0 : page;
+                int safePageSize = pageSize == null ? 20 : pageSize;
+                query.setFirstResult(safePage * safePageSize);
+                query.setMaxResults(safePageSize);
+            }
+
+            List<Object[]> rows = query.getResultList();
+            return hydrateRows(rows, singlePatientId, normalizedProvider, useReceivedCreated);
+        } catch (PersistenceException | DataAccessException e) {
+            throw new IllegalStateException("Failed to read inbox document results", e);
+        }
+    }
+
+    private InboxDocumentResults hydrateRows(
+            List<Object[]> rows,
+            Integer singlePatientId,
+            String normalizedProvider,
+            boolean useReceivedCreated) {
+        DocumentDao docDao = resolveDocumentDao();
+        List<LabResultData> items = new ArrayList<>(rows.size());
+        int omittedRows = 0;
+
+        for (Object[] row : rows) {
+            Integer documentNo = extractPositiveDocumentNo(row[0]);
+            if (documentNo == null) {
+                omittedRows++;
+                continue;
+            }
+            Document document = docDao.find(documentNo);
+            if (document == null) {
+                omittedRows++;
+                continue;
+            }
+            if (document.getStatus() == 'D') {
+                // Concurrently soft-deleted documents are skipped without inflating omittedRows.
+                continue;
+            }
+
+            String routingStatus = NativeQueryValues.asString(row[1]);
+            Integer moduleId = row[2] instanceof Number num ? num.intValue() : null;
+            String lastName = NativeQueryValues.asString(row[3]);
+            String firstName = NativeQueryValues.asString(row[4]);
+            String hin = NativeQueryValues.asString(row[5]);
+            String sex = NativeQueryValues.asString(row[6]);
+
+            LabResultData item = new LabResultData(LabResultData.DOCUMENT);
+            item.labType = LabResultData.DOCUMENT;
+            item.segmentID = String.valueOf(documentNo);
+            if (singlePatientId == null && !"0".equals(normalizedProvider)) {
+                item.acknowledgedStatus = routingStatus;
+            } else {
+                item.acknowledgedStatus = "U";
+            }
+
+            if (lastName != null) {
+                item.isMatchedToPatient = Boolean.TRUE;
+                item.patientName = lastName + ", " + coalesce(firstName);
+                item.healthNumber = coalesce(hin);
+                item.sex = coalesce(sex);
+                if (moduleId != null) {
+                    item.setLabPatientId(String.valueOf(moduleId));
+                }
+            } else {
+                item.isMatchedToPatient = Boolean.FALSE;
+                item.patientName = "Not, Assigned";
+                item.healthNumber = "";
+                item.sex = "";
+            }
+
+            item.accessionNumber = "";
+            item.requestingClient = "";
+            item.priority = "----";
+            item.reportStatus = "F";
+            item.finalRes = true;
+            item.cancelledReport = false;
+            item.finalResultsCount = 0;
+            item.abn = document.isAbnormal();
+            item.resultStatus = document.isAbnormal() ? "A" : "N";
+
+            applyDocumentDates(item, document, useReceivedCreated);
+            item.discipline = blankToNull(document.getDoctype());
+            item.description = blankToNull(document.getDocdesc());
+            item.lastUpdateDate = formatDateOnly(document.getUpdatedatetime());
+
+            items.add(item);
+        }
+
+        return new InboxDocumentResults(items, omittedRows);
+    }
+
+    private static void applyDocumentDates(
+            LabResultData item, Document document, boolean useReceivedCreated) {
+        Date observationDate = document.getObservationdate();
+        Date contentDateTime = document.getContentdatetime();
+        Date updateDateTime = document.getUpdatedatetime();
+
+        Date chosenDate = null;
+        String formatted = null;
+        if (useReceivedCreated) {
+            if (contentDateTime != null) {
+                chosenDate = contentDateTime;
+                formatted = formatTimestamp(contentDateTime);
+            } else if (updateDateTime != null) {
+                chosenDate = updateDateTime;
+                formatted = formatDateOnly(updateDateTime);
+            }
+        } else {
+            if (observationDate != null) {
+                chosenDate = observationDate;
+                formatted = formatDateOnly(observationDate);
+            } else if (updateDateTime != null) {
+                chosenDate = updateDateTime;
+                formatted = formatDateOnly(updateDateTime);
+            } else if (contentDateTime != null) {
+                chosenDate = contentDateTime;
+                formatted = formatTimestamp(contentDateTime);
+            }
+        }
+
+        if (formatted != null) {
+            item.dateTime = formatted;
+        }
+        if (chosenDate != null) {
+            item.setDateObj(chosenDate);
+        }
+    }
+
+    private boolean isReceivedCreatedDateMode() {
+        SystemPreferencesDao prefsDao = resolveSystemPreferencesDao();
+        if (prefsDao == null) {
+            return false;
+        }
+        SystemPreferences pref = prefsDao.findPreferenceByName(
+                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType);
+        return pref != null && "receivedCreated".equals(pref.getValue());
+    }
+
+    private DocumentDao resolveDocumentDao() {
+        if (documentDao != null) {
+            return documentDao;
+        }
+        return SpringUtils.getBean(DocumentDao.class);
+    }
+
+    private SystemPreferencesDao resolveSystemPreferencesDao() {
+        if (systemPreferencesDao != null) {
+            return systemPreferencesDao;
+        }
+        return SpringUtils.getBean(SystemPreferencesDao.class);
+    }
+
+    private static String formatDateOnly(Date date) {
+        if (date == null) {
+            return null;
+        }
+        if (date instanceof java.sql.Date sqlDate) {
+            return DATE_ONLY_FORMATTER.format(sqlDate.toLocalDate());
+        }
+        return DATE_ONLY_FORMATTER.format(
+                Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDate());
+    }
+
+    private static String formatTimestamp(Date date) {
+        if (date == null) {
+            return null;
+        }
+        if (date instanceof java.sql.Date sqlDate) {
+            return TIMESTAMP_FORMATTER.format(sqlDate.toLocalDate().atStartOfDay());
+        }
+        return TIMESTAMP_FORMATTER.format(
+                Instant.ofEpochMilli(date.getTime()).atZone(ZoneId.systemDefault()).toLocalDateTime());
+    }
+
+    private static Integer extractPositiveDocumentNo(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            long value = number.longValue();
+            return (value > 0 && value <= Integer.MAX_VALUE) ? (int) value : null;
+        }
+        return parsePositiveInt(raw.toString());
+    }
+
+    private static Integer parsePositiveInt(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.matches("\\d{1,10}")) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    private static String coalesce(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : value;
+    }
+}

@@ -1,0 +1,391 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.hospitalReportManager.dao;
+
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.persistence.CacheRetrieveMode;
+import jakarta.persistence.CacheStoreMode;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Persistence repository for {@link HRMDocument} records, providing pessimistic row
+ * locking, cache-bypassing repair probes, deterministic listing/version queries, and
+ * allowlisted DataTables inbox queries.
+ *
+ * @since 2026-12-19
+ */
+@Repository
+public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final int REPAIR_PROBE_TIMEOUT_MS = 5000;
+    private static final String UNCLAIMED_PROVIDER_NO = "-1";
+
+    private static final Map<String, String> ALLOWED_SORT_COLUMNS = Map.of(
+            "dob", "d.dob",
+            "formattedName", "d.formattedName",
+            "reportDate", "d.reportDate",
+            "sourceFacility", "d.sourceFacility",
+            "timeReceived", "d.timeReceived");
+
+    /**
+     * Constructs the repository bound to {@link HRMDocument}.
+     */
+    public HRMDocumentDao() {
+        super(HRMDocument.class);
+    }
+
+    /**
+     * Returns a page of {@link HRMDocument} records ordered deterministically by primary key ascending.
+     *
+     * @param offset int zero-based starting offset
+     * @param limit  int maximum number of records to return
+     * @return List of {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findAll(int offset, int limit) {
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d ORDER BY d.id ASC", HRMDocument.class);
+        if (offset > 0) {
+            query.setFirstResult(offset);
+        }
+        if (limit > 0) {
+            query.setMaxResults(limit);
+        }
+        return query.getResultList();
+    }
+
+    /**
+     * Returns distinct document IDs matching the given full {@code reportHash}.
+     *
+     * @param hash String full report hash
+     * @return List of distinct matching document IDs ordered by {@code id ASC}
+     */
+    public List<Integer> findByHash(String hash) {
+        if (hash == null || hash.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<Integer> query = entityManager.createQuery(
+                "SELECT DISTINCT d.id FROM HRMDocument d WHERE d.reportHash = :hash ORDER BY d.id ASC",
+                Integer.class);
+        query.setParameter("hash", hash);
+        return query.getResultList();
+    }
+
+    /**
+     * Returns a 0- or 1-element list containing the {@link HRMDocument} with primary key {@code id}.
+     *
+     * @param id int HRM document ID
+     * @return List containing the matching document or empty list
+     */
+    public List<HRMDocument> findById(int id) {
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d WHERE d.id = :id", HRMDocument.class);
+        query.setParameter("id", Integer.valueOf(id));
+        return query.getResultList();
+    }
+
+    /**
+     * Loads an {@link HRMDocument} while acquiring a {@link LockModeType#PESSIMISTIC_WRITE} row lock.
+     *
+     * @param id int HRM document ID
+     * @return HRMDocument locked entity or {@code null} if not found
+     */
+    public HRMDocument findForUpdate(int id) {
+        return entityManager.find(HRMDocument.class, Integer.valueOf(id), LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * Reads the current {@code reportFile} column directly from the database for repair
+     * admission checks, bypassing persistence/query caches with a short bounded timeout.
+     *
+     * @param id int HRM document ID
+     * @return String current {@code reportFile} value, or {@code null} when no row exists
+     */
+    public String reportFileForRepair(int id) {
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT d.reportFile FROM HRMDocument d WHERE d.id = :id", String.class);
+        applyLiveRepairProbeHints(query);
+        query.setParameter("id", Integer.valueOf(id));
+        query.setMaxResults(1);
+        List<String> rows = query.getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /**
+     * Executes a lightweight cache-bypassing, short-timeout probe against {@code HRMDocument}
+     * to verify database and transaction admission even when the table is empty.
+     */
+    public void requireRepairAdmission() {
+        TypedQuery<Integer> query = entityManager.createQuery(
+                "SELECT d.id FROM HRMDocument d", Integer.class);
+        applyLiveRepairProbeHints(query);
+        query.setMaxResults(1);
+        query.getResultList();
+    }
+
+    /**
+     * Queries root HRM documents for the DataTables HRM inbox with strict sort-column
+     * allowlisting and non-duplicating provider/demographic filters.
+     *
+     * @param providerNo           String optional provider number filter (ignored when {@code providerUnmatched} is true)
+     * @param providerUnmatched    boolean when {@code true}, restricts to unclaimed ({@code "-1"}) provider routing
+     * @param noSignOff            boolean when {@code true} and {@code providerUnmatched} is {@code false}, requires {@code signedOff = 0}
+     * @param demographicUnmatched boolean when {@code true}, restricts to documents without demographic links
+     * @param start                int zero-based page offset
+     * @param length               int maximum rows to return
+     * @param orderColumn          String optional sort key validated against the strict allowlist
+     * @param orderDirection       String optional sort direction ({@code ASC} or {@code DESC})
+     * @return List of distinct matching root {@link HRMDocument} rows
+     */
+    public List<HRMDocument> query(
+            String providerNo,
+            boolean providerUnmatched,
+            boolean noSignOff,
+            boolean demographicUnmatched,
+            int start,
+            int length,
+            String orderColumn,
+            String orderDirection) {
+        StringBuilder jpql = new StringBuilder("SELECT d FROM HRMDocument d WHERE ");
+        appendInboxPredicates(jpql, providerNo, providerUnmatched, noSignOff, demographicUnmatched);
+        appendSafeOrderBy(jpql, orderColumn, orderDirection);
+
+        TypedQuery<HRMDocument> query = entityManager.createQuery(jpql.toString(), HRMDocument.class);
+        bindInboxParameters(query, providerNo, providerUnmatched);
+        if (start > 0) {
+            query.setFirstResult(start);
+        }
+        if (length > 0) {
+            query.setMaxResults(length);
+        }
+        return query.getResultList();
+    }
+
+    /**
+     * Counts distinct root HRM documents matching the exact filter criteria of {@link #query}.
+     *
+     * @param providerNo           String optional provider number filter
+     * @param providerUnmatched    boolean unclaimed provider filter
+     * @param noSignOff            boolean unsigned filter
+     * @param demographicUnmatched boolean unlinked patient filter
+     * @param start                int unused paging offset retained for signature parity
+     * @param length               int unused paging limit retained for signature parity
+     * @param orderColumn          String ignored for count (validated only for safety)
+     * @param orderDirection       String ignored for count (validated only for safety)
+     * @return long count of distinct matching root {@link HRMDocument} rows
+     */
+    public long queryForCount(
+            String providerNo,
+            boolean providerUnmatched,
+            boolean noSignOff,
+            boolean demographicUnmatched,
+            int start,
+            int length,
+            String orderColumn,
+            String orderDirection) {
+        StringBuilder jpql = new StringBuilder("SELECT COUNT(d.id) FROM HRMDocument d WHERE ");
+        appendInboxPredicates(jpql, providerNo, providerUnmatched, noSignOff, demographicUnmatched);
+
+        TypedQuery<Long> query = entityManager.createQuery(jpql.toString(), Long.class);
+        bindInboxParameters(query, providerNo, providerUnmatched);
+        Long count = query.getSingleResult();
+        return count == null ? 0L : count.longValue();
+    }
+
+    /**
+     * Finds child report versions linked to the specified root {@code parentReportId},
+     * ordered deterministically by primary key ascending.
+     *
+     * @param parentReportId Integer root report ID
+     * @return List of child {@link HRMDocument} records ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findChildrenOfParent(Integer parentReportId) {
+        if (parentReportId == null || parentReportId.intValue() <= 0) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d WHERE d.parentReport = :parentId ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("parentId", parentReportId);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds HRM documents matching {@code reportLessDemographicInfoHash}, ordered by {@code id ASC}.
+     *
+     * @param hash String demographic-excluded report hash
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByNonDemographicHash(String hash) {
+        if (hash == null || hash.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d WHERE d.reportLessDemographicInfoHash = :hash ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("hash", hash);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds root HRM documents ({@code parentReport IS NULL OR parentReport <= 0}) matching
+     * {@code reportLessDemographicInfoHash}, ordered by {@code id ASC}.
+     *
+     * @param hash String demographic-excluded report hash
+     * @return List of matching root {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findRootReportsByNonDemographicHash(String hash) {
+        if (hash == null || hash.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d "
+                        + "WHERE d.reportLessDemographicInfoHash = :hash "
+                        + "AND (d.parentReport IS NULL OR d.parentReport <= 0) "
+                        + "ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("hash", hash);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds HRM documents matching {@code reportLessTransactionInfoHash}, ordered by {@code id ASC}.
+     *
+     * @param hash String transaction-excluded report hash
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByTransactionFreeHash(String hash) {
+        if (hash == null || hash.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d WHERE d.reportLessTransactionInfoHash = :hash ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("hash", hash);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds HRM documents matching source facility, source report number, and report date,
+     * ordered by {@code id ASC}.
+     *
+     * @param sourceFacility         String sending facility identifier
+     * @param sourceFacilityReportNo String facility report number
+     * @param reportDate             Date clinical report date
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByFacilityReportKey(
+            String sourceFacility, String sourceFacilityReportNo, Date reportDate) {
+        if (sourceFacility == null || sourceFacilityReportNo == null || reportDate == null) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d "
+                        + "WHERE d.sourceFacility = :facility "
+                        + "AND d.sourceFacilityReportNo = :reportNo "
+                        + "AND d.reportDate = :reportDate "
+                        + "ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("facility", sourceFacility);
+        query.setParameter("reportNo", sourceFacilityReportNo);
+        query.setParameter("reportDate", reportDate);
+        return query.getResultList();
+    }
+
+    private static void applyLiveRepairProbeHints(TypedQuery<?> query) {
+        query.setHint("jakarta.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS);
+        query.setHint("jakarta.persistence.cache.storeMode", CacheStoreMode.BYPASS);
+        query.setHint("org.hibernate.cacheable", Boolean.FALSE);
+        query.setHint("jakarta.persistence.query.timeout", Integer.valueOf(REPAIR_PROBE_TIMEOUT_MS));
+    }
+
+    private static void appendInboxPredicates(
+            StringBuilder jpql,
+            String providerNo,
+            boolean providerUnmatched,
+            boolean noSignOff,
+            boolean demographicUnmatched) {
+        jpql.append("(d.parentReport IS NULL OR d.parentReport <= 0)");
+
+        if (demographicUnmatched) {
+            jpql.append(" AND NOT EXISTS (SELECT dd.id FROM HRMDocumentToDemographic dd WHERE dd.hrmDocumentId = d.id)");
+        }
+
+        if (providerUnmatched) {
+            jpql.append(" AND EXISTS (SELECT dp.id FROM HRMDocumentToProvider dp "
+                    + "WHERE dp.hrmDocumentId = d.id AND dp.providerNo = :unclaimedProviderNo)");
+        } else if (providerNo != null || noSignOff) {
+            jpql.append(" AND EXISTS (SELECT dp.id FROM HRMDocumentToProvider dp WHERE dp.hrmDocumentId = d.id");
+            if (providerNo != null) {
+                jpql.append(" AND dp.providerNo = :providerNo");
+            }
+            if (noSignOff) {
+                jpql.append(" AND dp.signedOff = 0");
+            }
+            jpql.append(')');
+        }
+    }
+
+    private static void bindInboxParameters(TypedQuery<?> query, String providerNo, boolean providerUnmatched) {
+        if (providerUnmatched) {
+            query.setParameter("unclaimedProviderNo", UNCLAIMED_PROVIDER_NO);
+        } else if (providerNo != null) {
+            query.setParameter("providerNo", providerNo);
+        }
+    }
+
+    private static void appendSafeOrderBy(StringBuilder jpql, String orderColumn, String orderDirection) {
+        if (orderColumn == null || orderColumn.isBlank()) {
+            return;
+        }
+        String mappedColumn = ALLOWED_SORT_COLUMNS.get(orderColumn.trim());
+        if (mappedColumn == null) {
+            logger.warn("Ignoring disallowed HRMDocument sort column: {}", LogSafe.sanitize(orderColumn));
+            return;
+        }
+        String normalizedDir;
+        if (orderDirection == null || orderDirection.isBlank()) {
+            normalizedDir = "ASC";
+        } else {
+            String upper = orderDirection.trim().toUpperCase(Locale.ROOT);
+            if (!"ASC".equals(upper) && !"DESC".equals(upper)) {
+                logger.warn("Ignoring disallowed HRMDocument sort direction: {}", LogSafe.sanitize(orderDirection));
+                return;
+            }
+            normalizedDir = upper;
+        }
+        jpql.append(" ORDER BY ").append(mappedColumn).append(' ').append(normalizedDir).append(", d.id ASC");
+    }
+}

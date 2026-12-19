@@ -1,0 +1,198 @@
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxJob, io.github.carlos_emr.carlos.commn.model.FaxClientLog, io.github.carlos_emr.carlos.commn.dao.ProviderDataDao, io.github.carlos_emr.carlos.commn.model.ProviderData, io.github.carlos_emr.carlos.commn.dao.DemographicDao, io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="java.util.List, java.util.Set" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
+<%@ page import="org.apache.commons.lang3.time.DateFormatUtils"%>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxRouting" %>
+<%@ page import="io.github.carlos_emr.carlos.fax.provider.FaxDestination" %>
+
+
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security"%>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<%
+      String roleName2$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
+	boolean authed=true;
+%>
+<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="r" reverse="<%=true%>">
+	<%authed=false; %>
+	<%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.fax");%>
+</security:oscarSec>
+<%
+if(!authed) {
+	return;
+}
+%>
+<table class="table table-striped table-hover table-sm" id="content">
+	<thead>
+		<tr>
+			<th class="small">Type</th>
+			<th class="small">User</th>
+			<th class="small">Patient</th>
+			<th class="small">Recipient</th>
+			<th class="small">Status</th>
+			<th class="small">Status Message</th>
+			<th class="small">Date</th>
+			<th class="small">Action</th>
+		</tr>
+	</thead>
+	<tbody>
+<%
+	ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
+	DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+	List<FaxJob> faxJobs = (List<FaxJob>)request.getAttribute("faxes");
+	List<FaxClientLog> faxClientLogs = (List<FaxClientLog>) request.getAttribute("faxClientLogs");
+	List<FaxConfig> accounts = SpringUtils.getBean(FaxConfigDao.class).findAll(0, null);
+	Set<String> activeLines = FaxRouting.activeLines(accounts);
+	Set<String> blockedLines = FaxRouting.blockedLines(accounts);
+	String type;
+	int count = 0;
+	for( FaxJob faxJob : faxJobs ) {
+	    
+	    type = "";
+	    
+		/*
+		* The persisted direction column is authoritative when present: inbound rows are
+		* received faxes regardless of filename shape (SRFax inbound names carry no "fax"
+		* substring), and outbound rows can never be "RECEIVED FAX". Filename inference is
+		* kept only as a legacy fallback for rows persisted before the direction column.
+		*/
+	    if( faxJob.getDirection() == FaxJob.Direction.IN ) {
+			type = "RECEIVED FAX";
+	    }
+	    else if( faxJob.getFile_name() != null && faxJob.getFile_name().indexOf("Consult") > -1 ) {
+			type = "CONSULT";
+	    }
+	    else if( faxJob.getFile_name() != null && faxJob.getFile_name().indexOf("prescription") > -1 ) {
+			type = "PRESCRIPTION";
+	    }
+	    else if( faxJob.getDirection() != FaxJob.Direction.OUT
+	            && faxJob.getFile_name() != null && faxJob.getFile_name().indexOf("fax") > -1 ) {
+			type = "RECEIVED FAX";
+	    } else {
+	        type = "EFORM";
+	    }
+
+		/*
+		* Utilizing logs (FaxClientLog) to display transaction types when presenting fax records 
+		* and retaining the old code for identifying fax types due to the presence of old records
+		* that have not been added to the fax log table.
+		*/
+		outerLoop:
+		for (FaxClientLog faxClientLog : faxClientLogs) {
+			if (faxJob.getId() == faxClientLog.getFaxId() && faxClientLog.getTransactionType() != null) {
+				switch(faxClientLog.getTransactionType()) {
+					case "EFORM":
+						type = "EFORM";
+						break outerLoop;
+					case "RX":
+						type = "PRESCRIPTION";
+						break outerLoop;
+					case "CONSULTATION":
+						type = "CONSULT";
+						break outerLoop;
+					default:
+						break outerLoop;
+				}
+			}
+		}
+    
+	    String providerName = "N/A";
+	    String demographicName = "N/A";
+	    String oscarUser = faxJob.getOscarUser();
+	    if( oscarUser != null ) {
+			    
+	    	ProviderData providerData = providerDataDao.find(faxJob.getOscarUser());
+	    	// A missing provider row (e.g. a since-removed account) must not 500 the whole queue view.
+	    	if (providerData != null) {
+	    		providerName = providerData.getLastName() + ", " + providerData.getFirstName();
+	    	} else {
+	    		providerName = oscarUser;
+	    	}
+	    		
+	    }
+	    
+	    if( faxJob.getDemographicNo() != null && faxJob.getDemographicNo() > 0 ) {
+
+			Demographic demographic = demographicDao.getDemographic(String.valueOf(faxJob.getDemographicNo()));
+			// A fax row can carry a demographic_no that no longer resolves (merged/removed
+			// record, or an unvalidated value persisted by the Rx fax servlet). Like the
+			// provider lookup above, one bad row must not 500 the whole queue view.
+			if (demographic != null) {
+				demographicName = demographic.getDisplayName();
+			} else {
+				demographicName = String.valueOf(faxJob.getDemographicNo());
+			}
+	    }
+%>
+		<tr>
+			<td id="faxType_<%=faxJob.getId()%>" class="small"><%=type%></td>
+			<td class="small"><carlos:encode value='<%= providerName %>' context="html"/>(<carlos:encode value='<%= faxJob.getUser() %>' context="html"/>)</td>
+			<td id="patientName_<%=faxJob.getId()%>" class="small"><carlos:encode value='<%= demographicName %>' context="html"/></td>
+			<td class="small"><carlos:encode value='<%= faxJob.getRecipient() %>' context="html"/></td>
+			<%-- getStatus() is an enum; <carlos:encode> takes a String, and passing the enum
+			     fails JSP compilation at runtime (jspc does not precompile standalone .jspf results). --%>
+			<td id="status<%=count%>" class="small" ><carlos:encode value='<%= faxJob.getStatus() == null ? "" : faxJob.getStatus().name() %>' context="html"/></td>
+			<td class="small" title="<carlos:encode value='<%= faxJob.getStatusString() %>' context="htmlAttribute"/>" style="max-width: 150px; width: 100px; text-overflow: ellipsis; overflow: hidden;">
+			<carlos:encode value='<%= faxJob.getStatusString() %>' context="html"/></td>
+			<td class="small"><%=DateFormatUtils.format(faxJob.getStamp(), "yyyy-MM-dd HH:mm:ss")%></td>
+			<td class="small">
+<div class="btn-group" data-job-id="<carlos:encode value='<%= String.valueOf(faxJob.getId()) %>' context="htmlAttribute"/>" data-status="status<%=count%>">
+				<button class="btn btn-link btn-view" title="Open a preview image of this fax" type="button" data-fax-action="view">view</button>
+				<security:oscarSec roleName="<%=roleName2$%>" objectName="_admin,_admin.fax" rights="w" reverse="false">
+<%
+			boolean localOnly = faxJob.getStatus() == FaxJob.STATUS.WAITING && faxJob.getJobId() == null
+                    && faxJob.getDirection() != FaxJob.Direction.IN && blockedLines.contains(faxJob.getFax_line());
+            boolean canSend = faxJob.getDirection() != FaxJob.Direction.IN
+                    && activeLines.contains(FaxDestination.accountNumber(faxJob.getFax_line()));
+            if( ! FaxJob.STATUS.RECEIVED.equals(faxJob.getStatus()) ) {
+
+			    if( FaxJob.STATUS.ERROR.equals(faxJob.getStatus()) || FaxJob.STATUS.COMPLETE.equals(faxJob.getStatus())) {
+					/*
+					* Resend is an OUTBOUND operation only. An inbound ERROR row (e.g. "Downloaded but
+					* import failed - pending retry") carries no fax_line, so a resent clone would sit
+					* WAITING forever, and rewriting the original row to RESENT would destroy the
+					* jobId dedup marker the importer relies on - the next poll would then file the
+					* same fax as a duplicate document. The mutating endpoints require write rights,
+					* so the buttons render only for users who can actually use them.
+					*/
+					if (canSend) {
+%>
+							<button class="btn btn-link btn-resend" title="Re-send this fax to the fax gateway service for delivery" id="resend_<%=faxJob.getId()%>" type="button" data-fax-action="resend" data-destination="<carlos:encode value='<%= faxJob.getDestination() %>' context="htmlAttribute"/>">resend</button>
+<%
+					}
+					if( faxJob.getStatus().equals(FaxJob.STATUS.ERROR) ) {
+%>
+								<button class="btn btn-link btn-complete" title="Clear the error status of this fax" id="complete_<%=faxJob.getId()%>" type="button" data-fax-action="complete">resolve</button>
+<%
+					}
+				}
+                else if (faxJob.getStatus() == FaxJob.STATUS.UNKNOWN && faxJob.getJobId() == null
+                        && faxJob.getDirection() != FaxJob.Direction.IN && faxJob.getFax_line() != null) {
+%>
+                        <button type="button" class="btn btn-link" data-fax-action="delivered">verify delivered</button>
+                        <button type="button" class="btn btn-link" data-fax-action="notDelivered">verify not delivered</button>
+<%
+                }
+				else if (localOnly || (canSend && (faxJob.getStatus() == FaxJob.STATUS.SENT || faxJob.getStatus() == FaxJob.STATUS.WAITING))) {
+%>
+					<button class="btn btn-link btn-cancel" data-local-only="<carlos:encode value='<%= String.valueOf(localOnly) %>' context="htmlAttribute"/>" id="cancel_<%=faxJob.getId()%>" type="button" data-fax-action="cancel"><% if (localOnly) { %><fmt:message key="admin.manageFaxes.localCancel"/><% } else { %>cancel<% } %></button>
+
+<%
+				}
+			}
+%>
+				</security:oscarSec>
+</div>
+			</td>
+		</tr>
+		
+<%
+		++count;
+	}
+%>
+	</tbody>
+
+</table>

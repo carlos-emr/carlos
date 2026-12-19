@@ -1,0 +1,302 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.app;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.owasp.csrfguard.CsrfGuard;
+import org.owasp.csrfguard.CsrfValidator;
+import org.owasp.csrfguard.http.InterceptRedirectResponse;
+import org.owasp.csrfguard.session.LogicalSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.util.Locale;
+
+/**
+ * CARLOS CSRF Guard filter for CSRFGuard 4.5.
+ *
+ * <p>A custom filter is necessary because the stock {@code org.owasp.csrfguard.CsrfGuardFilter}
+ * does not wrap multipart/form-data requests, causing CSRF token extraction to consume the input
+ * stream and break downstream file upload processing.</p>
+ *
+ * <p>Operates in <strong>blocking mode</strong>: validates CSRF tokens and rejects requests
+ * that fail validation. CSRFGuard logs invalid requests, and this filter returns an explicit
+ * 403 response when validation fails.</p>
+ *
+ * <p>Additionally wraps multipart/form-data requests with {@link MultiReadHttpServletRequest}
+ * so that the request body input stream can be read multiple times — once by {@link CsrfValidator}
+ * for CSRF token extraction, and again by downstream servlets for normal request processing.</p>
+ *
+ * <p>Finding a token in a multipart body means buffering the body in heap and scanning it, and
+ * this filter runs before {@code LoginFilter}. So multipart validation and
+ * {@link MultiReadHttpServletRequest} wrapping run only for a protected method on a page that is
+ * not CSRF-exempt: an unauthenticated session is refused before its body is read (403, as a
+ * missing token would be), a missing or invalid RFC 2046 boundary is refused before it is
+ * buffered (400), and a declared body above {@link MultiReadHttpServletRequest#MAX_BODY_SIZE} is
+ * refused (413). Unprotected methods (such as {@code GET}/{@code HEAD}) and CSRF-exempt routes
+ * (such as {@code /logout} and {@code /ws/*}) pass straight through with the original
+ * {@link HttpServletRequest} unwrapped.</p>
+ *
+ * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
+ * which used CSRFGuard 3.1.0 APIs.</p>
+ *
+ * @since 2026-02-22
+ */
+public class CarlosCsrfGuardFilter implements Filter {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(CarlosCsrfGuardFilter.class);
+
+    @Override
+    public void init(FilterConfig filterConfig) throws ServletException {
+        // CsrfGuard manages its own configuration lifecycle via CsrfGuard.getInstance()
+    }
+
+    /**
+     * Validates the CSRF token on each request.
+     *
+     * <p>Flow: wraps multipart requests with {@link MultiReadHttpServletRequest} for dual-read
+     * support, delegates token validation to {@link CsrfValidator#isValid}, generates tokens
+     * if absent for the current session via {@code TokenService}, then continues the filter
+     * chain on success.</p>
+     *
+     * @param request      the servlet request
+     * @param response     the servlet response
+     * @param filterChain  the filter chain
+     * @throws IOException      if an I/O error occurs
+     * @throws ServletException if a servlet error occurs
+     */
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain filterChain) throws IOException, ServletException {
+        if (!(request instanceof HttpServletRequest) || !(response instanceof HttpServletResponse)) {
+            LOGGER.warn("CSRF filter received non-HTTP request type: {}", request.getClass().getName());
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        HttpServletRequest httpRequest = (HttpServletRequest) request;
+        HttpServletResponse httpResponse = (HttpServletResponse) response;
+
+        CsrfGuard csrfGuard;
+        try {
+            csrfGuard = CsrfGuard.getInstance();
+        } catch (Exception e) {
+            LOGGER.error("CsrfGuard is not initialized — cannot validate CSRF tokens. "
+                    + "Rejecting {} request",
+                    httpRequest.getMethod(), e);
+            httpResponse.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return;
+        }
+
+        if (!csrfGuard.isEnabled()) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // Wrap protected multipart requests so the input stream can be read by both CsrfValidator
+        // and downstream servlets. Unprotected methods (GET/HEAD) and CSRF-exempt routes (/logout,
+        // /ws/*, etc.) are never inspected by CsrfValidator for a body token, so pass the original
+        // HttpServletRequest downstream without buffering its body in heap.
+        if (isMultipartContent(httpRequest) && isProtectedRequest(httpRequest)) {
+            // A token in a multipart body can only be found by buffering the body (up to
+            // MAX_BODY_SIZE) in heap and scanning it. This filter runs before LoginFilter, so do
+            // that only for a logged-in session: any other request would be refused downstream
+            // anyway, and no unauthenticated page posts multipart. Refuse it here, as a missing
+            // token would be, before a byte of its body is read.
+            if (!hasAuthenticatedSession(httpRequest)) {
+                LOGGER.warn("Refusing multipart {} request without an authenticated session "
+                        + "before reading its body", httpRequest.getMethod());
+                httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
+                LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
+                        + "RFC 2046 boundary", httpRequest.getMethod());
+                httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return;
+            }
+            // Reject oversized requests before buffering the entire body into memory.
+            // When Content-Length is absent (-1), this check is bypassed; cacheInputStream()
+            // enforces the limit during streaming as a second line of defense.
+            long contentLength = httpRequest.getContentLengthLong();
+            if (contentLength > MultiReadHttpServletRequest.MAX_BODY_SIZE) {
+                LOGGER.warn("Rejecting oversized multipart request ({} bytes) for {} method",
+                        contentLength, httpRequest.getMethod());
+                httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                return;
+            }
+            try {
+                httpRequest = new MultiReadHttpServletRequest(httpRequest);
+            } catch (Exception e) {
+                LOGGER.error("Failed to wrap multipart request for {} method — rejecting with 400",
+                        httpRequest.getMethod(), e);
+                httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return;
+            }
+        }
+
+        // Everything after the wrap must release the parts the upload servlets spooled to disk.
+        try {
+            InterceptRedirectResponse interceptResponse = new InterceptRedirectResponse(httpResponse, httpRequest, csrfGuard);
+
+            // Validate the request (CsrfValidator logs violations and invokes configured actions)
+            boolean valid;
+            try {
+                valid = new CsrfValidator().isValid(forContainerPath(httpRequest), interceptResponse);
+            } catch (Exception e) {
+                // The validator reads the token parameter. A body the container cannot decode is a
+                // malformed request, not a forged one: it gets the container's own answer (#6991).
+                var malformed = MalformedRequestParameters.in(e);
+                if (malformed != null) {
+                    MalformedRequestParameters.refuse(malformed, httpRequest, httpResponse);
+                    return;
+                }
+                LOGGER.error("Unexpected error during CSRF validation for {} method — rejecting with 403",
+                        httpRequest.getMethod(), e);
+                httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+            if (!valid) {
+                LOGGER.warn("CSRF validation failed for {} method — request blocked",
+                        httpRequest.getMethod());
+                // Actions such as Log have already been executed by CsrfValidator.
+                // Send 403 explicitly unless another action already committed the response.
+                if (!httpResponse.isCommitted()) {
+                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                }
+                return;
+            }
+
+            // Generate session/page tokens if not yet created for this request
+            try {
+                LogicalSession logicalSession = csrfGuard.getLogicalSessionExtractor().extract(httpRequest);
+                if (logicalSession != null) {
+                    csrfGuard.getTokenService().generateTokensIfAbsent(
+                            logicalSession.getKey(), httpRequest.getMethod(), httpRequest.getRequestURI());
+                }
+            } catch (Exception e) {
+                LOGGER.error("Failed to generate CSRF tokens for validated {} request — "
+                        + "continuing without token generation (next POST from this page WILL fail validation)",
+                        httpRequest.getMethod(), e);
+            }
+
+            // Validation passed — continue the filter chain
+            filterChain.doFilter(httpRequest, interceptResponse);
+        } finally {
+            if (httpRequest instanceof MultiReadHttpServletRequest multiRead && !multiRead.isAsyncStarted()) {
+                multiRead.deleteParts();
+            }
+        }
+    }
+
+    /**
+     * Presents the request to CSRFGuard's validator under the path the container will run.
+     *
+     * <p>CSRFGuard matches its unprotected-page patterns against {@code getRequestURI()}, the raw
+     * URI as sent. Tomcat and Struts run the decoded, normalised servlet path instead:
+     * {@code /carlos/ws/..;/tickler/addTickler} runs {@code addTickler} while its raw URI matches
+     * {@code /ws/*}, and since Struts 7.5 {@code POST /carlos/tickler/addTickler;.ico} also runs
+     * {@code addTickler} (7.4 refused it) while its raw URI matches the {@code *.ico} exemption. Judging the container path
+     * ({@link ContainerRequestPath}) makes the exemptions apply only to what they name. Only the
+     * validation sees this view; token generation and the chain keep the real request.
+     *
+     * @param request the current request
+     * @return a view of {@code request} whose request URI is the context path plus the container path
+     */
+    static HttpServletRequest forContainerPath(HttpServletRequest request) {
+        String containerUri = request.getContextPath() + ContainerRequestPath.of(request);
+        return new HttpServletRequestWrapper(request) {
+            @Override
+            public String getRequestURI() {
+                return containerUri;
+            }
+        };
+    }
+
+    /**
+     * Reports whether CSRFGuard will demand a token for this request: a protected method on a page
+     * that is not exempt, judged on the container path exactly as the validation below judges it.
+     *
+     * @param request the current request
+     * @return {@code true} if {@link CsrfValidator} would validate a token for it
+     */
+    private static boolean isProtectedRequest(HttpServletRequest request) {
+        return new CsrfValidator()
+                .isProtectedPageAndMethod(forContainerPath(request).getRequestURI(), request.getMethod())
+                .isProtected();
+    }
+
+    /**
+     * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
+     * applies: a session whose {@code user} attribute is present and, when text, not blank.
+     * Never creates a session.
+     *
+     * @param request the current request
+     * @return {@code true} only for a session with a usable {@code user} attribute
+     */
+    private static boolean hasAuthenticatedSession(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        Object user = session.getAttribute("user");
+        return user instanceof String name ? !name.isBlank() : user != null;
+    }
+
+    /**
+     * Checks whether the request content type indicates multipart/form-data.
+     *
+     * <p>Replaces {@code org.apache.commons.fileupload.servlet.ServletFileUpload.isMultipartContent()}
+     * to eliminate the commons-fileupload dependency.</p>
+     *
+     * @param request the HTTP servlet request to check
+     * @return {@code true} if the request content type starts with "multipart/"
+     */
+    private static boolean isMultipartContent(HttpServletRequest request) {
+        String contentType = requestContentType(request);
+        return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+    }
+
+    // FindSecBugs SERVLET_CONTENT_TYPE: client Content-Type is inspected only to detect
+    // multipart/* requests and enforce strict RFC 2046 boundary + authenticated-session + size
+    // guards; it is never trusted to bypass CSRF protection or echoed back.
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "client Content-Type is inspected only to enforce multipart boundary, session, and size guards; never trusted to bypass CSRF or echoed")
+    private static String requestContentType(HttpServletRequest request) {
+        return request.getContentType();
+    }
+
+    @Override
+    public void destroy() {
+        // No cleanup required
+    }
+}

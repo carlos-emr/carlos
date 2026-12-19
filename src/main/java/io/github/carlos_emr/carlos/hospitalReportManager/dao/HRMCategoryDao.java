@@ -1,0 +1,103 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+package io.github.carlos_emr.carlos.hospitalReportManager.dao;
+
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import jakarta.persistence.TypedQuery;
+import java.util.List;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Persistence repository for {@link HRMCategory} records.
+ *
+ * @since 2026-12-19
+ */
+@Repository
+public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
+
+    /**
+     * Constructs the repository bound to {@link HRMCategory}.
+     */
+    public HRMCategoryDao() {
+        super(HRMCategory.class);
+    }
+
+    /**
+     * Searches categories using a parameterized prefix match against both category name
+     * and subclass mnemonic, ordered deterministically by primary key ascending.
+     *
+     * @param q String search prefix (treated as empty prefix when {@code null})
+     * @return List of matching {@link HRMCategory} records ordered by {@code id ASC}
+     */
+    public List<HRMCategory> search(String q) {
+        String prefix = (q == null ? "" : q) + "%";
+        TypedQuery<HRMCategory> query = entityManager.createQuery(
+                "SELECT c FROM HRMCategory c "
+                        + "WHERE c.categoryName LIKE :prefix OR c.subClassNameMnemonic LIKE :prefix "
+                        + "ORDER BY c.id ASC",
+                HRMCategory.class);
+        query.setParameter("prefix", prefix);
+        return query.getResultList();
+    }
+
+    /**
+     * Lists all configured HRM categories ordered deterministically by primary key ascending.
+     *
+     * @return List of all {@link HRMCategory} rows ordered by {@code id ASC}
+     */
+    public List<HRMCategory> listAllOrdered() {
+        TypedQuery<HRMCategory> query = entityManager.createQuery(
+                "SELECT c FROM HRMCategory c ORDER BY c.id ASC",
+                HRMCategory.class);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds the first HRM category matching the given subclass mnemonic and optional
+     * sending facility identifier, returning {@code null} when none exists.
+     *
+     * @param sendingFacilityId    String optional sending facility identifier ({@code null} or blank ignores facility)
+     * @param subClassNameMnemonic String subclass mnemonic to match
+     * @return HRMCategory first matching row ordered by {@code id ASC}, or {@code null}
+     */
+    public HRMCategory findByFacilityAndMnemonic(String sendingFacilityId, String subClassNameMnemonic) {
+        if (subClassNameMnemonic == null || subClassNameMnemonic.isBlank()) {
+            return null;
+        }
+        boolean hasFacility = sendingFacilityId != null && !sendingFacilityId.isBlank();
+        String jpql = hasFacility
+                ? "SELECT c FROM HRMCategory c WHERE c.sendingFacilityId = :facility "
+                        + "AND c.subClassNameMnemonic = :mnemonic ORDER BY c.id ASC"
+                : "SELECT c FROM HRMCategory c WHERE c.subClassNameMnemonic = :mnemonic ORDER BY c.id ASC";
+        TypedQuery<HRMCategory> query = entityManager.createQuery(jpql, HRMCategory.class);
+        if (hasFacility) {
+            query.setParameter("facility", sendingFacilityId);
+        }
+        query.setParameter("mnemonic", subClassNameMnemonic);
+        query.setMaxResults(1);
+        List<HRMCategory> results = query.getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
+}

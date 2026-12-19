@@ -1,0 +1,365 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
+import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2Action;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DoseText;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Predicate;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
+import org.apache.logging.log4j.Logger;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.owasp.encoder.Encode;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+public class EctMeasurements2Action extends ActionSupport {
+    private final HttpServletRequest request = ServletActionContext.getRequest();
+    private final HttpServletResponse response = ServletActionContext.getResponse();
+    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final Logger logger = MiscUtils.getLogger();
+
+    private static final DateTimeFormatter OBSERVATION_TIME = new DateTimeFormatterBuilder()
+            .appendPattern("uuuu-M-d[ H:mm[:ss]]")
+            .parseDefaulting(ChronoField.HOUR_OF_DAY, 0).parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
+    private record Reading(String type, String value, String instruction, String comment, Date observed) {}
+
+    private static Date observedAt(String value) {
+        if (StringUtils.isBlank(value)) return null;
+        try {
+            return Date.from(LocalDateTime.parse(value.trim(), OBSERVATION_TIME).atZone(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
+    }
+
+    // Comparison of the HTTP method
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
+    public String execute() throws ServletException, IOException {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            logger.warn("Rejected measurement submission request with method {} from {}",
+                    LogSafe.sanitize(String.valueOf(request.getMethod())),
+                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "w",
+                null)) {
+            logger.warn("Denied measurement submission request with method {} from {}",
+                    LogSafe.sanitize(String.valueOf(request.getMethod())),
+                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
+            throw new SecurityException("missing required sec object (_measurement)");
+        }
+
+        String demographicNo;
+        try {
+            demographicNo = EncounterPatientContext.requireDemographicNo(request);
+        } catch (IllegalArgumentException invalidPatient) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                demographicNo, "_measurement", "w");
+
+        boolean ajax = Boolean.parseBoolean(request.getParameter("ajax"));
+        HttpSession session = request.getSession();
+        String token = request.getParameter(FormSubmissionGuard.PARAMETER);
+        String priorText = request.getParameter("note");
+        String providerNo = (String) session.getAttribute("user");
+        request.setAttribute("parentChanged", request.getParameter("parentChanged"));
+        int count;
+        try {
+            count = Integer.parseInt(request.getParameter("numType"));
+        } catch (NumberFormatException invalidCount) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        List<Reading> readings = new ArrayList<>();
+        EctValidation validation = new EctValidation();
+        for (int i = 0; i < count; i++) {
+            String value = request.getParameter("inputValue-" + i);
+            if (StringUtils.isBlank(value)) continue;
+            Reading reading = new Reading(request.getParameter("inputType-" + i), value,
+                    request.getParameter("inputMInstrc-" + i), StringUtils.defaultString(request.getParameter("comments-" + i)),
+                    observedAt(request.getParameter("date-" + i)));
+            validateReading(validation, reading, request.getParameter("inputTypeDisplayName-" + i));
+            readings.add(reading);
+        }
+        if (readings.isEmpty()) addActionError(getText("oscarEncounter.measurements.enterReading"));
+        if (hasActionErrors()) {
+            String replacement = ajax && priorText != null ? FormSubmissionGuard.replaceUnused(session, token,
+                    FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demographicNo) : null;
+            return errors(ajax, demographicNo, token, replacement);
+        }
+
+        String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
+        String encounterText = separator + describe(readings, demographicNo, providerNo);
+        // Older clients explicitly requested readings alone. The shipped entry forms save either the
+        // active encounter draft or a standalone chart note with the group.
+        boolean draft = priorText != null;
+        boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
+        var submission = new ArrayList<>(java.util.Arrays.asList(providerNo,
+                draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
+                priorText, readings, encounterText));
+        // Preserve the original digest for older forms. New editors distinguish a fresh draft
+        // (empty ID) from replacing a specific opened draft.
+        String openedDraft = request.getParameter("encounterDraftId");
+        if (openedDraft != null) submission.add(openedDraft);
+        String digest = DigestUtils.sha256Hex(objectMapper.writeValueAsBytes(submission));
+        var attempt = FormSubmissionGuard.attempt(session, token, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS,
+                demographicNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ALREADY_SAVED -> {
+                String[] receipt = attempt.result().split("/", 2);
+                if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
+                        receipt[0].getBytes(StandardCharsets.US_ASCII))) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    addActionError(getText("oscarEncounter.measurements.previouslySaved"));
+                    return errors(ajax);
+                }
+                // Replay the ID from this commit, even if the provider has since edited another draft.
+                if (receipt.length == 2) {
+                    response.setIntHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
+                }
+                return success(ajax, demographicNo, encounterText, token, draft);
+            }
+            case PROCEED, ABSENT -> { /* One group, including tokenless legacy callers. */ }
+            default -> { return refused(ajax, attempt.verdict()); }
+        }
+
+        try (var claim = attempt.claim()) {
+            Predicate<String> draftWriter = draft ? CaseManagementEntry2Action.measurementDraftWriter() : null;
+            if (draft && draftWriter == null) return NONE;
+            CaseManagementNote note = standalone ? chartNote(session, demographicNo, providerNo, encounterText) : null;
+            try {
+                var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                // Only confirm the form once this clinical write has actually committed.
+                transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                transaction.executeWithoutResult(status -> {
+                    if (claim != null) claim.storageStarted();
+                    if (draftWriter != null && !draftWriter.test(priorText + encounterText)) {
+                        throw new NoteLockLostException();
+                    }
+                    MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
+                    for (Reading reading : readings) {
+                        Measurement measurement = new Measurement();
+                        measurement.setType(reading.type());
+                        measurement.setDemographicId(Integer.valueOf(demographicNo));
+                        measurement.setProviderNo(providerNo);
+                        measurement.setDataField(reading.value());
+                        measurement.setMeasuringInstruction(reading.instruction());
+                        measurement.setComments(reading.comment());
+                        measurement.setDateObserved(reading.observed());
+                        measurement.setAppointmentNo(0);
+                        dao.persist(measurement);
+                        LogAction.addLogStrict(providerNo, LogConst.ADD, LogConst.CON_MEASUREMENT,
+                                String.valueOf(measurement.getId()), request.getRemoteAddr(), demographicNo, null);
+                    }
+                    if (note != null) SpringUtils.getBean(CaseManagementManager.class).saveNoteSimple(note);
+                });
+            } catch (NoteLockLostException conflict) {
+                return refused(ajax, FormSubmissionGuard.Verdict.STALE);
+            }
+            if (claim != null) {
+                int savedDraft = draft ? NumberUtils.toInt(response.getHeader(CaseManagementEntry2Action.DRAFT_ID_HEADER)) : 0;
+                claim.saved(savedDraft > 0 ? digest + "/" + savedDraft : digest);
+            }
+        }
+        return success(ajax, demographicNo, encounterText, token, draft);
+    }
+
+    private void validateReading(EctValidation checker, Reading row, String label) {
+        List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
+        Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();
+        double min = rule.getMinValue() == null ? 0 : rule.getMinValue();
+        double max = rule.getMaxValue() == null ? 0 : rule.getMaxValue();
+        if (!checker.isInRange(max, min, row.value())) {
+            addActionError(getText("errors.range", new String[]{label, DoseText.of(min), DoseText.of(max)}));
+        }
+        if (!checker.maxLength(rule.getMaxLength(), row.value())) {
+            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(rule.getMaxLength())}));
+        }
+        if (!checker.minLength(rule.getMinLength(), row.value())) {
+            addActionError(getText("errors.minlength", new String[]{label, String.valueOf(rule.getMinLength())}));
+        }
+        if (!checker.matchRegExp(rule.getRegularExp(), row.value())) {
+            addActionError(getText("errors.invalid", new String[]{label}));
+        }
+        if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) addActionError(getText("error.bloodPressure"));
+        if (row.observed() == null) {
+            addActionError(getText("errors.invalidDate", new String[]{label}));
+        }
+        if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
+    }
+
+    private String describe(List<Reading> readings, String patient, String provider) {
+        String template = request.getParameter("template");
+        MeasurementFlowSheet sheet = null;
+        if (template != null) {
+            var custom = SpringUtils.getBean(FlowSheetCustomizationDao.class)
+                    .getFlowSheetCustomizations(template, provider, Integer.parseInt(patient));
+            sheet = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(template, custom);
+        }
+        StringBuilder text = new StringBuilder();
+        for (Reading row : readings) {
+            if (sheet == null) {
+                text.append(row.type()).append("    ").append(row.value()).append(' ').append(row.instruction());
+            } else {
+                text.append(sheet.getFlowSheetItem(row.type()).getDisplayName()).append("    ").append(row.value());
+            }
+            text.append(' ').append(row.comment()).append('\n');
+        }
+        return text.toString();
+    }
+
+    private CaseManagementNote chartNote(HttpSession session, String patient, String provider, String text) {
+        Date now = new Date();
+        String content = "[" + new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).format(now) + " .: ]\n" + text;
+        CaseManagementNote note = new CaseManagementNote();
+        note.setUpdate_date(now);
+        note.setObservation_date(now);
+        note.setDemographic_no(patient);
+        note.setProviderNo(provider);
+        note.setNote(content);
+        note.setSigned(true);
+        note.setSigning_provider_no(provider);
+        note.setProgram_no(new EctProgram(session).getProgram(provider));
+        note.setReporter_caisi_role(SpringUtils.getBean(SecRoleDao.class).findByName("doctor").getId().toString());
+        note.setReporter_program_team("0");
+        note.setLocked(false);
+        note.setHistory(content + "-----hi story----");
+        note.setPosition(0);
+        note.setAppointmentNo(0);
+        return note;
+    }
+
+    private String refused(boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
+        String result = FormSubmissionGuard.refuse(request, response, verdict);
+        if (!ajax) return result;
+        addActionError(getText(FormSubmissionGuard.messageKey(verdict)));
+        return errors(true);
+    }
+
+    private String errors(boolean ajax) throws IOException {
+        return errors(ajax, null, null, null);
+    }
+
+    private String errors(boolean ajax, String patient, String token, String replacement) throws IOException {
+        if (!ajax) {
+            request.setAttribute("actionErrors", getActionErrors());
+            return "submissionErrors";
+        }
+        var json = objectMapper.createObjectNode();
+        json.set("errors", objectMapper.valueToTree(getActionErrors()));
+        if (replacement != null) {
+            json.put("demographicNo", patient);
+            json.put("submission", token);
+            json.put("replacementSubmission", replacement);
+        }
+        writeJson(json);
+        return NONE;
+    }
+
+    private String success(boolean ajax, String patient, String text, String token, boolean draft) throws IOException {
+        request.getSession().removeAttribute("textOnEncounter");
+        if (!ajax) {
+            request.setAttribute("textOnEncounter", Encode.forJavaScript(text));
+            return SUCCESS;
+        }
+        ObjectNode json = objectMapper.createObjectNode();
+        json.put("encounterText", text);
+        json.put("demographicNo", patient);
+        json.put("draftSaved", draft);
+        json.put("submission", token);
+        writeJson(json);
+        return NONE;
+    }
+
+    // Jackson serializes a JSON response.
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Jackson serializes a JSON response.")
+    private void writeJson(ObjectNode json) throws IOException {
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        objectMapper.writeValue(response.getWriter(), json);
+    }
+}

@@ -1,0 +1,852 @@
+/*
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ *
+ * CARLOS Flat Theme for Demographic Edit Page
+ * encounterStyles.css is no longer loaded on this page; !important overrides
+ * that were needed only to beat encounterStyles.css specificity have been removed.
+ * !important is retained only for display:none (JS toggling) and @media print rules.
+ *
+ * Reference pages for visual consistency:
+ *   - demographic/search.jsp (searchBox.css + global.css)
+ *   - encounter/oscarConsultationRequest/config/AddSpecialist.jsp
+ *   - share/css/global.css (--carlos-primary: #337ab7)
+ */
+
+/* ============================================================
+   1. BASE RESETS — override legacy body/table/heading styles
+   ============================================================ */
+body#demographiceditdemographic {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: var(--record-font, 13px);
+    color: var(--carlos-text, #333);
+    background-color: #fff;
+    margin: 0;
+}
+
+body#demographiceditdemographic table { font-size: var(--record-font, 13px); font-family: inherit; }
+body#demographiceditdemographic p,
+body#demographiceditdemographic label,
+body#demographiceditdemographic span,
+body#demographiceditdemographic a,
+body#demographiceditdemographic li,
+body#demographiceditdemographic td,
+body#demographiceditdemographic th,
+body#demographiceditdemographic input,
+body#demographiceditdemographic textarea,
+body#demographiceditdemographic button,
+body#demographiceditdemographic select {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+body#demographiceditdemographic th { font-size: var(--record-label-font, 12px); }
+body#demographiceditdemographic h3 { font-size: var(--record-label-font, 12px); margin-bottom: 0; }
+body#demographiceditdemographic .search-header-title,
+body#demographiceditdemographic h4 { font-size: var(--record-font, 13px); margin-bottom: 0; }
+
+body#demographiceditdemographic a { color: var(--carlos-link, #337ab7); text-decoration: none; }
+body#demographiceditdemographic a:hover { color: #285b89; color: color-mix(in srgb, var(--carlos-link, #337ab7) 75%, black); text-decoration: underline; }
+
+/* ============================================================
+   2. Patient banner and OSCAR-style navigation
+   ============================================================ */
+#editDemographicWrapper {
+    --record-rule: #c4d5dd;
+    --record-link: #215e91;
+    --record-tint: #e0f2fb;
+    background: #fff;
+    color: var(--record-ink);
+}
+
+.MainTable {
+    width: 100%;
+    border: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.MainTableTopRow {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+.MainTableTopRowLeftColumn {
+    padding: 4px 8px;
+    color: #fff;
+    background: var(--record-title);
+}
+.TopStatusBar { gap: 5px 18px; overflow-wrap: anywhere; }
+.TopStatusBar .patient-header-name {
+    color: inherit;
+    font-size: var(--record-title-font, 18px);
+    line-height: 1.35;
+    font-weight: 650;
+    margin: 0;
+}
+/* The saved chart alert belongs to the summary. Long messages scroll with the page. */
+#editDemographicWrapper.editing .record-alert-row { display: none; }
+.record-alert-row > td { padding: 0; }
+.record-patient-alert {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 14px;
+    padding: 10px 12px;
+    background: #b91c1c;
+    color: white;
+    font-size: max(1rem, var(--record-subtitle-font, 1rem));
+    font-weight: 650;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.record-patient-alert h2, .record-patient-alert p {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+}
+.record-patient-alert h2 { font-weight: 750; }
+.record-patient-alert i { margin-right: 5px; font-size: 1.15em; }
+.record-patient-alert p {
+    white-space: pre-wrap;
+    border-left: 1px solid currentColor;
+    padding-left: 14px;
+}
+@media (max-width: 600px) {
+    .record-patient-alert { grid-template-columns: minmax(0, 1fr); padding: 8px 10px; }
+    .record-patient-alert p { border: 0; padding-left: 0; }
+}
+@media print {
+    .record-patient-alert { color: black; background: white; border: 2px solid black; }
+}
+.patient-header-hin {
+    border-left: 1px solid #a4c4dc;
+    padding-left: 16px;
+    font-variant-numeric: tabular-nums;
+}
+.patient-header-appt { margin-left: auto; }
+.TopStatusBar i, .Header i, .demo-toolbar i { margin-right: 4px; }
+
+.record-rail { width: var(--record-sidebar, 9.5rem); }
+.MainTableLeftColumn {
+    width: var(--record-sidebar, 9.5rem);
+    background: var(--record-panel);
+    border-right: 1px solid var(--record-rule);
+}
+.MainTableLeftColumn td { padding: 0; }
+.MainTableLeftColumn .Header td {
+    background: var(--record-heading);
+    color: #071d35;
+    font-size: var(--record-label-font, 12px);
+    font-weight: 650;
+    padding: 2px 6px;
+}
+.MainTableLeftColumn .Header i { width: 15px; text-align: center; }
+
+body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger) {
+    min-height: 24px;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 2px 7px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--record-link);
+    font-size: var(--record-font, 13px);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+body#demographiceditdemographic .MainTableLeftColumn :is(a, .eligibility-trigger):hover {
+    background: var(--record-tint);
+    text-decoration: underline;
+}
+.MainTableRightColumn { padding: 0; vertical-align: top; }
+
+/* Read-only panels. Keep the DOM and tab order of the two original columns. */
+.demographicWrapper {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 3px;
+}
+.demographicSection {
+    min-width: 0;
+    margin-bottom: 2px;
+    border: 1px solid var(--record-rule);
+    background: var(--record-panel);
+    overflow-wrap: anywhere;
+}
+body#demographiceditdemographic .demographicSection > h3 a:any-link {
+    color: #143c77;
+    font-size: var(--record-label-font, 12px);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    margin-inline-start: 5px;
+}
+.demographicSection ul { list-style: none; padding: 0; margin: 0; }
+.demographicSection li {
+    font-size: var(--record-font, 13px);
+    line-height: 1.3;
+    padding: 1px 5px;
+    white-space: normal;
+}
+#contactInformation .popup {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    vertical-align: baseline;
+    margin-inline: 2px;
+    color: var(--record-link);
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+#rxInteractionWarningLevelDisplay > .label { margin-inline-start: 8px; }
+.provider-schedule li > br:last-child { display: none; }
+.demographicSection li:has(> .label + .info) {
+    display: grid;
+    grid-template-columns: clamp(7rem, 38%, 12em) minmax(0, 1fr);
+    gap: 0 10px;
+}
+.demographicSection .label { color: #344857; }
+.demographicSection .info { font-weight: 500; }
+.demographicSection li:hover { background: #e5f5fc; }
+#legacyDemographicText { display: block; padding: 2px 5px; }
+
+#viewDemographics2 { background-color: #fff; }
+.lightPurple { background-color: #fff; }
+.darkPurple {
+    background-color: var(--carlos-bg-light, #f5f5f5);
+    border-top: 2px solid var(--carlos-border, #ddd);
+    padding: 8px 12px;
+}
+.demographicDetail { background-color: #fff; }
+div.demographicDetail { background-color: #fff; }
+.encounterTable { background-color: var(--carlos-bg-light, #f5f5f5); }
+
+/* Keep nested layout tables neutral. */
+table[bgcolor="#EEEEFF"],
+#demographicPatientNotes,
+#demographicPatientNotes[bgcolor] {
+    background-color: #fff;
+}
+
+/* ============================================================
+   8. ROW TOP — #CCCCFF → #f5f5f5
+   encounterStyles: .RowTop { background-color: #CCCCFF }
+   ============================================================ */
+.RowTop {
+    background-color: var(--carlos-bg-light, #f5f5f5);
+    color: var(--carlos-text, #333);
+    font-size: var(--record-label-font, 12px);
+    font-weight: 600;
+    border-bottom: 1px solid var(--carlos-border, #ddd);
+}
+
+/* ============================================================
+   9. DOCTOR/PATIENT INFO STRIPS — purple tones → neutral
+   encounterStyles: .doctorInfo { background-color: #A39FC4 }
+   encounterStyles: .patientInfo { background-color: #CBC9E0 }
+   ============================================================ */
+.doctorInfo {
+    background-color: var(--carlos-bg-light, #f5f5f5);
+    font-size: var(--record-label-font, 12px);
+    font-weight: 600;
+    padding: 4px 8px;
+}
+.patientInfo {
+    background-color: var(--carlos-bg-light, #f5f5f5);
+    font-size: var(--record-font, 13px);
+    font-weight: 600;
+    padding: 4px 8px;
+}
+
+/* ============================================================
+   10. TITLE CLASS — #6699cc → --carlos-primary
+   encounterStyles: .Title { background-color: #6699cc }
+   ============================================================ */
+.Title {
+    background-color: var(--carlos-primary, #337ab7);
+    color: #fff;
+}
+
+/* ============================================================
+   11. ENCOUNTER TYPE MENU — #6699cc → --carlos-primary
+   encounterStyles: .menu { background-color: #6699cc }
+   ============================================================ */
+.menu {
+    background-color: var(--carlos-primary, #337ab7);
+    border: none;
+    border-radius: 4px;
+    font-size: var(--record-label-font, 12px);
+}
+.menu a { color: #fff; text-decoration: none; }
+.menu a:hover { text-decoration: underline; }
+
+/* ============================================================
+   12. EDIT FORM TABLE
+   ============================================================ */
+table#editDemographic { width: 100%; padding: 0; margin: 0; background: var(--record-panel); }
+
+table#editDemographic tr {
+    display: table-row;
+    background-color: var(--record-panel);
+}
+
+table#editDemographic tr td {
+    padding: var(--record-row-padding, 1px) 4px;
+    display: table-cell;
+    vertical-align: middle;
+    margin: 0;
+}
+
+table#editDemographic tr td input[type="text"],
+table#editDemographic tr td input[type="email"],
+table#editDemographic tr td input[type="password"],
+table#editDemographic tr td input[type="search"],
+table#editDemographic tr td input[type="tel"],
+table#editDemographic tr td input[type="url"],
+table#editDemographic tr td input[type="number"],
+table#editDemographic tr td input[type="date"],
+table#editDemographic tr td input:not([type]),
+table#editDemographic tr td select,
+table#editDemographic tr td textarea {
+    width: 100%;
+    min-height: var(--record-control-height, 24px);
+    font-size: var(--record-font, 13px);
+    padding: 2px 5px;
+    border: 1px solid #a0b9c6;
+    border-radius: 3px;
+    background-color: #fff;
+    color: var(--carlos-text, #333);
+    line-height: 1.5;
+}
+
+table#editDemographic tr td input[type="text"]:focus,
+table#editDemographic tr td input[type="email"]:focus,
+table#editDemographic tr td input[type="password"]:focus,
+table#editDemographic tr td input[type="search"]:focus,
+table#editDemographic tr td input[type="tel"]:focus,
+table#editDemographic tr td input[type="url"]:focus,
+table#editDemographic tr td input[type="number"]:focus,
+table#editDemographic tr td input[type="date"]:focus,
+table#editDemographic tr td input:not([type]):focus,
+table#editDemographic tr td select:focus,
+table#editDemographic tr td textarea:focus {
+    border-color: #80bdff;
+    outline: 0;
+    box-shadow: 0 0 0 0.2rem rgba(51,122,183,0.25);
+}
+
+table#editDemographic tr td b,
+table#editDemographic tr td strong { font-size: var(--record-label-font, 12px); color: #344857; text-indent: 5px; }
+
+table#editDemographic tr td input#age { width: 7rem; }
+table#editDemographic tr td input#hinBox { width: 55%; }
+table#editDemographic tr td input:is(#hPhoneExt, #wPhoneExt) { width: 4.5rem; }
+table#editDemographic tr td input:is([name="phone"], [name="phone2"]) { width: calc(100% - 8rem); }
+
+/* ============================================================
+   12b. INLINE DATE-PART INPUTS
+   Year/month/day components inside a single td must stay on one
+   line. The base rule `table#editDemographic tr td input[type="text"]`
+   has specificity (1 ID + 1 attr + 4 elements). We match that level
+   here by including `tr td` so these later-defined rules take
+   precedence via cascade order (equal specificity, later wins).
+   ============================================================ */
+table#editDemographic tr td input[name$="_year"],
+table#editDemographic tr td input[name$="_month"],
+table#editDemographic tr td input[name$="_day"],
+table#editDemographic tr td input[name$="_date"][maxlength="2"],
+table#editDemographic tr td input[name="year_of_birth"] {
+    display: inline-block;
+    width: auto;
+    min-width: 3em;
+    padding: 2px 5px;
+    vertical-align: middle;
+}
+
+/* DOB single-date input — wider than the hidden year/month/day parts */
+table#editDemographic tr td input#dob {
+    display: inline-block;
+    width: auto;
+    min-width: 9em;
+    max-width: 12em;
+    padding: 2px 5px;
+    vertical-align: middle;
+}
+
+/* Keep calendar-picker date input and cal.gif icon on the same line */
+table#editDemographic tr td input#paper_chart_archived_date,
+table#editDemographic tr td input#waiting_list_referral_date {
+    display: inline-block;
+    width: auto;
+    max-width: 180px;
+    vertical-align: middle;
+}
+
+table#editDemographic img[id$="_cal"] {
+    display: inline-block;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+/* ============================================================
+   12c. FIELD-LEVEL VALIDATION — highlight invalid fields
+   Rules are split so an unrecognized pseudo-class in one rule
+   does not invalidate the other.
+   ============================================================ */
+
+/* Fallback for browsers without :user-invalid support */
+table#editDemographic tr td input:invalid:not(:placeholder-shown),
+table#editDemographic tr td textarea:invalid:not(:placeholder-shown) {
+    border-color: #dc3545;
+    box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25);
+}
+
+/* Modern browsers: fires only after user interaction */
+table#editDemographic tr td input:user-invalid,
+table#editDemographic tr td select:user-invalid,
+table#editDemographic tr td textarea:user-invalid {
+    border-color: #dc3545;
+    box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25);
+}
+
+/* ============================================================
+   13. BUTTONS — flat --carlos-primary, matching search.jsp btn-primary
+   ============================================================ */
+/* Default button style — primary blue */
+body#demographiceditdemographic input[type="submit"],
+body#demographiceditdemographic input[type="button"],
+body#demographiceditdemographic button {
+    background-color: var(--carlos-primary, #337ab7);
+    color: #fff;
+    border: 1px solid var(--carlos-primary, #337ab7);
+    border-radius: 4px;
+    padding: 6px 14px;
+    font-size: var(--record-label-font, 12px);
+    font-weight: 500;
+    cursor: pointer;
+}
+body#demographiceditdemographic input[type="submit"]:hover,
+body#demographiceditdemographic input[type="button"]:hover,
+body#demographiceditdemographic button:hover {
+    background-color: #2b689c;
+    background-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 85%, black);
+    border-color: #2c5f8c;
+    border-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 80%, black);
+}
+
+/* btn-secondary — gray, matching search.jsp */
+body#demographiceditdemographic input.btn-secondary,
+body#demographiceditdemographic button.btn-secondary {
+    background-color: #6c757d;
+    border-color: #6c757d;
+    color: #fff;
+}
+body#demographiceditdemographic input.btn-secondary:hover,
+body#demographiceditdemographic button.btn-secondary:hover {
+    background-color: #5a6268;
+    border-color: #545b62;
+}
+
+/* btn-link — text-only, matching search.jsp */
+body#demographiceditdemographic input.btn-link,
+body#demographiceditdemographic button.btn-link {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--carlos-primary, #337ab7);
+    text-decoration: underline;
+    font-weight: 400;
+}
+body#demographiceditdemographic input.btn-link:hover,
+body#demographiceditdemographic button.btn-link:hover {
+    background-color: transparent;
+    color: #285b89;
+    color: color-mix(in srgb, var(--carlos-primary, #337ab7) 75%, black);
+}
+
+/* ============================================================
+   14. HEAD CLASS — #BBBBBB → #f5f5f5
+   ============================================================ */
+.Head { background-color: var(--carlos-bg-light, #f5f5f5); }
+
+/* ============================================================
+   15. MISC PURPLE REMNANTS
+   encounterStyles: #content { background-color: #CCCCFF }
+   encounterStyles: #save { background-color: #CCCCFF }
+   encounterStyles: .sig { background-color: #CCCCFF }
+   encounterStyles: .showEdContent { background-color: #CCCCFF }
+   encounterStyles: .printOps { background-color: #CCCCFF }
+   encounterStyles: span.footnote { background-color: #ccccee }
+   ============================================================ */
+#content { background-color: #fff; }
+#save { background-color: var(--carlos-bg-light, #f5f5f5); border-color: var(--carlos-border, #ddd); }
+.sig { background-color: var(--carlos-bg-light, #f5f5f5); }
+.showEdContent { background-color: var(--carlos-bg-light, #f5f5f5); }
+.printOps { background-color: var(--carlos-bg-light, #f5f5f5); }
+span.footnote { background-color: var(--carlos-bg-light, #f5f5f5); }
+#notesLoading { background-color: #c2d7e9; background-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 30%, white); }
+
+/* ============================================================
+   16. TOOLTIP POPUP
+   ============================================================ */
+#pup {
+    position: absolute;
+    z-index: 200;
+    padding: 8px 12px;
+    width: 250px;
+    border: 1px solid var(--carlos-border, #ddd);
+    border-radius: 4px;
+    background-color: #555;
+    color: #fff;
+    font-size: var(--record-label-font, 12px);
+}
+
+/* ============================================================
+   17. SEARCH BOX EMBEDDED ON THIS PAGE
+   ============================================================ */
+/* Hide Back button from search fragment on this page (bottom bar has its own) */
+body#demographiceditdemographic .search-back-btn { display: none !important; }
+
+.searchBox { margin: 0; }
+.searchBox .select-group,
+.searchBox div.input-group-btn {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+/* ============================================================
+   18. DETAIL TABLE
+   ============================================================ */
+table.demographicDetail { font-size: var(--record-label-font, 12px); background-color: #fff; }
+table.demographicDetail td { padding: 3px 5px; }
+table.demographicDetail > tbody > tr > td { padding: 1px 6px; }
+
+/* ============================================================
+   19. TOPBOX/LEFTBOX — #6699cc → --carlos-primary (encounter left nav)
+   ============================================================ */
+div.topBox h3, div.leftBox h3 { background-color: var(--carlos-primary, #337ab7); color: #fff; font-size: var(--record-label-font, 12px); }
+div.topBox h3 a, div.leftBox h3 a { color: #fff; }
+div.topBox { border-color: var(--carlos-border, #ddd); }
+div.leftBox { border-color: var(--carlos-border, #ddd); }
+
+/* ============================================================
+   21. Record toolbar
+   ============================================================ */
+#editDemographicWrapper:not(.editing) #swipeButtonBottom,
+#editDemographicWrapper.editing #toggleEmptyFields { display: none; }
+.demo-toolbar { padding: 2px 0; }
+.record-actions { border-top: 1px solid var(--record-rule); padding: 2px 0; }
+body#demographiceditdemographic .demo-toolbar .btn,
+body#demographiceditdemographic .record-actions :is(input[type="button"], a, summary) {
+    display: inline-block;
+    background: var(--carlos-primary, #337ab7);
+    border: 1px solid var(--carlos-primary, #337ab7);
+    padding: 3px 7px;
+    border-radius: 4px;
+    color: white;
+    font-size: var(--record-label-font, 12px);
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: normal;
+    text-align: center;
+    text-decoration: none;
+}
+body#demographiceditdemographic .demo-toolbar .btn:hover,
+body#demographiceditdemographic .record-actions :is(input[type="button"], a, summary):hover {
+    background: #285b89;
+    border-color: #285b89;
+}
+.record-text { white-space: pre-wrap; padding: 2px 5px; }
+/* Keep the disclosure in the same place while its buttons wrap in normal flow. */
+.record-print { flex: 1 0 8.5rem; }
+.record-print > summary { cursor: pointer; list-style: none; }
+.record-print > summary::-webkit-details-marker { display: none; }
+.record-print > summary i:first-child { margin-right: 3px; }
+.record-print > summary .fa-chevron-down { margin-left: 3px; font-size: 10px; }
+.record-print[open] > summary .fa-chevron-down { transform: rotate(180deg); }
+.record-print > div { padding-top: 4px; }
+
+.demo-toolbar-id { font-size: var(--record-subtitle-font, 15px); overflow-wrap: anywhere; }
+body#demographiceditdemographic .demo-toolbar-id a {
+    color: #154e87;
+    text-decoration: underline;
+}
+body#demographiceditdemographic button.record-appointment-day {
+    background: transparent;
+    color: #154e87;
+    text-decoration: underline;
+    padding: 2px 5px;
+    min-height: 26px;
+    border: none;
+    font: inherit;
+}
+.record-appointment-times {
+    color: var(--record-ink);
+    background: var(--record-panel);
+    width: min(25rem, 94vw);
+    max-height: 85dvh;
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--record-title);
+}
+.record-appointment-times::backdrop { background: rgb(18 35 60 / 36%); }
+.record-appointment-times h3 {
+    background: var(--record-heading);
+    color: var(--record-ink);
+    margin: -8px -8px 6px;
+    padding: 6px 8px;
+    font-size: var(--record-subtitle-font, 16px);
+}
+.record-appointment-times ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+.record-appointment-times li a { display: inline-block; min-height: 26px; }
+.demo-toolbar-id h2 { display: inline; font: inherit; font-weight: 650; margin: 0 4px 0 0; }
+.MainTableLeftColumn .Header h2 { font: inherit; margin: 0; }
+body#demographiceditdemographic .category_table_heading h3 { font: inherit; margin: 0; }
+body#demographiceditdemographic #editDemographicWrapper :is(.demographicSection, #editDemographic) a {
+    color: #154e87;
+    text-decoration: underline;
+}
+#editDemographic tr td a { display: inline-block; min-height: 24px; }
+#recordHistory {
+    max-width: min(95vw, 34rem);
+    max-height: 85vh;
+    border: 1px solid var(--record-title);
+    color: var(--record-ink);
+    overflow-wrap: anywhere;
+}
+#recordHistory::backdrop { background: rgb(0 22 55 / 40%); }
+#recordHistory h2 { font-size: 17px; }
+#historyItems { margin-block: 8px; }
+#recordHistory ul { padding-left: 20px; }
+#editDemographicWrapper [role="button"]:focus-visible { outline: 2px solid var(--record-title); }
+#editDemographicWrapper :is(a, button):focus-visible { outline: 2px solid var(--record-title); outline-offset: -2px; }
+#editDemographicWrapper .btn-primary:focus-visible,
+#editDemographicWrapper .record-actions :is(a, input, summary):focus-visible {
+    outline: 2px solid white;
+    outline-offset: -3px;
+}
+.hide-empties .empty-field, #searchTable:not(.show-search) { display: none !important; }
+.searchBox .select-group, .searchBox div.input-group {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+/* Use fixed tracks only for the summary. The legacy edit table needs its own intrinsic width. */
+#editDemographicWrapper:not(.editing) .MainTable { table-layout: fixed; }
+#editDemographicWrapper:not(.editing) .MainTable .MainTableRightColumn > table,
+#editDemographicWrapper:not(.editing) .MainTable table.demographicDetail { table-layout: fixed; }
+/* Stack each label and its control in DOM order on narrow edit popups. */
+@media (max-width: 1149px) {
+    #editDemographicWrapper .MainTable,
+    #editDemographicWrapper .MainTableRightColumn > table,
+    #editDemographicWrapper .demographicDetail,
+    table#editDemographic { table-layout: fixed; }
+    table#editDemographic tbody { display: block; width: 100%; }
+    table#editDemographic td table { width: 100%; table-layout: fixed; }
+    table#editDemographic tr {
+        display: grid;
+        grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+        align-items: center;
+    }
+    table#editDemographic tr :is(td, th) {
+        width: auto;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    table#editDemographic tr > :is(th, [colspan], td:only-child) { grid-column: 1 / -1; width: 100%; }
+    /* The consent cells have inline percentages for the desktop table layout. */
+    table#editDemographic tr.privacyConsentRow > td {
+        grid-column: 1 / -1;
+        width: auto !important;
+        text-align: left;
+    }
+    table#editDemographic .privacyConsentRow [id^="consentDate_"] { white-space: normal !important; }
+    table#editDemographic #addEditHealthCareTeam tr { display: flex; flex-wrap: wrap; gap: 4px; }
+    table#editDemographic #addEditHealthCareTeam td { max-width: 100%; }
+    table#editDemographic tr.category_table_heading { background: var(--record-heading); }
+    table#editDemographic tr td :is(input, select, textarea) { max-width: 100%; }
+}
+@media (max-width: 575px) {
+    table#editDemographic tr { grid-template-columns: minmax(0, 1fr); }
+    table#editDemographic tr td { text-align: left; }
+    /* Several legacy field labels carry an inline text-align. */
+    table#editDemographic tr td:has(> strong) { text-align: left !important; }
+    table#editDemographic tr td:is([align="right"], :has(> b)) { padding-top: 4px; }
+    table#editDemographic tr td:empty { padding: 0; }
+    table#editDemographic tr td :is(input[type="text"], select) { min-height: 30px; }
+}
+
+@media (max-width: 960px) {
+    .demographicWrapper { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .patient-header-appt { margin-left: 0; }
+}
+#recordShortcuts { display: none; }
+@media (max-width: 680px) {
+    .MainTableTopRow { position: static; }
+    .MainTable colgroup { display: none; }
+    .MainTable, .MainTable > tbody, .MainTable > tbody > tr, .MainTable > tbody > tr > td { display: block; width: 100%; }
+    body#demographiceditdemographic #recordShortcuts:not([hidden]) {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border-radius: 0;
+        text-align: left;
+    }
+    #recordShortcuts:not([hidden])[aria-expanded="false"] + #recordLinks { display: none; }
+    .MainTableLeftColumn { border-bottom: 1px solid var(--record-rule); }
+    .MainTableLeftColumn table, .MainTableLeftColumn tbody { display: block; }
+    .MainTableLeftColumn tbody { display: flex; flex-wrap: wrap; }
+    .MainTableLeftColumn tr, .MainTableLeftColumn td { display: block; }
+    .MainTableLeftColumn .Header { width: 100%; }
+    .MainTableRightColumn { overflow-x: auto; }
+    .patient-header-hin { border: none; padding: 0; }
+    .demo-toolbar-id { width: 100%; }
+}
+
+/* ============================================================
+   25. BOTTOM BUTTON TOOLBAR — two-row layout
+   ============================================================ */
+.darkPurple td {
+    background-color: #fff;
+}
+
+.toolbar-row {
+    display: flex;
+    align-items: center;
+    padding: 3px 0;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.toolbar-primary {
+    justify-content: space-between;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+    margin-bottom: 6px;
+}
+
+.toolbar-left, .toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.toolbar-print {
+    justify-content: flex-start;
+}
+
+.toolbar-right .dropdown { display: inline-block; }
+:is(.demo-toolbar, .record-actions, .toolbar-row, .toolbar-left, .toolbar-right) > * {
+    max-width: 100%;
+    min-width: 0;
+}
+body#demographiceditdemographic :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a, summary) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+}
+.toolbar-row .dropdown-menu {
+    min-width: min(10rem, 85vw);
+    max-width: 85vw;
+}
+
+/* Primary save control */
+body#demographiceditdemographic .btn-toolbar-update {
+    background-color: var(--carlos-primary, #337ab7);
+    border-color: var(--carlos-primary, #337ab7);
+    color: #fff;
+    padding: 8px 20px;
+    font-size: var(--record-font, 13px);
+    font-weight: 600;
+}
+body#demographiceditdemographic .btn-toolbar-update:hover {
+    background-color: #285b89;
+    border-color: #1e7e34;
+}
+
+/* Toolbar buttons — blue, matching primary */
+body#demographiceditdemographic .btn-toolbar-secondary {
+    background-color: var(--carlos-primary, #337ab7);
+    border: 1px solid var(--carlos-primary, #337ab7);
+    color: #fff;
+    padding: 6px 12px;
+    font-size: var(--record-label-font, 12px);
+}
+body#demographiceditdemographic .btn-toolbar-secondary:hover {
+    background-color: #2b689c;
+    background-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 85%, black);
+    border-color: #2c5f8c;
+    border-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 80%, black);
+    color: #fff;
+}
+
+/* Back button — gray, matching search.jsp btn-secondary */
+body#demographiceditdemographic input.btn-toolbar-back[type="button"],
+body#demographiceditdemographic .toolbar-right input.btn-toolbar-back,
+body#demographiceditdemographic .darkPurple input.btn-toolbar-back {
+    background-color: #6c757d;
+    border-color: #6c757d;
+    color: #fff;
+}
+body#demographiceditdemographic input.btn-toolbar-back[type="button"]:hover,
+body#demographiceditdemographic .toolbar-right input.btn-toolbar-back:hover,
+body#demographiceditdemographic .darkPurple input.btn-toolbar-back:hover {
+    background-color: #5a6268;
+    border-color: #545b62;
+}
+
+/* Dropdown toggle — blue */
+body#demographiceditdemographic .dropdown-toggle {
+    background-color: var(--carlos-primary, #337ab7);
+    border: 1px solid var(--carlos-primary, #337ab7);
+    color: #fff;
+}
+body#demographiceditdemographic .dropdown-toggle:hover {
+    background-color: #2b689c;
+    background-color: color-mix(in srgb, var(--carlos-primary, #337ab7) 85%, black);
+}
+
+/* Dropdown menu items */
+body#demographiceditdemographic .dropdown-menu {
+    font-size: var(--record-font, 13px);
+    border: 1px solid var(--carlos-border, #ddd);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+body#demographiceditdemographic .dropdown-item {
+    padding: 8px 16px;
+    color: var(--carlos-text, #333);
+    background-color: #fff;
+}
+body#demographiceditdemographic .dropdown-item:hover {
+    background-color: var(--carlos-bg-light, #f5f5f5);
+    color: var(--carlos-primary, #337ab7);
+}
+
+/* ============================================================
+   26. PRINT
+   ============================================================ */
+@media print {
+    /* The spanning banner would leave two equal-width columns even without the colgroup. */
+    .MainTable, .MainTable > tbody, .MainTable > tbody > tr, .MainTable > tbody > tr > td {
+        display: block;
+        width: 100%;
+    }
+    .MainTable > colgroup, .MainTableLeftColumn, .demo-toolbar button, .record-actions, .searchBox, #searchTable,
+    input[type="submit"], input[type="button"] { display: none !important; }
+    .MainTableTopRow { position: static; }
+    div.demographicSection h3 { background: #eee !important; color: #000 !important; }
+    .MainTableTopRowLeftColumn { background: #eee !important; color: #000 !important; }
+    .MainTableLeftColumn a { background: #fff !important; color: #333 !important; }
+    .category_table_heading, .category_table_heading > td { background: #eee !important; color: #000 !important; }
+    .patient-header-name, .patient-header-details, .patient-header-appt { color: #000 !important; }
+}
