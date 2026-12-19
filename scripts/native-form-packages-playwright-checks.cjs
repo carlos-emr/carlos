@@ -47,6 +47,7 @@ function packages(roots) {
                 const bytes = fs.readFileSync(file);
                 assert.equal(createHash('sha256').update(bytes).digest('hex'), hash, file);
                 if (name.endsWith('.png')) pictures[name] = 'data:image/png;base64,' + bytes.toString('base64');
+                if (name.endsWith('.png')) assets.set(name, pictures[name]);
                 if (!name.endsWith('.json')) continue;
                 const doc = JSON.parse(bytes);
                 assets.set(name, doc);
@@ -55,7 +56,7 @@ function packages(roots) {
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
             for (const [name, variant] of guideVariants(assets)) {
                 const geometry = projectGeometry(variant);
-                if (geometry?.navigation.mode === 'links') {
+                if (['links', 'spread'].includes(geometry?.navigation.mode)) {
                     const layout = layouts.find(candidate => candidate.name === name);
                     assert(layout, 'Missing guide form');
                     layout.guide = guideContext(geometry, variant);
@@ -216,8 +217,13 @@ async function run() {
                                     (!context.growth || name !== 'browserPrint') &&
                                     (!view.readOnly || !['save', 'saveExit'].includes(name)));
                                 const bars = sheet.querySelectorAll('.native-actions');
-                                if (nav.mode === 'links') expected.push(...(nav.secondary ?? []));
-                                const groups = ['tabs', 'links', 'routed'].includes(nav.mode) ? view.panels.length * 2 :
+                                if (['links', 'spread'].includes(nav.mode)) {
+                                    for (const name of nav.secondary ?? []) {
+                                        if (name === 'printAll' && readOnly && !context.fullReportUrl) continue;
+                                        expected.push(name);
+                                    }
+                                }
+                                const groups = ['tabs', 'links', 'spread', 'routed'].includes(nav.mode) ? view.panels.length * 2 :
                                     (['single', 'pager', 'variant'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
                                 if (bars.length !== groups)
                                     throw new Error('Missing action group');
@@ -232,6 +238,11 @@ async function run() {
                                         if (gated) button.disabled = true;
                                     }
                                     if (JSON.stringify(actions) !== JSON.stringify(expected)) throw new Error('Wrong form actions');
+                                }
+                                if (nav.mode === 'spread') {
+                                    view.select(-1);
+                                    if (view.panels.some(panel => panel.hidden || !panel.querySelector('.guide-banner')
+                                            || panel.querySelector('.guide-pages'))) throw new Error('Invalid combined guide');
                                 }
                                 if (nav.mode === 'links') {
                                     for (const [i, panel] of view.panels.entries()) {

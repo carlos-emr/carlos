@@ -133,6 +133,9 @@ function screensForLayout(manifest, assets) {
         assert.equal(geometry.pages.length, definition.pages.length);
         if (geometry.navigation.mode === 'links') {
             assert.equal(geometry.navigation.labels.length, geometry.pages.length);
+        } else if (geometry.navigation.mode === 'spread') {
+            assert.equal(geometry.navigation.labels, undefined);
+            assert(geometry.pages.length > 1);
         } else if (['pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
             assert.equal(definition.profile, 'simple');
             assert.equal(workflow.pages.length, geometry.pages.length);
@@ -150,9 +153,9 @@ function screensForLayout(manifest, assets) {
         geometry, layout: assets.get('assets/presentation.json')?.layout ?? {},
         ...projectScreen(assets.get('assets/screen.json'), definition),
         completionActions: workflow?.completionActions,
-        aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
+        aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres,
+        ...(['links', 'spread'].includes(geometry?.navigation.mode) ? guideContext(geometry, assets) : {})
     };
-    if (geometry?.navigation.mode === 'links') Object.assign(context, guideContext(geometry, assets));
     if (['single', 'pager', 'variant', 'routed'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
         if (workflow.observations) Object.assign(context, {observations: workflow.observations,
@@ -251,7 +254,10 @@ async function inspect(page, index, data) {
         for (const kind of ['reset', 'calculate']) {
             assert.equal(nodes.filter(n => n.kind === kind).length, original.filter(n => n.kind === kind).length, kind);
         }
-        assert.equal(nodes.filter(n => n.notes).length, original.filter(n => n.notes).length);
+        // A historical help caption can point to a distinct approved document. Both
+        // kinds must remain reachable, and a measurement caption is checked separately.
+        assert.equal(nodes.filter(n => n.notes || n.reference).length,
+            original.filter(n => n.notes || n.reference).length);
         assert.deepEqual(nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort(),
             original.filter(n => n.kind === 'caption' && n.target).map(n => n.target).sort());
         assert.deepEqual(nodes.filter(n => n.kind === 'bulk').map(n => n.target).sort(),
@@ -359,7 +365,8 @@ async function inspect(page, index, data) {
         }
         if (root.querySelector('script, style, iframe, embed, object, [onclick], [onload], [onerror]')) errors.push('Executable markup');
         const all = selector => Array.from(root.querySelectorAll(selector));
-        const linked = navigation?.mode === 'links';
+        const spread = navigation?.mode === 'spread';
+        const linked = navigation?.mode === 'links' || spread;
         const routed = navigation?.mode === 'routed';
         const actions = navigation?.mode === 'tabs' || linked || routed ? all('.native-actions') :
             Array.from(document.querySelectorAll('.native-actions'));
@@ -388,7 +395,11 @@ async function inspect(page, index, data) {
             if (single && (pageCount !== (variant ? 2 : 1) || links.some(visible))) errors.push('Unexpected page navigation');
             if (linked) {
                 const menus = all('.guide-pages');
-                if (menus.length !== 2) errors.push('Missing page links');
+                if (menus.length !== (spread ? 0 : 2)) errors.push('Wrong page menu count');
+                if (spread && (links.some(visible) || !banner ||
+                        all('.guide-banner img').filter(img => img.src === banner && visible(img)).length !== 1)) {
+                    errors.push('Invalid combined guide banner or links');
+                }
                 for (const menu of menus) {
                     const controls = Array.from(menu.children);
                     if (controls.length !== pageCount) errors.push('Wrong page link count');
@@ -482,6 +493,7 @@ async function inspect(page, index, data) {
                 .concat(all('button.date-tool.date-label').map(button => button.dataset.target)),
             dateLabels: all('button.date-tool.date-label').map(button => [button.dataset.target, button.textContent]),
             dates: all('.date-tool').map(n => n.dataset.target), notes: all('[data-reference="notes"]').length,
+            references: all('.ref-link[role="button"]:not([data-reference]):not([data-measurement])').length,
             measurements: all('[data-measurement]').map(n => n.dataset.measurement),
             imports: all('[data-import]').map(n => n.dataset.import),
             toolbars: actions.map(bar => ({
@@ -548,12 +560,13 @@ async function inspect(page, index, data) {
         assert.equal(new Set(result.calendars).size, result.calendars.length, 'Duplicate calendar control');
     }
     assert.equal(result.notes, nodes.filter(n => n.notes).length);
+    if (geometry) assert.equal(result.references, nodes.filter(n => n.reference).length);
     if (result.notes) assert(context.notesUrl);
     assert.deepEqual(result.measurements, nodes.filter(n => n.kind === 'caption' && n.target).map(n => n.target));
     assert.deepEqual(result.imports.sort(), Object.entries(context.imports ?? {}).flatMap(([k, values]) => values.map(() => k)).sort());
     assert(result.toolbars.length, 'Missing form actions');
     for (const bar of result.toolbars) {
-        const linked = geometry?.navigation.mode === 'links';
+        const linked = ['links', 'spread'].includes(geometry?.navigation.mode);
         const actions = definition.actions.filter(name => !context.growth || name !== 'browserPrint');
         assert.deepEqual(bar.actions, [...actions, ...(linked ? geometry.navigation.secondary ?? [] : [])]);
         assert.deepEqual(bar.reports, linked ? [] : (context.graphs ?? []).map(graph => graph.label));
@@ -680,7 +693,7 @@ async function run(dirs) {
                         }
                         if (guide?.sections.some(section => section.pages[0] === index + 1)) {
                             await guideSection(page, index + 1);
-                        } else if (!data.context.pageNumber && index > 0) {
+                        } else if (!data.context.pageNumber && nav?.mode !== 'spread' && index > 0) {
                             if (data.context.layout.sequential) await page.locator('[data-step="next"]').click();
                             else await page.locator('#pages button').nth(index).click();
                         }

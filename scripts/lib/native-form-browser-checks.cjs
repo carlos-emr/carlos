@@ -102,15 +102,23 @@ function guideVariants(assets) {
 function guideContext(geometry, assets) {
     const {navigation, pages} = geometry;
     const flow = assets.get('assets/workflow.json');
-    assert.equal(navigation.mode, 'links');
-    assert.equal(navigation.labels.length, pages.length);
+    const spread = navigation.mode === 'spread';
+    assert(spread || navigation.mode === 'links');
+    if (spread) {
+        assert.equal(navigation.labels, undefined);
+        assert(assets.has(flow.banner), 'Missing guide banner');
+        assert(assets.has(flow.reports), 'Missing guide report');
+    } else assert.equal(navigation.labels.length, pages.length);
     assert.equal(assets.get('form.json').pages.length, pages.length);
     const context = {
-        geometry, sparse: true, pageNumber: 1, pageUrls: pages.map((_, i) => '/screen/' + (i + 1)),
+        geometry, sparse: true,
+        ...(spread ? {reportAction: 'preview', graphRequiresRecord: true, showGraphs: true, aboutUrl: 'https://fixture.invalid/about'} :
+            {pageNumber: 1, pageUrls: pages.map((_, i) => '/screen/' + (i + 1))}),
         sex: 'Female', graphs: (navigation.graphLinks ?? []).map((label, i) => ({label, urlKey: 'graph' + i + 'Url'})),
         toCentimetres: flow.toCentimetres, toKilograms: flow.toKilograms
     };
-    if (navigation.secondary) {
+    if (spread) assert.deepEqual(navigation.secondary, ['about']);
+    else if (navigation.secondary) {
         assert.deepEqual(navigation.secondary, ['printAll', 'about']);
         assert(assets.has(flow.reports), 'Missing print layout');
         context.reportAction = 'preview';
