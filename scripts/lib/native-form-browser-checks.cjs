@@ -428,12 +428,16 @@ async function antenatalChecks(browser) {
         unit: {op: 'weight-unit', inputs: ['mass']}
     };
     for (const key of ['start', 'visit', 'stamp', 'elapsed', 'years', 'height', 'weight',
-        'index', 'status', 'mass', 'unit', 'count', 'flag', 'score']) {
+        'index', 'status', 'mass', 'unit', 'count', 'flag', 'score', 'none', 'some', 'choiceScore']) {
         const field = {page: 1, type: 'text'};
         if (['start', 'visit', 'stamp'].includes(key)) field.valueType = 'date';
         if (key === 'unit') Object.assign(field, {type: 'select', options: [['kg', 'kg'], ['lbs', 'lbs']]});
         if (key === 'flag') Object.assign(field, {type: 'select', options: [['', ''], ['Yes', 'Yes'], ['No', 'No']]});
-        if (key === 'score') field.readOnly = true;
+        if (key === 'score' || key === 'choiceScore') field.readOnly = true;
+        if (key === 'none' || key === 'some') {
+            field.type = 'radio';
+            field.group = 'choice';
+        }
         fields[key] = field;
         components.push({kind: 'field', key});
     }
@@ -447,7 +451,10 @@ async function antenatalChecks(browser) {
             {kind: 'page', page: 2 - index, items: ['Other page']},
             ...items.map(n => ({...n, command: instructions[n.key]}))
         ]}))};
-    const scores = [{output: 'score', terms: [{key: 'count', above: 2, weight: 2}, {key: 'flag', equals: 'Yes', weight: 1}]}];
+    const scores = [
+        {output: 'score', terms: [{key: 'count', above: 2, weight: 2}, {key: 'flag', equals: 'Yes', weight: 1}]},
+        {output: 'choiceScore', terms: [{key: 'none', weight: 0}, {key: 'some', weight: 2}]}
+    ];
     const payload = {
         definition: {schema: 2, id: 'record', edition: 'legacy', locale: 'en', profile: 'simple',
             title: 'Record', license: 'LicenseRef-Clinical-Instrument-Review', fields, actions, pages},
@@ -478,6 +485,13 @@ async function antenatalChecks(browser) {
     assert.equal(requests[0].submit, 'preview');
     assert.equal(requests[0].nativeSelection, 'scores');
     assert.deepEqual(JSON.parse(requests[0].nativePatch), patch);
+    await get('some').click();
+    assert.equal(await get('choiceScore').inputValue(), '2');
+    await get('none').click();
+    assert.equal(await get('choiceScore').inputValue(), '0');
+    await get('none').press('Delete');
+    assert(!await get('none').isChecked());
+    assert.equal(await get('choiceScore').inputValue(), '');
     assert.equal(await get('score').inputValue(), '7');
     await get('count').fill('0');
     await get('count').blur();
@@ -504,12 +518,19 @@ async function antenatalChecks(browser) {
     assert.equal(await get('stamp').inputValue(), patch.stamp);
     assert.equal(await submit(), undefined);
     await get('start').fill('29/02/2024');
-    assert.deepEqual(JSON.parse((await submit()).nativePatch), {...patch, start: '29/02/2024', count: '3', flag: 'Yes', score: '3'});
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {...patch, start: '29/02/2024', count: '3',
+        flag: 'Yes', score: '3', none: false, some: false, choiceScore: ''});
     await close();
+    payload.record.none = true;
+    payload.record.choiceScore = '0';
     payload.readOnly = true;
     const history = await mount(browser, payload);
     assert.equal(await history.page.locator('[data-action=save]').count(), 0);
     assert(await history.page.locator('#item-stamp').isDisabled());
+    const locked = history.page.locator('#item-none');
+    assert(await locked.isDisabled());
+    await locked.dispatchEvent('keydown', {key: 'Delete'});
+    assert(await locked.isChecked());
     await history.page.locator('[data-selection=scores]:visible').click();
     assert.match(history.dialogs.at(-1), /Printing this stored page is unavailable/);
     await history.close();

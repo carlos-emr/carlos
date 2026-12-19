@@ -1167,7 +1167,20 @@ class NativeRecordCommands {
         if (view.readOnly) return;
         for (const {key} of terms) {
             const field = view.model.fields.get(key);
-            view.inputs.get(key).addEventListener(field.type === 'radio' ? 'click' : 'change', () => update(true));
+            const input = view.inputs.get(key);
+            input.addEventListener(field.type === 'radio' ? 'click' : 'change', () => update(true));
+            if (field.type !== 'radio' || field.readOnly) continue;
+            input.setAttribute('aria-keyshortcuts', 'Delete');
+            input.title = [input.title, 'Press Delete to clear the selected answer.'].filter(Boolean).join(' ');
+            input.addEventListener('keydown', event => {
+                if (event.key !== 'Delete' || event.defaultPrevented || event.isComposing || event.repeat ||
+                    !input.checked || input.readOnly || this.tools.form.inert || !changes.editable(key)) return;
+                event.preventDefault();
+                input.checked = false;
+                changes.change(key);
+                view.decorate(field.group, {[key]: false});
+                update(true);
+            });
         }
         update(false);
     }
