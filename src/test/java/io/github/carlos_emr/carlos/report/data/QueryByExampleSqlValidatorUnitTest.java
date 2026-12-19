@@ -362,6 +362,25 @@ class QueryByExampleSqlValidatorUnitTest {
     }
 
     @Test
+    void shouldKeepTheCommonTableExpressionColumns_whenItShadowsAnImportedTable() throws Exception {
+        String sql = "WITH CVCMapping AS (SELECT id FROM CVCMapping) SELECT * FROM CVCMapping";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(sql);
+    }
+
+    @Test
+    void shouldExpandOnlyThePhysicalTable_whenJoinedToASameNamedCommonTableExpression() throws Exception {
+        String with = "WITH CVCMapping AS (SELECT 1 AS id) ";
+        String join = " FROM CVCMapping c JOIN carlos.CVCMapping m ON m.id = c.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(
+                with + "SELECT c.*, m.*" + join, properties("carlos")).sql())
+                .isEqualTo(with + "SELECT c.*, m.id, m.oscarName, m.cvcSnomedId, m.preferCVC" + join);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(
+                with + "SELECT *" + join, properties("carlos")).sql())
+                .isEqualTo(with + "SELECT `c`.*, `m`.id, `m`.oscarName, `m`.cvcSnomedId, `m`.preferCVC" + join);
+    }
+
+    @Test
     void shouldRetainJoinOrderAndQualifiers_whenAReportSelectsAnUnqualifiedStar() throws Exception {
         String from = " FROM demographic d LEFT JOIN carlos.EFormDocs AS `lab links`"
                 + " ON d.demographic_no = `lab links`.fdid INNER JOIN CVCMapping ON CVCMapping.id = `lab links`.id";
