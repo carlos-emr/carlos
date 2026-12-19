@@ -231,6 +231,26 @@ class AddEForm2ActionPostSaveFailureUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecheckTheOriginalOnRetry_whenBrowserOmitsRestrictedLabs() throws Exception {
+        var source = new EFormSubmissionGuard.CopySource(66, false);
+        String token = EFormSubmissionGuard.issue(mockRequest.getSession(), "1", PATIENT, source);
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER, token);
+        mockRequest.setParameter("fdid", "999");
+        doThrow(new SecurityException("Restricted attachment")).doNothing().when(mockDocumentAttachmentManager)
+                .requireCopyableLabs(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1));
+        assertThat(action().execute()).isEqualTo("error");
+        assertThat(mockResponse.getStatus()).isEqualTo(403);
+        verify(mockEformDataManager, times(0)).saveEformData(any(), any());
+
+        mockResponse = new MockHttpServletResponse();
+        mockRequest.setParameter("faxEForm", "true");
+        assertThat(action().execute()).isEqualTo("faxPreparation");
+        verify(mockDocumentAttachmentManager, times(2))
+                .requireCopyableLabs(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1));
+        verify(mockEformDataManager, times(1)).saveEformData(any(), any());
+    }
+
+    @Test
     @DisplayName("should answer a replayed submission with the unchanged replay refusal")
     void shouldAnswerReplayWithUnchangedRefusal_whenSavedTokenIsPostedAgain() throws Exception {
         mockRequest.setParameter("faxEForm", "true");

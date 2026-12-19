@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
@@ -89,10 +90,13 @@ final class OscarReportProjection {
         return expanded;
     }
 
-    private static List<Table> tablesWithArchives(PlainSelect block) {
+    private static Stream<FromItem> sources(PlainSelect block) {
         var joined = Stream.ofNullable(block.getJoins()).flatMap(List::stream).map(Join::getRightItem);
-        return Stream.concat(Stream.of(block.getFromItem()), joined)
-                .filter(Table.class::isInstance).map(Table.class::cast)
+        return Stream.concat(Stream.ofNullable(block.getFromItem()), joined);
+    }
+
+    private static List<Table> tablesWithArchives(PlainSelect block) {
+        return sources(block).filter(Table.class::isInstance).map(Table.class::cast)
                 .filter(table -> NATIVE.containsKey(key(table))).toList();
     }
 
@@ -100,13 +104,24 @@ final class OscarReportProjection {
         return unquoteIdentifier(table.getName()).toLowerCase(Locale.ROOT);
     }
 
+    private static String reference(FromItem source) {
+        if (source.getAlias() != null) return unquoteIdentifier(source.getAlias().getName());
+        return source instanceof Table table ? unquoteIdentifier(table.getName()) : "";
+    }
+
+    /** Include ordinary and derived tables when deciding which source owns a qualified star. */
+    private static FromItem resolveSource(PlainSelect block, String name) {
+        var matches = sources(block).filter(source -> reference(source).equalsIgnoreCase(name)).toList();
+        if (matches.size() == 1) return matches.getFirst();
+        return matches.stream().filter(source -> reference(source).equals(name)).findFirst().orElse(null);
+    }
+
     private static String columns(PlainSelect block, List<Table> tables, AllColumns star, SelectItem<?> item, String sql)
             throws QueryByExampleValidationException {
         if (star instanceof AllTableColumns qualified) {
-            String alias = unquoteIdentifier(qualified.getTable().getName());
+            var source = resolveSource(block, unquoteIdentifier(qualified.getTable().getName()));
             for (var table : tables) {
-                String name = table.getAlias() == null ? table.getName() : table.getAlias().getName();
-                if (unquoteIdentifier(name).equalsIgnoreCase(alias)) {
+                if (table == source) {
                     // The original qualifier remains immediately before the first replacement.
                     int start = item.getASTNode().jjtGetFirstToken().absoluteBegin - 1;
                     String qualifier = sql.substring(start, starPosition(sql, item));

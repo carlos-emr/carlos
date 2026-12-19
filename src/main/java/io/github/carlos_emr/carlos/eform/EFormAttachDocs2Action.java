@@ -136,10 +136,11 @@ public class EFormAttachDocs2Action extends ActionSupport {
     private void attachSelections(LoggedInInfo loggedInInfo, DocumentType documentType, String[] submittedIds,
             String requiredReadPrivilege, String effectiveProviderNo, Integer requestIdInt, Integer demographicNoInt) {
         if (securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", null)) {
-            // The in-place picker omits restricted lab controls. Preserve that family, while
-            // still passing any explicit selection through the normal ownership checks.
+            // Empty means clear only if existing links were displayed and are still readable.
+            // Explicit selections always go through the normal ownership and privilege checks.
             if (documentType == DocumentType.LAB && submittedIds.length == 0
-                    && !securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", demographicNoInt)) {
+                    && (!"1".equals(request.getParameter("labSelectionShown"))
+                    || !securityInfoManager.hasPrivilege(loggedInInfo, requiredReadPrivilege, "r", demographicNoInt))) {
                 return;
             }
             documentAttachmentManager.attachToEForm(loggedInInfo, documentType, submittedIds,

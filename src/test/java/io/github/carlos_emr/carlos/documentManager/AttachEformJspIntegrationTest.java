@@ -101,6 +101,8 @@ class AttachEformJspIntegrationTest {
         html.selectFirst("input[value='UNRESOLVED:77']").removeAttr("checked");
         html.selectFirst("input[value='MDS:77']").attr("checked", true);
         var form = (FormElement) html.selectFirst("form");
+        assertThat(form.formData().stream().filter(field -> field.key().equals("labSelectionShown")).map(field -> field.value()))
+                .containsExactly("1");
         assertThat(form.formData().stream().filter(field -> field.key().equals("labNo")).map(field -> field.value()))
                 .containsExactlyInAnyOrder("MDS:77", "UNRESOLVED:78", "UNRESOLVED:79");
     }
@@ -108,7 +110,7 @@ class AttachEformJspIntegrationTest {
     @Test
     void shouldHideLabNumbers_whenTheLetterUserLacksPatientLabAccess() throws Exception {
         var html = letter(RESTRICTED, "66", "en").assertOk().document();
-        assertThat(html.select("input[name=labNo]")).isEmpty();
+        assertThat(html.select("input[name=labNo], input[name=labSelectionShown]")).isEmpty();
         assertThat(html.select("label").text()).doesNotContain("77", "78", "79", "HL7", "MDS");
     }
 

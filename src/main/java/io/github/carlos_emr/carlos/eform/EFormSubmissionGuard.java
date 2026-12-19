@@ -41,17 +41,25 @@ public final class EFormSubmissionGuard {
     private static final String SESSION_KEY = EFormSubmissionGuard.class.getName();
     private static final int MAX_PENDING = 64;
 
-    private record Entry(String fid, String patient, boolean claimed) implements Serializable { }
+    /** Server-side origin of a saved form. No attachment metadata belongs in the browser token. */
+    public record CopySource(int fdid, boolean labSelectionShown) implements Serializable { }
+
+    private record Entry(String fid, String patient, CopySource source, boolean claimed) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }
 
     private EFormSubmissionGuard() { }
 
-    /** Issues a fresh token for a new rendering, including a saved form opened for editing. */
+    /** Issues a fresh token for a new form. */
     public static String issue(HttpSession session, String fid, String patient) {
+        return issue(session, fid, patient, null);
+    }
+
+    /** Binds a saved form's origin to this rendering, including retries after rollback. */
+    public static String issue(HttpSession session, String fid, String patient, CopySource source) {
         String token = UUID.randomUUID().toString();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
-            putBounded(entries, token, new Entry(fid, patient, false));
+            putBounded(entries, token, new Entry(fid, patient, source, false));
             session.setAttribute(SESSION_KEY, new Pending(entries));
         }
         return token;
@@ -74,7 +82,7 @@ public final class EFormSubmissionGuard {
             if (entry.claimed()) {
                 return new Attempt(null, false);
             }
-            entries.put(token, new Entry(fid, patient, true));
+            entries.put(token, new Entry(fid, patient, entry.source(), true));
             session.setAttribute(SESSION_KEY, new Pending(entries));
             return new Attempt(new Claim(session, token, entry), false);
         }
@@ -110,6 +118,11 @@ public final class EFormSubmissionGuard {
             this.session = session;
             this.token = token;
             this.retryEntry = retryEntry;
+        }
+
+        /** The saved form this token came from, or null for a new form. */
+        public CopySource copySource() {
+            return retryEntry.source();
         }
 
         /** Called first inside the transaction callback, before saving the form or its attachments. */

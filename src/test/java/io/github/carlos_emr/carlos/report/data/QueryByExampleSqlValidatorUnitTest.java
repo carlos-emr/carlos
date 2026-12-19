@@ -207,6 +207,23 @@ class QueryByExampleSqlValidatorUnitTest {
     }
 
     @Test
+    void shouldPreferTheExactAlias_whenJoinedAliasesDifferOnlyByCase() throws Exception {
+        String join = " FROM CVCImmunization v JOIN erefer_attachment V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT V.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived" + join);
+        String ordinary = "SELECT V.* FROM CVCImmunization v JOIN demographic V ON V.demographic_no=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(ordinary, properties("carlos")).sql()).isEqualTo(ordinary);
+        String nested = "SELECT v.* FROM CVCImmunization v JOIN (demographic d JOIN provider p "
+                + "ON d.provider_no=p.provider_no) ON v.id=d.demographic_no";
+        assertThat(QueryByExampleSqlValidator.validate(nested, properties("carlos")).sql())
+                .startsWith("SELECT v.id, v.versionId, ");
+        String derived = "SELECT V.* FROM CVCImmunization v JOIN (SELECT 1 AS id) V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(derived, properties("carlos")).sql()).isEqualTo(derived);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT V.* FROM erefer_attachment v", properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived FROM erefer_attachment v");
+    }
+
+    @Test
     void shouldExpandOnlyTheMatchingBlocks_whenTheTemplateUsesNestedAndSetQueries() throws Exception {
         String sql = "SELECT * FROM (SELECT * FROM erefer_attachment WHERE id = ?) x "
                 + "UNION ALL SELECT * FROM erefer_attachment WHERE id = ?";

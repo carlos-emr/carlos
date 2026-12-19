@@ -1,10 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
 package io.github.carlos_emr.carlos.documentManager;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.CopySource;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -20,6 +22,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +33,7 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
     private final DocumentAttachmentManagerImpl manager = new DocumentAttachmentManagerImpl();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final EformDataManager forms = mock(EformDataManager.class);
+    private final EFormDataDao originals = mock(EFormDataDao.class);
     private final EFormDocsDao links = mock(EFormDocsDao.class);
     private final LoggedInInfo user = new LoggedInInfo();
 
@@ -37,11 +41,14 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
     void setUp() {
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         ReflectionTestUtils.setField(manager, "eformDataManager", forms);
+        ReflectionTestUtils.setField(manager, "eFormDataDao", originals);
         ReflectionTestUtils.setField(manager, "eFormDocsDao", links);
         when(security.hasPrivilege(user, "_eform", "r", 123)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         EFormData owner = new EFormData();
         owner.setDemographicId(123);
+        owner.setFormId(1);
+        when(originals.lockForAttachmentSync(66)).thenReturn(owner);
         when(forms.findByFdid(user, 66)).thenReturn(owner);
     }
 
@@ -69,7 +76,45 @@ class DocumentAttachmentManagerEFormAccessUnitTest {
     void shouldConcealNumbersCountsAndSources_whenEitherLabReadIsDenied(boolean global, boolean patient) {
         assertThat(readLabs(global, patient)).isEmpty();
         storeLabs();
-        assertThat(readLabs(global, patient)).containsExactly(DocumentAttachmentManager.RESTRICTED_LABS);
+        assertThat(readLabs(global, patient)).isEmpty();
+        verifyNoInteractions(links);
+    }
+
+    @Test
+    void shouldAllowRestrictedCopy_whenNoActiveLabLinkExists() {
+        manager.requireCopyableLabs(user, new CopySource(66, false), 123, 1);
+        var order = inOrder(originals, links);
+        order.verify(originals).lockPatientForSave(123);
+        order.verify(originals).lockForAttachmentSync(66);
+        order.verify(links).findByFdidIdDocTypeForUpdate(66, DocumentType.LAB.getType());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false"})
+    void shouldPreventDroppingLabs_whenAccessWasMissingAtRenderOrSave(boolean shown, boolean allowed) {
+        when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_lab", "r", 123)).thenReturn(allowed);
+        when(links.findByFdidIdDocTypeForUpdate(66, DocumentType.LAB.getType()))
+                .thenReturn(List.of(new EFormDocs(66, 77, "L", "999998")));
+        assertThatThrownBy(() -> manager.requireCopyableLabs(user, new CopySource(66, shown), 123, 1))
+                .isInstanceOf(SecurityException.class).hasMessageNotContaining("77");
+    }
+
+    @Test
+    void shouldPreserveNormalSelections_whenCreatingOrCopyingWithLabAccess() {
+        manager.requireCopyableLabs(user, null, 123, 1);
+        when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_lab", "r", 123)).thenReturn(true);
+        manager.requireCopyableLabs(user, new CopySource(66, true), 123, 1);
+        verifyNoInteractions(originals, links);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"67,123,1", "66,456,1", "66,123,2"})
+    void shouldRefuseCopy_whenSourceIsMissingOrDoesNotMatch(int fdid, int patient, int template) {
+        assertThatThrownBy(() -> manager.requireCopyableLabs(user, new CopySource(fdid, false), patient, template))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(links);
     }
 
     @Test

@@ -135,6 +135,7 @@
     Set<String> unavailableLabIds = new HashSet<>(attachedLabIds);
     unavailableLabIds.removeAll(offeredLabIds);
     pageContext.setAttribute("unavailableLabIds", unavailableLabIds);
+    pageContext.setAttribute("labSelectionShown", !attachedLabIds.isEmpty());
     pageContext.setAttribute("attachmentLocale", LocaleUtils.resolveBundleLocale(request));
     Set<String> attachedHrmIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo)) : Collections.emptySet();
     Set<String> attachedEFormIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo)) : Collections.emptySet();
@@ -217,6 +218,9 @@
 
         <div class="section">
             <h4 class="lab">Labs</h4>
+            <c:if test="${labSelectionShown}">
+                <input type="hidden" name="labSelectionShown" value="1">
+            </c:if>
             <div class="list">
                 <% if (allLabsSortedByVersions.isEmpty()) { %>
                 <em class="muted">No labs available</em>

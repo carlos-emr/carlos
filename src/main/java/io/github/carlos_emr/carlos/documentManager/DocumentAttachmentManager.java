@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.documentManager;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,8 +46,6 @@ import java.util.*;
  * @see PDFGenerationException
  */
 public interface DocumentAttachmentManager {
-    /** Opaque saved-form delegate. It must never be accepted as a lab identifier. */
-    String RESTRICTED_LABS = "RESTRICTED";
 
     /**
      * Retrieves all attachments associated with a specific consultation request.
@@ -81,11 +80,12 @@ public interface DocumentAttachmentManager {
      *
      * @param documentType DocumentType the type of documents to retrieve
      * @param demographicNo Integer the patient's unique demographic identifier
-     * @return List&lt;String&gt; list of document identifiers attached to the eForm. For an
-     * unreadable lab category, a single {@link #RESTRICTED_LABS} flag replaces all stored lab
-     * identifiers so a new copy cannot silently lose the restricted selection.
+     * @return List&lt;String&gt; list of document identifiers, empty for restricted labs
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo);
+
+    /** In the save transaction, refuse a copy that would silently omit restricted lab links. */
+    void requireCopyableLabs(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, Integer fid);
 
     /**
      * Retrieves clinical encounter forms that are attached to a specific eForm.

@@ -88,6 +88,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldSyncEFormsFirst_whenSavingAllAttachmentFamilies() throws Exception {
         mockRequest.addParameter("docNo", "10");
         mockRequest.addParameter("eFormNo", "11");
+        mockRequest.addParameter("labSelectionShown", "1");
 
         action.execute();
 
@@ -113,6 +114,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
 
     @Test
     void shouldPreserveHiddenLabs_whenOnlyPatientLabReadIsDenied() throws Exception {
+        mockRequest.addParameter("labSelectionShown", "1");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(false);
         mockRequest.addParameter("docNo", "10");
         action.execute();
@@ -120,6 +122,25 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
                 argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldPreserveOmittedLabs_whenReadAccessIsGrantedAfterThePickerOpened() throws Exception {
+        // The picker did not display the links. Both lab checks now pass at submit time.
+        mockRequest.addParameter("docNo", "10");
+        action.execute();
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
+                argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
+        assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldClearLabs_whenAllVisibleLinksWereUncheckedAndReadIsStillGranted() throws Exception {
+        mockRequest.addParameter("labSelectionShown", "1");
+        action.execute();
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB),
+                argThat(ids -> ids.length == 0), eq("999998"), eq(123), eq(456));
     }
 
     @Test

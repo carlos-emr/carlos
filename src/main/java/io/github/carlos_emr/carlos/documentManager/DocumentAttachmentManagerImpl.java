@@ -9,6 +9,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -28,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -95,6 +97,8 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     private ConsultDocsDao consultDocsDao;
     @Autowired
     private EFormDocsDao eFormDocsDao;
+    @Autowired
+    private EFormDataDao eFormDataDao;
 
     @Autowired
     private ConsultationManager consultationManager;
@@ -178,10 +182,7 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         }
 
         if (documentType == DocumentType.LAB && !canReadEFormLabs(loggedInInfo, fdid, demographicNo)) {
-            // The toolbar posts to a new fdid. Omitting existing labs entirely would save
-            // a copy without them. The writer rejects this flag as a new lab selection.
-            return eFormDocsDao.findByFdidIdDocType(fdid, documentType.getType()).isEmpty()
-                    ? List.of() : List.of(RESTRICTED_LABS);
+            return List.of();
         }
         List<String> eFormAttachments = new ArrayList<>();
         List<EFormDocs> eFormDocs = eFormDocsDao.findByFdidIdDocType(fdid, documentType.getType());
@@ -202,8 +203,29 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         if (owner == null || !patient.equals(owner.getDemographicId())) {
             throw new SecurityException("eForm does not match patient");
         }
+        return canReadLabs(info, patient);
+    }
+
+    private boolean canReadLabs(LoggedInInfo info, Integer patient) {
         return securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, null)
                 && securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, patient);
+    }
+
+    @Override
+    public void requireCopyableLabs(LoggedInInfo info, EFormSubmissionGuard.CopySource source, Integer patient, Integer fid) {
+        if (source == null || (source.labSelectionShown() && canReadLabs(info, patient))) {
+            return;
+        }
+        // A new fdid has no links to preserve. Check the original under the same locks as
+        // revision and in-place edits, even if the browser omitted every lab input.
+        eFormDataDao.lockPatientForSave(patient);
+        EFormData owner = eFormDataDao.lockForAttachmentSync(source.fdid());
+        if (owner == null || !patient.equals(owner.getDemographicId()) || !fid.equals(owner.getFormId())) {
+            throw new SecurityException("Saved eForm does not match patient and template");
+        }
+        if (!eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType()).isEmpty()) {
+            throw new SecurityException("eForm attachment selection unavailable");
+        }
     }
 
     /**

@@ -188,7 +188,8 @@ class DocumentAttachLabUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(info, "_lab", "r", "42")).thenReturn(canRead);
         registerMock(AttachmentSelectionAccess.class, new AttachmentSelectionAccess(security, null, null, null, null));
         var secured = new DocumentAttach(info, 42, false);
-        String[] selection = {DocumentAttachmentManager.RESTRICTED_LABS};
+        // A page opened before the upgrade may still submit its old placeholder.
+        String[] selection = {"RESTRICTED"};
         assertThatThrownBy(() -> secured.attachToEForm(selection, DocumentType.LAB, "provider", 12))
                 .isInstanceOf(canRead ? IllegalArgumentException.class : SecurityException.class);
         verify(eformDocs, never()).persist(any());
