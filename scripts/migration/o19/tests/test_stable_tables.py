@@ -269,7 +269,7 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
                                             "WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED'), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
-                                            "WHERE LOWER(TRIM(status)) = 'pending')"),
+                                            "WHERE LOWER(status) REGEXP '^[[:space:]]*pending[[:space:]]*$')"),
                                  [["3", "8"]])
                 self.check_ocean_queue(dst)
                 self.check_rourke_answers(dst, archive)

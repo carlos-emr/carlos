@@ -958,7 +958,7 @@ SELECT
     (SELECT COUNT(*) FROM EFormDocs
      WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED') AS unresolved_lab_links,
     (SELECT COUNT(*) FROM DHIRSubmissionLog
-     WHERE LOWER(TRIM(status)) = 'pending') AS pending_dhir_submissions;
+     WHERE LOWER(status) REGEXP '^[[:space:]]*pending[[:space:]]*$') AS pending_dhir_submissions;
 ```
 
 - If `unresolved_lab_links` is positive, confirm the affected attachments
@@ -1007,9 +1007,9 @@ SELECT
   request that reached the registry. OSCAR could record `Error` with a
   bundle ID after HTTP 201 and stop before saving the client request ID.
   The importer treats that combination as pending. It also recognizes
-  `pending` and `Submitted` with mixed case or extra spaces, preserving
-  the exact source text in `import_archived_status`. Confirmed CARLOS
-  rejections remain retryable.
+  `pending` and `Submitted` with mixed case, surrounding spaces, tabs or
+  line breaks. It preserves the exact source text in `import_archived_status`.
+  Confirmed CARLOS rejections remain retryable.
   CARLOS blocks a new submission for that immunization, even if a later
   log entry exists. Leave the block in place while delivery is uncertain.
   Do not edit or re-enter the held dose to bypass it. An unrelated eligible

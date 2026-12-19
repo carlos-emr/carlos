@@ -77,11 +77,12 @@ class ClinicalStartupCountsIntegrationTest {
         try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
             db.start();
             db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES ('Pending'), (' pEnDiNg '),"
-                    + " (' Submitted '), ('Complete'), ('Error'), (NULL)");
+                    + " (' Submitted '), ('Complete'), ('Error'), (NULL), ('pen ding'), ('pending review')");
+            db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES (?), (?)", "\tPeNdInG\r\n", "\nSubmitted\t");
             db.start();
             assertThat(log.messages()).containsExactly(
                     "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=0",
-                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=2");
+                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=3");
         }
     }
 

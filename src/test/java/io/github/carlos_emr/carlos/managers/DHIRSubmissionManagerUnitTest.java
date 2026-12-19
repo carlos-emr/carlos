@@ -157,7 +157,8 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pending", "Submitted", " pending ", " Submitted ", " PeNdInG ", " sUbMiTtEd "})
+    @ValueSource(strings = {"pending", "Submitted", " pending ", " Submitted ", " PeNdInG ", " sUbMiTtEd ",
+            "\tPeNdInG\r\n", "\nSubmitted\t"})
     void shouldAllowASeparateDoseReview_whenOneDoseInABundleHasAnImportedHold(String status) {
         var logs = mock(DHIRSubmissionLogDao.class);
         var consents = mock(ConsentDao.class);

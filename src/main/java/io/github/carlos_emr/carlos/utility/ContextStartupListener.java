@@ -200,9 +200,10 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         return Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT (SELECT COUNT(*) FROM EFormDocs
                         WHERE doctype = 'L' AND deleted IS NULL AND lab_type = ?),
-                       (SELECT COUNT(*) FROM DHIRSubmissionLog WHERE LOWER(TRIM(status)) = 'pending')
+                       (SELECT COUNT(*) FROM DHIRSubmissionLog WHERE LOWER(status) REGEXP ?)
                 """, (row, index) -> new LinkCounts(row.getLong(1), row.getLong(2)),
-                LabAttachmentReference.UNRESOLVED));
+                // A prior import can have tabs and newlines that MariaDB TRIM leaves intact.
+                LabAttachmentReference.UNRESOLVED, "^\\s*pending\\s*$"));
     }
 
     private void requireClinicalAccessOpen() {
