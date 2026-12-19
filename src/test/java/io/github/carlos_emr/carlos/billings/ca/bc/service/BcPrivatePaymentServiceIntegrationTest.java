@@ -173,6 +173,7 @@ class BcPrivatePaymentServiceIntegrationTest extends CarlosTestBase {
 
         assertThat(service.receive(invoice, line, 25.50, CASH)).isEqualTo(Outcome.NOT_FOUND);
         assertThat(service.receive(invoice, Integer.MAX_VALUE, 25.50, CASH)).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.receive(Integer.MAX_VALUE, line, 25.50, CASH)).isEqualTo(Outcome.NOT_FOUND);
 
         assertThat(committedLineStatus(line)).isEqualTo("O");
         assertThat(committedPayments(line)).isEmpty();

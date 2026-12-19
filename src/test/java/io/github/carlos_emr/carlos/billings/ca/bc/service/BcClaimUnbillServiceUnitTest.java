@@ -348,6 +348,20 @@ class BcClaimUnbillServiceUnitTest {
         }
 
         @Test
+        void shouldReopenWithoutStatus_whenNoStatusIsStoredOrPosted() {
+            // The unbill action posts no status when its request carries none.
+            Appointment appointment = appointment(null);
+            when(appointmentDao.findForUpdate(APPOINTMENT)).thenReturn(appointment);
+            when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(invoice(INVOICE, "O")));
+            when(billingmasterDao.lockClaimLines(INVOICE)).thenReturn(List.of());
+
+            assertThat(service.unbillAppointment(APPOINTMENT, null, PROVIDER)).isEqualTo(Outcome.DELETED);
+
+            assertThat(appointment.getStatus()).isEmpty();
+            verify(appointmentDao).merge(appointment);
+        }
+
+        @Test
         void shouldDeleteTheInvoices_whenTheAppointmentIsGone() {
             Billing invoice = invoice(INVOICE, "O");
             when(billingDao.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(invoice));

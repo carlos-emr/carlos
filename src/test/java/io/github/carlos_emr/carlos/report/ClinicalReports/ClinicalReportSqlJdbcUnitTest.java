@@ -255,6 +255,24 @@ class ClinicalReportSqlJdbcUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "count: {0}")
+    @ValueSource(strings = {"0", "3"})
+    @DisplayName("should count the patient in only when the count numerator, bound to the patient, finds rows")
+    void shouldEvaluateTheCount_whenTheCountNumeratorQuotesThePlaceholder(String count) {
+        SQLNumerator numerator = new SQLNumerator();
+        numerator.setSQL("select count(*) as count from measurements m where m.demographicNo = '${demographic_no}'");
+        var row = new ConfiguredReportQuery.Row(Map.of("count", count), List.of(count));
+        var result = new ConfiguredReportQuery.Result(List.of("count"), List.of(row));
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class))).thenReturn(result);
+
+            assertThat(numerator.evaluateOLD("42")).isEqualTo(!"0".equals(count));
+
+            queries.verify(() -> ConfiguredReportQuery.read(
+                    "select count(*) as count from measurements m where m.demographicNo = ?", "42"));
+        }
+    }
+
     @ParameterizedTest(name = "refused: {0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("should log a count-based numerator failure as an error, but not a refusal")

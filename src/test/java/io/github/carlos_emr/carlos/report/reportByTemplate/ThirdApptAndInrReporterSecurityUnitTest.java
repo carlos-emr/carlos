@@ -199,6 +199,20 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("ThirdApptTimeReporter asks for the providers when the request has no provider list field")
+    void shouldAskForTheProviders_whenTheRequestHasNoProviderListField() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", "A");
+        request.setParameter("apptLength", "60");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat((String) request.getAttribute("errormsg")).contains("providers must be set");
+        verifyNoInteractions(scheduleTemplateDao, appointmentDao);
+    }
+
+    @Test
     void shouldCountOnlyContinuousOpenSlots() {
         ScheduleTemplate template = new ScheduleTemplate();
         template.setTimecode("A".repeat(8) + "_".repeat(88));

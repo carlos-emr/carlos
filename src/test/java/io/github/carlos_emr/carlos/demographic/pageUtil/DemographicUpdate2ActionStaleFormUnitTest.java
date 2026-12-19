@@ -839,6 +839,95 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE-REFERRER,Pat</rd>");
     }
 
+    @Test
+    void shouldKeepTheStoredReferralNumber_whenOnlyItsControlIsLocked() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        request.setParameter("r_doctor", "FAKE-NEWREF,Sam");
+        CarlosProperties configuration = lockingConfiguration("r_doctor_ohip");
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        // The locked number is kept; the editable name part takes the posted value.
+        assertThat(savedFamilyDoctor()).isEqualTo("<rdohip>123456</rdohip><rd>FAKE-NEWREF,Sam</rd>");
+    }
+
+    @Test
+    void shouldSaveThePostedDates_whenNoPartOfThemIsLocked() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        request.setParameter("eff_date_year", "2026");
+        request.setParameter("eff_date_month", "03");
+        request.setParameter("eff_date_date", "04");
+        request.setParameter("hc_renew_date_year", "2027");
+        request.setParameter("hc_renew_date_month", "05");
+        request.setParameter("hc_renew_date_date", "06");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyy-MM-dd");
+        assertThat(day.format(saved.getValue().getEffDate())).isEqualTo("2026-03-04");
+        assertThat(day.format(saved.getValue().getHcRenewDate())).isEqualTo("2027-05-06");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"eff_date_month", "eff_date_date", "hc_renew_date_month", "hc_renew_date_date"})
+    void shouldKeepTheWholeStoredDate_whenOnePartOfItIsLocked(String lockedPart) throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> storedWithLockableValues());
+        // The browser posts the date's other two parts and leaves out the locked one.
+        for (String part : List.of("eff_date_year", "eff_date_month", "eff_date_date",
+                "hc_renew_date_year", "hc_renew_date_month", "hc_renew_date_date")) {
+            if (!part.equals(lockedPart)) {
+                request.setParameter(part, part.endsWith("year") ? "2030" : "01");
+            }
+        }
+        CarlosProperties configuration = lockingConfiguration(lockedPart);
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        Date stored = lockedPart.startsWith("eff_date") ? new Date(1_600_000_000_000L) : new Date(1_650_000_000_000L);
+        Date written = lockedPart.startsWith("eff_date") ? saved.getValue().getEffDate() : saved.getValue().getHcRenewDate();
+        assertThat(written).isEqualTo(stored);
+        // The other date has no locked part and takes the posted one.
+        Date other = lockedPart.startsWith("eff_date") ? saved.getValue().getHcRenewDate() : saved.getValue().getEffDate();
+        assertThat(new java.text.SimpleDateFormat("yyyy-MM-dd").format(other)).isEqualTo("2030-01-01");
+    }
+
+    @Test
+    void shouldCreateTheCustomRow_whenThePatientHasNone() throws Exception {
+        databaseAfterAnotherSave();
+        when(customs.find(PATIENT)).thenReturn(null);
+        request.setParameter("resident", "999002");
+        request.setParameter("nurse", "999001");
+        request.setParameter("midwife", "999003");
+        request.setParameter("alert", "FAKE alert");
+        request.setParameter("notes", "FAKE note");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicCust> created = ArgumentCaptor.forClass(DemographicCust.class);
+        verify(customs).persist(created.capture());
+        verify(customs, never()).merge(any(DemographicCust.class));
+        DemographicCust cust = created.getValue();
+        assertThat(cust.getId()).isEqualTo(PATIENT);
+        assertThat(cust.getResident()).isEqualTo("999002");
+        assertThat(cust.getNurse()).isEqualTo("999001");
+        assertThat(cust.getMidwife()).isEqualTo("999003");
+        assertThat(cust.getAlert()).isEqualTo("FAKE alert");
+        assertThat(cust.getNotes()).isEqualTo("<unotes>FAKE note</unotes>");
+    }
+
     /** The patient as stored, with a family doctor beside the referral doctor (an import wrote it): 73 characters. */
     private static Demographic storedWithFamilyDoctor() {
         Demographic patient = storedWithLockableValues();

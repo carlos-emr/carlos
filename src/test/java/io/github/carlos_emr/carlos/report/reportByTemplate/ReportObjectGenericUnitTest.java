@@ -264,6 +264,60 @@ class ReportObjectGenericUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should bind a brace that is never closed after the only placeholder as written")
+    void shouldKeepAnUnclosedBrace_whenItFollowsTheOnlyPlaceholder() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from demographic where last_name like '{name}%{'",
+                Map.of("name", new String[] {"FAKE"}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from demographic where last_name like ?");
+        assertThat(sql.getParams()).containsExactly("FAKE%{");
+    }
+
+    @Test
+    @DisplayName("should not run a report whose list field arrives with no text")
+    void shouldReject_whenAListFieldArrivesWithoutText() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        for (String[] sent : new String[][] {{}, {null}}) {
+            ParameterizedSql sql = report.parameterizeTemplateSql(
+                    "select * from provider where provider_no in ({providers})",
+                    Map.of("providers:list", sent));
+
+            assertThat(sql.getSql()).isEmpty();
+            assertThat(sql.getParams()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should fill a later placeholder of a shared value from a list field with one value")
+    void shouldFillTheSharedValue_whenALaterPlaceholderIsAListFieldWithOneValue() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2026"}, "month:list", new String[] {" 03 "}));
+
+        assertThat(sql.getSql()).isEqualTo("select * from appointment where appointment_date >= ?");
+        assertThat(sql.getParams()).containsExactly("2026-03-01");
+    }
+
+    @Test
+    @DisplayName("should refuse a later placeholder of a shared value that has more than one value")
+    void shouldReject_whenALaterSharedPlaceholderHasSeveralValues() {
+        ReportObjectGeneric report = new ReportObjectGeneric();
+
+        ParameterizedSql sql = report.parameterizeTemplateSql(
+                "select * from appointment where appointment_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2026"}, "month", new String[] {"03", "04"}));
+
+        assertThat(sql.getSql()).isEmpty();
+        assertThat(sql.getParams()).isEmpty();
+    }
+
+    @Test
     @DisplayName("should keep a brace that is never closed in a shared value as written")
     void shouldKeepAnUnclosedBrace_whenItFollowsSharedPlaceholders() {
         ReportObjectGeneric report = new ReportObjectGeneric();

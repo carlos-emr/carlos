@@ -145,6 +145,78 @@ class ClinicalReportSqlTemplateUnitTest extends CarlosUnitTestBase {
                     .isEqualTo("select `it's` from demographic /* it's ${demographic_no} */ where demographic_no = ?");
             assertThat(bound.parameters()).containsExactly("42");
         }
+
+        @Test
+        @DisplayName("should copy line comments untouched, to the end of their line")
+        void shouldCopyLineComments_untouched() {
+            var bound = ClinicalReportSqlTemplate.bind(
+                    "select 1 from demographic -- it's ${demographic_no}\n# '${demographic_no}'\n"
+                            + "where demographic_no = ${demographic_no} -- ${demographic_no}",
+                    PATIENT);
+
+            assertThat(bound.sql()).isEqualTo("select 1 from demographic -- it's ${demographic_no}\n# '${demographic_no}'\n"
+                    + "where demographic_no = ? -- ${demographic_no}");
+            assertThat(bound.parameters()).containsExactly("42");
+        }
+
+        @Test
+        @DisplayName("should read a minus sign or a slash as an operator, not as the start of a comment")
+        void shouldBindAfterOperators_whenTheyLookLikeCommentStarts() {
+            var bound = ClinicalReportSqlTemplate.bind(
+                    "select 4 - 1, 6 / 2 from demographic where demographic_no = ${demographic_no}", PATIENT);
+
+            assertThat(bound.sql()).isEqualTo("select 4 - 1, 6 / 2 from demographic where demographic_no = ?");
+            assertThat(bound.parameters()).containsExactly("42");
+        }
+
+        @Test
+        @DisplayName("should bind nothing after an identifier, a comment or a placeholder that is never closed")
+        void shouldBindNothing_whenASectionIsNotClosed() {
+            for (String sql : new String[] {
+                    "select `it ${demographic_no} from demographic",
+                    "select 1 from demographic /* ${demographic_no}",
+                    "select 1 from demographic where demographic_no = ${demographic_no",
+                    "select 1 from demographic where note = '${demographic_no}\\"}) {
+                var bound = ClinicalReportSqlTemplate.bind(sql, PATIENT);
+
+                assertThat(bound.sql()).as(sql).isEqualTo(sql);
+                assertThat(bound.parameters()).as(sql).isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("should keep a placeholder with no value as written beside one it fills in the same literal")
+        void shouldKeepTheUnknownPlaceholder_whenALiteralAlsoHoldsAKnownOne() {
+            var bound = ClinicalReportSqlTemplate.bind(
+                    "select 1 from demographic where chart_no = '${demographic_no}-${unknown}'", PATIENT);
+
+            assertThat(bound.sql()).isEqualTo("select 1 from demographic where chart_no = ?");
+            assertThat(bound.parameters()).containsExactly("42-${unknown}");
+        }
+
+        @Test
+        @DisplayName("should read each backslash escape of a literal as MariaDB reads it")
+        void shouldReadBackslashEscapes_asTheDatabaseReadsThem() {
+            var bound = ClinicalReportSqlTemplate.bind(
+                    "select 1 from demographic where note = '${name}\\0\\b\\n\\r\\t\\Z\\q\\\\'", Map.of("name", "FAKE"));
+
+            assertThat(bound.sql()).isEqualTo("select 1 from demographic where note = ?");
+            assertThat(bound.parameters()).containsExactly("FAKE\0\b\n\r\t" + (char) 26 + "q\\");
+        }
+
+        @Test
+        @DisplayName("should bind an empty string for a key whose value is null")
+        void shouldBindAnEmptyString_whenTheValueIsNull() {
+            Map<String, String> values = new java.util.HashMap<>();
+            values.put("demographic_no", null);
+
+            var bound = ClinicalReportSqlTemplate.bind(
+                    "select 1 from demographic where demographic_no = ${demographic_no} and chart_no = '${demographic_no}'",
+                    values);
+
+            assertThat(bound.sql()).isEqualTo("select 1 from demographic where demographic_no = ? and chart_no = ?");
+            assertThat(bound.parameters()).containsExactly("", "");
+        }
     }
 
     @Nested

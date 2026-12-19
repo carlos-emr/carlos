@@ -5,14 +5,18 @@
 package io.github.carlos_emr.carlos.integration.hl7.handlers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ca.uhn.hl7v2.HL7Exception;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -173,6 +177,33 @@ class PhsStarHandlerFamilyDoctorUnitTest extends CarlosUnitTestBase {
         assertThat(handler.getPrimaryPractitionerId()).isEmpty();
         assertThat(handler.getPrimaryPractitionerLastName()).isEmpty();
         assertThat(handler.getPrimaryPractitionerFirstName()).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheColumnAsStored_whenHapiReportsTheInsuranceSegmentAsMissing() throws Exception {
+        // HAPI 2.x reports a missing group or repetition as a RuntimeException around an HL7Exception.
+        doThrow(new RuntimeException(new HL7Exception("FAKE: no such repetition")))
+                .when(handler).extractOrEmpty("/INSURANCE/PD1-4-1");
+
+        Demographic saved = updateStoredWith(STORED, message("A08", afterInsurance(PRACTITIONER)));
+
+        assertThat(saved.getFamilyDoctor()).isEqualTo(STORED);
+        assertThat(saved.getLastName()).isEqualTo("FAKE-SYNTHETIC");
+    }
+
+    @Test
+    void shouldFailTheUpdate_whenReadingThePractitionerFailsForAnotherReason() throws Exception {
+        // Only an HAPI access failure reads as "no practitioner"; a programming error is not hidden.
+        IllegalStateException failure = new IllegalStateException("FAKE: not an HL7 access failure");
+        doThrow(failure).when(handler).extractOrEmpty("/INSURANCE/PD1-4-1");
+        Demographic stored = new Demographic();
+        stored.setDemographicNo(PATIENT);
+        stored.setFamilyDoctor(STORED);
+        when(demographicDao.findFreshForUpdate(PATIENT)).thenReturn(stored);
+
+        assertThatThrownBy(() -> handler.init(message("A08", afterInsurance(PRACTITIONER)), actor(), "127.0.0.1"))
+                .isSameAs(failure);
+        verify(demographicDao, never()).saveClient(any());
     }
 
     @Test

@@ -178,6 +178,13 @@ class EmailComposeManagerAttachmentPatientUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPassABareOrMissingLabId_throughUnchanged() throws Exception {
+        // A bare number is still read as an HL7 lab id, as it was before eForms named the source.
+        assertThat(EmailComposeManager.hl7LabId("42")).isEqualTo("42");
+        assertThat(EmailComposeManager.hl7LabId(null)).isNull();
+    }
+
+    @Test
     void shouldRefuseLab_whenSourceIsNotRenderable() throws Exception {
         // The email renderer, like the eForm PDF packet, renders HL7 labs only.
         recordsOf(DocumentType.LAB, EMAIL_PATIENT, 42);

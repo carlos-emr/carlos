@@ -36,6 +36,7 @@ class MyDateFormatStandardDateUnitTest {
             "'', '', ''",
             "NULL, NULL, NULL",
             "2001, '', 02",
+            "2001, NULL, 02",
             "2001, 02, NULL",
             "FAKE, 02, 02",
             "2001, 2a, 02"})
