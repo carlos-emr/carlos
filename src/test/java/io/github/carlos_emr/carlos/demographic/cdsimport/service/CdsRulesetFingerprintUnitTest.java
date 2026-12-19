@@ -156,7 +156,7 @@ class CdsRulesetFingerprintUnitTest {
         var stalled =
                 new ByteArrayInputStream(new byte[] {1}) {
                     @Override
-                    public int read(byte[] bytes, int offset, int length) {
+                    public synchronized int read(byte[] bytes, int offset, int length) {
                         return pos++ == 0 ? 0 : -1;
                     }
                 };
