@@ -930,12 +930,12 @@ safeguards automatically. Clinics do not need to run a conversion script.
   check its delivery status in Ocean before continuing. If still unsent,
   review and select the intended attachments on that referral.
 
-Vaccination history needs no manual remapping at cutover. If a recorded
-vaccine name has missing or conflicting catalogue codes, both chart views
-and the printout keep the recorded name and date. The classic view groups
-these doses under **Immunizations to verify**. Check the original record
-before relying on that catalogue match. CARLOS does not choose a code for
-a new dose from an uncertain name.
+Vaccination history needs no manual remapping at cutover. Both chart views
+and the printout keep the recorded vaccine name and date even if codes are
+missing or conflicting, or current and retired mappings disagree on the
+preferred vaccine. The classic view groups affected generic names under
+**Immunizations to verify**. Check the original record before relying on
+an uncertain match. CARLOS does not use it to choose a vaccine for a new dose.
 
 CARLOS automatically checks for unconfirmed imported eForm lab attachments and
 pending DHIR submissions at every clinical startup. The import operator
@@ -966,8 +966,8 @@ SELECT
   route can point to a different result if the original route disappeared.
   CARLOS keeps the original number and marks these imported links
   `UNRESOLVED` until confirmed. The count excludes older native CARLOS links
-  with a null source, which retain their existing behavior. A clinic fork's
-  extra `lab_type` column stays in `import_archived_lab_type` for review.
+  with a null source. A clinic fork's extra `lab_type` column stays in
+  `import_archived_lab_type` for review.
   - Both attachment pickers show the original lab number to authorized
     users and label candidates with their source and number. Compare the
     original result with the chart. Select the verified result and uncheck
@@ -979,6 +979,13 @@ SELECT
     the checked imported link. It remains unavailable until confirmed.
     An API revision with an unresolved link rolls back in full, preserving
     the previous form and its attachments.
+  - If several unresolved links on the same form share a lab number, the
+    picker cannot distinguish them. CARLOS stops a copy or an attempt to
+    remove those links together. You can update other attachments on the
+    original form if you leave all those links checked. Compare the original
+    results, providers and dates with the lab team. If a separate form is
+    needed, create one and attach only results you can verify individually.
+    Keep the original for reference.
   - Copying an eForm with an active lab link requires permission to read
     the patient's labs, even when editing only the form text. If the save
     is refused, the original form and its attachments remain intact. Have
@@ -1012,11 +1019,12 @@ SELECT
   A preference under the current name replaces the configured choice only when
   the matching vaccine is available without a picklist name conflict. If the SNOMED
   code or CVC preference differs, CARLOS leaves the choice to the user.
-  A flowsheet keeps its canonical prevention key when using preferred vaccine
-  details. CDS import retains the configured key for the declared Health
-  Canada type so that export can verify it. Existing doses remain visible
-  under their original names, including retired and generic picklist names. Reconcile conflicting mappings with the clinic
-  before clinical use.
+  When one configured type has a unique preferred replacement, the chart
+  and flowsheet show the vaccine details and save the configured type.
+  For example, a dose entered as **Generic influenza** for `Inf` counts
+  toward the flu reminder. CDS import retains the configured key for the
+  declared Health Canada type so that export can verify it. Existing doses
+  keep their recorded names, including retired and generic picklist names.
 
 Populated tables outside the manifest still require review, including
 `SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)
