@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
 import io.github.carlos_emr.carlos.commn.model.ProviderSitePK;
 import io.github.carlos_emr.carlos.commn.model.Site;
+import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.xml.security.utils.resolver.ResourceResolver;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -49,11 +50,17 @@ import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
+import java.util.Objects;
+import javax.sql.DataSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class ContextStartupListener implements jakarta.servlet.ServletContextListener {
     private static final Logger logger = MiscUtils.getLogger();
+    private static final Logger linkCountsLogger = LogManager.getLogger(ContextStartupListener.class.getName() + ".linkCounts");
     private static final CarlosProperties oscarProperties = CarlosProperties.getInstance();
 
     private ClinicalStartupCoordinator clinicalStartup;
@@ -137,13 +144,46 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
     }
 
     void initializeDefaultData(PlatformTransactionManager transactionManager) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        var checks = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             Integer facilityId = ClinicFacilityFallback.ensureAndGetDefaultFacilityId();
             if (io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled()) {
                 createDefaultProgramIfNecessary(facilityId);
             }
             createDefaultSiteIfNecessary();
-        });
+            return resolveImportedLabLinks(SpringUtils.getBean(DataSource.class));
+        }));
+        // Report only committed counts, never patient or registry identifiers.
+        final String message = "Clinical startup unresolved_lab_links={} pending_dhir_submissions={}";
+        if (checks.unresolvedLabs() > 0 || checks.pendingDhir() > 0) {
+            linkCountsLogger.warn(message, checks.unresolvedLabs(), checks.pendingDhir());
+        } else {
+            linkCountsLogger.info(message, checks.unresolvedLabs(), checks.pendingDhir());
+        }
+    }
+
+    private record LinkCounts(long markedLabs, long unresolvedLabs, long pendingDhir) {}
+
+    private static LinkCounts linkCounts(JdbcTemplate jdbc) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT COUNT(CASE WHEN lab_type = '__O19LAB__' THEN 1 END),
+                       COUNT(CASE WHEN lab_type IS NULL THEN 1 END),
+                       (SELECT COUNT(*) FROM DHIRSubmissionLog WHERE LOWER(status) = 'pending')
+                FROM EFormDocs WHERE doctype = 'L' AND deleted IS NULL
+                """, (row, index) -> new LinkCounts(row.getLong(1), row.getLong(2), row.getLong(3))));
+    }
+
+    /** Run after copy verification and before clinical access. A NULL source is never inferred again. */
+    private static LinkCounts resolveImportedLabLinks(DataSource dataSource) {
+        var jdbc = new JdbcTemplate(dataSource);
+        var checks = linkCounts(jdbc);
+        if (checks.markedLabs() > 0) {
+            new ResourceDatabasePopulator(new ClassPathResource("db/o19/resolve-eform-labs.sql")).execute(dataSource);
+            checks = linkCounts(jdbc);
+            if (checks.markedLabs() > 0) {
+                throw new IllegalStateException("Imported eForm lab links still await initialization");
+            }
+        }
+        return checks;
     }
 
     private void requireClinicalAccessOpen() {

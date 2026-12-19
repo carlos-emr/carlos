@@ -143,10 +143,16 @@ historical consultations must remap `serviceId` through
 runs the CLI's ETL driver against clones of the migrated tables. It checks
 content parity, service ID remapping and the reporting grants before and
 after import. Use a disposable server with no existing `o19_import` schema.
-The test uses the fixed staging name from `o19import.STAGING_SCHEMA`
-because the eForm lab expression reads both staged tables, independent of
-the order in which their live copies are populated. See [the operator guide](../../../docs/o19-import-deb.md#tables-from-oscar-stable)
-for the scope of the live copies.
+The test uses the fixed staging name from `o19import.STAGING_SCHEMA` for
+the CLI's P2 width checks, including lowercase and absent routing tables.
+Those checks precede table name normalization. The copy marks only active
+eForm lab links with `__O19LAB__` through P7 verification. On first clinical
+startup, [the resolution query](../../../src/main/resources/db/o19/resolve-eform-labs.sql)
+uses the completed live tables to assign a unique source for the form's
+patient or leave the link unresolved. A later startup never infers a source
+for a NULL link, even if the patient's routes have changed. See
+[the operator guide](../../../docs/o19-import-deb.md#check-for-exceptions-before-cutover)
+for the aggregate counts logged at startup.
 
 ### Columns from other OSCAR lines: `adaptive` and `held`
 

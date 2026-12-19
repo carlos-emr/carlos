@@ -89,6 +89,7 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                     self.assertFalse(entry.get("replace_seed"))
             self.assertEqual(profile["TABLES"]["consultationRequestsArchive"]["fk_remap"],
                              {"serviceId": "consultationServices"})
+            self.assertEqual(profile["TABLES"]["EFormDocs"]["value_exprs"], overlay.VALUE_EXPRS["EFormDocs"])
 
     def test_stable_tables_require_a_live_target_and_cannot_override_the_baseline(self):
         generator = load_generator()

@@ -94,7 +94,7 @@ public class CVCImmunization extends AbstractModel<Integer> {
     }
 
     public boolean isGeneric() {
-        return generic;
+        return Boolean.TRUE.equals(generic);
     }
 
     public void setGeneric(boolean generic) {

@@ -67,6 +67,12 @@
                 level="info" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
+        <!-- Show the two aggregate counts at startup, including zero. Keep the
+             rest of the listener at the root level because it logs site details. -->
+        <Logger name="io.github.carlos_emr.carlos.utility.ContextStartupListener.linkCounts"
+                level="info" additivity="false">
+            <AppenderRef ref="Console"/>
+        </Logger>
         <!-- A committed phone correction logs only its table, field and fix. -->
         <Logger name="io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao" level="info" additivity="false">
             <AppenderRef ref="Console"/>

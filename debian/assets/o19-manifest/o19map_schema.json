@@ -2,7 +2,7 @@
  "format": 6,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+f7180553",
+ "SCHEMA_MAP_VERSION": "o19map-11+5db81569",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -353,7 +353,7 @@
     "lab_type": "document_no"
    },
    "value_exprs": {
-    "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN (SELECT MIN(UPPER(r.`lab_type`)) FROM `o19_import`.`eform_data` ef JOIN `o19_import`.`patientLabRouting` r ON r.`demographic_no` = ef.`demographic_no` WHERE ef.`fdid` = s.`fdid` AND r.`lab_no` = s.`document_no` AND UPPER(r.`lab_type`) IN ('HL7','MDS','CML','BCP') HAVING COUNT(DISTINCT UPPER(r.`lab_type`)) = 1) END"
+    "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END"
    }
   },
   "EFormReportTool": {
@@ -24863,10 +24863,29 @@
   "rMenB"
  ],
  "PRIMITIVE_COLUMNS": {
+  "AppointmentSearch": [
+   "active"
+  ],
+  "CVCImmunization": [
+   "ispa",
+   "versionId"
+  ],
+  "CVCMedication": [
+   "isBrand",
+   "versionId"
+  ],
   "Consent": [
    "deleted",
    "explicit",
    "optout"
+  ],
+  "EFormDocs": [
+   "document_no",
+   "fdid"
+  ],
+  "PreventionReport": [
+   "active",
+   "archived"
   ],
   "admission": [
    "admission_from_transfer",
@@ -26734,7 +26753,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+4f3e0784",
+   "SCHEMA_MAP_VERSION": "o19map-11+ec6fd4ea",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27083,7 +27102,7 @@
       "lab_type": "document_no"
      },
      "value_exprs": {
-      "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN (SELECT MIN(UPPER(r.`lab_type`)) FROM `o19_import`.`eform_data` ef JOIN `o19_import`.`patientLabRouting` r ON r.`demographic_no` = ef.`demographic_no` WHERE ef.`fdid` = s.`fdid` AND r.`lab_no` = s.`document_no` AND UPPER(r.`lab_type`) IN ('HL7','MDS','CML','BCP') HAVING COUNT(DISTINCT UPPER(r.`lab_type`)) = 1) END"
+      "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END"
      }
     },
     "EFormReportTool": {
@@ -61126,10 +61145,29 @@
     "student"
    ],
    "PRIMITIVE_COLUMNS": {
+    "AppointmentSearch": [
+     "active"
+    ],
+    "CVCImmunization": [
+     "ispa",
+     "versionId"
+    ],
+    "CVCMedication": [
+     "isBrand",
+     "versionId"
+    ],
     "Consent": [
      "deleted",
      "explicit",
      "optout"
+    ],
+    "EFormDocs": [
+     "document_no",
+     "fdid"
+    ],
+    "PreventionReport": [
+     "active",
+     "archived"
     ],
     "admission": [
      "admission_from_transfer",

@@ -758,6 +758,10 @@ gate has no override.
    contacts UI. Each row names both values; restore any the clinic wants
    by adding the key to `/etc/carlos-emr/carlos.properties` yourself.
 
+   Check the [clinical startup counts](#check-for-exceptions-before-cutover)
+   after the restart. They identify any lab links or registry requests that
+   need attention before clinical use.
+
    **Confirm the clinic’s site-access policy before clinical use.** An active
    `multisites` entry in OSCAR’s `oscar.properties` appears in the reviewed
    fragment for Ontario and BC. When OSCAR used `on`, `yes` or `true`
@@ -864,7 +868,8 @@ gate has no override.
    does not waive it; and it is asked only of the copies the import owns,
    which nothing in the application writes — the live tables were verified
    at P7 and, by step 4, the EMR has been started (its startup writes
-   `site`, `providersite`, `ProviderPreference` and audit rows) and
+   `site`, `providersite`, `ProviderPreference` and audit rows and resolves
+   imported eForm lab links) and
    reviewed, so re-measuring them here would refuse every cleanup that
    followed these steps in order.
 
@@ -888,6 +893,13 @@ only named live columns on reportable tables, even before import. On a
 manually provisioned host, [refresh the grants](query-by-example-least-privilege.md#deployment)
 before import. Reports on those tables should list the live columns they use.
 
+CDS export accepts the six reviewed preservation fields with their expected
+definitions and reads only native vaccine fields. Other schema differences,
+including additional clinic fields, can still stop export with
+`CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW` or
+`CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. Review the indicated schema
+before relying on CDS export. Keep the original and archived values intact.
+
 **Rollback after a completed import.** A package-only downgrade can expose
 preserved data when an older package refreshes reporting grants. Follow the
 [reporting rollback procedure](query-by-example-least-privilege.md#rollback)
@@ -895,22 +907,36 @@ before changing versions on an imported database.
 
 ### Check for exceptions before cutover
 
-The importer resolves unambiguous lab links automatically. The
-`carlos-ctl` 1.5.2 import report does not count unresolved links or
-pending registry submissions. After the copy and before clinical use, the
-import operator can check both on the target database with one read-only
-query. If both counts are zero, neither check requires chart review.
+On the first successful clinical startup after verification, CARLOS resolves
+imported lab links against the patient's routes. It reports two counts in
+the service journal at every clinical startup. The import operator can
+find the latest line with
+
+```sh
+sudo journalctl -u carlos-emr -b --grep='Clinical startup unresolved_lab_links=' -n 1
+```
+
+Check that the timestamp belongs to the post-import restart. If both counts
+are zero, neither check requires chart review. A missing line is not a zero.
+Confirm that clinical startup completed. This read-only query on the target
+database also gives the counts. A nonzero `awaiting_startup` means the
+imported links have not finished processing. Keep the clinic offline and
+investigate the startup logs.
 
 ```sql
 SELECT
+    (SELECT COUNT(*) FROM EFormDocs
+     WHERE doctype = 'L' AND deleted IS NULL AND lab_type = '__O19LAB__') AS awaiting_startup,
     (SELECT COUNT(*) FROM EFormDocs
      WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL) AS unresolved_lab_links,
     (SELECT COUNT(*) FROM DHIRSubmissionLog
      WHERE LOWER(status) = 'pending') AS pending_dhir_submissions;
 ```
 
-- For an active eForm lab link, the copy looks up the owner in
-  `eform_data` and the patient's routes in `patientLabRouting`. Only one
+- The copy marks each active eForm lab link with `__O19LAB__` through
+  verification. At startup CARLOS replaces that marker once with a source
+  or `NULL`, using the owner in `eform_data` and the patient's routes in
+  `patientLabRouting`. Only one
   distinct supported source (HL7, MDS, CML or BCP) may match that lab number.
   If `unresolved_lab_links` is positive, reconcile the affected links in the
   chart before printing or revising a form through the API.
@@ -945,8 +971,10 @@ SELECT
   code or CVC preference differs, CARLOS leaves the choice to the user.
   CDS import uses the same choices. It matches the preferred vaccine by
   SNOMED ID even if the picklist name differs from the Health Canada type.
-  Without a unique eligible match, it keeps the configured name.
-  Reconcile conflicting mappings with the clinic before clinical use.
+  Without a unique eligible match, it keeps the configured name. Existing
+  records remain visible under their stored name when new entries use a
+  different picklist name. Reconcile conflicting mappings with the clinic
+  before clinical use.
 
 Populated tables outside the manifest still require review, including
 `SystemPreferences`. CARLOS derives its [clinic settings](#clinic-settings)

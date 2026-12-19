@@ -953,6 +953,8 @@ JAVA_ROOT = REPO_ROOT / "src" / "main" / "java"
 #: chart's notes pane answering HTTP 500.
 _TABLE_RE = re.compile(
     r"@(?:jakarta\.persistence\.)?Table\s*\(\s*name\s*=\s*\"([^\"]+)\"")
+_DEFAULT_ENTITY_RE = re.compile(
+    r"@(?:jakarta\.persistence\.)?Entity\s+public\s+class\s+(\w+)\b")
 _PRIMITIVE = r"boolean|byte|short|int|long|float|double|char"
 #: a field declaration whose Java type is a PRIMITIVE. `String`, the
 #: boxed types and every entity reference are deliberately absent,
@@ -960,6 +962,10 @@ _PRIMITIVE = r"boolean|byte|short|int|long|float|double|char"
 _PRIMITIVE_FIELD_RE = re.compile(
     r"(?:private|protected|public)\s+(?:final\s+)?"
     r"(?:" + _PRIMITIVE + r")\s+(\w+)\s*[;=]")
+# CVCImmunization.ispa has package access. Anchoring a bare type at the
+# start of a line avoids treating static and transient members as columns.
+_PACKAGE_FIELD_RE = re.compile(
+    r"^[ \t]*(?:" + _PRIMITIVE + r")\s+(\w+)\s*[;=]", re.MULTILINE)
 #: a GETTER whose return type is a primitive. CARLOS mixes field access
 #: and PROPERTY access: `CaseManagementNote` annotates its getters, so
 #: its fields carry no `@Column` at all and the field name is not the
@@ -1110,7 +1116,7 @@ def _depths(text: str) -> List[int]:
     return out
 
 
-def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
+def scan_primitive_columns(java_root: Path, ov_schema=None) -> Dict[str, List[str]]:
     """{table (as the entity spells it): [column, ...]} for every column
     a CARLOS JPA entity maps to a JAVA PRIMITIVE.
 
@@ -1128,8 +1134,8 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
     Deliberately conservative, because a column wrongly included would
     have the import write a type zero where the clinic meant NULL:
 
-    * only a file with exactly ONE `@Table` is read -- an inner entity
-      class would make the field-to-table attribution a guess;
+    * require one named `@Table`, or a reviewed stable table mapped by
+      one plain `@Entity` using its class name as the default table;
     * only declarations at CLASS BODY depth count, so a local variable
       inside a method cannot be mistaken for a field (`boolean matches
       = ...` in an `equals` override is the shape that would);
@@ -1139,13 +1145,26 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
       getter over a boxed field says nothing about what the column may
       hold;
     * a column name the CARLOS schema does not carry is dropped by the
-      caller.
-
-    A column missed here is no worse than today's behaviour."""
+      caller."""
+    if ov_schema is None:
+        ov_schema = load_module(Path(__file__).with_name("overrides_schema.py"))
+    reviewed = set().union(*ov_schema.STABLE_COPY_TABLES.values())
     out: Dict[str, List[str]] = {}
     for path in sorted(java_root.rglob("*.java")):
         text = path.read_text(encoding="utf-8", errors="replace")
         tables = _TABLE_RE.findall(text)
+        package_fields = []
+        if not tables and path.stem in reviewed:
+            # A new default mapping must not change NULL handling in any
+            # unrelated table. Reject renamed, nested or ambiguous entities.
+            code = _blank_literals(text)
+            entity = _DEFAULT_ENTITY_RE.search(code)
+            if (not entity or entity.group(1) != path.stem or "{" in code[:entity.start()]
+                    or re.search(r"@(?:jakarta\.persistence\.)?Table\b", code)
+                    or len(re.findall(r"@(?:jakarta\.persistence\.)?Entity\b", code)) != 1):
+                continue
+            tables = [path.stem]
+            package_fields = list(_PACKAGE_FIELD_RE.finditer(code))
         if len(tables) != 1:
             continue
         depths = _depths(text)
@@ -1159,7 +1178,7 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
             cut = max(head.rfind(";"), head.rfind("}"), head.rfind("{"))
             return head[cut + 1:]
 
-        for m in _PRIMITIVE_FIELD_RE.finditer(text):
+        for m in list(_PRIMITIVE_FIELD_RE.finditer(text)) + package_fields:
             # depth 1 is the class body: depth 0 is outside the class and
             # depth 2+ is inside a method, a constructor or an initializer
             if depths[m.start()] != 1:
@@ -3889,7 +3908,7 @@ def main() -> int:
         oscar, ov_schema, install_objects, province_install_tables(oscar))
     # read before the profiles: the adaptive rulings mark the columns an
     # entity reads as a primitive, and the manifest ships the same scan
-    primitive_scan = scan_primitive_columns(JAVA_ROOT)
+    primitive_scan = scan_primitive_columns(JAVA_ROOT, ov_schema)
     profiles = {p: build_profile(oscar, p, ov_schema, history["origin"],
                                  o19_schemas[p], primitive_scan)
                 for p in PROVINCES}

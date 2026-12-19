@@ -835,7 +835,7 @@ B3_COLUMNS = {
 # invisible to the comparison, and neither @JoinColumn nor the O19
 # .hbm.xml mappings are read. "No mismatches" is a statement about what
 # was compared. Re-run it when curating this file.
-# The lab source below is derived from document_no. A fork's unrelated
+# Reserve the derived lab source as a second use of document_no. A fork's
 # EFormDocs.lab_type remains an unmapped source column for archival.
 RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
 
@@ -1040,20 +1040,12 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
-    # V1.0.43 ran on the empty target. Resolve from the complete staging
-    # snapshot (o19import.STAGING_SCHEMA) so both the copy and its parity
-    # check see the same routes, independent of target table copy order.
-    # Only an active lab with one distinct supported source for THIS
-    # form's patient gets a source. An unresolved attachment needs review.
+    # V1.0.43 ran on the empty target. Width checks precede table name
+    # normalization, and a dump can lack either routing table. Mark only
+    # active lab links through copy and parity. Clinical startup consumes
+    # this reserved value once, using the complete, normalized target.
     "EFormDocs": {
-        "lab_type": (
-            "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN ("
-            "SELECT MIN(UPPER(r.`lab_type`)) FROM `o19_import`.`eform_data` ef "
-            "JOIN `o19_import`.`patientLabRouting` r ON r.`demographic_no` = ef.`demographic_no` "
-            "WHERE ef.`fdid` = s.`fdid` AND r.`lab_no` = s.`document_no` "
-            "AND UPPER(r.`lab_type`) IN ('HL7','MDS','CML','BCP') "
-            "HAVING COUNT(DISTINCT UPPER(r.`lab_type`)) = 1) END"
-        ),
+        "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END",
     },
     # Every imported patient belongs to CARLOS (program index zero).
     # Historical program references in notes and admissions are separate.

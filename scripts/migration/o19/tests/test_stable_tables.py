@@ -15,6 +15,7 @@ from carlos_ctl import o19etl, o19import, o19map_schema, o19roles, reporting
 
 DDL = Path(__file__).resolve().parents[1] / "fixtures/stable-tables.sql"
 GRANTS = Path(__file__).resolve().parents[4] / "src/main/resources/db/reporting/carlos_report_grants.sql"
+LAB_RESOLUTION = Path(__file__).resolve().parents[4] / "src/main/resources/db/o19/resolve-eform-labs.sql"
 
 # One synthetic row per table. Keep related ids distinct so that a swapped
 # column or a missing consultation-service remap shows up in the joins.
@@ -116,6 +117,9 @@ class TestStableTableImport(unittest.TestCase):
                    "src_schema": src, "target_db": dst, "archive_schema": archive, "province": province,
                    "state_dir": state_dir, "report": mock.Mock(), "accepted": set(),
                    "admin_user": "fixtureadmin", "dev_target": True}
+            # P2 sees the real spellings, before P4 normalizes staging.
+            staged = {name.lower(): name for name in o19etl.introspect_columns(self.query, src)}
+            self.assertEqual(o19import.preflight_width_problems(ctx, staged, [], set()), [])
             o19etl.run_etl(ctx, self.fail)
 
     def check_grants(self, dst, user, stable, reporter):
@@ -140,9 +144,10 @@ class TestStableTableImport(unittest.TestCase):
         src = self.database("latin1", o19import.STAGING_SCHEMA)
         self.query(f"USE {src};\n" + DDL.read_text(encoding="utf-8") + ROWS)
         source = o19etl.introspect_columns(self.query, src)
-        for province, env in (("on", "CARLOS_TEST_O19_REFERENCE_DB"),
-                              ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB")):
-            with self.subTest(province=province):
+        for province, env, routing in (("on", "CARLOS_TEST_O19_REFERENCE_DB", "normal"),
+                                       ("bc", "CARLOS_TEST_O19_REFERENCE_BC_DB", "lowercase"),
+                                       ("on", "CARLOS_TEST_O19_REFERENCE_DB", "absent")):
+            with self.subTest(province=province, routing=routing):
                 reference = os.environ[env]
                 self.assertRegex(reference, r"^[A-Za-z0-9_]+$")
                 o19map_schema.bind(province)
@@ -173,6 +178,11 @@ class TestStableTableImport(unittest.TestCase):
                 grant = f"USE {dst}; SET @carlos_report_user = '{user}';\n" + GRANTS.read_text(encoding="utf-8")
                 self.query(grant)
                 self.assertEqual(reporter("SELECT * FROM CVCImmunization LIMIT 0", dst), [])
+                if routing == "lowercase":
+                    self.query(f"RENAME TABLE {src}.EFormDocs TO {src}.eformdocs, "
+                               f"{src}.patientLabRouting TO {src}.patientlabrouting")
+                elif routing == "absent":
+                    self.query(f"RENAME TABLE {src}.patientLabRouting TO {self.database()}.patientLabRouting")
                 self.copy(src, dst, archive, province)
                 self.check_grants(dst, user, stable, reporter)
                 self.query(grant)
@@ -183,21 +193,23 @@ class TestStableTableImport(unittest.TestCase):
                                             f"JOIN {dst}.consultationRequestExtArchive e "
                                             "ON e.consultationRequestArchiveId = a.Id"), [["99", "Demo"]])
                 self.assertEqual(self.query(f"SELECT id, IFNULL(lab_type, '-') FROM {dst}.EFormDocs ORDER BY id"),
-                                 [["9", "-"], ["10", "HL7"], ["11", "-"], ["12", "-"], ["13", "-"]])
+                                 [["9", "-"], ["10", "__O19LAB__"], ["11", "__O19LAB__"],
+                                  ["12", "__O19LAB__"], ["13", "-"]])
+                # Hibernate maps these nullable OSCAR columns to primitives.
+                # Leave the nullable Boolean wrapper generic untouched.
+                self.assertEqual(self.query(f"SELECT versionId, ispa, generic IS NULL FROM {dst}.CVCImmunization"),
+                                 [["0", "0", "1"]])
+                self.assertEqual(self.query(f"SELECT versionId, isBrand FROM {dst}.CVCMedication"), [["0", "0"]])
+                self.assertEqual(self.query(f"SELECT active, archived FROM {dst}.PreventionReport"), [["0", "0"]])
                 self.assertEqual(self.query(f"SELECT oscarName, cvcSnomedId FROM {dst}.CVCMapping"), [["Flu", "123"]])
                 self.assertEqual(self.query(f"SELECT displayName, import_archived_route FROM {dst}.CVCImmunization"),
                                  [["Example", "IM"]])
                 self.assertEqual(self.query(f"SELECT preventionId, status, clientRequestId, response, "
                                             f"import_archived_contentLocation FROM {dst}.DHIRSubmissionLog"),
                                  [["44", "pending", "request-7", "ok", "demo"]])
-                # The cutover check counts only active, unresolved lab links
-                # and carries uncertain registry outcomes through for review.
-                self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
-                                            "WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL), "
-                                            f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
-                                            "WHERE LOWER(status) = 'pending')"), [["2", "1"]])
+                source = o19etl.introspect_columns(self.query, src)
                 target = o19etl.introspect_columns(self.query, dst)
-                copied = [t for t in tables if o19map_schema.TABLES[t]["class"] == "copy"]
+                copied = [t for t in tables if t in source and o19map_schema.TABLES[t]["class"] == "copy"]
                 for table in copied:
                     self.assertEqual(self.query(f"SELECT COUNT(*) FROM {dst}.{table}"),
                                      self.query(f"SELECT COUNT(*) FROM {src}.{table}"), table)
@@ -206,3 +218,17 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(len(checked), len(copied))
                 self.assertFalse([line for line in checked if line.startswith(o19etl.UNCHECKED_PREFIX)])
+                # The first clinical startup follows P7 verification. Subsequent
+                # starts must never infer a source after a routing change.
+                sql = LAB_RESOLUTION.read_text(encoding="utf-8")
+                self.query(sql, dst)
+                source_type = "-" if routing == "absent" else "HL7"
+                self.assertEqual(self.query(f"SELECT id, IFNULL(lab_type, '-') FROM {dst}.EFormDocs ORDER BY id"),
+                                 [["9", "-"], ["10", source_type], ["11", "-"], ["12", "-"], ["13", "-"]])
+                self.query(f"DELETE FROM {dst}.patientLabRouting WHERE id = 4")
+                self.query(sql, dst)
+                self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
+                                            "WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL), "
+                                            f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
+                                            "WHERE LOWER(status) = 'pending')"),
+                                 [["3" if routing == "absent" else "2", "1"]])
