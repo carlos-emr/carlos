@@ -453,7 +453,7 @@ async function antenatalChecks(browser) {
             title: 'Record', license: 'LicenseRef-Clinical-Instrument-Review', fields, actions, pages},
         context: {...context, pageNumber: 1, pageUrls: ['/first', '/second'], geometry, scores, reportAction: 'preview'},
         record: {birth: '01/02/1990', start: '29/02/2024', visit: '03/04/2024', weight: '64', height: '160',
-            score: '7', mass: '3', unit: 'kg'}, images: {}, readOnly: false
+            score: '7', count: '4', mass: '3', unit: 'kg'}, images: {}, readOnly: false
     };
     const requests = [];
     const {page, close, dialogs, submit} = await mount(browser, payload, {xhr: route => {
@@ -479,6 +479,19 @@ async function antenatalChecks(browser) {
     assert.equal(requests[0].nativeSelection, 'scores');
     assert.deepEqual(JSON.parse(requests[0].nativePatch), patch);
     assert.equal(await get('score').inputValue(), '7');
+    await get('count').fill('0');
+    await get('count').blur();
+    assert.equal(await get('score').inputValue(), '0');
+    await get('count').fill('');
+    await get('count').blur();
+    assert.equal(await get('score').inputValue(), '', 'Erasing the only answer clears the calculated score');
+    await get('flag').selectOption('No');
+    assert.equal(await get('score').inputValue(), '0');
+    await get('flag').selectOption('');
+    assert.equal(await get('score').inputValue(), '');
+    await get('count').fill('004');
+    await get('count').blur();
+    assert.equal(await get('score').inputValue(), '7', 'Undo restores the imported score');
     await get('count').fill('3');
     await get('count').blur();
     assert.equal(await get('score').inputValue(), '2');

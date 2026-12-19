@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** EPDS has four controls per nullable integer, not four independent checkbox columns. */
@@ -30,7 +31,8 @@ final class NativeAntenatalScreening {
     private NativeAntenatalScreening() {}
 
     private static final String EPDS = "ar2_EPDSscore";
-    private static final String TWEAK = "pg1_tweakScore_2";
+    private static final String TWEAK_COLUMN = "pg1_tweakScore";
+    private static final String TWEAK = TWEAK_COLUMN + "_2";
     private static final String DRINKS = "ar2_tweakT";
     private static final List<String> QUESTIONS = List.of("ar2_tweakW", "ar2_tweakE", "ar2_tweakA", "ar2_tweakK");
     static final Set<String> OUTPUTS = Set.of(EPDS, TWEAK);
@@ -67,11 +69,37 @@ final class NativeAntenatalScreening {
 
     private static String epds(int number) { return "ar2_EPDS" + number; }
 
-    static boolean valid(String key, String value) {
+    private record Total(int points, int answered) {
+        String text(String blank) {
+            return answered == 0 ? blank : Integer.toString(points);
+        }
+
+        boolean consistent(String stored, int size) {
+            // Older charts may contain a summary without the individual answers.
+            return answered < size || Integer.toString(points).equals(stored);
+        }
+    }
+
+    static boolean validStored(String key, String value, Map<String, String> raw) {
         if (value == null || value.isEmpty()) return true;
-        if (EPDS.equals(key)) return value.matches("[0-9]|[12][0-9]|30");
-        if (TWEAK.equals(key)) return value.matches("[0-7]");
-        if (!DRINKS.equals(key)) return true;
+        if (CODES.containsKey(key)) return value.matches("[0-3]");
+        if (QUESTIONS.contains(key)) return "Yes".equalsIgnoreCase(value) || "No".equalsIgnoreCase(value);
+        if (DRINKS.equals(key)) return validDrinks(value);
+        try {
+            if (EPDS.equals(key)) {
+                return value.matches("[0-9]|[12][0-9]|30") && epdsTotal(raw).consistent(value, GROUPS.size());
+            }
+            if (TWEAK_COLUMN.equals(key) || TWEAK.equals(key)) {
+                return value.matches("[0-7]") && tweakTotal(raw).consistent(value, QUESTIONS.size() + 1);
+            }
+            return true;
+        } catch (IllegalArgumentException invalidAnswer) {
+            return false;
+        }
+    }
+
+    private static boolean validDrinks(String value) {
+        if (value == null || value.isEmpty()) return true;
         if (!value.matches("[0-9]+")) return false;
         try {
             return Integer.parseInt(value) >= 0;
@@ -81,65 +109,119 @@ final class NativeAntenatalScreening {
     }
 
     /** Only an edit to the source questions can change an imported score. Verify any browser total independently. */
-    static void apply(Map<String, String> edits, Map<String, String> candidate) {
-        boolean epdsChanged = false;
+    static void apply(Map<String, String> edits, Map<String, String> original, Map<String, String> candidate) {
+        if (edits.containsKey(TWEAK_COLUMN) && !validStored(TWEAK_COLUMN, candidate.get(TWEAK_COLUMN), candidate)) {
+            throw new IllegalArgumentException("Review the TWEAK total against the recorded answers");
+        }
+        applyEpds(edits, candidate);
+        applyTweak(edits, original, candidate);
+    }
+
+    private static void applyEpds(Map<String, String> edits, Map<String, String> candidate) {
+        boolean touched = false;
+        boolean changed = false;
         for (int i = 0; i < GROUPS.size(); i++) {
             var keys = GROUPS.get(i);
             if (keys.stream().noneMatch(edits::containsKey)) continue;
-            epdsChanged = true;
-            String answer = null;
+            touched = true;
             String name = epds(i + 1);
-            for (var key : keys) {
-                if (!edits.containsKey(key)) continue;
-                String value = edits.get(key);
-                if ("on".equals(value) && answer == null) answer = CODES.get(key);
-                else if (!"".equals(value)) throw new IllegalArgumentException("Conflicting screening choices");
-            }
-            // A sparse unchecked post for an already-unchecked answer must not erase a different stored choice.
             String old = candidate.get(name);
-            if (answer != null || keys.stream().anyMatch(k -> edits.containsKey(k) && CODES.get(k).equals(old))) {
+            String answer = answer(edits, keys, old);
+            if (!Objects.equals(answer, old)) {
                 candidate.put(name, answer);
-            } else if (old != null && !old.matches("[0-3]")) {
-                throw new IllegalArgumentException("Choose a replacement for the unrecognized EPDS answer");
+                changed = true;
             }
         }
-        if (epdsChanged) {
-            int total = 0;
-            for (int i = 1; i <= GROUPS.size(); i++) {
-                String value = candidate.get(epds(i));
-                if (value == null) continue;
-                if (!value.matches("[0-3]")) throw new IllegalArgumentException("Unrecognized EPDS answer");
-                total += Integer.parseInt(value);
-            }
-            score(edits, candidate, EPDS, EPDS, total);
-        } else if (edits.containsKey(EPDS)) throw new IllegalArgumentException("EPDS answers unchanged");
+        if (!changed) {
+            verifyUnchanged(edits, EPDS, candidate.get(EPDS), touched);
+            return;
+        }
+        score(edits, candidate, EPDS, EPDS, epdsTotal(candidate).text(null));
+    }
 
-        if (edits.containsKey(DRINKS) || QUESTIONS.stream().anyMatch(edits::containsKey)) {
-            var drinks = candidate.get(DRINKS);
-            if (!valid(DRINKS, drinks)) throw new IllegalArgumentException("Invalid drink count");
-            int total = 0;
-            if (drinks != null && !drinks.isEmpty()) {
-                int count = Integer.parseInt(drinks);
-                if (count > 2) total = 2;
-                if (edits.containsKey(DRINKS)) candidate.put(DRINKS, Integer.toString(count));
-            } else if (edits.containsKey(DRINKS)) candidate.put(DRINKS, null);
-            for (var key : QUESTIONS) {
-                var value = candidate.get(key);
-                if ("Yes".equalsIgnoreCase(value)) total += weight(key);
-                else if (value != null && !value.isEmpty() && !"No".equalsIgnoreCase(value)) {
-                    throw new IllegalArgumentException("Unrecognized TWEAK answer");
-                }
+    private static Total epdsTotal(Map<String, String> candidate) {
+        int total = 0;
+        int answered = 0;
+        for (int i = 1; i <= GROUPS.size(); i++) {
+            String value = candidate.get(epds(i));
+            if (value == null) continue;
+            if (!value.matches("[0-3]")) throw new IllegalArgumentException("Unrecognized EPDS answer");
+            answered++;
+            total += Integer.parseInt(value);
+        }
+        // A zero-valued choice is an answer. An empty set of choices has no score.
+        return new Total(total, answered);
+    }
+
+    private static String answer(Map<String, String> edits, Set<String> keys, String old) {
+        String selected = null;
+        for (var key : keys) {
+            if (!edits.containsKey(key)) continue;
+            String value = edits.get(key);
+            if ("on".equals(value) && selected == null) selected = CODES.get(key);
+            else if (!"".equals(value)) throw new IllegalArgumentException("Conflicting screening choices");
+        }
+        if (selected != null) return selected;
+        if (old != null && !old.matches("[0-3]")) {
+            throw new IllegalArgumentException("Choose a replacement for the unrecognized EPDS answer");
+        }
+        // A sparse unchecked post for a different radio must not erase the stored choice.
+        return keys.stream().anyMatch(k -> edits.containsKey(k) && CODES.get(k).equals(old)) ? null : old;
+    }
+
+    private static void applyTweak(Map<String, String> edits, Map<String, String> original,
+                                   Map<String, String> candidate) {
+        boolean touched = edits.containsKey(DRINKS) || QUESTIONS.stream().anyMatch(edits::containsKey);
+        var drinks = candidate.get(DRINKS);
+        if (edits.containsKey(DRINKS)) {
+            if (!validDrinks(drinks)) throw new IllegalArgumentException("Invalid drink count");
+            drinks = drinks == null || drinks.isEmpty() ? null : Integer.toString(Integer.parseInt(drinks));
+            candidate.put(DRINKS, drinks);
+        }
+        boolean changed = !Objects.equals(drinks, original.get(DRINKS));
+        for (var key : QUESTIONS) {
+            if (!edits.containsKey(key)) continue;
+            var old = original.get(key);
+            if (Objects.toString(old, "").equalsIgnoreCase(Objects.toString(candidate.get(key), ""))) {
+                candidate.put(key, old);
+            } else {
+                changed = true;
             }
-            score(edits, candidate, TWEAK, "pg1_tweakScore", total);
-        } else if (edits.containsKey(TWEAK)) throw new IllegalArgumentException("TWEAK answers unchanged");
+        }
+        if (!changed) {
+            verifyUnchanged(edits, TWEAK, candidate.get(TWEAK_COLUMN), touched);
+            return;
+        }
+        // The legacy TWEAK output is a text column, unlike the nullable EPDS integer.
+        score(edits, candidate, TWEAK, TWEAK_COLUMN, tweakTotal(candidate).text(""));
+    }
+
+    private static Total tweakTotal(Map<String, String> candidate) {
+        String drinks = candidate.get(DRINKS);
+        if (!validDrinks(drinks)) throw new IllegalArgumentException("Invalid drink count");
+        int answered = drinks != null && !drinks.isEmpty() ? 1 : 0;
+        int total = answered > 0 && Integer.parseInt(drinks) > 2 ? 2 : 0;
+        for (var key : QUESTIONS) {
+            var value = candidate.get(key);
+            if (value == null || value.isEmpty()) continue;
+            answered++;
+            if ("Yes".equalsIgnoreCase(value)) total += weight(key);
+            else if (!"No".equalsIgnoreCase(value)) throw new IllegalArgumentException("Unrecognized TWEAK answer");
+        }
+        return new Total(total, answered);
+    }
+
+    private static void verifyUnchanged(Map<String, String> edits, String key, String stored, boolean touched) {
+        if (edits.containsKey(key) && (!touched || !Objects.toString(stored, "").equals(edits.get(key)))) {
+            throw new IllegalArgumentException("Screening answers unchanged");
+        }
     }
 
     private static void score(Map<String, String> edits, Map<String, String> candidate,
-                              String key, String column, int total) {
-        var score = Integer.toString(total);
-        if (edits.containsKey(key) && !score.equals(edits.get(key))) {
+                              String key, String column, String value) {
+        if (edits.containsKey(key) && !Objects.toString(value, "").equals(edits.get(key))) {
             throw new IllegalArgumentException("Screening total differs from recorded answers");
         }
-        candidate.put(column, score);
+        candidate.put(column, value);
     }
 }

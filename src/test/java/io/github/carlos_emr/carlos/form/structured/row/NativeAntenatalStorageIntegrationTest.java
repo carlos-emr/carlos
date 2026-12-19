@@ -65,6 +65,15 @@ class NativeAntenatalStorageIntegrationTest {
             assertEquals("2", latest.get("ar2_EPDS4"));
             assertEquals("2", latest.get("ar2_EPDSscore"));
             assertEquals("untouched", latest.get("pg3_comment1"));
+            var edit = new NativeRowSnapshot(form, 22, second, second, latest, Map.of(), false, false, Map.of(), 2);
+            var noAnswers = edit.apply(fields, Map.of("ar2_EPDS4_3", "", "ar2_tweakW", "", "ar2_tweakT", ""), "18");
+            int third = store.append(22, store.latest(22, true), noAnswers);
+            var cleared = store.read(22, third, false);
+            assertNull(cleared.get("ar2_EPDS4"));
+            assertNull(cleared.get("ar2_EPDSscore"));
+            assertNull(cleared.get("ar2_tweakT"));
+            assertEquals("", cleared.get("pg1_tweakScore"));
+            assertEquals(latest, store.read(22, second, false));
             assertEquals(raw, store.read(22, first, false));
             assertThrows(SecurityException.class, () -> store.read(23, second, false));
             connection.rollback();

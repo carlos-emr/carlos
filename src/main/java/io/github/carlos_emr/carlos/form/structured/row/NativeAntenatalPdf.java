@@ -112,6 +112,9 @@ final class NativeAntenatalPdf {
 
     static String answer(NativeRowSnapshot row, NativeRowForm.Column column) throws IOException {
         String value = row.raw().get(column.name());
+        if (row.form().screening() && !NativeAntenatalScreening.validStored(column.name(), value, row.raw())) {
+            throw new IOException("Review antenatal screening answers and totals before printing");
+        }
         if (value == null || value.isBlank()) return "";
         if ("date".equals(column.type())) return row.displayDate(value);
         if ("tinyint(1)".equals(column.type())) {
@@ -120,9 +123,6 @@ final class NativeAntenatalPdf {
                 case "1" -> "Yes";
                 default -> throw new IOException("Review unrecognized antenatal checkbox before printing");
             };
-        }
-        if ("int(1)".equals(column.type()) && !value.matches("[0-3]")) {
-            throw new IOException("Review unrecognized screening score before printing");
         }
         return value;
     }

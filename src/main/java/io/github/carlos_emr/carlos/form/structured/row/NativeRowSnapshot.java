@@ -153,7 +153,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                 values.put(key, shown);
                 if (!validAmount(form, key, shown)
                         || form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, shown)
-                        || form.screening() && !NativeAntenatalScreening.valid(key, shown)
+                        || form.screening() && !NativeAntenatalScreening.validStored(key, shown, raw)
                         || form.growth() && !NativeGrowthWorkflow.valid(key, shown)
                         || form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
                         || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
@@ -296,7 +296,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         if (form == NativeRowForm.CHF) NativeObservationWorkflow.checkRevisions(edits, candidate);
         if (form.screening()) {
-            NativeAntenatalScreening.apply(edits, candidate);
+            NativeAntenatalScreening.apply(edits, raw, candidate);
         } else {
             for (var group : form.groups()) {
                 if (group.stream().anyMatch(edits::containsKey)

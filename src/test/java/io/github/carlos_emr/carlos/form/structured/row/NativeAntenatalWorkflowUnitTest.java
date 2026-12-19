@@ -207,6 +207,83 @@ class NativeAntenatalWorkflowUnitTest {
         assertThrows(IOException.class, () -> NativeAntenatalPdf.render(malformed, "scores"));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR2007", "BCAR2012"})
+    void clearingTheLastScreeningAnswerDoesNotReportANegativeScreen(NativeRowForm form) {
+        var fields = bindings(form);
+        var answered = sample(form, 2, Map.of("ar2_EPDS1", "0", "ar2_EPDSscore", "0",
+                "ar2_tweakW", "No", "pg1_tweakScore", "0"));
+        var cleared = answered.apply(fields, Map.of("ar2_EPDS1", "", "ar2_EPDSscore", "",
+                "ar2_tweakW", "", "pg1_tweakScore_2", ""), "1");
+        assertNull(cleared.get("ar2_EPDS1"));
+        assertNull(cleared.get("ar2_EPDSscore"));
+        assertEquals("", cleared.get("pg1_tweakScore"));
+        var blank = sample(form, 2, cleared);
+        var zero = blank.apply(fields, Map.of("ar2_EPDS1", "on", "ar2_tweakT", "0"), "1");
+        assertEquals("0", zero.get("ar2_EPDSscore"));
+        assertEquals("0", zero.get("pg1_tweakScore"));
+        assertThrows(IllegalArgumentException.class, () -> answered.apply(fields,
+                Map.of("ar2_EPDS1", "", "ar2_EPDSscore", "0"), "1"));
+        assertThrows(IllegalArgumentException.class, () -> answered.apply(fields,
+                Map.of("ar2_tweakW", "", "pg1_tweakScore_2", "0"), "1"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR2007", "BCAR2012"})
+    void selectingTheSameAnswerPreservesImportedTotals(NativeRowForm form) {
+        var fields = bindings(form);
+        var scoreOnly = sample(form, 2, Map.of("ar2_EPDSscore", "14", "pg1_tweakScore", "3"));
+        var untouched = scoreOnly.apply(fields, Map.of("ar2_EPDS1_2", "", "ar2_tweakW", ""), "1");
+        assertEquals("14", untouched.get("ar2_EPDSscore"));
+        assertEquals("3", untouched.get("pg1_tweakScore"));
+        var prior = sample(form, 2, Map.of("ar2_EPDS1", "1", "ar2_EPDSscore", "14",
+                "ar2_tweakW", "NO", "ar2_tweakT", "1", "pg1_tweakScore", "3"));
+        var selected = prior.apply(fields, Map.of("ar2_EPDS1_2", "on", "ar2_EPDS1", "",
+                "ar2_EPDSscore", "14", "ar2_tweakW", "No", "ar2_tweakT", "001", "pg1_tweakScore_2", "3"), "1");
+        assertEquals("14", selected.get("ar2_EPDSscore"));
+        assertEquals("NO", selected.get("ar2_tweakW"));
+        assertEquals("3", selected.get("pg1_tweakScore"));
+        assertThrows(IllegalArgumentException.class, () -> prior.apply(fields,
+                Map.of("ar2_EPDS1_2", "on", "ar2_EPDSscore", "1"), "1"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NativeRowForm.class, names = {"BCAR2007", "BCAR2012"})
+    void reportsRejectInvalidScreeningAnswersAndContradictoryCompleteScores(NativeRowForm form) throws Exception {
+        for (var entry : Map.of("ar2_EPDSscore", "99", "pg1_tweakScore", "82",
+                "ar2_tweakT", "-9", "ar2_tweakW", "bad").entrySet()) {
+            var row = sample(form, 2, Map.of(entry.getKey(), entry.getValue()));
+            assertTrue(row.opening().issues().containsKey(entry.getKey()));
+            assertThrows(IOException.class, () -> NativeAntenatalPdf.render(row, "scores"), entry.getKey());
+        }
+        var answers = new HashMap<String, String>();
+        for (int i = 1; i <= 10; i++) answers.put("ar2_EPDS" + i, "3");
+        answers.putAll(Map.of("ar2_EPDSscore", "0", "ar2_tweakT", "5", "ar2_tweakW", "Yes",
+                "ar2_tweakE", "Yes", "ar2_tweakA", "Yes", "ar2_tweakK", "Yes", "pg1_tweakScore", "0"));
+        var fields = bindings(form);
+        var first = sample(form, 1, Map.of());
+        assertEquals("4", first.apply(fields, Map.of("pg1_tweakScore", "4"), "1").get("pg1_tweakScore"));
+        assertThrows(IllegalArgumentException.class, () -> first.apply(fields, Map.of("pg1_tweakScore", "82"), "1"));
+        var completed = sample(form, 1, answers);
+        assertThrows(IllegalArgumentException.class, () -> completed.apply(fields, Map.of("pg1_tweakScore", "6"), "1"));
+        assertEquals("7", completed.apply(fields, Map.of("pg1_tweakScore", "7"), "1").get("pg1_tweakScore"));
+        var contradictory = sample(form, 2, answers);
+        var issues = contradictory.opening().issues();
+        for (String key : List.of("ar2_EPDSscore", "pg1_tweakScore", "pg1_tweakScore_2")) {
+            assertTrue(issues.containsKey(key), key);
+        }
+        var unrelated = contradictory.apply(bindings(form), Map.of("pg2_ht1", "22"), "1");
+        assertEquals("0", unrelated.get("ar2_EPDSscore"));
+        assertEquals("0", unrelated.get("pg1_tweakScore"));
+        assertThrows(IOException.class, () -> NativeAntenatalPdf.render(contradictory, "scores"));
+        answers.put("ar2_EPDSscore", "30");
+        answers.put("pg1_tweakScore", "7");
+        var consistent = sample(form, 2, answers);
+        assertFalse(consistent.opening().issues().containsKey("ar2_EPDSscore"));
+        assertFalse(consistent.opening().issues().containsKey("pg1_tweakScore_2"));
+        assertTrue(NativeAntenatalPdf.render(consistent, "scores").length > 0);
+    }
+
     @Test
     void chartCoordinatesPreserveCivilDayFractionsAndBothBoundaries() {
         var axes = new NativeAntenatalGraph.Axes(63, 745, 129, 139);

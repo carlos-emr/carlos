@@ -1136,13 +1136,20 @@ class NativeRecordCommands {
         const update = changed => {
             const states = new Map();
             let total = 0;
+            let modified = false;
             this.invalid.delete(output);
             for (const term of terms) {
                 const {key, weight, equals, above} = term;
                 const field = view.model.fields.get(key);
                 const group = field.group ?? key;
                 const value = view.read(key) ?? '';
-                const chosen = field.type === 'radio' ? value : value.trim() !== '';
+                const radio = field.type === 'radio';
+                const chosen = radio ? value : value.trim() !== '';
+                const previous = changes.record[key] ?? (radio ? false : '');
+                // A repeated click or an undo must not replace an imported score.
+                const same = above !== undefined && /^[0-9]+$/.test(value) && /^[0-9]+$/.test(previous)
+                    ? Number(value) === Number(previous) : value === previous;
+                modified ||= !same;
                 states.set(group, chosen || states.get(group));
                 if (!chosen) continue;
                 if (above !== undefined && (!/^[0-9]+$/.test(value.trim()) || Number(value) > 2147483647))
@@ -1152,8 +1159,9 @@ class NativeRecordCommands {
             const answered = [...states.values()].filter(Boolean).length;
             const partial = answered > 0 && answered < states.size;
             note.textContent = this.invalid.get(output)?.message ?? (partial ? 'Incomplete score. Review unanswered items.' : '');
-            if (changed && !this.invalid.has(output) && view.read(output) !== String(total))
-                this.assign(output, String(total));
+            const calculated = answered ? String(total) : '';
+            const score = modified ? calculated : changes.record[output] ?? '';
+            if (changed && !this.invalid.has(output) && view.read(output) !== score) this.assign(output, score);
             if (!changed) this.invalid.delete(output);
         };
         if (view.readOnly) return;
