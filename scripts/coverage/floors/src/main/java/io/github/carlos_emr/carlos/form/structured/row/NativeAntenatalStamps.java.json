@@ -3,28 +3,18 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeAntenatalStamps.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.3225806451613,
-    "instructions": 89.56386292834891,
-    "branches": 69.90291262135922,
+    "lines": 94.73684210526316,
+    "instructions": 93.46504559270517,
+    "branches": 82.52427184466019,
     "missedLines": [
-      43,
-      48,
-      53,
-      64,
       103,
-      114,
       121,
       122,
       148,
       154
     ],
     "missedBranchLines": [
-      42,
-      45,
-      51,
-      59,
       75,
-      83,
       88,
       94,
       98,
@@ -41,5 +31,5 @@
     "executableLines": 95,
     "sourceBlob": "4101efbc0fdbbecd23a0db1b8a84e7390bfa7da5"
   },
-  "evidenceSha256": "84f5c74693970403a40d0eee9913599818cc7efe145295ad86222aa735d3cd96"
+  "evidenceSha256": "ab4f8c2caee21cf1bb822d48b5ccb343791d69c755c893c97fb3ccf3638cf821"
 }
