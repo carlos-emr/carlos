@@ -170,7 +170,8 @@
         "aliases": 88,
         "ledgerVerified": true,
         "originalPreserved": true,
-        "newRows": 3
+        "newRows": 3,
+        "openingBuild": "efc93d84"
       },
       "qualificationDigest": "07e97243575d9afdbb6d7cb3d34e0ce458d0aa7704d22d09dac5365e20b7758e",
       "screens": [
@@ -252,7 +253,8 @@
         "aliases": 174,
         "ledgerVerified": true,
         "originalPreserved": true,
-        "newRows": 3
+        "newRows": 3,
+        "openingBuild": "efc93d84"
       },
       "qualificationDigest": "377656fa53f792f789d52c6a6e0834bb17780547be41a37083b166b10778711d",
       "screens": [
