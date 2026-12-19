@@ -100,6 +100,13 @@ function compareScreens() {
 }
 let browser, ctx;
 
+// Printing opens Chromium's built-in PDF viewer. Its static resources have no HTTP origin.
+function isPdfViewerAsset(method, url) {
+  if (method !== 'GET' || !/^\/[A-Za-z0-9_./-]+\.(?:css|js|woff2)$/.test(url.pathname)) return false;
+  return (url.protocol === 'chrome-extension:' && url.host === 'mhjfbmdgcfjbbpaeojofohoefgiehjai')
+      || (url.protocol === 'chrome:' && url.host === 'resources');
+}
+
 async function initialize() {
   assert.equal(sql('SELECT DATABASE()'), 'carlos_rourke_pilot');
   assert.equal(sql("SELECT COUNT(*) FROM demographic"), '1');
@@ -133,6 +140,7 @@ async function initialize() {
   await ctx.route('**/*', async handler => {
     const req = handler.request(),
       u = new URL(req.url());
+    if (isPdfViewerAsset(req.method(), u)) return handler.continue();
     if (u.origin === origin && u.pathname.startsWith('/carlos/') && !/\/eforms?(?:\/|$)/i.test(u.pathname)
         && ['GET', 'HEAD'].includes(req.method())) return handler.continue();
     if (!logged && u.origin === origin && u.pathname.split(';')[0] === '/carlos/login' && req.method() === 'POST') {
@@ -149,7 +157,7 @@ async function initialize() {
         return handler.continue();
       }
     }
-    evidence.errors.push('Blocked request outside this trial');
+    evidence.errors.push(`Blocked ${req.method()} ${req.resourceType()} request outside this trial`);
     return handler.abort();
   });
   const login = await ctx.newPage();
@@ -166,6 +174,8 @@ async function initialize() {
 }
 
 async function open(id, name, readOnly = false) {
+  assert([0, 734001, 734002, 734003, 734004].includes(id), 'Unknown synthetic revision');
+  assert.equal(typeof readOnly, 'boolean');
   const page = await ctx.newPage();
   page.on('pageerror', err => evidence.errors.push('script ' + err.message.slice(0, 95)));
   page.on('console', m => {
@@ -177,8 +187,12 @@ async function open(id, name, readOnly = false) {
     if (d.type() !== 'confirm') evidence.errors.push('Unexpected dialog');
     return d.accept();
   });
-  const u = base + '/form/' + route + '?demographic_no=555005&formId=' + id + '&provNo=999998' + (readOnly ? '&view=1' : '');
-  const response = await page.goto(u);
+  const url = new URL('/carlos/form/formrourke2009complete', origin);
+  url.searchParams.set('demographic_no', '555005');
+  url.searchParams.set('formId', String(id));
+  url.searchParams.set('provNo', '999998');
+  if (readOnly) url.searchParams.set('view', '1');
+  const response = await page.goto(url.href);
   assert.equal(response.status(), 200, 'Unexpected GET ' + id + ' status ' + response.status());
   return await verify(page, id, name, readOnly);
 }

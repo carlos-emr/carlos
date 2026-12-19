@@ -47,6 +47,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Synthetic headings and backgrounds, with no licensed pages or clinical fixtures in this repository. */
+@Tag("unit")
 @Tag("form")
 class NativeWideVisitPdfUnitTest {
     private static final String ORIGINAL = "assets/oscar19-page3.pdf";
