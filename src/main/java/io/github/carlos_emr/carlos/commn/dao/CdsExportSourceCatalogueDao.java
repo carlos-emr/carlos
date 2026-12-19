@@ -175,13 +175,13 @@ public class CdsExportSourceCatalogueDao {
             var fields = columns.get(key);
             if (fields == null) review();
             fields.sort(Comparator.comparing(CdsExportTableSchemaDto.Column::name));
-            if (!entry.getValue()
-                    .equals(
-                            new CdsExportTableSchemaDto(
-                                    table,
-                                    engines.get(key),
-                                    fields,
-                                    primary.getOrDefault(key, List.of())))) review();
+            var actual = new CdsExportTableSchemaDto(
+                    table, engines.get(key), fields, primary.getOrDefault(key, List.of()));
+            if (!entry.getValue().equals(CdsExportO19ArchiveReadSupport.nativeSchema(actual))) {
+                var reason = CdsExportReviewException.Reason.CLINIC_SOURCE_UNREVIEWED;
+                sourceNotice(reason, List.of(table));
+                throw new CdsExportReviewException(reason);
+            }
         }
     }
 

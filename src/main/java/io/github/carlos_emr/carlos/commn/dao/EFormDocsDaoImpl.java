@@ -116,9 +116,29 @@ public class EFormDocsDaoImpl extends AbstractDaoImpl<EFormDocs> implements EFor
     }
     @Override
     public List<EFormDocs> findByFdidIdDocTypeForUpdate(Integer id, String docType) {
-        return entityManager.createQuery("select x from EFormDocs x where x.fdid = :id and x.docType = :docType and x.deleted is null", EFormDocs.class)
+        return entityManager.createQuery("select x from EFormDocs x where x.fdid = :id and x.docType = :docType and x.deleted is null order by x.id", EFormDocs.class)
                 .setParameter("id", id).setParameter("docType", docType)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    }
+
+    @Override
+    public void copyImportedLabMarker(int sourceFdid, int rowId, int targetFdid) {
+        // No caller-supplied lab number, source, provider or date may become a new attachment.
+        int copied = entityManager.createNativeQuery("""
+                INSERT INTO EFormDocs (fdid, document_no, doctype, lab_type, provider_no, attach_date)
+                SELECT dest.fdid, marker.document_no, marker.doctype, marker.lab_type, marker.provider_no, marker.attach_date
+                  FROM EFormDocs marker
+                  JOIN eform_data origin ON origin.fdid = marker.fdid AND origin.status = TRUE
+                  JOIN eform_data dest ON dest.fdid = :target AND dest.status = TRUE AND dest.fdid <> origin.fdid
+                    AND dest.demographic_no = origin.demographic_no AND dest.fid = origin.fid
+                  LEFT JOIN EFormDocs present ON present.fdid = dest.fdid AND present.deleted IS NULL
+                    AND present.doctype = marker.doctype AND present.document_no = marker.document_no
+                    AND present.lab_type = marker.lab_type
+                 WHERE marker.id = :rowId AND marker.fdid = :source AND marker.deleted IS NULL
+                   AND marker.doctype = 'L' AND marker.lab_type = 'UNRESOLVED' AND present.id IS NULL
+                """).setParameter("target", targetFdid).setParameter("source", sourceFdid)
+                .setParameter("rowId", rowId).executeUpdate();
+        if (copied != 1) throw new IllegalArgumentException("Unable to retain the imported lab attachment");
     }
 
     @Override

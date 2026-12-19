@@ -140,6 +140,7 @@ class PreventionTypeAliasesUnitTest {
         // the save are all defined for "Inf". Unresolved, the page said "prevention not found".
         assertThat(resolved).isPositive();
         assertThat(page.indexOf("request.getParameter(\"prevention\")")).isBetween(0, resolved);
+        assertThat(page.lastIndexOf("mapping1.getOscarName()")).isBetween(0, resolved);
         assertThat(page.indexOf("findLotNrs(prevention")).isGreaterThan(resolved);
         assertThat(page.indexOf("pdc.getPrevention(prevention)")).isGreaterThan(resolved);
     }

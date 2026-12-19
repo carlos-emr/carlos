@@ -36,8 +36,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
@@ -49,7 +52,6 @@ import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMedicationDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
-import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -68,6 +70,9 @@ public class PreventionDisplayConfig {
 
     private HashMap<String, HashMap<String, String>> prevHash = null;
     private ArrayList<HashMap<String, String>> prevList = null;
+    private Map<String, String> preferredNames = Map.of();
+    private Set<String> historyOnly = Set.of();
+    private Map<String, List<String>> historicalNames = Map.of();
 
     private HashMap<String, Map<String, Object>> configHash = null;
     private ArrayList<Map<String, Object>> configList = null;
@@ -96,6 +101,16 @@ public class PreventionDisplayConfig {
         return prevList;
     }
 
+    /** The choice for a new entry. Reads and edits keep the stored prevention type. */
+    public String preferredName(String name) {
+        return name == null ? null : preferredNames.getOrDefault(name, name);
+    }
+
+    /** A historical picklist key remains readable without creating a duplicate add option. */
+    public boolean isOffered(String name) {
+        return name != null && name.equals(preferredName(name)) && !historyOnly.contains(name);
+    }
+
     public HashMap<String, String> getPrevention(String s) {
         if (prevHash == null) {
             loadPreventions();
@@ -109,6 +124,12 @@ public class PreventionDisplayConfig {
     public void loadPreventions() {
         prevList = new ArrayList<HashMap<String, String>>();
         prevHash = new HashMap<String, HashMap<String, String>>();
+        preferredNames = Map.of();
+        historyOnly = Set.of();
+        historicalNames = Map.of();
+        // The classic sets also depend on the current vaccine catalogue.
+        configList = null;
+        configHash = null;
         log.debug("STARTING2");
 
         InputStream is = null;
@@ -124,8 +145,6 @@ public class PreventionDisplayConfig {
                 is = this.getClass().getClassLoader().getResourceAsStream("oscar/prevention/PreventionItems.xml");
             }
 
-            List<String> addedSnomeds = new ArrayList<String>();
-
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
             Document doc = parser.build(is);
             Element root = doc.getRootElement();
@@ -139,17 +158,14 @@ public class PreventionDisplayConfig {
                     h.put(att.getName(), att.getValue());
                 }
 
-                if (!includeConfiguredPrevention(h, addedSnomeds)) {
-                    continue;
-                }
-
                 if (h.get("name") != null) {
                     prevList.add(h);
                     prevHash.put(h.get("name"), h);
                 }
             }
 
-            addGenericPreventions(addedSnomeds);
+            applyCatalogue(PreventionCatalogue.resolve(prevHash.keySet(), cvcMapping, cvcImmunizationDao,
+                    cvcManager.getGenericImmunizationList()));
 
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
@@ -162,27 +178,24 @@ public class PreventionDisplayConfig {
         }
     }
 
-    /** Enrich a configured item, or leave its preferred CVC replacement to the generic list. */
-    private boolean includeConfiguredPrevention(Map<String, String> prevention, List<String> addedSnomeds) {
-        CVCMapping mapping = cvcMapping.findByOscarName(prevention.get("name"));
-        if (mapping == null) {
-            return true;
-        }
-        if (Boolean.TRUE.equals(mapping.getPreferCVC())) {
-            return false;
-        }
-        CVCImmunization immunization = cvcImmunizationDao.findBySnomedConceptId(mapping.getCvcSnomedId());
-        if (immunization != null) {
-            prevention.put("snomedConceptCode", mapping.getCvcSnomedId());
-            prevention.put("cvcName", immunization.getPicklistName());
-            prevention.put("ispa", String.valueOf(immunization.isIspa()));
-            addedSnomeds.add(mapping.getCvcSnomedId());
-        }
-        return true;
-    }
-
-    private void addGenericPreventions(List<String> addedSnomeds) {
-        for (CVCImmunization imm : cvcManager.getGenericImmunizationList()) {
+    private void applyCatalogue(PreventionCatalogue catalogue) {
+        historyOnly = catalogue.historyOnly().stream().map(CVCImmunization::getPicklistName)
+                .collect(Collectors.toUnmodifiableSet());
+        historicalNames = catalogue.historicalNames();
+        catalogue.details().forEach((name, vaccine) -> {
+            var prevention = prevHash.get(name);
+            prevention.put("snomedConceptCode", vaccine.getSnomedConceptId());
+            prevention.put("cvcName", vaccine.getPicklistName());
+            prevention.put("ispa", String.valueOf(vaccine.isIspa()));
+        });
+        // Stored rows are indexed by the original type. Keep it in the
+        // chart and print lists alongside a differently named replacement.
+        // Only the generic with the very same name takes its place.
+        preferredNames = catalogue.replacements();
+        prevList.removeIf(item -> item.get("name").equals(preferredNames.get(item.get("name"))));
+        var generics = new ArrayList<>(catalogue.generics());
+        generics.addAll(catalogue.historyOnly());
+        for (CVCImmunization imm : generics) {
             HashMap<String, String> h = new HashMap<String, String>();
             h.put("resultDesc", "");
             h.put("desc", imm.getDisplayName());
@@ -194,10 +207,8 @@ public class PreventionDisplayConfig {
             h.put("showIfMinRecordNum", "1");
             h.put("snomedConceptCode", imm.getSnomedConceptId());
             h.put("ispa", String.valueOf(imm.isIspa()));
-            if (!addedSnomeds.contains(imm.getSnomedConceptId()) && imm.getPicklistName() != null) {
-                prevList.add(h);
-                prevHash.put(h.get("name"), h);
-            }
+            prevList.add(h);
+            prevHash.put(h.get("name"), h);
         }
     }
 
@@ -235,20 +246,8 @@ public class PreventionDisplayConfig {
             SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
             Document doc = parser.build(is);
             Element root = doc.getRootElement();
-            List items = root.getChildren("set");
-            for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
-                List attr = e.getAttributes();
-                Map<String, Object> h = new HashMap<String, Object>();
-                for (int j = 0; j < attr.size(); j++) {
-                    Attribute att = (Attribute) attr.get(j);
-                    if (att.getName().equals("prevList")) {
-                        h.put(att.getName(), att.getValue().split(","));
-                    } else {
-                        h.put(att.getName(), att.getValue());
-                    }
-
-                }
+            for (Element set : root.getChildren("set")) {
+                Map<String, Object> h = configurationSet(set);
                 configList.add(h);
                 configHash.put((String) h.get("title"), h);
             }
@@ -264,6 +263,25 @@ public class PreventionDisplayConfig {
 
     }
 
+
+    private Map<String, Object> configurationSet(Element set) {
+        Map<String, Object> values = new HashMap<>();
+        for (Attribute attribute : set.getAttributes()) {
+            if ("prevList".equals(attribute.getName())) {
+                // Classic view starts from XML sets. Keep each stored history key once.
+                var names = new LinkedHashSet<String>();
+                for (String name : attribute.getValue().split(",")) {
+                    names.add(name);
+                    names.add(preferredName(name));
+                    names.addAll(historicalNames.getOrDefault(name, List.of()));
+                }
+                values.put(attribute.getName(), names.toArray(String[]::new));
+            } else {
+                values.put(attribute.getName(), attribute.getValue());
+            }
+        }
+        return values;
+    }
 
     /**
      * Returns the style attribute for a configuration set on the prevention page.

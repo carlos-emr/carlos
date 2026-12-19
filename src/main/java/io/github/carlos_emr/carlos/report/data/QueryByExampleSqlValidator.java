@@ -182,11 +182,11 @@ public final class QueryByExampleSqlValidator {
     }
 
     /**
-     * Validates SQL and returns the same text wrapped for the trusted JDBC boundary.
+     * Validates SQL and expands supported import-table wildcards for the trusted JDBC boundary.
      *
      * @param sql request-submitted SQL to validate
      * @param properties application properties containing a non-blank {@code db_name}
-     * @return the unchanged SQL represented as {@link LegacyJdbcQuery.TrustedSql}
+     * @return the validated report projection represented as {@link LegacyJdbcQuery.TrustedSql}
      * @throws QueryByExampleValidationException if the SQL is empty, cannot be parsed,
      *         is not one allowed {@code SELECT}, or references an unapproved schema or operation
      */
@@ -207,7 +207,8 @@ public final class QueryByExampleSqlValidator {
         Select select = parseSingleSelect(sql, template);
         String syntax = stripQuotedSections(sql);
         rejectUnsafeTextOperations(syntax);
-        rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
+        var blocks = rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
+        sql = OscarReportProjection.expand(sql, blocks);
         try {
             return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
         } catch (SQLException e) {
@@ -264,7 +265,7 @@ public final class QueryByExampleSqlValidator {
         return unquoteIdentifier(schema);
     }
 
-    private static void rejectUnsafeExpressionsAndTables(
+    private static Set<PlainSelect> rejectUnsafeExpressionsAndTables(
             Select select, String applicationSchema, String syntax, boolean template)
             throws QueryByExampleValidationException {
         SqlSafetyVisitor visitor = new SqlSafetyVisitor();
@@ -298,6 +299,7 @@ public final class QueryByExampleSqlValidator {
         if (template) {
             checkReportingGrants(tables, visitor);
         }
+        return visitor.queryBlocks;
     }
 
     private static void checkReportingGrants(Set<String> tables, SqlSafetyVisitor visitor)
@@ -313,7 +315,9 @@ public final class QueryByExampleSqlValidator {
                     .orElseThrow(() -> new QueryByExampleValidationException(
                             "Queries may only read tables the reporting account is granted"));
             if (!grant.excludedColumns().isEmpty()) {
-                if (visitor.wildcard) {
+                // Optional import columns are handled per projection below.
+                // Permanent exclusions still require explicit columns everywhere.
+                if (visitor.wildcard && !grant.hidesOnlyImportArchives()) {
                     throw new QueryByExampleValidationException(
                             "Name the columns to read from a table that has hidden columns");
                 }
@@ -379,7 +383,7 @@ public final class QueryByExampleSqlValidator {
         return candidate == '\'' || candidate == '"' || candidate == '`' ? candidate : '\0';
     }
 
-    private static String unquoteIdentifier(String identifier) {
+    static String unquoteIdentifier(String identifier) {
         return identifier.replace("`", "").replace("\"", "").trim();
     }
 

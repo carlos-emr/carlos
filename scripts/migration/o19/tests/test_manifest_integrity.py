@@ -20,8 +20,9 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
-from carlos_ctl import o19etl, o19manifest, o19map_props, o19map_schema, o19props
+from carlos_ctl import o19etl, o19import, o19manifest, o19map_props, o19map_schema, o19props
 
 
 def load_generator():
@@ -57,6 +58,70 @@ VALID_DISPOSITIONS = {
 
 
 class TestPackagedTargetSchemaColumns(unittest.TestCase):
+
+    def test_stable_tables_are_optional_and_copy_only_matching_source_columns(self):
+        generator = load_generator()
+        overlay = load_overrides()
+        stable = generator.load_schema([OVERRIDES.parent / "fixtures/stable-tables.sql"])
+        self.assertEqual(o19map_schema.O19_STABLE_SOURCE_COMMIT, overlay.STABLE_SOURCE_COMMIT)
+        self.assertEqual(o19map_schema.O19_SOURCE_COMMIT, "a7900d569d3faf741993e5e1da8c14021bbefede")
+        self.assertEqual(len(stable.tables), 21)
+        baseline = generator.Schema("union")
+        for province in generator.PROVINCES:
+            profile = profile_data(province)
+            combined = generator.with_stable_tables(baseline, stable, province, overlay)
+            self.assertFalse(baseline.tables)
+            self.assertFalse(baseline.pks)
+            expected = combined.tables.keys()
+            self.assertEqual(len(expected), 18 if province == "on" else 21)
+            self.assertEqual(stable.tables.keys() & profile["TABLES"].keys(), expected)
+            self.assertTrue(expected.isdisjoint(o19map_schema.REQUIRED_TABLES))
+            for name in sorted(expected):
+                with self.subTest(province=province, table=name):
+                    entry = profile["TABLES"][name]
+                    if name == "form_boolean_value":
+                        self.assertEqual(entry, {"class": "archive"})
+                        continue
+                    self.assertEqual(entry["class"], "copy")
+                    source = stable.tables[name].keys()
+                    target = profile["CARLOS_COLUMNS"][name]
+                    derived = overlay.VALUE_EXPRS.get(name, {})
+                    self.assertEqual(entry.get("value_exprs", {}), derived)
+                    self.assertEqual(entry["cols"], [c for c in target if c in source or c in derived])
+                    self.assertEqual(set(entry.get("dropped", {})),
+                                     (source - set(target)) | overlay.PRESERVE_EXPRESSION_INPUTS.get(name, set()))
+                    self.assertFalse(entry.get("replace_seed"))
+            self.assertEqual(profile["TABLES"]["consultationRequestsArchive"]["fk_remap"],
+                             {"serviceId": "consultationServices"})
+            self.assertEqual(profile["TABLES"]["EFormDocs"]["value_exprs"], overlay.VALUE_EXPRS["EFormDocs"])
+
+    def test_stable_tables_require_a_live_target_and_cannot_override_the_baseline(self):
+        generator = load_generator()
+        overlay = load_overrides()
+        stable = generator.load_schema([OVERRIDES.parent / "fixtures/stable-tables.sql"])
+        baseline = generator.Schema("union")
+        baseline.apply_create("EFormDocs", "clinic_column INT")
+        with self.assertRaisesRegex(SystemExit, "EFormDocs already exists"):
+            generator.with_stable_tables(baseline, stable, "on", overlay)
+        # Exercise each guard independently. The real fixture is loaded by
+        # with_stable_tables, only the simulated target lacks EFormDocs.
+        target = generator.Schema()
+        target.tables = {k: v for k, v in stable.tables.items() if k != "EFormDocs"}
+        with self.assertRaisesRegex(SystemExit, "EFormDocs has no CARLOS target"):
+            generator.with_stable_tables(generator.Schema(), target, "on", overlay)
+        mismatched = SimpleNamespace(STABLE_COPY_TABLES={"common": {"EFormDocs"}})
+        with self.assertRaisesRegex(SystemExit, "fixture and STABLE_COPY_TABLES differ"):
+            generator.with_stable_tables(generator.Schema(), stable, "on", mismatched)
+
+    def test_pristine_gate_refuses_any_preexisting_stable_rows(self):
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        reviewed = load_overrides().STABLE_COPY_TABLES
+        for province in ("on", "bc"):
+            o19map_schema.bind(province)
+            for table in sorted(reviewed["common"] | reviewed.get(province, set())):
+                with self.subTest(province=province, table=table):
+                    self.assertEqual(o19import.pristine_violations({table: 0}), [])
+                    self.assertTrue(o19import.pristine_violations({table: 1}))
 
     def test_document_import_leaves_the_unrecorded_received_date_unset(self):
         for province in o19map_schema.SUPPORTED_PROVINCES:
@@ -238,7 +303,7 @@ class TestSchemaManifest(unittest.TestCase):
             if entry["class"] not in ("copy", "merge"):
                 continue
             sources = {entry.get("renames", {}).get(c, c)
-                       for c in entry["cols"]}
+                       for c in entry["cols"] if c not in entry.get("value_exprs", {})}
             for col in entry.get("dropped", {}):
                 self.assertNotIn(col, sources,
                                  "{}.{} is both copied and dropped"
@@ -573,17 +638,37 @@ class TestPreflightDriftLock(unittest.TestCase):
             self.assertEqual(version, schema["SCHEMA_MAP_VERSION"])
             self._assert_all_profiles(self._load_preflight(path), schema)
 
-    def test_previous_program_and_token_policies_cannot_resume_an_import(self):
-        """Reject older program, credential and nullable billing mappings."""
+    def test_populated_stable_tables_leave_the_unknown_archive_path_only_where_live(self):
+        pf = self._load_preflight()
+        pf.load_manifest(o19manifest.load("o19-preflight"))
+        # Source servers can fold every table name to lower case.
+        names = ["eformdocs", "consultationrequestsarchive", "formrourke2017",
+                 "formbcar2020", "formonar2017", "systempreferences", "vendor_table"]
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                pf.bind(province)
+                findings = []
+                _, tables, *_ = pf.live_table_inventory(lambda sql: [(n,) for n in names], findings, "src")
+                pf.check_unknown_tables(SimpleNamespace(tables=tables, count=lambda name: 1, findings=findings))
+                self.assertEqual([f["id"] for f in findings], ["B2-unknown-tables"])
+                expected = {"formonar2017": 1, "systempreferences": 1, "vendor_table": 1}
+                if province == "on":
+                    expected["formbcar2020"] = 1
+                self.assertEqual(findings[0]["data"], expected)
+
+    def test_previous_mappings_cannot_resume_an_import(self):
+        """An earlier copy may already have archived the stable tables."""
         from carlos_ctl import o19import
         schema = o19manifest.load("o19map-schema")
         for profile in [schema] + list(schema["PROFILES"].values()):
             current = profile["SCHEMA_MAP_VERSION"]
             with self.subTest(province=profile["O19_PROFILE"]):
-                self.assertEqual(current.split("+", 1)[0], "o19map-10")
+                self.assertEqual(current.split("+", 1)[0], "o19map-11")
                 prior_versions = [base + "+" + current.split("+", 1)[1] for base in
                                   ("o19map-3", "o19map-4", "o19map-5", "o19map-6", "o19map-7",
-                                   "o19map-8", "o19map-9")]
+                                   "o19map-8", "o19map-9", "o19map-10")]
+                prior_versions.append({"on": "o19map-10+e353d126", "bc": "o19map-10+2c2c1e91"}[
+                    profile["O19_PROFILE"]])
                 # Released beta 8 used the same base and coerced billing.appointment_no to zero.
                 prior_versions.append({"on": "o19map-8+37a29865", "bc": "o19map-8+bfb0898a"}[
                     profile["O19_PROFILE"]])

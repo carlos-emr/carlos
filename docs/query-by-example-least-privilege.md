@@ -110,6 +110,21 @@ MariaDB block that rebuilds the account's privileges from that list:
 3. It grants `SELECT` on each reportable table that exists in the selected schema. Where columns
    are hidden it grants `SELECT (every other column)` instead, so `SELECT *` on that table is
    refused and a report names its columns.
+   The reserved entry `import_archived_` on reportable OSCAR stable tables hides every
+   column whose name starts with `import_archived_`, including fields added by clinics.
+   These tables receive named grants before the import, so new columns cannot inherit access.
+   The list also names the nine known preservation columns individually because
+   `carlos-ctl check` in 1.5.2 matches exact names. On a fork with extra preserved
+   columns, it can report a missing grant for an `import_archived_` field. Verify
+   that the field contains only archived data and keep it excluded from reports.
+   Refreshing grants deliberately leaves those fields unreadable.
+   For the four tables with known preservation columns, Query by Example and
+   Report by Template expand a single-table `*` or a qualified `alias.*` into
+   the live columns in their original order. This covers `CVCImmunization`,
+   `DHIRSubmissionLog`, `erefer_attachment` and `formRourke2017`. An unqualified
+   join wildcard can have a different column order or combine fields. The
+   validator asks for a qualified wildcard or names the columns to use.
+   Direct SQL clients still need to name the live columns.
 4. It asserts that nothing outside the list survived, and fails loudly if anything did.
 
 It runs as a MariaDB administrator with the CARLOS schema as the default database, needs MariaDB
@@ -310,11 +325,28 @@ keeps working without operator action. What users notice:
 - Report by Template refuses stored statements that reference restricted or unclassified tables,
   another schema, hidden columns or unapproved functions. It also refuses statements it cannot
   fully analyze. Administrators can review the affected templates and reasons in **Template Library**,
-  then update the queries as needed. If any part of a statement uses a table with hidden
-  columns, name the permitted columns explicitly throughout that statement, including in
-  projections of other tables and across set operations.
+  then update the queries as needed. For tables with permanent exclusions, name the permitted
+  columns explicitly throughout the statement, including across set operations.
+  If the only exclusions are optional OSCAR archive fields, existing templates can still use
+  wildcards on other tables. MariaDB checks the expansion against the reporting account's
+  named grants and refuses a wildcard that would include an archived field. Explicit references
+  to archived fields are refused during template validation.
 
 ## Rollback
+
+**After an OSCAR import, do not downgrade only the package on the retained
+database.** An older package can grant table-wide access to archived columns,
+including DHIR content locations, during provisioning or a later grant refresh.
+Keep the site and both reporting interfaces offline and block reporting
+account access before starting a rollback. A disabled Query by Example screen
+alone does not block Report by Template or direct database clients.
+
+Restore the matching pre-import database, documents, configuration and import
+state with the prior package. Preserve and reconcile any clinical work recorded
+after the snapshot before reopening the site. If the imported database must
+remain in use, keep the compatible package and its grant list. Verify the
+reporting account has no table-wide grants on affected tables and cannot read
+any `import_archived_` field before restoring access.
 
 - **Package downgrade** to a release without this change: the older application ignores the
   `db_reporting_*` keys and runs Query by Example on the application account again, as it did

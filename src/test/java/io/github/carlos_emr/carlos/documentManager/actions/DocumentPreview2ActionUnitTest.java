@@ -467,6 +467,22 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(mockSecurityInfoManager);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldGateStoredLabNumbers_whenEformHasNoAvailableLabResults(boolean canReadLabs) {
+        observeFallbackReadersWithoutTouchingDatabase();
+        request.setParameter("method", "fetchEFormDocuments");
+        request.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", SecurityInfoManager.READ, "123"))
+                .thenReturn(canReadLabs);
+
+        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(request.getAttribute("canReadLabs")).isEqualTo(canReadLabs);
+        assertThat((java.util.Collection<?>) request.getAttribute("allLabsSortedByVersions")).isEmpty();
+        verify(mockDocumentAttachmentManager, org.mockito.Mockito.times(canReadLabs ? 1 : 0))
+                .getAllLabsSortedByVersions(mockLoggedInInfo, "123");
+    }
+
     @Test
     @DisplayName("should throw security exception when demographic eForm read privilege is denied")
     void shouldThrowSecurityException_whenDemographicEformReadPrivilegeDenied() {
@@ -1175,6 +1191,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("fetchDocuments");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("canManageAttachments")).isEqualTo(false);
+        assertThat(request.getAttribute("canReadLabs")).isEqualTo(false);
         for (String list : new String[]{"allDocuments", "allHRMDocuments", "allLabsSortedByVersions", "allForms", "allEForms"}) {
             assertThat((java.util.Collection<?>) request.getAttribute(list)).isEmpty();
         }

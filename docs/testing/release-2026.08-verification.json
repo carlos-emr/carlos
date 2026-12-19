@@ -4890,6 +4890,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldServeEachTableItsOwnStructure_fromOneCompleteReadPerTransaction",
               "container": "",
               "check": "java-cds-transfer-export"

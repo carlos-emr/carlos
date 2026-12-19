@@ -953,6 +953,8 @@ JAVA_ROOT = REPO_ROOT / "src" / "main" / "java"
 #: chart's notes pane answering HTTP 500.
 _TABLE_RE = re.compile(
     r"@(?:jakarta\.persistence\.)?Table\s*\(\s*name\s*=\s*\"([^\"]+)\"")
+_DEFAULT_ENTITY_RE = re.compile(
+    r"@(?:jakarta\.persistence\.)?Entity\s+public\s+class\s+(\w+)\b")
 _PRIMITIVE = r"boolean|byte|short|int|long|float|double|char"
 #: a field declaration whose Java type is a PRIMITIVE. `String`, the
 #: boxed types and every entity reference are deliberately absent,
@@ -960,6 +962,10 @@ _PRIMITIVE = r"boolean|byte|short|int|long|float|double|char"
 _PRIMITIVE_FIELD_RE = re.compile(
     r"(?:private|protected|public)\s+(?:final\s+)?"
     r"(?:" + _PRIMITIVE + r")\s+(\w+)\s*[;=]")
+# CVCImmunization.ispa has package access. Anchoring a bare type at the
+# start of a line avoids treating static and transient members as columns.
+_PACKAGE_FIELD_RE = re.compile(
+    r"^[ \t]*(?:" + _PRIMITIVE + r")\s+(\w+)\s*[;=]", re.MULTILINE)
 #: a GETTER whose return type is a primitive. CARLOS mixes field access
 #: and PROPERTY access: `CaseManagementNote` annotates its getters, so
 #: its fields carry no `@Column` at all and the field name is not the
@@ -1110,7 +1116,7 @@ def _depths(text: str) -> List[int]:
     return out
 
 
-def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
+def scan_primitive_columns(java_root: Path, ov_schema=None) -> Dict[str, List[str]]:
     """{table (as the entity spells it): [column, ...]} for every column
     a CARLOS JPA entity maps to a JAVA PRIMITIVE.
 
@@ -1128,8 +1134,8 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
     Deliberately conservative, because a column wrongly included would
     have the import write a type zero where the clinic meant NULL:
 
-    * only a file with exactly ONE `@Table` is read -- an inner entity
-      class would make the field-to-table attribution a guess;
+    * require one named `@Table`, or a reviewed stable table mapped by
+      one plain `@Entity` using its class name as the default table;
     * only declarations at CLASS BODY depth count, so a local variable
       inside a method cannot be mistaken for a field (`boolean matches
       = ...` in an `equals` override is the shape that would);
@@ -1139,13 +1145,26 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
       getter over a boxed field says nothing about what the column may
       hold;
     * a column name the CARLOS schema does not carry is dropped by the
-      caller.
-
-    A column missed here is no worse than today's behaviour."""
+      caller."""
+    if ov_schema is None:
+        ov_schema = load_module(Path(__file__).with_name("overrides_schema.py"))
+    reviewed = set().union(*ov_schema.STABLE_COPY_TABLES.values())
     out: Dict[str, List[str]] = {}
     for path in sorted(java_root.rglob("*.java")):
         text = path.read_text(encoding="utf-8", errors="replace")
         tables = _TABLE_RE.findall(text)
+        package_fields = []
+        if not tables and path.stem in reviewed:
+            # A new default mapping must not change NULL handling in any
+            # unrelated table. Reject renamed, nested or ambiguous entities.
+            code = _blank_literals(text)
+            entity = _DEFAULT_ENTITY_RE.search(code)
+            if (not entity or entity.group(1) != path.stem or "{" in code[:entity.start()]
+                    or re.search(r"@(?:jakarta\.persistence\.)?Table\b", code)
+                    or len(re.findall(r"@(?:jakarta\.persistence\.)?Entity\b", code)) != 1):
+                continue
+            tables = [path.stem]
+            package_fields = list(_PACKAGE_FIELD_RE.finditer(code))
         if len(tables) != 1:
             continue
         depths = _depths(text)
@@ -1159,7 +1178,7 @@ def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
             cut = max(head.rfind(";"), head.rfind("}"), head.rfind("{"))
             return head[cut + 1:]
 
-        for m in _PRIMITIVE_FIELD_RE.finditer(text):
+        for m in list(_PRIMITIVE_FIELD_RE.finditer(text)) + package_fields:
             # depth 1 is the class body: depth 0 is outside the class and
             # depth 2+ is inside a method, a constructor or an initializer
             if depths[m.start()] != 1:
@@ -1709,6 +1728,12 @@ def _shared_table_columns(t, o19, carlos, r):
             raise SystemExit("optional source column has no target: {}.{}".format(t, col))
         if col not in cols:
             cols.append(col)
+    # A derived destination can also need a lossless source twin. Leave
+    # that source for the CLI's normal dropped-column preservation path.
+    for source in sorted(getattr(r.ov, "PRESERVE_EXPRESSION_INPUTS", {}).get(t, ())):
+        if source not in mapped_sources or source not in value_exprs.get(t, {}):
+            raise SystemExit("missing preserved expression input: {}.{}".format(t, source))
+        mapped_sources.remove(source)
     return cols, ren_out, mapped_sources
 
 
@@ -3059,9 +3084,9 @@ def schema_manifest_data(tables, carlos: Schema, seed_counts, ov,
     data: Dict = {}
     data["SCHEMA_MAP_VERSION"] = schema_map_version(tables, ov, province, primitives)
     data["O19_PROFILE"] = province
-    # provenance is the O19 commit only — no wall-clock stamp, so --check
-    # compares content, not the day it was generated
+    # Pin both source revisions without a wall-clock stamp.
     data["O19_SOURCE_COMMIT"] = o19_commit
+    data["O19_STABLE_SOURCE_COMMIT"] = ov.STABLE_SOURCE_COMMIT
     data["TABLES"] = tables
     data["CARLOS_COLUMNS"] = carlos_columns
     data["SEED_ROW_COUNTS"] = seeded
@@ -3660,6 +3685,30 @@ def load_o19_schema(oscar: Path, province: str) -> Schema:
                        if_not_exists_mode="union")
 
 
+def with_stable_tables(o19: Schema, carlos: Schema, province: str, ov) -> Schema:
+    """Add reviewed stable tables to the copy plan, leaving the original
+    install schema intact for patch fingerprints and adaptive columns."""
+    stable = load_schema([Path(__file__).with_name("fixtures") / "stable-tables.sql"])
+    reviewed = set().union(*ov.STABLE_COPY_TABLES.values())
+    if reviewed != stable.tables.keys():
+        raise SystemExit("stable table fixture and STABLE_COPY_TABLES differ: "
+                         + ", ".join(sorted(reviewed ^ stable.tables.keys())))
+
+    combined = Schema("union")
+    combined.tables = o19.tables.copy()
+    combined.pks = o19.pks.copy()
+    for table in sorted(ov.STABLE_COPY_TABLES["common"] |
+                        ov.STABLE_COPY_TABLES.get(province, set())):
+        if table in o19.tables:
+            raise SystemExit(f"stable table {table} already exists in the OSCAR 19 baseline")
+        if table not in carlos.tables:
+            raise SystemExit(f"stable table {table} has no CARLOS target in {province}")
+        combined.tables[table] = stable.tables[table]
+        if table in stable.pks:
+            combined.pks[table] = stable.pks[table]
+    return combined
+
+
 def province_install_tables(oscar: Path) -> Dict[str, frozenset]:
     """Each province's tables (lower-cased) as its OSCAR 19 install
     scripts create them: o19_sql_sources without the dated
@@ -3706,6 +3755,7 @@ def build_profile(oscar: Path, province: str, ov_schema,
         o19 = load_o19_schema(oscar, province)
     carlos_files = carlos_schema_files(province)
     carlos = load_schema(carlos_files)
+    o19 = with_stable_tables(o19, carlos, province, ov_schema)
 
     # comments are stripped first: a `-- note` between VALUES tuples would
     # otherwise end the tuple walk early and under-count the seed
@@ -3864,7 +3914,7 @@ def main() -> int:
         oscar, ov_schema, install_objects, province_install_tables(oscar))
     # read before the profiles: the adaptive rulings mark the columns an
     # entity reads as a primitive, and the manifest ships the same scan
-    primitive_scan = scan_primitive_columns(JAVA_ROOT)
+    primitive_scan = scan_primitive_columns(JAVA_ROOT, ov_schema)
     profiles = {p: build_profile(oscar, p, ov_schema, history["origin"],
                                  o19_schemas[p], primitive_scan)
                 for p in PROVINCES}

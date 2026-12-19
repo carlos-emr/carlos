@@ -338,6 +338,34 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "efmdemographic_no,not-a-patient", "efmdemographic_no,0123", "efmdemographic_no,2147483648",
+            "efmfid,not-a-form", "efmfid,2147483648"
+    })
+    void shouldRejectMalformedIdentity_beforeLoadingOrSavingAndAllowCorrection(String name, String invalid) throws Exception {
+        String valid = mockRequest.getParameter(name);
+        mockRequest.setParameter(name, invalid);
+        String token = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;
+        String original = mockRequest.getParameter(token);
+        mockRequest.setParameter(token, io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.issue(
+                mockRequest.getSession(), mockRequest.getParameter("efmfid"), mockRequest.getParameter("efmdemographic_no")));
+        AddEForm2Action action = submissionAction();
+        doReturn("Check the patient and reopen the form.").when(action).getText("eform.submitInvalidIdentity");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).isEqualTo("Check the patient and reopen the form.");
+        eFormUtilMock.verify(() -> EFormUtil.loadEForm(anyString()), never());
+        verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
+
+        mockRequest.setParameter(name, valid);
+        mockRequest.setParameter(token, original);
+        mockResponse.reset();
+        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        verify(mockEformDataManager).saveEformData(any(), any());
+    }
+
     @Test
     void shouldRejectCrossPatientIdentity_beforeSaving() {
         mockRequest.setParameter("efmdemographic_no", "456");

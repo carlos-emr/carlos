@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.documentManager;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -65,6 +66,9 @@ public interface DocumentAttachmentManager {
      */
     public List<String> getConsultAttachments(LoggedInInfo loggedInInfo, Integer requestId, DocumentType documentType, Integer demographicNo);
 
+    /** Compare the picker's original lab keys under the save transaction's locks before replacement. */
+    void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown);
+
     /**
      * Retrieves all attachments associated with a specific eForm.
      *
@@ -79,9 +83,19 @@ public interface DocumentAttachmentManager {
      *
      * @param documentType DocumentType the type of documents to retrieve
      * @param demographicNo Integer the patient's unique demographic identifier
-     * @return List&lt;String&gt; list of document identifiers attached to the eForm
+     * @return List&lt;String&gt; list of document identifiers, empty for restricted labs
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo);
+
+    /** A validated historical marker to retain on the new form in the same save transaction. */
+    @FunctionalInterface
+    interface RetainedLabMarker {
+        void copyTo(int newFdid);
+    }
+
+    /** Lock the source, verify the displayed selection and prepare only retained imported markers. */
+    List<RetainedLabMarker> prepareLabCopy(LoggedInInfo info, EFormSubmissionGuard.CopySource source,
+                                         Integer patient, Integer fid, String[] selected);
 
     /**
      * Retrieves clinical encounter forms that are attached to a specific eForm.

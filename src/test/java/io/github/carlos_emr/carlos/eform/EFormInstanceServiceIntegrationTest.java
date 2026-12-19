@@ -44,6 +44,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -364,6 +366,20 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         @Test
+        void shouldKeepLegacySourceLookup_whenANativeLabHasOneCurrentRoute() {
+            var original = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
+            entityManager.persist(new EFormDocs(original.getId(), 9102, EFormDocs.DOCTYPE_LAB, PROVIDER_NO));
+            entityManager.persist(new PatientLabRouting(9102, "HL7", patient));
+            entityManager.flush();
+
+            var revised = service.revise(caller, original.getId(), null, Map.of("bp", "124/82"), CONTEXT);
+            entityManager.flush();
+            assertThat(eFormDocsDao.findByFdidIdDocType(revised.getId(), EFormDocs.DOCTYPE_LAB))
+                    .extracting(EFormDocs::getLabType)
+                    .containsExactly("HL7");
+        }
+
+        @Test
         @DisplayName("should copy routed lab attachments and repoint only current owning eForm and consultation links on revision")
         void shouldCarryAttachmentsAndRepointLinks_whenRevisingInstance() {
             EFormData created = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
@@ -634,9 +650,14 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             }
         }
 
-        @Test
-        @DisplayName("should roll back the revision, retirement, copied attachments and audit entry when an attached lab was re-matched")
-        void shouldRollBackRevisionAndAudit_whenAttachedLabRematchedToAnotherPatient() {
+        private enum LabLink {
+            REMATCHED, IMPORTED_WITHOUT_ROUTE, IMPORTED_WITH_MULTIPLE_SOURCES, IMPORTED_THEN_ROUTING_CHANGED
+        }
+
+        @ParameterizedTest
+        @EnumSource(LabLink.class)
+        @DisplayName("should roll back the entire revision and audit when the attached lab cannot be verified")
+        void shouldRollBackRevisionAndAudit_whenLabCannotBeCarriedForward(LabLink link) {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             LoggedInInfo caller = buildCaller();
 
@@ -657,19 +678,32 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         Map.of("bp", "120/80"), CONTEXT);
                 fixtureIds[3] = created.getId();
 
-                // Attach a routed lab and then re-match that lab to another patient in committed state.
                 tx.executeWithoutResult(status -> {
                     eFormDocsDao.persist(new EFormDocs(fixtureIds[3], fixtureIds[3], EFormDocs.DOCTYPE_DOC, PROVIDER_NO));
-                    PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
-                    entityManager.persist(routing);
-                    entityManager.flush();
-
                     EFormDocs attachedLab = new EFormDocs(fixtureIds[3], labNo, EFormDocs.DOCTYPE_LAB, PROVIDER_NO);
-                    attachedLab.setLabType("HL7");
-                    eFormDocsDao.persist(attachedLab);
-                    entityManager.flush();
-
-                    routing.setDemographicNo(fixtureIds[1]);
+                    if (link == LabLink.REMATCHED) {
+                        PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
+                        entityManager.persist(routing);
+                        entityManager.flush();
+                        attachedLab.setLabType("HL7");
+                        eFormDocsDao.persist(attachedLab);
+                        entityManager.flush();
+                        routing.setDemographicNo(fixtureIds[1]);
+                    } else {
+                        // The OSCAR copy marks the link explicitly. A later route
+                        // cannot qualify this result as a native legacy attachment.
+                        attachedLab.setLabType("UNRESOLVED");
+                        entityManager.persist(attachedLab);
+                        if (link != LabLink.IMPORTED_WITHOUT_ROUTE) {
+                            entityManager.persist(new PatientLabRouting(labNo, "HL7", fixtureIds[0]));
+                            var other = new PatientLabRouting(labNo, "MDS", fixtureIds[0]);
+                            entityManager.persist(other);
+                            if (link == LabLink.IMPORTED_THEN_ROUTING_CHANGED) {
+                                entityManager.flush();
+                                entityManager.remove(other);
+                            }
+                        }
+                    }
                     entityManager.flush();
                 });
 
@@ -725,8 +759,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             } finally {
                 // Clean up committed rows so no state leaks to other tests sharing the H2 database.
                 tx.executeWithoutResult(status -> {
-                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo AND lab_type = 'HL7'")
-                            .setParameter("labNo", labNo).executeUpdate();
+                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo "
+                                    + "AND demographic_no IN (:owner, :other)")
+                            .setParameter("labNo", labNo).setParameter("owner", fixtureIds[0])
+                            .setParameter("other", fixtureIds[1]).executeUpdate();
                     removeCommittedForm(fixtureIds[0], fixtureIds[2]);
                     if (fixtureIds[1] > 0) {
                         entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")

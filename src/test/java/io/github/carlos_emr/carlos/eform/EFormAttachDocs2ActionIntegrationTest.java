@@ -62,6 +62,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_lab"), eq("r"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("r"), isNull()))
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull()))
@@ -87,6 +88,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldSyncEFormsFirst_whenSavingAllAttachmentFamilies() throws Exception {
         mockRequest.addParameter("docNo", "10");
         mockRequest.addParameter("eFormNo", "11");
+        mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
 
         action.execute();
 
@@ -108,6 +110,51 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
 
         verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
         assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldPreserveHiddenLabs_whenOnlyPatientLabReadIsDenied() throws Exception {
+        mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", "r", 456)).thenReturn(false);
+        mockRequest.addParameter("docNo", "10");
+        action.execute();
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
+                argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
+        assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldPreserveOmittedLabs_whenReadAccessIsGrantedAfterThePickerOpened() throws Exception {
+        // The picker did not display the links. Both lab checks now pass at submit time.
+        mockRequest.addParameter("docNo", "10");
+        action.execute();
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.DOC),
+                argThat(ids -> java.util.Arrays.equals(ids, new String[]{"10"})), eq("999998"), eq(123), eq(456));
+        assertThat(mockResponse.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void shouldClearLabs_whenAllVisibleLinksWereUncheckedAndReadIsStillGranted() throws Exception {
+        mockRequest.addParameter("shownLabNo", "UNRESOLVED:77");
+        action.execute();
+        verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB),
+                argThat(ids -> ids.length == 0), eq("999998"), eq(123), eq(456));
+    }
+
+    @Test
+    void shouldRejectStaleRemoval_whenAnotherUserAlreadyConfirmedTheLab() throws Exception {
+        mockRequest.addParameter("shownLabNo", "UNRESOLVED:77", "HL7:22");
+        mockRequest.addParameter("docNo", "10");
+        org.mockito.Mockito.doThrow(new org.springframework.dao.OptimisticLockingFailureException("Stale labs"))
+                .when(mockDocumentAttachmentManager)
+                .requireUnchangedEFormLabs(mockLoggedInInfo, 123, 456, java.util.Set.of("UNRESOLVED:77", "HL7:22"));
+        action.execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getErrorMessage()).contains("Reload");
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.LAB), any(), any(), any(), any());
+        verify(mockDocumentAttachmentManager, never()).attachToEForm(any(), eq(DocumentType.HRM), any(), any(), any(), any());
     }
 
     @Test
@@ -182,6 +229,7 @@ class EFormAttachDocs2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldKeepBothSources_whenLabNumbersOverlap() throws Exception {
         mockRequest.addParameter("labNo", "HL7:22", "MDS:22");
         action.execute();
+        verify(mockDocumentAttachmentManager).requireUnchangedEFormLabs(mockLoggedInInfo, 123, 456, java.util.Set.of());
         verify(mockDocumentAttachmentManager).attachToEForm(eq(mockLoggedInInfo), eq(DocumentType.LAB),
                 argThat(ids -> java.util.Arrays.equals(ids, new String[]{"HL7:22", "MDS:22"})),
                 eq("999998"), eq(123), eq(456));

@@ -193,6 +193,75 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isInstanceOf(QueryByExampleValidationException.class);
     }
 
+    @Test
+    void shouldExpandImportedStarsInNativeOrder_withoutChangingBindingsOrOtherTables() throws Exception {
+        String sql = "SELECT d.*, `v`.*, 'v.*', ? FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        String expected = "SELECT d.*, `v`.id, `v`.versionId, `v`.snomedConceptId, `v`.displayName, `v`.picklistName, "
+                + "`v`.generic, `v`.prevalence, `v`.parentConceptId, `v`.ispa, 'v.*', ? "
+                + "FROM demographic d JOIN carlos.CVCImmunization `v` ON d.demographic_no = v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo(expected);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT CVCImmunization.* FROM CVCImmunization",
+                properties("carlos")).sql()).startsWith("SELECT CVCImmunization.id, CVCImmunization.versionId, ")
+                .doesNotContain("*", "import_archived_");
+    }
+
+    @Test
+    void shouldPreferTheExactAlias_whenJoinedAliasesDifferOnlyByCase() throws Exception {
+        String join = " FROM CVCImmunization v JOIN erefer_attachment V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT V.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived" + join);
+        String ordinary = "SELECT V.* FROM CVCImmunization v JOIN demographic V ON V.demographic_no=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(ordinary, properties("carlos")).sql()).isEqualTo(ordinary);
+        String nested = "SELECT v.* FROM CVCImmunization v JOIN (demographic d JOIN provider p "
+                + "ON d.provider_no=p.provider_no) ON v.id=d.demographic_no";
+        assertThat(QueryByExampleSqlValidator.validate(nested, properties("carlos")).sql())
+                .startsWith("SELECT v.id, v.versionId, ");
+        String derived = "SELECT V.* FROM CVCImmunization v JOIN (SELECT 1 AS id) V ON V.id=v.id";
+        assertThat(QueryByExampleSqlValidator.validate(derived, properties("carlos")).sql()).isEqualTo(derived);
+        assertThat(QueryByExampleSqlValidator.validate("SELECT V.* FROM erefer_attachment v", properties("carlos")).sql())
+                .isEqualTo("SELECT V.id, V.demographic_no, V.created, V.archived FROM erefer_attachment v");
+    }
+
+    @Test
+    void shouldKeepDistinctUnicodeAliases_whenMatchingAnAsciiQualifier() throws Exception {
+        // A dotless i is a separate alias, even when the server folds ASCII table names.
+        String join = " FROM CVCImmunization `ı` JOIN erefer_attachment i ON i.id=`ı`.id";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT I.*" + join, properties("carlos")).sql())
+                .isEqualTo("SELECT I.id, I.demographic_no, I.created, I.archived" + join);
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement("SELECT `ı`.*" + join, properties("carlos")).sql())
+                .startsWith("SELECT `ı`.id, `ı`.versionId, ");
+    }
+
+    @Test
+    void shouldExpandOnlyTheMatchingBlocks_whenTheTemplateUsesNestedAndSetQueries() throws Exception {
+        String sql = "SELECT * FROM (SELECT * FROM erefer_attachment WHERE id = ?) x "
+                + "UNION ALL SELECT * FROM erefer_attachment WHERE id = ?";
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                .isEqualTo("SELECT * FROM (SELECT id, demographic_no, created, archived FROM erefer_attachment "
+                        + "WHERE id = ?) x UNION ALL SELECT id, demographic_no, created, archived "
+                        + "FROM erefer_attachment WHERE id = ?");
+    }
+
+    @Test
+    void shouldExplainTheColumns_whenAJoinWildcardCanCoalesceColumns() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                "SELECT * FROM CVCImmunization c JOIN CVCMapping m USING (id)", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessageContaining("CVCImmunization (id, versionId, snomedConceptId, displayName, picklistName, "
+                        + "generic, prevalence, parentConceptId, ispa)");
+    }
+
+    @Test
+    void shouldRejectUnsupportedAndOversizedStarExpansions_whenPreparingAReport() {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT * AS fields FROM CVCImmunization", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("Name the report columns");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT " + "r.*, ".repeat(12) + "1 FROM formRourke2017 r", properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("length limit");
+    }
+
     private static Stream<String> unsafeQueries() {
         return Stream.of(
                 "show tables",
@@ -239,6 +308,10 @@ class QueryByExampleSqlValidatorUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT d.* FROM demographic d WHERE EXISTS (SELECT a.Id FROM consultationRequestsArchive a)",
+            "SELECT d.*, c.displayName FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
+            "SELECT COUNT(*) FROM DHIRSubmissionLog",
+            "SELECT * FROM consultationRequestsArchive",
             "SELECT sex, COUNT(demographic_no) FROM demographic GROUP BY sex ORDER BY sex LIMIT 10 OFFSET 5",
             "SELECT d.demographic_no FROM demographic d JOIN demographic other USING (demographic_no)",
             "SELECT demographic_no, SUM(demographic_no) OVER report_window FROM demographic "
@@ -252,6 +325,9 @@ class QueryByExampleSqlValidatorUnitTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "SELECT 1 FROM unclassified_reporting_fixture",
+            "SELECT import_archived_clinicField FROM consultationRequestsArchive",
+            "SELECT c.IMPORT_ARCHIVED_route FROM CVCImmunization c",
+            "SELECT d.*, c.import_archived_route FROM demographic d JOIN CVCImmunization c ON c.id = d.demographic_no",
             "SELECT 1 FROM demographic GROUP BY synthetic_forbidden_function(sex)",
             "SELECT 1 FROM demographic ORDER BY synthetic_forbidden_function(sex)",
             "SELECT GROUP_CONCAT(synthetic_forbidden_function(last_name)) FROM demographic",
