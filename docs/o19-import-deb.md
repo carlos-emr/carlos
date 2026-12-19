@@ -893,14 +893,27 @@ preserved data when an older package refreshes reporting grants. Follow the
 [reporting rollback procedure](query-by-example-least-privilege.md#rollback)
 before changing versions on an imported database.
 
-Before cutover, check two kinds of links.
+### Check for exceptions before cutover
+
+The importer resolves unambiguous lab links automatically. The
+`carlos-ctl` 1.5.2 import report does not count unresolved links or
+pending registry submissions. After the copy and before clinical use, the
+import operator can check both on the target database with one read-only
+query. If both counts are zero, neither check requires chart review.
+
+```sql
+SELECT
+    (SELECT COUNT(*) FROM EFormDocs
+     WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL) AS unresolved_lab_links,
+    (SELECT COUNT(*) FROM DHIRSubmissionLog
+     WHERE LOWER(status) = 'pending') AS pending_dhir_submissions;
+```
 
 - For an active eForm lab link, the copy looks up the owner in
   `eform_data` and the patient's routes in `patientLabRouting`. Only one
   distinct supported source (HL7, MDS, CML or BCP) may match that lab number.
-  Count links needing confirmation with
-  `SELECT COUNT(*) FROM EFormDocs WHERE doctype='L' AND deleted IS NULL AND lab_type IS NULL`.
-  Reconcile these links in the chart before printing or revising a form through the API.
+  If `unresolved_lab_links` is positive, reconcile the affected links in the
+  chart before printing or revising a form through the API.
   Until the source is explicitly confirmed, the API rolls back the **entire
   revision**, including unrelated edits. A later change that leaves a single
   patient route does not confirm the original result. The previous form and
@@ -912,6 +925,18 @@ Before cutover, check two kinds of links.
     from the lab number alone or route a result to another patient to clear the check.
   - Reopen the current form, verify the attachment against the patient's chart and
     confirm the intended changes before retrying an API revision.
+- If `pending_dhir_submissions` is positive, the clinic administrator should
+  reconcile those requests with the immunization lead and DHIR support
+  before resuming submissions for the affected immunizations. Use the
+  original request or bundle identifiers and registry records to verify
+  delivery through an authorized channel. A pending row may represent a
+  request that reached the registry. CARLOS blocks a new submission for
+  that immunization, even if a later log entry exists. Leave the block in
+  place while delivery is uncertain. If accepted, reconcile the local
+  acknowledgement without resending. If the registry confirms non-delivery,
+  arrange an audited correction with support before a new clinical review.
+  The importer preserves the log. It cannot confirm delivery or release a
+  pending request. Never delete log rows or reset statuses in bulk.
 - CVC mappings retain the original clinic names. The prevention screens
   check current and retired names together (for example, `Inf` and `Flu`).
   A retired mapping can supply vaccine details but keeps the current history key.

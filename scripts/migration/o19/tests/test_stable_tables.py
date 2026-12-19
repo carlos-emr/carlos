@@ -26,7 +26,8 @@ INSERT INTO CVCMapping (id, oscarName, cvcSnomedId) VALUES (3, 'Flu', '123');
 INSERT INTO CVCMedication (id, dinDisplayName) VALUES (4, 'Example');
 INSERT INTO CVCMedicationGTIN VALUES (5, 4, '00001234');
 INSERT INTO CVCMedicationLotNumber VALUES (6, 4, 'LOT-7', '2026-01-01');
-INSERT INTO DHIRSubmissionLog (id, preventionId, response, contentLocation) VALUES (7, 44, 'ok', 'demo');
+INSERT INTO DHIRSubmissionLog (id, preventionId, status, clientRequestId, response, contentLocation)
+    VALUES (7, 44, 'pending', 'request-7', 'ok', 'demo');
 INSERT INTO DocumentExtraReviewer (id, documentNo, reviewerProviderNo) VALUES (8, 77, '999901');
 INSERT INTO EFormDocs VALUES
     (9, 66, 77, 'D', NULL, '2026-01-01', '999901'),
@@ -186,8 +187,15 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(self.query(f"SELECT oscarName, cvcSnomedId FROM {dst}.CVCMapping"), [["Flu", "123"]])
                 self.assertEqual(self.query(f"SELECT displayName, import_archived_route FROM {dst}.CVCImmunization"),
                                  [["Example", "IM"]])
-                self.assertEqual(self.query(f"SELECT response, import_archived_contentLocation "
-                                            f"FROM {dst}.DHIRSubmissionLog"), [["ok", "demo"]])
+                self.assertEqual(self.query(f"SELECT preventionId, status, clientRequestId, response, "
+                                            f"import_archived_contentLocation FROM {dst}.DHIRSubmissionLog"),
+                                 [["44", "pending", "request-7", "ok", "demo"]])
+                # The cutover check counts only active, unresolved lab links
+                # and carries uncertain registry outcomes through for review.
+                self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
+                                            "WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL), "
+                                            f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
+                                            "WHERE LOWER(status) = 'pending')"), [["2", "1"]])
                 target = o19etl.introspect_columns(self.query, dst)
                 copied = [t for t in tables if o19map_schema.TABLES[t]["class"] == "copy"]
                 for table in copied:
