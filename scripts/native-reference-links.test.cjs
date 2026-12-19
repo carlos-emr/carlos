@@ -46,5 +46,6 @@ test('reference captions send no form details, opener or referrer and remain usa
 test('the CHF Tips reference supplies the same chart number as the guarded form route', () => {
     const jsp = require('node:fs').readFileSync(require('node:path').resolve(
         __dirname, '../src/main/webapp/WEB-INF/jsp/form/formchf.jsp'), 'utf8');
-    assert.ok(jsp.includes("popupFixedPage(700,960,'form/chf?demographic_no=<%=demoNo%>')"));
+    const chart = `<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>`;
+    assert.ok(jsp.includes(`popupFixedPage(700,960,'form/chf?demographic_no=${chart}')`));
 });

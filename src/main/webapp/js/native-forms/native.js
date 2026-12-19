@@ -472,4 +472,9 @@
     } catch {
         stop('This form could not be loaded. No changes were saved. Reopen it from the chart or contact support.');
     }
-})();
+})().catch(() => {
+    // A missing form or status element can prevent the in-page error handler from running.
+    const editor = document.getElementById('native-form');
+    if (editor) editor.inert = true;
+    window.alert('The form could not open. Reopen it from the chart or contact support.');
+});

@@ -46,6 +46,7 @@
     }
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -511,7 +512,7 @@
                             type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:return onPrint();"/></td>
-                <td><a href="javascript: popupFixedPage(700,960,'form/chf?demographic_no=<%=demoNo%>');">Tips</a>&nbsp;&nbsp;
+                <td><a href="javascript: popupFixedPage(700,960,'form/chf?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>');">Tips</a>&nbsp;&nbsp;
 
                     <a
                             href="javascript: popPage('form/formlabreq07?demographic_no=<%=demoNo%>&formId=0&provNo=<%=provNo%>&labType=CHF','LabReq');">LAB</a>

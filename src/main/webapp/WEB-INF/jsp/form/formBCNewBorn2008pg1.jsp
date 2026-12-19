@@ -659,7 +659,7 @@
                             <td colspan="2"><span class="small9">
                 
 <a href="javascript: function myFunction() {return false; }"
-   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<%=demoNo%>'); return false;">
+   onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?fieldname=c_phyMid&amp;demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>'); return false;">
                 <fmt:message key='form.bcnewborn.physicianMidwifeName'/>
                     </a></span><br>
                                 <input type="text" name="c_phyMid" style="width: 100%" size="30"

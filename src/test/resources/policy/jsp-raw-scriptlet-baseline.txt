@@ -398,7 +398,7 @@
 113	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012pg2.jsp
 104	0	src/main/webapp/WEB-INF/jsp/form/formbcar2012pg3.jsp
 168	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1.jsp
-6	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1namepopup.jsp
+5	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg1namepopup.jsp
 113	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg2.jsp
 113	0	src/main/webapp/WEB-INF/jsp/form/formbcarpg3.jsp
 132	0	src/main/webapp/WEB-INF/jsp/form/formbcbirthsummo.jsp
@@ -422,8 +422,8 @@
 29	0	src/main/webapp/WEB-INF/jsp/form/formimmunallergy.jsp
 161	0	src/main/webapp/WEB-INF/jsp/form/formintakeinfo.jsp
 42	0	src/main/webapp/WEB-INF/jsp/form/formlabreq.jsp
-62	2	src/main/webapp/WEB-INF/jsp/form/formlabreq07.jsp
-66	2	src/main/webapp/WEB-INF/jsp/form/formlabreq10.jsp
+62	0	src/main/webapp/WEB-INF/jsp/form/formlabreq07.jsp
+66	0	src/main/webapp/WEB-INF/jsp/form/formlabreq10.jsp
 83	0	src/main/webapp/WEB-INF/jsp/form/formlabreqprint.jsp
 171	0	src/main/webapp/WEB-INF/jsp/form/formlatelifeFDIdisability.jsp
 211	0	src/main/webapp/WEB-INF/jsp/form/formlatelifeFDIfunction.jsp
