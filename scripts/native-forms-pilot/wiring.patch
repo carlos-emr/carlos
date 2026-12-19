@@ -1,0 +1,65 @@
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-only
+
+--- a/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/controller/NativeFormController.java
+@@ -251,5 +251,8 @@
+         int source = Integer.parseInt(request.getParameter("formId"));
+         if (chart > 0 && source > 0
+-                && adapter.legacyReports().contains(request.getParameter("submit"))) return;
++                && adapter.legacyReports().contains(request.getParameter("submit"))) {
++            adapter.authorizeLegacyReport(actor, installed.get(), chart, source);
++            return;
++        }
+         // A pre-installation visit-grid writer cannot persist the two supplemental notes.
+         if (!adapter.canFinishLegacyWindow() || request.getParameter("nativePatch") != null) {
+--- a/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedger.java
+@@ -242,6 +242,5 @@
+
+     private void requireTransactional(String table, Set<String> additionalTables) {
+-        var required = new TreeSet<>(additionalTables);
+-        required.add(table);
++        var required = new TreeSet<>(NativePartition.writes(table, additionalTables));
+         required.add("native_form_ledger");
+         required.add("demographic");
+--- a/src/main/java/io/github/carlos_emr/carlos/form/structured/service/InstalledFormService.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/service/InstalledFormService.java
+@@ -205,5 +205,5 @@
+                 assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
+             }
+-            if (name.matches("assets/(?:notes|all|page[1-9])[.]pdf")) {
++            if (name.matches("assets/(?:notes|all|(?:oscar19-)?page[1-9])[.]pdf")) {
+                 require(bytes.length >= 5 && new String(bytes, 0, 5, StandardCharsets.US_ASCII)
+                         .equals("%PDF-"), "Invalid reference document");
+--- a/src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormAdapter.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormAdapter.java
+@@ -161,4 +161,7 @@
+     default Set<String> legacyReports() { return Set.of(); }
+
++    /** Claim only explicitly approved reports. Validate any record-specific access before legacy retrieval. */
++    default void authorizeLegacyReport(LoggedInInfo actor, Definition d, int chart, int source) throws IOException {}
++
+     /** @return number of separately routed views, which may differ from the number of panels */
+     default int screenCount() { return 1; }
+--- a/src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRegistry.java
++++ b/src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormRegistry.java
+@@ -37,4 +37,5 @@
+ import io.github.carlos_emr.carlos.form.structured.row.NativeRowAdapter;
+ import io.github.carlos_emr.carlos.form.structured.row.NativeVisitRowAdapter;
++import io.github.carlos_emr.carlos.form.structured.row.NativeWideVisitAdapter;
+
+ import io.github.carlos_emr.carlos.form.structured.specialized.MedicationReview;
+@@ -58,4 +59,5 @@
+             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
+                     NativeRowAdapter.paged(), NativeRowAdapter.variants(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide(),
++                    new NativeWideVisitAdapter(),
+                     MedicationReview.adapter(), ObservationForms.vascularTracker(), RhForm.adapter(), WcbFormAdapter.adapter());
+     private final InstalledFormService packages = new InstalledFormService();
+@@ -207,4 +209,6 @@
+                 config("carlos.forms.catalog", "structured_forms_catalog"), null);
+         if (selected.isEmpty()) {
++            // An immutable archive and read projection cannot safely fall back to a legacy writer.
++            if (NativeWideVisitAdapter.ownsRoute(view)) throw new IOException("Partitioned form unavailable");
+             // A removed catalogue must not make an existing implementation appear uninstalled on restart.
+             var ledger = SpringUtils.getBean(NativeFormLedger.class);
