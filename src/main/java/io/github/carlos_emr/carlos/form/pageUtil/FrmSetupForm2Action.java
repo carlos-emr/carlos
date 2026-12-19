@@ -168,7 +168,7 @@ public final class FrmSetupForm2Action extends ActionSupport {
         return render(LoggedInInfo.getLoggedInInfoFromSession(request), demo, formId, trustedFormName, submitted);
     }
 
-    String redisplayWorksheet(ObservationForms.Edit edit) throws Exception {
+    String redisplayWorksheet(ObservationForms.Edit edit) throws IOException, ServletException {
         var binding = edit.binding();
         return render(LoggedInInfo.getLoggedInInfoFromSession(request), Integer.toString(binding.patient()),
                 Integer.toString(binding.source()), VT_FORM, null, edit);

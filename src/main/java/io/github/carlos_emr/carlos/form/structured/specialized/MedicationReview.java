@@ -40,6 +40,8 @@ import java.util.Set;
 
 /** Display-only projection of the existing medication review. No chart entities reach the browser. */
 public final class MedicationReview {
+    private static final String PRINT_LABEL = "print";
+    private static final String REVIEW_ACTION = "review";
     private static final String PRINT_ACTION = "print";
     private static final String REVIEW_LAYOUT = "review";
 
@@ -57,7 +59,7 @@ public final class MedicationReview {
         "error.missing.provider", "error.unknown", "familyDr", "familyDr.fax", "familyDr.name",
         "familyDr.phone", "formowner", "history.busy", "history.tooLarge", "notes", "patient",
         "patient.allergies", "patient.dob", "patient.gender", "patient.insurance", "patient.name",
-        "patient.phone", "preparedby", "preparedon", "print", "reported.add", "reported.medication",
+        "patient.phone", "preparedby", "preparedon", PRINT_LABEL, "reported.add", "reported.medication",
         "reported.nameRequired", "reported.remove", "reported.rowLimit", "reported.use",
         "review.changed", "review.directionsUnconfirmed", "review.dispenseConflict",
         "review.maximumOnly", "review.minimumOnly", "review.removed", "review.removedDraft",
@@ -71,7 +73,7 @@ public final class MedicationReview {
         return new SpecializedFormAdapter("native-medication-review", "bpmh", VIEW, "BPMH", "formBPMH",
                 Set.of("opaque-payload", "prescription-read", "provider-prefill", "read-only-history",
                         "repeat-groups", "report-generation", "save-and-print"),
-                Set.of("save", PRINT_ACTION, "review"), MedicationReview::verify);
+                Set.of("save", PRINT_ACTION, REVIEW_ACTION), MedicationReview::verify);
     }
 
     private static void verify(Definition d) throws IOException {

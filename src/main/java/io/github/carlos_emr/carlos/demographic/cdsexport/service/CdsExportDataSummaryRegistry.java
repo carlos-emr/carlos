@@ -47,6 +47,7 @@ import java.util.Set;
  * @since 2026-11-13
  */
 public final class CdsExportDataSummaryRegistry {
+    private static final String FORM_ID_COLUMN = "form_id";
     private static final String ROURKE_2017_TABLE = "formRourke2017";
 
     /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
@@ -299,27 +300,27 @@ public final class CdsExportDataSummaryRegistry {
                 "form_boolean_value",
                 Kind.ENCOUNTER_FORM,
                 null,
-                new Link(ROURKE_2017_TABLE, List.of("form_id"), List.of("ID"), "form_name"),
-                new Link("formRourke2020", List.of("form_id"), List.of("ID"), "form_name"));
+                new Link(ROURKE_2017_TABLE, List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"),
+                new Link("formRourke2020", List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"));
         child(
                 rules,
                 "native_form_note",
                 Kind.ENCOUNTER_FORM,
                 null,
-                new Link(ROURKE_2017_TABLE, List.of("demographic_no", "form_id"),
+                new Link(ROURKE_2017_TABLE, List.of("demographic_no", FORM_ID_COLUMN),
                         List.of("demographic_no", "ID"), "form_class", "Rourke2017"));
         child(
                 rules,
                 "formBCAR2020Data",
                 Kind.ENCOUNTER_FORM,
                 new Event("field_edited", null),
-                new Link("formBCAR2020", List.of("form_id"), List.of("id"), null));
+                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
         child(
                 rules,
                 "formBCAR2020Text",
                 Kind.ENCOUNTER_FORM,
                 new Event("field_edited", null),
-                new Link("formBCAR2020", List.of("form_id"), List.of("id"), null));
+                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
         // The annual review planner is opened from these three forms with their revision id.
         child(
                 rules,

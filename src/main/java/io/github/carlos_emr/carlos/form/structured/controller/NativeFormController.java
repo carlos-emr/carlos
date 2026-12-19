@@ -444,7 +444,7 @@ public final class NativeFormController {
 
     private static int append(NativeFormLedger ledger, LoggedInInfo actor, Definition pinned,
                               NativeFormLedger.Command command, String fingerprint,
-                              Map<String, String> fields, AtomicBoolean appended) throws IOException {
+                              Map<String, String> fields, AtomicBoolean appended) {
         return ledger.save(actor, command, pinned.adapter().childTables(), () -> {
             int saved = pinned.adapter().save(actor, pinned, command.patient(), command.source(), fingerprint, fields);
             appended.set(true);
