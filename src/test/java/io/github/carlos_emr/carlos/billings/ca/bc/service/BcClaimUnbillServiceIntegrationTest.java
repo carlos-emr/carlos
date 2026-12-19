@@ -135,6 +135,43 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldHoldTheAppointmentInvoiceAndLineLocks_untilTheAppointmentUnbillCommits() {
+        appointmentNo = appointment("B");
+        int invoice = invoice("O", appointmentNo);
+        int line = line(invoice, "O");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(Outcome.DELETED);
+            // A bill saved for the appointment, a submission or a remittance must wait for this one.
+            assertThat(otherConnectionCanLock("appointment", "appointment_no", appointmentNo)).isFalse();
+            assertThat(otherConnectionCanLock("billing", "billing_no", invoice)).isFalse();
+            assertThat(otherConnectionCanLock("billingmaster", "billingmaster_no", line)).isFalse();
+        });
+
+        assertThat(otherConnectionCanLock("appointment", "appointment_no", appointmentNo)).isTrue();
+        assertThat(otherConnectionCanLock("billingmaster", "billingmaster_no", line)).isTrue();
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("D");
+        assertThat(committedLineStatus(line)).isEqualTo("D");
+    }
+
+    @Test
+    void shouldLeaveBillsWithoutAnAppointment_whenTheNumbersAreNotPositive() {
+        // Bills made without an appointment are stored with appointment number 0, and a line can
+        // be left with invoice number 0.
+        int invoice = invoice("O", 0);
+        int line = line(invoice, "O");
+        int orphan = line(0, "O");
+
+        assertThat(service.unbillAppointment(0, "B", PROVIDER)).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.unbillAppointment(-1, "B", PROVIDER)).isEqualTo(Outcome.NOT_FOUND);
+        assertThat(service.unbillInvoice(0)).isEqualTo(Outcome.NOT_FOUND);
+
+        assertThat(committedInvoiceStatus(invoice)).isEqualTo("O");
+        assertThat(committedLineStatus(line)).isEqualTo("O");
+        assertThat(committedLineStatus(orphan)).isEqualTo("O");
+    }
+
+    @Test
     void shouldCommitEveryInvoiceAndReopenTheAppointment_whenNothingWasSent() {
         appointmentNo = appointment("BS");
         int open = invoice("O", appointmentNo);

@@ -86,9 +86,14 @@ public class BcClaimUnbillService {
      * @return {@link Outcome#DELETED} when the invoice and its lines are now deleted,
      *         {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when the invoice or a line was sent or
      *         paid, {@link Outcome#NOT_FOUND} when there is neither an invoice nor a line with
-     *         that number
+     *         that number, or the number is not positive
      */
     public Outcome unbillInvoice(int billingNo) {
+        if (billingNo <= 0) {
+            // No invoice has such a number, and a line left with 0 for want of one is not a claim
+            // this link can name: nothing is locked or changed.
+            return Outcome.NOT_FOUND;
+        }
         Billing invoice = billingDao.findForUpdate(billingNo);
         List<Billingmaster> lines = billingmasterDao.lockClaimLines(billingNo);
         if (invoice == null && lines.isEmpty()) {
@@ -117,9 +122,14 @@ public class BcClaimUnbillService {
      * @return {@link Outcome#DELETED} when the invoices are deleted and the appointment, if it
      *         still exists, reopened; {@link Outcome#REFUSED_SUBMITTED_OR_SETTLED} when any
      *         invoice or line was sent or paid; {@link Outcome#NOT_FOUND} when the appointment
-     *         has no invoice
+     *         has no invoice, or the number is not positive
      */
     public Outcome unbillAppointment(int appointmentNo, String postedStatus, String providerNo) {
+        if (appointmentNo <= 0) {
+            // A bill made without an appointment is stored with appointment number 0: read as an
+            // appointment, 0 would lock, and could delete, every such bill of the clinic.
+            return Outcome.NOT_FOUND;
+        }
         // Locked first, before any invoice is read, as the Ontario unbill does. Null when the
         // appointment is gone; its invoices are still unbilled, as before.
         Appointment appointment = appointmentDao.findForUpdate(appointmentNo);

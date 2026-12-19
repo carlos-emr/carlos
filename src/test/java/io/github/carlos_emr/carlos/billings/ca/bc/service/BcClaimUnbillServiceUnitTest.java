@@ -151,6 +151,15 @@ class BcClaimUnbillServiceUnitTest {
 
             assertThat(service.unbillInvoice(INVOICE)).isEqualTo(Outcome.NOT_FOUND);
         }
+
+        @ParameterizedTest(name = "invoice number {0}")
+        @ValueSource(ints = {0, -1})
+        void shouldLockNothing_whenTheInvoiceNumberIsNotPositive(int billingNo) {
+            // Lines left with invoice number 0 would otherwise be read as one invoice's lines.
+            assertThat(service.unbillInvoice(billingNo)).isEqualTo(Outcome.NOT_FOUND);
+
+            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao);
+        }
     }
 
     @Nested
@@ -274,6 +283,15 @@ class BcClaimUnbillServiceUnitTest {
 
             assertThat(invoice.getStatus()).isEqualTo("D");
             verifyNoInteractions(appointmentArchiveDao);
+        }
+
+        @ParameterizedTest(name = "appointment number {0}")
+        @ValueSource(ints = {0, -1})
+        void shouldLockNothing_whenTheAppointmentNumberIsNotPositive(int appointmentNo) {
+            // Every bill made without an appointment is stored with appointment number 0.
+            assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(Outcome.NOT_FOUND);
+
+            verifyNoInteractions(billingDao, billingmasterDao, appointmentDao, appointmentArchiveDao);
         }
 
         @Test
