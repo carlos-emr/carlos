@@ -34,7 +34,9 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -222,15 +224,73 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return (getSingleResultOrNull(query));
     }
 
-    @Override
+    /**
+     * Finds all non-ExcellerisON labs sharing a non-empty accession number with the lab whose stored
+     * Base64-encoded HL7 payload matches {@code hl7msg}.
+     *
+     * @param hl7msg String raw HL7 message payload to match; {@code null} returns an empty list
+     * @return List of {@link Hl7TextMessageInfo} rows ordered ascending by observation date and lab number
+     * @since 2026-12-19
+     */
+    @NativeSql({"hl7TextInfo", "hl7TextMessage"})
     @SuppressWarnings("unchecked")
+    @Override
     public List<Hl7TextMessageInfo> getMatchingLabs(String hl7msg) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        if (hl7msg == null) {
+            return List.of();
+        }
+        String encodedMessage = Base64.getEncoder().encodeToString(hl7msg.getBytes(StandardCharsets.UTF_8));
+        String sql = """
+                SELECT matched.lab_no AS id,
+                       matched.obr_date AS labDate_A,
+                       anchor.obr_date AS labDate_B,
+                       matched.lab_no AS lab_no_A,
+                       anchor.lab_no AS lab_no_B,
+                       matched_msg.message AS message
+                FROM hl7TextInfo matched
+                INNER JOIN hl7TextMessage matched_msg ON matched.lab_no = matched_msg.lab_id
+                INNER JOIN hl7TextInfo anchor ON matched.accessionNum = anchor.accessionNum
+                INNER JOIN hl7TextMessage anchor_msg ON anchor.lab_no = anchor_msg.lab_id
+                WHERE anchor_msg.message = :encodedMessage
+                  AND matched.accessionNum IS NOT NULL
+                  AND matched.accessionNum <> ''
+                  AND COALESCE(matched_msg.type, '') <> 'ExcellerisON'
+                ORDER BY matched.obr_date, matched.lab_no
+                """;
+        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo.class);
+        query.setParameter("encodedMessage", encodedMessage);
+        return query.getResultList();
     }
 
+    /**
+     * Finds all non-ExcellerisON labs with the given accession number.
+     *
+     * @param accession String accession number to look up; {@code null} returns {@code null}
+     * @return List of {@link Hl7TextMessageInfo2} rows ordered ascending by observation date and lab number,
+     *         or {@code null} when {@code accession} is {@code null}
+     * @since 2026-12-19
+     */
+    @NativeSql({"hl7TextInfo", "hl7TextMessage"})
+    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextMessageInfo2> getMatchingLabsByAccessionNo(String accession) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        if (accession == null) {
+            return null;
+        }
+        String sql = """
+                SELECT info.lab_no AS id,
+                       info.obr_date AS labDate_A,
+                       info.lab_no AS lab_no_A,
+                       msg.message AS message
+                FROM hl7TextInfo info
+                INNER JOIN hl7TextMessage msg ON info.lab_no = msg.lab_id
+                WHERE info.accessionNum = :accession
+                  AND COALESCE(msg.type, '') <> 'ExcellerisON'
+                ORDER BY info.obr_date, info.lab_no
+                """;
+        Query query = entityManager.createNativeQuery(sql, Hl7TextMessageInfo2.class);
+        query.setParameter("accession", accession);
+        return query.getResultList();
     }
 
     @Override
@@ -287,9 +347,20 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 .executeUpdate();
     }
 
+    /**
+     * Updates the clinician-assigned label for every {@link Hl7TextInfo} row matching the given lab number.
+     *
+     * @param label String label text to store
+     * @param labNumber int lab number identifying target records
+     * @since 2026-12-19
+     */
     @Override
     public void createUpdateLabelByLabNumber(String label, int labNumber) {
-        throw new UnsupportedOperationException("Clean-Room v2 pending batch implementation");
+        entityManager.createQuery(
+                "UPDATE Hl7TextInfo h SET h.label = :label WHERE h.labNumber = :labNumber")
+                .setParameter("label", label)
+                .setParameter("labNumber", labNumber)
+                .executeUpdate();
     }
 
     @SuppressWarnings("unchecked")
