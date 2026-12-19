@@ -21,11 +21,15 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.sql.DataSource;
 import java.sql.Timestamp;
@@ -34,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 @Tag("integration")
 @Tag("form")
@@ -41,6 +46,29 @@ class FrmLabReqHistoryIntegrationTest {
     private static final String NOTE = "\n  Review Δ\r\n\t";
     private static final String OTHER = "  Additional test \n";
     private static final String ADDRESS = " \nClinic\r\nUnit 3  ";
+
+    @ParameterizedTest
+    @CsvSource({"M,on,", "F,,on", "male,on,", "Female,,on", "X,,", "unknown,,", "'',,", ",,"})
+    void new2010RequisitionOnlyChecksARecognizedMarker(String sex, String male, String female) throws Exception {
+        try (var spring = mockStatic(SpringUtils.class)) {
+            var demographics = mock(DemographicManager.class);
+            var clinics = mock(ClinicDAO.class);
+            var patient = new Demographic(17, "Ada", "Example");
+            patient.setYearOfBirth("2000");
+            patient.setMonthOfBirth("02");
+            patient.setDateOfBirth("29");
+            patient.setRosterStatus("");
+            patient.setSex(sex);
+            when(demographics.getDemographic(null, 17)).thenReturn(patient);
+            when(clinics.getClinic()).thenReturn(new Clinic());
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
+            var record = new FrmLabReq10Record().getFormRecord(null, 17, 0);
+            assertThat(record.getProperty("male")).isEqualTo(male);
+            assertThat(record.getProperty("female")).isEqualTo(female);
+            assertThat(record.getProperty("sex")).isEqualTo(sex == null ? "" : sex);
+        }
+    }
 
     @Test
     void reopensAndPrintsOnlyTheRequestedPatientsNarrativeIncludingOriginalSpacing() throws Exception {
