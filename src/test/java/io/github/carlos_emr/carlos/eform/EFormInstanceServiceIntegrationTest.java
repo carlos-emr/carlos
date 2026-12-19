@@ -140,6 +140,8 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     private static final String RECIPIENT = "990417";
     private static final String COLLEAGUE = "990418";
     private static final String MESSAGE_SUBJECT = "FAKE-Revision-Notice";
+    /** A FAKE document number attached to the form that the refused revision would have copied. */
+    private static final int ATTACHED_DOCUMENT = 990419;
     private static final String MESSAGE_TEMPLATE_HTML = TEMPLATE_HTML.replace("</body>",
             "<!-- <template><message><subject>" + MESSAGE_SUBJECT + "</subject><sendto>" + RECIPIENT + ", "
                     + COLLEAGUE + "</sendto><content>FAKE blood pressure recorded</content></message></template> -->"
@@ -781,9 +783,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
          * The revision checks its message recipients, then the send reads them again. Between the
          * two reads another session deactivates one recipient and commits. The real Messenger send
          * then writes nothing, so the colleague who is still active gets no message either, and the
-         * revision is refused and rolled back: the original stays current, and the database holds
-         * nothing the revision wrote. Before the all-or-nothing send, the message went to the
-         * colleague alone and the revision was filed.
+         * revision is refused and rolled back: the original stays current with its attachment, and
+         * the database holds nothing the revision wrote, including the add audit written before the
+         * send. Before the all-or-nothing send, the message went to the colleague alone and the
+         * revision was filed.
          */
         @Test
         @DisplayName("should roll back a revision whose message recipient another session deactivates before the send")
@@ -837,6 +840,9 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     tx.executeWithoutResult(status -> {
                         assertThat(messagesTo(RECIPIENT)).containsExactly(MESSAGE_SUBJECT);
                         assertThat(messagesTo(COLLEAGUE)).containsExactly(MESSAGE_SUBJECT);
+                        // A filed revision copies the original's attachments; a refused one must not.
+                        eFormDocsDao.persist(new EFormDocs(original, ATTACHED_DOCUMENT, EFormDocs.DOCTYPE_DOC,
+                                PROVIDER_NO));
                     });
 
                     deactivateBeforeSend.set(true);
@@ -879,6 +885,17 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                                         + " AND action = 'update' AND content = 'eform'")
                                 .setParameter("demo", ids[0]).getSingleResult();
                         assertThat(updateAudits.longValue()).isZero();
+                        // The revision's row wrote its add audit before the send; that went with it.
+                        assertThat(entityManager.createNativeQuery("SELECT contentId FROM log WHERE demographic_no = :demo"
+                                        + " AND action = 'add' AND content = 'eform'", String.class)
+                                .setParameter("demo", ids[0]).getResultList())
+                                .containsExactly(String.valueOf(original));
+
+                        // The attachment stays with the original, and no form took a copy of it.
+                        assertThat(entityManager.createQuery("select d.fdid from EFormDocs d"
+                                        + " where d.documentNo = :document and d.docType = :type", Integer.class)
+                                .setParameter("document", ATTACHED_DOCUMENT).setParameter("type", EFormDocs.DOCTYPE_DOC)
+                                .getResultList()).containsExactly(original);
 
                         // The other session's commit stands: the rollback is the revision's alone.
                         assertThat(entityManager.createNativeQuery(
