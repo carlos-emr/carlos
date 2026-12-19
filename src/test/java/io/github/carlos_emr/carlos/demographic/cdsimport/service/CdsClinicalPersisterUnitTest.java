@@ -591,7 +591,7 @@ class CdsClinicalPersisterUnitTest {
         override.setOscarName("Local booster");
         override.setCvcSnomedId("123");
         override.setPreferCVC(true);
-        when(mappings.findByPreventionType("Local booster")).thenReturn(override);
+        when(mappings.findMultipleByOscarName("Local booster")).thenReturn(java.util.List.of(override));
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
 
         var generic = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
@@ -617,6 +617,35 @@ class CdsClinicalPersisterUnitTest {
         when(vaccines.findBySnomedConceptId("123")).thenReturn(null);
         when(vaccines.findAllGeneric()).thenReturn(java.util.List.of());
         assertThat(writer.get().candidate(42, "999998", source).getPreventionType()).isEqualTo("Local booster");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Generic influenza, OtherA", "Influenza, Inf"})
+    void shouldUseOnlyTheConfiguredInfluenzaType_whenCurrentAndRetiredMappingsDisagree(
+            String sourceType, String expected) throws Exception {
+        Path configured = directory.resolve("preventions.xml");
+        java.nio.file.Files.writeString(configured,
+                "<preventions><item name='Inf' healthCanadaType='Influenza' layout='injection'/>"
+                        + "<item name='OtherA' layout='injection'/></preventions>");
+        var mappings = mock(io.github.carlos_emr.carlos.commn.dao.CVCMappingDao.class);
+        var vaccines = mock(io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao.class);
+        var current = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
+        current.setOscarName("Inf");
+        current.setCvcSnomedId("123");
+        var retired = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
+        retired.setOscarName("Flu");
+        retired.setCvcSnomedId("456");
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(java.util.List.of(current, retired));
+        var generic = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
+        generic.setPicklistName("Generic influenza");
+        generic.setSnomedConceptId("123");
+        when(vaccines.findAllGeneric()).thenReturn(java.util.List.of(generic));
+        var source = normalization.immunization(CdsClinicalFixture.record(directory, "Immunizations",
+                Map.of("ImmunizationName", "Source brand", "ImmunizationType", sourceType,
+                        "RefusedFlag/ynIndicatorsimple", "N")));
+        var writer = new CdsImmunizationPersister(mock(PreventionDao.class), mock(PreventionExtDao.class),
+                dates, normalization, "America/Toronto", configured.toString(), mappings, vaccines);
+        assertThat(writer.candidate(42, "999998", source).getPreventionType()).isEqualTo(expected);
     }
 
     @ParameterizedTest

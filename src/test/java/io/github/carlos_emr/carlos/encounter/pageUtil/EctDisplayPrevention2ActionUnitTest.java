@@ -307,6 +307,18 @@ class EctDisplayPrevention2ActionUnitTest {
                     .isSameAs(papFailure);
         }
 
+        @Test
+        void shouldAddUnderTheConfiguredType_whenTheRowShowsAPreferredVaccine() throws Exception {
+            preferredFlu = true;
+            var mappings = mock(CVCMappingDao.class);
+            var panel = render(true, mappings, List.of(), false);
+            var row = panel.getItem(0);
+            assertThat(row.getTitle()).endsWith("Generic flu");
+            assertThat(row.getURL()).contains("ViewAddPreventionData?snomedId=46233009\\x26prevention=Inf\\x26");
+            verify(mappings).findMultipleByOscarName("Inf");
+        }
+
+        private boolean preferredFlu;
         private boolean uncertainFlu;
         private boolean dueFlu;
         private boolean hideFlu;
@@ -409,6 +421,10 @@ class EctDisplayPrevention2ActionUnitTest {
                 when(prevention.getWarningMsgs()).thenReturn(dueFlu ? Map.of("Flu", "Due") : Map.of());
                 PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
                 var flu = configured("Flu", uncertainFlu ? null : "46233009");
+                if (preferredFlu) {
+                    flu.put("name", "Generic flu");
+                    flu.put("addType", "Inf");
+                }
                 if (uncertainFlu) {
                     flu.put("catalogueUncertain", "true");
                     flu.put("desc", PreventionDisplayConfig.CATALOGUE_WARNING);

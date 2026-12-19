@@ -202,6 +202,11 @@ public class PreventionDisplayConfig {
         // chart and print lists alongside a differently named replacement.
         // Only the generic with the very same name takes its place.
         preferredNames = catalogue.replacements();
+        // A unique replacement writes the configured history key so that
+        // rules and flowsheets find the dose under its original type.
+        // If several types prefer this label, never choose one by map order.
+        Map<String, String> addTypes = new HashMap<>();
+        preferredNames.forEach((type, label) -> addTypes.merge(label, type, (first, other) -> label));
         prevList.removeIf(item -> item.get("name").equals(preferredNames.get(item.get("name"))));
         var generics = new ArrayList<>(catalogue.generics());
         generics.addAll(catalogue.historyOnly());
@@ -210,6 +215,10 @@ public class PreventionDisplayConfig {
             h.put("resultDesc", "");
             h.put("desc", imm.getDisplayName());
             h.put("name", imm.getPicklistName());
+            String addType = addTypes.get(imm.getPicklistName());
+            if (addType != null) {
+                h.put("addType", addType);
+            }
             h.put("cvcName", imm.getPicklistName());
             h.put("healthCanadaType", imm.getPicklistName());
             h.put("layout", "injection");

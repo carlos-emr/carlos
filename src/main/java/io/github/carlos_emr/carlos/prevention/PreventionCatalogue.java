@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
+import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -63,9 +64,19 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         Map<String, CVCImmunization> details = new HashMap<>();
         Map<String, String> preferred = new HashMap<>();
         Set<String> used = new HashSet<>();
+        Set<String> disputedCodes = new HashSet<>();
         for (String name : configured) {
-            var mapping = mappings == null ? null : mappings.findByPreventionType(name);
-            if (mapping == null || StringUtils.isBlank(mapping.getCvcSnomedId())) {
+            // The DAO coalesces aliases only when code and preference both agree.
+            // Keep every disputed code for finding saved names without choosing one.
+            List<CVCMapping> candidates = mappings == null ? List.of() : mappings.findMultipleByOscarName(name);
+            if (candidates.size() != 1) {
+                for (var candidate : candidates) {
+                    disputedCodes.add(candidate.getCvcSnomedId());
+                }
+                continue;
+            }
+            var mapping = candidates.getFirst();
+            if (StringUtils.isBlank(mapping.getCvcSnomedId())) {
                 continue;
             }
             String code = mapping.getCvcSnomedId();
@@ -85,7 +96,7 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
         // A stored name can still identify a dose even when no reliable code identifies
         // the vaccine. Keep just the name for those reads, never an arbitrary source row.
         Set<String> uncertain = new TreeSet<>();
-        var offered = uniqueGenerics(configured, preferred, generics, uncertain);
+        var offered = uniqueGenerics(configured, preferred, generics, disputedCodes, uncertain);
         // Index all distinct, coded names before filtering choices. A single concept
         // may have several historical spellings and no unique preferred replacement.
         var history = offered.values().stream()
@@ -109,7 +120,8 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
 
     private static Map<String, CVCImmunization> uniqueGenerics(Set<String> configured,
                                                                Map<String, String> preferred,
-                                                               List<CVCImmunization> generics, Set<String> uncertain) {
+                                                               List<CVCImmunization> generics,
+                                                               Set<String> disputedCodes, Set<String> uncertain) {
         Map<String, CVCImmunization> offered = new LinkedHashMap<>();
         for (var vaccine : generics) {
             String code = vaccine.getSnomedConceptId();
@@ -117,7 +129,7 @@ public record PreventionCatalogue(Map<String, CVCImmunization> details,
             if (!isEligible(name, code, configured, preferred)) {
                 continue;
             }
-            if (StringUtils.isBlank(code)) {
+            if (StringUtils.isBlank(code) || (!configured.contains(name) && disputedCodes.contains(code))) {
                 uncertain.add(name);
                 continue;
             }

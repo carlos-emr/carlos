@@ -278,6 +278,20 @@ class CdsExportPreventionClassifierUnitTest {
     }
 
     @Test
+    void shouldKeepAnExactHistoricalGenericSeparateFromInf_whenClinicAliasesDisagree() throws Exception {
+        var xml = "<preventions><item name='Inf' layout='injection' healthCanadaType='Inf'/></preventions>";
+        for (var retired : List.of(
+                mapping(2, "Flu", "456"), changed(mapping(2, "Flu", "123"), "preferCVC", "1"))) {
+            var value = from(xml, List.of(
+                    mapping(1, "Inf", "123"), retired, vaccine(3, "Generic influenza", "123"),
+                    vaccine(4, "Other vaccine", "456")));
+            assertThat(value.importedType("Inf")).isEqualTo("Inf");
+            assertThat(value.importedType("Generic influenza")).isEqualTo("Generic influenza");
+            assertThat(value.importedType("Flu")).isNull();
+        }
+    }
+
+    @Test
     void shouldBindEveryMappingRowToTheDigest_whenDuplicateNamesAgree() throws Exception {
         var first = mapping(1, "Flu", "123");
         var second = mapping(2, "Flu", "123");

@@ -55,6 +55,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -509,8 +510,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCImmunization mmr = mock(CVCImmunization.class);
         when(mmr.getSnomedConceptId()).thenReturn("FAKE-MMR");
         when(mmr.getPicklistName()).thenReturn("FAKE-MMR-picklist");
-        when(mappings.findByPreventionType("Td")).thenReturn(mapped);
-        when(mappings.findByPreventionType("MMR")).thenReturn(preferred);
+        when(mappings.findMultipleByOscarName("Td")).thenReturn(List.of(mapped));
+        when(mappings.findMultipleByOscarName("MMR")).thenReturn(List.of(preferred));
         when(immunizations.findBySnomedConceptId("FAKE-Td")).thenReturn(td);
         CVCMapping retired = new CVCMapping();
         retired.setOscarName("Flu");
@@ -519,7 +520,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         CVCImmunization flu = mock(CVCImmunization.class);
         when(flu.getSnomedConceptId()).thenReturn("FAKE-Flu");
         when(flu.getPicklistName()).thenReturn("FAKE-Flu-picklist");
-        when(mappings.findByPreventionType("Inf")).thenReturn(retired);
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(retired));
         when(immunizations.findBySnomedConceptId("FAKE-Flu")).thenReturn(flu);
         when(catalogue.getGenericImmunizationList()).thenReturn(List.of(td, mmr, flu));
         try {
@@ -567,7 +568,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         mapping.setOscarName(mappedName);
         mapping.setPreferCVC(true);
         mapping.setCvcSnomedId("123");
-        when(mappings.findByPreventionType("Inf")).thenReturn(mapping);
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(mapping));
         var vaccine = new CVCImmunization();
         vaccine.setPicklistName("Generic influenza");
         vaccine.setSnomedConceptId("123");
@@ -624,11 +625,16 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     }
 
     private static PreventionDisplayConfig influenzaCatalogue(List<CVCImmunization> rows) throws Exception {
+        return influenzaCatalogue(rows, sharedInfluenzaMappings());
+    }
+
+    private static PreventionDisplayConfig influenzaCatalogue(List<CVCImmunization> rows,
+                                                              CVCMappingDao mappings) throws Exception {
         var config = newDisplayConfig();
         var originalMappings = PreventionDisplayConfig.cvcMapping;
         var originalCatalogue = PreventionDisplayConfig.cvcManager;
         try {
-            PreventionDisplayConfig.cvcMapping = sharedInfluenzaMappings();
+            PreventionDisplayConfig.cvcMapping = mappings;
             var catalogue = mock(CanadianVaccineCatalogueManager.class);
             when(catalogue.getGenericImmunizationList()).thenReturn(rows);
             PreventionDisplayConfig.cvcManager = catalogue;
@@ -714,6 +720,56 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                 .containsExactlyInAnyOrder(first.getPicklistName(), other.getPicklistName());
     }
 
+    @ParameterizedTest
+    @CsvSource({"456, true, false", "456, true, true", "123, false, false", "123, false, true"})
+    void shouldShowAndPrintBothSavedNamesOnceForReview_whenCurrentAndRetiredMappingsDisagree(
+            String retiredCode, boolean retiredPreference, boolean reverse) throws Exception {
+        var current = new CVCMapping();
+        current.setOscarName("Inf");
+        current.setCvcSnomedId("123");
+        current.setPreferCVC(true);
+        var retired = new CVCMapping();
+        retired.setOscarName("Flu");
+        retired.setCvcSnomedId(retiredCode);
+        retired.setPreferCVC(retiredPreference);
+        var mappings = mock(CVCMappingDao.class);
+        when(mappings.findMultipleByOscarName("Inf"))
+                .thenReturn(reverse ? List.of(retired, current) : List.of(current, retired));
+        var first = generic("Generic influenza", "123");
+        var other = generic("Generic flu alternate", retiredCode);
+        var config = influenzaCatalogue(reverse ? List.of(other, first, other) : List.of(first, other, first), mappings);
+        String earlier = first.getPicklistName();
+        String later = other.getPicklistName();
+        var earlierDose = prevention(41, earlier, 2023);
+        var laterDose = prevention(42, later, 2024);
+        when(preventionDao.findByTypeAndDemoNo(earlier, 7)).thenReturn(List.of(earlierDose));
+        when(preventionDao.findByTypeAndDemoNo(later, 7)).thenReturn(List.of(laterDose));
+
+        var modern = config.getPreventions().stream().map(item -> item.get("name")).toList();
+        assertThat(recordedIds(config, modern)).containsExactlyInAnyOrder("41", "42");
+        var classic = config.getConfigurationSets().stream()
+                .flatMap(set -> Arrays.stream((String[]) set.get("prevList"))).toList();
+        assertThat(recordedIds(config, classic)).containsExactlyInAnyOrder("41", "42");
+        var review = config.getConfigurationSets().getLast();
+        assertThat(review).containsEntry("title", "Immunizations to verify").containsEntry("catalogueReview", true);
+        assertThat((String[]) review.get("prevList")).containsExactlyInAnyOrder(earlier, later);
+        for (String name : List.of(earlier, later)) {
+            assertThat(config.getPrevention(name)).containsEntry("catalogueUncertain", "true")
+                    .doesNotContainKeys("snomedConceptCode", "ispa", "cvcName");
+            assertThat(config.isOffered(name)).isFalse();
+        }
+        assertThat(config.isOffered("Inf")).isTrue();
+        assertThat(config.getPrevention("Inf")).doesNotContainKeys("snomedConceptCode", "cvcName");
+        var sections = print(config, classic.toArray(String[]::new));
+        assertThat(sections).extracting(PreventionPrintLoader.Section::preventionType)
+                .containsExactlyInAnyOrder(earlier, later);
+        assertThat(sections).allSatisfy(section -> {
+            assertThat(section.catalogueUncertain()).isTrue();
+            assertThat(section.entries()).extracting(PreventionPrintLoader.Entry::date)
+                    .containsExactly(section.preventionType().equals(earlier) ? "2023-10-01" : "2024-10-01");
+        });
+    }
+
     private static CVCMappingDao sharedInfluenzaMappings() {
         var mappings = mock(CVCMappingDao.class);
         var preferred = new CVCMapping();
@@ -724,9 +780,25 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         mapped.setOscarName("Local influenza");
         mapped.setCvcSnomedId("123");
         mapped.setPreferCVC(false);
-        when(mappings.findByPreventionType("Inf")).thenReturn(preferred);
-        when(mappings.findByPreventionType("Local influenza")).thenReturn(mapped);
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(preferred));
+        when(mappings.findMultipleByOscarName("Local influenza")).thenReturn(List.of(mapped));
         return mappings;
+    }
+
+    @Test
+    void shouldUseTheConfiguredAddTypeOnlyForAUniquePreference() throws Exception {
+        var rows = List.of(generic("Generic influenza", "123"));
+        var mappings = sharedInfluenzaMappings();
+        assertThat(influenzaCatalogue(rows, mappings).getPrevention("Generic influenza"))
+                .containsEntry("addType", "Inf");
+
+        var second = new CVCMapping();
+        second.setOscarName("Td");
+        second.setCvcSnomedId("123");
+        second.setPreferCVC(true);
+        when(mappings.findMultipleByOscarName("Td")).thenReturn(List.of(second));
+        assertThat(influenzaCatalogue(rows, mappings).getPrevention("Generic influenza"))
+                .containsEntry("addType", "Generic influenza");
     }
 
     @Test
@@ -826,7 +898,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         flu.setOscarName("Inf");
         flu.setPreferCVC(true);
         flu.setCvcSnomedId("FAKE-Flu");
-        when(mappings.findByPreventionType("Inf")).thenReturn(flu);
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(flu));
         CVCImmunization unnamed = mock(CVCImmunization.class);
         when(unnamed.getSnomedConceptId()).thenReturn("FAKE-Flu");
         CVCImmunization collision = mock(CVCImmunization.class);
@@ -877,8 +949,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         preferred.setOscarName("Inf");
         preferred.setPreferCVC(true);
         preferred.setCvcSnomedId("123");
-        when(mappings.findByPreventionType("Inf")).thenReturn(preferred);
-        when(mappings.findByPreventionType("MMR")).thenReturn(new CVCMapping());
+        when(mappings.findMultipleByOscarName("Inf")).thenReturn(List.of(preferred));
+        when(mappings.findMultipleByOscarName("MMR")).thenReturn(List.of(new CVCMapping()));
         var first = new CVCImmunization();
         first.setPicklistName("Generic influenza");
         first.setSnomedConceptId("123");

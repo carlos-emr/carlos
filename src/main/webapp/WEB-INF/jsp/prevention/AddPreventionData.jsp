@@ -222,6 +222,7 @@
     boolean lotLookup = existingPrevention == null && StringUtils.isNotBlank(addByLotNbr);
     boolean foundByLotNumber = lotLookup
             || (existingPrevention == null && StringUtils.isNotEmpty(request.getParameter("search")));
+    PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
     CVCImmunization brandName = null;
     if (foundByLotNumber) {
         String brandCode = request.getParameter("brandSnomedId");
@@ -253,20 +254,37 @@
             return;
         }
         snomedId = generic.getSnomedConceptId();
-        CVCMapping mapping1 = cvcMappingDao.findBySnomedId(snomedId);
-        prevention = mapping1 == null ? generic.getPicklistName() : mapping1.getOscarName();
+        prevention = generic.getPicklistName();
+        Map<String, String> selected = pdc.getPrevention(prevention);
+        // A preferred generic can represent several configured types. Use
+        // its resolved add type below instead of taking the first mapping.
+        if (selected == null || !selected.containsKey("addType") || !snomedId.equals(selected.get("snomedConceptCode"))) {
+            CVCMapping mapping = cvcMappingDao.findBySnomedId(snomedId);
+            if (mapping != null) {
+                prevention = mapping.getOscarName();
+            }
+        }
     }
 
     // Resolve after the lot and catalogue lookups, which can return an
     // imported mapping under its retired OSCAR name.
     prevention = PreventionTypeAliases.current(prevention);
-    PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-    // Keep the flowsheet's canonical history key. A preferred catalogue entry
-    // supplies vaccine details for a new dose without renaming the stored type.
+    // For new doses use the preferred vaccine's label and form, but submit
+    // the configured type. Direct links may still supply the picklist label.
     HashMap<String, String> prevHash = pdc.getPrevention(prevention);
-    if (existingPrevention == null && StringUtils.isBlank(snomedId) && prevHash != null) {
-        Map<String, String> preferred = pdc.getPrevention(pdc.preferredName(prevention));
-        snomedId = preferred == null ? null : preferred.get("snomedConceptCode");
+    String displayName = prevention;
+    if (existingPrevention == null && prevHash != null) {
+        String preferredName = pdc.preferredName(prevention);
+        HashMap<String, String> preferred = pdc.getPrevention(preferredName);
+        String preferredCode = preferred == null ? null : preferred.get("snomedConceptCode");
+        if (StringUtils.isBlank(snomedId)) {
+            snomedId = preferredCode;
+        }
+        if (StringUtils.isNotBlank(preferredCode) && preferredCode.equals(snomedId)) {
+            displayName = preferredName;
+            prevention = prevHash.getOrDefault("addType", prevention);
+            prevHash = preferred;
+        }
     }
     PreventionsLotNrsDao PreventionsLotNrsDao = (PreventionsLotNrsDao) SpringUtils.getBean(PreventionsLotNrsDao.class);
     List<String> lotNrList = PreventionsLotNrsDao.findLotNrs(prevention, false);
@@ -797,7 +815,7 @@
                     <div class="row g-2">
                     <div class="col-md-5">
                         <fieldset>
-                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= prevention != null ? prevention : "" %>' context="html"/>
+                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
                                 <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
@@ -1161,7 +1179,7 @@
                     <div class="row g-2">
                     <div class="col-md-5">
                         <fieldset>
-                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= prevention != null ? prevention : "" %>' context="html"/>
+                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
                                 <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
@@ -1414,7 +1432,7 @@
                     <div class="row g-2">
                     <div class="col-md-5">
                         <fieldset>
-                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= prevention != null ? prevention : "" %>' context="html"/>
+                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
                                 <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
@@ -1500,7 +1518,7 @@
                     <div class="row g-2">
                     <div class="col-md-5">
                         <fieldset>
-                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= prevention != null ? prevention : "" %>' context="html"/>
+                            <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
                                 <input name="given" type="radio" class="form-check-input"

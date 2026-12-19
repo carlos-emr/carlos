@@ -716,6 +716,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
                                     if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
@@ -727,7 +728,7 @@
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/>
                             </a></li>
@@ -744,6 +745,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
                                     if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
@@ -762,7 +764,7 @@
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/><%=ispa1 %>
                             </a></li>
@@ -778,6 +780,7 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
                                     if (!pdc.isOffered(prevName)) {
                                         continue;
                                     }
@@ -792,7 +795,7 @@
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/>
                             </a></li>
@@ -951,6 +954,7 @@
                   for (int i = 0 ; i < prevList.size(); i++){
                   		HashMap<String,String> h = prevList.get(i);
                         String prevName = h.get("name");
+                        String addType = h.getOrDefault("addType", prevName);
                         ArrayList<Map<String,Object>> alist = pageData.getPreventionData(prevName);
                         boolean offered = pdc.isOffered(prevName);
                         if (alist.isEmpty() && !offered) {
@@ -994,7 +998,7 @@
                                     <p>
                                         <% if (offered) { %>
                                         <a href="javascript: function myFunction() {return false; }"
-                                           onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                           onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
                                         <% } %>
                                             <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                   style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
@@ -1063,6 +1067,7 @@
                                         Map<String, Object> h2 = hiddenlist.get(i);
                                         HashMap<String, String> h = (HashMap<String, String>) h2.get("prev");
                                         String prevName = h.get("name");
+                                        String addType = h.getOrDefault("addType", prevName);
                                         boolean offered = pdc.isOffered(prevName);
                                         ArrayList<HashMap<String, String>> alist = (ArrayList<HashMap<String, String>>) h2.get("list");
                                 %>
@@ -1093,7 +1098,7 @@
                                         <div class="headPrevention">
                                             <p><% if (offered) { %>
                                                 <a href="javascript: function myFunction() {return false; }"
-                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(prevName) %>' context="uriComponent"/>?2=2&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?2=2&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
                                                 <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
@@ -1185,6 +1190,7 @@
                                                 continue;
                                             }
                                             String prevType = h.get("name");
+                                            String addType = h.getOrDefault("addType", prevType);
                                             ArrayList<Map<String, Object>> alist = pageData.getPreventionData(prevType);
                                             boolean offered = pdc.isOffered(prevType);
                                             if (alist.isEmpty() && !offered) {
@@ -1204,7 +1210,7 @@
                                         <div class="headPrevention">
                                             <p><% if (offered) { %>
                                                 <a href="javascript: function myFunction() {return false; }"
-                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(h.get("name")) %>' context="uriComponent"/>?3=3&prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(h.get("name").hashCode())%>')">
+                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?3=3&amp;<% if (h.get("snomedConceptCode") != null) { %>snomedId=<carlos:encode value='<%= h.get("snomedConceptCode") %>' context="uriComponent"/>&amp;<% } %>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(h.get("name").hashCode())%>')">
                                                 <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/></span>

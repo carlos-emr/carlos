@@ -286,7 +286,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
      */
     private String buildItemHandler(String contextPath, String demographicNo, Map<String, String> prevention,
                                     String newestRecordId) {
-        String prevName = prevention.get("name");
+        String prevName = prevention.getOrDefault("addType", prevention.get("name"));
         boolean needsDisambiguation = false;
         if (newestRecordId == null) {
             List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
