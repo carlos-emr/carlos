@@ -2,7 +2,7 @@
 
 The original applications and the release candidate ran on isolated synthetic charts. This table reports the selected field after a save and reopen on each original. The import column distinguishes a GUI save from a supplemental database fixture. Each entry in the [detailed results](evidence/release-2026.08.json) includes the screen hashes and the available database checks. A dash means the necessary source was absent.
 
-The [historical installation trials](release-2026.08.md#supplemental-historical-installations) cover the three older BC-AR forms and Personal Invoice separately. The table below reports the first stock trial only.
+The [historical installation trials](release-2026.08.md#supplemental-historical-installations) cover the three older BC-AR forms and Personal Invoice separately. The table below reports the first stock trial only. The [OSCAR source replay](source-replay.md) covers the complete 61-workflow inventory and distinguishes the 5036 and 5040 database patches.
 
 | Form | CARLOS views | OSCAR 19 views | CARLOS original | OSCAR 19 original | Imported cells | Release trial |
 |---|---:|---:|---|---|---|---|
