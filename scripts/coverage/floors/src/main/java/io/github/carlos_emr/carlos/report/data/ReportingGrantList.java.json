@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingGrantList.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7eb72ce170248fa1e229b866cbf33f5f6af55e63"
+  },
+  "evidenceSha256": "10d7e0fb1ced5b2f878f3d33483b39d9d5926f9b6b170bd223a1dd795b645b1d"
+}
