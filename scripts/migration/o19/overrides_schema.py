@@ -449,6 +449,11 @@ ADAPTIVE_HELD_COLUMNS = {
             "pronounId": _SOURCE_LIST_ID.format("pronoun")}
     for table in ("demographic", "demographicArchive")
 }
+# A lab number is local to its source. Current routing does not identify
+# the source of the original attachment, even when just one route remains.
+ADAPTIVE_HELD_COLUMNS["EFormDocs"] = {
+    "lab_type": "OSCAR stable omits the lab source. Preserve a fork's unverified source for review."
+}
 
 # The first dated patch CARLOS wrote itself. The frozen legacy set
 # (database/mysql/updates) holds OSCAR's dated patches, then Open-O's, then --
@@ -821,7 +826,7 @@ B3_COLUMNS = {
 #
 # RENAMES is target -> source, the direction `source_expr` reads.
 #
-# The baseline has no renames. `check-entity-names.py` compares
+# Empty, and audited rather than assumed. `check-entity-names.py` compares
 # the JPA @Column mappings in both trees -- the code's own statement of
 # which field is which column, which catches a rename even where the DDL
 # comparison cannot (both sides holding a column of the matching name).
@@ -835,9 +840,7 @@ B3_COLUMNS = {
 # invisible to the comparison, and neither @JoinColumn nor the O19
 # .hbm.xml mappings are read. "No mismatches" is a statement about what
 # was compared. Re-run it when curating this file.
-# Reserve the derived lab source as a second use of document_no. A fork's
-# EFormDocs.lab_type remains an unmapped source column for archival.
-RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
+RENAMES = {}
 
 # Ruled coincidental: (table, o19_column) -> (why, the CARLOS columns the
 # ruling covers). Keyed by the individual column rather than the table so
@@ -1040,13 +1043,6 @@ CARLOSDOC_SEED_DELETES = [
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
 VALUE_EXPRS = {
-    # V1.0.43 ran on the empty target. Width checks precede table name
-    # normalization, and a dump can lack either routing table. Mark only
-    # active lab links through copy and parity. Clinical startup consumes
-    # this reserved value once, using the complete, normalized target.
-    "EFormDocs": {
-        "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END",
-    },
     # Every imported patient belongs to CARLOS (program index zero).
     # Historical program references in notes and admissions are separate.
     "demographic": {"program_id": "0"},

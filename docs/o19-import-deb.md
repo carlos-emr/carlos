@@ -868,9 +868,8 @@ gate has no override.
    does not waive it; and it is asked only of the copies the import owns,
    which nothing in the application writes — the live tables were verified
    at P7 and, by step 4, the EMR has been started (its startup writes
-   `site`, `providersite`, `ProviderPreference` and audit rows and resolves
-   imported eForm lab links) and
-   reviewed, so re-measuring them here would refuse every cleanup that
+   `site`, `providersite`, `ProviderPreference` and audit rows) and reviewed,
+   so re-measuring them here would refuse every cleanup that
    followed these steps in order.
 
 ## Tables from OSCAR stable
@@ -907,45 +906,41 @@ before changing versions on an imported database.
 
 ### Check for exceptions before cutover
 
-On the first successful clinical startup after verification, CARLOS resolves
-imported lab links against the patient's routes. It reports two counts in
-the service journal at every clinical startup. The import operator can
-find the latest line with
+CARLOS automatically checks for unresolved eForm lab attachments and
+pending DHIR submissions at every clinical startup. The import operator
+can find both counts in the service journal after the post-import restart.
 
 ```sh
 sudo journalctl -u carlos-emr -b --grep='Clinical startup unresolved_lab_links=' -n 1
 ```
 
-Check that the timestamp belongs to the post-import restart. If both counts
-are zero, neither check requires chart review. A missing line is not a zero.
-Confirm that clinical startup completed. This read-only query on the target
-database also gives the counts. A nonzero `awaiting_startup` means the
-imported links have not finished processing. Keep the clinic offline and
-investigate the startup logs.
+Confirm the timestamp and successful startup. **If both counts are zero,
+neither check requires chart review.** A missing line gives no assurance.
+If startup fails, keep the clinic offline and investigate the logs.
+If the journal is unavailable, this optional read-only query on the target
+database gives the same counts.
 
 ```sql
 SELECT
-    (SELECT COUNT(*) FROM EFormDocs
-     WHERE doctype = 'L' AND deleted IS NULL AND lab_type = '__O19LAB__') AS awaiting_startup,
     (SELECT COUNT(*) FROM EFormDocs
      WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL) AS unresolved_lab_links,
     (SELECT COUNT(*) FROM DHIRSubmissionLog
      WHERE LOWER(status) = 'pending') AS pending_dhir_submissions;
 ```
 
-- The copy marks each active eForm lab link with `__O19LAB__` through
-  verification. At startup CARLOS replaces that marker once with a source
-  or `NULL`, using the owner in `eform_data` and the patient's routes in
-  `patientLabRouting`. Only one
-  distinct supported source (HL7, MDS, CML or BCP) may match that lab number.
-  If `unresolved_lab_links` is positive, reconcile the affected links in the
-  chart before printing or revising a form through the API.
-  Until the source is explicitly confirmed, the API rolls back the **entire
-  revision**, including unrelated edits. A later change that leaves a single
-  patient route does not confirm the original result. The previous form and
-  its attachments remain intact.
-  - If several sources match, have the clinician confirm the result and explicitly
-    select the correct source and lab in the chart.
+- If `unresolved_lab_links` is positive, confirm the affected attachments
+  in the chart before printing or revising those forms through the API.
+  OSCAR stable saved the lab number without the source system. Two systems
+  can use the same number for the same patient. Even a single remaining
+  route can point to a different result if the original route disappeared.
+  CARLOS preserves the link and leaves its source unconfirmed. A clinic
+  fork's extra `lab_type` column is kept in `import_archived_lab_type` for
+  review. CARLOS never infers the source from later routing changes.
+  - The attachment screen flags the unavailable lab. Have the clinician
+    compare the original result with the chart, select the confirmed lab
+    and source, and remove the unresolved entry. If the original cannot be
+    verified, leave the link unresolved. An API revision rolls back in full,
+    preserving the previous form and all its attachments.
   - If the correct patient route is missing, reconcile it with the clinic's lab team
     first. Reselecting the lab cannot restore a missing route. Never infer a source
     from the lab number alone or route a result to another patient to clear the check.

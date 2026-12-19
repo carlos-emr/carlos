@@ -2,7 +2,7 @@
  "format": 6,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-11+5db81569",
+ "SCHEMA_MAP_VERSION": "o19map-11+690de6d7",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -346,14 +346,10 @@
     "doctype",
     "deleted",
     "attach_date",
-    "provider_no",
-    "lab_type"
+    "provider_no"
    ],
-   "renames": {
-    "lab_type": "document_no"
-   },
-   "value_exprs": {
-    "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END"
+   "held": {
+    "lab_type": "OSCAR stable omits the lab source. Preserve a fork's unverified source for review."
    }
   },
   "EFormReportTool": {
@@ -26753,7 +26749,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-11+ec6fd4ea",
+   "SCHEMA_MAP_VERSION": "o19map-11+4ea74d68",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27095,14 +27091,10 @@
       "doctype",
       "deleted",
       "attach_date",
-      "provider_no",
-      "lab_type"
+      "provider_no"
      ],
-     "renames": {
-      "lab_type": "document_no"
-     },
-     "value_exprs": {
-      "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN '__O19LAB__' END"
+     "held": {
+      "lab_type": "OSCAR stable omits the lab source. Preserve a fork's unverified source for review."
      }
     },
     "EFormReportTool": {

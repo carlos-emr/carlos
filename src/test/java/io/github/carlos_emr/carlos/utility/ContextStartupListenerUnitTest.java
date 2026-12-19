@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.fax.core.FaxSchedulerJob;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.CidPrefixResourceResolver;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.servlet.ServletContextEvent;
 import java.util.List;
 import javax.sql.DataSource;
@@ -47,8 +48,6 @@ import org.junit.jupiter.api.parallel.Resources;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.jdbc.datasource.init.ScriptStatementFailedException;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -229,50 +228,46 @@ class ContextStartupListenerUnitTest {
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
     }
 
-    @Test void shouldResolveImportedLabLinksOnce_afterAllRoutingIsAvailable() {
-        try (var db = new StartupDatabase()) {
-            db.jdbc.update("INSERT INTO EFormDocs VALUES (1, 10, 20, 'L', NULL, '__O19LAB__'),"
-                    + "(2, 10, 21, 'L', NULL, '__O19LAB__'), (3, 10, 22, 'L', NULL, '__O19LAB__'),"
-                    + "(4, 10, 20, 'L', NULL, NULL), (5, 10, 20, 'L', NULL, 'MDS'),"
-                    + "(6, 11, 20, 'L', NULL, '__O19LAB__'), (7, 10, 0, 'L', NULL, '__O19LAB__')");
+    private static final String COUNTS_LOG = ContextStartupListener.class.getName() + ".linkCounts";
+
+    @Test void shouldKeepUnqualifiedAttachmentsUnresolved_evenWithOnePatientRoute() {
+        try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
+            db.jdbc.update("INSERT INTO EFormDocs VALUES (1, 10, 20, 'L', NULL, NULL),"
+                    + "(2, 10, 21, 'L', NULL, NULL), (3, 10, 22, 'L', NULL, NULL),"
+                    + "(4, 10, 20, 'D', NULL, NULL), (5, 10, 20, 'L', NULL, 'MDS'),"
+                    + "(6, 10, 20, 'L', 'Y', NULL)");
             db.jdbc.execute("CREATE TABLE eform_data(fdid INT, demographic_no INT)");
             db.jdbc.execute("CREATE TABLE patientLabRouting(demographic_no INT, lab_no INT, lab_type VARCHAR(3))");
-            db.jdbc.update("INSERT INTO eform_data VALUES (10, 7), (11, 0)");
-            db.jdbc.update("INSERT INTO patientLabRouting VALUES (7,20,'hl7'),(7,20,'HL7'),(8,20,'MDS'),"
-                    + "(7,21,'MDS'),(7,21,'CML'),(8,22,'BCP'),(0,20,'MDS'),(7,0,'HL7')");
+            db.jdbc.update("INSERT INTO eform_data VALUES (10, 7)");
+            // Lab 20 could originally have been MDS. Only a different system's route remains.
+            db.jdbc.update("INSERT INTO patientLabRouting VALUES (7,20,'HL7'),(8,20,'MDS'),"
+                    + "(7,21,'MDS'),(7,21,'CML'),(7,22,'XYZ')");
             db.start();
-            assertThat(db.sources()).containsExactly("HL7", null, null, null, "MDS", null, null);
             db.jdbc.update("DELETE FROM patientLabRouting WHERE lab_type = 'CML'");
             db.jdbc.update("INSERT INTO patientLabRouting VALUES (7,22,'BCP')");
             db.start();
-            assertThat(db.sources()).containsExactly("HL7", null, null, null, "MDS", null, null);
+            assertThat(db.sources()).containsExactly(null, null, null, null, "MDS", null);
+            String counts = "Clinical startup unresolved_lab_links=3 pending_dhir_submissions=0";
+            assertThat(log.messages()).containsExactly(counts, counts);
         }
     }
 
-    @Test void shouldCheckPendingDhirWithoutResolvingLabs_whenThereAreNoMarkedLinks() {
-        try (var db = new StartupDatabase()) {
-            // No routing tables: even a no-op UPDATE would fail on this fixture.
+    @Test void shouldReportZeroAndPendingCounts_withoutReadingPatientRoutes() {
+        try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
             db.start();
-            db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES ('Pending')");
+            db.jdbc.update("INSERT INTO DHIRSubmissionLog VALUES ('Pending'), ('Complete')");
             db.start();
-            assertThat(db.sources()).isEmpty();
+            assertThat(log.messages()).containsExactly(
+                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=0",
+                    "Clinical startup unresolved_lab_links=0 pending_dhir_submissions=1");
         }
     }
 
-    @Test void shouldRollbackAndRefuseStartup_whenLabResolutionFailsOrLeavesMarkers() {
-        try (var db = new StartupDatabase()) {
-            db.jdbc.update("INSERT INTO EFormDocs VALUES (1, 10, 20, 'L', NULL, '__O19LAB__'),"
-                    + "(2, 10, 21, 'L', NULL, '__O19LAB__')");
-            // A missing *target* table is a schema error, not an empty source.
-            assertThatThrownBy(db::start).isInstanceOf(ScriptStatementFailedException.class);
-            try (var partial = mockConstruction(ResourceDatabasePopulator.class, (script, context) ->
-                    doAnswer(invocation -> db.jdbc.update("UPDATE EFormDocs SET lab_type='HL7' WHERE id=1"))
-                            .when(script).execute(db.source))) {
-                assertThatThrownBy(db::start).isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("still await initialization");
-                assertThat(partial.constructed()).hasSize(1);
-            }
-            assertThat(db.sources()).containsExactly("__O19LAB__", "__O19LAB__");
+    @Test void shouldRefuseStartupWithoutReportingZero_whenTheSchemaIsIncomplete() {
+        try (var db = new StartupDatabase(); var log = LogCapture.forLogger(COUNTS_LOG)) {
+            db.jdbc.execute("DROP TABLE DHIRSubmissionLog");
+            assertThatThrownBy(db::start).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(log.messages()).isEmpty();
         }
     }
 

@@ -15,7 +15,6 @@ from carlos_ctl import o19etl, o19import, o19map_schema, o19roles, reporting
 
 DDL = Path(__file__).resolve().parents[1] / "fixtures/stable-tables.sql"
 GRANTS = Path(__file__).resolve().parents[4] / "src/main/resources/db/reporting/carlos_report_grants.sql"
-LAB_RESOLUTION = Path(__file__).resolve().parents[4] / "src/main/resources/db/o19/resolve-eform-labs.sql"
 
 # One synthetic row per table. Keep related ids distinct so that a swapped
 # column or a missing consultation-service remap shows up in the joins.
@@ -183,6 +182,9 @@ class TestStableTableImport(unittest.TestCase):
                                f"{src}.patientLabRouting TO {src}.patientlabrouting")
                 elif routing == "absent":
                     self.query(f"RENAME TABLE {src}.patientLabRouting TO {self.database()}.patientLabRouting")
+                    # A same-named extension from a clinic fork is unverified.
+                    self.query(f"ALTER TABLE {src}.EFormDocs ADD COLUMN lab_type VARCHAR(10)")
+                    self.query(f"UPDATE {src}.EFormDocs SET lab_type = 'MDS' WHERE id = 10")
                 self.copy(src, dst, archive, province)
                 self.check_grants(dst, user, stable, reporter)
                 self.query(grant)
@@ -192,9 +194,15 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(self.query(f"SELECT a.serviceId, e.value FROM {dst}.consultationRequestsArchive a "
                                             f"JOIN {dst}.consultationRequestExtArchive e "
                                             "ON e.consultationRequestArchiveId = a.Id"), [["99", "Demo"]])
-                self.assertEqual(self.query(f"SELECT id, IFNULL(lab_type, '-') FROM {dst}.EFormDocs ORDER BY id"),
-                                 [["9", "-"], ["10", "__O19LAB__"], ["11", "__O19LAB__"],
-                                  ["12", "__O19LAB__"], ["13", "-"]])
+                # Stable stores only the number, not the system that assigned it.
+                # The single current route for 77 does not prove it was the original.
+                self.assertEqual(self.query(f"SELECT id, document_no, lab_type IS NULL "
+                                            f"FROM {dst}.EFormDocs ORDER BY id"),
+                                 [["9", "77", "1"], ["10", "77", "1"], ["11", "78", "1"],
+                                  ["12", "79", "1"], ["13", "77", "1"]])
+                if routing == "absent":
+                    self.assertEqual(self.query(f"SELECT import_archived_lab_type FROM {dst}.EFormDocs "
+                                                "WHERE id = 10"), [["MDS"]])
                 # Hibernate maps these nullable OSCAR columns to primitives.
                 # Leave the nullable Boolean wrapper generic untouched.
                 self.assertEqual(self.query(f"SELECT versionId, ispa, generic IS NULL FROM {dst}.CVCImmunization"),
@@ -218,17 +226,8 @@ class TestStableTableImport(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(len(checked), len(copied))
                 self.assertFalse([line for line in checked if line.startswith(o19etl.UNCHECKED_PREFIX)])
-                # The first clinical startup follows P7 verification. Subsequent
-                # starts must never infer a source after a routing change.
-                sql = LAB_RESOLUTION.read_text(encoding="utf-8")
-                self.query(sql, dst)
-                source_type = "-" if routing == "absent" else "HL7"
-                self.assertEqual(self.query(f"SELECT id, IFNULL(lab_type, '-') FROM {dst}.EFormDocs ORDER BY id"),
-                                 [["9", "-"], ["10", source_type], ["11", "-"], ["12", "-"], ["13", "-"]])
-                self.query(f"DELETE FROM {dst}.patientLabRouting WHERE id = 4")
-                self.query(sql, dst)
                 self.assertEqual(self.query(f"SELECT (SELECT COUNT(*) FROM {dst}.EFormDocs "
                                             "WHERE doctype = 'L' AND deleted IS NULL AND lab_type IS NULL), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
                                             "WHERE LOWER(status) = 'pending')"),
-                                 [["3" if routing == "absent" else "2", "1"]])
+                                 [["3", "1"]])

@@ -82,14 +82,13 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                     self.assertEqual(entry["class"], "copy")
                     source = stable.tables[name].keys()
                     target = profile["CARLOS_COLUMNS"][name]
-                    derived = {"lab_type"} if name == "EFormDocs" else set()
-                    self.assertEqual(set(entry.get("value_exprs", {})), derived)
-                    self.assertEqual(entry["cols"], [c for c in target if c in source or c in derived])
+                    self.assertFalse(entry.get("value_exprs"))
+                    self.assertEqual(entry["cols"], [c for c in target if c in source])
                     self.assertEqual(set(entry.get("dropped", {})), source - set(target))
                     self.assertFalse(entry.get("replace_seed"))
             self.assertEqual(profile["TABLES"]["consultationRequestsArchive"]["fk_remap"],
                              {"serviceId": "consultationServices"})
-            self.assertEqual(profile["TABLES"]["EFormDocs"]["value_exprs"], overlay.VALUE_EXPRS["EFormDocs"])
+            self.assertIn("lab_type", profile["TABLES"]["EFormDocs"]["held"])
 
     def test_stable_tables_require_a_live_target_and_cannot_override_the_baseline(self):
         generator = load_generator()
