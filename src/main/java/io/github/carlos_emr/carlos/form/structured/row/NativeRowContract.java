@@ -49,17 +49,23 @@ final class NativeRowContract {
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
             if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
-                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual() || form == NativeRowForm.INVOICE || form.growth()) && !field.readOnly() && form.dates.containsKey(field.key())) {
+                    || (form == NativeRowForm.MENTAL_HEALTH || form.annual() || form == NativeRowForm.CHF
+                    || form == NativeRowForm.INVOICE || form.growth()) && !field.readOnly() && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
                         "Invalid native year-first date");
             }
-            if ((form.newborn() || form.birth() || form == NativeRowForm.HEALTH_PASSPORT
+            if (form.antenatal() && NativeAntenatalWorkflow.height(field.key())) {
+                require(field.semantics().valueType() == ValueType.DECIMAL && !field.semantics().required()
+                        && field.semantics().maxLength() == 8, "Invalid antenatal fundal height binding");
+            }
+            if ((form.antenatal() || form.newborn() || form.birth() || form == NativeRowForm.HEALTH_PASSPORT
                     || form == NativeRowForm.CHART_CHECKLIST
                     || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
-                boolean today = form == NativeRowForm.CHART_CHECKLIST
+                boolean today = form.antenatal() && NativeAntenatalWorkflow.visitDate(field.key())
+                        || form == NativeRowForm.CHART_CHECKLIST
                         || form == NativeRowForm.BC_INR && field.key().matches("date[0-9]+");
                 var shortcut = today ? DoubleClick.SET_TODAY : DoubleClick.DEFAULT;
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.LEGACY
@@ -78,7 +84,7 @@ final class NativeRowContract {
         if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
         var geometry = d.asset("assets/geometry.json");
-        require(geometry != null && form.navigation().mode.equals(geometry.at("/navigation/mode").asText())
+        require(geometry != null && (form.antenatal() ? "routed" : form.navigation().mode).equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2 || form.annual())
                 && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
         NativeAnnualWorkflow.verifyGeometry(form, geometry);
@@ -92,7 +98,7 @@ final class NativeRowContract {
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
                 "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "order", "catalogues", "savedDetails",
-                "initialFocus", "currencyFields", "growth");
+                "initialFocus", "currencyFields", "growth", "manualDates", "scores", "secondaryProvider", "observations");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -105,6 +111,7 @@ final class NativeRowContract {
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
         NativeAnnualWorkflow.verifyWorkflow(form, workflow);
         NativeGrowthWorkflow.verify(form, workflow);
+        NativeObservationWorkflow.verify(form, workflow);
         if (form == NativeRowForm.INVOICE) {
             var amounts = workflow.path("currencyFields");
             require("invoiceTo".equals(workflow.path("initialFocus").textValue())
@@ -115,8 +122,9 @@ final class NativeRowContract {
         }
         NativeInrLabs.verify(workflow, form);
         NativeMentalHealth.verify(workflow, form);
+        NativeAntenatalWorkflow.verify(form, workflow);
         if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
-        else {
+        else if (!form.antenatal()) {
             require(!workflow.has("syncTargetsByPage"), "Unexpected multi-page chart copy");
             NativeBirthWorkflow.verify(workflow, form);
         }
@@ -164,7 +172,7 @@ final class NativeRowContract {
         require(switch (single) {
             case null -> on.isTextual() && on.equals(bc);
             case POSITION_HAZARD, LAB_2007, LAB_2010 -> on.isTextual() && bc.isNull();
-            case BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
+            case BCAR, BCAR2007, BCAR2012, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, NEWBORN_2008 -> on.isNull() && bc.isTextual();
             default -> on.isTextual() && on.equals(bc);
         }, "Unexpected provincial storage");
         var variant = spec.path("variants").path((on.isTextual() ? on : bc).textValue());

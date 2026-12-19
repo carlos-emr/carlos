@@ -95,7 +95,9 @@
         const patch = context.sparse ? hidden('nativePatch') : null;
         const mode = context.geometry?.navigation?.mode;
         const variant = mode === 'variant';
-        const confirmPage = mode === 'links' || mode === 'pager' || variant;
+        const routed = mode === 'routed';
+        const dirtyOnly = routed && context.geometry.navigation.dirtyOnly;
+        const confirmPage = routed || mode === 'links' || mode === 'pager' || variant;
         const spread = mode === 'spread';
         const extra = mode === 'links' || spread ? context.geometry.navigation.secondary ?? [] : [];
         const guideReport = !spread && extra.length > 0;
@@ -107,7 +109,7 @@
                     !actions.includes('browserPrint') || context.reportAction !== 'preview' ||
                     !Array.isArray(context.introduction) || !context.introduction.length))
             throw new Error('Incomplete guide reports');
-        const documentReport = (mode === 'single' || mode === 'pager' || variant || guideReport || spread) && actions.includes('browserPrint');
+        const documentReport = (routed || mode === 'single' || mode === 'pager' || variant || guideReport || spread) && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
                 !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
@@ -118,7 +120,11 @@
             context.labels = {...context.labels, browserPrint: 'Print screen'};
         const report = documentReport && !catalogue && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
         const view = new FormView(model, {
-            action: dispatch, navigate, step, growthPrint,
+            action: dispatch, navigate, step, growthPrint, pageReport,
+            preview: page => {
+                const url = context.pageUrls[page - 1];
+                tools.popup(url + (url.includes('?') ? '&' : '?') + 'view=1');
+            },
             catalogue: (target, code) => catalogues.insert(target, code),
             change: key => changes.change(key),
             reset: keys => changes.reset(keys),
@@ -129,7 +135,7 @@
             about: () => tools.popup(context.aboutUrl, true),
             report: key => tools.report(key),
             referral: () => tools.referral.open(),
-            provider: () => tools.directory.open(),
+            provider: key => tools.directory.open(key),
             sync: () => tools.directory.sync(),
             savedPrint: () => NativePreview.saved(changes, data.issues),
             consult: () => tools.popup(context.consultationUrl, false, 'width=960,height=700,scrollbars=yes,resizable=yes'),
@@ -156,6 +162,7 @@
         const catalogues = catalogue ? new NativeCatalogues(changes) : null;
         const tools = new NativeTools(form, changes, message);
         const growth = context.growth ? new NativeGrowth(tools) : null;
+        const commands = routed ? new NativeRecordCommands(tools) : null;
         if (context.labRows || context.labSuggestions || context.labWarning) {
             NativeLabRows.prepare(changes, header('formId').value !== '0');
         }
@@ -174,7 +181,7 @@
         const rehab = context.rehab ? new NativeRehab(changes, context.rehab) : null;
         view.geometry?.verifyActions();
         function dirtyControls(dirty) {
-            if (confirmPage) return;
+            if (confirmPage && !dirtyOnly) return;
             for (const button of form.querySelectorAll('[data-action]')) {
                 const action = button.dataset.action;
                 if (['save', 'saveExit'].includes(action)) button.disabled = !dirty;
@@ -225,7 +232,7 @@
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
             const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? growth?.validate(firstSave)
-                ?? changes.validationError(firstSave)
+                ?? commands?.validate(firstSave) ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) {
                 highlight(error);
@@ -254,6 +261,14 @@
             header('confirmedIncomplete').value = incomplete ? 'true' : '';
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;
+        }
+        function pageReport(selection) {
+            if (sending || reporting || form.inert || !routed) return;
+            if (!commands.reports.has(selection)) throw new Error('Report not available on this page');
+            if (!readOnly) return printDocument(false, selection);
+            if (!context.printUrl) return window.alert('Printing this stored page is unavailable.');
+            const separator = context.printUrl.includes('?') ? '&' : '?';
+            return tools.popup(context.printUrl + separator + 'nativeSelection=' + encodeURIComponent(selection));
         }
         function growthPrint(selection) {
             if (sending || reporting || form.inert || !growth?.spec.sex || !growth.selections.has(selection)) return;
@@ -334,6 +349,7 @@
                     if (view.readOnly || prepare('browserPrint')) catalogues.preview();
                     return;
                 }
+                if (routed) return pageReport('page');
                 if (growth) return;
                 if (report) return printDocument(spread);
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
@@ -341,7 +357,7 @@
                 return view.printScreen();
             }
             if (action === 'exit') {
-                if ((context.pageNumber && !confirmPage) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
+                if ((context.pageNumber && !confirmPage) || (dirtyOnly && !changes.pending.size) || window.confirm('Are you sure you wish to exit without saving your changes?')) {
                     leaving = true;
                     window.close();
                     leaving = false;
@@ -349,7 +365,8 @@
                 return;
             }
             if (view.readOnly || !['save', 'saveExit'].includes(action) || !prepare(action)) return;
-            const direct = action === 'save' && context.layout?.directSave === 1;
+            if (dirtyOnly && !changes.pending.size) return;
+            const direct = dirtyOnly || action === 'save' && context.layout?.directSave === 1;
             if ((!context.pageNumber || confirmPage) && !direct && !window.confirm(action === 'saveExit'
                 ? 'Are you sure you wish to save and close this window?' : 'Are you sure you want to save this form?')) return;
             if (patch) patch.value = JSON.stringify(changes.snapshot().patch);
@@ -441,6 +458,7 @@
         status.hidden = true;
         if (growth && !growth.spec.sex) message('No matching sex-specific reference. Review the chart before printing.', true);
         else if (growth && view.readOnly && !context.printUrl) message('Printing this stored chart is unavailable.', true);
+        if (routed && context.chartWarning) message(context.chartWarning, true);
         if (!view.readOnly && context.rosterWarning) window.alert(context.rosterWarning);
         if (!view.readOnly && context.labWarning) message(context.labWarning, true);
     } catch {

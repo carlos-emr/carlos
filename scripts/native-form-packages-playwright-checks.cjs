@@ -70,8 +70,10 @@ function packages(roots) {
                 if (workflow?.banner) assert(banner, 'Missing approved banner');
                 context.geometry = geometry;
                 context.layout = assets.get('assets/presentation.json')?.layout;
-                if (['single', 'pager', 'variant'].includes(geometry.navigation.mode)) {
+                if (['single', 'pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
                     context.rowDetails = syntheticRowDetails;
+                    if (workflow.observations) Object.assign(context, {observations: workflow.observations,
+                        orderUrl: '/form/order', referenceUrl: '/form/reference'});
                     if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
                     if (geometry.navigation.actionField) {
                         assert.equal(workflow.order?.directory, true);
@@ -84,6 +86,11 @@ function packages(roots) {
                     }
                     if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
                     if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
+                    if (workflow.scores) context.scores = workflow.scores;
+                    if (workflow.secondaryProvider) {
+                        context.secondaryProvider = workflow.secondaryProvider;
+                        context.secondaryProviderUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.secondaryProvider;
+                    }
                     if (workflow.providerTarget) {
                         context.providerTarget = workflow.providerTarget;
                         context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
@@ -95,7 +102,7 @@ function packages(roots) {
                         if (geometry.navigation.consultationLabel) context.consultationUrl = '/consult';
                     }
                 }
-                if (['rows', 'pager'].includes(geometry.navigation.mode)) {
+                if (['rows', 'pager', 'routed'].includes(geometry.navigation.mode)) {
                     assert.equal(workflow.pages.length, geometry.pages.length);
                     context.pageNumber = 1;
                     context.pageUrls = workflow.pages.map((_, index) => '/page/' + (index + 1));
@@ -192,13 +199,20 @@ async function run() {
                                     (!view.readOnly || !['save', 'saveExit'].includes(name)));
                                 const bars = sheet.querySelectorAll('.native-actions');
                                 if (nav.mode === 'links') expected.push(...(nav.secondary ?? []));
-                                const groups = ['tabs', 'links'].includes(nav.mode) ? view.panels.length * 2 :
+                                const groups = ['tabs', 'links', 'routed'].includes(nav.mode) ? view.panels.length * 2 :
                                     (['single', 'pager', 'variant'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
                                 if (bars.length !== groups)
                                     throw new Error('Missing action group');
                                 for (const bar of bars) {
                                     actions.length = 0;
-                                    for (const button of bar.querySelectorAll('[data-action]')) button.click();
+                                    for (const button of bar.querySelectorAll('[data-action]')) {
+                                        const gated = nav.mode === 'routed' && nav.dirtyOnly &&
+                                            ['save', 'saveExit'].includes(button.dataset.action);
+                                        if (gated && !button.disabled) throw new Error('Ungated routed save');
+                                        if (gated) button.disabled = false;
+                                        button.click();
+                                        if (gated) button.disabled = true;
+                                    }
                                     if (JSON.stringify(actions) !== JSON.stringify(expected)) throw new Error('Wrong form actions');
                                 }
                                 if (nav.mode === 'links') {
@@ -220,7 +234,7 @@ async function run() {
                                         continue;
                                     }
                                     tab.click();
-                                    if (['rows', 'pager', 'links'].includes(nav.mode)) {
+                                    if (['rows', 'pager', 'links', 'routed'].includes(nav.mode)) {
                                         if (routes[index] !== index + 1) throw new Error('Wrong route');
                                     } else if (view.index !== (index === view.panels.length ? -1 : index))
                                         throw new Error('Wrong tab');

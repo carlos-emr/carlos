@@ -215,6 +215,8 @@ def geometry(payload, assets):
         require(count == 1 and form['profile'] == 'simple' and len(actions) == 1, 'Invalid single-page geometry')
     elif nav['mode'] == 'variant':
         require(count == 2 == len(actions) and form['profile'] == 'simple', 'Invalid variant navigation')
+    elif nav['mode'] == 'routed':
+        require(count >= 2 and count == len(actions) and form['profile'] == 'simple', 'Invalid routed navigation')
     elif nav['mode'] == 'pager':
         require(len(nav['labels']) == len(nav['trailingLines']) == count == len(actions)
                 and form['profile'] == 'simple', 'Incomplete record navigation')
@@ -254,8 +256,12 @@ def geometry(payload, assets):
         require(type(tail) is int and all(tail <= len(page['items']) for page in pages), 'Invalid footer position')
 
     # Each action belongs to one control on its declared page, including the first key of a bulk action.
+    manual = workflow.get('manualDates', [])
+    require(isinstance(manual, list) and len(manual) == len(set(manual))
+            and all(nav['mode'] == 'routed' and fields.get(key, {}).get('valueType') == 'date'
+                    and not fields[key].get('readOnly') for key in manual), 'Invalid manually entered dates')
     expected = Counter((field['page'], 'calendar', key) for key, field in fields.items()
-                       if field.get('valueType') == 'date' and nav.get('calendar') != 'text')
+                       if field.get('valueType') == 'date' and nav.get('calendar') != 'text' and key not in manual)
     def resets(items):
         for item in items:
             if isinstance(item, dict):
@@ -269,7 +275,7 @@ def geometry(payload, assets):
 
     def writable_text(key, page=1):
         field = fields.get(key, {})
-        require(nav['mode'] in ('single', 'pager') and field.get('page') == page
+        require(nav['mode'] in ('single', 'pager', 'routed') and field.get('page') == page
                 and field.get('type') == 'text' and not field.get('readOnly')
                 and 'valueType' not in field and 'measurement' not in field, 'Invalid workflow field')
         return key
@@ -299,6 +305,10 @@ def geometry(payload, assets):
         for series in workflow['growth']['selections']:
             for selection in series:
                 expected[1, 'growthPrint', selection] += 1
+    if 'secondaryProvider' in workflow:
+        require(nav['mode'] == 'routed' and workflow['secondaryProvider'] != workflow.get('providerTarget'),
+                'Invalid secondary provider')
+        expected[1, 'provider', writable_text(workflow['secondaryProvider'])] += 1
     if 'providerTarget' in workflow:
         expected[1, 'provider', writable_text(workflow['providerTarget'])] += 1
     def expect_sync(targets, number):
@@ -311,7 +321,7 @@ def geometry(payload, assets):
         expect_sync(workflow['syncTargets'], 1)
     if 'syncTargetsByPage' in workflow:
         groups = workflow['syncTargetsByPage']
-        require(nav['mode'] == 'pager' and isinstance(groups, list) and len(groups) == count, 'Invalid demographic groups')
+        require(nav['mode'] in ('pager', 'routed') and isinstance(groups, list) and len(groups) == count, 'Invalid demographic groups')
         for number, targets in enumerate(groups, 1):
             expect_sync(targets, number)
     if 'timing' in workflow:
@@ -351,6 +361,8 @@ def geometry(payload, assets):
                 if part['kind'] == 'saved':
                     shown[part['key']] += 1
             require(shown == keys and all(n == 1 for n in shown.values()), 'Incomplete stored preview')
+        navigation = set()
+        buttons = set()
         for node in geometry_items(page['items']):
             total += 1
             require(total <= 50_000, 'Too many geometry nodes')
@@ -362,7 +374,15 @@ def geometry(payload, assets):
                 require(target in fields and fields[target]['page'] == number,
                         f'Invalid geometry target {target} on page {number}')
             require(kind != 'saved', 'Unexpected stored field')
-            if kind == 'footer':
+            if kind in ('page', 'action', 'report', 'hint') or 'command' in node:
+                require(nav['mode'] == 'routed', 'Unexpected record control')
+            if kind == 'page':
+                require(number != node['page'] <= count, 'Invalid linked page')
+                if not node.get('view'):
+                    navigation.add(node['page'])
+            elif kind == 'action':
+                buttons.add(node['action'])
+            elif kind == 'footer':
                 slots[number, 'footer', None] += 1
             elif kind == 'planner':
                 require(variant, 'Unexpected planner')
@@ -373,6 +393,12 @@ def geometry(payload, assets):
                 key = node['key']
                 require(key in fields and fields[key]['page'] == number and key not in placed,
                         f'Unknown, duplicate or displaced field {key} on page {number}')
+                if 'command' in node:
+                    command = node['command']
+                    unit = command['op'] == 'weight-unit'
+                    require(not fields[key].get('readOnly') and fields[key]['type'] == ('select' if unit else 'text')
+                            and all(q != key and fields.get(q, {}).get('type') == 'text'
+                                    for q in command.get('inputs', [])), 'Invalid command operands')
                 if 'rowSizing' in node:
                     require(fields[key]['type'] == 'textarea' and node['rowSizing'] == 'line-count',
                             'Invalid textarea sizing rule')
@@ -420,6 +446,9 @@ def geometry(payload, assets):
                 slots[number, kind, (target, node['code'])] += 1
             elif kind in ('bulk', 'multi', 'imports', 'provider', 'sync'):
                 slots[number, kind, target] += 1
+        if nav['mode'] == 'routed':
+            require(navigation == set(range(1, count + 1)) - {number} and buttons == set(form['actions']),
+                    'Routed page omits navigation or actions')
     require(placed == fields.keys(), f'Geometry omits fields {sorted(fields.keys() - placed)}')
     require(slots == expected,
             f'Geometry actions missing {sorted(expected - slots)}, unexpected {sorted(slots - expected)}')
@@ -452,7 +481,9 @@ def candidate_assets(payload, features):
     require(('character-count' in features) == bool(screen.get('textCounters')), 'Counter declaration mismatch')
     scores = [rule for rule in flow.get('calculations', []) if rule.get('operation') == 'weightedSum']
     require(all(rule.get('transient') is True for rule in scores), 'Expected a transient weighted sum')
-    require(len(scores) + ('assets/scoring.json' in payload) == int('weighted-sum' in features),
+    if 'scores' in flow:
+        require(isinstance(flow['scores'], list) and flow['scores'], 'Missing score terms')
+    require(len(scores) + ('assets/scoring.json' in payload) + ('scores' in flow) == int('weighted-sum' in features),
             'Scoring declaration mismatch')
     require('assets/rules.json' not in payload or 'action-completion' in features, 'Undeclared completion rules')
     require('sourceSpecificHistory' not in flow or 'historical-provenance' in features, 'Undeclared historical variants')

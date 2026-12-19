@@ -24,6 +24,9 @@ import io.github.carlos_emr.carlos.form.FrmAlphaRecord;
 import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
+import io.github.carlos_emr.carlos.form.FrmBCARRecord;
+import io.github.carlos_emr.carlos.form.FrmBCAR2007Record;
+import io.github.carlos_emr.carlos.form.FrmBCAR2012Record;
 import io.github.carlos_emr.carlos.form.FrmGrowthChartRecord;
 import io.github.carlos_emr.carlos.form.Growth0To36Form;
 import io.github.carlos_emr.carlos.form.FrmAnnualRecord;
@@ -35,6 +38,7 @@ import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
 import io.github.carlos_emr.carlos.form.FrmCounselingRecord;
+import io.github.carlos_emr.carlos.form.FrmchfRecord;
 import io.github.carlos_emr.carlos.form.FrmImmunAllergyRecord;
 import io.github.carlos_emr.carlos.form.FrmInvoiceRecord;
 import io.github.carlos_emr.carlos.form.FrmLabReqRecord;
@@ -63,6 +67,12 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    BCAR("bc-ar", "BCAR", FrmBCARRecord.class,
+            NativeAntenatalColumns.datesBCAR(), NativeAntenatalColumns.columnsBCAR()),
+    BCAR2007("bc-ar-2007", "BCAR2007", FrmBCAR2007Record.class,
+            NativeAntenatalColumns.datesBCAR2007(), NativeAntenatalColumns.columnsBCAR2007()),
+    BCAR2012("bc-ar-2012", "BCAR2012", FrmBCAR2012Record.class,
+            NativeAntenatalColumns.datesBCAR2012(), NativeAntenatalColumns.columnsBCAR2012()),
     GROWTH("growth-charts", "GrowthChart", FrmGrowthChartRecord.class,
             NativeGrowthWorkflow.dates(false), NativeGrowthWorkflow.groups(false)),
     GROWTH_INFANT("growth-0-36m", "Growth0_36", Growth0To36Form.class,
@@ -350,6 +360,55 @@ enum NativeRowForm {
             group("date", true, Kind.TEXT, "date_invoice date_service date_signature"),
             group("text", true, Kind.TEXTAREA, "comments")),
 
+    CHF("chf", "chf", FrmchfRecord.class, "year-first",
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(60)", true, null,
+                        "pName"),
+            group("varchar(1)", true, null,
+                        "sex"),
+            group("varchar(15)", true, null,
+                        "birthDate"),
+            group("tinyint(1)", true, Kind.CHECKBOX,
+                        "SHFDx PSFDx CXRedema CXRcardiomegaly CXReffusion CBC lytes creat ua RBS lipids LFT TSH"
+                        + " fatigue1 dizzy1 SOBOE1 SOBresting1 orthopnea1 PND1 fatigue2 dizzy2 SOBOE2 SOBresting2"
+                        + " orthopnea2 PND2 fatigue3 dizzy3 SOBOE3 SOBresting3 orthopnea3 PND3 NYHAI1 NYHAII1"
+                        + " NYHAIII1 NYHAIV1 NYHAI2 NYHAII2 NYHAIII2 NYHAIV2 NYHAI3 NYHAII3 NYHAIII3 NYHAIV3 JVPyes1"
+                        + " JVPno1 JVPyes2 JVPno2 JVPyes3 JVPno3 edemayes1 edemano1 edemayes2 edemano2 edemayes3"
+                        + " edemano3 cracklesyes1 cracklesno1 cracklesyes2 cracklesno2 cracklesyes3 cracklesno3"
+                        + " compliance1 fluids1 weights1 exercise1 compliance2 fluids2 weights2 exercise2"
+                        + " compliance3 fluids3 weights3 exercise3 discussbp1 discussdm1 discusslipids1"
+                        + " discusssmoking1 discussweight1 discussbp2 discussdm2 discusslipids2 discusssmoking2"
+                        + " discussweight2 discussbp3 discussdm3 discusslipids3 discusssmoking3 discussweight3"
+                        + " ACEintolerant ACEcontraindicated ACEtargetY1 ACEtargetN1 ACEtargetY2 ACEtargetN2"
+                        + " ACEtargetY3 ACEtargetN3 bbintolerant bbcontraindicated bbtargetY1 bbtargetN1 bbtargetY2"
+                        + " bbtargetN2 bbtargetY3 bbtargetN3 ARBtargetY1 ARBtargetN1 ARBtargetY2 ARBtargetN2"
+                        + " ARBtargetY3 ARBtargetN3"),
+            group("date", true, Kind.TEXT,
+                        "dateFlu datePneumo dateEcho dateCXR dateEKG date1 date2 date3"),
+            group("varchar(5)", true, Kind.TEXT,
+                        "weight1 weight2 weight3"),
+            group("varchar(8)", true, Kind.TEXT,
+                        "BP1 BP2 BP3"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "edema1 edema2 edema3 crackles1 crackles2 crackles3"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "PI1 PI2 PI3 goal1 goal2 goal3 challange1 challange2 challange3"),
+            group("varchar(10)", true, Kind.TEXT,
+                        "Na1 Na2 Na3 spironolactone1 spironolactone2 spironolactone3 digoxin1 digoxin2 digoxin3"),
+            group("varchar(4)", true, Kind.TEXT,
+                        "K1 K2 K3 creat1 creat2 creat3 eGFR1 eGFR2 eGFR3"),
+            group("varchar(20)", true, Kind.TEXT,
+                        "ervisits1 ervisits2 ervisits3 ASA1 ASA2 ASA3 sig1 sig2 sig3"),
+            group("varchar(40)", true, Kind.TEXT,
+                        "ACE1 ACE2 ACE3 bb1 bb2 bb3 ARB1 ARB2 ARB3 loop1 loop2 loop3 anticoagulant1"
+                        + " anticoagulant2 anticoagulant3")),
     LAB("lab-req", "LabReq", FrmLabReqRecord.class, "year-first",
             group("int(10)", false, null,
                         "ID"),
@@ -1186,6 +1245,9 @@ enum NativeRowForm {
                 if (group.kind == null) continue;
                 for (int index = 0; index < group.pages.size(); index++) {
                     String key = controlKey(name, index);
+                    if ("BCAR2007".equals(formClass) && name.startsWith("pg2_FM")) {
+                        key = key.replace("pg2_FM", "pg2_fm");
+                    }
                     if (visible.put(key, column) != null) throw new IllegalStateException("Repeated native binding");
                     placements.put(key, group.pages.get(index));
                 }
@@ -1210,6 +1272,8 @@ enum NativeRowForm {
 
     private static String controlKey(String name, int occurrence) {
         String key = switch (name) {
+            case "pg1_disVBAC" -> "pg1_disVbac";
+            case "ar2_topVBAC" -> "ar2_topVbac";
             case "formCreated" -> "visitCreated";
             case "Section8DATE" -> "Section8Date";
             case "Section8SIGNATURE" -> "Section8Signature";
@@ -1238,15 +1302,18 @@ enum NativeRowForm {
     }
 
     List<Set<String>> groups() {
+        if (screening()) return NativeAntenatalScreening.GROUPS;
         return this == ADF_V2 ? List.of(Set.of("capTreatDecY", "capTreatDecN")) : List.of();
     }
 
     String group(String key) {
+        if (screening() && NativeAntenatalScreening.CODES.containsKey(key)) return "p2_" + controls.get(key).name();
         return this == ADF_V2 && groups().getFirst().contains(key) ? "p1_capTreatDec" : null;
     }
 
     /** Codes are specific to their row. Displaying a recognized old spelling never rewrites its stored value. */
     List<String> choices(String key) {
+        if (antenatal() && controls.containsKey(key) && controls.get(key).kind == Kind.SELECT) return NativeAntenatalColumns.options(this, key);
         if (newborn()) return NativeNewbornWorkflow.options(key);
         if (this != CHART_CHECKLIST || !controls.containsKey(key) || controls.get(key).kind != Kind.SELECT) {
             return List.of();
@@ -1279,11 +1346,15 @@ enum NativeRowForm {
         }
     }
 
+    boolean screening() { return this == BCAR2007 || this == BCAR2012; }
+
+    boolean antenatal() { return this == BCAR || screening(); }
+
     boolean growth() { return this == GROWTH || this == GROWTH_INFANT; }
 
     boolean annual() { return this == ANNUAL || this == ANNUAL_V2; }
 
-    boolean paged() { return newborn() || this == HEALTH_PASSPORT || this == MENTAL_HEALTH; }
+    boolean paged() { return antenatal() || newborn() || this == HEALTH_PASSPORT || this == MENTAL_HEALTH; }
 
     Navigation navigation() {
         if (annual()) return Navigation.VARIANT;
@@ -1293,7 +1364,7 @@ enum NativeRowForm {
     List<String> markers() {
         if (this == HEALTH_PASSPORT) return List.of("pg1", "pg2");
         if (this == MENTAL_HEALTH) return List.of("referral", "assessment", "outcome");
-        return newborn() ? List.of("pg1", "pg2", "pg3") : List.of();
+        return antenatal() || newborn() ? List.of("pg1", "pg2", "pg3") : List.of();
     }
 
     List<String> pages() {
@@ -1319,21 +1390,23 @@ enum NativeRowForm {
     boolean birth() { return this == BIRTH || this == BIRTH_2008; }
 
     boolean dayFirst() {
-        return this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
+        return antenatal() || this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == CHART_CHECKLIST || this == COUNSELING || this == SELF_ASSESSMENT;
     }
 
     boolean browserPrint() {
         return switch (this) {
-            case ANNUAL, ANNUAL_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> true;
+            case CHF, ANNUAL, ANNUAL_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> true;
             default -> false;
         };
     }
 
     int maxYear() {
-        return this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
+        return antenatal() || this == BC_INR || this == HEALTH_PASSPORT || newborn() || birth() || this == ADF_V2 || this == IMMUN_ALLERGY || this == CHART_CHECKLIST ? 9900 : 3100;
     }
 
     boolean readOnly(String key) {
+        if (antenatal()) return screening() && NativeAntenatalScreening.OUTPUTS.contains(key)
+                || this == BCAR2012 && NativeAntenatalWorkflow.chartKey(key);
         if (annual()) return Set.of("pName", "age", "pName_2", "age_2").contains(key);
         if (this == MENTAL_HEALTH) {
             return key.startsWith("c_") && !Set.of("c_referralDate", "c_referredBy").contains(key);
@@ -1344,7 +1417,7 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case LAB, LAB_2007, LAB_2010, ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, HEALTH_PASSPORT, MENTAL_HEALTH ->
+            case BCAR, BCAR2007, BCAR2012, LAB, LAB_2007, LAB_2010, ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, HEALTH_PASSPORT, MENTAL_HEALTH ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case ANNUAL -> "formannual";
             case ANNUAL_V2 -> "formannualV2";

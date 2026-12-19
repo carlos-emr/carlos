@@ -96,7 +96,7 @@ public final class NativeFormLabels {
                 var value = entry.getValue();
                 switch (name) {
                     case "browserPrint" -> {
-                        if (!value.isTextual() || !Set.of("Print Pdf", "Print PDF").contains(value.textValue())) {
+                        if (!value.isTextual() || !Set.of("Print Pdf", "Print PDF", "Print").contains(value.textValue())) {
                             throw new IllegalArgumentException("Invalid native report caption");
                         }
                         result.put(name, value.textValue());

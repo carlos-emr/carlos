@@ -76,10 +76,10 @@ class NativeRowAdapterUnitTest {
         assertEquals(form.pages().size(), adapter.screenCount(form.view()));
         for (String page : form.pages()) {
             assertTrue(adapter.supports(page, form.formClass, form.table));
-            assertEquals(form.newborn() || form.birth() || form.growth() || form == NativeRowForm.HEALTH_PASSPORT || form == NativeRowForm.INVOICE
+            assertEquals(form.antenatal() || form.newborn() || form.birth() || form.growth() || form == NativeRowForm.HEALTH_PASSPORT || form == NativeRowForm.INVOICE
                             || form == NativeRowForm.POSITION_HAZARD,
                     adapter.supportsPrint(page, "preview"));
-            assertEquals(!form.newborn() && !form.birth() && !form.growth() && !form.browserPrint()
+            assertEquals(!form.antenatal() && !form.newborn() && !form.birth() && !form.growth() && !form.browserPrint()
                     && form != NativeRowForm.HEALTH_PASSPORT && form != NativeRowForm.INVOICE
                     && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
                     adapter.supportsPrint(page, "printall"));

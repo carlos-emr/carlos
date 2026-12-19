@@ -132,7 +132,7 @@ function screensForLayout(manifest, assets) {
         assert.equal(geometry.pages.length, definition.pages.length);
         if (geometry.navigation.mode === 'links') {
             assert.equal(geometry.navigation.labels.length, geometry.pages.length);
-        } else if (['pager', 'variant'].includes(geometry.navigation.mode)) {
+        } else if (['pager', 'variant', 'routed'].includes(geometry.navigation.mode)) {
             assert.equal(definition.profile, 'simple');
             assert.equal(workflow.pages.length, geometry.pages.length);
             assert(geometry.pages.length > 1);
@@ -152,8 +152,10 @@ function screensForLayout(manifest, assets) {
         aboutUrl: workflow?.about, graphs: workflow?.graphs, toCentimetres: workflow?.toCentimetres
     };
     if (geometry?.navigation.mode === 'links') Object.assign(context, guideContext(geometry, assets));
-    if (['single', 'pager', 'variant'].includes(geometry?.navigation.mode)) {
+    if (['single', 'pager', 'variant', 'routed'].includes(geometry?.navigation.mode)) {
         context.rowDetails = syntheticRowDetails;
+        if (workflow.observations) Object.assign(context, {observations: workflow.observations,
+            orderUrl: '/form/order', referenceUrl: '/form/reference'});
         if (workflow.growth) context.growth = {...workflow.growth, sex: 'F', birthDate: '2020/02/29'};
         if (geometry.navigation.actionField) {
             assert.equal(workflow.order?.directory, true);
@@ -167,6 +169,11 @@ function screensForLayout(manifest, assets) {
         if (workflow.labRows) context.labRows = workflow.labRows;
         if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
         if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
+        if (workflow.scores) context.scores = workflow.scores;
+        if (workflow.secondaryProvider) {
+            context.secondaryProvider = workflow.secondaryProvider;
+            context.secondaryProviderUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.secondaryProvider;
+        }
         if (workflow.providerTarget) {
             context.providerTarget = workflow.providerTarget;
             context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
@@ -202,7 +209,7 @@ function screensForLayout(manifest, assets) {
         return workflow.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1,
             savedDetails: geometry.pages[i].savedPrint ? Object.fromEntries(workflow.savedDetails.map(k => [k, ''])) : undefined}}));
     }
-    if (geometry?.navigation.mode === 'pager') {
+    if (['pager', 'routed'].includes(geometry?.navigation.mode)) {
         const pageUrls = workflow.pages.map((_, i) => '/screen/' + (i + 1));
         return workflow.pages.map((_, i) => ({...opening, context: {...context, pageNumber: i + 1, pageUrls}}));
     }
@@ -351,13 +358,21 @@ async function inspect(page, index, data) {
         if (root.querySelector('script, style, iframe, embed, object, [onclick], [onload], [onerror]')) errors.push('Executable markup');
         const all = selector => Array.from(root.querySelectorAll(selector));
         const linked = navigation?.mode === 'links';
-        const actions = navigation?.mode === 'tabs' || linked ? all('.native-actions') :
+        const routed = navigation?.mode === 'routed';
+        const actions = navigation?.mode === 'tabs' || linked || routed ? all('.native-actions') :
             Array.from(document.querySelectorAll('.native-actions'));
         if (navigation) {
             const variant = navigation.mode === 'variant';
             const single = navigation.mode === 'single' || variant;
-            const pager = navigation.mode === 'pager';
-            const bars = linked || navigation.mode === 'tabs' || ((single || pager) && navigation.actionPosition === 'both') ? 2 : 1;
+            const pager = navigation.mode === 'pager' || routed;
+            if (routed) {
+                for (const bar of actions) {
+                    const labels = [...bar.querySelectorAll('[data-page-link]:not([data-preview])')];
+                    if (new Set(labels.map(n => n.dataset.pageLink)).size !== pageCount - 1 ||
+                        !labels.every(n => visible(n) && window.listens(n, 'click'))) errors.push('Missing routed link');
+                }
+            }
+            const bars = routed || linked || navigation.mode === 'tabs' || ((single || pager) && navigation.actionPosition === 'both') ? 2 : 1;
             if (actions.length !== bars || !actions.every(visible))
                 errors.push('Missing or hidden form actions');
             if (single && navigation.plannerLabel) {
@@ -389,7 +404,7 @@ async function inspect(page, index, data) {
                     if (JSON.stringify(labels) !== JSON.stringify(active ? expected : [])) errors.push('Wrong guide graphs');
                 }
             }
-            if (pager) {
+            if (pager && !routed) {
                 for (const bar of actions) {
                     const destinations = bar.querySelectorAll('.record-pages > :is(.record-link, [aria-current=page])');
                     if (destinations.length !== pageCount) errors.push('Wrong record page count');
@@ -424,10 +439,20 @@ async function inspect(page, index, data) {
                 if (banner && all('img.native-banner').filter(img => img.src === banner && visible(img)).length !== 1)
                     errors.push('Missing banner');
             }
+            const helpers = new Map();
+            for (const {key} of context.observations?.conversions ?? []) helpers.set('conversion:' + key, 'INPUT');
+            for (const {key} of context.observations?.pickers ?? []) helpers.set('picker:' + key, 'SELECT');
             for (const node of all('input, select, textarea')) {
+                const id = node.dataset.picker ? 'picker:' + node.dataset.picker : 'conversion:' + node.dataset.conversion;
+                if (helpers.get(id) === node.tagName && !node.name && !node.dataset.binding &&
+                    node.getAttribute('aria-label') && window.listens(node, 'change')) {
+                    helpers.delete(id);
+                    continue;
+                }
                 if (!node.id.startsWith('item-') && !node.id.startsWith('mirror-') && (!node.readOnly || node.name))
                     errors.push('Unbound editable control');
             }
+            if (helpers.size) errors.push('Missing transient controls');
             for (const node of all('[role="button"]')) {
                 if (!window.listens(node, 'click') || !window.listens(node, 'keydown') || node.tabIndex !== 0)
                     errors.push('Unreachable keyboard action');

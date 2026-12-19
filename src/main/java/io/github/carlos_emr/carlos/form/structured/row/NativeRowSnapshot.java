@@ -133,7 +133,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             var column = control.getValue();
             String key = control.getKey();
             String rawValue = raw.get(column.name());
-            if (column.flag()) {
+            if (form.screening() && column.kind() == FormBindings.Kind.RADIO) {
+                flags.put(key, rawValue == null ? null : rawValue.equals(NativeAntenatalScreening.CODES.get(key)));
+                if (rawValue != null && !rawValue.matches("[0-3]")) issues.put(key, Issue.UNRECOGNIZED.code());
+            } else if (column.flag()) {
                 flags.put(key, rawValue == null ? null : "1".equals(rawValue));
                 if (rawValue != null && !"1".equals(rawValue) && !"0".equals(rawValue)) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
@@ -149,6 +152,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                 }
                 values.put(key, shown);
                 if (!validAmount(form, key, shown)
+                        || form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, shown)
+                        || form.screening() && !NativeAntenatalScreening.valid(key, shown)
                         || form.growth() && !NativeGrowthWorkflow.valid(key, shown)
                         || form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
                         || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
@@ -163,7 +168,13 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
+        if (form == NativeRowForm.CHF) {
+            context.put("referenceUrl", "/form/chf");
+            context.put("orderUrl", "/form/formlabreq07?demographic_no=" + patient + "&formId=0&labType=CHF");
+            context.put("today", LocalDate.now().toString());
+        }
         if (form.growth()) NativeGrowthWorkflow.project(context, this);
+        if (form.antenatal()) NativeAntenatalWorkflow.project(context, this);
         context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH || form == NativeRowForm.HEALTH_PASSPORT
                 || form.growth() || form.annual() ? Map.of() : details);
         if (form == NativeRowForm.HEALTH_PASSPORT && !details.isEmpty()) {
@@ -236,9 +247,11 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             var column = form.controls.get(key);
             var field = fields.get(key);
             String value = entry.getValue();
+            if (form.screening() && page == 2 && NativeAntenatalScreening.OUTPUTS.contains(key)) continue;
             if (column == null || field == null || column.kind() != field.kind() || value == null
                     || field.page() != page || form.controlPages.get(key) != page
                     || field.readOnly() || form.readOnly(key)) throw new IllegalArgumentException("Unexpected native edit");
+            if (form.screening() && column.kind() == FormBindings.Kind.RADIO) continue;
             if (column.flag()) {
                 value = switch (value) {
                     case "on" -> "1";
@@ -246,6 +259,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     default -> throw new IllegalArgumentException("Unexpected checkbox value");
                 };
             } else {
+                if (form.antenatal() && !NativeAntenatalWorkflow.validHeight(key, value)) {
+                    throw new IllegalArgumentException("Invalid fundal height");
+                }
                 if (form.growth() && !NativeGrowthWorkflow.valid(key, value)) {
                     throw new IllegalArgumentException("Invalid growth measurement");
                 }
@@ -278,10 +294,15 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             }
             candidate.put(column.name(), value);
         }
-        for (var group : form.groups()) {
-            if (group.stream().anyMatch(edits::containsKey)
-                    && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
-                throw new IllegalArgumentException("Conflicting native choices");
+        if (form == NativeRowForm.CHF) NativeObservationWorkflow.checkRevisions(edits, candidate);
+        if (form.screening()) {
+            NativeAntenatalScreening.apply(edits, candidate);
+        } else {
+            for (var group : form.groups()) {
+                if (group.stream().anyMatch(edits::containsKey)
+                        && group.stream().filter(k -> "1".equals(candidate.get(k))).count() > 1) {
+                    throw new IllegalArgumentException("Conflicting native choices");
+                }
             }
         }
         if (form == NativeRowForm.LAB_2010 && edits.containsKey(NativeLetterheads.FIELD)) {

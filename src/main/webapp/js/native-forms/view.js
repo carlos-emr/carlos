@@ -109,7 +109,7 @@ class FormView {
     sheet.classList.toggle('fluid',layout.fluidWidth===1);
     sheet.classList.toggle('inset',layout.inset===1);
     sheet.classList.toggle('paged',this.model.context?.pageNumber!==undefined &&
-      !['pager','links','variant'].includes(this.model.context.geometry?.navigation.mode));
+      !['pager','links','variant','routed'].includes(this.model.context.geometry?.navigation.mode));
   }
   // The canonical input is the single successful control for this field. Repeated views
   // share its value and access policy without adding duplicate request parameters.
@@ -385,7 +385,7 @@ class FormView {
       if(action==='browserPrint' && this.model.context?.growth)continue;
       if(this.readOnly && ['save','saveExit'].includes(action)) continue;
       const tone={save:'primary',exit:'danger'}[action]??'secondary';
-      const css=this.model.context?.pageNumber && !['pager','links','variant'].includes(this.model.context.geometry?.navigation.mode)
+      const css=this.model.context?.pageNumber && !['pager','links','variant','routed'].includes(this.model.context.geometry?.navigation.mode)
         ?'btn btn-'+tone:'native-button';
       const button=makeButton(labels[action],null,()=>this.events.action(action),css);
       button.dataset.action=action;
@@ -506,7 +506,7 @@ class FormView {
       const label=this.labelText(input);
       if(label)for(const control of this.controls(key))control.setAttribute('aria-label',label);
     }
-    const single=['single','pager','variant'].includes(this.geometry?.layout.navigation?.mode);
+    const single=['single','pager','variant','routed'].includes(this.geometry?.layout.navigation?.mode);
     panels.classList.toggle('single-page',single);
     const linked=['links','spread'].includes(this.geometry?.layout.navigation?.mode);
     panels.classList.toggle('guide-links',linked);

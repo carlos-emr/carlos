@@ -39,7 +39,18 @@ class NativeNavigation {
         sheet.classList.toggle('with-tabs', spec.mode === 'tabs');
         sheet.classList.toggle('with-rows', spec.mode === 'rows');
         if ((view.panels.length === 1) !== (spec.mode === 'single')) throw new Error('Invalid form page count');
-        if (spec.mode === 'variant') NativeNavigation.variant(view, sheet, tabs, spec);
+        if (spec.mode === 'routed') {
+            const {pageNumber, pageUrls} = view.model.context;
+            if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > view.panels.length ||
+                    pageUrls?.length !== view.panels.length || spec.surface !== 'lavender' ||
+                    typeof spec.dirtyOnly !== 'boolean' || view.model.definition.profile !== 'simple')
+                throw new Error('Invalid routed record');
+            tabs.hidden = true;
+            sheet.dataset.surface = spec.surface;
+            sheet.classList.add('routed-record');
+            sheet.classList.toggle('bold-inputs', spec.boldInputs);
+            sheet.classList.toggle('edge', pageNumber > 1);
+        } else if (spec.mode === 'variant') NativeNavigation.variant(view, sheet, tabs, spec);
         else if (spec.mode === 'pager') NativeNavigation.pager(view, sheet, tabs, spec);
         else if (spec.mode === 'links' || spec.mode === 'spread') NativeNavigation.guideLinks(view, sheet, tabs, spec);
         else if (spec.mode === 'single') NativeNavigation.single(view, sheet, tabs, spec);
@@ -250,7 +261,7 @@ class NativeNavigation {
             throw new Error('Invalid trailing lines');
         if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
-                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'peach', 'cream', 'lavender', 'letter', 'ruled'].includes(spec.surface) ||
+                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'peach', 'cream', 'lavender', 'letter', 'ruled', 'slate'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
                 !['left', 'center'].includes(spec.actionAlign) ||
                 Object.keys(spec).length !== 4 + Number(planner) + Number(review) + Number(trailing) + Number(Object.hasOwn(spec, 'actionField'))) {

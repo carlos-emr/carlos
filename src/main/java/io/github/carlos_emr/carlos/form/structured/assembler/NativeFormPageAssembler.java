@@ -71,6 +71,9 @@ public final class NativeFormPageAssembler {
         labels.localize(display, presentation);
         var context = projectContext(source, links, editor);
         var workflow = d.asset("assets/workflow.json");
+        if (workflow != null && workflow.has("observations") && "native-row".equals(d.family())) {
+            context.put("observations", workflow.path("observations"));
+        }
         if (workflow != null && "native-row".equals(d.family()) && !editor.isEmpty() && !source.readOnly()) {
             if (workflow.has("initialFocus")) context.put("initialFocus", workflow.path("initialFocus").textValue());
             if (workflow.has("currencyFields")) {

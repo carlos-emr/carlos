@@ -75,13 +75,13 @@ final class NativeRowPdf {
                     List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
             case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
-            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH,
-                    ANNUAL, ANNUAL_V2, GROWTH, GROWTH_INFANT -> null;
+            case CHF, SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH,
+                    ANNUAL, ANNUAL_V2, GROWTH, GROWTH_INFANT, BCAR, BCAR2007, BCAR2012 -> null;
         };
     }
 
     static String action(NativeRowForm form) {
-        if (form.growth()) return "preview";
+        if (form.growth() || form.antenatal()) return "preview";
         var report = report(form, 1);
         return report == null ? null : report.action();
     }

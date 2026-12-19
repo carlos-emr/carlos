@@ -90,6 +90,11 @@ final class NativeFormRequirements {
         // A displayed calculation has no persistent column. Require exactly one
         // source of scoring rules and leave type and weight checks to the adapter.
         boolean persistedScore = form.assets().containsKey("assets/scoring.json");
+        if (workflow.has("scores")) {
+            require(!persistedScore && workflow.path("scores").isArray() && !workflow.path("scores").isEmpty(),
+                    "Expected one scoring source");
+            persistedScore = true;
+        }
         boolean displayScore = false;
         for (var rule : workflow.path("calculations")) {
             if ("weightedSum".equals(rule.path("operation").textValue())) {

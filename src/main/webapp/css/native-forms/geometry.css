@@ -702,3 +702,85 @@ body:has(#sheet.single-page[data-surface=straw]) {background: #ffc}
     & .guide-banner {text-align:center}
     & .guide-banner img {all:revert;vertical-align:bottom}
 }
+
+
+body:has(#sheet.routed-record.edge) {margin-inline: 0}
+#sheet.single-page.routed-record .form-grid {
+    & .gl-record-toolbar.native-actions {
+        display: table;
+        background: #bbb;
+        padding: 3px 0;
+        width: 940px;
+        font-size: 12pt;
+    }
+    & .gl-record-toolbar .native-button {width: 100px}
+    & .gl-record-toolbar .record-link {font-size: 12pt}
+    & .record-link.gl-red {color: red; text-decoration-color: #0000ee}
+    & .record-link.gl-bold {font-weight: bold}
+    & table[cellpadding="5"] > tbody > tr > td {padding: 5px}
+    & .gl-compact-lines {line-height: 0}
+    & .gl-compact-lines > :is(span,b,div), & .gl-compact-lines > i > span {line-height: normal}
+    & .gl-compact-lines > br {line-height: normal}
+    & .gl-compact-lines > .date-tool {line-height: 0}
+    & .gl-compact-end > br + span:last-child {display: block}
+    & .gl-answer {padding-left: 20px}
+    & .gl-boxed {border: 1px solid black; padding: 10px}
+    & .gl-alert-label {background: red; color: white; padding: 2px 5px}
+    & .gl-left {float: left}
+    & .gl-right {float: right}
+    & .gl-column, & .gl-offset-column {display: block; float: left}
+    & .gl-offset-column {margin-left: 20px; margin-top: 10px}
+    & sup {all: revert}
+    & :is(.gl-column, .gl-offset-column) {line-height: 0}
+    & :is(.gl-column, .gl-offset-column) span {line-height: normal}
+    & .gl-below {display: block; margin-top: 5px}
+    & .gl-offset {margin-top: 3px}
+}
+#sheet.single-page.routed-record.bold-inputs .form-grid {
+    & input {font-weight: bold}
+    & .gl-record-toolbar.native-actions {width: 100%; max-width: none}
+    & .gl-record-toolbar .native-button {width: auto; font-weight: bold; white-space: pre; overflow: hidden}
+    & select, & textarea {font: bold 9pt Helvetica, Arial, Verdana, Tahoma, sans-serif}
+}
+
+/* Compact, three-column visit records. */
+body:has(#sheet.single-page[data-surface=slate]) {margin:0; background:#eef}
+#sheet.single-page[data-surface=slate] {
+    margin-bottom: 1em;
+    & .native-actions {display:table; background:#789; font:14.4px Arial, Verdana, Helvetica, sans-serif; padding:0; border-spacing:2px}
+    & .native-actions > span {display:table-cell; padding:1px; vertical-align:middle}
+    & .native-actions .native-button {all:revert; border:2px solid #ccc; cursor:pointer}
+    & .observation-link {all:unset; color:#0000ee; text-decoration:underline; cursor:pointer}
+    & .observation-link:focus-visible {outline:2px solid white}
+    & .form-grid table {font:16px Arial, Verdana, Helvetica, sans-serif; text-align:start}
+    & .form-grid .date-tool {all:unset;cursor:pointer}
+    & .form-grid .date-tool img {vertical-align:baseline}
+    & .form-grid table[border="2"] {border:2px outset}
+    & .form-grid table[border="2"] > tbody > tr > td {border:1px inset}
+    & .form-grid td {font-family:Arial, Verdana, Helvetica, sans-serif; font-size:90%}
+    & .form-grid td.gl-dark {background:#d9d9d9;color:black}
+    & .form-grid td.gl-light {background:#f3f3f3;color:black}
+    & .form-grid td.gl-shaded-heading {background:#e6e6e6;color:black}
+    & .form-grid input {border:2px solid #ccc}
+    & .form-grid input:focus {border-color:black}
+    & .form-grid .unit-input {background:#eef}
+    & .form-grid .dose-picker {all:revert}
+    & .form-grid p:last-child {margin-bottom:0}
+    & .form-grid br:has(+ .gl-small-print) {display:none}
+    & .form-grid br + .gl-small-print {display:block}
+    & .form-grid br + .gl-small-print + br {display:none}
+    & .form-grid .gl-small-print {font-family:Arial, Verdana, Helvetica, sans-serif; font-size:80%}
+}
+@media print {
+    #sheet.single-page[data-surface=slate] .form-grid {
+        & td {font-size:60%}
+        & .gl-small-print {font:inherit}
+        & input {font:90% Arial, Verdana, Helvetica, sans-serif; border:revert}
+    }
+}
+@media screen {
+    #sheet.single-page[data-surface=slate] .form-grid td.gl-compact-label {
+        line-height: .75;
+        &::first-line {line-height: normal}
+    }
+}

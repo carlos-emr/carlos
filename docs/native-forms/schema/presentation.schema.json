@@ -54,7 +54,7 @@
       "additionalProperties": false,
       "properties": {
         "studyId": {"$ref": "#/$defs/resource", "pattern": "[.]studyId(?![\\s\\S])"},
-        "browserPrint": {"enum": ["Print Pdf", "Print PDF"]},
+        "browserPrint": {"enum": ["Print Pdf", "Print PDF", "Print"]},
         "previous": {
           "anyOf": [
             {"$ref": "#/$defs/literal"},

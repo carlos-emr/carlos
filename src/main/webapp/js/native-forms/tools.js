@@ -31,6 +31,7 @@ class NativeTools {
         this.uncertainMeasurements = new Map();
         this.calendar = new NativeCalendar(this.context.today, message);
         const ctx = this.context;
+        if (ctx.observations) new NativeObservations(this);
         this.reportKeys = new Set(['printUrl']);
         if (ctx.fullReportUrl) this.reportKeys.add('fullReportUrl');
         if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
@@ -812,8 +813,10 @@ class NativeDirectory {
             throw new Error('Invalid demographic pages');
         this.syncTargets = groups[(tools.context.pageNumber ?? 1) - 1];
         const syncTargets = groups.flat();
-        const targets = [...syncTargets, ...(providerTarget ? [providerTarget] : [])];
+        const {secondaryProvider, secondaryProviderUrl} = tools.context;
+        const targets = [...syncTargets, ...[providerTarget, secondaryProvider].filter(Boolean)];
         if (!sparse || autosave || geometry?.provider !== providerTarget ||
+                geometry?.secondaryProvider !== secondaryProvider ||
                 !targets.length || new Set(targets).size !== targets.length || targets.some(key => {
                     const field = tools.view.model.fields.get(key);
                     return field?.type !== 'text' || field.readOnly || field.valueType || field.measurement;
@@ -821,17 +824,21 @@ class NativeDirectory {
         if (demographicSync && (!syncTargets?.length || Object.keys(demographicSync).length !== syncTargets.length ||
                 !syncTargets.every(key => Object.hasOwn(demographicSync, key) && typeof demographicSync[key] === 'string')))
             throw new Error('Invalid demographic updates');
-        if (providerLookupUrl) {
-            this.url = new URL(NativeTools.local(providerLookupUrl), location.origin);
+        this.lookups = new Map();
+        for (const [key, path] of [[providerTarget, providerLookupUrl], [secondaryProvider, secondaryProviderUrl]]) {
+            if (!path) continue;
+            const url = new URL(NativeTools.local(path), location.origin);
             const chart = tools.form.elements.namedItem('demographic_no')?.value;
-            if (!chart || this.url.searchParams.getAll('demographic_no').length !== 1 ||
-                    this.url.searchParams.get('demographic_no') !== chart ||
-                    !providerTarget || this.url.searchParams.get('fieldname') !== providerTarget ||
-                    this.url.searchParams.get('nativeProvider') !== '1') throw new Error('Unbound provider lookup');
-            if (!tools.view.readOnly) Object.defineProperty(window, 'receiveNativeProvider', {
-                value: (source, name) => this.receive(source, name)
-            });
+            if (!chart || url.searchParams.getAll('demographic_no').length !== 1 ||
+                    url.searchParams.get('demographic_no') !== chart ||
+                    !key || url.searchParams.getAll('fieldname').length !== 1 ||
+                    url.searchParams.get('fieldname') !== key ||
+                    url.searchParams.get('nativeProvider') !== '1') throw new Error('Unbound provider lookup');
+            this.lookups.set(key, url);
         }
+        if (this.lookups.size && !tools.view.readOnly) Object.defineProperty(window, 'receiveNativeProvider', {
+            value: (source, name) => this.receive(source, name)
+        });
     }
 
     accepts(key, value) {
@@ -851,17 +858,19 @@ class NativeDirectory {
         for (const key of updates) changes.setText(key, demographicSync[key]);
     }
 
-    open() {
-        const key = this.tools.context.providerTarget;
-        if (!this.url || !this.accepts(key, '')) return window.alert('Provider lookup is unavailable.');
+    open(key = this.tools.context.providerTarget) {
+        const url = this.lookups.get(key);
+        if (!url || !this.accepts(key, '')) return window.alert('Provider lookup is unavailable.');
         if (this.popup && !this.popup.closed) this.popup.close();
+        this.url = url;
+        this.activeKey = key;
         this.snapshot = this.tools.view.read(key);
         this.popup = window.open(this.url.href, '_blank', 'width=300,height=600,scrollbars=yes,resizable=yes');
         if (!this.popup) window.alert('The window was blocked. Allow pop-ups for this site and try again.');
     }
 
     receive(source, name) {
-        const key = this.tools.context.providerTarget;
+        const key = this.activeKey;
         if (!this.popup || source !== this.popup || source.closed || !this.accepts(key, name) || !name.trim() ||
                 this.tools.view.read(key) !== this.snapshot) return false;
         const url = new URL(source.location.href);
@@ -965,5 +974,357 @@ class NativeGrowth {
             return window.alert('Enter a positive height in centimetres and weight in kilograms. BMI was not changed.');
         const metres = Number(height) / 100;
         this.result(row.bmi, String(Math.round(Number(weight) * 10 / metres / metres) / 10));
+    }
+}
+
+// Commands are closed data operations. They run only on explicit interaction,
+// preserving imported calculations and the spelling of untouched legacy dates.
+class NativeRecordCommands {
+    constructor(tools) {
+        this.tools = tools;
+        const {view, context} = tools;
+        const page = context.pageNumber;
+        const panel = view.panels[page - 1];
+        this.reports = new Set(['page', ...Array.from(panel.querySelectorAll('[data-selection]'), b => b.dataset.selection)]);
+        if (context.reportAction !== 'preview' && !view.readOnly) throw new Error('Missing preview contract');
+        this.invalid = new Map();
+        for (const [key, rule] of view.geometry.commands ?? []) {
+            const input = view.inputs.get(key);
+            if (!panel.contains(input) || view.readOnly) continue;
+            if (rule.op === 'site-default') {
+                if (!context.hospitalDefault) continue;
+                input.classList.add('gl-calculated');
+            }
+            if (rule.op === 'weight-unit') {
+                this.unit(key, input, rule.inputs[0]);
+                continue;
+            }
+            input.addEventListener('dblclick', () => this.execute(key, rule));
+            input.addEventListener('keydown', event => {
+                if (event.key !== 'F4' || event.isComposing || event.repeat) return;
+                event.preventDefault();
+                this.execute(key, rule);
+            });
+            input.setAttribute('aria-keyshortcuts', 'F4');
+        }
+        for (const score of context.scores ?? []) {
+            if (view.model.fields.get(score.output)?.page === page) this.score(score);
+        }
+    }
+    validate(firstSave) {
+        const {view, changes} = this.tools;
+        for (const [key, field] of view.model.fields) {
+            if (field.valueType !== 'decimal' || !changes.active(key) || (!firstSave && !changes.pending.has(key))) continue;
+            const value = view.read(key);
+            if (value && !/^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)$/.test(value))
+                return {key, message: 'Enter a non-negative numeric measurement.'};
+        }
+        return this.invalid.values().next().value ?? null;
+    }
+    fits(key, value) {
+        return this.tools.changes.editable(key) && value.length <= (this.tools.view.model.fields.get(key).maxlength ?? 255);
+    }
+    assign(key, value) {
+        if (!this.fits(key, value)) return window.alert('The result does not fit. Check the entry and enter a value manually.');
+        this.tools.changes.setText(key, value);
+    }
+    unit(key, input, target) {
+        const {view, form, changes} = this.tools;
+        let previous = input.value;
+        input.addEventListener('change', () => {
+            if (form.inert || !changes.editable(key) || input.value === previous) return;
+            const raw = view.read(target).trim();
+            if (raw) {
+                const current = input.value;
+                const result = (Number(raw) * (current === 'lbs' ? 2.20462262185 : 1 / 2.20462262185)).toFixed(3);
+                if (!['kg', 'lbs'].includes(previous) || !['kg', 'lbs'].includes(current) ||
+                        !NativeChanges.decimal(raw, {}) || !(Number(raw) > 0) ||
+                        !NativeChanges.decimal(result, {}) || !(Number(result) > 0) || !this.fits(target, result)) {
+                    input.value = previous;
+                    changes.change(key);
+                    return window.alert('Weight could not be converted. Check the weight and original units.');
+                }
+                changes.setText(target, result);
+            }
+            previous = input.value;
+        });
+    }
+    choose(key, choices) {
+        const {view, form, changes} = this.tools;
+        const dialog = element('dialog', 'native-dialog');
+        const input = view.inputs.get(key);
+        dialog.setAttribute('aria-label', input.getAttribute('aria-label'));
+        for (const choice of choices) {
+            dialog.append(makeButton(choice, null, () => {
+                if (dialog.open && !form.inert && changes.editable(key)) this.assign(key, choice);
+                dialog.close();
+            }, 'btn btn-link'));
+        }
+        dialog.append(makeButton('Cancel', null, () => dialog.close(), 'btn btn-secondary'));
+        dialog.addEventListener('close', () => {
+            dialog.remove();
+            input.focus();
+        }, {once: true});
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+    execute(key, rule) {
+        const {changes, form, view} = this.tools;
+        if (form.inert || !changes.editable(key)) return;
+        const input = rule.inputs ?? [];
+        const values = input.map(k => view.read(k).trim());
+        const [a, b] = values;
+        switch (rule.op) {
+            case 'literal': return this.assign(key, rule.text);
+            case 'choose': return this.choose(key, rule.choices);
+            case 'site-choices': {
+                const choice = this.tools.context.hospitalDefault;
+                const list = choice ? [...new Set([choice, ...rule.choices])] : rule.choices;
+                return this.choose(key, list);
+            }
+            case 'site-default': return this.assign(key, this.tools.context.hospitalDefault);
+            case 'pounds':
+            case 'feet': return this.tools.convert(key, rule.op === 'pounds', true);
+            case 'bmi':
+            case 'bmi-confirm': {
+                if (!values.every(v => NativeChanges.decimal(v, {}) && Number(v) > 0))
+                    return window.alert('Enter weight in kilograms and height in centimetres.');
+                if (rule.op === 'bmi-confirm' && !window.confirm('Before calculating BMI be sure that both the height and weight units are metric.')) return;
+                const result = Math.round(Number(a) * 10 / (Number(b) / 100) ** 2) / 10;
+                if (!Number.isFinite(result) || result <= 0) return window.alert('Check weight and height.');
+                return this.assign(key, String(result));
+            }
+            case 'add-days':
+            case 'weeks':
+            case 'years': {
+                const dates = values.map((v, i) => Definition.calendarDate(v, view.model.fields.get(input[i])));
+                if (dates.some(value => !value)) return window.alert({
+                    'add-days': 'Enter a valid last menstrual period.',
+                    weeks: 'Enter a valid visit date and estimated due date.',
+                    years: 'Enter a valid date of birth on AR1 and estimated due date on AR2.'
+                }[rule.op]);
+                const [start, end] = dates;
+                if (rule.op === 'add-days') {
+                    const result = new Date(Date.parse(start) + rule.days * 86400000).toISOString().slice(0, 10);
+                    const field = view.model.fields.get(key);
+                    if (!Definition.calendarDate(result, field)) return window.alert('The calculated date is outside the supported range.');
+                    return this.assign(key, Definition.formatDate(result, field));
+                }
+                if (rule.op === 'weeks') {
+                    const days = rule.days + (Date.parse(start) - Date.parse(end)) / 86400000;
+                    if (days < 0) return window.alert('Visit precedes the pregnancy start. Check the dates.');
+                    return this.assign(key, Math.floor(days / 7) + 'w+' + days % 7);
+                }
+                if (start > end) return window.alert('Date of birth is after the estimated due date.');
+                const years = Number(end.slice(0, 4)) - Number(start.slice(0, 4)) - Number(end.slice(5) < start.slice(5));
+                return this.assign(key, String(years));
+            }
+            default: throw new Error('Unknown shortcut');
+        }
+    }
+    score({output, terms}) {
+        const {view, changes} = this.tools;
+        const result = view.inputs.get(output);
+        const note = element('span', 'text-danger');
+        note.setAttribute('role', 'status');
+        result.after(note);
+        const update = changed => {
+            const states = new Map();
+            let total = 0;
+            this.invalid.delete(output);
+            for (const term of terms) {
+                const {key, weight, equals, above} = term;
+                const field = view.model.fields.get(key);
+                const group = field.group ?? key;
+                const value = view.read(key) ?? '';
+                const chosen = field.type === 'radio' ? value : value.trim() !== '';
+                states.set(group, chosen || states.get(group));
+                if (!chosen) continue;
+                if (above !== undefined && (!/^[0-9]+$/.test(value.trim()) || Number(value) > 2147483647))
+                    this.invalid.set(output, {key, message: 'Enter a whole number of drinks before calculating this score.'});
+                if (field.type === 'radio' || (above !== undefined ? Number(value) > above : value === equals)) total += weight;
+            }
+            const answered = [...states.values()].filter(Boolean).length;
+            const partial = answered > 0 && answered < states.size;
+            note.textContent = this.invalid.get(output)?.message ?? (partial ? 'Incomplete score. Review unanswered items.' : '');
+            if (changed && !this.invalid.has(output) && view.read(output) !== String(total))
+                this.assign(output, String(total));
+            if (!changed) this.invalid.delete(output);
+        };
+        if (view.readOnly) return;
+        for (const {key} of terms) {
+            const field = view.model.fields.get(key);
+            view.inputs.get(key).addEventListener(field.type === 'radio' ? 'click' : 'change', () => update(true));
+        }
+        update(false);
+    }
+}
+
+// Approved visit helpers have no form names. Only their explicit, reviewable
+// changes to existing answers enter a sparse write. Mounting never recalculates.
+class NativeObservations {
+    constructor(tools) {
+        this.tools = tools;
+        this.view = tools.view;
+        this.changes = tools.changes;
+        const {observations: spec} = tools.context;
+        if (!this.view.geometry || !tools.context.sparse) throw new Error('Observation layout unavailable');
+        const bar = document.querySelector('#sheet > .native-actions');
+        if (!bar) throw new Error('Linked action toolbar missing');
+        const controls = element('span', 'observation-actions');
+        const links = element('span', 'observation-links');
+        for (const button of [...bar.children]) {
+            if (controls.childElementCount) controls.append(' ');
+            controls.append(button);
+        }
+        bar.replaceChildren(controls, links);
+        for (const {action, label} of spec.links) {
+            if (!['order', 'reference'].includes(action) || !label?.trim()) throw new Error('Invalid linked action');
+            const path = NativeTools.local(tools.context[action + 'Url']);
+            const button = makeButton(label, null, () => tools.popup(path, false, 'width=960,height=700,scrollbars=yes'), 'observation-link');
+            button.disabled = this.view.readOnly && action === 'order';
+            if (links.childElementCount) links.append('\u00a0\u00a0 ');
+            links.append(button);
+        }
+        for (const item of spec.conversions) this.conversion(item);
+        for (const item of spec.pickers) this.picker(item, spec.menus[item.menu]);
+        for (const keys of spec.opposites) this.opposites(keys);
+        for (const {levels, outputs} of spec.priorities) this.priority(levels, outputs);
+        for (const {keys, format} of spec.formats) {
+            if (!Object.hasOwn(NativeObservations.formats, format)) throw new Error('Invalid visit format');
+            for (const key of keys) this.on(key, 'text', () => this.check(key, format));
+        }
+        for (const rule of spec.estimates) this.estimate(rule);
+    }
+
+    static formats = {
+        decimal: [/^\d{2,3}(?:\.\d)?$/, 'Enter two to three digits and optionally one decimal place.'],
+        'single-decimal': [/^\d(?:\.\d)?$/, 'Enter one digit and optionally one decimal place.'],
+        'blood-pressure': [/^\d{2,3}\/\d{2,3}$/, 'Use systolic/diastolic format.'],
+        whole: [/^\d{2,3}$/, 'Enter two or three digits.'],
+        integer: [/^\d{2,4}$/, 'Enter two to four digits.'],
+        fraction: [/^0\.\d{3,4}$/, 'Enter a decimal in 0.000 or 0.0000 format.']
+    };
+    field(key, type) {
+        const field = this.view.model.fields.get(key);
+        if (field?.type !== type || field.readOnly || field.valueType || !this.view.inputs.has(key))
+            throw new Error('Invalid observation target');
+        return this.view.inputs.get(key);
+    }
+    on(key, type, handler) {
+        const input = this.field(key, type);
+        input.addEventListener('change', () => {
+            if (!this.tools.form.inert && this.changes.editable(key)) handler(input);
+        });
+    }
+    check(key, format) {
+        const value = this.view.read(key);
+        const [pattern, hint] = NativeObservations.formats[format];
+        if (value && !pattern.test(value)) {
+            window.alert(hint);
+            this.view.focus(key);
+        }
+    }
+    flag(key, checked) {
+        const input = this.field(key, 'checkbox');
+        if (this.changes.editable(key)) {
+            input.checked = checked;
+            this.changes.mark(key);
+        }
+    }
+    opposites(pair) {
+        if (pair.length !== 2 || pair[0] === pair[1]) throw new Error('Invalid answer pair');
+        pair.forEach((key, index) => this.on(key, 'checkbox', input => this.flag(pair[1-index], !input.checked)));
+    }
+    priority(levels, outputs) {
+        if (levels.length !== outputs.length || !levels.length || levels[0].length)
+            throw new Error('Invalid clinical priority');
+        const select = index => outputs.forEach((key, i) => this.flag(key, i === index));
+        outputs.forEach((key, i) => this.on(key, 'checkbox', input => select(input.checked ? i : -1)));
+        for (const key of levels.flat()) this.on(key, 'checkbox', () => {
+            const highest = levels.findLastIndex(group => group.some(k => this.view.read(k)));
+            select(Math.max(0, highest));
+        });
+    }
+    conversion({key, unit, width, maxLength, tabIndex}) {
+        const target = this.field(key, 'text');
+        if (unit !== 'lb') throw new Error('Unsupported unit conversion');
+        const input = element('input', 'unit-input');
+        input.type = 'text';
+        input.dataset.conversion = key;
+        input.size = width;
+        input.inputMode = 'decimal';
+        input.tabIndex = tabIndex;
+        input.maxLength = maxLength;
+        input.disabled = !this.changes.editable(key);
+        input.setAttribute('aria-label', (target.getAttribute('aria-label') || 'Weight') + ' in pounds');
+        input.addEventListener('change', () => {
+            if (!input.value || this.tools.form.inert || !this.changes.editable(key)) return;
+            const pounds = Number(input.value);
+            // Keep the exact historic conversion factor, operation order and nearest tenth.
+            const kg = Math.round(pounds * 10 * 0.4536) / 10;
+            if (!/^\d+(?:\.\d+)?$/.test(input.value) || pounds <= 5 || kg >= 1000 ||
+                String(kg).length > target.maxLength) {
+                window.alert('Enter a valid weight in pounds. The kilogram value was not changed.');
+                input.focus();
+                return;
+            }
+            this.changes.setText(key, String(kg));
+        });
+        this.view.geometry.slot('convert', key, input);
+    }
+    picker({key, yes, no}, menu) {
+        const target = this.field(key, 'text');
+        this.opposites([yes, no]);
+        const picker = element('select', 'dose-picker');
+        picker.disabled = !this.changes.editable(key);
+        picker.dataset.picker = key;
+        picker.setAttribute('aria-label', menu.heading);
+        picker.add(new Option(menu.heading, ''));
+        for (const choice of menu.choices) {
+            if (!choice.label || choice.label.length > target.maxLength ||
+                (typeof choice.target === 'boolean') === Boolean(choice.conflict)) throw new Error('Invalid dose option');
+            picker.add(new Option(choice.label, String(picker.options.length)));
+        }
+        picker.addEventListener('change', () => {
+            const choice = menu.choices[picker.selectedIndex - 1];
+            picker.selectedIndex = 0;
+            if (!choice || this.tools.form.inert || !this.changes.editable(key)) return;
+            if (choice.conflict) {
+                const message = 'The previous form showed “' + choice.label + '” but encoded “' +
+                    choice.conflict + '”. Verify the intended dose and enter it manually. No selection was applied.';
+                this.tools.message(message, true);
+                window.alert(message);
+                target.focus();
+                return;
+            }
+            this.changes.setText(key, choice.label);
+            this.flag(yes, choice.target);
+            this.flag(no, !choice.target);
+        });
+        this.view.geometry.slot('picker', key, picker);
+    }
+    // This is the legacy 186 MDRD estimate. Its approved input is serum
+    // creatinine in µmol/L. Use the clinic's calendar year at the edit.
+    static mdrd(creatinine, sex, dob, day) {
+        if (!/^\d{2,3}$/.test(creatinine) || Number(creatinine) <= 0) return '';
+        const birth = Definition.calendarDate((dob ?? '').replaceAll('/', '-'));
+        const age = Number(day.slice(0, 4)) - Number(birth.slice(0, 4));
+        const code = sex?.trim().toUpperCase();
+        if (!birth || !['F', 'M'].includes(code) || !Number.isFinite(age) || age < 18 || age > 85) return '';
+        return String(Math.round(Math.min(186 * (Number(creatinine) / 88.4) ** -1.154 *
+            age ** -0.203 * (code === 'F' ? 0.742 : 1), 90)));
+    }
+    estimate({input, output, method, unit}) {
+        if (method !== 'mdrd-186' || unit !== 'umol/L') throw new Error('Unsupported estimate');
+        this.field(output, 'text');
+        this.on(input, 'text', source => {
+            const raw = source.value;
+            if (raw && !NativeObservations.formats.whole[0].test(raw)) return;
+            const {clientSex, clientDOB} = this.tools.context.rowDetails;
+            const result = NativeObservations.mdrd(raw, clientSex, clientDOB, this.tools.clinicDay());
+            this.changes.setText(output, result);
+            if (raw && !result) this.tools.message('No estimate available. Review creatinine, age and recorded sex.', true);
+        });
     }
 }

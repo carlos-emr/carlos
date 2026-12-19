@@ -42,7 +42,7 @@ class NativeRowStorageIntegrationTest {
     private static String definition(NativeRowForm form, NativeRowForm.Column column) {
         if (column.name().equals(form.primary)) return column.quoted() + " INT AUTO_INCREMENT PRIMARY KEY";
         String type = switch (column.type()) {
-            case "int(10)", "int(11)" -> "INT";
+            case "int(1)", "int(2)", "int(5)", "int(10)", "int(11)" -> "INT";
             case "bigint(11)" -> "BIGINT";
             case "tinyint(1)" -> "TINYINT";
             case "mediumtext", "longtext", "text" -> "VARCHAR";
@@ -83,7 +83,7 @@ class NativeRowStorageIntegrationTest {
         for (var c : form.columns.values()) {
             String value = switch (c.type()) {
                 case "tinyint(1)" -> switch (index++ % 4) { case 0 -> null; case 1 -> "2"; case 2 -> "1"; default -> "0"; };
-                case "int(10)", "int(11)", "bigint(11)" -> "5";
+                case "int(1)", "int(2)", "int(5)", "int(10)", "int(11)", "bigint(11)" -> "5";
                 case "date" -> "2019-02-24";
                 case "time" -> "19:01:47";
                 case "timestamp" -> null;

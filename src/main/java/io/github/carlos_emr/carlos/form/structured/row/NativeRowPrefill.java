@@ -55,6 +55,7 @@ final class NativeRowPrefill {
                 || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
         var values = fresh(form, chart, clinic, LocalDate.now());
+        if (form.screening()) values.put("c_phoneAlt2", NativeAntenatalWorkflow.cell(patient));
         if (form == NativeRowForm.HEALTH_PASSPORT) NativePassportWorkflow.physician(values, chart);
         if (form == NativeRowForm.INVOICE) {
             var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Signatory unavailable");
@@ -84,6 +85,11 @@ final class NativeRowPrefill {
         values.put("demographic_no", chart.getDemographicNo().toString());
         values.put("formCreated", today.toString());
         switch (form) {
+            case CHF -> {
+                values.put("pName", patientName(chart));
+                values.put("birthDate", birth(chart, "/"));
+                values.put("sex", text(chart.getSex()));
+            }
             case LAB, LAB_2007, LAB_2010 -> {
                 values.put("patientName", patientName(chart));
                 values.put("sex", text(chart.getSex()));
@@ -109,6 +115,7 @@ final class NativeRowPrefill {
                     values.put("sex", text(chart.getSex()));
                 }
             }
+            case BCAR, BCAR2007, BCAR2012 -> NativeAntenatalWorkflow.fresh(form, values, chart, today);
             case GROWTH, GROWTH_INFANT -> values.put("patientName",
                     text(chart.getFirstName()).trim() + " " + text(chart.getLastName()).trim());
             case ANNUAL, ANNUAL_V2 -> {
@@ -268,6 +275,8 @@ final class NativeRowPrefill {
 
     static Map<String, String> details(NativeRowForm form, Map<String, String> row) {
         return switch (form) {
+            case CHF -> Map.of("clientName", text(row.get("pName")), "clientDOB", text(row.get("birthDate")),
+                    "clientSex", text(row.get("sex")));
             case ADF_V2 -> Map.of("clientName", text(row.get("c_patientname")));
             case LETTERHEAD -> Map.of("providerName", text(row.get("doc_name")),
                     "clinicName", text(row.get("cl_name")), "clinicAddress", text(row.get("cl_address1")),

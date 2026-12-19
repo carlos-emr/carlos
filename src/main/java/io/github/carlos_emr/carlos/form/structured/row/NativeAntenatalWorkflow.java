@@ -1,0 +1,163 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.structured.row;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.SxmlMisc;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** BC antenatal chart defaults, explicit chart-copy actions and approved screening instruments. */
+final class NativeAntenatalWorkflow {
+    private NativeAntenatalWorkflow() {}
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String PRIMARY = "pg1_priCare";
+    private static final List<String> CHART = List.of("c_surname", "c_givenName", "c_address", "c_city",
+            "c_province", "c_postal", "c_phone", "c_phn", "c_phoneAlt1", "c_phoneAlt2");
+    private static final Set<String> ORIGINAL_TEXT_DATES = Set.of("pg1_formDate", "pg1_signDate", "pg1_quitDate",
+            "pg2_formDate", "ar2_lmpDate", "pg3_formDate", "ar2_lmpDate_2");
+
+    private static final Pattern HEIGHT = Pattern.compile("pg[23]_ht[0-9]+");
+    private static final Pattern NON_NEGATIVE = Pattern.compile("[+]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)");
+    private static final Pattern VISIT_DATE = Pattern.compile("pg[23]_date[0-9]+");
+
+    static boolean height(String key) { return HEIGHT.matcher(key).matches(); }
+
+    static boolean nonNegative(String value) { return NON_NEGATIVE.matcher(value).matches(); }
+
+    static boolean validHeight(String key, String value) {
+        return value == null || value.isEmpty() || !height(key) || nonNegative(value);
+    }
+
+    static boolean visitDate(String key) { return VISIT_DATE.matcher(key).matches(); }
+
+    static boolean chartKey(String key) { return CHART.contains(key.replaceFirst("_[23]$", "")); }
+
+    private static List<List<String>> targets(NativeRowForm form) {
+        List<String> keys = form.screening() ? CHART : CHART.subList(0, 8);
+        return List.of(keys, keys.stream().map(k -> k + "_2").toList(), keys.stream().map(k -> k + "_3").toList());
+    }
+
+    static void verify(NativeRowForm form, JsonNode workflow) throws IOException {
+        if (!form.antenatal()) {
+            if (workflow.has("manualDates") || workflow.has("scores") || workflow.has("secondaryProvider")) {
+                throw new IOException("Unexpected antenatal controls");
+            }
+            return;
+        }
+        var expected = form.dates.keySet().stream().filter(k -> visitDate(k) || "pg1_dateOfBirth".equals(k)
+                || "pg1_eddByDate".equals(k) || !form.screening() && ORIGINAL_TEXT_DATES.contains(k)).toList();
+        var dates = workflow.path("manualDates");
+        if (!dates.isArray() || dates.size() != expected.size()
+                || !dates.valueStream().map(JsonNode::textValue).toList().containsAll(expected)
+                || !PRIMARY.equals(workflow.path("providerTarget").textValue())
+                || (form.screening() ? workflow.has("secondaryProvider")
+                    : !NativeBirthWorkflow.PROVIDER_TARGET.equals(workflow.path("secondaryProvider").textValue()))
+                || workflow.has("syncTargets") || workflow.has("timing")
+                || (form == NativeRowForm.BCAR2012 ? workflow.has("syncTargetsByPage")
+                    : !JSON.valueToTree(targets(form)).equals(workflow.path("syncTargetsByPage")))
+                || (form.screening() ? !JSON.valueToTree(NativeAntenatalScreening.SCORES).equals(workflow.path("scores"))
+                    : workflow.has("scores"))) {
+            throw new IOException("Incompatible antenatal date, chart or screening instructions");
+        }
+    }
+
+    static String cell(int patient) {
+        Map<String, String> ext = SpringUtils.getBean(DemographicExtDao.class).getAllValuesForDemo(patient);
+        return Objects.requireNonNullElse(ext.get("demo_cell"), "");
+    }
+
+    private static Map<String, String> chart(NativeRowForm form, Demographic patient) {
+        var values = new HashMap<>(NativeBirthWorkflow.demographic(patient));
+        if (form.screening()) {
+            values.put("c_phoneAlt1", Objects.requireNonNullElse(patient.getPhone2(), "").trim());
+            values.put("c_phoneAlt2", "");
+        }
+        return values;
+    }
+
+    static void fresh(NativeRowForm form, Map<String, String> values, Demographic patient, LocalDate today) {
+        values.putAll(chart(form, patient));
+        var birth = NativeRowPrefill.birth(patient, "-");
+        values.put("pg1_dateOfBirth", birth.isBlank() ? null : LocalDate.parse(birth).toString());
+        String family = patient.getFamilyDoctor();
+        values.put("pg1_famPhy", family == null ? "" : Objects.requireNonNullElse(SxmlMisc.getXmlContent(family, "rd"), ""));
+        if (!form.screening()) {
+            for (int i = 1; i <= 3; i++) values.put("pg" + i + "_formDate", today.toString());
+        } else {
+            // Neither an unasked EPDS question nor the absence of a score means a zero answer.
+            for (var column : form.columns.values()) {
+                if (column.type().startsWith("int(") && column.kind() != null) values.put(column.name(), null);
+            }
+        }
+    }
+
+    static Map<String, String> offer(NativeRowForm form, Demographic patient, Map<String, String> raw) {
+        var values = chart(form, patient);
+        if (form.screening()) values.put("c_phoneAlt2", cell(patient.getDemographicNo()));
+        return values.entrySet().stream().anyMatch(e -> !e.getValue().equals(Objects.requireNonNullElse(raw.get(e.getKey()), "")))
+                ? values : Map.of();
+    }
+
+    static void project(Map<String, Object> context, NativeRowSnapshot row) {
+        var form = row.form();
+        context.put("today", LocalDate.now().toString());
+        context.put("providerTarget", PRIMARY);
+        String url = NativeBirthWorkflow.PROVIDER + "&demographic_no=" + row.patient();
+        context.put("providerLookupUrl", url.replace(NativeBirthWorkflow.PROVIDER_TARGET, PRIMARY));
+        if (form.screening()) context.put("scores", NativeAntenatalScreening.SCORES);
+        else {
+            context.put("secondaryProvider", NativeBirthWorkflow.PROVIDER_TARGET);
+            context.put("secondaryProviderUrl", url);
+        }
+        var settings = CarlosProperties.getInstance();
+        var hospital = settings.containsKey("BCAR_hospital") ? settings.getProperty("BCAR_hospital") : null;
+        if (hospital != null && !hospital.isBlank() && hospital.length() <= 60
+                && hospital.codePoints().noneMatch(Character::isISOControl)) context.put("hospitalDefault", hospital);
+        if (form == NativeRowForm.BCAR2012) {
+            if (!row.demographicSync().isEmpty()) {
+                context.put("chartWarning", "The chart has changed. This record retains the demographics saved with it.");
+            }
+        } else {
+            var targets = targets(form);
+            context.put("syncTargetsByPage", targets);
+            if (!row.demographicSync().isEmpty()) {
+                var aliases = new HashMap<String, String>();
+                for (var page : targets) {
+                    for (int i = 0; i < page.size(); i++) aliases.put(page.get(i), row.demographicSync().get(CHART.get(i)));
+                }
+                context.put("demographicSync", Map.copyOf(aliases));
+            }
+        }
+    }
+}

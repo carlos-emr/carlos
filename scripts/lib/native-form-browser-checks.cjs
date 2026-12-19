@@ -197,6 +197,114 @@ function hostChoices(field) {
     return {[field]: entries};
 }
 
+async function observationChecks(browser) {
+    const fields = {};
+    for (const name of ['mass', 'dose', 'creatinine', 'estimate']) {
+        fields[name] = {page: 1, type: 'text', maxlength: name === 'dose' ? 40 : 5};
+    }
+    for (const name of ['yes', 'no', 'positive', 'negative', 'mild', 'severe', 'low', 'middle', 'high']) {
+        fields[name] = {page: 1, type: 'checkbox'};
+    }
+    const items = Object.keys(fields).map(key => ({kind: 'field', key}));
+    const observations = {
+        links: [{label: 'Reference', action: 'reference'}, {label: 'Order', action: 'order'}],
+        pickers: [{menu: 'dose', key: 'dose', yes: 'yes', no: 'no'}],
+        menus: {dose: {heading: 'Choose', choices: [
+            {label: 'A', target: false}, {label: 'B', target: true}, {label: 'Disputed', conflict: 'Other'}]}},
+        conversions: [{key: 'mass', unit: 'lb', width: 3, maxLength: 5, tabIndex: 4}],
+        priorities: [{levels: [[], ['mild'], ['severe']], outputs: ['low', 'middle', 'high']}],
+        opposites: [['positive', 'negative']],
+        formats: [{keys: ['creatinine'], format: 'whole'}],
+        estimates: [{input: 'creatinine', output: 'estimate', method: 'mdrd-186', unit: 'umol/L'}]
+    };
+    const payload = {
+        definition: {schema: 2, profile: 'simple', id: 'visits', edition: 'legacy', locale: 'en', fields,
+            title: 'Observations', license: 'LicenseRef-Clinical-Instrument-Review',
+            pages: [{label: 'Visit', items}], actions: ['save', 'saveExit', 'exit', 'browserPrint']},
+        context: {...context, observations, clinicTimeZone: 'America/Toronto', reportAction: 'browser',
+            orderUrl: '/order', referenceUrl: '/reference', rowDetails: {clientSex: 'M', clientDOB: '2008/12/31'},
+            geometry: {format: 1, navigation: {mode: 'single', surface: 'slate', actionAlign: 'left', actionPosition: 'top'},
+                pages: [{items: [...items, {kind: 'picker', target: 'dose'}, {kind: 'convert', target: 'mass'}]}]}},
+        record: {dose: ' Existing ', yes: true, estimate: '73', creatinine: '156', mass: '95'}, images: {}, readOnly: false
+    };
+    const {page, dialogs, submit, close} = await mount(browser, payload);
+    const input = key => page.locator('#item-' + key);
+    const picker = page.locator('[data-picker=dose]');
+    const pounds = page.locator('[data-conversion=mass]');
+    const change = async (control, value) => {
+        await control.fill(value);
+        await control.dispatchEvent('change');
+    };
+    assert.equal(await input('estimate').inputValue(), '73');
+    await picker.selectOption('3');
+    assert.match(dialogs.at(-1), /Disputed.*Other.*manually/);
+    assert.equal(await input('dose').inputValue(), ' Existing ');
+    assert(await input('yes').isChecked());
+    assert.equal(await picker.inputValue(), '');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {});
+    await picker.selectOption('1');
+    assert.equal(await input('dose').inputValue(), 'A');
+    assert(await input('no').isChecked() && !await input('yes').isChecked());
+    await picker.selectOption('2');
+    assert(await input('yes').isChecked() && !await input('no').isChecked());
+    await change(pounds, '100');
+    assert.equal(await input('mass').inputValue(), '45.4');
+    await change(pounds, '1e2');
+    assert.match(dialogs.at(-1), /not changed/);
+    assert.equal(await input('mass').inputValue(), '45.4');
+    await input('positive').check();
+    await input('positive').uncheck();
+    assert(await input('negative').isChecked());
+    for (const [trigger, expected] of [['mild', 'middle'], ['severe', 'high'], ['mild', 'high'], ['severe', 'low']]) {
+        await input(trigger).click();
+        assert(await input(expected).isChecked());
+    }
+    await input('middle').check();
+    assert(!await input('low').isChecked());
+    await input('middle').uncheck();
+    assert(!await input('middle').isChecked());
+    await page.clock.setFixedTime(new Date('2026-01-01T04:59:59Z'));
+    await change(input('creatinine'), '151');
+    assert.equal(await input('estimate').inputValue(), '');
+    await page.clock.setFixedTime(new Date('2026-01-01T05:00:00Z'));
+    await change(input('creatinine'), '150');
+    assert.equal(await input('estimate').inputValue(), '56');
+    await change(input('creatinine'), 'bad');
+    assert.equal(await input('estimate').inputValue(), '56');
+    await change(input('creatinine'), '');
+    assert.equal(await input('estimate').inputValue(), '');
+    const results = await page.evaluate(() => {
+        const estimate = (value, sex = 'M', dob = '1966/01/02') =>
+            NativeObservations.mdrd(value, sex, dob, '2026-07-01');
+        return [estimate('150'), estimate('150', 'f'), estimate('50'), estimate('50', 'F'),
+            estimate('150', 'M', '1941/01/01'), estimate('150', 'M', '1940/12/31'),
+            estimate('00'), estimate(''), estimate('bad'), estimate('150', 'U'), estimate('150', 'F', '1966/02/29')];
+    });
+    assert.deepEqual(results, ['44', '33', '90', '90', '41', '', '', '', '', '', '']);
+    const patch = JSON.parse((await submit()).nativePatch);
+    assert.equal(patch.dose, 'B');
+    assert.equal(patch.mass, '45.4');
+    assert(Object.keys(patch).every(key => Object.hasOwn(fields, key)));
+    await page.evaluate(() => {
+        window.links = [];
+        window.open = url => { window.links.push(url); return {}; };
+        window.print = () => { window.printed = true; };
+    });
+    for (const link of await page.locator('.observation-link').all()) await link.click();
+    assert.deepEqual(await page.evaluate(() => window.links), ['/reference', '/order']);
+    await page.locator('[data-action=browserPrint]').click();
+    assert(await page.evaluate(() => window.printed));
+    await close();
+    const historical = await mount(browser, {...payload, readOnly: true});
+    for (const selector of ['[data-conversion]', '[data-picker]', '.observation-link:last-child']) {
+        assert(await historical.page.locator(selector).isDisabled());
+    }
+    assert.equal(await historical.page.locator('#item-dose').inputValue(), ' Existing ');
+    await historical.close();
+    observations.estimates[0].unit = 'mmol/L';
+    await (await mount(browser, payload, {invalid: true})).close();
+}
+
 async function orderChecks(browser) {
     const fields = {heading: {page: 1, type: 'text'}, test: {page: 1, type: 'checkbox'},
         collection: {page: 1, type: 'text'},
@@ -298,6 +406,92 @@ async function annualChecks(browser) {
     const malformed = structuredClone(payload);
     malformed.context.pageUrls = ['/one', '/two'];
     await (await mount(browser, malformed, {invalid: true})).close();
+}
+
+async function antenatalChecks(browser) {
+    const fields = {};
+    const components = [];
+    const instructions = {
+        stamp: {op: 'add-days', inputs: ['start'], days: 280},
+        elapsed: {op: 'weeks', inputs: ['visit', 'stamp'], days: 280},
+        years: {op: 'years', inputs: ['birth', 'stamp']},
+        index: {op: 'bmi', inputs: ['weight', 'height']},
+        status: {op: 'choose', choices: ['negative', 'positive']},
+        unit: {op: 'weight-unit', inputs: ['mass']}
+    };
+    for (const key of ['start', 'visit', 'stamp', 'elapsed', 'years', 'height', 'weight',
+        'index', 'status', 'mass', 'unit', 'count', 'flag', 'score']) {
+        const field = {page: 1, type: 'text'};
+        if (['start', 'visit', 'stamp'].includes(key)) field.valueType = 'date';
+        if (key === 'unit') Object.assign(field, {type: 'select', options: [['kg', 'kg'], ['lbs', 'lbs']]});
+        if (key === 'flag') Object.assign(field, {type: 'select', options: [['', ''], ['Yes', 'Yes'], ['No', 'No']]});
+        if (key === 'score') field.readOnly = true;
+        fields[key] = field;
+        components.push({kind: 'field', key});
+    }
+    fields.birth = {page: 2, type: 'text', valueType: 'date'};
+    const pages = [{label: 'Record', items: components}, {label: 'Details', items: [{kind: 'field', key: 'birth'}]}];
+    const actions = ['save', 'saveExit', 'exit', 'browserPrint'];
+    const geometry = {format: 1, navigation: {mode: 'routed', surface: 'lavender', boldInputs: true, dirtyOnly: true},
+        pages: pages.map(({items}, index) => ({items: [
+            ...actions.map(action => ({kind: 'action', action, value: action})),
+            {kind: 'report', selection: 'scores', value: 'Scores'},
+            {kind: 'page', page: 2 - index, items: ['Other page']},
+            ...items.map(n => ({...n, command: instructions[n.key]}))
+        ]}))};
+    const scores = [{output: 'score', terms: [{key: 'count', above: 2, weight: 2}, {key: 'flag', equals: 'Yes', weight: 1}]}];
+    const payload = {
+        definition: {schema: 2, id: 'record', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Record', license: 'LicenseRef-Clinical-Instrument-Review', fields, actions, pages},
+        context: {...context, pageNumber: 1, pageUrls: ['/first', '/second'], geometry, scores, reportAction: 'preview'},
+        record: {birth: '01/02/1990', start: '29/02/2024', visit: '03/04/2024', weight: '64', height: '160',
+            score: '7', mass: '3', unit: 'kg'}, images: {}, readOnly: false
+    };
+    const requests = [];
+    const {page, close, dialogs, submit} = await mount(browser, payload, {xhr: route => {
+        requests.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
+        return route.fulfill({status: 200, contentType: 'application/pdf', body: '%PDF-1.7\nsample\n%%EOF'});
+    }});
+    const get = key => page.locator('#item-' + key);
+    assert(await page.locator('[data-action=save]:visible').isDisabled());
+    await get('stamp').press('F4');
+    await get('elapsed').dblclick();
+    await get('years').dblclick();
+    await get('index').dblclick();
+    await get('unit').selectOption('lbs');
+    await get('status').dblclick();
+    await page.getByRole('button', {name: 'positive'}).click();
+    const patch = {stamp: '05/12/2024', elapsed: '4w+6', years: '34', index: '25',
+        mass: '6.614', unit: 'lbs', status: 'positive'};
+    for (const [key, value] of Object.entries(patch)) assert.equal(await get(key).inputValue(), value, key);
+    await page.evaluate(() => { window.open = () => null; });
+    await page.locator('[data-selection=scores]:visible').click();
+    await page.waitForFunction(() => document.getElementById('status').textContent.includes('PDF ready'));
+    assert.equal(requests[0].submit, 'preview');
+    assert.equal(requests[0].nativeSelection, 'scores');
+    assert.deepEqual(JSON.parse(requests[0].nativePatch), patch);
+    assert.equal(await get('score').inputValue(), '7');
+    await get('count').fill('3');
+    await get('count').blur();
+    assert.equal(await get('score').inputValue(), '2');
+    assert.equal(await page.getByText('Incomplete score.', {exact: false}).count(), 1);
+    await get('flag').selectOption('Yes');
+    assert.equal(await get('score').inputValue(), '3');
+    await get('start').fill('31/02/2024');
+    await get('stamp').press('F4');
+    assert.match(dialogs.at(-1), /last menstrual period/);
+    assert.equal(await get('stamp').inputValue(), patch.stamp);
+    assert.equal(await submit(), undefined);
+    await get('start').fill('29/02/2024');
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {...patch, start: '29/02/2024', count: '3', flag: 'Yes', score: '3'});
+    await close();
+    payload.readOnly = true;
+    const history = await mount(browser, payload);
+    assert.equal(await history.page.locator('[data-action=save]').count(), 0);
+    assert(await history.page.locator('#item-stamp').isDisabled());
+    await history.page.locator('[data-selection=scores]:visible').click();
+    assert.match(history.dialogs.at(-1), /Printing this stored page is unavailable/);
+    await history.close();
 }
 
 async function growthChecks(browser) {
@@ -1579,8 +1773,10 @@ async function nativeBrowserChecks(browser) {
     await timingChecks(browser);
     await annualChecks(browser);
     await growthChecks(browser);
+    await antenatalChecks(browser);
     await catalogueChecks(browser);
     await labRowChecks(browser);
+    await observationChecks(browser);
     await orderChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);

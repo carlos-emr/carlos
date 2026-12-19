@@ -115,11 +115,16 @@ class NativeGeometry {
             case 'element':
                 if (!NativeGeometry.tags.has(n.tag)) throw new Error('Unsupported layout component: ' + n.tag);
                 el = element(n.tag);
+                if (n.tag === 'table' && n.classes?.includes('record-toolbar')) el.classList.add('native-actions');
                 if (n.tag === 'label' && n.target) el.htmlFor = 'item-' + n.target;
                 break;
             case 'field':
                 if (view.model.fields.get(n.key)?.page !== page || this.keys.has(n.key)) throw new Error('Invalid control placement');
                 this.keys.add(n.key);
+                if (n.command) {
+                    this.commands ??= new Map();
+                    this.commands.set(n.key, n.command);
+                }
                 if (n.referral) {
                     const spec = n.referral;
                     const keys = [n.key, spec.name, spec.address, spec.phone, spec.fax];
@@ -251,14 +256,48 @@ class NativeGeometry {
                     if (n.classes?.includes('spaced')) el.textContent = ' ' + el.textContent;
                 }
                 break;
-            case 'provider':
-                if (this.provider || view.model.context.providerTarget !== n.target ||
-                        view.model.fields.get(n.target)?.page !== page) throw new Error('Invalid provider lookup');
-                this.provider = n.target;
-                el = makeButton(n.value, null, () => view.events.provider(), 'provider');
-                el.disabled = view.readOnly || !view.model.context.providerLookupUrl;
-                if (!view.model.context.providerLookupUrl) el.title = 'Provider lookup unavailable';
+            case 'action':
+                if (!view.model.definition.actions.includes(n.action)) throw new Error('Unknown page action');
+                el = makeButton(n.value, null, () => view.events.action(n.action), 'native-button');
+                el.dataset.action = n.action;
+                if (['save', 'saveExit'].includes(n.action)) {
+                    if (view.readOnly) return document.createTextNode('');
+                    el.disabled = this.layout.navigation.dirtyOnly;
+                }
                 break;
+            case 'report':
+                el = makeButton(n.value, null, () => view.events.pageReport(n.selection), 'native-button');
+                el.dataset.selection = n.selection;
+                break;
+            case 'page':
+                if (!view.model.context.pageUrls?.[n.page - 1] || n.page === page)
+                    throw new Error('Invalid page link');
+                el = element('a', 'record-link');
+                el.href = '#native-page-' + n.page;
+                el.addEventListener('click', event => {
+                    event.preventDefault();
+                    if (n.view) view.events.preview(n.page);
+                    else view.events.navigate(n.page);
+                });
+                el.dataset.pageLink = n.page;
+                if (n.view) el.dataset.preview = 'true';
+                break;
+            case 'hint':
+                el = makeButton(n.value, null, () => window.alert(n.hint), 'record-link');
+                break;
+            case 'provider': {
+                const context = view.model.context;
+                const primary = context.providerTarget === n.target;
+                const property = primary ? 'provider' : 'secondaryProvider';
+                const url = primary ? context.providerLookupUrl : context.secondaryProviderUrl;
+                if (this[property] || (!primary && context.secondaryProvider !== n.target) ||
+                        view.model.fields.get(n.target)?.page !== page) throw new Error('Invalid provider lookup');
+                this[property] = n.target;
+                el = makeButton(n.value, null, () => view.events.provider(n.target), 'provider');
+                el.disabled = view.readOnly || !url;
+                if (!url) el.title = 'Provider lookup unavailable';
+                break;
+            }
             case 'sync':
                 this.sync ??= new Set();
                 if (this.sync.has(page) || !Array.isArray(view.model.context.syncTargetsByPage?.[page - 1]
@@ -273,6 +312,8 @@ class NativeGeometry {
                 el.readOnly = true;
                 el.value = n.value;
                 break;
+            case 'convert':
+            case 'picker':
             case 'imports':
             case 'bulk':
             case 'multi': {

@@ -37,6 +37,9 @@
         },
         {
           "$ref": "#/$defs/spread"
+        },
+        {
+          "$ref": "#/$defs/routed"
         }
       ]
     },
@@ -130,7 +133,8 @@
             "cream",
             "lavender",
             "letter",
-            "ruled"
+            "ruled",
+            "slate"
           ]
         },
         "actionPosition": {
@@ -266,7 +270,15 @@
         "sky-blue",
         "initial",
         "reference-colour",
-        "print-row"
+        "print-row",
+        "compact-end",
+        "record-toolbar",
+        "compact-lines",
+        "answer",
+        "boxed",
+        "offset-column",
+        "below",
+        "offset"
       ]
     },
     "text": {
@@ -614,6 +626,8 @@
             "display",
             "notice",
             "caption",
+            "convert",
+            "picker",
             "imports",
             "bulk",
             "multi",
@@ -627,7 +641,11 @@
             "footer",
             "saved",
             "growthPrint",
-            "referenceLabel"
+            "referenceLabel",
+            "action",
+            "report",
+            "page",
+            "hint"
           ]
         },
         "classes": {
@@ -789,6 +807,25 @@
         },
         "unknown": {
           "$ref": "#/$defs/label"
+        },
+        "action": {
+          "enum": [
+            "save",
+            "saveExit",
+            "exit",
+            "browserPrint"
+          ]
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "view": {
+          "const": true
+        },
+        "command": {
+          "$ref": "#/$defs/command"
         }
       },
       "anyOf": [
@@ -882,6 +919,8 @@
           "properties": {
             "kind": {
               "enum": [
+                "convert",
+                "picker",
                 "imports",
                 "bulk",
                 "multi"
@@ -1027,6 +1066,53 @@
             "female",
             "unknown"
           ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "action"
+            }
+          },
+          "required": [
+            "action",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "report"
+            },
+            "selection": {
+              "enum": ["risk", "scores", "pair", "all"]
+            }
+          },
+          "required": [
+            "selection",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "page"
+            }
+          },
+          "required": [
+            "page",
+            "items"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "hint"
+            }
+          },
+          "required": [
+            "value",
+            "hint"
+          ]
         }
       ],
       "dependentSchemas": {
@@ -1060,7 +1146,8 @@
             "kind": {
               "enum": [
                 "element",
-                "caption"
+                "caption",
+                "page"
               ]
             }
           }
@@ -1098,6 +1185,8 @@
                 "element",
                 "caption",
                 "icon",
+                "convert",
+                "picker",
                 "imports",
                 "bulk",
                 "multi",
@@ -1127,7 +1216,10 @@
                 "sync",
                 "catalogue",
                 "planner",
-                "growthPrint"
+                "growthPrint",
+                "action",
+                "report",
+                "hint"
               ]
             },
             "icon": {
@@ -1192,7 +1284,10 @@
         "hint": {
           "properties": {
             "kind": {
-              "const": "caption"
+              "enum": [
+                "caption",
+                "hint"
+              ]
             }
           }
         },
@@ -1255,7 +1350,7 @@
         "selection": {
           "properties": {
             "kind": {
-              "const": "growthPrint"
+              "enum": ["growthPrint", "report"]
             }
           }
         },
@@ -1277,6 +1372,34 @@
           "properties": {
             "kind": {
               "const": "referenceLabel"
+            }
+          }
+        },
+        "action": {
+          "properties": {
+            "kind": {
+              "const": "action"
+            }
+          }
+        },
+        "page": {
+          "properties": {
+            "kind": {
+              "const": "page"
+            }
+          }
+        },
+        "view": {
+          "properties": {
+            "kind": {
+              "const": "page"
+            }
+          }
+        },
+        "command": {
+          "properties": {
+            "kind": {
+              "const": "field"
             }
           }
         }
@@ -1698,6 +1821,195 @@
           "maxItems": 512
         }
       }
+    },
+    "routed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "const": "routed"
+        },
+        "surface": {
+          "const": "lavender"
+        },
+        "dirtyOnly": {
+          "type": "boolean"
+        },
+        "boldInputs": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mode",
+        "surface",
+        "dirtyOnly",
+        "boldInputs"
+      ]
+    },
+    "command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "literal"
+            },
+            "text": {
+              "$ref": "#/$defs/suggestion"
+            }
+          },
+          "required": [
+            "op",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "choose",
+                "site-choices"
+              ]
+            },
+            "choices": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 128,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/suggestion"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "choices"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "add-days"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 1,
+              "uniqueItems": true
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            }
+          },
+          "required": [
+            "op",
+            "inputs",
+            "days"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "weeks"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            }
+          },
+          "required": [
+            "op",
+            "inputs",
+            "days"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "years",
+                "bmi",
+                "bmi-confirm"
+              ]
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "op",
+            "inputs"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "pounds",
+                "feet",
+                "site-default"
+              ]
+            }
+          },
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "weight-unit"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "op",
+            "inputs"
+          ]
+        }
+      ]
     }
   }
 }

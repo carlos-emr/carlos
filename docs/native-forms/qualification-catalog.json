@@ -801,6 +801,71 @@
       ],
       "required": true,
       "active": "805e76fee5a319136758dbf06676b41804ce69a846f2f4a50fcf69ab16ae5c84"
+    },
+    {
+      "id": "chf",
+      "views": [
+        "formchf"
+      ],
+      "formClass": "chf",
+      "table": "formchf",
+      "family": "native-row",
+      "manifests": [
+        "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce"
+      ],
+      "required": true,
+      "active": "1ddf3ebb6d000636096dba4920376317ad549088fc380c4dd0dc138a756913ce"
+    },
+    {
+      "id": "bc-ar",
+      "views": [
+        "formbcar",
+        "formbcarpg1",
+        "formbcarpg2",
+        "formbcarpg3"
+      ],
+      "formClass": "BCAR",
+      "table": "formBCAR",
+      "family": "native-paged-row",
+      "manifests": [
+        "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2"
+      ],
+      "required": true,
+      "active": "b6905c9a13a9c5f75991ad0b0056d8e50e3ce525e2ef3fb3ef4508a2343466d2"
+    },
+    {
+      "id": "bc-ar-2007",
+      "views": [
+        "formbcar2007",
+        "formbcar2007pg1",
+        "formbcar2007pg2",
+        "formbcar2007pg3"
+      ],
+      "formClass": "BCAR2007",
+      "table": "formBCAR2007",
+      "family": "native-paged-row",
+      "manifests": [
+        "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210"
+      ],
+      "required": true,
+      "active": "1f234cc362cd1dd535eb4448737216cf643354fc7c421595a3e0bcfa090c7210"
+    },
+    {
+      "id": "bc-ar-2012",
+      "views": [
+        "formbcar2012",
+        "formbcar2012pg1",
+        "formbcar2012pg2",
+        "formbcar2012pg3"
+      ],
+      "formClass": "BCAR2012",
+      "table": "formBCAR2012",
+      "family": "native-paged-row",
+      "manifests": [
+        "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446"
+      ],
+      "required": true,
+      "active": "14675698fd60d6d64eea135a5574f36a7fc238021ae7f3eb4f4da95bc8e06446"
     }
   ]
 }

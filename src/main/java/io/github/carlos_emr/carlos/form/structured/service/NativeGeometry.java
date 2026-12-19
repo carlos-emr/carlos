@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -37,7 +38,9 @@ final class NativeGeometry {
     private static final Set<String> TAGS = Set.of("table", "thead", "tbody", "tfoot", "tr", "th", "td",
             "colgroup", "col", "caption", "div", "span", "p", "br", "hr", "b", "strong", "i", "em",
             "small", "sup", "sub", "u", "ul", "ol", "li", "label", "h1", "h2", "h3", "h4", "h5", "h6");
-    private static final Set<String> TOKENS = Set.of("alert-label", "amber", "balance", "body", "calculated",
+    private static final Set<String> TOKENS = Set.of("compact-end", "record-toolbar", "compact-lines",
+            "answer", "boxed", "offset-column", "below", "offset",
+            "alert-label", "amber", "balance", "body", "calculated",
             "center", "column", "dark", "double", "fill", "fine-heading", "first-pad", "first-shaded", "framed",
             "full", "hint", "ink", "inline", "inverse-heading", "left", "light", "link", "no-horizontal-rules",
             "option", "pad-bottom", "quad", "red", "reference", "right", "right-rule", "row", "row-rules",
@@ -60,9 +63,12 @@ final class NativeGeometry {
             Map.entry("element", Set.of("items", "tag", "group", "target")),
             Map.entry("caption", Set.of("items", "target", "hint", "notes", "reference")),
             Map.entry("reset", Set.of("keys", "value")),
-            Map.entry("field", Set.of("key", "suggestions", "referral", "rowSizing")), Map.entry("mirror", Set.of("key")),
+            Map.entry("action", Set.of("action", "value")), Map.entry("report", Set.of("selection", "value")),
+            Map.entry("page", Set.of("page", "items", "view")), Map.entry("hint", Set.of("hint", "value")),
+            Map.entry("field", Set.of("key", "command", "suggestions", "referral", "rowSizing")), Map.entry("mirror", Set.of("key")),
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
+            Map.entry("convert", Set.of("target")), Map.entry("picker", Set.of("target")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
             Map.entry("planner", Set.of("value")), Map.entry("footer", Set.of()),
             Map.entry("growthPrint", Set.of("selection", "value")),
@@ -78,6 +84,9 @@ final class NativeGeometry {
     private final Set<String> images;
     private final boolean referenceNotes;
     private final boolean single;
+    private int routedPages;
+    private final Set<Integer> navigation = new HashSet<>();
+    private final Set<String> actions = new HashSet<>();
     private final Set<String> placed = new HashSet<>();
     private final Set<String> mirrors = new HashSet<>();
     private final Set<String> slots = new HashSet<>();
@@ -100,12 +109,24 @@ final class NativeGeometry {
                 && layout.path("format").intValue() == 1 && pages.isArray() && !pages.isEmpty() && pages.size() <= 64
                 && pages.size() == definition.path("pages").size(), "Invalid native page count or layout version");
         boolean single = pages.size() == 1;
-        boolean pager = "pager".equals(layout.path("navigation").path("mode").textValue());
+        boolean embedded = "routed".equals(layout.path("navigation").path("mode").textValue());
+        boolean pager = embedded || "pager".equals(layout.path("navigation").path("mode").textValue());
         boolean variant = "variant".equals(layout.path("navigation").path("mode").textValue());
         check(!(single || pager || variant) || "simple".equals(definition.path("profile").textValue()), "Invalid record profile");
         var validator = new NativeGeometry(definition.path("fields"), images,
                 "assets/notes.pdf".equals(workflow.path("referenceNotes").textValue()), single);
+        if (embedded) validator.routedPages = pages.size();
         validator.expectWorkflow(workflow, pager, pages.size());
+        var typedDates = new HashSet<String>();
+        if (workflow.has("manualDates")) {
+            var manual = workflow.path("manualDates");
+            check(embedded && manual.isArray(), "Unexpected manual date bindings");
+            for (var item : manual) {
+                String key = text(item, 128);
+                check(typedDates.add(key) && "date".equals(validator.fields.path(key).path("valueType").textValue()),
+                        "Invalid manual date");
+            }
+        }
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
         if ("spread".equals(navigation.path("mode").textValue())) {
@@ -145,11 +166,17 @@ final class NativeGeometry {
             validator.expect(workflow.path("pages").path(i), i + 1);
             validator.resets(definition.path("pages").path(i).path("items"), i + 1, 0);
             validator.items(page.path("items"), i + 1, 0, false);
+            if (embedded) {
+                check(validator.navigation.size() == pages.size() - 1 && validator.actions.size() == 4,
+                        "Missing routed page actions");
+                validator.navigation.clear();
+                validator.actions.clear();
+            }
         }
         check(hasSavedPrint == workflow.has("savedDetails"), "Unbound stored preview fields");
         for (var field : validator.fields.properties()) {
             if ("date".equals(field.getValue().path("valueType").textValue())) {
-                if (manualDates) check(!field.getValue().path("readOnly").asBoolean(), "Manual date is protected");
+                if (manualDates || typedDates.contains(field.getKey())) check(!field.getValue().path("readOnly").asBoolean(), "Manual date is protected");
                 else validator.expected.add("calendar:" + field.getKey());
             }
         }
@@ -252,6 +279,21 @@ final class NativeGeometry {
                 }
             }
         }
+        if (workflow.has("secondaryProvider")) {
+            check(routedPages > 0 && workflow.has("providerTarget"), "Unexpected additional provider");
+            expected.add("provider:" + writableText(workflow.path("secondaryProvider"), 1));
+        }
+        if (workflow.has("observations")) {
+            check(single, "Unexpected observation helpers");
+            var helpers = workflow.path("observations");
+            for (var kind : List.of("convert", "picker")) {
+                var rows = helpers.path("convert".equals(kind) ? "conversions" : "pickers");
+                check(rows.isArray(), "Missing observation helper list");
+                for (var row : rows) {
+                    check(expected.add(kind + ":" + writableText(row.path("key"), 1)), "Duplicate helper");
+                }
+            }
+        }
         if (workflow.has("providerTarget")) {
             check(single || pager, "Unexpected provider lookup");
             expected.add("provider:" + writableText(workflow.path("providerTarget"), 1));
@@ -304,7 +346,7 @@ final class NativeGeometry {
                     + (nav.has("trailingLines") ? 1 : 0);
             check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter", "ruled")
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter", "ruled", "slate")
                     .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),
@@ -319,6 +361,12 @@ final class NativeGeometry {
                     && "both".equals(nav.path("actionPosition").textValue()), "Invalid variant navigation");
             text(nav.path("plannerLabel"), 128);
             if (consult) text(nav.path("consultationLabel"), 128);
+            return true;
+        }
+        if ("routed".equals(nav.path("mode").textValue())) {
+            check(count >= 2 && nav.size() == 4 && "lavender".equals(nav.path("surface").textValue())
+                    && nav.path("boldInputs").isBoolean() && nav.path("dirtyOnly").isBoolean(),
+                    "Invalid routed navigation");
             return true;
         }
         if ("pager".equals(nav.path("mode").textValue())) {
@@ -526,6 +574,31 @@ final class NativeGeometry {
                     if (Set.of("br", "hr", "col").contains(tag)) check(node.path("items").isEmpty(), "Invalid child");
                     items(node.path("items"), page, depth + 1, inline);
                 }
+                case "page" -> {
+                    var link = node.path("page");
+                    check(link.isInt() && link.intValue() >= 1 && link.intValue() <= routedPages
+                            && link.intValue() != page && (!node.has("view") || node.path("view").booleanValue())
+                            && !node.path("items").isEmpty(), "Invalid route");
+                    if (!node.has("view")) navigation.add(link.intValue());
+                    items(node.path("items"), page, depth + 1, true);
+                }
+                case "action" -> {
+                    String action = text(node.path("action"), 32);
+                    check(routedPages > 0 && Set.of("save", "saveExit", "exit", "browserPrint").contains(action),
+                            "Unknown page action");
+                    text(node.path("value"), 128);
+                    actions.add(action);
+                }
+                case "report" -> {
+                    check(routedPages > 0 && Set.of("risk", "scores", "pair", "all")
+                            .contains(text(node.path("selection"), 32)), "Invalid report selection");
+                    text(node.path("value"), 128);
+                }
+                case "hint" -> {
+                    check(routedPages > 0, "Unexpected instruction");
+                    text(node.path("value"), 128);
+                    text(node.path("hint"), 1024);
+                }
                 case "footer" -> check(node.size() == 1 && slots.add("footer:" + page), "Repeated footer");
                 case "planner" -> {
                     check(expected.contains("footer:" + page) && node.size() == 2, "Invalid planner");
@@ -590,6 +663,10 @@ final class NativeGeometry {
                         default -> throw new IOException("Unknown icon");
                     }
                 }
+                case "convert", "picker" -> {
+                    writableText(node.path("target"), page);
+                    addSlot(node, kind);
+                }
                 case "bulk", "multi", "imports" -> {
                     if (node.has("value")) text(node.get("value"), 128);
                     if ("bulk".equals(kind)) {
@@ -618,6 +695,49 @@ final class NativeGeometry {
         check(slots.add(kind + ":" + text(node.path("target"), 128)), "Repeated action");
     }
 
+    /** Non-executable shortcuts. Ordered references are binding keys, never expressions. */
+    private void command(JsonNode rule, String key, JsonNode field) throws IOException {
+        String op = text(rule.path("op"), 32);
+        String required = "weight-unit".equals(op) ? "select" : "text";
+        check(routedPages > 0 && rule.isObject() && required.equals(field.path("type").textValue())
+                && !field.path("readOnly").asBoolean(), "Invalid command field");
+        int size = switch (op) {
+            case "literal" -> {
+                text(rule.path("text"), 256);
+                yield 2;
+            }
+            case "choose", "site-choices" -> {
+                var choices = rule.path("choices");
+                check(choices.isArray() && !choices.isEmpty() && choices.size() <= 128, "Invalid choices");
+                var seen = new HashSet<String>();
+                for (var choice : choices) check(seen.add(text(choice, 256)), "Repeated choice");
+                yield 2;
+            }
+            case "feet", "pounds", "site-default" -> 1;
+            case "bmi", "bmi-confirm", "years", "weeks", "add-days", "weight-unit" -> {
+                boolean date = !Set.of("bmi", "bmi-confirm", "weight-unit").contains(op);
+                var keys = rule.path("inputs");
+                int count = Set.of("add-days", "weight-unit").contains(op) ? 1 : 2;
+                check(keys.isArray() && keys.size() == count, "Missing command inputs");
+                var seen = new HashSet<String>();
+                for (var item : keys) {
+                    String name = text(item, 128);
+                    var input = fields.path(name);
+                    check(seen.add(name) && !name.equals(key) && "text".equals(input.path("type").textValue())
+                            && date == "date".equals(input.path("valueType").textValue()), "Invalid command input");
+                }
+                boolean offset = Set.of("add-days", "weeks").contains(op);
+                if (offset) {
+                    var days = rule.path("days");
+                    check(days.isInt() && days.intValue() >= 1 && days.intValue() <= 999, "Invalid day offset");
+                }
+                yield offset ? 3 : 2;
+            }
+            default -> throw new IOException("Invalid field command");
+        };
+        check(rule.size() == size, "Unexpected command property");
+    }
+
     private void bind(JsonNode node, String kind, int page) throws IOException {
         String key = text(node.path("key"), 128);
         var field = fields.path(key);
@@ -626,6 +746,7 @@ final class NativeGeometry {
                     && Set.of("text", "textarea").contains(field.path("type").asText("")), "Invalid mirror");
         } else {
             check(field.path("page").intValue() == page && placed.add(key), "Unknown, duplicate or displaced field");
+            if (node.has("command")) command(node.get("command"), key, field);
             if (node.has("rowSizing")) {
                 check("textarea".equals(field.path("type").textValue())
                         && "line-count".equals(node.path("rowSizing").textValue()), "Invalid textarea sizing rule");

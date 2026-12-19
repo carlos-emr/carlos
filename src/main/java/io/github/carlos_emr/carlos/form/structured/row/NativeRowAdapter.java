@@ -58,13 +58,16 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     "date-normalization", "demographic-prefill", "historical-provenance");
         }
         if (navigation == Navigation.PAGER) {
-            return Set.of("contextual-help", "historical-defaults", "immunization-read", "prescription-read",
+            return Set.of("age-at-date", "bmi", "chart-graph", "clinical-threshold", "date-arithmetic", "exclusive-choice",
+                    "gestational-age", "missing-value-policy", "range-validation", "unit-conversion", "visit-grid", "weighted-sum",
+                    "contextual-help", "historical-defaults", "immunization-read", "prescription-read",
                     "browser-print", "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
                     "roster-warning", "choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
                     "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
                     "time-entry", "unsaved-navigation", "variant-storage");
         }
-        return Set.of("age-at-date", "bmi", "growth-graph", "numeric-precision", "print-selection", "unit-conversion",
+        return Set.of("clinical-threshold", "copy-fields", "derived-score", "range-validation",
+                "age-at-date", "bmi", "growth-graph", "numeric-precision", "print-selection", "unit-conversion",
                 "age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images", "focus-order",
@@ -190,6 +193,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
 
     @Override public Set<String> reportSelections(String view) {
         var form = find(view);
+        if (form != null && form.antenatal()) return NativeAntenatalPdf.selections(form, form.pages().indexOf(view) + 1);
         return form != null && form.growth() ? NativeGrowthWorkflow.selections(form) : Set.of();
     }
 
@@ -210,6 +214,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             return new NativeRowSnapshot(snapshot.form(), patient, source, snapshot.latest(), candidate,
                     snapshot.details(), false, false, Map.of(), snapshot.page());
         });
+        if (staged.form().antenatal()) return NativeAntenatalPdf.render(staged, selection);
         return selection == null ? NativeRowPdf.render(staged) : NativeGrowthPdf.render(staged, selection);
     }
 
@@ -231,6 +236,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             throw new IllegalArgumentException("Committed report unavailable");
         }
         var snapshot = transact(actor, d, patient, savedId, false, (_, current) -> current);
+        if (snapshot.form().antenatal()) return NativeAntenatalPdf.render(snapshot, selection);
         return selection == null ? NativeRowPdf.render(snapshot) : NativeGrowthPdf.render(snapshot, selection);
     }
 
@@ -266,7 +272,9 @@ public final class NativeRowAdapter implements NativeFormAdapter {
             if (form == NativeRowForm.INVOICE) {
                 requireInvoiceAuthor(actor.getLoggedInProviderNo(), source, raw.get("provider_no"));
             }
-            var sync = (form.birth() || form.newborn()) && source > 0
+            var sync = form.antenatal() && source > 0
+                    ? NativeAntenatalWorkflow.offer(form, NativeRowPrefill.chart(actor, patient), raw)
+                    : (form.birth() || form.newborn()) && source > 0
                     ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
             var labs = form == NativeRowForm.BC_INR
                     ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
