@@ -259,8 +259,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         assertThat(service.importEntry(input(source), name(stamp))).isPositive();
         assertThat(service.importEntry(input(source), name(stamp))).isNull();
         var restored = jdbc.queryForMap("SELECT * FROM " + table);
-        assertThat(restored).containsEntry("notes", "first");
-        assertThat(restored).containsEntry("rawHistory", "second");
+        assertThat(restored).containsEntry("notes", "first")
+                .containsEntry("rawHistory", "second");
         assertThat(restored.get("addedLater")).isNull();
     }
 
@@ -280,8 +280,8 @@ class FormXmlImportServiceIntegrationTest extends CarlosTestBase {
         var row = jdbc.queryForMap("SELECT * FROM " + table);
         assertThat(row).containsEntry("notes", "");
         assertThat(row.get("rawHistory")).isNull();
-        assertThat(row).containsEntry("zeroScore", 0);
-        assertThat(row).containsEntry("24UAComments", "FAKE & é\r\nsecond");
+        assertThat(row).containsEntry("zeroScore", 0)
+                .containsEntry("24UAComments", "FAKE & é\r\nsecond");
         try (var archive = archive(Map.of(name(stamp), xml.replace("FAKE", "CHANGED"),
                 name("2026-05-11T11:28:00"), body("earlier")))) {
             assertThatThrownBy(() -> service.importArchive(archive))

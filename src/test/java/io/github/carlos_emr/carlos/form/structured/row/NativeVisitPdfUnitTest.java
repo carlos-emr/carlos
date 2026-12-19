@@ -133,7 +133,7 @@ class NativeVisitPdfUnitTest {
     }
 
     @Test
-    void incompatibleSelectionOrOverflowDoesNotPrintAPartialAnswer() throws Exception {
+    void incompatibleSelectionOrOverflowDoesNotPrintAPartialAnswer() {
         var d = form();
         for (var change : List.of(Map.of("p1_breastFeeding1w", "3"),
                 Map.of("c_birthRemarks", "Overflow ".repeat(250)),
@@ -144,7 +144,7 @@ class NativeVisitPdfUnitTest {
     }
 
     @Test
-    void rejectsMissingDuplicateOrOutOfBoundsPlacementsAndInvalidTemplates() throws Exception {
+    void rejectsMissingDuplicateOrOutOfBoundsPlacementsAndInvalidTemplates() {
         var d = form();
         var original = d.assets().get(REPORT);
         for (var replacing : List.of(
@@ -163,7 +163,7 @@ class NativeVisitPdfUnitTest {
     }
 
     @Test
-    void reportsAndIdentityNoticesApplyToTheSelectedRecord() throws Exception {
+    void reportsAndIdentityNoticesApplyToTheSelectedRecord() {
         var d = form();
         var adapter = d.adapter();
         assertTrue(adapter.supportsPrint(VIEW, "preview"));

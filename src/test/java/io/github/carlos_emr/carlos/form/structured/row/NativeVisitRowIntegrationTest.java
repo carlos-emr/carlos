@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -319,10 +320,7 @@ class NativeVisitRowIntegrationTest {
             var first = adapter.bindViews(definition(TABLE.pages.getFirst()));
             var last = adapter.bindViews(definition(TABLE.pages.getLast()));
             var firstView = first.view();
-            assertEquals(firstView, adapter.initialView(actor, entry, PATIENT, 0));
-            assertEquals(last.view(), adapter.initialView(actor, last, PATIENT, 0));
-            var fresh = adapter.open(actor, first, PATIENT, 0, firstView);
-            assertFreshOpening(fresh);
+            var fresh = openFreshVisit(adapter, actor, entry, first, last);
             var patch = Map.of("c_birthRemarks", "Birth note");
             var freshFingerprint = fresh.fingerprint();
             assertThrows(IllegalStateException.class,
@@ -381,10 +379,15 @@ class NativeVisitRowIntegrationTest {
         }
     }
 
-    private static void assertFreshOpening(Opening fresh) {
+    private static Opening openFreshVisit(NativeFormAdapter adapter, LoggedInInfo actor, Definition entry,
+                                          Definition first, Definition last) throws IOException {
+        assertEquals(first.view(), adapter.initialView(actor, entry, PATIENT, 0));
+        assertEquals(last.view(), adapter.initialView(actor, last, PATIENT, 0));
+        var fresh = adapter.open(actor, first, PATIENT, 0, first.view());
         assertEquals("DEMO, Sam", fresh.values().columns().get("c_pName"));
         assertEquals("2020/02/29", fresh.values().columns().get("c_birthDate"));
         assertEquals("Female", fresh.context().get("sex"));
+        return fresh;
     }
 
     private static void assertNewRevision(Map<String, String> birth, LocalDate created) {

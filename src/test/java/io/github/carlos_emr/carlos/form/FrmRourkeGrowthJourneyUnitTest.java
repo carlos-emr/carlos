@@ -114,7 +114,7 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
-    void plotsBothMeasurementSeriesOnTheirBirthdayPages(int edition) throws Exception {
+    void plotsBothMeasurementSeriesOnTheirBirthdayPages(int edition) {
         when(measures.findByType(7, "Ht")).thenReturn(List.of(point("2022-01-15", "88"),
                 point("2022-01-16", "89"), point("2039-01-15", "177"), point("2039-01-16", "178")));
         when(measures.findByType(7, "Wt")).thenReturn(List.of(point("2022-01-15", "11"),
@@ -212,7 +212,7 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(ints = {2009, 2017, 2020})
-    void distinguishesNoHistoryFromFailedDiscoveryAndFailedServiceRead(int edition) throws Exception {
+    void distinguishesNoHistoryFromFailedDiscoveryAndFailedServiceRead(int edition) {
         var formRecord = recordFor(edition);
         formRecord.setGraphType("HEAD_CIRC");
         var prior = createAndRegisterMock(Growth0To36FormService.class);
