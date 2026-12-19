@@ -67,7 +67,7 @@
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/pregnancy.css" integrity="sha384-xLiWDZ4Yrd92iuhWraFGHjFetWL2rSpAUWP6ETVZGaZgcOIsgcoKWkl96U6VxR61">
     </c:if>
     <c:if test="${frame.formClass() eq 'WCB'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/wcb.js" integrity="sha384-8rzF3alQ0DDd+5jKwMhgrxLt07+HnrUIhy08nNmUdIOLyVg8cVHeJpQ+//QkjYnm"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/wcb.js" integrity="sha384-Y89cbz5PWQlmicaPOuOtme1lY6kQsphHKWJt/dnlnjtCCH6Twdbns4tfBmAQtOy9"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-Vi4HVbmX//4mE7SZKQ3Vrd/bYsTvMD8cbgQYAgsMpnAefnBozUqulyx6LLB68Ivl">
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">

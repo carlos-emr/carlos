@@ -333,26 +333,25 @@ SpecializedViews.register('bc-wcb', ({form, model, context, record, readOnly, sh
         window.alert(message);
     };
     function validateClaim() {
-        if (!/^\d*$/.test(field('w_wcbno').value)) return issue(field('w_wcbno'), 'Claim # has to be numeric.');
+        if (!/^\d*$/.test(field('w_wcbno').value)) {
+            return {node: field('w_wcbno'), message: 'Claim # has to be numeric.'};
+        }
         for (const [key, node] of controls) {
             const spec = model.fields.get(key);
             const label = accessibleNames[key].trim().replace(/:$/, '');
             if (spec.maxlength && node.value.length > spec.maxlength) {
-                return issue(node, label + ' must be no more than ' + spec.maxlength + ' characters. Your text has been retained.');
+                return {node, message: label + ' must be no more than ' + spec.maxlength + ' characters. Your text has been retained.'};
             }
             if (layout.ascii.includes(key) && /[^\x20-\x7e\r\n]/.test(node.value)) {
-                return issue(node, label + ' requires plain ASCII characters for WCB billing. Your text has been retained.');
+                return {node, message: label + ' requires plain ASCII characters for WCB billing. Your text has been retained.'};
             }
             const date = spec.valueType === 'date' || key === 'w_dob';
             if (date && (node.value || ['w_servicedate', 'w_doi', 'w_dob'].includes(key)) && !NativeCalendar.valid(node.value, spec)) {
-                return issue(node, key === 'w_dob' ? 'Check the birth date in this chart before saving.' :
-                    'Choose a valid ' + label + ' before saving.');
+                return {node, message: key === 'w_dob' ? 'Check the birth date in this chart before saving.' :
+                    'Choose a valid ' + label + ' before saving.'};
             }
         }
         return null;
-    }
-    function issue(node, message) {
-        return {node, message};
     }
     form.addEventListener('submit', event => {
         if (submitted || readOnly || form.inert || !controller.operations.includes(event.submitter?.name)) {

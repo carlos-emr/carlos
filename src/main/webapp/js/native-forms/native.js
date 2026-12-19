@@ -249,8 +249,7 @@
             const original = view.index;
             for (let page = 1; page <= view.panels.length; page++) if (!checkPage(page, action)) return false;
             view.select(original);
-            if (changes.incomplete(action, 0) && !confirmIncomplete()) return false;
-            return true;
+            return !changes.incomplete(action, 0) || Boolean(confirmIncomplete());
         }
         function recordRanges() {
             header('confirmedRanges')?.remove();
