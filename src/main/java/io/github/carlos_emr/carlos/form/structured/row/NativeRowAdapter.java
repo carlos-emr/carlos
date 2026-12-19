@@ -48,7 +48,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
                     "time-entry", "unsaved-navigation", "variant-storage");
         }
-        return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "date-normalization",
+        return Set.of("age-display", "browser-print", "choice-group", "clinic-prefill", "contextual-help", "date-normalization",
                 "date-picker", "date-shortcut", "dependent-fields", "elapsed-time", "time-entry",
                 "demographic-prefill", "edition-layout", "exclusive-choice", "explicit-defaults", "helper-images",
                 "historical-defaults", "provider-prefill", "provider-signature", "referral-lookup", "repeat-groups", "repeating-rows",
@@ -99,7 +99,8 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view)
             throws IOException {
         if (!d.view().equals(view) || !d.views().contains(view)) throw new IOException("Unexpected native screen");
-        return transact(actor, d, patient, source, false, (_, snapshot) -> snapshot.opening());
+        var opening = transact(actor, d, patient, source, false, (_, snapshot) -> snapshot.opening());
+        return NativeReferenceLinks.attach(find(view), opening);
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source,

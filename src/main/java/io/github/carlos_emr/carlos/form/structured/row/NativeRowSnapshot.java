@@ -138,11 +138,13 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
         context.put("rowDetails", details);
+        if (form.newborn() || form.birth()) {
+            context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
+        }
         if (form.newborn()) NativeNewbornWorkflow.project(context, form, demographicSync);
         if (form.birth()) {
             context.put("today", LocalDate.now().toString());
             context.put("timing", NativeBirthWorkflow.timing(form));
-            context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER);
             context.put("providerTarget", NativeBirthWorkflow.PROVIDER_TARGET);
             context.put("syncTargets", NativeBirthWorkflow.SYNC_TARGETS);
             if (!demographicSync.isEmpty()) context.put("demographicSync", demographicSync);

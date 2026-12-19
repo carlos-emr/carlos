@@ -71,6 +71,7 @@ final class NativeRowContract {
         require(geometry != null && (form.newborn() ? "pager" : "single").equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
                 && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
+        NativeReferenceLinks.verify(form, geometry);
         NativeRowReferral.verify(geometry, form == NativeRowForm.LETTERHEAD);
         workflow(form, d.asset("assets/workflow.json"));
         storage(form, d.asset("assets/storage.json"));

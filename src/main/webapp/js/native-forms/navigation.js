@@ -175,7 +175,7 @@ class NativeNavigation {
             throw new Error('Invalid trailing lines');
         if (planner !== Object.hasOwn(view.model.context, 'plannerUrl')) throw new Error('Unbound planner');
         if (view.model.definition.profile !== 'simple' || view.model.context.pageNumber !== undefined ||
-                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'cream', 'lavender', 'letter'].includes(spec.surface) ||
+                !['paper', 'compact', 'shaded', 'plain', 'blue', 'linen', 'peach', 'cream', 'lavender', 'letter'].includes(spec.surface) ||
                 !['top', 'bottom', 'both'].includes(spec.actionPosition) ||
                 !['left', 'center'].includes(spec.actionAlign) ||
                 Object.keys(spec).length !== 4 + Number(planner) + Number(review) + Number(trailing)) {

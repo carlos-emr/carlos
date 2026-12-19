@@ -152,7 +152,7 @@ function load(dir) {
         if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
         if (workflow.providerTarget) {
             context.providerTarget = workflow.providerTarget;
-            context.providerLookupUrl = '/provider?nativeProvider=1&fieldname=' + workflow.providerTarget;
+            context.providerLookupUrl = '/provider?nativeProvider=1&demographic_no=42&fieldname=' + workflow.providerTarget;
         }
         if (geometry.navigation.plannerLabel) context.plannerUrl = '/planner';
         if (geometry.pages.flatMap(components).some(node => node.referral)) context.referralUrl = '/referral';

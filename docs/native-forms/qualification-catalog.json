@@ -606,6 +606,20 @@
       ],
       "required": true,
       "active": "406fd6f652ef901d08de1050673a5f4fec85a13b8568eb51ebf5d8c994112b55"
+    },
+    {
+      "id": "pall-care",
+      "views": [
+        "formpalliativecare"
+      ],
+      "formClass": "PalliativeCare",
+      "table": "formPalliativeCare",
+      "family": "native-row",
+      "manifests": [
+        "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3"
+      ],
+      "required": true,
+      "active": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3"
     }
   ]
 }

@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.form.FrmMMSERecord;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm1Record;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm14Record;
 import io.github.carlos_emr.carlos.form.FrmMentalHealthForm42Record;
+import io.github.carlos_emr.carlos.form.FrmPalliativeCareRecord;
 import io.github.carlos_emr.carlos.form.FrmPeriMenopausalRecord;
 import io.github.carlos_emr.carlos.form.FrmPositionHazardRecord;
 import io.github.carlos_emr.carlos.form.FrmRecord;
@@ -364,6 +365,36 @@ enum NativeRowForm {
                         "total"),
             group("tinyint(1)", true, Kind.CHECKBOX,
                         "lc_alert lc_drowsy lc_stupor lc_coma i_dementia i_depression i_normal")),
+    PALLIATIVE_CARE("pall-care", "PalliativeCare", FrmPalliativeCareRecord.class,
+            Map.of("date1", "year-first", "date2", "year-first", "date3", "year-first", "date4", "year-first"),
+            group("int(10)", false, null,
+                        "ID"),
+            group("int(10)", true, null,
+                        "demographic_no provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("text", true, null,
+                        "pName"),
+            group("text", true, Kind.TEXT,
+                        "diagnosis signature1 signature2 signature3 signature4"),
+            group("date", true, Kind.TEXT,
+                        "date1 date2 date3 date4"),
+            group("text", true, Kind.TEXTAREA,
+                        "pain1 pain2 pain3 pain4 giBowels1 giBowels2 giBowels3 giBowels4 giNausea1 giNausea2"
+                        + " giNausea3 giNausea4 giDysphagia1 giDysphagia2 giDysphagia3 giDysphagia4 giHiccups1"
+                        + " giHiccups2 giHiccups3 giHiccups4 giMouth1 giMouth2 giMouth3 giMouth4 gu1 gu2 gu3 gu4"
+                        + " skinUlcers1 skinUlcers2 skinUlcers3 skinUlcers4 skinPruritis1 skinPruritis2"
+                        + " skinPruritis3 skinPruritis4 psychAgitation1 psychAgitation2 psychAgitation3"
+                        + " psychAgitation4 psychAnorexia1 psychAnorexia2 psychAnorexia3 psychAnorexia4"
+                        + " psychAnxiety1 psychAnxiety2 psychAnxiety3 psychAnxiety4 psychDepression1"
+                        + " psychDepression2 psychDepression3 psychDepression4 psychFatigue1 psychFatigue2"
+                        + " psychFatigue3 psychFatigue4 psychSomnolence1 psychSomnolence2 psychSomnolence3"
+                        + " psychSomnolence4 respCough1 respCough2 respCough3 respCough4 respDyspnea1"
+                        + " respDyspnea2 respDyspnea3 respDyspnea4 respFever1 respFever2 respFever3 respFever4"
+                        + " respCaregiver1 respCaregiver2 respCaregiver3 respCaregiver4 other1 other2 other3"
+                        + " other4")),
     PERI_MENOPAUSAL("perimenopausal", "PeriMenopausal", FrmPeriMenopausalRecord.class,
             "year-first",
             group("int(10)", false, null,
@@ -782,7 +813,7 @@ enum NativeRowForm {
 
     boolean browserPrint() {
         return switch (this) {
-            case ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST, LETTERHEAD -> true;
+            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, CHART_CHECKLIST, LETTERHEAD -> true;
             default -> false;
         };
     }
@@ -798,7 +829,7 @@ enum NativeRowForm {
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case LETTERHEAD -> "formConsultant";
             default -> table;

@@ -2831,8 +2831,9 @@
         "exact": true
       },
       "releaseTest": {
-        "status": "layout only"
+        "status": "candidate pending live verification"
       },
+      "qualificationDigest": "76054e8e025693e0bf898aa54e95818ca2b152f2e56bcdbd609ae20963949ca3",
       "screens": [
         {
           "view": "pall-care",

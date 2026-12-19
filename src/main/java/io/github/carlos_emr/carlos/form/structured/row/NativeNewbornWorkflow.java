@@ -94,7 +94,6 @@ final class NativeNewbornWorkflow {
 
     static void project(Map<String, Object> context, NativeRowForm form, Map<String, String> sync) {
         context.put("today", LocalDate.now().toString());
-        context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER);
         context.put("providerTarget", NativeBirthWorkflow.PROVIDER_TARGET);
         context.put("syncTargetsByPage", TARGETS);
         if (form == NativeRowForm.NEWBORN) context.put("timing", TIMING);

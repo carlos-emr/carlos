@@ -41,7 +41,7 @@ The original applications and the release candidate ran on isolated synthetic ch
 | Mental Health Form14 | 1 | 1 | reopened | reopened | 14 GUI | update reopened (8 controls) |
 | Mental Health Form42 | 1 | 1 | reopened | reopened | 32 GUI | update reopened (28 controls) |
 | MMSE | 1 | 1 | reopened | failed | 30 SQL | update reopened (21 controls) |
-| Pall. Care | 1 | 1 | reopened | reopened | 95 GUI | layout only |
+| Pall. Care | 1 | 1 | reopened | reopened | 95 GUI | candidate pending live verification |
 | PeriMenopausal | 1 | 1 | reopened | failed | 216 SQL | update reopened (208 controls) |
 | Position Hazard | 1 | 1 | reopened | reopened | 97 GUI | update reopened (91 controls) |
 | Rh Immune Globulin | 3 | 3 | reopened | failed | 81 SQL | layout only |

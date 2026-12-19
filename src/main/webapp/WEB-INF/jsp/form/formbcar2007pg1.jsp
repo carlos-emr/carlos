@@ -1049,7 +1049,7 @@
                             </td>
                             <td width="33%"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup'); return false;">Attending
+                                    onClick="popupFixedPage(600, 300, 'form/formbcarpg1namepopup?demographic_no=<%=demoNo%>'); return false;">Attending
                                 Physician/Midwife</a><br>
                                 <input type="text" name="pg1_priCare" style="width: 100%" size="30"
                                        maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_priCare", "")) %>"

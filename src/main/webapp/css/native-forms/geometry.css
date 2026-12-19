@@ -297,8 +297,9 @@ body:has(#sheet.single-page[data-surface=shaded]) {margin: 0; background: #eee}
 /* Single-sheet colour, type and table conventions shared by the clinical grids. */
 body:has(#sheet.single-page[data-surface=blue]) {margin-inline: 1px; background: #c4e9f6}
 body:has(#sheet.single-page[data-surface=linen]) {margin: 8px; background: #eee9e9}
+body:has(#sheet.single-page[data-surface=peach]) {margin: 0; background: #ffefdb}
 body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
-#sheet.single-page:is([data-surface=plain], [data-surface=blue], [data-surface=linen], [data-surface=cream], [data-surface=lavender]) {
+#sheet.single-page:is([data-surface=plain], [data-surface=blue], [data-surface=linen], [data-surface=peach], [data-surface=cream], [data-surface=lavender]) {
     margin-bottom: 1em;
     & .form-grid table {font: 16px Arial, Verdana, Tahoma, Helvetica, sans-serif; text-align: start}
     & .form-grid td[align=center] > table {margin-inline: auto}
@@ -334,7 +335,10 @@ body:has(#sheet.single-page[data-surface=cream]) {background: #fff8dc}
     }
     &[data-surface=linen] {margin-bottom: 10pt}
     &:is([data-surface=linen],[data-surface=cream]) .form-grid table {font-size: 10pt}
-    &:is([data-surface=linen],[data-surface=linen]) {
+    &[data-surface=peach] {
+        & .form-grid .ref-link {color: #0000ee; text-decoration: underline; cursor: pointer}
+    }
+    &:is([data-surface=linen],[data-surface=peach]) {
         & .form-grid td {vertical-align: top}
         & .form-grid table, & .form-grid table[border="1"] > tbody > tr > td {border-color: #999}
     }

@@ -171,7 +171,7 @@ final class NativeGeometry {
                     + (nav.has("trailingLines") ? 1 : 0);
             check(nav.isObject() && nav.size() == size
                     && "single".equals(nav.path("mode").textValue())
-                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "cream", "lavender", "letter")
+                    && Set.of("paper", "compact", "shaded", "plain", "blue", "linen", "peach", "cream", "lavender", "letter")
                     .contains(text(nav.path("surface"), 16))
                     && Set.of("top", "bottom", "both").contains(text(nav.path("actionPosition"), 8))
                     && Set.of("left", "center").contains(text(nav.path("actionAlign"), 8)),

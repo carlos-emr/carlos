@@ -73,7 +73,7 @@
                 const table = document.getElementById('provider-list');
                 for (const link of table.querySelectorAll('th a')) {
                     const url = new URL(link.href);
-                    for (const key of ['fieldname', 'nativeProvider']) {
+                    for (const key of ['fieldname', 'nativeProvider', 'demographic_no', 'demographicNo']) {
                         if (current.searchParams.has(key)) url.searchParams.set(key, current.searchParams.get(key));
                     }
                     link.href = url.href;

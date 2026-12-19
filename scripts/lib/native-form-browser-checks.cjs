@@ -161,7 +161,7 @@ async function timingChecks(browser) {
             title: 'Timing', license: 'LicenseRef-Clinical-Instrument-Review',
             fields, pages: [{label: 'Timing', items}], actions: ['save', 'saveExit', 'exit']},
         context: {...context, geometry, timing, clinicTimeZone: 'America/Vancouver', providerTarget: 'provider',
-            providerLookupUrl: '/provider?nativeProvider=1&fieldname=provider', syncTargets: ['name', 'city'],
+            providerLookupUrl: '/provider?nativeProvider=1&fieldname=provider&demographic_no=42', syncTargets: ['name', 'city'],
             demographicSync: {name: 'New name', city: 'Paris'}},
         record: {name: 'Original', city: 'Paris', time: 'legacy'}, images: {}, readOnly: false
     };
@@ -208,6 +208,14 @@ async function timingChecks(browser) {
     await page.context().route('**/provider?**', route => route.fulfill({contentType: 'text/html', body: '<!doctype html>'}));
     const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('.provider').click()]);
     const choose = name => popup.evaluate(value => window.opener.receiveNativeProvider(window, value), name);
+    const picker = new URL(popup.url());
+    assert.equal(picker.searchParams.get('demographic_no'), '42');
+    picker.searchParams.set('demographic_no', '43');
+    await popup.evaluate(url => history.replaceState(null, '', url), picker.href);
+    assert.equal(await choose('Dr. Other'), false);
+    picker.searchParams.set('demographic_no', '42');
+    picker.searchParams.set('orderby', 'last_name');
+    await popup.evaluate(url => history.replaceState(null, '', url), picker.href);
     assert.equal(await choose('x'.repeat(17)), false);
     assert.equal(await choose('Dr. Demo'), true);
     assert.equal(await choose('Dr. Later'), false);

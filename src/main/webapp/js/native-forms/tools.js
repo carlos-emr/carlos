@@ -206,6 +206,13 @@ class NativeTools {
     }
     help(node) {
         if (node.reference) {
+            const links = this.context.referenceLinks;
+            if (links && Object.hasOwn(links, node.reference)) {
+                const url = new URL(links[node.reference]);
+                if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search)
+                    throw new Error('Invalid clinical reference');
+                return this.popup(url.href, true);
+            }
             return window.alert('The historical reference is unavailable. Consult the current clinical guidance.');
         }
         if (node.notes) return this.popup(this.context.notesUrl);
@@ -784,7 +791,10 @@ class NativeDirectory {
             throw new Error('Invalid demographic updates');
         if (providerLookupUrl) {
             this.url = new URL(NativeTools.local(providerLookupUrl), location.origin);
-            if (!providerTarget || this.url.searchParams.get('fieldname') !== providerTarget ||
+            const chart = tools.form.elements.namedItem('demographic_no')?.value;
+            if (!chart || this.url.searchParams.getAll('demographic_no').length !== 1 ||
+                    this.url.searchParams.get('demographic_no') !== chart ||
+                    !providerTarget || this.url.searchParams.get('fieldname') !== providerTarget ||
                     this.url.searchParams.get('nativeProvider') !== '1') throw new Error('Unbound provider lookup');
             if (!tools.view.readOnly) Object.defineProperty(window, 'receiveNativeProvider', {
                 value: (source, name) => this.receive(source, name)
@@ -824,6 +834,8 @@ class NativeDirectory {
                 this.tools.view.read(key) !== this.snapshot) return false;
         const url = new URL(source.location.href);
         if (url.origin !== this.url.origin || url.pathname !== this.url.pathname ||
+                url.searchParams.getAll('demographic_no').length !== 1 ||
+                url.searchParams.get('demographic_no') !== this.url.searchParams.get('demographic_no') ||
                 url.searchParams.get('nativeProvider') !== '1' || url.searchParams.get('fieldname') !== key) return false;
         this.popup = null;
         this.tools.changes.setText(key, name);

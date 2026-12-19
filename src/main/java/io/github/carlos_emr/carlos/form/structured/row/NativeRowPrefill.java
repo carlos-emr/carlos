@@ -75,7 +75,7 @@ final class NativeRowPrefill {
         values.put("demographic_no", chart.getDemographicNo().toString());
         values.put("formCreated", today.toString());
         switch (form) {
-            case ALPHA, MMSE, PERI_MENOPAUSAL -> {
+            case ALPHA, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL -> {
                 values.put("pName", patientName(chart));
                 if (form == NativeRowForm.MMSE || form == NativeRowForm.PERI_MENOPAUSAL) {
                     values.put("age", age(chart, today));
@@ -206,6 +206,7 @@ final class NativeRowPrefill {
             case IMMUN_ALLERGY -> Map.of("clientName", text(row.get("c_surname")) + ", " + text(row.get("c_givenName")));
             case MMSE -> Map.of("clientName", text(row.get("pName")), "clientAge", text(row.get("age")),
                     "clientSex", text(row.get("sex")), "formDate", text(row.get("formDate")).replace('-', '/'));
+            case PALLIATIVE_CARE -> Map.of("clientName", text(row.get("pName")));
             case PERI_MENOPAUSAL -> Map.of("clientName", text(row.get("pName")), "clientAge", text(row.get("age")));
             case MENTAL_1 -> Map.of("clientName", text(row.get("clientName")),
                     "clientAddress", text(row.get("clientAddress")));

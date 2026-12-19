@@ -81,7 +81,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `health-passport` | 2 | 4/23/24/0 | global | dates, setup, locale | – | dialog, print | 259, exit only, 6 pending | Change the last second-page medication and an Other vaccine date. |
 | `immunallergies` | 1 | 1/20/5/0 | global | – | – | index, popup, dialog, print | 18 | Test both routes, Other volume, left/right sites and dates. |
 | `mmse` | 1 | 1/4/8/0 | global | – | – | popup, dialog, print | 21 | Reopen an existing row with a missing item and recorded total. |
-| `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89, exit only, 6 pending | Save a partially completed middle visit with a later fourth signature. |
+| `pall-care` | 1 | 1/12/16/0 | global | – | – | popup, dialog, print | 89 | Save a partially completed middle visit with a later fourth signature. |
 | `perimenopausal` | 1 | 1/12/8/0 | global | – | – | popup, dialog, print | 208 | Exercise Yes/No/blank, variable-length Other values and a fourth-visit change. |
 | `position-hazard` | 1 | 1/3/8/0 | global | – | – | popup, dialog, print | 91, layout | Combine an exposure and free-text biological hazard, print and return to editing. |
 | `self-assessment` | 1 | 1/3/4/0 | – | – | – | dialog | 93 | Use multiple simultaneous history flags and a blank quantity. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 20 |
-| `locale-parity` | 20 |
-| `native-actions` | 20 |
-| `print` | 20 |
-| `validation` | 20 |
-| `value-bindings` | 20 |
+| `conditional-rendering` | 19 |
+| `locale-parity` | 19 |
+| `native-actions` | 19 |
+| `print` | 19 |
+| `validation` | 19 |
+| `value-bindings` | 19 |
 
 ## Reproduce
 

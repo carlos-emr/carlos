@@ -278,7 +278,7 @@ class NativeRowAdapterUnitTest {
         LocalDate beforeOpen = LocalDate.now();
         LocalDate today = LocalDate.parse((String) original.opening().context().get("today"));
         assertFalse(today.isBefore(beforeOpen) || today.isAfter(LocalDate.now()));
-        assertEquals(NativeBirthWorkflow.PROVIDER, original.opening().context().get("providerLookupUrl"));
+        assertEquals(NativeBirthWorkflow.PROVIDER + "&demographic_no=12", original.opening().context().get("providerLookupUrl"));
         assertFalse(original.opening().context().containsKey("demographicSync"));
         for (String clock : List.of("9:04", "23:59", "0000", "2359", "")) {
             assertEquals(clock, original.apply(fields, Map.of("birTimeHour1", clock), "42").get("birTimeHour1"));
