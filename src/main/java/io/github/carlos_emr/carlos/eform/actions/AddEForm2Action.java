@@ -88,6 +88,7 @@ public class AddEForm2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
+    private static final String DEMOGRAPHIC_NO_PARAMETER = "efmdemographic_no";
     private static final String PARENT_AJAX_ID = "parentAjaxId";
     private static final Logger logger = MiscUtils.getLogger();
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
@@ -176,10 +177,10 @@ public class AddEForm2Action extends ActionSupport {
         }
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
-                request.getParameter("efmdemographic_no"), "_eform", "w");
+                request.getParameter(DEMOGRAPHIC_NO_PARAMETER), "_eform", "w");
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER),
-                request.getParameter("efmfid"), request.getParameter("efmdemographic_no"));
+                request.getParameter("efmfid"), request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
         EFormSubmissionGuard.Claim claim = attempt.claim();
         if (claim == null) {
             return rejectSubmission(attempt.stale());
@@ -315,7 +316,7 @@ public class AddEForm2Action extends ActionSupport {
         ArrayList<String> paramValues = new ArrayList<String>(); //holds "myval, ...."
         Map<String, List<String>> submittedValues = new HashMap<>(); //every value of a field submitted more than once
         String fid = request.getParameter("efmfid");
-        String demographic_no = request.getParameter("efmdemographic_no");
+        String demographic_no = request.getParameter(DEMOGRAPHIC_NO_PARAMETER);
         String eform_link = validateEformLink(request.getParameter("eform_link"));
 
         String subject = request.getParameter("subject");

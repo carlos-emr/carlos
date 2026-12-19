@@ -320,9 +320,6 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     private static final String FLU_DATE_OF_BIRTH = "dob_formatted";
     private static final String FLU_AGE = "age";
 
-    private static final String PARAM_FIRST_NAME_LIKE = "fnLike";
-    private static final String PARAM_LAST_NAME_LIKE = "lnLike";
-    private static final String PARAM_DAY_OF_BIRTH = "dayob";
     private static final String PARAM_KEYWORD = "keyword";
     private static final String PARAM_ADDRESS = "address";
     private static final String PARAM_CHART_NO = "chartNo";
