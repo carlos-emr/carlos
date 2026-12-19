@@ -260,6 +260,25 @@ def geometry(payload, assets):
                 and 'valueType' not in field and 'measurement' not in field, 'Invalid workflow field')
         return key
 
+    catalogue = nav.get('surface') == 'catalogue'
+    require(catalogue == ('catalogues' in workflow)
+            and all(catalogue == ('print' in p) for p in pages), 'Unexpected catalogue report')
+    for number, page in enumerate(pages if catalogue else [], 1):
+        report = page['print']
+        printed = Counter(d['key'] for d in report['details'])
+        printed[report['comments']['key']] += 1
+        groups = [g for g in workflow['catalogues'] if g['page'] == number]
+        require(len(groups) == len(report['groups']), 'Mismatched printed groups')
+        for group, row in zip(groups, report['groups']):
+            require(group['keys'] and group['choices'] and group['keys'][0] == row['target']
+                    and group['other'] == row['other'], 'Invalid printed slot')
+            printed[writable_text(row['other'], number)] += 1
+            for key in group['keys']:
+                printed[writable_text(key, number)] += 1
+            for code in group['choices']:
+                expected[number, 'catalogue', (row['target'], code)] += 1
+        require(printed == Counter(key for key, f in fields.items() if f['page'] == number),
+                'Incomplete printed clinical fields')
     if 'providerTarget' in workflow:
         expected[1, 'provider', writable_text(workflow['providerTarget'])] += 1
     def expect_sync(targets, number):
@@ -354,6 +373,8 @@ def geometry(payload, assets):
                 clear_buttons.add(target)
             elif kind == 'icon' and node['icon'] == 'calendar':
                 slots[number, 'calendar', target] += 1
+            elif kind == 'catalogue':
+                slots[number, kind, (target, node['code'])] += 1
             elif kind in ('bulk', 'multi', 'imports', 'provider', 'sync'):
                 slots[number, kind, target] += 1
     require(placed == fields.keys(), f'Geometry omits fields {sorted(fields.keys() - placed)}')

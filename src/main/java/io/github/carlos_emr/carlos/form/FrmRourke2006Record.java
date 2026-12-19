@@ -131,8 +131,16 @@ public class FrmRourke2006Record extends FrmRecord {
     }
 ///////////////////////////////////
 
+    /** Frm2Action has already authorized the chart and selected saved revision. */
+    @Override
+    public Properties getGraph(LoggedInInfo actor, int patient, int source) {
+        if (actor == null || patient <= 0 || source <= 0) throw new IllegalArgumentException("Invalid growth chart");
+        return getGraph(patient, source);
+    }
+
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public Properties getGraph(int demographicNo, int existingID) {
         Properties props = new Properties();
 
@@ -168,12 +176,13 @@ public class FrmRourke2006Record extends FrmRecord {
                             if (value != null) {
                                 props.setProperty(name, value);
                             }
-                        }//end for
-
-                    }//end if
+                        }
+                    } else {
+                        throw new IllegalStateException("Growth chart record unavailable");
+                    }
                 }
             } catch (SQLException e) {
-                MiscUtils.getLogger().error("Error", e);
+                throw new IllegalStateException("Growth chart read failed (" + e.getSQLState() + ")");
             }
         }
         return props;

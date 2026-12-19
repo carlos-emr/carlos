@@ -49,12 +49,12 @@ class NativeRowPackageIntegrationTest {
         var formFile = directory.resolve("form.json");
         try (var source = Files.newInputStream(formFile)) {
             var bindings = new FormBindingParser().load(source);
-            var adapter = form.newborn() ? NativeRowAdapter.paged() : new NativeRowAdapter();
+            var adapter = form.paged() ? NativeRowAdapter.paged() : new NativeRowAdapter();
             var mounted = new Definition(adapter.family(), form.view(), form.formClass, form.table, bindings,
                     "a".repeat(64), form.id, Files.readString(formFile), assets, null, form.routes());
             var real = adapter.bindViews(mounted);
             adapter.verify(real);
-            if (form.newborn()) {
+            if (form.paged()) {
                 assertEquals(form.pages(), real.views());
                 assertEquals(form.pages().getFirst(), adapter.initialView(null, real, 23, 0));
                 assertThrows(IOException.class, () -> adapter.bindViews(real));

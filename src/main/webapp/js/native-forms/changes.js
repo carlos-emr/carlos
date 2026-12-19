@@ -318,3 +318,125 @@ class NativeLabRows {
         }
     }
 }
+
+// Numbered choices fill the first vacant slot. The saved answer is the original
+// catalogue code. Labels come from the very same data used for the screen.
+class NativeCatalogues {
+    constructor(changes) {
+        this.changes = changes;
+        this.view = changes.view;
+        const {catalogues, pageNumber, geometry, initialAnswers} = changes.model.context;
+        this.report = geometry?.pages[pageNumber - 1]?.print;
+        this.groups = new Map();
+        if (!this.report || !Array.isArray(catalogues)) throw new Error('Missing catalogue report');
+        for (const group of catalogues) {
+            if (group.page !== pageNumber) continue;
+            const target = group.keys[0];
+            if (this.groups.has(target) || !group.choices.length) throw new Error('Invalid numbered choices');
+            const choices = this.view.geometry.choices.get(target);
+            if (!choices || choices.size !== group.choices.length || !group.choices.every(code => choices.has(code)))
+                throw new Error('Incomplete numbered choices');
+            this.groups.set(target, {...group, choices});
+        }
+        if (!this.groups.size || this.groups.size !== this.report.groups.length ||
+                !this.report.groups.every(row => this.groups.get(row.target)?.other === row.other))
+            throw new Error('Incomplete report mapping');
+        if (!this.view.readOnly && initialAnswers) {
+            for (const [key, value] of Object.entries(initialAnswers)) {
+                const field = changes.model.fields.get(key);
+                if (field?.valueType !== 'date' || field.readOnly || !changes.editable(key) || this.view.read(key) ||
+                        typeof value !== 'string' || !Definition.calendarDate(value, field))
+                    throw new Error('Invalid date default');
+                changes.setText(key, value);
+            }
+        }
+    }
+    insert(target, code) {
+        if (this.view.readOnly) return;
+        const group = this.groups.get(target);
+        if (!group?.choices.has(code)) throw new Error('Unknown numbered choice');
+        const empty = group.keys.find(key => this.view.read(key) === '');
+        if (!empty) {
+            window.alert('All positions are filled. Clear one before adding a choice.');
+            return this.view.focus(group.keys[0]);
+        }
+        this.changes.setText(empty, code);
+    }
+    validate(firstSave) {
+        for (const {keys, choices} of this.groups.values()) {
+            for (const key of keys) {
+                const code = this.view.read(key);
+                if (code && (firstSave || this.changes.pending.has(key)) && !choices.has(code))
+                    return {key, message: 'Enter a listed number or leave this position blank.'};
+            }
+        }
+        return null;
+    }
+    preview() {
+        const popup = window.open('', '_blank', 'popup,width=850,height=650,resizable=yes,scrollbars=yes');
+        if (!popup) return window.alert('The print window was blocked. Allow popups and try again.');
+        try {
+            this.render(popup);
+            popup.focus();
+        } catch {
+            popup.close();
+            window.alert('Could not prepare the complete report. No changes were saved.');
+        }
+    }
+    render(popup) {
+        const doc = popup.document;
+        doc.title = this.report.title;
+        doc.documentElement.lang = document.documentElement.lang;
+        const add = (parent, tag, value) => {
+            const node = doc.createElement(tag);
+            if (value !== undefined) node.textContent = value;
+            parent.append(node);
+            return node;
+        };
+        const read = key => this.view.read(key) ?? '';
+        const toolbar = () => {
+            const bar = add(doc.body, 'nav');
+            const close = add(bar, 'button', 'Exit');
+            close.addEventListener('click', () => popup.close());
+            const print = add(bar, 'button', 'Print');
+            print.addEventListener('click', () => popup.print());
+        };
+        // No scripts, value attributes, or HTML from the package or the chart.
+        toolbar();
+        const article = add(doc.body, 'article');
+        add(article, 'h1', this.report.title);
+        const table = add(article, 'table');
+        for (const {key, label} of this.report.details) {
+            const row = add(table, 'tr');
+            add(row, 'th', label + ':');
+            add(row, 'td', read(key));
+        }
+        for (const row of this.report.groups) {
+            const section = add(article, 'section');
+            add(section, 'h2', row.label + ':');
+            const {keys, choices} = this.groups.get(row.target);
+            const list = add(section, 'ol');
+            for (const key of keys) {
+                const code = read(key);
+                const label = !code ? '' : choices.get(code) ?? 'Unrecognized stored number: ' + code;
+                add(add(list, 'li'), 'b', label);
+            }
+            if (read(row.other)) add(section, 'p', 'Other: ' + read(row.other));
+        }
+        add(article, 'h2', this.report.comments.label + ':');
+        add(article, 'p', read(this.report.comments.key));
+        toolbar();
+        doc.body.className = 'native-catalogue-report';
+        for (const sheet of document.head.querySelectorAll('link[rel="stylesheet"]')) {
+            if (!new URL(sheet.href).pathname.endsWith('/native-forms/geometry.css')) continue;
+            const copy = doc.importNode(sheet, false);
+            copy.href = sheet.href;
+            copy.addEventListener('error', () => {
+                const warning = add(doc.body, 'p', 'Could not load the print layout. Close this window and try again.');
+                warning.setAttribute('role', 'alert');
+                doc.body.replaceChildren(warning);
+            }, {once: true});
+            doc.head.append(copy);
+        }
+    }
+}

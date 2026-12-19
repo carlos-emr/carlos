@@ -51,7 +51,7 @@ public final class NativeFormRegistry {
     private static final NativeFormRegistry INSTANCE = new NativeFormRegistry();
     private static final List<NativeFormAdapter> ADAPTERS =
             List.of(new RehabAdapter(), new RourkeAdapter(), RourkeAdapter.for2020(), new BcarAdapter(), new NativeRowAdapter(),
-                    NativeRowAdapter.paged(), NativeVisitRowAdapter.original());
+                    NativeRowAdapter.paged(), NativeVisitRowAdapter.original(), NativeVisitRowAdapter.fourGuide());
     private final InstalledFormService packages = new InstalledFormService();
     private final Set<String> installed = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Definition> pinned = new LinkedHashMap<>(64, .75f, true);
@@ -156,6 +156,14 @@ public final class NativeFormRegistry {
             if (view != null) return view;
         }
         return null;
+    }
+
+    /** Check the native route's additional access restrictions independently of package availability. */
+    public static void authorizeLegacy(io.github.carlos_emr.carlos.utility.LoggedInInfo actor, String view) {
+        if (view == null) return;
+        for (var adapter : ADAPTERS) {
+            if (adapter.legacyView(view)) adapter.authorizeLegacy(actor, view);
+        }
     }
 
     public static boolean supportsLegacy(String view) {

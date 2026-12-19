@@ -35,7 +35,8 @@ class NativeFormPageAssemblerUnitTest {
     private static Opening opening(boolean readOnly) {
         var stored = new LegacyFormValues(Map.of("inr1", "2.3"), Map.of(), Map.of());
         return new Opening("", "", "fingerprint", stored, Set.of(),
-                Map.of("labRows", List.of("dates"), "labSuggestions", List.of("new"), "labWarning", "review"),
+                Map.of("labRows", List.of("dates"), "labSuggestions", List.of("new"), "labWarning", "review",
+                        "initialAnswers", Map.of("a_formDate", "2024/02/29")),
                 Map.of(), readOnly);
     }
 
@@ -48,5 +49,6 @@ class NativeFormPageAssemblerUnitTest {
         assertEquals(expected, NativeFormPageAssembler.projectContext(opening(true), Map.of(), "editor"));
         assertEquals("2.3", editing.values().columns().get("inr1"));
         assertTrue(editing.context().containsKey("labSuggestions"));
+        assertTrue(editing.context().containsKey("initialAnswers"));
     }
 }

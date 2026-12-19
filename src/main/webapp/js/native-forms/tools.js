@@ -32,6 +32,7 @@ class NativeTools {
         this.calendar = new NativeCalendar(this.context.today, message);
         const ctx = this.context;
         this.reportKeys = new Set(['printUrl']);
+        if (ctx.fullReportUrl) this.reportKeys.add('fullReportUrl');
         if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
         const graphs = ctx.graphs ?? [];
         if (!Array.isArray(graphs) || graphs.length > 32) throw new Error('Invalid graph list');
@@ -203,6 +204,30 @@ class NativeTools {
         if (!Number.isFinite(result)) return window.alert('Enter a valid measurement.');
         if (window.confirm('Change ' + raw + (weight ? ' pounds' : '') + ' to ' + result + (weight ? ' kg?' : ' cm?')))
             this.changes.setText(key, String(result));
+    }
+    introduction() {
+        const rows = this.context.introduction;
+        if (!Array.isArray(rows) || !rows.length || !rows.every(({kind, text}) =>
+            ['h2', 'p', 'li'].includes(kind) && typeof text === 'string' && text.trim()))
+            return window.alert('The introduction is unavailable.');
+        const box = makeDialog('introduction', 'About');
+        let list = null;
+        for (const {kind, text} of rows) {
+            if (kind === 'li') {
+                if (!list) {
+                    list = element('ul');
+                    box.append(list);
+                }
+                list.append(element('li', null, text));
+            } else {
+                list = null;
+                box.append(element(kind, null, text));
+            }
+        }
+        const footer = element('footer');
+        footer.append(makeButton('Close', null, () => box.close()));
+        box.append(footer);
+        box.showModal();
     }
     help(node) {
         if (node.reference) {

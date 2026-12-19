@@ -46,7 +46,12 @@ import java.util.Set;
  * in identity and copy-forward. Only a changed answer on the mounted page can replace its raw value.
  */
 record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int source, int latest,
-                           Map<String, String> raw, String sex) {
+                           Map<String, String> raw, String sex, boolean identityMismatch) {
+    NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int source, int latest,
+                        Map<String, String> raw, String sex) {
+        this(table, view, patient, source, latest, raw, sex, false);
+    }
+
     private static final DateTimeFormatter DAY_FIRST = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
 
     NativeVisitSnapshot {
@@ -86,10 +91,14 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
     String fingerprint() {
         var metadata = Map.of("table", table.schema.table(), "source", Integer.toString(source), "view", view,
                 "latest", Integer.toString(latest), "sex", sex);
+        if (identityMismatch) {
+            metadata = new HashMap<>(metadata);
+            metadata.put("identityMismatch", "true");
+        }
         return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
     }
 
-    private String display(String key, String text) {
+    String display(String key, String text) {
         if (text == null || !"date".equals(table.schema.columns().get(key).type())) return text;
         try {
             var date = LocalDate.parse(text);
@@ -118,6 +127,7 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
         }
         var context = new HashMap<String, Object>();
         context.put("sex", sex);
+        if (identityMismatch) context.put("identityMismatch", true);
         context.put("today", LocalDate.now().toString());
         if (table == NativeVisitTable.ORIGINAL) {
             String suffix = "?demographic_no=" + patient + "&formId=" + source;

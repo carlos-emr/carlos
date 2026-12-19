@@ -20,7 +20,9 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.form.FrmRourke2006Record;
 import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,40 @@ class NativeGraphAssetUnitTest {
             assertNotNull(image, file);
             assertEquals(width, image.getWidth(), file);
             assertEquals(height, image.getHeight(), file);
+        }
+    }
+
+    @Test
+    void fourGuideGraphRequiresTheSelectedRevisionAndKeepsTheOriginalVisitKeys() throws Exception {
+        try (var spring = mockStatic(SpringUtils.class);
+             var query = mockStatic(LegacyJdbcQuery.class);
+             var db = DriverManager.getConnection("jdbc:h2:mem:;MODE=MySQL;DATABASE_TO_UPPER=FALSE");
+             var statement = db.createStatement()) {
+            var form = new FrmRourke2006Record();
+            var actor = org.mockito.Mockito.mock(LoggedInInfo.class);
+            assertThrows(IllegalArgumentException.class, () -> form.getGraph(null, 22, 7));
+            assertThrows(IllegalArgumentException.class, () -> form.getGraph(actor, 0, 7));
+            assertThrows(IllegalArgumentException.class, () -> form.getGraph(actor, 22, 0));
+            assertTrue(form.getGraph(22, 0).isEmpty());
+            query.verifyNoInteractions();
+            var data = statement.executeQuery("""
+                    SELECT 'Sample' AS c_pName, DATE '2020-01-10' AS p1_date1w,
+                           '34' AS p1_hc1w, '50' AS p1_ht1w, '3.6' AS p1_wt1w
+                    """);
+            query.when(() -> LegacyJdbcQuery.getPreparedResultSet(anyString(), eq(22), eq(7))).thenReturn(data);
+            var graph = form.getGraph(actor, 22, 7);
+            assertTrue(data.isClosed());
+            assertEquals("10/01/2020", graph.getProperty("p1_date1w"));
+            assertEquals("34", graph.getProperty("p1_hc1w"));
+            assertEquals("50", graph.getProperty("p1_ht1w"));
+            assertEquals("3.6", graph.getProperty("p1_wt1w"));
+            query.when(() -> LegacyJdbcQuery.getPreparedResultSet(anyString(), eq(23), eq(7)))
+                    .thenReturn(statement.executeQuery("SELECT 1 WHERE 1 = 0"));
+            assertThrows(IllegalStateException.class, () -> form.getGraph(actor, 23, 7));
+            query.when(() -> LegacyJdbcQuery.getPreparedResultSet(anyString(), eq(22), eq(8)))
+                    .thenThrow(new SQLException("Private chart detail", "HY000"));
+            var failure = assertThrows(IllegalStateException.class, () -> form.getGraph(actor, 22, 8));
+            assertFalse(failure.getMessage().contains("Private"));
         }
     }
 

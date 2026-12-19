@@ -37,6 +37,7 @@ import java.time.LocalDate;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Explicit native page groups sharing a patient-owned, append-only visit row. */
@@ -51,6 +52,12 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
     @Override public String family() { return "native-visit-row"; }
     @Override public int screenCount() { return table.pageCount; }
     @Override public Set<String> capabilities() {
+        if (table == NativeVisitTable.FOUR_GUIDE) {
+            return Set.of("character-count", "choice-group", "clear-group", "conditional-requirement",
+                    "date-normalization", "date-picker", "date-shortcut", "demographic-prefill", "edition-layout",
+                    "growth-graph", "multi-page", "print-selection", "reference-document", "signature-text",
+                    "template-print", "unit-conversion", "visit-grid");
+        }
         return Set.of("browser-print", "date-normalization", "demographic-prefill", "edition-layout",
                 "historical-provenance", "multi-page", "signature-text", "visit-grid", "growth-graph");
     }
@@ -113,12 +120,18 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
                 throw new IOException("Unbound visit screen");
             }
         }
+        boolean secondary = geometry.at("/navigation/secondary").isArray();
+        if (secondary != (table == NativeVisitTable.FOUR_GUIDE)) throw new IOException("Unexpected guide reports");
+        if (table == NativeVisitTable.FOUR_GUIDE) verifySupport(d);
         NativeRowContract.visitStorage(d.bindings().id(), table.schema, d.asset("assets/storage.json"));
     }
 
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) throws IOException {
         if (!d.view().equals(view) || !d.views().contains(view)) throw new IOException("Not a mounted visit page");
-        return transact(actor, d, patient, source, false, (_, snapshot) -> snapshot.opening(d.bindings()));
+        return transact(actor, d, patient, source, false, (_, snapshot) -> {
+            var opening = snapshot.opening(d.bindings());
+            return table == NativeVisitTable.FOUR_GUIDE ? guideSupport(d, snapshot, opening) : opening;
+        });
     }
 
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source,
@@ -130,6 +143,99 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
             var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return store.append(patient, snapshot.latest(), candidate);
         });
+    }
+
+    @Override public Set<String> legacyReports() {
+        return table == NativeVisitTable.FOUR_GUIDE ? Set.of("graph") : Set.of();
+    }
+
+    @Override public boolean supportsPrint(String view, String submit) {
+        return table == NativeVisitTable.FOUR_GUIDE && table.pages.contains(view)
+                && ("preview".equals(submit) || "previewall".equals(submit));
+    }
+
+    @Override public byte[] preview(LoggedInInfo actor, Definition d, int patient, int source,
+                                    String fingerprint, Map<String, String> posted) throws IOException {
+        String command = posted.get("submit");
+        if (!supportsPrint(d.view(), command)) throw new IllegalArgumentException("Preview unavailable");
+        var staged = transact(actor, d, patient, source, false, (_, snapshot) -> {
+            if (!snapshot.fingerprint().equals(fingerprint)) {
+                throw new ConcurrentModificationException("The visit or chart has changed");
+            }
+            var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
+            return new NativeVisitSnapshot(table, snapshot.view(), patient, source, snapshot.latest(), candidate, snapshot.sex());
+        });
+        return NativeVisitPdf.render(d, staged, "previewall".equals(command));
+    }
+
+    @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId) throws IOException {
+        return savedReport(actor, d, patient, savedId, false);
+    }
+
+    @Override public byte[] savedReport(LoggedInInfo actor, Definition d, int patient, int savedId, boolean all)
+            throws IOException {
+        if (savedId <= 0 || !supportsPrint(d.view(), all ? "previewall" : "preview")) {
+            throw new IllegalArgumentException("Saved guide unavailable");
+        }
+        var snapshot = transact(actor, d, patient, savedId, false, (_, current) -> current);
+        return NativeVisitPdf.render(d, snapshot, all);
+    }
+
+    private static void verifySupport(Definition d) throws IOException {
+        var workflow = d.asset("assets/workflow.json");
+        if (!"assets/print.json".equals(workflow.path("reports").textValue())
+                || !"assets/notes.pdf".equals(workflow.path("referenceNotes").textValue())
+                || !"assets/introduction.json".equals(workflow.path("introduction").textValue())) {
+            throw new IOException("Incomplete guide reports");
+        }
+        var note = d.asset("assets/introduction.json");
+        if (note == null || note.path("format").asInt() != 1 || !note.path("paragraphs").isArray()
+                || note.get("paragraphs").isEmpty() || note.get("paragraphs").size() > 100) {
+            throw new IOException("Invalid introduction");
+        }
+        for (var paragraph : note.get("paragraphs")) {
+            if (!Set.of("h2", "p", "li").contains(paragraph.path("kind").asText())
+                    || !paragraph.path("text").isTextual() || paragraph.get("text").asText().isBlank()
+                    || paragraph.get("text").asText().length() > 4096) throw new IOException("Invalid guide text");
+        }
+        var lengths = new java.util.HashSet<>(Set.of("c_length", "c_headCirc"));
+        var weights = new java.util.HashSet<>(Set.of("c_birthWeight", "c_dischargeWeight"));
+        for (var field : d.bindings().fields()) {
+            if (field.key().matches("p[1-4]_(?:ht|hc)[0-9]+[wm]")) lengths.add(field.key());
+            if (field.key().matches("p[1-4]_wt[0-9]+[wm]")) weights.add(field.key());
+        }
+        for (var key : Set.of("toCentimetres", "toKilograms")) {
+            var targets = key.equals("toCentimetres") ? lengths : weights;
+            if (!workflow.path(key).isArray()) throw new IOException("Missing conversion");
+            for (var target : workflow.get(key)) {
+                if (!targets.remove(target.textValue())) throw new IOException("Incompatible conversion");
+            }
+            if (!targets.isEmpty()) throw new IOException("Incomplete conversions");
+        }
+        NativeVisitPdf.verify(d);
+    }
+
+    static Opening guideSupport(Definition d, NativeVisitSnapshot snapshot, Opening opening) {
+        var context = new HashMap<>(opening.context());
+        var workflow = d.asset("assets/workflow.json");
+        context.put("introduction", d.asset("assets/introduction.json").get("paragraphs"));
+        context.put("reportAction", "preview");
+        context.put("toCentimetres", workflow.get("toCentimetres"));
+        context.put("toKilograms", workflow.get("toKilograms"));
+        context.put("graphs", java.util.List.of(Map.of("label", "Graph Length and Weight", "urlKey", "lengthUrl"),
+                Map.of("label", "Graph Head Circumference", "urlKey", "headUrl")));
+        context.put("graphRequiresRecord", true);
+        context.put("showGraphs", snapshot.source() > 0);
+        if (snapshot.source() > 0 && Set.of("Male", "Female").contains(snapshot.sex())) {
+            String prefix = "GrowthChartRourke2006" + ("Female".equals(snapshot.sex()) ? "Girl" : "Boy");
+            String graph = "/form/formname?form_class=" + d.formClass() + "&demographic_no=" + snapshot.patient()
+                    + "&formId=" + snapshot.source() + "&submit=graph&__cfgfile=" + prefix + "s";
+            String data = "&__cfgGraphicFile=" + prefix + "Graphic";
+            context.put("lengthUrl", graph + data + data + "2&__template=" + prefix + "s");
+            context.put("headUrl", graph + "2" + data + "3" + data + "4&__template=" + prefix + "spg2");
+        }
+        return new Opening(opening.created(), opening.studyId(), opening.fingerprint(), opening.values(),
+                opening.extensionKeys(), context, opening.issues(), opening.readOnly());
     }
 
     @FunctionalInterface
@@ -153,7 +259,15 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
                     : store.read(patient, source, writing);
             String sex = "F".equalsIgnoreCase(chart.getSex()) ? "Female"
                     : "M".equalsIgnoreCase(chart.getSex()) ? "Male" : "Unknown";
-            var snapshot = new NativeVisitSnapshot(table, d.view(), patient, source, latest, raw, sex);
+            // Older guides substituted the current chart values on open. Retain the signed
+            // identity and alert the user when either field no longer matches the chart.
+            boolean mismatch = false;
+            if (table == NativeVisitTable.FOUR_GUIDE && source > 0) {
+                var current = NativeVisitSnapshot.fresh(table, chart, LocalDate.now());
+                mismatch = !Objects.equals(current.get("c_pName"), raw.get("c_pName"))
+                        || !Objects.equals(current.get("c_birthDate"), raw.get("c_birthDate"));
+            }
+            var snapshot = new NativeVisitSnapshot(table, d.view(), patient, source, latest, raw, sex, mismatch);
             return operation.run(store, snapshot);
         });
     }

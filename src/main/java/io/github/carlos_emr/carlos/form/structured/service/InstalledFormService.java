@@ -204,7 +204,7 @@ public final class InstalledFormService {
                 images.add(name);
                 assets.put(name, "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(bytes));
             }
-            if (name.equals("assets/notes.pdf")) {
+            if (name.matches("assets/(?:notes|all|page[1-9])[.]pdf")) {
                 require(bytes.length >= 5 && new String(bytes, 0, 5, StandardCharsets.US_ASCII)
                         .equals("%PDF-"), "Invalid reference document");
                 assets.put(name, java.util.Base64.getEncoder().encodeToString(bytes));

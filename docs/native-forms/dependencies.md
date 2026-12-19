@@ -96,7 +96,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `growth-0-36m` | 1 | 2/18/21/0 | global | dates, setup, locale | – | eval, index, popup, dialog, calculate, print | 126, exit only, 6 pending | Test birth, corrected age and end-of-range dates, mixed units, sparse rows and a changed live birth date. |
 | `growth-charts` | 1 | 2/22/43/0 | global | dates, setup, locale | – | index, popup, dialog, calculate, print | 256, exit only, 6 pending | Check first and last rows, a missing height, zero and a rounding boundary. |
 | `rourke-2000` | 7 | 6/72/133/0 | global | – | – | popup, dialog, print | 400 | Open both historical URL families for the same row. |
-| `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report, no action list | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
+| `rourke-2006` | 5 | 8/68/1043/4 | global | counter, dates, setup, locale | hover | index, popup, dialog, print, timer | 618, report | Test invalid and leap dates, reset one group, switch pages and reopen a signed visit. |
 | `rourke-2009` | 5 | 5/29/1712/0 | global | counter, dates, setup, locale | hover | index, popup, dialog, calculate, print, timer | 1217, report, no action list | Restore populated extra columns and compare the OSCAR and CARLOS page III separately. |
 | `rourke-2017` | 5 | 7/30/1055/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1505, layout, report | Exercise absent, null, false, true and contradictory flags, both note bands, gestational thresholds and reprint after failure. |
 | `rourke-2020` | 5 | 7/32/1175/1 | global, jQuery, compat | counter, UI, timer, dates, setup, locale, modal | hover | index, popup, dialog, calculate, print, timer | 1551, layout, report | Change one field after bulk selection and verify unrelated visits, saved units and date resets. |
@@ -110,7 +110,7 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 | `letterhead` | 1 | 3/13/7/0 | – | dates, setup, locale | – | eval, index, popup, dialog, print, timer | 13 | Check missing referral credentials, leading newlines and long wrapped text. |
 | `rh-immune-globulin` | 3 | 7/16/7/0 | global, Oscar, ajax | dates, setup, locale | study | popup, request | 96, exit only, 6 pending | Exercise competing workflows and a cross-chart injection ID. |
 | `vascular-tracker` | 1 | 1/20/42/0 | global | – | – | index, popup, dialog, print | 122, exit only, 6 pending | Test missing definitions, invalid values and denied chart access. |
-| `mental-health` | 4 | 3/33/56/0 | global | – | – | popup, dialog, print | 81, exit only, 6 pending | Compare rostered and ineligible referrals. |
+| `mental-health` | 4 | 3/33/56/0 | global | – | – | popup, dialog, print | 81 | Compare rostered and ineligible referrals. |
 | `mental-health-form1` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 34, layout | Exercise each branch and a partially filled history. |
 | `mental-health-form14` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 8, layout | Use different witness and signer names, a long facility name and an invalid date. |
 | `mental-health-form42` | 1 | 1/13/8/0 | global | – | – | popup, dialog, print | 28, layout | Use different values in the repeated blocks. |
@@ -120,12 +120,12 @@ The event and link breakdown is `onclick` 3,261, `javascript link` 1,462, `ondbl
 
 | Package capability | Workflows reporting it pending |
 |---|---:|
-| `conditional-rendering` | 18 |
-| `locale-parity` | 18 |
-| `native-actions` | 18 |
-| `print` | 18 |
-| `validation` | 18 |
-| `value-bindings` | 18 |
+| `conditional-rendering` | 17 |
+| `locale-parity` | 17 |
+| `native-actions` | 17 |
+| `print` | 17 |
+| `validation` | 17 |
+| `value-bindings` | 17 |
 
 ## Reproduce
 

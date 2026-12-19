@@ -157,6 +157,12 @@ class NativeNewbornUnitTest {
             byte[] pdf = NativeRowPdf.render(open(form, row, page));
             try (var document = Loader.loadPDF(pdf)) {
                 assertEquals(1, document.getNumberOfPages());
+                if (form == ORIGINAL && page > 1) {
+                    var catalogue = document.getDocumentCatalog().getCOSObject();
+                    var acroForm = catalogue.getCOSDictionary(org.apache.pdfbox.cos.COSName.ACRO_FORM);
+                    assertNotNull(acroForm);
+                    assertNotNull(acroForm.getCOSArray(org.apache.pdfbox.cos.COSName.FIELDS));
+                }
                 String content = new PDFTextStripper().getText(document);
                 assertTrue(content.contains("Ottawa"));
                 assertEquals(page == 1, content.contains("PageOne"));

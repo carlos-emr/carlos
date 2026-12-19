@@ -39,7 +39,7 @@ final class NativeRowContract {
         require(form != null && form.id.equals(bindings.id()) && "legacy".equals(bindings.edition())
                 && bindings.schema() == 2 && d.views().equals(form.pages())
                 && form.formClass.equals(d.formClass()) && form.table.equals(d.table())
-                && (form.newborn() ? "native-paged-row" : "native-row").equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
+                && (form.paged() ? "native-paged-row" : "native-row").equals(d.family()) && bindings.visits().isEmpty() && bindings.groups().equals(form.groups())
                 && bindings.resets().isEmpty() && bindings.mirrors().isEmpty(), "Unexpected native form identity");
         var expected = new HashSet<>(form.controls.keySet());
         for (var field : bindings.fields()) {
@@ -48,11 +48,12 @@ final class NativeRowContract {
                     && field.page() == form.controlPages.get(field.key()) && field.readOnly() == form.readOnly(field.key())
                     && java.util.Objects.equals(form.group(field.key()), field.group())
                     && form.choices(field.key()).equals(field.optionValues()), "Unknown or incompatible native binding");
-            if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())) {
+            if (form == NativeRowForm.LETTERHEAD && "consultTime".equals(field.key())
+                    || form == NativeRowForm.MENTAL_HEALTH && !field.readOnly() && form.dates.containsKey(field.key())) {
                 var policy = field.semantics();
                 require(policy.valueType() == ValueType.DATE && policy.dateOrder() == DateOrder.YEAR_FIRST
                         && policy.minYear() == 1900 && policy.maxYear() == form.maxYear() && !policy.required(),
-                        "Invalid consultation date");
+                        "Invalid native year-first date");
             }
             if ((form.newborn() || form.birth() || form == NativeRowForm.CHART_CHECKLIST
                     || form == NativeRowForm.BC_INR) && form.dates.containsKey(field.key())) {
@@ -71,7 +72,7 @@ final class NativeRowContract {
         if (form != NativeRowForm.SELF_ASSESSMENT) actions.add(Action.BROWSER_PRINT);
         require(actions.equals(Set.copyOf(bindings.actions())), "Missing or unsupported native action");
         var geometry = d.asset("assets/geometry.json");
-        require(geometry != null && (form.newborn() ? "pager" : "single").equals(geometry.at("/navigation/mode").asText())
+        require(geometry != null && (form.paged() ? "pager" : "single").equals(geometry.at("/navigation/mode").asText())
                 && geometry.path("navigation").has("plannerLabel") == (form == NativeRowForm.ADF_V2)
                 && geometry.path("pages").size() == form.pages().size(), "Unexpected clinical screens");
         NativeReferenceLinks.verify(form, geometry);
@@ -82,7 +83,7 @@ final class NativeRowContract {
 
     private static void workflow(NativeRowForm form, JsonNode workflow) throws IOException {
         var allowed = Set.of("format", "form", "edition", "pages", "pendingHostCapabilities", "dates", "dateMaxYear",
-                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows");
+                "timing", "providerTarget", "syncTargets", "syncTargetsByPage", "labRows", "catalogues");
         require(workflow != null && workflow.isObject()
                 && workflow.propertyStream().allMatch(e -> allowed.contains(e.getKey()))
                 && workflow.path("format").isInt() && workflow.path("format").intValue() == 1
@@ -94,6 +95,7 @@ final class NativeRowContract {
                 && workflow.path("pendingHostCapabilities").isArray()
                 && workflow.path("pendingHostCapabilities").isEmpty(), "Unexpected native workflow");
         NativeInrLabs.verify(workflow, form);
+        NativeMentalHealth.verify(workflow, form);
         if (form.newborn()) NativeNewbornWorkflow.verify(workflow, form);
         else {
             require(!workflow.has("syncTargetsByPage"), "Unexpected multi-page chart copy");

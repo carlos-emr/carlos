@@ -100,6 +100,13 @@ public interface NativeFormAdapter {
         throw new UnsupportedOperationException("Native report unavailable");
     }
 
+    /** Render the selected page or the complete guide. Multi-page reports require an explicit capability. */
+    default byte[] savedReport(LoggedInInfo actor, Definition definition, int patient, int savedId, boolean all)
+            throws IOException {
+        if (all) throw new UnsupportedOperationException("Complete report unavailable");
+        return savedReport(actor, definition, patient, savedId);
+    }
+
     /** @return whether this adapter supports conditional completion rules */
     default boolean supportsCompletionRules() { return false; }
     /** Additional transactional child tables. Identifiers are compiled into the storage service. */
@@ -107,6 +114,8 @@ public interface NativeFormAdapter {
 
     /** Older formname handlers have no editor token. Each family defines its safe transition. */
     default String legacyRoute(FrmRecord record) { return null; }
+    /** Apply any family-specific exclusion to a legacy view or submission, including before installation. */
+    default void authorizeLegacy(LoggedInInfo actor, String view) {}
     /** @return whether an authorized pre-installation editor may finish through the old handler */
     default boolean canFinishLegacyWindow() { return false; }
     /** @return legacy report commands that may run without appending a revision */

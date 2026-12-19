@@ -61,6 +61,7 @@ public final class NativeFormController {
         String id = request.getParameter("formId");
         var installed = route(request, view, patient, id);
         if (installed.isEmpty()) {
+            NativeFormRegistry.authorizeLegacy(actor, view);
             if (request.getParameter("nativeNotes") != null || request.getParameter("nativeReport") != null)
                 throw new IOException("Missing reference");
             if (NativeFormRegistry.supportsLegacy(view)
@@ -72,7 +73,7 @@ public final class NativeFormController {
             }
             return false;
         }
-        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport")) {
+        for (String key : Set.of("demographic_no", "demographicNo", "formId", "view", "appointmentNo", "nativeNotes", "nativeReport", "nativeAll")) {
             String[] values = request.getParameterValues(key);
             if (values != null && values.length != 1) throw new IllegalArgumentException("Ambiguous form request");
         }
@@ -91,10 +92,15 @@ public final class NativeFormController {
         var snapshot = d.adapter().open(actor, d, chart, source, view);
         String notes = request.getParameter("nativeNotes");
         String report = request.getParameter("nativeReport");
+        String all = request.getParameter("nativeAll");
+        if (all != null && (!"1".equals(all) || report == null || !d.adapter().supportsPrint(view, "previewall"))) {
+            throw new IllegalArgumentException("Invalid complete report command");
+        }
         if (report != null) {
             if (source <= 0 || !"1".equals(mode) || notes != null || !report.equals(d.digest())
                     || !canPrint(d)) throw new RehabSubmission.Stale();
-            writeReport(response, d.adapter().savedReport(actor, d, chart, source));
+            writeReport(response, all == null ? d.adapter().savedReport(actor, d, chart, source)
+                    : d.adapter().savedReport(actor, d, chart, source, true));
             return true;
         }
         if (notes != null) {
@@ -119,6 +125,9 @@ public final class NativeFormController {
         if (readOnly && source > 0 && canPrint(d)) {
             links.put("printUrl", request.getContextPath() + "/form/" + d.view() + "?demographic_no=" + chart
                     + "&formId=" + source + "&view=1&nativeReport=" + d.digest());
+            if (d.adapter().supportsPrint(view, "previewall")) {
+                links.put("fullReportUrl", links.get("printUrl") + "&nativeAll=1");
+            }
         }
         String editor = readOnly ? "" : NativeEditors.forSession(request.getSession(false))
                 .issue(actor, d, chart, source, snapshot.fingerprint(), links.getOrDefault("appointmentNo", "").toString());
@@ -186,6 +195,7 @@ public final class NativeFormController {
     /** A legacy window opened before installation may still complete its authorized request. */
     public static void checkLegacy(HttpServletRequest request, LoggedInInfo actor, FrmRecord record) throws IOException {
         String previous = NativeFormRegistry.previousView(record);
+        NativeFormRegistry.authorizeLegacy(actor, previous);
         String patient = request.getParameter("demographic_no");
         String id = request.getParameter("formId");
         var installed = route(request, previous, patient, id);
@@ -268,7 +278,7 @@ public final class NativeFormController {
         if (!editor.toString().equals(token)) throw new IllegalArgumentException("Invalid editor");
         boolean autosave = "1".equals(request.getHeader("X-Native-Autosave"));
         boolean print = "printall".equals(raw.get("submit"));
-        boolean preview = "preview".equals(raw.get("submit"));
+        boolean preview = "preview".equals(raw.get("submit")) || "previewall".equals(raw.get("submit"));
         if (autosave && (print || preview)) throw new IllegalArgumentException("Invalid report command");
         var ledger = SpringUtils.getBean(NativeFormLedger.class);
         var receipt = new HashMap<>(raw);
@@ -417,7 +427,7 @@ public final class NativeFormController {
         Action action = switch (raw.get("submit")) {
             case "save" -> Action.SAVE;
             case "exit" -> Action.SAVE_EXIT;
-            case "preview", "printall" -> {
+            case "preview", "previewall", "printall" -> {
                 if (!d.adapter().supportsPrint(d.view(), raw.get("submit"))
                         || ("printall".equals(raw.get("submit")) && !d.bindings().actions().contains(Action.SAVE))) {
                     throw new IllegalArgumentException("Unavailable report");

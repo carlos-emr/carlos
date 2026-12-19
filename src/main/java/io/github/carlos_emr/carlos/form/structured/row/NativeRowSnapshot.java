@@ -67,7 +67,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd/MM/uuuu", Locale.ROOT);
 
     NativeRowSnapshot {
-        if (page < 0 || page > form.pages().size() || page == 0 && !form.newborn()
+        if (page < 0 || page > form.pages().size() || page == 0 && !form.paged()
                 || patient <= 0 || source < 0 || source > latest || !raw.keySet().equals(form.columns.keySet())
                 || !Integer.toString(patient).equals(raw.get("demographic_no"))
                 || (source == 0 ? raw.get(form.primary) != null
@@ -85,7 +85,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         var metadata = new HashMap<>(details);
         metadata.put("table", form.table);
         if (form == NativeRowForm.BC_INR) labs.fingerprint(metadata);
-        if (form.newborn()) metadata.put("page", Integer.toString(page));
+        if (form.paged()) metadata.put("page", Integer.toString(page));
         demographicSync.forEach((field, value) -> metadata.put("sync." + field, value));
         if (form == NativeRowForm.LETTERHEAD) {
             metadata.put("referralAccess", Boolean.toString(referralAccess));
@@ -133,7 +133,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     else issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 values.put(key, shown);
-                if ("time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
+                if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, shown)
+                        || "time".equals(column.type()) && !NativeNewbornWorkflow.validClock(shown)
                         || form.birth() && !NativeBirthWorkflow.valid(form, key, shown)) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
@@ -145,7 +146,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         var context = new HashMap<String, Object>();
         context.put("sparse", true);
-        context.put("rowDetails", details);
+        context.put("rowDetails", form == NativeRowForm.MENTAL_HEALTH ? Map.of() : details);
+        if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.project(context, details);
         if (form == NativeRowForm.BC_INR) labs.project(context);
         if (form.newborn() || form.birth()) {
             context.put("providerLookupUrl", NativeBirthWorkflow.PROVIDER + "&demographic_no=" + patient);
@@ -165,7 +167,8 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             if (referralAccess) context.put("referralUrl", NativeRowReferral.URL);
             if (referralUnavailable) context.put("referralUnavailable", true);
         }
-        String report = form.browserPrint() ? "browser" : NativeRowPdf.action(form);
+        String report = form == NativeRowForm.MENTAL_HEALTH ? "catalogue"
+                : form.browserPrint() ? "browser" : NativeRowPdf.action(form);
         if (report != null) context.put("reportAction", report);
         return new Opening(created(), "", fingerprint(), new LegacyFormValues(values, flags, Map.of()), Set.of(),
                 context, issues, false);
@@ -176,9 +179,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             throw new IllegalArgumentException("Missing native author");
         }
         var candidate = new HashMap<>(raw);
-        if (form.newborn()) {
-            if (page == 0) throw new IllegalArgumentException("Select an approved newborn page");
-            candidate.put("c_lastVisited", "pg" + page);
+        if (form.paged()) {
+            if (page == 0) throw new IllegalArgumentException("Select an approved native page");
+            candidate.put("c_lastVisited", form.markers().get(page - 1));
         }
         // The letter's signatory is part of the historical heading. The ledger records the editing actor.
         if (form.columns.containsKey("provider_no") && (form != NativeRowForm.LETTERHEAD || source == 0)) {
@@ -204,6 +207,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     default -> throw new IllegalArgumentException("Unexpected checkbox value");
                 };
             } else {
+                if (form == NativeRowForm.MENTAL_HEALTH && !NativeMentalHealth.valid(key, value)) {
+                    throw new IllegalArgumentException("Unknown catalogue answer");
+                }
                 if (form.birth() && !NativeBirthWorkflow.valid(form, key, value)) {
                     throw new IllegalArgumentException("Invalid native time");
                 }

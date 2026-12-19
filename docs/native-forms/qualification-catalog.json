@@ -634,6 +634,41 @@
       ],
       "required": true,
       "active": "651bc536f02c932aa111fdc33c2b1e18028728af9782faafa1c5e620f0425cad"
+    },
+    {
+      "id": "rourke-2006",
+      "formClass": "Rourke2006",
+      "table": "formRourke2006",
+      "family": "native-visit-row",
+      "manifests": [
+        "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127"
+      ],
+      "required": true,
+      "active": "d663ee0ba0522d165fd9be4da5b55642a9710f9f3644a401205094d1aafa9127",
+      "views": [
+        "formrourke2006",
+        "formrourke2006p1",
+        "formrourke2006p2",
+        "formrourke2006p3",
+        "formrourke2006p4"
+      ]
+    },
+    {
+      "id": "mental-health",
+      "views": [
+        "formmentalhealth",
+        "formmhreferral",
+        "formmhassessment",
+        "formmhoutcome"
+      ],
+      "formClass": "MentalHealth",
+      "table": "formMentalHealth",
+      "family": "native-paged-row",
+      "manifests": [
+        "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0"
+      ],
+      "required": true,
+      "active": "b04c53f0f8712de00b795f0b429d03352c5573a2de425fa7d9a260d2866e0fe0"
     }
   ]
 }

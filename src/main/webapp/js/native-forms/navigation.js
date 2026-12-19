@@ -84,7 +84,7 @@ class NativeNavigation {
             actions.append(footer);
             const middle = row.insertCell();
             middle.className = 'guide-graphs';
-            if (spec.graphSides?.[page]?.includes(side)) {
+            if (spec.graphSides?.[page]?.includes(side) && (!context.graphRequiresRecord || context.showGraphs)) {
                 for (const [index, graph] of graphs.entries()) {
                     if (index) middle.append(element('br'));
                     middle.append(makeButton(graph.label, null, () => view.events.report(graph.urlKey), 'guide-link'));
@@ -125,7 +125,7 @@ class NativeNavigation {
                 !Array.isArray(spec.labels) || spec.labels.length !== count ||
                 !Array.isArray(spec.trailingLines) || spec.trailingLines.length !== count ||
                 spec.trailingLines.some(n => !Number.isInteger(n) || n < 0 || n > 16) ||
-                !['top', 'both'].includes(spec.actionPosition) || spec.surface !== 'lavender')
+                !['top', 'both'].includes(spec.actionPosition) || !['lavender', 'catalogue'].includes(spec.surface))
             throw new Error('Invalid record navigation');
         tabs.hidden = true;
         if (typeof spec.inset !== 'boolean') throw new Error('Invalid page inset');
@@ -136,7 +136,8 @@ class NativeNavigation {
             const bar = view.footer(view.model.definition.actions);
             const nav = element('nav', 'record-pages');
             nav.setAttribute('aria-label', 'Form pages');
-            nav.append(element('b', null, NativeNavigation.label(spec.label)));
+            const catalogue = spec.surface === 'catalogue';
+            if (!catalogue) nav.append(element('b', null, NativeNavigation.label(spec.label)));
             for (const [i, label] of spec.labels.entries()) {
                 const current = pageNumber === i + 1;
                 const title = NativeNavigation.label(label.title);
@@ -155,8 +156,17 @@ class NativeNavigation {
                     });
                 }
                 if (label.detail !== undefined) item.append(' ', element('small', null, NativeNavigation.label(label.detail)));
-                if (i || !current) nav.append(' ');
-                nav.append(item, ' |');
+                if (catalogue) {
+                    const separator = ' \u00a0|\u00a0 ';
+                    if (current) {
+                        if (i) item.prepend(separator);
+                        if (i + 1 < count) item.append(separator);
+                    } else if (i && pageNumber !== i) nav.append(separator);
+                    nav.append(item);
+                } else {
+                    if (i || !current) nav.append(' ');
+                    nav.append(item, ' |');
+                }
             }
             nav.normalize();
             bar.append(nav);

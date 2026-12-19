@@ -23,7 +23,9 @@ import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.LastVisitedPageResolver;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.sql.SQLException;
@@ -44,7 +46,8 @@ public final class NativeRowAdapter implements NativeFormAdapter {
     @Override public boolean canFinishLegacyWindow() { return true; }
     @Override public Set<String> capabilities() {
         if (paged) {
-            return Set.of("choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
+            return Set.of("browser-print", "catalogue-slots", "print-selection", "provider-prefill", "resume-stage",
+                    "roster-warning", "choice-group", "date-normalization", "date-picker", "demographic-prefill", "mirrored-fields",
                     "multi-page", "provider-signature", "repeating-rows", "shared-grid", "tab-navigation", "template-print",
                     "time-entry", "unsaved-navigation", "variant-storage");
         }
@@ -57,14 +60,21 @@ public final class NativeRowAdapter implements NativeFormAdapter {
 
     @Override public String legacyRoute(FrmRecord record) {
         for (var form : NativeRowForm.values()) {
-            if (form.newborn() == paged && form.legacy.isInstance(record)) return form.view();
+            if (form.paged() == paged && form.legacy.isInstance(record)) return form.view();
         }
         return null;
     }
 
     private NativeRowForm find(String view) {
         var form = NativeRowForm.find(view);
-        return form != null && form.newborn() == paged ? form : null;
+        return form != null && form.paged() == paged ? form : null;
+    }
+
+    @Override public void authorizeLegacy(LoggedInInfo actor, String view) {
+        if (find(view) == NativeRowForm.MENTAL_HEALTH) {
+            if (actor == null) throw new SecurityException("Mental health form unavailable");
+            NativeMentalHealth.authorize(actor, SpringUtils.getBean(SecurityInfoManager.class));
+        }
     }
 
     @Override public String legacyTable(String view) {
@@ -93,7 +103,13 @@ public final class NativeRowAdapter implements NativeFormAdapter {
         if (!paged || d.views().contains(d.view())) return d.view();
         if (source == 0) return d.views().getFirst();
         return transact(actor, d, patient, source, false, (_, snapshot) ->
-                d.view() + LastVisitedPageResolver.resolve(snapshot.raw().get("c_lastVisited"), "pg1", "pg2", "pg3"));
+                landing(snapshot.form(), snapshot.raw().get("c_lastVisited")));
+    }
+
+    static String landing(NativeRowForm form, String stored) {
+        var markers = form.markers();
+        String marker = LastVisitedPageResolver.resolve(stored, markers.toArray(String[]::new));
+        return form.pages().get(markers.indexOf(marker));
     }
 
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view)
@@ -169,6 +185,7 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                 || !family().equals(d.family())) throw new IllegalArgumentException("Invalid native identity");
         var form = NativeRowForm.find(d.view());
         return NativeRowTransaction.authorized(actor, patient, writing, (connection, security) -> {
+            if (form == NativeRowForm.MENTAL_HEALTH) NativeMentalHealth.authorize(actor, security);
             var store = new NativeRowStore(connection, form);
             store.verify();
             int latest = store.latest(patient, writing);
@@ -180,9 +197,13 @@ public final class NativeRowAdapter implements NativeFormAdapter {
                     ? NativeBirthWorkflow.offer(NativeRowPrefill.chart(actor, patient), raw) : Map.<String, String>of();
             var labs = form == NativeRowForm.BC_INR
                     ? NativeInrLabs.load(connection, security, actor, patient, source, latest, raw) : NativeInrLabs.NONE;
-            var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw,
-                    NativeRowPrefill.details(form, raw), referralAccess, initial != null && initial.referralUnavailable(),
-                    sync, form.pages().indexOf(d.view()) + 1, labs);
+            int page = form.pages().indexOf(d.view()) + 1;
+            var details = form == NativeRowForm.MENTAL_HEALTH
+                    ? NativeMentalHealth.details(page, page == 1 ? NativeRowPrefill.chart(actor, patient).getRosterStatus() : null,
+                            raw, source, latest, java.time.LocalDate.now())
+                    : NativeRowPrefill.details(form, raw);
+            var snapshot = new NativeRowSnapshot(form, patient, source, latest, raw, details, referralAccess,
+                    initial != null && initial.referralUnavailable(), sync, page, labs);
             return operation.run(store, snapshot);
         });
     }

@@ -121,7 +121,7 @@ class NativeRowStorageUnitTest {
             assertEquals("Z", actual.get(edit.name()));
             for (var c : form.insert) {
                 String expected = c.name().equals(edit.name()) ? "Z"
-                        : "c_lastVisited".equals(c.name()) && form.newborn() ? "pg1"
+                        : "c_lastVisited".equals(c.name()) && form.paged() ? form.markers().getFirst()
                         : "provider_no".equals(c.name()) && form != NativeRowForm.LETTERHEAD ? "123" : original.get(c.name());
                 assertEquals(expected, actual.get(c.name()), c.name());
             }

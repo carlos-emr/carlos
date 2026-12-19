@@ -58,7 +58,7 @@ class NativeRowAdapterUnitTest {
     @ParameterizedTest
     @EnumSource(NativeRowForm.class)
     void approvedRoutesAndPrintCommandPerForm(NativeRowForm form) {
-        var adapter = form.newborn() ? NativeRowAdapter.paged() : new NativeRowAdapter();
+        var adapter = form.paged() ? NativeRowAdapter.paged() : new NativeRowAdapter();
         var draft = fresh(form);
         for (var column : form.controls.values()) {
             if ("date".equals(column.type()) || "time".equals(column.type())) {
@@ -82,7 +82,8 @@ class NativeRowAdapterUnitTest {
                     && form != NativeRowForm.POSITION_HAZARD && form != NativeRowForm.SELF_ASSESSMENT,
                     adapter.supportsPrint(page, "printall"));
         }
-        assertEquals(form.browserPrint() ? "browser" : NativeRowPdf.action(form), opening.context().get("reportAction"));
+        assertEquals(form == NativeRowForm.MENTAL_HEALTH ? "catalogue"
+                : form.browserPrint() ? "browser" : NativeRowPdf.action(form), opening.context().get("reportAction"));
         assertEquals(form == NativeRowForm.ADF_V2, opening.context().containsKey("plannerUrl"));
         if (form.browserPrint()) assertFalse(adapter.supportsPrint(form.view(), "browser"));
         assertEquals(form.controls.size(), opening.values().columns().size() + opening.values().flags().size());

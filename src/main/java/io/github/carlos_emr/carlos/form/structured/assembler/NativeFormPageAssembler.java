@@ -44,6 +44,7 @@ public final class NativeFormPageAssembler {
             // Read-only chart or historical views display only the recorded answers.
             context.remove("labSuggestions");
             context.remove("labWarning");
+            context.remove("initialAnswers");
         }
         return context;
     }

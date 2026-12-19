@@ -584,8 +584,11 @@ class FormView {
     }
     const missingReferral=this.model.context?.referralUnavailable===true;
     const missingBirthDate=this.model.context?.birthDateUnavailable===true;
-    summary.hidden=issues.length===0 && !missingBirthDate && !missingReferral;
+    const identityMismatch=this.model.context?.identityMismatch===true;
+    summary.hidden=issues.length===0 && !missingBirthDate && !missingReferral && !identityMismatch;
     summary.replaceChildren();
+    if(identityMismatch)summary.append(element('p',null,
+      'The saved name or birth date differs from the current chart. Verify the patient before continuing. The saved identity is retained.'));
     if(missingReferral)summary.append(element('p',null,
       'The chart referral could not be filled. Review the recipient before saving.'));
     if(missingBirthDate)summary.append(element('p',null,

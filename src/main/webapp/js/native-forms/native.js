@@ -95,15 +95,23 @@
         const patch = context.sparse ? hidden('nativePatch') : null;
         const mode = context.geometry?.navigation?.mode;
         const confirmPage = mode === 'links' || mode === 'pager';
-        const documentReport = (mode === 'single' || mode === 'pager') && actions.includes('browserPrint');
+        const extra = mode === 'links' ? context.geometry.navigation.secondary ?? [] : [];
+        const guideReport = extra.includes('printAll');
+        if (guideReport !== Boolean(context.introduction) || guideReport && context.reportAction !== 'preview')
+            throw new Error('Incomplete guide reports');
+        const documentReport = (mode === 'single' || mode === 'pager' || guideReport) && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||
-                !['printall', 'preview', 'browser'].includes(context.reportAction))) throw new Error('Invalid report action');
+                !['printall', 'preview', 'browser', 'catalogue'].includes(context.reportAction))) throw new Error('Invalid report action');
         if (documentReport && !readOnly && !context.reportAction) throw new Error('Missing report action');
-        if (documentReport && readOnly && !context.printUrl)
+        const catalogue = context.reportAction === 'catalogue';
+        if (catalogue !== Boolean(context.catalogues) || catalogue !== (context.geometry?.navigation.surface === 'catalogue'))
+            throw new Error('Missing catalogue action');
+        if (documentReport && readOnly && !context.printUrl && !catalogue)
             context.labels = {...context.labels, browserPrint: 'Print screen'};
-        const report = documentReport && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
+        const report = documentReport && !catalogue && !readOnly && context.reportAction !== 'browser' ? new NativeReport(status) : null;
         const view = new FormView(model, {
             action: dispatch, navigate, step,
+            catalogue: (target, code) => catalogues.insert(target, code),
             change: key => changes.change(key),
             reset: keys => changes.reset(keys),
             calculate: key => changes.calculate(key),
@@ -135,6 +143,7 @@
             idle = 0;
             if (context.pageNumber) dirtyControls(true);
         });
+        const catalogues = catalogue ? new NativeCatalogues(changes) : null;
         const tools = new NativeTools(form, changes, message);
         if (context.labRows || context.labSuggestions || context.labWarning) {
             NativeLabRows.prepare(changes, header('formId').value !== '0');
@@ -203,7 +212,7 @@
         }
         function prepare(action, auto = false) {
             const firstSave = header('formId').value === '0';
-            const error = rehab?.validate() ?? changes.validationError(firstSave)
+            const error = rehab?.validate() ?? catalogues?.validate(firstSave) ?? changes.validationError(firstSave)
                 ?? tools.timing?.validationError(firstSave) ?? interactions.conflict();
             if (error) {
                 highlight(error);
@@ -233,7 +242,7 @@
             header('submit').value = action === 'saveExit' ? 'exit' : 'save';
             return true;
         }
-        async function printDocument() {
+        async function printDocument(all = false) {
             const save = context.reportAction === 'printall';
             if (!prepare('save')) return;
             reporting = true;
@@ -254,7 +263,7 @@
                 const snapshot = changes.snapshot();
                 const body = new FormData(form);
                 body.set('nativePatch', JSON.stringify(snapshot.patch));
-                body.set('submit', context.reportAction);
+                body.set('submit', all ? 'previewall' : context.reportAction);
                 const result = await NativeTools.request(form.getAttribute('action'), body, {pdf: true});
                 if (save) {
                     const saved = result.getResponseHeader('X-Native-Form-Id');
@@ -280,9 +289,15 @@
             }
         }
         function dispatch(action, page) {
-            if (sending || reporting || form.inert || !actions.includes(action)) return;
+            if (sending || reporting || form.inert || !actions.includes(action) && !extra.includes(action)) return;
+            if (action === 'about') return tools.introduction();
+            if (action === 'printAll') return report ? printDocument(true) : tools.report('fullReportUrl');
             if (autosaving) return message('Autosave in progress. Wait for confirmation and try again.');
             if (action === 'browserPrint') {
+                if (catalogues) {
+                    if (view.readOnly || prepare('browserPrint')) catalogues.preview();
+                    return;
+                }
                 if (report) return printDocument();
                 if (context.printUrl || context.printPages || context.autosave) return tools.report('printUrl');
                 return view.printScreen();
@@ -374,6 +389,7 @@
         });
         form.inert = false;
         status.hidden = true;
+        if (!view.readOnly && context.rosterWarning) window.alert(context.rosterWarning);
         if (!view.readOnly && context.labWarning) message(context.labWarning, true);
     } catch {
         stop('This form could not be loaded. No changes were saved. Reopen it from the chart or contact support.');

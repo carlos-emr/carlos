@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.FrmBCBirthSumMo2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCBrithSumMoRecord;
 import io.github.carlos_emr.carlos.form.FrmBCClientChartChecklistRecord;
 import io.github.carlos_emr.carlos.form.FrmBCINRRecord;
+import io.github.carlos_emr.carlos.form.FrmMentalHealthRecord;
 import io.github.carlos_emr.carlos.form.FrmBCNewBorn2008Record;
 import io.github.carlos_emr.carlos.form.FrmBCNewBornRecord;
 import io.github.carlos_emr.carlos.form.FrmConsultantRecord;
@@ -53,6 +54,56 @@ import java.util.Set;
  * but can never add a table, change a field type or make a hidden column editable.
  */
 enum NativeRowForm {
+    MENTAL_HEALTH("mental-health", "MentalHealth", FrmMentalHealthRecord.class, "year-first",
+            group("int(10)", false, null,
+                        "ID demographic_no"),
+            group("int(10)", true, null,
+                        "provider_no"),
+            group("date", true, null,
+                        "formCreated"),
+            group("timestamp", false, null,
+                        "formEdited"),
+            group("varchar(15)", true, null,
+                        "c_lastVisited"),
+            group("varchar(60)", true, Kind.TEXT,
+                        "c_pName", 1, 2, 3),
+            group("varchar(80)", true, Kind.TEXT,
+                        "c_address", 1, 2, 3),
+            group("date", true, Kind.TEXT,
+                        "c_birthDate c_referralDate", 1, 2, 3),
+            group("varchar(6)", true, Kind.TEXT,
+                        "c_sex", 1, 2, 3),
+            group("varchar(40)", true, Kind.TEXT,
+                        "c_homePhone", 1, 2, 3),
+            group("varchar(30)", true, Kind.TEXT,
+                        "c_referredBy", 1, 2, 3),
+            group("char(2)", true, Kind.TEXT,
+                        "r_rps1 r_rps2 r_rps3 r_rpi1 r_rpi2 r_rpi3 r_rmpi1 r_rmpi2 r_rmpi3 r_ir1 r_ir2 r_ir3"
+                        + " r_arm1 r_arm2 r_arm3"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "r_rpsOther r_rpiOther r_rmpiOther r_irOther r_armOther"),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "r_refComments"),
+            group("varchar(30)", true, Kind.TEXT,
+                        "a_specialist a_apsOther a_apiOther a_tpOther", 2),
+            group("char(2)", true, Kind.TEXT,
+                        "a_aps1 a_aps2 a_aps3 a_api1 a_api2 a_api3 a_ampi1 a_ampi2 a_ampi3 a_tp1 a_tp2 a_tp3", 2),
+            group("varchar(50)", true, Kind.TEXT,
+                        "a_ampiOther", 2),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "a_assComments", 2),
+            group("varchar(30)", true, Kind.TEXT,
+                        "o_specialist o_spOther o_peOther o_dOther o_pnsOther", 3),
+            group("varchar(5)", true, Kind.TEXT,
+                        "o_numVisits", 3),
+            group("date", true, Kind.TEXT,
+                        "o_formDate", 3),
+            group("char(2)", true, Kind.TEXT,
+                        "o_sp1 o_sp2 o_sp3 o_pe1 o_pe2 o_pe3 o_d1 o_d2 o_d3 o_pns1 o_pns2 o_pns3", 3),
+            group("mediumtext", true, Kind.TEXTAREA,
+                        "o_outComments", 3),
+            group("date", true, Kind.TEXT,
+                        "a_formDate", 2)),
     BC_INR("bc-inr", "BCINR", FrmBCINRRecord.class, "day-first",
             group("int(10)", false, null,
                         "ID demographic_no"),
@@ -835,13 +886,21 @@ enum NativeRowForm {
 
     boolean newborn() { return this == NEWBORN || this == NEWBORN_2008; }
 
+    boolean paged() { return newborn() || this == MENTAL_HEALTH; }
+
+    List<String> markers() {
+        if (this == MENTAL_HEALTH) return List.of("referral", "assessment", "outcome");
+        return newborn() ? List.of("pg1", "pg2", "pg3") : List.of();
+    }
+
     List<String> pages() {
-        String entry = view();
-        return newborn() ? List.of(entry + "pg1", entry + "pg2", entry + "pg3") : List.of(entry);
+        if (!paged()) return List.of(view());
+        String prefix = this == MENTAL_HEALTH ? "formmh" : view();
+        return markers().stream().map(prefix::concat).toList();
     }
 
     List<String> routes() {
-        if (!newborn()) return pages();
+        if (!paged()) return pages();
         var routes = new java.util.ArrayList<String>();
         routes.add(view());
         routes.addAll(pages());
@@ -856,7 +915,7 @@ enum NativeRowForm {
 
     boolean browserPrint() {
         return switch (this) {
-            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD -> true;
+            case ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> true;
             default -> false;
         };
     }
@@ -866,13 +925,16 @@ enum NativeRowForm {
     }
 
     boolean readOnly(String key) {
+        if (this == MENTAL_HEALTH) {
+            return key.startsWith("c_") && !Set.of("c_referralDate", "c_referredBy").contains(key);
+        }
         return this == SELF_ASSESSMENT && Set.of("name", "sex", "p_birthdate").contains(key);
     }
 
     /** Native servlet paths are case sensitive, independent of table identifier casing. */
     String view() {
         return switch (this) {
-            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN ->
+            case ADF_V2, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, BC_INR, CHART_CHECKLIST, BIRTH, BIRTH_2008, NEWBORN, MENTAL_HEALTH ->
                     table.toLowerCase(java.util.Locale.ROOT);
             case LETTERHEAD -> "formConsultant";
             default -> table;

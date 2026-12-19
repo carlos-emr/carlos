@@ -24,7 +24,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {projectGeometry, iconPath, loadStyles, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
+const {projectGeometry, guideVariants, guideContext, iconPath, loadStyles, syntheticRowDetails} = require('./lib/native-form-browser-checks.cjs');
 const runtime = path.resolve(__dirname, '../src/main/webapp/js/native-forms');
 
 function packages(roots) {
@@ -52,6 +52,14 @@ function packages(roots) {
                 if (doc.fields && doc.pages && doc.profile) layouts.push({name, doc});
             }
             assert(layouts.some(layout => layout.name === 'form.json' && layout.doc.id === manifest.id));
+            for (const [name, variant] of guideVariants(assets)) {
+                const geometry = projectGeometry(variant);
+                if (geometry?.navigation.mode === 'links') {
+                    const layout = layouts.find(candidate => candidate.name === name);
+                    assert(layout, 'Missing guide form');
+                    layout.guide = guideContext(geometry, variant);
+                }
+            }
             const geometry = projectGeometry(assets);
             const scoring = assets.get('assets/scoring.json');
             const context = {scoring};
@@ -64,7 +72,11 @@ function packages(roots) {
                 context.layout = assets.get('assets/presentation.json')?.layout;
                 if (['single', 'pager'].includes(geometry.navigation.mode)) {
                     context.rowDetails = syntheticRowDetails;
-                    if (workflow.timing) Object.assign(context, {timing: workflow.timing, clinicTimeZone: 'America/Vancouver'});
+                    if (workflow.catalogues) context.catalogues = workflow.catalogues;
+                    if (workflow.timing) {
+                        context.timing = workflow.timing;
+                        context.clinicTimeZone = 'America/Vancouver';
+                    }
                     if (workflow.syncTargets) context.syncTargets = workflow.syncTargets;
                     if (workflow.syncTargetsByPage) context.syncTargetsByPage = workflow.syncTargetsByPage;
                     if (workflow.providerTarget) {
@@ -111,9 +123,9 @@ async function run() {
         for (const file of ['definition.js', 'view.js', 'geometry.js', 'navigation.js'])
             await page.addScriptTag({path: path.join(runtime, file)});
         for (const [id, {layouts, pictures, context, banner}] of inputs) {
-            for (const {name, doc} of layouts) {
+            for (const {name, doc, guide} of layouts) {
                 try {
-                    composed = name === 'form.json' && Boolean(context.geometry);
+                    composed = Boolean(guide || name === 'form.json' && context.geometry);
                     const result = await page.evaluate(async ({definition, images, context, banner}) => {
                         // A paged renderer moves the navigation into its own toolbar.
                         // Restore the outer host before loading another installed form.
@@ -164,7 +176,8 @@ async function run() {
                                 const expected = definition.actions.filter(name =>
                                     !view.readOnly || !['save', 'saveExit'].includes(name));
                                 const bars = sheet.querySelectorAll('.native-actions');
-                                const groups = nav.mode === 'tabs' ? view.panels.length * 2 :
+                                if (nav.mode === 'links') expected.push(...(nav.secondary ?? []));
+                                const groups = ['tabs', 'links'].includes(nav.mode) ? view.panels.length * 2 :
                                     (['single', 'pager'].includes(nav.mode) && nav.actionPosition === 'both' ? 2 : 1);
                                 if (bars.length !== groups)
                                     throw new Error('Missing action group');
@@ -173,10 +186,22 @@ async function run() {
                                     for (const button of bar.querySelectorAll('[data-action]')) button.click();
                                     if (JSON.stringify(actions) !== JSON.stringify(expected)) throw new Error('Wrong form actions');
                                 }
+                                if (nav.mode === 'links') {
+                                    for (const [i, panel] of view.panels.entries()) {
+                                        const expected = view.panels.map((_, index) => index + 1).filter(n => n !== i + 1);
+                                        const menus = panel.querySelectorAll('.guide-pages');
+                                        if (menus.length !== 2) throw new Error('Missing page menu');
+                                        for (const menu of menus) {
+                                            routes.length = 0;
+                                            for (const button of menu.querySelectorAll('button')) button.click();
+                                            if (JSON.stringify(routes) !== JSON.stringify(expected)) throw new Error('Wrong guide route');
+                                        }
+                                    }
+                                }
                                 routes.length = 0;
                                 for (const [index, tab] of view.tabs.entries()) {
                                     tab.click();
-                                    if (['rows', 'pager'].includes(nav.mode)) {
+                                    if (['rows', 'pager', 'links'].includes(nav.mode)) {
                                         if (routes[index] !== index + 1) throw new Error('Wrong route');
                                     } else if (view.index !== (index === view.panels.length ? -1 : index))
                                         throw new Error('Wrong tab');
@@ -197,7 +222,7 @@ async function run() {
                         window.previewForm = view;
                         return {pages: view.panels.length, fields: view.inputs.size, readOnly: view.readOnly};
                     }, {definition: doc, images: pictures, banner: composed ? banner : undefined,
-                        context: composed ? context : {scoring: context.scoring}});
+                        context: composed ? {...context, ...guide} : {scoring: context.scoring}});
                     if (preview && name === 'form.json') {
                         // Separate empty review screens from round-trip assertions and clinical evidence.
                         // These are layout previews with no chart endpoints or write access.

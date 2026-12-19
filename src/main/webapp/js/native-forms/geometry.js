@@ -35,6 +35,7 @@ class NativeGeometry {
         this.layout = layout;
         this.slots = new Map();
         this.calendars = new Set();
+        this.choices = new Map();
         this.keys = new Set();
         this.lists = [];
     }
@@ -156,12 +157,41 @@ class NativeGeometry {
                     this.lists.push(list);
                 }
                 break;
-            case 'reset':
-                if (!Array.isArray(n.keys) || n.keys.length === 0 || n.keys.some(k =>
-                    !['checkbox', 'radio'].includes(view.model.fields.get(k)?.type) ||
-                    view.model.fields.get(k).page !== page)) throw new Error('Invalid reset targets');
-                el = view.layout(n, page);
+            case 'catalogue': {
+                const group = view.model.context.catalogues?.find(g => g.keys[0] === n.target);
+                if (group?.page !== page || !group.choices.includes(n.code) || !n.value?.trim())
+                    throw new Error('Unbound catalogue choice');
+                if (!this.choices.has(n.target)) this.choices.set(n.target, new Map());
+                const choices = this.choices.get(n.target);
+                if (choices.has(n.code)) throw new Error('Duplicate numbered choice');
+                choices.set(n.code, n.value);
+                el = element('span', 'catalogue-choice', n.code + '. ' + n.value);
+                el.setAttribute('role', 'button');
+                if (view.readOnly) el.setAttribute('aria-disabled', 'true');
+                else {
+                    el.tabIndex = 0;
+                    el.addEventListener('click', () => view.events.catalogue(n.target, n.code));
+                    el.addEventListener('keydown', event => {
+                        if (event.isComposing || !['Enter', ' '].includes(event.key)) return;
+                        event.preventDefault();
+                        if (!event.repeat) el.click();
+                    });
+                }
+                el.dataset.catalogue = n.target;
+                el.dataset.code = n.code;
                 break;
+            }
+            case 'reset': {
+                if (!Array.isArray(n.keys) || !n.keys.length ||
+                    n.keys.some(key => view.model.fields.get(key)?.page !== page)) throw new Error('Invalid reset targets');
+                // Layout arrays are decoded independently. Bind the exact approved command
+                // so the change tracker can verify its identity before clearing answers.
+                const keys = [...view.model.resets].find(group =>
+                    group.length === n.keys.length && group.every((key, index) => n.keys[index] === key));
+                if (!keys) throw new Error('Unknown reset group');
+                el = view.layout({...n, keys}, page);
+                break;
+            }
             case 'mirror':
                 el = view.control(n.key, n, page);
                 break;

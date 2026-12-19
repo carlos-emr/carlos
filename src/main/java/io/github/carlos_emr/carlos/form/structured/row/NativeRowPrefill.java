@@ -55,6 +55,10 @@ final class NativeRowPrefill {
                 || form == NativeRowForm.LETTERHEAD
                 ? SpringUtils.getBean(ClinicDAO.class).getClinic() : null;
         var values = fresh(form, chart, clinic, LocalDate.now());
+        if (form == NativeRowForm.MENTAL_HEALTH) {
+            var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Referrer unavailable");
+            values.put("c_referredBy", text(provider.getLastName()) + ", " + text(provider.getFirstName()));
+        }
         if (form == NativeRowForm.LETTERHEAD) {
             var provider = Objects.requireNonNull(actor.getLoggedInProvider(), "Letter author unavailable");
             values.put("doc_name", "Dr. " + text(provider.getFirstName()) + " " + text(provider.getLastName()));
@@ -83,6 +87,20 @@ final class NativeRowPrefill {
                 if (form == NativeRowForm.MMSE) {
                     values.put("formDate", today.toString());
                     values.put("sex", text(chart.getSex()));
+                }
+            }
+            case MENTAL_HEALTH -> {
+                values.put("c_pName", patientName(chart));
+                values.put("c_sex", text(chart.getSex()));
+                values.put("c_homePhone", text(chart.getPhone()));
+                values.put("c_address", text(chart.getAddress()) + ", " + text(chart.getCity()) + ", "
+                        + text(chart.getProvince()) + " " + text(chart.getPostal()));
+                values.put("c_referralDate", today.toString());
+                try {
+                    LocalDate dob = LocalDate.parse(birth(chart, "-"));
+                    if (dob.getYear() >= 1000 && !dob.isAfter(today)) values.put("c_birthDate", dob.toString());
+                } catch (DateTimeException incomplete) {
+                    // Leave an incomplete chart DOB unset instead of inventing a date.
                 }
             }
             case BC_INR -> {

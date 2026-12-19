@@ -44,7 +44,8 @@ final class NativeGeometry {
             "ruled", "shaded-heading", "spaced", "spread", "stack", "subtitle", "title", "title-column", "top", "usual",
             "vertical-rules", "visit", "visits", "wide", "wide-title-column",
             "bold", "monospace", "sans", "screen-only", "underlined",
-            "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before");
+            "mint", "ivory", "blue", "no-border-left", "no-border-right", "break-before",
+            "outlined", "choice-list", "choice-block", "larger", "pale-green", "alice-blue", "cornsilk");
     private static final Set<String> RECORD_DETAILS = Set.of("clientName", "clientAddress", "clientDOB", "clientAge", "clientSex", "formDate",
             "providerName",
             "clinicName", "clinicAddress", "clinicCity", "clinicPhone", "clinicFax");
@@ -57,6 +58,7 @@ final class NativeGeometry {
             Map.entry("display", Set.of("value")), Map.entry("notice", Set.of("value")),
             Map.entry("icon", Set.of("target", "icon", "value")), Map.entry("image", Set.of("asset", "alt")),
             Map.entry("bulk", Set.of("target", "value")), Map.entry("multi", Set.of("target", "value")),
+            Map.entry("catalogue", Set.of("target", "code", "value")),
             Map.entry("provider", Set.of("target", "value")), Map.entry("sync", Set.of("value")),
             Map.entry("imports", Set.of("target")));
     private static final Pattern DIMENSION = Pattern.compile("(?:[1-9][0-9]{0,2}|[12][0-9]{3})(?:px)?|(?:[1-9][0-9]?|100)%");
@@ -96,12 +98,16 @@ final class NativeGeometry {
         validator.expectWorkflow(workflow, pager, pages.size());
         var navigation = layout.path("navigation");
         boolean routed = validateNavigation(navigation, pages.size());
-        boolean manualDates = "links".equals(navigation.path("mode").textValue())
+        boolean catalogue = pager && "catalogue".equals(navigation.path("surface").textValue());
+        check(catalogue == workflow.has("catalogues"), "Unexpected catalogue layout");
+        boolean manualDates = (pager || "links".equals(navigation.path("mode").textValue()))
                 && "text".equals(navigation.path("calendar").textValue());
         if (routed) check(workflow.path("pages").size() == pages.size(), "Unbound navigation page");
         for (int i = 0; i < pages.size(); i++) {
             var page = pages.path(i);
-            check(page.isObject() && page.size() == 1 && !page.path("items").isEmpty(), "Empty layout page");
+            check(page.isObject() && page.size() == (catalogue ? 2 : 1)
+                    && !page.path("items").isEmpty(), "Invalid layout page");
+            if (catalogue) validator.catalogues(workflow.path("catalogues"), page.path("print"), i + 1);
             if (!routed) check(navigation.path("trailingNodes").intValue() <= page.path("items").size(),
                     "Invalid footer position");
             validator.expect(workflow.path("pages").path(i), i + 1);
@@ -116,6 +122,48 @@ final class NativeGeometry {
         }
         check(validator.placed.size() == validator.fields.size(), "Layout omits clinical fields");
         check(validator.expected.equals(validator.slots), "Layout and workflow actions differ");
+    }
+
+    /** Each printed selection must resolve through its own page's numbered catalogue. */
+    private void catalogues(JsonNode catalogues, JsonNode report, int page) throws IOException {
+        check(catalogues.isArray() && !catalogues.isEmpty() && catalogues.size() <= 256
+                && report.isObject() && report.size() == 4 && report.path("details").isArray()
+                && report.path("groups").isArray() && !report.path("groups").isEmpty(), "Invalid catalogue report");
+        text(report.path("title"), 128);
+        var remaining = new HashSet<String>();
+        fields.properties().stream().filter(e -> e.getValue().path("page").intValue() == page)
+                .forEach(e -> remaining.add(e.getKey()));
+        for (var detail : report.path("details")) printedField(detail, remaining, "text");
+        printedField(report.path("comments"), remaining, "textarea");
+        int index = 0;
+        for (var group : catalogues) {
+            if (group.path("page").intValue() != page) continue;
+            var row = report.path("groups").path(index++);
+            var keys = group.path("keys");
+            var codes = group.path("choices");
+            check(row.isObject() && row.size() == 3 && keys.isArray() && !keys.isEmpty()
+                    && codes.isArray() && !codes.isEmpty() && codes.size() <= 9999, "Incomplete catalogue");
+            text(row.path("label"), 128);
+            String target = text(row.path("target"), 128);
+            check(target.equals(text(keys.path(0), 128))
+                    && text(group.path("other"), 128).equals(writableText(row.path("other"), page))
+                    && remaining.remove(row.path("other").textValue()),
+                    "Invalid printed catalogue");
+            for (var key : keys) check(remaining.remove(writableText(key, page)), "Repeated catalogue field");
+            for (var code : codes) {
+                String value = text(code, 4);
+                check(value.matches("[1-9][0-9]{0,3}") && expected.add("catalogue:" + target + ":" + value),
+                        "Invalid or duplicate catalogue choice");
+            }
+        }
+        check(index == report.path("groups").size() && remaining.isEmpty(), "Incomplete printed report");
+    }
+
+    private void printedField(JsonNode detail, Set<String> remaining, String type) throws IOException {
+        String key = text(detail.path("key"), 128);
+        text(detail.path("label"), 128);
+        check(detail.isObject() && detail.size() == 2 && remaining.remove(key)
+                && type.equals(fields.path(key).path("type").textValue()), "Invalid printed field");
     }
 
     private void expectWorkflow(JsonNode workflow, boolean pager, int pages) throws IOException {
@@ -181,12 +229,14 @@ final class NativeGeometry {
         if ("pager".equals(nav.path("mode").textValue())) {
             var labels = nav.path("labels");
             var lines = nav.path("trailingLines");
+            boolean catalogue = "catalogue".equals(nav.path("surface").textValue());
             check(nav.isObject() && nav.size() == 7 && nav.path("inset").isBoolean()
-                    && "lavender".equals(nav.path("surface").textValue())
+                    && (catalogue ? "text".equals(nav.path("calendar").textValue())
+                            : "lavender".equals(nav.path("surface").textValue()))
                     && Set.of("top", "both").contains(text(nav.path("actionPosition"), 8))
                     && labels.isArray() && labels.size() == count && lines.isArray() && lines.size() == count,
                     "Invalid page navigation");
-            text(nav.path("label"), 128);
+            if (!catalogue) text(nav.path("label"), 128);
             for (var label : labels) {
                 check(label.isObject() && label.size() == (label.has("detail") ? 2 : 1), "Unexpected label attribute");
                 text(label.path("title"), 128);
@@ -354,6 +404,11 @@ final class NativeGeometry {
                             && Set.of("tr", "td", "table", "div").contains(tag), "Invalid height group");
                     if (Set.of("br", "hr", "col").contains(tag)) check(node.path("items").isEmpty(), "Invalid child");
                     items(node.path("items"), page, depth + 1, inline);
+                }
+                case "catalogue" -> {
+                    text(node.path("value"), 128);
+                    check(slots.add("catalogue:" + text(node.path("target"), 128) + ":" + text(node.path("code"), 4)),
+                            "Duplicate catalogue choice");
                 }
                 case "reset" -> check(slots.add(resetKey(node, page)), "Repeated reset placement");
                 case "caption" -> {

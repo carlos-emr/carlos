@@ -24,7 +24,9 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import org.openpdf.text.Font;
 import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfArray;
 import org.openpdf.text.pdf.PdfContentByte;
+import org.openpdf.text.pdf.PdfName;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.PdfStamper;
 
@@ -67,7 +69,7 @@ final class NativeRowPdf {
                     List.of("mentalHealthForm42Print", "mentalHealthForm42Print_2"));
             case POSITION_HAZARD -> new Report("preview", "PositionHazardForm",
                     List.of("PositionHazardPrint_pg1", "PositionHazardPrint_pg2"));
-            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD -> null;
+            case SELF_ASSESSMENT, ALPHA, IMMUN_ALLERGY, MMSE, PALLIATIVE_CARE, PERI_MENOPAUSAL, ADF_V2, BC_INR, CHART_CHECKLIST, LETTERHEAD, MENTAL_HEALTH -> null;
         };
     }
 
@@ -90,6 +92,14 @@ final class NativeRowPdf {
         var output = new ByteArrayOutputStream();
         try (var input = resource(report.template() + ".pdf"); var reader = new PdfReader(input)) {
             if (reader.getNumberOfPages() != report.pages().size()) throw incompatible();
+            // The original BC Newborn continuation sheet has default resources but no interactive
+            // fields. ISO 32000 requires a Fields array whenever the AcroForm dictionary exists.
+            if (snapshot.form() == NativeRowForm.NEWBORN && snapshot.page() > 1) {
+                var acroForm = reader.getCatalog().getAsDict(PdfName.ACROFORM);
+                if (acroForm != null && !acroForm.contains(PdfName.FIELDS)) {
+                    acroForm.put(PdfName.FIELDS, new PdfArray());
+                }
+            }
             var seen = new HashSet<String>();
             try (var stamper = new PdfStamper(reader, output)) {
                 for (int page = 1; page <= reader.getNumberOfPages(); page++) {

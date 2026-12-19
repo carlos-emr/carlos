@@ -75,6 +75,51 @@ function projectGeometry(assets) {
     return layout.geometry;
 }
 
+// A stored route family can carry its own Questionnaire and clinical layout.
+// Verify each alternate against its own extension before loading its controls.
+function guideVariants(assets) {
+    const variants = new Map([['form.json', assets]]);
+    if (!assets.has('assets/geometry-numeric.json')) return variants;
+    const name = 'assets/numeric-pages.json';
+    const bindings = assets.get(name);
+    const workflow = assets.get('assets/workflow.json');
+    assert(bindings && assets.get('assets/questionnaire-numeric.json'), 'Missing alternate guide');
+    assert.equal(assets.get('assets/geometry.json')?.navigation.mode, 'links');
+    assert.equal(bindings.id, assets.get('form.json').id);
+    assert.equal(bindings.edition, assets.get('form.json').edition);
+    for (const [i] of bindings.pages.entries()) {
+        assert.equal(workflow.storedPages[i + 1], name);
+        assert.equal(workflow.storedPages['p' + (i + 1)], 'form.json');
+    }
+    variants.set(name, new Map([...assets,
+        ['form.json', bindings],
+        ['assets/geometry.json', assets.get('assets/geometry-numeric.json')],
+        ['assets/questionnaire.json', assets.get('assets/questionnaire-numeric.json')]
+    ]));
+    return variants;
+}
+
+function guideContext(geometry, assets) {
+    const {navigation, pages} = geometry;
+    const flow = assets.get('assets/workflow.json');
+    assert.equal(navigation.mode, 'links');
+    assert.equal(navigation.labels.length, pages.length);
+    assert.equal(assets.get('form.json').pages.length, pages.length);
+    const context = {
+        geometry, sparse: true, pageNumber: 1, pageUrls: pages.map((_, i) => '/screen/' + (i + 1)),
+        sex: 'Female', graphs: (navigation.graphLinks ?? []).map((label, i) => ({label, urlKey: 'graph' + i + 'Url'})),
+        toCentimetres: flow.toCentimetres, toKilograms: flow.toKilograms
+    };
+    if (navigation.secondary) {
+        assert.deepEqual(navigation.secondary, ['printAll', 'about']);
+        assert(assets.has(flow.reports), 'Missing print layout');
+        context.reportAction = 'preview';
+        context.introduction = assets.get(flow.introduction)?.paragraphs;
+        assert(context.introduction?.length, 'Missing introduction');
+    }
+    return context;
+}
+
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const context = {sparse: true, today: '2024-02-29', birthDate: '2024-01-31', completionActions: []};
 const synthetic = () => ({
@@ -141,6 +186,67 @@ async function mount(browser, payload, {xhr, clock = false, invalid = false, aud
         await page.close();
     };
     return {page, dialogs, submit, close};
+}
+
+async function catalogueChecks(browser) {
+    const fields = {};
+    const catalogues = [], panels = [], pages = [];
+    const labels = [{title: 'Review'}, {title: 'Plan'}];
+    for (const page of [1, 2]) {
+        const keys = ['first' + page, 'second' + page, 'third' + page];
+        const target = keys[0], other = 'other' + page, date = 'date' + page, notes = 'notes' + page;
+        const choices = ['1', '2'];
+        catalogues.push({page, keys, other, choices});
+        const items = [...keys, other, date, notes].map(key => ({kind: 'field', key}));
+        for (const {key} of items) fields[key] = {page, type: 'text'};
+        Object.assign(fields[date], {valueType: 'date', dateFormat: 'yyyy/mm/dd'});
+        fields[notes].type = 'textarea';
+        panels.push({label: labels[page - 1].title, items});
+        const buttons = choices.map(code => ({kind: 'catalogue', code, target, value: 'Item ' + code}));
+        pages.push({items: [...items, ...buttons], print: {title: labels[page - 1].title,
+            details: [{key: date, label: 'Date'}], groups: [{label: 'Choices', target, other}],
+            comments: {key: notes, label: 'Comments'}}});
+    }
+    const payload = {
+        definition: {schema: 2, id: 'record', edition: 'legacy', locale: 'en', profile: 'simple',
+            title: 'Review', license: 'LicenseRef-Clinical-Instrument-Review', fields,
+            pages: panels, actions: ['save', 'saveExit', 'exit', 'browserPrint']},
+        context: {...context, pageNumber: 1, pageUrls: ['/one', '/two'], catalogues, reportAction: 'catalogue',
+            rosterWarning: 'Check roster', initialAnswers: {date1: '2024/02/29'},
+            geometry: {format: 1, navigation: {mode: 'pager', surface: 'catalogue', calendar: 'text',
+                actionPosition: 'both', labels, inset: false, trailingLines: [0, 0]}, pages}},
+        record: {first1: '1', third1: '1', other1: 'Review <b> & Ω', notes1: 'First\nSecond'}, images: {}, readOnly: false
+    };
+    const {page, dialogs, submit, close} = await mount(browser, payload);
+    assert.deepEqual(dialogs, ['Check roster']);
+    const second = page.locator('#item-second1');
+    const choice = page.locator('[data-catalogue=first1][data-code="2"]');
+    await choice.press('Enter');
+    assert.equal(await second.inputValue(), '2');
+    await choice.click();
+    assert.match(dialogs.at(-1), /filled/);
+    for (const [code, action] of [['0', 'save'], ['x', 'browserPrint'], ['3', 'saveExit']]) {
+        await second.fill(code);
+        assert.equal(await submit('[data-action=' + action + ']'), undefined);
+        assert.match(dialogs.at(-1), /listed number/);
+        assert(await second.evaluate(n => document.activeElement === n));
+    }
+    await second.fill('2');
+    const [preview] = await Promise.all([page.waitForEvent('popup'), submit('[data-action=browserPrint]')]);
+    assert.deepEqual(await preview.locator('li b').allTextContents(), ['Item 1', 'Item 2', 'Item 1']);
+    assert.deepEqual(await preview.locator('article p').allTextContents(), ['Other: Review <b> & Ω', 'First\nSecond']);
+    await preview.close();
+    assert.equal(await page.evaluate(() => window.posts.length), 0);
+    assert.deepEqual(JSON.parse((await submit()).nativePatch), {date1: '2024/02/29', second1: '2'});
+    await close();
+    const history = await mount(browser, {...payload, readOnly: true});
+    assert.equal(await history.page.locator('#item-date1').inputValue(), '');
+    assert.equal(await history.page.locator('.catalogue-choice[aria-disabled=true]').count(), 4);
+    assert.equal(await history.page.locator('[data-action=save]').count(), 0);
+    await history.close();
+    const bad = structuredClone(payload);
+    bad.context.catalogues[0].choices.pop();
+    await (await mount(browser, bad, {invalid: true})).close();
 }
 
 async function labRowChecks(browser) {
@@ -1253,6 +1359,7 @@ async function nativeBrowserChecks(browser) {
     await geometryChecks(browser);
     await documentReportChecks(browser);
     await timingChecks(browser);
+    await catalogueChecks(browser);
     await labRowChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
@@ -1280,6 +1387,8 @@ async function nativeBrowserChecks(browser) {
 module.exports = nativeBrowserChecks;
 module.exports.mount = mount;
 module.exports.projectGeometry = projectGeometry;
+module.exports.guideVariants = guideVariants;
+module.exports.guideContext = guideContext;
 module.exports.syntheticRowDetails = Object.freeze({
     clientAge: '25 years', clientSex: 'F', formDate: '2026/03/01',
     clientName: 'Synthetic client', clientAddress: 'Client address', clientDOB: '2010/01/31',

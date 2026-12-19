@@ -483,8 +483,8 @@ body:has(#sheet.guide-links) {
 #sheet.visit-grid.guide-links .form-grid .gl-body {
     & img.tick {width:20px;height:15px}
     & td.gl-inline:has(> :is(input,img.tick):only-child) {line-height:0}
-    & td:not(.gl-column):has(>small) {line-height:0}
-    & td:not(.gl-column):has(>small)>:is(small,span) {line-height:normal}
+    & td:not(.gl-column):has(> small:not(.native-counter)) {line-height:0}
+    & td:not(.gl-column):has(> small:not(.native-counter))>:is(small,span) {line-height:normal}
 }
 
 form:has(>#sheet.guide-links) {margin-bottom:1em}
@@ -492,4 +492,55 @@ form:has(>#sheet.guide-links) {margin-bottom:1em}
 @media print {
     #sheet.visit-grid.guide-links .guide-actions { display:none }
     #sheet.visit-grid.guide-links .form-grid[hidden] { display:none !important }
+}
+
+#sheet.single-page[data-surface=catalogue] {
+    font: x-small Verdana, Helvetica, sans-serif;
+    margin-bottom: 1rem;
+    & .form-grid table {font: inherit; border-color: #999}
+    & .form-grid th {font-size: small}
+    & .form-grid table[border="1"] > tbody > tr > :is(td,th) {border-color: #999}
+    & .form-grid .gl-larger {font-size: larger}
+    & .form-grid small {font-size: smaller}
+    & .form-grid table[cellpadding="2"] > tbody > tr > :is(td,th) {padding: 2px}
+    & .form-grid table.gl-outlined {border: 2px solid #999}
+    & .form-grid .gl-pale-green {background-color: #e0eee0}
+    & .form-grid .gl-alice-blue {background-color: aliceblue}
+    & .form-grid .gl-cornsilk {background-color: cornsilk}
+    & .form-grid .gl-choice-list {font-size: 8pt}
+    & .form-grid :is(.gl-choice-list, .gl-choice-block)::first-line {
+        text-decoration: underline;
+        font-weight: bold;
+        font-size: 9pt;
+    }
+    & .form-grid :is(input, textarea) {box-sizing: border-box}
+    & .form-grid textarea {overflow: auto; vertical-align: top}
+    & .form-grid .catalogue-choice, & .record-link {
+        all: unset;
+        color: #0000ee;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+    & .form-grid .catalogue-choice[aria-disabled=true] {color: #555; cursor: default}
+    & .form-grid .catalogue-choice:focus-visible, & .record-link:focus-visible {outline: 2px solid currentColor}
+    & .native-actions {background-color: #bbb; padding: 8px 3px; width: 940px; gap: .278125em}
+    & .native-actions .native-button {width: 100px}
+    & .record-pages {margin-inline-start: auto; text-align: right}
+    & .record-link {font-size: 12pt}
+}
+.native-catalogue-report {
+    margin: 0;
+    font: x-small Verdana, Helvetica, sans-serif;
+    & nav {padding: 8px 3px; width: 940px; background: #bbb}
+    & button {width: 100px; margin-right: .278125em}
+    & article {padding: 5px; overflow-wrap: anywhere}
+    & h1 {font-size: medium; margin-top: 0}
+    & th, & td {font: inherit; text-align: left; padding: 5px}
+    & section {break-inside: avoid}
+    & h2 {font-size: 9pt; text-decoration: underline}
+    & ol {padding-left: 2em; margin: 0}
+    & p, & td {white-space: pre-wrap}
+    @media print {
+        & nav {display: none}
+    }
 }
