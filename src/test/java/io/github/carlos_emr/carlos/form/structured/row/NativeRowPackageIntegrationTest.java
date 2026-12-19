@@ -74,6 +74,24 @@ class NativeRowPackageIntegrationTest {
                         real.digest(), real.title(), real.json(), modified, null, real.views());
                 assertThrows(IOException.class, () -> adapter.verify(swapped));
             }
+            if (form.birth()) {
+                var row = new HashMap<String, String>();
+                form.columns.keySet().forEach(key -> row.put(key, null));
+                row.put("demographic_no", "8");
+                var original = new NativeRowSnapshot(form, 8, 0, 0, row, java.util.Map.of());
+                for (int slot = 1; slot <= 5; slot++) {
+                    String key = "birTimeDate" + slot;
+                    var next = original.apply(bindings, java.util.Map.of(key, "2024-02-29"), "42");
+                    var reopened = new NativeRowSnapshot(form, 8, 0, 0, next, java.util.Map.of()).opening();
+                    assertFalse(reopened.issues().containsKey(key), key);
+                    assertEquals("2024-02-29", reopened.values().columns().get(key));
+                    next.put(key, "2025-02-29");
+                    assertTrue(new NativeRowSnapshot(form, 8, 0, 0, next, java.util.Map.of())
+                            .opening().issues().containsKey(key), key);
+                    assertThrows(IllegalArgumentException.class,
+                            () -> original.apply(bindings, java.util.Map.of(key, "2025-02-29"), "42"));
+                }
+            }
             if (form == NativeRowForm.CHART_CHECKLIST) {
                 var row = new HashMap<String, String>();
                 form.columns.keySet().forEach(k -> row.put(k, null));

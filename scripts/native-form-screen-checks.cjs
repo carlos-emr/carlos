@@ -562,6 +562,43 @@ async function guideHistoryChecks(browser, data, total) {
     }
 }
 
+// Exercise the real dispatch and change tracker. A matching action label or
+// an unselected group does not prove a secondary action or reset works.
+async function verifyGuideActions(browser, data) {
+    const {geometry, pageNumber} = data.context;
+    const groups = components(geometry.pages[pageNumber - 1]).filter(node => node.kind === 'reset');
+    const requests = [];
+    const {page, close} = await mount(browser, data, {xhr: route => {
+        requests.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
+        return route.fulfill({status: 200, contentType: 'application/pdf', body: '%PDF-1.7\nsynthetic\n%%EOF'});
+    }});
+    try {
+        await page.evaluate(({pageNumber, groups}) => {
+            window.open = () => null;
+            const buttons = document.getElementById('native-page-' + pageNumber).querySelectorAll('.group-reset');
+            if (buttons.length !== groups.length) throw new Error('Incomplete reset controls');
+            for (const [index, button] of buttons.entries()) {
+                const inputs = groups[index].keys.map(key => document.getElementById('item-' + key));
+                inputs[0].click();
+                if (!inputs[0].checked) throw new Error('Cannot select a resettable answer');
+                button.click();
+                if (inputs.some(input => input.checked)) throw new Error('Guide reset did not clear its answers');
+            }
+        }, {pageNumber, groups});
+        await page.locator('[data-action="about"]:visible').last().click();
+        assert(await page.locator('#introduction').isVisible());
+        await page.locator('#introduction').evaluate(dialog => dialog.close());
+        await page.locator('[data-action="printAll"]:visible').last().click();
+        await page.waitForFunction(() => document.getElementById('status').textContent.includes('PDF ready'));
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].submit, 'previewall');
+        const patch = JSON.parse(requests[0].nativePatch);
+        for (const {keys} of groups) for (const key of keys) assert.equal(patch[key], false, key);
+    } finally {
+        await close();
+    }
+}
+
 async function run(dirs) {
     assert(dirs.length, 'Pass one or more installed native package directories');
     for (const bad of ['type="text/javascript">', '<script>', '<% request', '<fmt:message />', '${key}', 'onclick="call()"'])
@@ -573,6 +610,8 @@ async function run(dirs) {
             const {definition} = screens[0];
             const checks = [];
             for (const data of screens) {
+                const nav = data.context.geometry?.navigation;
+                if (nav?.mode === 'links' && nav.secondary) await verifyGuideActions(browser, data);
                 const {page, close} = await mount(browser, data, {audit: true});
                 try {
                     for (let index = 0; index < definition.pages.length; index++) {

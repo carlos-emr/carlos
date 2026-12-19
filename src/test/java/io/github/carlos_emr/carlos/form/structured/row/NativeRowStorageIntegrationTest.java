@@ -36,8 +36,9 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Separate in-memory database per case. All definitions are trusted host contracts. */
+@Tag("integration")
 @Tag("form")
-class NativeRowStorageUnitTest {
+class NativeRowStorageIntegrationTest {
     private static String definition(NativeRowForm form, NativeRowForm.Column column) {
         if (column.name().equals(form.primary)) return column.quoted() + " INT AUTO_INCREMENT PRIMARY KEY";
         String type = switch (column.type()) {

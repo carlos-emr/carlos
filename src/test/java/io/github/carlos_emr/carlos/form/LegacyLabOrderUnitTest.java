@@ -60,6 +60,23 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
+    void vitaminDCoverageIsAPatientDecisionEvenWhenAClinicPresetSpecifiesIt() {
+        for (String field : List.of("vitd_insured", "vitd_uninsured")) {
+            when(dao.findActiveByLabType(field)).thenReturn(List.of(
+                    new Row(field, "checked"), new Row("b_vitaminB12", "checked")));
+            var order = new LegacyLabOrder("LabReq10", 0, new Properties(), false, false, field, dao);
+            assertThat(order.values()).doesNotContainKeys("vitd_insured", "vitd_uninsured")
+                    .containsEntry("b_vitaminB12", "checked='checked'");
+            assertThat(order.warnings()).singleElement().asString().contains("Vitamin D", "coverage manually");
+            var history = new Properties();
+            history.setProperty(field, "checked='checked'");
+            var saved = new LegacyLabOrder("LabReq10", 3, history, false, false, field, dao);
+            assertThat(saved.values()).containsExactlyEntriesOf(history);
+            assertThat(saved.warnings()).isEmpty();
+        }
+    }
+
+    @Test
     void appliesAllOntarioLabPresetsToNewOrdersWithoutDiscardingConflicts() throws IOException {
         String sql = Files.readString(Path.of("database/mysql/migration/on/V1.0.2__on_data.sql"));
         int start = sql.indexOf("INSERT INTO `frm_labreq_preset` VALUES");

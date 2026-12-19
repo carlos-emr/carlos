@@ -39,8 +39,9 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@Tag("integration")
 @Tag("form")
-class NativeInrLabsUnitTest {
+class NativeInrLabsIntegrationTest {
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private final SecurityInfoManager access = mock(SecurityInfoManager.class);
     private final Map<String, String> row = new HashMap<>();
@@ -48,7 +49,7 @@ class NativeInrLabsUnitTest {
 
     @BeforeEach
     void install() throws SQLException {
-        db = NativeRowStorageUnitTest.database();
+        db = NativeRowStorageIntegrationTest.database();
         try (var query = db.createStatement()) {
             query.execute("CREATE TABLE patientLabRouting (demographic_no INT, lab_no INT, lab_type CHAR(3))");
             query.execute("CREATE TABLE hl7_pid (pid_id INT PRIMARY KEY, message_id INT)");
@@ -164,7 +165,7 @@ class NativeInrLabsUnitTest {
     void changedObservationInvalidatesAnOpenDraftWithoutSendingLaboratoryIds() throws SQLException {
         observation(71, 101, "INR", "2024-01-05 08:00:00", "2.4", "F");
         var form = NativeRowForm.BC_INR;
-        var before = NativeRowStorageUnitTest.imported(form);
+        var before = NativeRowStorageIntegrationTest.imported(form);
         before.put(form.primary, "7");
         var snapshot = new NativeRowSnapshot(form, 22, 7, 7, before, Map.of(), false, false, Map.of(), 1, load());
         var projected = snapshot.opening().context().get("labSuggestions");

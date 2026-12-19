@@ -43,6 +43,7 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
@@ -56,8 +57,9 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /** Exercise both historical route families against the complete, same-width in-memory table. */
+@Tag("integration")
 @Tag("form")
-class NativeVisitRowUnitTest {
+class NativeVisitRowIntegrationTest {
     private static final int PATIENT = 22;
     private static final NativeVisitTable TABLE = NativeVisitTable.ORIGINAL;
 
@@ -95,7 +97,7 @@ class NativeVisitRowUnitTest {
         try (var statement = db.createStatement()) {
             statement.execute("CREATE TABLE demographic (demographic_no INTEGER PRIMARY KEY)");
             statement.execute("INSERT INTO demographic VALUES (22), (23)");
-            var ddl = TABLE.schema.columns().values().stream().map(NativeVisitRowUnitTest::ddl)
+            var ddl = TABLE.schema.columns().values().stream().map(NativeVisitRowIntegrationTest::ddl)
                     .collect(Collectors.joining(","));
             statement.execute("CREATE TABLE formRourke (" + ddl + ")");
         }
@@ -219,6 +221,35 @@ class NativeVisitRowUnitTest {
     }
 
     @Test
+    void protectedLongNameMatchesDisplayStorageAndFingerprintEvenWithSupplementaryCharacters() {
+        var chart = chart(PATIENT);
+        var family = "A".repeat(50);
+        String given = "B".repeat(6) + "𐐀" + "C".repeat(42);
+        String full = family + ", " + given;
+        when(chart.getLastName()).thenReturn(family);
+        when(chart.getFirstName()).thenReturn(given);
+        var four = NativeVisitTable.FOUR_GUIDE;
+        var today = LocalDate.of(2026, 1, 1);
+        var first = new NativeVisitSnapshot(four, four.pages.getFirst(), PATIENT, 0, 0,
+                NativeVisitSnapshot.fresh(four, chart, today), "Female");
+        var bindings = new FormBindings("rourke-2006", "2006", List.of(
+                new Field("c_pName", Kind.TEXT, 1, true, null, List.of())), List.of());
+        String projected = family + ", " + "B".repeat(6) + "𐐀…";
+        var opened = first.opening(bindings);
+        assertEquals(projected, opened.values().columns().get("c_pName"));
+        var candidate = first.forEdit(opened.fingerprint()).apply(bindings, Map.of(), "18");
+        assertEquals(projected, candidate.get("c_pName"));
+        assertTrue(four.schema.columns().get("c_pName").fits(projected));
+        assertEquals(full, NativeVisitSnapshot.storedName(TABLE, full));
+        String exact = "é".repeat(60);
+        assertEquals(exact, NativeVisitSnapshot.storedName(four, exact));
+        when(chart.getFirstName()).thenReturn(given.substring(0, given.length() - 1) + "D");
+        var changed = new NativeVisitSnapshot(four, four.pages.getFirst(), PATIENT, 0, 0,
+                NativeVisitSnapshot.fresh(four, chart, today), "Female");
+        assertThrows(ConcurrentModificationException.class, () -> changed.forEdit(opened.fingerprint()));
+    }
+
+    @Test
     void registeredAdapterBindsOnlyTheApprovedPagesAndHistoricalAliases() throws Exception {
         var entry = definition(TABLE.entry);
         var adapter = assertInstanceOf(NativeVisitRowAdapter.class, entry.adapter());
@@ -275,10 +306,19 @@ class NativeVisitRowUnitTest {
             assertEquals("Female", fresh.context().get("sex"));
             var patch = Map.of("c_birthRemarks", "Birth note");
             assertThrows(IllegalStateException.class, () -> adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch));
-            int created = transaction.execute(_ -> adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch));
+            var yesterday = LocalDate.now().minusDays(1);
+            var beforeMidnight = new NativeVisitSnapshot(TABLE, first.view(), PATIENT, 0, 0,
+                    NativeVisitSnapshot.fresh(TABLE, chart(PATIENT), yesterday), "Female").opening(first.bindings());
+            assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, first, PATIENT, 0, "not-a-date:invalid", patch)));
+            int created = transaction.execute(_ ->
+                    adapter.save(actor, first, PATIENT, 0, beforeMidnight.fingerprint(), patch));
+            assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, first, PATIENT, 0, fresh.fingerprint(), patch)));
             var store = new NativeRowStore(db, TABLE.schema);
             var birth = store.read(PATIENT, created, false);
             assertEquals("Birth note", birth.get("c_birthRemarks"));
+            assertEquals(yesterday.toString(), birth.get("formCreated"));
             assertEquals("18", birth.get("provider_no"));
             assertEquals("2020-02-29", birth.get("c_birthDate"));
             assertThrows(SecurityException.class, () -> adapter.open(actor, first, 23, created, first.view()));
@@ -308,6 +348,12 @@ class NativeVisitRowUnitTest {
             assertEquals("2", revision.get("p1_hib2m"));
             assertEquals(original, store.read(PATIENT, old, false));
             assertEquals(birth, store.read(PATIENT, created, false));
+            var superseded = adapter.open(actor, last, PATIENT, old, last.view());
+            assertTrue(superseded.readOnly());
+            assertFalse(adapter.open(actor, last, PATIENT, saved, last.view()).readOnly());
+            assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
+                    adapter.save(actor, last, PATIENT, old, superseded.fingerprint(), edit)));
+            assertEquals(revision, store.read(PATIENT, saved, false));
             assertThrows(ConcurrentModificationException.class, () -> transaction.execute(_ ->
                     adapter.save(actor, last, PATIENT, old, historical.fingerprint(), edit)));
             assertEquals(saved, latest(actor));

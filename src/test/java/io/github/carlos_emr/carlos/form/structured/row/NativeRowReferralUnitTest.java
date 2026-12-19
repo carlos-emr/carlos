@@ -123,6 +123,16 @@ class NativeRowReferralUnitTest {
         assertThrows(IllegalArgumentException.class, () ->
                 NativeRowReferral.validateSelection(CODE, true, _ -> List.of()));
         NativeRowReferral.validateSelection(CODE, true, _ -> List.of(match()));
+        NativeRowReferral.validateSelection("1234", true, _ -> List.of(match()));
+        var unpadded = match();
+        unpadded.setReferralNo("1234");
+        NativeRowReferral.validateSelection(CODE, true, _ -> List.of(unpadded));
+        assertEquals(NativeRowReferral.spellings(CODE), NativeRowReferral.spellings("1234"));
+        assertTrue(NativeRowReferral.spellings(CODE).contains("0000001234"));
+        assertThrows(IllegalArgumentException.class, () -> NativeRowReferral.validateSelection(
+                CODE, true, _ -> List.of(unpadded, match())));
+        assertThrows(IllegalArgumentException.class, () -> NativeRowReferral.validateSelection(
+                "1235", true, _ -> List.of(match())));
     }
 
     @Test

@@ -42,6 +42,29 @@ class NativeRowPdfUnitTest {
         return new NativeRowSnapshot(form, 19, 7, 8, row, NativeRowPrefill.details(form, row));
     }
 
+    @Test
+    void longCounselingNotesContinueWithoutLosingOrRepeatingLines() throws IOException {
+        StringBuilder note = new StringBuilder();
+        for (int i = 0; i < 900; i++) {
+            note.append("Segment").append(1000 + i).append(" complete counseling record line.\n");
+        }
+        var snapshot = data(NativeRowForm.COUNSELING, Map.of("comments", note.toString()));
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(snapshot))) {
+            assertTrue(pdf.getNumberOfPages() > 2);
+            String output = new PDFTextStripper().getText(pdf);
+            assertTrue(output.contains("Continued on page 2"));
+            assertTrue(output.contains("Chart 19"));
+            int previous = -1;
+            for (int i = 0; i < 900; i++) {
+                String token = "Segment" + (1000 + i);
+                int position = output.indexOf(token);
+                assertTrue(position > previous, token);
+                assertEquals(position, output.lastIndexOf(token));
+                previous = position;
+            }
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(value = NativeRowForm.class,
             names = {"MENTAL_1", "MENTAL_14", "MENTAL_42", "COUNSELING", "POSITION_HAZARD", "BIRTH", "BIRTH_2008"})

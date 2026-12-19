@@ -34,19 +34,33 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDate;
-import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** Explicit native page groups sharing a patient-owned, append-only visit row. */
+/**
+ * Connects one registered visit guide to its patient-owned, append-only clinical table.
+ * All routes in a guide share the same revision chain, including alternate historical layouts.
+ *
+ * @since 2026-12-19
+ */
 public final class NativeVisitRowAdapter implements NativeFormAdapter {
     private final NativeVisitTable table;
 
     private NativeVisitRowAdapter(NativeVisitTable table) { this.table = table; }
 
+    /**
+     * Select the original, undated three-page guide.
+     *
+     * @return the adapter for both its default and numeric page routes
+     */
     public static NativeVisitRowAdapter original() { return new NativeVisitRowAdapter(NativeVisitTable.ORIGINAL); }
+    /**
+     * Select the four-page 2006 guide.
+     *
+     * @return the adapter for the guide and its individual page reports
+     */
     public static NativeVisitRowAdapter fourGuide() { return new NativeVisitRowAdapter(NativeVisitTable.FOUR_GUIDE); }
 
     @Override public String family() { return "native-visit-row"; }
@@ -77,6 +91,14 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         return table.schema.table().equals(name) && table.formClass.equals(formClass) && table.routes.contains(view);
     }
 
+    /**
+     * Bind a verified guide to the selected family of routes. Numeric routes use the alternate
+     * answer definitions and layout together, preserving the original clinical table and release.
+     *
+     * @param d installed definition for the requested route
+     * @return a definition with ordered navigation targets for this route family only
+     * @throws IOException if the routes differ from the registered order or alternate assets are unavailable
+     */
     @Override public Definition bindViews(Definition d) throws IOException {
         if (!table.routes.equals(d.views())) throw new IOException("Incomplete or reordered visit routes");
         boolean numeric = table.alternate.contains(d.view());
@@ -94,6 +116,17 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
                 d.title(), json, assets, d.unmarked(), numeric ? table.alternate : table.pages);
     }
 
+    /**
+     * Resolve the guide entry to its saved page or the first page of a new guide.
+     * An explicit page route always takes precedence.
+     *
+     * @param actor authenticated clinician
+     * @param d installed definition
+     * @param patient chart number
+     * @param source saved revision or zero for a new visit
+     * @return a registered clinical page
+     * @throws SecurityException if the saved visit or chart is inaccessible
+     */
     @Override public String initialView(LoggedInInfo actor, Definition d, int patient, int source) {
         if (!table.entry.equals(d.view())) return d.view();
         if (source == 0) return table.pages.getFirst();
@@ -101,6 +134,12 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
                 (_, snapshot) -> table.page(snapshot.raw().get("c_lastVisited")));
     }
 
+    /**
+     * Check the field, navigation, report and physical storage contracts against the selected edition.
+     *
+     * @param d definition bound to its ordered clinical pages
+     * @throws IOException if a required contract does not match
+     */
     @Override public void verify(Definition d) throws IOException {
         boolean numeric = table.alternate.contains(d.view());
         table.validate(d.bindings(), numeric);
@@ -126,6 +165,18 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         NativeRowContract.visitStorage(d.bindings().id(), table.schema, d.asset("assets/storage.json"));
     }
 
+    /**
+     * Open one mounted page against a consistent chart and record. Superseded revisions are read-only.
+     *
+     * @param actor authenticated clinician
+     * @param d definition bound to the selected page
+     * @param patient chart number
+     * @param source saved revision or zero for a new visit
+     * @param view requested route, which must match the mounted definition
+     * @return the displayed values, contextual warnings and server-side editor version
+     * @throws IOException if the route is not a mounted clinical page
+     * @throws SecurityException if chart or record access is denied
+     */
     @Override public Opening open(LoggedInInfo actor, Definition d, int patient, int source, String view) throws IOException {
         if (!d.view().equals(view) || !d.views().contains(view)) throw new IOException("Not a mounted visit page");
         return transact(actor, d, patient, source, false, (_, snapshot) -> {
@@ -134,13 +185,25 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         });
     }
 
+    /**
+     * Append the mounted page's authorized edits in the caller's ledger transaction.
+     * If the source has been superseded or its opening no longer matches, reopen the latest visit.
+     *
+     * @param actor authenticated clinician
+     * @param d definition bound to the selected page
+     * @param patient chart number
+     * @param source saved revision or zero for a new visit
+     * @param fingerprint server-held version from the opening
+     * @param posted submitted answer changes and allowed headers
+     * @return ID of the appended revision
+     * @throws java.util.ConcurrentModificationException if the chart or current revision changed
+     * @throws SecurityException if the chart is inaccessible or the actor may not write
+     * @throws IllegalArgumentException if an answer is invalid or outside the selected page
+     */
     @Override public int save(LoggedInInfo actor, Definition d, int patient, int source,
                               String fingerprint, Map<String, String> posted) {
         return transact(actor, d, patient, source, true, (store, snapshot) -> {
-            if (!snapshot.fingerprint().equals(fingerprint)) {
-                throw new ConcurrentModificationException("The visit or chart has changed");
-            }
-            var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
+            var candidate = snapshot.forEdit(fingerprint).apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return store.append(patient, snapshot.latest(), candidate);
         });
     }
@@ -159,10 +222,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
         String command = posted.get("submit");
         if (!supportsPrint(d.view(), command)) throw new IllegalArgumentException("Preview unavailable");
         var staged = transact(actor, d, patient, source, false, (_, snapshot) -> {
-            if (!snapshot.fingerprint().equals(fingerprint)) {
-                throw new ConcurrentModificationException("The visit or chart has changed");
-            }
-            var candidate = snapshot.apply(d.bindings(), posted, actor.getLoggedInProviderNo());
+            var candidate = snapshot.forEdit(fingerprint).apply(d.bindings(), posted, actor.getLoggedInProviderNo());
             return new NativeVisitSnapshot(table, snapshot.view(), patient, source, snapshot.latest(), candidate, snapshot.sex());
         });
         return NativeVisitPdf.render(d, staged, "previewall".equals(command));
@@ -264,7 +324,7 @@ public final class NativeVisitRowAdapter implements NativeFormAdapter {
             boolean mismatch = false;
             if (table == NativeVisitTable.FOUR_GUIDE && source > 0) {
                 var current = NativeVisitSnapshot.fresh(table, chart, LocalDate.now());
-                mismatch = !Objects.equals(current.get("c_pName"), raw.get("c_pName"))
+                mismatch = !Objects.equals(NativeVisitSnapshot.storedName(table, current.get("c_pName")), raw.get("c_pName"))
                         || !Objects.equals(current.get("c_birthDate"), raw.get("c_birthDate"));
             }
             var snapshot = new NativeVisitSnapshot(table, d.view(), patient, source, latest, raw, sex, mismatch);

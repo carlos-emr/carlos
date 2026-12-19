@@ -107,7 +107,7 @@ final class NativeRowPdf {
             }
             var seen = new HashSet<String>();
             try (var stamper = new PdfStamper(reader, output)) {
-                for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                for (int page = 1; page <= report.pages().size(); page++) {
                     var size = reader.getPageSize(page);
                     boolean originalBirth = snapshot.form() == NativeRowForm.BIRTH || snapshot.form() == NativeRowForm.NEWBORN;
                     if (Math.abs(size.getWidth() - (originalBirth ? 609.67f : 612f)) > .01f
@@ -147,7 +147,7 @@ final class NativeRowPdf {
                         if (column == null && snapshot.form() == NativeRowForm.BIRTH_2008
                                 && NativeRowForm.BIRTH.controls.containsKey(key)) continue;
                         if (column == null || !seen.add(key)) throw incompatible();
-                        draw(canvas, snapshot, column, spec, size.getHeight());
+                        draw(stamper, canvas, snapshot, column, spec, size.getHeight());
                     }
                 }
             }
@@ -193,7 +193,7 @@ final class NativeRowPdf {
                 Float.parseFloat(spec[1]), height - Float.parseFloat(spec[2]), 0);
     }
 
-    private static void draw(PdfContentByte canvas, NativeRowSnapshot snapshot,
+    private static void draw(PdfStamper stamper, PdfContentByte canvas, NativeRowSnapshot snapshot,
                              NativeRowForm.Column column, String[] spec, float height) throws IOException {
         boolean rightAligned = "right".equals(spec[0]) && snapshot.form().birth();
         if (spec.length != 6 && spec.length != 7 && spec.length != 8 && spec.length != 10
@@ -227,7 +227,10 @@ final class NativeRowPdf {
         var base = PdfFonts.createFont(face, dingbat ? BaseFont.ZAPFDINGBATS : BaseFont.CP1252,
                 BaseFont.NOT_EMBEDDED);
         if (column.kind() == Kind.TEXTAREA) {
-            if (spec.length == 10) {
+            if (snapshot.form() == NativeRowForm.COUNSELING && "comments".equals(key)) {
+                if (spec.length != 10) throw incompatible();
+                counseling(stamper, canvas, snapshot, value, new Font(base, size), x, y, Float.parseFloat(spec[7]));
+            } else if (spec.length == 10) {
                 paragraph(canvas, value, new Font(base, size), x, y, Math.min(601, Float.parseFloat(spec[7])),
                         Math.max(12, height - Float.parseFloat(spec[8])), Float.parseFloat(spec[9]));
             } else if (snapshot.form() == NativeRowForm.NEWBORN_2008) {
@@ -275,6 +278,27 @@ final class NativeRowPdf {
         }
         PdfFonts.showTextAligned(canvas, rightAligned ? PdfContentByte.ALIGN_RIGHT : PdfContentByte.ALIGN_LEFT,
                 value, new Font(base, size), x, y, 0);
+    }
+
+    /** Preserve the native first page and carry the same text cursor across additional sheets. */
+    private static void counseling(PdfStamper stamper, PdfContentByte canvas, NativeRowSnapshot snapshot,
+                                   String value, Font font, float x, float top, float right) throws IOException {
+        var text = new ColumnText(canvas);
+        text.setText(PdfFonts.phrase(12, value, font));
+        text.setSimpleColumn(x, 30, right, top, 9, PdfContentByte.ALIGN_LEFT);
+        int page = 1;
+        while (ColumnText.hasMoreText(text.go())) {
+            if (text.getLinesWritten() == 0) throw overflow();
+            PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_RIGHT, "Continued on page " + (page + 1),
+                    font, right, 16, 0);
+            stamper.insertPage(++page, org.openpdf.text.PageSize.LETTER);
+            canvas = stamper.getOverContent(page);
+            PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT,
+                    "Counseling note  /  Chart " + snapshot.patient() + "  /  Record " + snapshot.source()
+                            + "  /  Page " + page, font, x, 754, 0);
+            text.setCanvas(canvas);
+            text.setSimpleColumn(x, 30, right, 732, 9, PdfContentByte.ALIGN_LEFT);
+        }
     }
 
     private static void paragraph(PdfContentByte canvas, String value, Font font, float x, float top,

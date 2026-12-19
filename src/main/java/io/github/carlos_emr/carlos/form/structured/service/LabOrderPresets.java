@@ -78,7 +78,10 @@ public final class LabOrderPresets {
             choices.forEach((key, values) -> {
                 Kind kind = controls.get(key);
                 String value = values.iterator().next();
-                if (kind == null) {
+                if (key.equals("vitd_insured") || key.equals("vitd_uninsured")) {
+                    // Both choices make an eligibility or payment declaration for the individual patient.
+                    warnings.add("A preset requested Vitamin D testing. Review eligibility and choose coverage manually.");
+                } else if (kind == null) {
                     warnings.add("This edition cannot apply the preset field " + key + ".");
                 } else if (values.size() != 1) {
                     warnings.add("Conflicting defaults for " + label(key) + " (“" + String.join("” and “", values)

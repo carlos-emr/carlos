@@ -35,12 +35,13 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageUnitTest.*;
+import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@Tag("integration")
 @Tag("form")
-class NativeAnnualWorkflowUnitTest {
+class NativeAnnualWorkflowIntegrationTest {
     private static final LocalDate TODAY = LocalDate.of(2024, 2, 29);
 
     private static NativeRowSnapshot open(NativeRowForm form, Map<String, String> row, int source, int page, String sex) {

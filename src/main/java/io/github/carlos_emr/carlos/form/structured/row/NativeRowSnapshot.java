@@ -149,7 +149,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
                 if (form.dates.containsKey(key) && shown != null && !shown.isEmpty()
-                        && date(shown, form.dates.get(key), form.maxYear()) == null) {
+                        && date(shown, iso(shown) ? "year-first" : form.dates.get(key), form.maxYear()) == null) {
                     issues.put(key, Issue.UNRECOGNIZED.code());
                 }
             }
@@ -249,7 +249,7 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
                     // The browser date control can also post ISO. FieldValueRules has already
                     // checked the calendar bounds and year range of this typed date.
                     boolean iso = field.semantics().valueType() == FormBindings.ValueType.DATE
-                            && value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+                            && iso(value);
                     var parsed = iso ? LocalDate.parse(value) : date(value, rule, form.maxYear());
                     if (!value.isEmpty() && parsed == null) throw new IllegalArgumentException("Invalid native date");
                     // Only DATE columns are normalized. An approved date in a varchar keeps the user's spelling.
@@ -274,6 +274,10 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
             }
         }
         return candidate;
+    }
+
+    private static boolean iso(String value) {
+        return value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     }
 
     static LocalDate date(String value, String order) {

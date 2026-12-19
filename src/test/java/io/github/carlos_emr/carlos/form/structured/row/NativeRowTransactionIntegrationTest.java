@@ -41,13 +41,14 @@ import java.util.ConcurrentModificationException;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageUnitTest.*;
+import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** Exercise the Spring boundary with a real transaction manager and a private database per test. */
+@Tag("integration")
 @Tag("form")
-class NativeRowTransactionUnitTest {
+class NativeRowTransactionIntegrationTest {
     private static final NativeRowForm FORM = NativeRowForm.SELF_ASSESSMENT;
     private final LoggedInInfo actor = mock(LoggedInInfo.class);
     private final SecurityInfoManager access = mock(SecurityInfoManager.class);

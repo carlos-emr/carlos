@@ -67,6 +67,7 @@ class NativeNavigation {
             actions.className = 'guide-buttons';
             const footer = view.footer(view.model.definition.actions);
             for (const extra of spec.secondary ?? []) {
+                if (extra === 'printAll' && view.readOnly && !context.fullReportUrl) continue;
                 const labels = {about: 'About', printAll: 'Print All'};
                 if (!Object.hasOwn(labels, extra)) throw new Error('Unknown guide action');
                 const button = makeButton(labels[extra], null, () => view.events.action(extra), 'native-button');

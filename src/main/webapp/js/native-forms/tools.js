@@ -385,6 +385,7 @@ class NativeTools {
             if (found) {
                 if (!window.confirm('A matching measurement is now on the chart. Use it without adding another?'))
                     return 'review';
+                this.uncertainMeasurements.delete(identity);
                 return 'matched';
             }
             if (!window.confirm('The chart does not yet show this measurement. Verify the chart before retrying. Retry this save?'))

@@ -22,7 +22,7 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -33,22 +33,29 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
+@Tag("integration")
 @Tag("form")
-class FrmLabReqHistoryUnitTest extends CarlosUnitTestBase {
+class FrmLabReqHistoryIntegrationTest {
     private static final String NOTE = "\n  Review Δ\r\n\t";
     private static final String OTHER = "  Additional test \n";
     private static final String ADDRESS = " \nClinic\r\nUnit 3  ";
 
     @Test
     void reopensAndPrintsOnlyTheRequestedPatientsNarrativeIncludingOriginalSpacing() throws Exception {
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
-        registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
-        registerMock(ClinicDAO.class, mock(ClinicDAO.class));
         var source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:lab-history-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false");
-        registerMock(DataSource.class, source);
-        try (var db = source.getConnection(); var sql = db.createStatement()) {
+        try (var spring = mockStatic(SpringUtils.class);
+             var db = source.getConnection(); var sql = db.createStatement()) {
+            var demographics = mock(DemographicManager.class);
+            var extensions = mock(DemographicExtDao.class);
+            var clinics = mock(ClinicDAO.class);
+            spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(extensions);
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
+
             sql.execute("CREATE TABLE formLabReq(ID INT PRIMARY KEY, demographic_no INT, aci TEXT, otherTest TEXT)");
             sql.execute("""
                     CREATE TABLE formLabReq07(ID INT PRIMARY KEY, demographic_no INT, aci TEXT,

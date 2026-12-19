@@ -211,16 +211,12 @@ class FormView {
       const sheet=document.getElementById('sheet');
       const host=sheet.closest('form')??sheet;
       host.inert=true;
-      let notice=document.getElementById('status');
-      if(!notice || host.contains(notice)) {
-        notice=document.getElementById('form-image-error')??element('div','text-danger');
-        notice.id='form-image-error';
-        host.before(notice);
-      }
+      // An in-flight report can still finish. Keep the blocking error outside the
+      // inert editor and separate from its status and PDF download link.
+      const notice=document.getElementById('form-image-error')??element('div','alert alert-danger');
+      notice.id='form-image-error';
+      host.before(notice);
       notice.setAttribute('role','alert');
-      notice.classList.remove('alert-info');
-      notice.classList.add('alert-danger','text-danger');
-      notice.hidden=false;
       notice.textContent='Could not display an approved form image. Saving is blocked. Reopen the form or contact support.';
     });
     el.src=source;

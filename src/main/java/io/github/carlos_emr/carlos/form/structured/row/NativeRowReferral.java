@@ -66,14 +66,23 @@ final class NativeRowReferral {
     }
 
     static List<ProfessionalSpecialist> matches(String code) {
-        return SpringUtils.getBean(ProfessionalSpecialistDao.class).findByReferralNo(code);
+        return SpringUtils.getBean(ProfessionalSpecialistDao.class).findActiveReferralCandidates(spellings(code));
+    }
+
+    /** The referral directory stores text. The historical letter column stores a positive SQL integer. */
+    static List<String> spellings(String code) {
+        String stored = number(code);
+        if (stored == null) return List.of();
+        return java.util.stream.IntStream.rangeClosed(stored.length(), 10)
+                .mapToObj(width -> "0".repeat(width - stored.length()) + stored).toList();
     }
 
     private static ProfessionalSpecialist resolve(String code, Function<String, List<ProfessionalSpecialist>> lookup) {
         var matches = lookup.apply(code);
         if (matches == null || matches.size() != 1) return null;
         var specialist = matches.getFirst();
-        return code.equals(specialist.getReferralNo()) ? specialist : null;
+        return specialist.getReferralNo() != null && spellings(code).contains(specialist.getReferralNo())
+                ? specialist : null;
     }
 
     /** Leave the letter editable with an explicit warning if the chart referral cannot be resolved. */

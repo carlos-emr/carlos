@@ -31,7 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageUnitTest.bindings;
+import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.bindings;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("form")

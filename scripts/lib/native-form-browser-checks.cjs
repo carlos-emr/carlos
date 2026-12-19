@@ -559,6 +559,26 @@ async function documentReportChecks(browser) {
         }
         await close();
     }
+    const openViewer = await mount(browser, payload('preview'), {xhr: route => route.fulfill(pdf)});
+    await openViewer.page.evaluate(image => {
+        window.viewer = {document: {body: {}}, location: {href: 'about:blank', replace(url) { this.href = url; }}};
+        window.open = () => window.viewer;
+        document.querySelector('[data-action=browserPrint]').click();
+        // A late approved image failure must remain visible after the pending PDF completes.
+        const node = FormView.prototype.image(image, 'Approved diagram', '');
+        document.getElementById('sheet').append(node);
+        node.dispatchEvent(new Event('error'));
+    }, png);
+    const link = openViewer.page.locator('#status a[download]');
+    await link.waitFor();
+    const reportUrl = await link.getAttribute('href');
+    assert.match(reportUrl, /^blob:/);
+    assert.equal(await openViewer.page.evaluate(() => window.viewer.location.href), reportUrl);
+    assert.equal(await openViewer.page.evaluate(() => window.viewer.opener), null);
+    assert.doesNotMatch(await openViewer.page.locator('#status').textContent(), /could not open/);
+    assert(await openViewer.page.locator('#native-form').evaluate(form => form.inert));
+    assert.match(await openViewer.page.locator('#form-image-error:visible').textContent(), /Saving is blocked.*Reopen/);
+    await openViewer.close();
     const dated = payload('browser');
     Object.assign(dated.definition.fields.note, {valueType: 'date', doubleClick: 'set-today'});
     const calendar = {kind: 'icon', target: 'note', icon: 'calendar'};
@@ -1274,28 +1294,32 @@ async function delayedChartChecks(browser) {
     Object.assign(data.context, {clinicTimeZone: 'America/Toronto', birthDateUnavailable: true,
         measurementsUrl: '/measurement', demographicNo: 42, importUrl: '/import',
         imports: {note: [{method: 'history', label: 'Import history'}]}});
-    let reads = 0, saves = 0;
-    const {page, close} = await mount(browser, data, {xhr: async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.pathname === '/import') {
+    let reads = 0, saves = 0, matches = 0;
+    const {page, close} = await mount(browser, data, {
+        dismiss: text => text.startsWith('A matching measurement') && ++matches === 1,
+        xhr: async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (url.pathname === '/import') {
+                await page.evaluate(() => { document.getElementById('native-form').inert = true; });
+                return route.fulfill({json: {note: 'Late history'}});
+            }
+            if (url.searchParams.get('action') === 'getMeasurementsByType') {
+                reads++;
+                if (reads === 1) return route.fulfill({json: {'-1': 'No Results Found'}});
+                if (reads === 2) return route.abort();
+                return route.fulfill({json: {17: {dataField: '5.2', measuringInstruction: 'in kg', dateObservedLocal: '2024-03-01'}}});
+            }
+            assert.equal(url.searchParams.get('action'), 'saveMeasurement');
+            const params = new URLSearchParams(request.postData());
+            assert.equal(params.get('dateObserved'), '2024-03-01');
+            saves++;
+            if (saves === 1 || saves === 3) return route.abort();
+            if (saves === 2) return route.fulfill({json: {success: true}});
             await page.evaluate(() => { document.getElementById('native-form').inert = true; });
-            return route.fulfill({json: {note: 'Late history'}});
+            return route.fulfill({json: {success: true}});
         }
-        if (url.searchParams.get('action') === 'getMeasurementsByType') {
-            reads++;
-            if (reads === 1) return route.fulfill({json: {'-1': 'No Results Found'}});
-            if (reads === 2) return route.abort();
-            return route.fulfill({json: {17: {dataField: '5.2', measuringInstruction: 'in kg', dateObservedLocal: '2024-03-01'}}});
-        }
-        assert.equal(url.searchParams.get('action'), 'saveMeasurement');
-        const params = new URLSearchParams(request.postData());
-        assert.equal(params.get('dateObserved'), '2024-03-01');
-        saves++;
-        if (saves < 3) return route.abort();
-        await page.evaluate(() => { document.getElementById('native-form').inert = true; });
-        return route.fulfill({json: {success: true}});
-    }});
+    });
     await page.getByText(/chart birth date is missing/).waitFor();
     const note = page.getByRole('textbox', {name: 'Clinical history', exact: true});
     assert.equal(await note.inputValue(), 'Initial');
@@ -1323,16 +1347,27 @@ async function delayedChartChecks(browser) {
     await page.waitForFunction(() => !document.getElementById('measurements').inert);
     assert.equal(saves, 1, 'A failed reconciliation read must not trigger a duplicate write');
     await save.click();
+    await page.waitForFunction(() => !document.getElementById('measurements').inert);
+    assert.equal(matches, 1, 'Clinician declined the first chart match');
+    assert.equal(saves, 1, 'A declined match must not trigger another write');
+    await save.click();
     await page.locator('#measurements').waitFor({state: 'detached'});
     assert.equal(await answer.inputValue(), '5.2');
     assert.equal(saves, 1, 'Reused the matching chart entry after a lost response');
+    assert.equal(matches, 2, 'Declining a chart match preserves the reconciliation requirement');
+    await trigger.click();
+    await value.fill('5.2');
+    await save.click();
+    await page.locator('#measurements').waitFor({state: 'detached'});
+    assert.equal(saves, 2, 'An accepted chart match must not prevent a distinct later observation');
+    assert.equal(matches, 2);
     await trigger.click();
     await value.fill('6.5');
     await save.click();
     await page.getByText(/Could not confirm/).waitFor();
     await save.click();
     await page.getByText(/chart measurement was saved.*answer was not recorded/).waitFor();
-    assert.equal(saves, 3, 'A missing measurement can be retried after a successful reread and confirmation');
+    assert.equal(saves, 4, 'A missing measurement can be retried after a successful reread and confirmation');
     assert.equal(await answer.inputValue(), '5.2', 'A late chart save cannot edit a locked form');
     await close();
     console.log('PASS visible labels, chart warnings, clinic midnight, locked forms and lost measurement reply recovery');

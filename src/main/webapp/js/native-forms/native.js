@@ -97,8 +97,11 @@
         const variant = mode === 'variant';
         const confirmPage = mode === 'links' || mode === 'pager' || variant;
         const extra = mode === 'links' ? context.geometry.navigation.secondary ?? [] : [];
-        const guideReport = extra.includes('printAll');
-        if (guideReport !== Boolean(context.introduction) || guideReport && context.reportAction !== 'preview')
+        const guideReport = extra.length > 0;
+        if (!Array.isArray(extra) || guideReport !== Boolean(context.introduction) ||
+                guideReport && (extra.length !== 2 || extra[0] !== 'printAll' || extra[1] !== 'about' ||
+                    !actions.includes('browserPrint') || context.reportAction !== 'preview' ||
+                    !Array.isArray(context.introduction) || !context.introduction.length))
             throw new Error('Incomplete guide reports');
         const documentReport = (mode === 'single' || mode === 'pager' || variant || guideReport) && actions.includes('browserPrint');
         if (context.reportAction !== undefined && (!documentReport || !patch || context.autosave ||

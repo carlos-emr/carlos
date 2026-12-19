@@ -39,12 +39,13 @@ import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.List;
 
-import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageUnitTest.*;
+import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+@Tag("integration")
 @Tag("form")
 @ResourceLock("CarlosProperties")
-class NativeRowArchiveUnitTest {
+class NativeRowArchiveIntegrationTest {
     private static final NativeRowForm FORM = NativeRowForm.SELF_ASSESSMENT;
     @TempDir Path folder;
     private String previousPath;

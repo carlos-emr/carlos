@@ -34,6 +34,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -95,10 +96,44 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
             metadata = new HashMap<>(metadata);
             metadata.put("identityMismatch", "true");
         }
-        return SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
+        String digest = SubmissionFingerprint.snapshot(new LegacyFormValues(raw, Map.of(), metadata));
+        // The editor stores this opaque version server-side. Bind the initial day into
+        // its digest too, so we never have to trust a posted creation date.
+        return source == 0 ? raw.get("formCreated") + ":" + digest : digest;
+    }
+
+    /** Reapply only the server-selected creation date, then check all chart and revision data. */
+    NativeVisitSnapshot forEdit(String version) {
+        if (source > 0 && source != latest) throw stale();
+        var current = this;
+        if (source == 0) {
+            if (version == null || version.length() <= 11 || version.charAt(10) != ':') throw stale();
+            var initial = new HashMap<>(raw);
+            try {
+                initial.put("formCreated", LocalDate.parse(version.substring(0, 10)).toString());
+            } catch (DateTimeException invalid) {
+                throw stale();
+            }
+            current = new NativeVisitSnapshot(table, view, patient, source, latest, initial, sex, identityMismatch);
+        }
+        if (!current.fingerprint().equals(version)) throw stale();
+        return current;
+    }
+
+    private static ConcurrentModificationException stale() {
+        return new ConcurrentModificationException("The visit or chart has changed. Reopen the latest visit.");
+    }
+
+    /** Only the four-page guide stores a bounded name. Retain the full chart name in the opening digest. */
+    static String storedName(NativeVisitTable table, String name) {
+        if (table != NativeVisitTable.FOUR_GUIDE || name == null || table.schema.columns().get("c_pName").fits(name)) {
+            return name;
+        }
+        return name.substring(0, name.offsetByCodePoints(0, 59)) + "…";
     }
 
     String display(String key, String text) {
+        if (source == 0 && "c_pName".equals(key)) return storedName(table, text);
         if (text == null || !"date".equals(table.schema.columns().get(key).type())) return text;
         try {
             var date = LocalDate.parse(text);
@@ -138,7 +173,7 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
         }
         String created = display("formCreated", raw.get("formCreated"));
         return new Opening(Objects.toString(created, ""), "", fingerprint(),
-                new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, issues, false);
+                new LegacyFormValues(columns, flags, Map.of()), Set.of(), context, issues, source > 0 && source < latest);
     }
 
     Map<String, String> apply(FormBindings bindings, Map<String, String> posted, String provider) {
@@ -147,6 +182,7 @@ record NativeVisitSnapshot(NativeVisitTable table, String view, int patient, int
         int page = marker.charAt(marker.length() - 1) - '0';
         boolean numeric = table.alternate.contains(view);
         var candidate = new HashMap<>(raw);
+        if (source == 0) candidate.put("c_pName", storedName(table, raw.get("c_pName")));
         var mapped = new HashMap<String, FormBindings.Field>();
         var before = new HashMap<String, String>();
         for (var field : bindings.fields()) {
