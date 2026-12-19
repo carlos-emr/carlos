@@ -72,7 +72,7 @@ public class MessengerGroupManager {
      */
     public List<Groups> getGroups(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         int available = groupsDao.getCountAll();
@@ -88,7 +88,7 @@ public class MessengerGroupManager {
      */
     public Map<String, List<MsgProviderData>> getAllMembers(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         Map<String, List<MsgProviderData>> allMembers = new TreeMap<String, List<MsgProviderData>>();
@@ -108,7 +108,7 @@ public class MessengerGroupManager {
      */
     public List<MsgProviderData> getAllLocalMembers(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         // default facility Id for local members is 0
@@ -143,7 +143,7 @@ public class MessengerGroupManager {
      */
     public Map<Groups, List<MsgProviderData>> getAllGroupsWithMembers(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         Map<Groups, List<MsgProviderData>> groupsMap = new TreeMap<Groups, List<MsgProviderData>>();
@@ -165,7 +165,7 @@ public class MessengerGroupManager {
      */
     public List<MsgProviderData> getGroupMembers(LoggedInInfo loggedInInfo, int groupId) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         List<GroupMembers> groupMembers = Collections.emptyList();
@@ -208,7 +208,7 @@ public class MessengerGroupManager {
      */
     public MsgProviderData getMemberData(LoggedInInfo loggedInInfo, GroupMembers groupMember) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         return getMemberData(loggedInInfo, groupMember.getFacilityId(), groupMember.getProviderNo());
@@ -216,7 +216,7 @@ public class MessengerGroupManager {
 
     public MsgProviderData getMemberData(LoggedInInfo loggedInInfo, ContactIdentifier contactIdentifier) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
 
         return getMemberData(loggedInInfo, contactIdentifier.getFacilityId(), contactIdentifier.getContactId());
@@ -239,7 +239,7 @@ public class MessengerGroupManager {
      */
     public MsgProviderData getLocalMember(LoggedInInfo loggedInInfo, String providerNo) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+            throw new SecurityException("missing required sec object (_msg)");
         }
         if (!isContactableProviderNo(providerNo)) {
             return null;
