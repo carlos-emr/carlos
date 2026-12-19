@@ -373,6 +373,7 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         assertThat(config.getDisplay(menSet, patient)).isEqualTo(HIDDEN);
         assertThat(config.getDisplay(Map.of(), patient)).isEqualTo(HIDDEN);
         assertThat(config.getDisplay(adultSet, null)).isEqualTo(HIDDEN);
+        assertThat(config.getDisplay(Map.of("minAge", "invalid"), patient)).isEqualTo(HIDDEN);
         assertThat(config.display(adults, null, 0)).isFalse();
         verifyNoInteractions(demographicManager);
 
