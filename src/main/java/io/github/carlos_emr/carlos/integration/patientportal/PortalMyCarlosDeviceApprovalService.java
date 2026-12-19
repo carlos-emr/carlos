@@ -31,10 +31,10 @@ import java.util.TimeZone;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
 import org.springframework.orm.jpa.EntityManagerHolder;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -144,12 +144,22 @@ final class PortalMyCarlosDeviceApprovalService {
         }
     }
     /**
-     * One committed decision, handed to the audit consumer after commit: {@code operation} is "accepted",
-     * "reenrolled" (a replacement first device on the patient's existing binding, which the audit trail logs as its
-     * own entry, mycarlosDeviceReenrolled) or "removed", {@code provider} the staff member (null when the approval was imported from the portal
-     * or accepted by emailed code).
+     * A decision recorded in its own transaction. The operation is "accepted", "reenrolled" (a new first
+     * device on the existing binding) or "removed". The provider identifies the staff member, if any.
+     * For staff removals, detail records the identity check as {@code identity=<check>}. It never contains
+     * a key or free text.
      */
-    record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {}
+    record Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider, String detail) {
+        Audit(String clinic, long bindingId, long deviceId, int demographicNo, String operation, String provider) {
+            this(clinic, bindingId, deviceId, demographicNo, operation, provider, null);
+        }
+    }
+    /**
+     * How staff checked that a request to remove a device came from the patient: in person (with identification), or by
+     * calling the patient back at the number in their chart. Removing a device stops delivery to it at once and lets
+     * staff approve a new first device, so a call claiming to be the patient is not enough by itself.
+     */
+    static final java.util.Set<String> IDENTITY_CHECKS = java.util.Set.of("in_person", "chart_phone_callback");
     record Actor(String provider, int securityNo) {
         Actor { Checks.text(provider, 6);
             Checks.positive(securityNo);
@@ -253,15 +263,29 @@ final class PortalMyCarlosDeviceApprovalService {
         if (result.version() != challenge.predecessorVersion()) throw refuse("stale_predecessor");
         return result;
     }
+    /** The latest time one of the binding's devices was removed, or null when none ever was; read a page at a time. */
+    private Instant latestRemoval(PortalMyCarlosPatientBinding binding) {
+        Instant latest = null;
+        long after = 0;
+        while (true) {
+            var page = devices.historyForUpdate(binding.id(), after, 51);
+            for (var row : page) {
+                if (row.bindingId() != binding.id()) throw refuse("binding_changed");
+                if (row.removedAt() != null && (latest == null || row.removedAt().isAfter(latest))) latest = row.removedAt();
+            }
+            if (page.size() < 51) return latest;
+            after = page.getLast().id();
+        }
+    }
 
     PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent) {
         return createOrReadExactChallenge(patient, exactIntent, false);
     }
 
     /**
-     * @param byCode whether a first device (no predecessor) is to be approved with an emailed clinic
-     *        code (kind {@code code}, mycarlos#141) instead of by staff; a re-link with a predecessor
-     *        is {@code accepted_device} either way, and an existing challenge is returned unchanged
+     * @param byCode whether a device with no predecessor uses an emailed clinic code. For re-enrolment
+     *        the clinic also requires staff approval by default. A re-link with a predecessor always uses
+     *        {@code accepted_device}, and an existing challenge is returned unchanged.
      */
     PortalMyCarlosDeviceApprovalChallenge createOrReadExactChallenge(int patient, String exactIntent, boolean byCode) {
         standalone();
@@ -630,7 +654,7 @@ final class PortalMyCarlosDeviceApprovalService {
                 "status", "accepted", "acceptance", acceptance.compact(), "reason", null), cfg, now);
         // A device that is not the binding's first and has no predecessor was approved as a re-enrolment.
         boolean reenrolled = approval == null && !binding.rootKid().equals(row.candidateKid());
-        afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), reenrolled ? "reenrolled" : "accepted",
+        auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), reenrolled ? "reenrolled" : "accepted",
                 actor == null ? null : actor.provider()));
         return new Decision(device, false, reenrolled);
     }
@@ -662,6 +686,10 @@ final class PortalMyCarlosDeviceApprovalService {
         binding(cfg, binding, patient, row.recipientId());
         if (row.bindingId() == null || row.bindingId() != binding.id()) throw refuse("staff_required");
         if (!noUsableDevice(cfg, binding)) throw refuse("staff_required");
+        // Another device may have been approved and removed while this challenge stayed open.
+        // Both staff and code approvals need a fresh request. Timestamps have whole-second precision.
+        Instant lastRemoval = latestRemoval(binding);
+        if (lastRemoval != null && row.issuedAt().isBefore(lastRemoval)) throw refuse("staff_required");
         return binding;
     }
 
@@ -682,8 +710,17 @@ final class PortalMyCarlosDeviceApprovalService {
         requireEqual(accepted.ed25519(), challenge.candidateEd());
         // A first device is the binding's root key. Any other device approved without a predecessor is a
         // re-enrolment: accepted on the existing binding, after it was made, by a challenge made for it.
-        if (!challenge.kind().equals("accepted_device") && !binding.rootKid().equals(accepted.kid())
-                && (challenge.predecessorId() != null || accepted.acceptedAt().isBefore(binding.createdAt()))) throw refuse("binding_changed");
+        if (!challenge.kind().equals("accepted_device") && !binding.rootKid().equals(accepted.kid())) {
+            if (challenge.predecessorId() != null || accepted.acceptedAt().isBefore(binding.createdAt())) throw refuse("binding_changed");
+            var root = devices.findByKidForUpdate(binding.rootKid()).orElseThrow(() -> refuse("invalid_proof"));
+            if (root.bindingId() != binding.id()) throw refuse("invalid_proof");
+            // Older delivery syncs fenced a portal removal without updating the accepted-device row.
+            // Such a root could still be marked current, or have been marked removed after re-enrolment.
+            boolean removedBefore = !root.current() && !root.removedAt().isAfter(accepted.acceptedAt());
+            if (!removedBefore && !new PortalMyCarlosDeliveryOutboxDao(factory).deviceFenced(cfg.clinic, root.kid())) {
+                throw refuse("invalid_proof");
+            }
+        }
         requireEqual(accepted.challengeId(), challenge.challengeId());
         requireEqual(accepted.kind(), challenge.kind());
         requireEqual(accepted.predecessorId(), challenge.predecessorId());
@@ -708,11 +745,19 @@ final class PortalMyCarlosDeviceApprovalService {
         return new Decision(accepted, true);
     }
 
-    PortalMyCarlosAcceptedDevice removeFromStaff(LoggedInInfo session, int patient, String kid) {
+    /**
+     * Staff remove one of the patient's devices, after checking that the request came from the patient
+     * ({@code identityCheck}, one of {@link #IDENTITY_CHECKS}). The device is kept, marked removed by this staff member;
+     * delivery to it stops, its open challenges are cancelled, and a removal message for the portal is saved in the same
+     * transaction. Removing a removed device returns it unchanged.
+     */
+    PortalMyCarlosAcceptedDevice removeFromStaff(LoggedInInfo session, int patient, String kid, String identityCheck) {
         standalone();
         current();
         staff(session, patient, SecurityInfoManager.WRITE);
         Checks.keyId(kid);
+        // Set.of rejects a null lookup, so a missing value is refused explicitly rather than as a NullPointerException.
+        if (identityCheck == null || !IDENTITY_CHECKS.contains(identityCheck)) throw new SecurityException("patient identity check required");
         Memo memo = new Memo();
         return transactions.withApprovalState(() -> {
             Current cfg = current();
@@ -731,8 +776,13 @@ final class PortalMyCarlosDeviceApprovalService {
             Actor actor = staff(session, patient, SecurityInfoManager.WRITE);
             requireEqual(cfg.hash(), current().hash());
             if (!device.current()) {
+                // Already removed in the portal: nothing to send it, and no staff removal to compare against.
+                if (PortalMyCarlosAcceptedDevice.PORTAL_REMOVAL.equals(device.removalReason())) {
+                    if (originalRemoval.isPresent()) throw refuse("approval_conflict");
+                    return device;
+                }
                 Bytes savedBody = removalBody(device.removalId(), patient, binding.recipientId(), kid, device.removedAt());
-                if (originalRemoval.isEmpty() || !sameMessage(originalRemoval.get(), message(original, "removal", savedBody, cfg, device.removedAt()))) throw refuse("approval_conflict");
+                if (originalRemoval.isEmpty() || !sameMessage(originalRemoval.get(), removalMessage(original, kid, savedBody, cfg, device.removedAt()))) throw refuse("approval_conflict");
                 return device;
             }
             if (originalRemoval.isPresent()) throw refuse("approval_conflict");
@@ -743,8 +793,9 @@ final class PortalMyCarlosDeviceApprovalService {
             var removed = device.removed(command, actor.provider(), material.at());
             devices.markRemoved(device, removed);
             for (var open : pending) if (Objects.equals(open.predecessorKid(), kid) || open.candidateKid().equals(kid)) cancel(open, now, "predecessor_removed", cfg);
-            enqueue(original, "removal", removalBody(command, patient, binding.recipientId(), kid, material.at()), cfg, material.at());
-            afterCommit(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider()));
+            enqueue(removalMessage(original, kid, removalBody(command, patient, binding.recipientId(), kid, material.at()), cfg, material.at()));
+            auditInTransaction(new Audit(cfg.clinic, binding.id(), device.id(), binding.demographicNo(), "removed", actor.provider(),
+                    "identity=" + identityCheck));
             return removed;
         });
     }
@@ -794,9 +845,30 @@ final class PortalMyCarlosDeviceApprovalService {
     }
     private static PortalMyCarlosDeviceApprovalOutboxEntry message(PortalMyCarlosDeviceApprovalChallenge row,
             String kind, Bytes body, Current cfg, Instant now) {
+        Checks.require(kind.equals("challenge") || kind.equals("decision"));
+        return entry(row, kind, "/internal/carlos/mycarlos/device-approval-requests/" + row.requestId() + "/" + kind, body, cfg, now);
+    }
+    /**
+     * The portal's own staff route for removing that device of that patient. The portal call is signed by the staff
+     * member who removed it, so the portal's audit names them too; the saved row is how CARLOS knows the portal has (or
+     * has not yet) confirmed the removal.
+     */
+    private static PortalMyCarlosDeviceApprovalOutboxEntry removalMessage(PortalMyCarlosDeviceApprovalChallenge row,
+            String kid, Bytes body, Current cfg, Instant now) {
+        Checks.keyId(kid);
+        return entry(row, "removal", removalPath(row.demographicNo(), kid), body, cfg, now);
+    }
+    static String removalPath(int patient, String kid) {
+        Checks.positive(patient);
+        Checks.keyId(kid);
+        return "/internal/carlos/patients/" + patient + "/mycarlos/devices/" + kid + "/remove";
+    }
+    // IMPROPER_UNICODE: toASCIIString renders an internally built URI that is stored and later compared exactly;
+    // no case folding or normalisation decides anything here.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "toASCIIString of an internally built URI compared exactly; no case folding")
+    private static PortalMyCarlosDeviceApprovalOutboxEntry entry(PortalMyCarlosDeviceApprovalChallenge row,
+            String kind, String path, Bytes body, Current cfg, Instant now) {
         if (!cfg.hash().equals(row.configHash())) throw refuse("binding_changed");
-        String path = kind.equals("removal") ? "/internal/carlos/mycarlos/device-removals"
-                : "/internal/carlos/mycarlos/device-approval-requests/" + row.requestId() + (kind.equals("challenge") ? "/challenge" : "/decision");
         String target = URI.create(cfg.internalOrigin).resolve(path).toASCIIString();
         return new PortalMyCarlosDeviceApprovalOutboxEntry(0, row.challengeId(), kind, cfg.clinic, target,
                 cfg.hash(), body, Checks.hashBytes(body.copy()), now, now, 0, null, null, null, 0);
@@ -807,8 +879,10 @@ final class PortalMyCarlosDeviceApprovalService {
                 && saved.configHash().equals(expected.configHash()) && saved.body().equals(expected.body()) && saved.bodyHash().equals(expected.bodyHash());
     }
     private void enqueue(PortalMyCarlosDeviceApprovalChallenge row, String kind, Bytes body, Current cfg, Instant now) {
-        var expected = message(row, kind, body, cfg, now);
-        var prior = outbox.findMessageForUpdate(row.challengeId(), kind);
+        enqueue(message(row, kind, body, cfg, now));
+    }
+    private void enqueue(PortalMyCarlosDeviceApprovalOutboxEntry expected) {
+        var prior = outbox.findMessageForUpdate(expected.challengeId(), expected.messageKind());
         if (prior.isPresent()) {
             if (!sameMessage(prior.get(), expected)) throw refuse("approval_conflict");
         } else outbox.insert(expected);
@@ -836,11 +910,21 @@ final class PortalMyCarlosDeviceApprovalService {
         } catch (java.io.IOException failure) { throw refuse("approval_unavailable");
         }
     }
-    private void afterCommit(Audit event) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() { audit.accept(event);
-            }
-        });
+    /**
+     * Writes the decision's audit entry as the last step of the decision's own transaction, so the two commit together:
+     * a decision is never committed without its entry, and an entry is never kept for a decision that rolled back. If the
+     * entry cannot be written the whole decision rolls back and the caller sees the failure; asking again repeats all of
+     * it, entry included. (An entry written after the commit could be lost with nothing left to retry it.)
+     *
+     * @throws PortalMyCarlosDecisionNotRecordedException when the entry cannot be written, so the page can say the
+     *     change was not made rather than show an error page
+     */
+    private void auditInTransaction(Audit event) {
+        try {
+            audit.accept(event);
+        } catch (RuntimeException failure) {
+            throw new PortalMyCarlosDecisionNotRecordedException(failure);
+        }
     }
     private record Material(Bytes id, String compact, Instant at, Instant expires) {}
     private record RemovalMaterial(UUID id, Instant at) {}
@@ -973,12 +1057,16 @@ final class PortalMyCarlosDeviceApprovalService {
             return value.getBytes(StandardCharsets.US_ASCII);
         }
         static UUID uuid(byte[] value) {
+            UUID uuid = decodeUuid(value);
+            if (uuid != null) Checks.uuid(uuid);
+            return uuid;
+        }
+        /** For fields whose UUID version depends on the record, the record validates the decoded value. */
+        static UUID decodeUuid(byte[] value) {
             if (value == null) return null;
             Checks.require(value.length == 16);
             var bytes = ByteBuffer.wrap(value);
-            UUID uuid = new UUID(bytes.getLong(), bytes.getLong());
-            Checks.uuid(uuid);
-            return uuid;
+            return new UUID(bytes.getLong(), bytes.getLong());
         }
         static byte[] uuid(UUID value) {
             return value == null ? null : ByteBuffer.allocate(16).putLong(value.getMostSignificantBits()).putLong(value.getLeastSignificantBits()).array();

@@ -146,6 +146,20 @@ Changing clinic/portal identity cannot silently adopt an existing collector
 cursor. Restore the matching identity/custody or perform a separately reviewed
 reconciliation; do not repoint the collector as a repair shortcut.
 
+Audit log failures stall the whole feed
+A device removal reported by the portal is applied together with its audit-log
+entry. If CARLOS cannot write that entry (the log table is full, read-only,
+locked or missing), the whole collected page is rolled back. Nothing on it is
+applied for any patient of the clinic, not just the one whose device was
+removed. This is deliberate: CARLOS never stops sending to a device without a
+record of why. While it lasts, every Check status answers unavailable, and the
+server log has one warning per check beginning "myCarlos delivery feed
+stalled". The warning carries only the failure's class name, never patient or
+device details. Fix the audit log first. The next Check status collects the same
+page again and the feed resumes by itself; nothing needs to be reset. A staff
+approval or removal whose audit entry cannot be written is likewise not made;
+staff are told nothing changed and to try again.
+
 Validation boundary
 Focused tests cover the actual Java PAdES fixture, altered/encrypted/unbound
 PDF refusal, configured P-256 manifest signing, immutable snapshot recovery,

@@ -143,34 +143,32 @@ class PortalMyCarlosDeviceApprovalStateUnitTest {
         assertTrue(f.deviceRows.isEmpty());
         assertTrue(f.audits.isEmpty());
     }
-    @Test void auditFailureAfterCommitDoesNotReplayAndLostReplyReadsOriginalHistory() throws Exception {
+    @Test void auditFailureIsWrittenInTheApprovalTransactionSoItNeverCommitsAndALockConflictIsRetried() throws Exception {
+        // The audit entry is written inside the approval's transaction: a failure to write it means the approval is not
+        // committed (PortalMyCarlosDeviceApprovalDatabaseIntegrationTest shows the rollback and a clean retry on a real
+        // database). This fixture's failing audit is a lock conflict, which the owner retries like any other conflict.
         var f = new Fixture();
         var row = f.install(f.first, false);
         f.failAudit = true;
-        assertThrows(RuntimeException.class, () -> f.acceptFirst(row));
-        assertEquals(1, f.owner.manager.begins);
-        assertEquals(1, f.owner.manager.commits);
-        String original = f.deviceRows.get(row.candidateKid()).acceptance();
-        f.failAudit = false;
-        f.keyActive = false;
-        f.clock.value = row.expiresAt().plusSeconds(5);
-        var retry = f.acceptFirst(row);
-        assertTrue(retry.historical());
-        assertEquals(original, retry.device().acceptance());
-        assertEquals(1, f.signs.get());
-        assertEquals(1, f.audits.size());
+        var failure = assertThrows(PortalMyCarlosDecisionNotRecordedException.class, () -> f.acceptFirst(row));
+        assertTrue(failure.getCause() instanceof IllegalStateException, "the write failure is kept as the cause");
+        assertEquals(PortalMyCarlosInventoryTransactions.MAX_ATTEMPTS, f.owner.manager.begins, "retried as a lock conflict");
+        assertEquals(0, f.owner.manager.commits, "never committed without its audit entry");
+        assertEquals(PortalMyCarlosInventoryTransactions.MAX_ATTEMPTS, f.owner.manager.rollbacks);
+        // The fixture records each write attempt before failing it: one per try, none of them committed.
+        assertEquals(PortalMyCarlosInventoryTransactions.MAX_ATTEMPTS, f.audits.size());
     }
     @Test void removalIsMonotonicRetainsEvidenceAndNeverTouchesInventory() throws Exception {
         var f = new Fixture();
         var row = f.install(f.first, false);
         var first = f.acceptFirst(row);
         clearInvocations(f.properties, f.coordination);
-        var removed = f.service.removeFromStaff(f.session, 1, row.candidateKid());
+        var removed = f.service.removeFromStaff(f.session, 1, row.candidateKid(), "in_person");
         assertFalse(removed.current());
         assertEquals(first.device().acceptance(), removed.acceptance());
         assertEquals(1, removed.version());
         assertEquals(row.candidateX(), removed.x25519());
-        assertEquals(removed, f.service.removeFromStaff(f.session, 1, row.candidateKid()));
+        assertEquals(removed, f.service.removeFromStaff(f.session, 1, row.candidateKid(), "in_person"));
         verifyNoInteractions(f.properties);
         verify(f.coordination, times(2)).lockRoutingReport(PortalMyCarlosDeviceApprovalTransactions.COORDINATION_KEY);
         verify(f.coordination, never()).lockRoutingReport(PortalMyCarlosKeyInventoryService.COORDINATION_KEY);

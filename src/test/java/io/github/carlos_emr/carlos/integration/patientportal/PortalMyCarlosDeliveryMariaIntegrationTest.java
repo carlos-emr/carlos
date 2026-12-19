@@ -8,9 +8,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
@@ -79,7 +81,7 @@ class PortalMyCarlosDeliveryMariaIntegrationTest {
             unit.setPersistenceXmlLocations(new String[0]);
             unit.setMappingResources(new String[0]);
             unit.setDefaultPersistenceUnitName("entityManagerFactory");
-            unit.setManagedTypes(PersistenceManagedTypes.of(Property.class.getName()));
+            unit.setManagedTypes(PersistenceManagedTypes.of(Property.class.getName(), OscarLog.class.getName()));
             unit.setDefaultDataSource(ds);
             unit.setPersistenceUnitPostProcessors(info -> { info.setTransactionType(jakarta.persistence.PersistenceUnitTransactionType.RESOURCE_LOCAL);
                 info.setExcludeUnlistedClasses(true); });
@@ -95,6 +97,7 @@ class PortalMyCarlosDeliveryMariaIntegrationTest {
         }
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory f) { return new JpaTransactionManager(f); }
         @Bean PropertyDaoImpl properties() { return new PropertyDaoImpl(); }
+        @Bean OscarLogDaoImpl oscarLogDao() { return new OscarLogDaoImpl(); }
         @Bean ProviderLabRoutingDaoImpl coordination() { return new ProviderLabRoutingDaoImpl(); }
         @Bean PortalMyCarlosInventoryTransactions owner(JpaTransactionManager m, EntityManagerFactory f, ProviderLabRoutingDao d) { return new PortalMyCarlosInventoryTransactions(m, f, d); }
         @Bean PortalMyCarlosKeyInventoryWorker inventory(PropertyDao p) { return new PortalMyCarlosKeyInventoryWorker(p); }
@@ -112,6 +115,7 @@ class PortalMyCarlosDeliveryMariaIntegrationTest {
             assertEquals("a1_send_delete_runtime_20261026", r.getString(1));
         }
         context = new AnnotationConfigApplicationContext(TestContext.class);
+        LogActionTestHooks.useOscarLogDao(context.getBean(OscarLogDao.class));
         var f = context.getBean(EntityManagerFactory.class);
         tx = context.getBean(PortalMyCarlosDeviceApprovalTransactions.class);
         dao = new PortalMyCarlosDeliveryOutboxDao(f);
@@ -124,7 +128,13 @@ class PortalMyCarlosDeliveryMariaIntegrationTest {
         initial = PortalMyCarlosDeviceApprovalService.Current.fromValidated(settings, "https://portal.example.test", true, true);
         current.set(initial);
     }
-    @AfterAll static void close() { if (context != null) context.close(); }
+    @AfterAll static void close() {
+        if (context != null) {
+            LogActionTestHooks.useOscarLogDao(null);
+            context.close();
+            context = null;
+        }
+    }
     @AfterEach void restoreOnlyOwnedAcceptanceFixture() throws Exception {
         NOW.set(1792454400L);
         current.set(initial);
@@ -135,8 +145,8 @@ class PortalMyCarlosDeliveryMariaIntegrationTest {
                 assertEquals(1, q.executeUpdate());
             }
         }
-        try (var c = source.getConnection(); var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=NULL,removal_id=NULL,removal_reason=NULL,removed_by_provider_no=NULL,version=0 WHERE id=1 AND binding_id=1")) {
-            assertEquals(1, q.executeUpdate());
+        try (var c = source.getConnection(); var q = c.prepareStatement("UPDATE mycarlos_accepted_device SET removed_at=NULL,removal_id=NULL,removal_reason=NULL,removed_by_provider_no=NULL,version=0 WHERE id IN (1,2) AND binding_id=1")) {
+            assertEquals(2, q.executeUpdate());
         }
     }
 

@@ -10,12 +10,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -23,10 +30,12 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Decision;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalService.Refusal;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -58,20 +67,23 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 
 /**
  * The staff approval core against a REAL database: the real JDBC DAOs, a real Hibernate session factory and a real
  * Spring {@link JpaTransactionManager}, real commits and real rollbacks, in one of two modes:
  *
  * <ul>
- * <li><b>H2 (the default; runs in every build).</b> The committed V1.0.85 DDL with the MariaDB-only clauses
+ * <li><b>H2 (the default; runs in every build).</b> The V1.0.85, V1.0.87 and V1.0.109 DDL with MariaDB-only clauses
  * rewritten for H2 (see {@link #h2Ddl}). Every database is unique and destroyed after the class.</li>
  * <li><b>MariaDB (opt in).</b> Set {@code -Dmycarlos.approval.test.credentials=<file>}, a JSON file with {@code url},
  * {@code username}, {@code password} and {@code schema}. The schema must be a scratch schema whose name contains
  * {@code scratch} or {@code runtime} (the test deletes every approval row in it before each test), already migrated
- * to V1.0.85 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
+ * to V1.0.109 or later, with patients 1 and 2 in {@code demographic}. The DDL is then the migration itself, nothing is
  * bridged, and {@code BINARY}, {@code <=>}, {@code FOR UPDATE}, the collations and the CHECKs run under MariaDB.
  * No build runs this mode by itself, so run it after changing the approval storage: H2 accepts JDBC calls that
  * MariaDB Connector/J refuses.</li>
@@ -105,6 +117,11 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     private static final String FOREIGN_KEY_REFUSED = "(?is).*(Referential integrity|foreign key constraint fails).*";
     private static final Path MIGRATION = Path.of(System.getProperty("basedir", "."),
             "database/mysql/migration/common/V1.0.85__mycarlos_accepted_device_approval.sql");
+    private static final Path CODE_MIGRATION = Path.of(System.getProperty("basedir", "."),
+            "database/mysql/migration/common/V1.0.87__mycarlos_device_approval_code.sql");
+    /** Lets a device removed in the portal be recorded (removal_reason 'portal', no provider). */
+    private static final Path PORTAL_REMOVAL_MIGRATION = Path.of(System.getProperty("basedir", "."),
+            "database/mysql/migration/common/V1.0.109__mycarlos_portal_device_removal.sql");
     private static final int PATIENT = 1;
     private static String url;
     private static EntityManagerFactory factory;
@@ -171,7 +188,10 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         // The same options in both modes: what Spring's HibernateJpaVendorAdapter sets so a custom isolation level can be applied
         // to the held connection. Demographic has an association to Provider, so both are mapped (the pattern of
         // PregnancyTransactionIntegrationTest); on MariaDB they are only metadata, no table is created or dropped.
+        // OscarLog too: the real audit trail writes its entry through OscarLogDao on this factory (on H2 its table is
+        // created here; on MariaDB the migrated schema has it).
         var configuration = new Configuration().addAnnotatedClass(Demographic.class).addAnnotatedClass(Provider.class)
+                .addAnnotatedClass(OscarLog.class)
                 .setProperty("hibernate.show_sql", "false")
                 .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD");
         if (mariaDb) {
@@ -217,6 +237,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
 
     /** The statements that empty a MariaDB scratch schema's approval tables (constants, never request data). */
     private static final List<String> EMPTY_STATEMENTS = List.of(
+            "DELETE FROM mycarlos_device_approval_code",
             "DELETE FROM mycarlos_device_approval_outbox",
             "DELETE FROM mycarlos_accepted_device",
             "DELETE FROM mycarlos_device_approval_challenge",
@@ -320,6 +341,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             emptyMariaDbTables();
         } else {
             // A new schema per test: the tables are dropped (circular foreign keys need CASCADE) and rebuilt from the real migration.
+            exec("DROP TABLE IF EXISTS mycarlos_device_approval_code CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_outbox CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_accepted_device CASCADE");
             exec("DROP TABLE IF EXISTS mycarlos_device_approval_challenge CASCADE");
@@ -327,6 +349,8 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
             exec("DROP TABLE IF EXISTS providerLabRoutingLock");
             exec("DROP TABLE IF EXISTS property");
             for (String statement : h2Ddl(Files.readString(MIGRATION, StandardCharsets.UTF_8))) exec(statement);
+            for (String statement : h2Ddl(Files.readString(CODE_MIGRATION, StandardCharsets.UTF_8))) exec(statement);
+            for (String statement : h2Ddl(Files.readString(PORTAL_REMOVAL_MIGRATION, StandardCharsets.UTF_8))) exec(statement);
             exec("CREATE TABLE providerLabRoutingLock (lab_no INT NOT NULL PRIMARY KEY)");
             // The baseline's property table, empty: a request for a patient who has a binding reads the device-removal
             // fence there (PortalMyCarlosDeliveryOutboxDao.deviceFenced); no row means the device was not removed in the portal.
@@ -552,7 +576,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         }
         if (state.path("candidate_removed").asBoolean()) {
             // The real staff removal of the accepted candidate (it also records the removal in the outbox).
-            service.removeFromStaff(session, PATIENT, row.candidateKid());
+            service.removeFromStaff(session, PATIENT, row.candidateKid(), "in_person");
         }
         String actualProof = state.has("same_original_proof") && !state.path("same_original_proof").asBoolean() ? proof + "x" : proof;
         long acceptedBefore = count("mycarlos_accepted_device");
@@ -697,6 +721,260 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     }
 
     @Test
+    void shouldRequireStaffByDefault_whenTheCodeJobPollsAfterRemoval() throws Exception {
+        var firstCode = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"), true);
+        var original = service.acceptFromCode(PATIENT, firstCode.challengeId(), row -> true).device();
+        service.removeFromStaff(session, PATIENT, original.kid(), "in_person");
+        nextChallenge = freshChallengeId();
+        String intent = mintIntent("rogue", UUID.randomUUID(), null);
+
+        var fresh = service.createOrReadExactChallenge(PATIENT, intent, true);
+
+        assertThat(fresh.kind()).isEqualTo("code");
+        try (var settings = mockStatic(PatientPortalSettings.class)) {
+            settings.when(() -> PatientPortalSettings.rawProperty(PortalMyCarlosReenrolmentLimit.ALLOW_CODE_ONLY_PROPERTY))
+                    .thenReturn(null);
+            assertThatThrownBy(() -> service.acceptFromCode(PATIENT, fresh.challengeId(), row -> true))
+                    .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+        }
+        assertThat(service.createOrReadExactChallenge(PATIENT, intent)).isEqualTo(fresh);
+        assertThatThrownBy(() -> acceptFirst(fresh)).as("staff must wait for a matching code")
+                .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+        var approved = service.acceptFirstFromStaff(session, PATIENT, fresh.challengeId(), fresh.challengeHash(),
+                fingerprint(fresh), row -> true);
+        assertThat(approved.reenrolled()).isTrue();
+        assertThat(approved.device().bindingId()).isEqualTo(original.bindingId());
+        assertThat(service.acceptFirstFromStaff(session, PATIENT, fresh.challengeId(), fresh.challengeHash(),
+                fingerprint(fresh), row -> true).historical()).isTrue();
+        var previous = service.acceptFromCode(PATIENT, firstCode.challengeId(), row -> true);
+        assertThat(previous.historical()).isTrue();
+        assertThat(previous.device().current()).isFalse();
+    }
+
+    @Test
+    void shouldLetStaffApproveAFreshFirstDeviceOnTheSameBinding_whenEveryEarlierDeviceIsRemoved() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        long binding = ((Number) row("SELECT id FROM mycarlos_patient_binding").get("id")).longValue();
+        service.removeFromStaff(session, PATIENT, one.candidateKid(), "chart_phone_callback");
+        nextChallenge = freshChallengeId();
+
+        var fresh = service.createOrReadExactChallenge(PATIENT, mintIntent("rogue", UUID.randomUUID(), null));
+
+        assertThat(fresh.kind()).as("no device vouches for it, so staff approve it as a first device").isEqualTo("staff_first");
+        assertThat(fresh.bindingId()).as("made on the existing binding").isEqualTo(binding);
+        var decision = acceptFirst(fresh);
+        assertThat(decision.historical()).isFalse();
+        assertThat(decision.device().current()).isTrue();
+        assertThat(decision.device().bindingId()).isEqualTo(binding);
+        assertThat(count("mycarlos_patient_binding")).as("the same binding, not a second one").isEqualTo(1);
+        assertThat(row("SELECT root_device_key_id FROM mycarlos_patient_binding").get("root_device_key_id"))
+                .as("the binding's root is never rewritten").isEqualTo(one.candidateKid());
+        assertThat(row("SELECT approval_kind,staff_verification_method,removed_at FROM mycarlos_accepted_device WHERE device_key_id=?", fresh.candidateKid()))
+                .containsEntry("approval_kind", "staff_first").containsEntry("staff_verification_method", "in_person_device_comparison")
+                .containsEntry("removed_at", null);
+        assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("accepted", "removed", "reenrolled");
+        assertThat(audits.get(1).detail()).isEqualTo("identity=chart_phone_callback");
+        // A repeat of the same approval is the saved decision, although this device is not the binding's root.
+        var again = acceptFirst(fresh);
+        assertThat(again.historical()).isTrue();
+        assertThat(again.device().current()).isTrue();
+        assertThat(audits).hasSize(3);
+        // With a current device again, a further device with no predecessor goes back to needing that device.
+        nextChallenge = freshChallengeId();
+        assertThatThrownBy(() -> service.createOrReadExactChallenge(PATIENT, mintIntent("candidate", UUID.randomUUID(), null)))
+                .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+    }
+
+    /** What the delivery sync applies for a device_removed event: the same DAO call, with no staff actor. */
+    private PortalMyCarlosAcceptedDevice removeInPortal(String kid, Instant at) {
+        return inApprovalTransaction(() -> {
+            var device = devices.findByKidForUpdate(kid).orElseThrow();
+            var removed = device.removed(PortalMyCarlosAcceptedDevice.portalRemovalId(scope.clinicId(), 1L), null, at);
+            devices.markRemoved(device, removed);
+            return removed;
+        });
+    }
+
+    @Test
+    void shouldRecordAPortalRemovalWithNoProvider_andLetStaffApproveAFreshFirstDevice() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        audits.clear();
+
+        removeInPortal(one.candidateKid(), clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+
+        assertThat(row("SELECT removal_reason,removed_by_provider_no,version FROM mycarlos_accepted_device"))
+                .containsEntry("removal_reason", "portal").containsEntry("removed_by_provider_no", null);
+        // Staff removing it afterwards change nothing and send nothing: the portal already removed it.
+        var again = service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        assertThat(again.removalReason()).isEqualTo("portal");
+        assertThat(again.removalId()).isEqualTo(PortalMyCarlosAcceptedDevice.portalRemovalId(scope.clinicId(), 1L));
+        assertThat(outboxMessages("removal")).isZero();
+        assertThat(audits).isEmpty();
+        nextChallenge = freshChallengeId();
+        var fresh = service.createOrReadExactChallenge(PATIENT, mintIntent("rogue", UUID.randomUUID(), null));
+        assertThat(fresh.kind()).isEqualTo("staff_first");
+        assertThat(acceptFirst(fresh).device().current()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseAPortalRemovalRowThatNamesAProvider_atTheDatabase() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        removeInPortal(one.candidateKid(), clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+
+        // H2 names the constraint in upper case, MariaDB as written.
+        String removalCheck = "(?is).*chk_mycarlos_accepted_removal.*";
+        assertThatThrownBy(() -> exec("UPDATE mycarlos_accepted_device SET removed_by_provider_no='123'"))
+                .as("a portal removal never names a provider").hasMessageMatching(removalCheck);
+        assertThatThrownBy(() -> exec("UPDATE mycarlos_accepted_device SET removal_reason='patient'"))
+                .as("only the two known reasons").hasMessageMatching(removalCheck);
+        assertThat(row("SELECT removal_reason,removed_by_provider_no FROM mycarlos_accepted_device"))
+                .containsEntry("removal_reason", "portal").containsEntry("removed_by_provider_no", null);
+    }
+
+    @Test
+    void shouldStillRefuseAFirstDeviceChallengeMadeBeforeTheRemoval_whenStaffApproveItAfterwards() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        nextChallenge = freshChallengeId();
+        var early = service.createOrReadExactChallenge(PATIENT, mintIntent("rogue", UUID.randomUUID(), null));
+        acceptFirst(one);
+        service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        long devicesBefore = count("mycarlos_accepted_device");
+
+        assertThatThrownBy(() -> acceptFirst(early)).as("made before the binding existed: the patient asks again")
+                .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(devicesBefore);
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge WHERE challenge_id=?", early.challengeId().copy()))
+                .containsEntry("consumed_at", null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAFirstDeviceChallengeOlderThanTheLatestRemoval_whenADeviceWasApprovedAndRemovedSinceItWasMade(boolean byCode)
+            throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        // Made on the binding while no device is current, then left open.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var waiting = service.createOrReadExactChallenge(PATIENT, mintIntent("rogue", UUID.randomUUID(), null, clock.instant()), byCode);
+        assertThat(waiting.kind()).isEqualTo(byCode ? "code" : "staff_first");
+        // Another device is approved and removed again; the waiting request names neither, so it stays open.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var two = service.createOrReadExactChallenge(PATIENT, mintIntent("candidate", UUID.randomUUID(), null, clock.instant()));
+        acceptFirst(two);
+        clock.value = clock.value.plusSeconds(5);
+        service.removeFromStaff(session, PATIENT, two.candidateKid(), "chart_phone_callback");
+        long devicesBefore = count("mycarlos_accepted_device");
+
+        try (var settings = mockStatic(PatientPortalSettings.class)) {
+            settings.when(() -> PatientPortalSettings.rawProperty(PortalMyCarlosReenrolmentLimit.ALLOW_CODE_ONLY_PROPERTY))
+                    .thenReturn("true");
+            assertThatThrownBy(() -> {
+                if (byCode) service.acceptFromCode(PATIENT, waiting.challengeId(), row -> true);
+                else acceptFirst(waiting);
+            }).as("made before the latest removal: the patient asks again")
+                    .isInstanceOfSatisfying(Refusal.class, refused -> assertThat(refused.code).isEqualTo("staff_required"));
+        }
+
+        assertThat(count("mycarlos_accepted_device")).isEqualTo(devicesBefore);
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge WHERE challenge_id=?", waiting.challengeId().copy()))
+                .containsEntry("consumed_at", null);
+        // A request made after that removal is approved as a first device.
+        clock.value = clock.value.plusSeconds(5);
+        nextChallenge = freshChallengeId();
+        var fresh = service.createOrReadExactChallenge(PATIENT, mintIntent("predecessor", UUID.randomUUID(), null, clock.instant()));
+        assertThat(acceptFirst(fresh).device().current()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseARemovalAndChangeNothing_whenStaffGiveNoKnownIdentityCheck() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        audits.clear();
+
+        for (String check : java.util.Arrays.asList(null, "", "phone", "IN_PERSON")) {
+            assertThatThrownBy(() -> service.removeFromStaff(session, PATIENT, one.candidateKid(), check))
+                    .as(String.valueOf(check)).isInstanceOf(SecurityException.class);
+        }
+
+        assertThat(row("SELECT removed_at,version FROM mycarlos_accepted_device").get("removed_at")).isNull();
+        assertThat(outboxMessages("removal")).isZero();
+        assertThat(audits).isEmpty();
+    }
+
+    @Test
+    void shouldSaveTheRemovalForThePortalsStaffRouteForThatDevice_whenStaffRemoveIt() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+
+        service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+
+        assertThat(row("SELECT target_uri,published_at FROM mycarlos_device_approval_outbox WHERE message_kind='removal'"))
+                .containsEntry("target_uri", "https://internal.example.invalid/internal/carlos/patients/" + PATIENT
+                        + "/mycarlos/devices/" + one.candidateKid() + "/remove")
+                .containsEntry("published_at", null);
+    }
+
+    /** The staff page's service over this database, with the approval core above and a portal client that answers. */
+    private PortalMyCarlosStaffApprovalService staffService() {
+        return new PortalMyCarlosStaffApprovalService(approval, factory, security, properties, () -> current,
+                (source, transactionalSource) -> service, ignored -> null);
+    }
+
+    private PatientPortalService portalFor(String kid) {
+        var portal = mock(PatientPortalService.class);
+        when(portal.myCarlosDeviceRemovalTarget(PATIENT, kid)).thenReturn(java.net.URI.create(
+                "https://internal.example.invalid/internal/carlos/patients/" + PATIENT + "/mycarlos/devices/" + kid + "/remove"));
+        return portal;
+    }
+
+    @Test
+    void shouldRemoveInCarlosAndHaveThePortalConfirm_whenStaffRemoveACurrentDevice() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        var portal = portalFor(one.candidateKid());
+
+        var state = staffService().remove(session, PATIENT, one.candidateKid(), "in_person", portal);
+
+        verify(portal).removeMyCarlosDevice(eq(PATIENT), eq(one.candidateKid()), any());
+        assertThat(row("SELECT published_at FROM mycarlos_device_approval_outbox WHERE message_kind='removal'").get("published_at"))
+                .isNotNull();
+        assertThat(state.devices()).singleElement().satisfies(device -> {
+            assertThat(device.removedAt()).isNotNull();
+            assertThat(device.removalConfirmed()).isTrue();
+        });
+    }
+
+    @Test
+    void shouldShowTheDeviceRemovedAndSendNothing_whenStaffRemoveADeviceThePortalAlreadyRemoved() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        // The patient removed the phone in the portal and the delivery sync recorded it; then staff click Remove.
+        removeInPortal(one.candidateKid(), clock.instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        var portal = portalFor(one.candidateKid());
+        var staff = staffService();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var state = staff.remove(session, PATIENT, one.candidateKid(), "in_person", portal);
+            assertThat(state.devices()).as("attempt " + attempt).singleElement().satisfies(device -> {
+                assertThat(device.removedAt()).isNotNull();
+                assertThat(device.removalConfirmed()).isTrue();
+            });
+        }
+
+        verify(portal, never()).removeMyCarlosDevice(anyInt(), anyString(), any());
+        assertThat(outboxMessages("removal")).isZero();
+        assertThat(row("SELECT removal_reason,removed_by_provider_no FROM mycarlos_accepted_device"))
+                .containsEntry("removal_reason", "portal").containsEntry("removed_by_provider_no", null);
+    }
+
+    @Test
     void shouldRefuseBindingChanged_andLeaveTheChallengePending_whenTheConfigurationChangesBeforeApproval() throws Exception {
         var challenge = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
         var configured = mock(PatientPortalSettings.class);
@@ -743,7 +1021,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         var pending = install(later, true);
         String kid = data.path("keys").path("predecessor").path("device_key_id").asText();
 
-        var removed = service.removeFromStaff(session, PATIENT, kid);
+        var removed = service.removeFromStaff(session, PATIENT, kid, "in_person");
 
         assertThat(removed.current()).isFalse();
         var device = row("SELECT removed_at,removal_reason,removed_by_provider_no,version FROM mycarlos_accepted_device WHERE device_key_id=?", kid);
@@ -755,7 +1033,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
                 .containsEntry("cancellation_reason", "predecessor_removed");
         assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("removed");
         // A repeat of the same removal is the same saved result, not a second removal.
-        var again = service.removeFromStaff(session, PATIENT, kid);
+        var again = service.removeFromStaff(session, PATIENT, kid, "in_person");
         assertThat(again.current()).isFalse();
         assertThat(outboxMessages("removal")).isEqualTo(1L);
         assertThat(audits).hasSize(1);
@@ -767,7 +1045,7 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
         var root = seedPredecessorRoot();
         var row = install(later, true);
         service.acceptFromCurrentPredecessor(PATIENT, row.challengeId(), compact(later, "approval"));
-        service.removeFromStaff(session, PATIENT, row.candidateKid());
+        service.removeFromStaff(session, PATIENT, row.candidateKid(), "in_person");
         long devicesBefore = count("mycarlos_accepted_device");
 
         // 1. replaying the approval proof: the saved, removed decision comes back; nothing is revived.
@@ -814,24 +1092,102 @@ class PortalMyCarlosDeviceApprovalDatabaseIntegrationTest {
     @Test
     void shouldNeverLeaveAHalfApproval_whenTheAuditSinkFails() throws Exception {
         var challenge = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
-        // The audit consumer runs after the commit (the product says so): its failure must not leave a half-applied approval.
+        long messagesBefore = count("mycarlos_device_approval_outbox");
+        // The audit entry is written in the approval's own transaction: when it cannot be written, nothing of the approval
+        // is kept, so asking again makes the whole approval, entry included (an entry after the commit could be lost).
         var failingAudit = newService(event -> { throw new IllegalStateException("FAKE audit sink down"); });
 
         assertThatThrownBy(() -> failingAudit.acceptFirstFromStaff(session, PATIENT, challenge.challengeId(), challenge.challengeHash(), fingerprint(challenge)))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
 
-        // The audit runs after the commit, so the approval IS committed whole, whatever the sink did: read back on other connections
-        // (each helper opens its own, so only committed rows are seen).
-        assertThat(count("mycarlos_patient_binding")).as("the binding is committed").isEqualTo(1);
-        assertThat(count("mycarlos_accepted_device")).as("the device is committed").isEqualTo(1);
-        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at")).as("the challenge is consumed").isNotNull();
-        assertThat(outboxMessages("decision")).as("the decision is queued").isEqualTo(1L);
-        // A repeat of the same approval, with the sink working, is the saved decision: nothing is applied twice.
+        // Read back on other connections (each helper opens its own, so only committed rows are seen).
+        assertThat(count("mycarlos_patient_binding")).as("the binding was rolled back").isZero();
+        assertThat(count("mycarlos_accepted_device")).as("the device was rolled back").isZero();
+        assertThat(row("SELECT consumed_at FROM mycarlos_device_approval_challenge").get("consumed_at")).as("the challenge is still open").isNull();
+        assertThat(count("mycarlos_device_approval_outbox")).as("no decision was queued").isEqualTo(messagesBefore);
+        // Asking again, with the sink working, makes the approval once and writes its entry.
         var again = acceptFirst(challenge);
-        assertThat(again.historical()).isTrue();
+        assertThat(again.historical()).isFalse();
         assertThat(again.device().current()).isTrue();
         assertThat(count("mycarlos_accepted_device")).isEqualTo(1);
         assertThat(outboxMessages("decision")).isEqualTo(1L);
+        assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("accepted");
+    }
+
+    @Test
+    void shouldKeepTheDeviceCurrent_whenTheRemovalsAuditEntryCannotBeWritten() throws Exception {
+        var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+        acceptFirst(one);
+        audits.clear();
+        var failingAudit = newService(event -> { throw new IllegalStateException("FAKE audit sink down"); });
+
+        assertThatThrownBy(() -> failingAudit.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person"))
+                .as("a type the staff page answers with \"nothing changed, try again\"")
+                .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
+
+        assertThat(row("SELECT removed_at FROM mycarlos_accepted_device").get("removed_at")).as("the removal was rolled back").isNull();
+        assertThat(outboxMessages("removal")).as("nothing is sent to the portal").isZero();
+        assertThat(staffService().read(session, PATIENT).devices()).as("the staff page still shows the device active")
+                .singleElement().satisfies(device -> assertThat(device.removedAt()).isNull());
+        // Asking again, with the sink working, removes it once and writes its entry.
+        var removed = service.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+        assertThat(removed.current()).isFalse();
+        assertThat(outboxMessages("removal")).isEqualTo(1L);
+        assertThat(audits).extracting(PortalMyCarlosDeviceApprovalService.Audit::operation).containsExactly("removed");
+    }
+
+    /**
+     * The real audit trail, not a stand-in: {@code PortalMyCarlosAuditTrail} to {@code LogAction.addLogStrict} to
+     * {@code OscarLogDaoImpl.persist}, the DAO holding a shared EntityManager on this factory, which is what
+     * {@code @PersistenceContext} gives it in production. The entry is written in the decision's own transaction: it
+     * commits with the decision and is rolled back with it.
+     */
+    @Test
+    void shouldWriteTheRealAuditEntryInTheDecisionsTransaction_andRollItBackWithTheDecision() throws Exception {
+        EntityManager shared = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        OscarLogDao realDao = new OscarLogDaoImpl() {
+            {
+                entityManager = shared;
+            }
+        };
+        Field cached = LogAction.class.getDeclaredField("oscarLogDao");
+        cached.setAccessible(true);
+        Object previous = cached.get(null);
+        cached.set(null, realDao);
+        try {
+            var real = newService(PortalMyCarlosAuditTrail::deviceDecision);
+            var one = service.createOrReadExactChallenge(PATIENT, compact(first, "intent"));
+            long approvedBefore = logEntries(PortalMyCarlosAuditTrail.DEVICE_APPROVED);
+            real.acceptFirstFromStaff(session, PATIENT, one.challengeId(), one.challengeHash(), fingerprint(one));
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_APPROVED)).as("committed with the approval")
+                    .isEqualTo(approvedBefore + 1);
+
+            // The entry is written, then something later in the same transaction fails: the entry goes with it.
+            long removedBefore = logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED);
+            long[] seenInside = {-1};
+            var failsAfterTheEntry = newService(event -> {
+                PortalMyCarlosAuditTrail.deviceDecision(event);
+                seenInside[0] = shared.createQuery("select count(o) from OscarLog o where o.content = :content", Long.class)
+                        .setParameter("content", PortalMyCarlosAuditTrail.DEVICE_REMOVED).getSingleResult();
+                throw new IllegalStateException("FAKE failure after the audit entry was written");
+            });
+            assertThatThrownBy(() -> failsAfterTheEntry.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person"))
+                    .isInstanceOf(PortalMyCarlosDecisionNotRecordedException.class);
+            assertThat(seenInside[0]).as("the entry was written inside the removal's transaction").isEqualTo(removedBefore + 1);
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED)).as("and rolled back with it").isEqualTo(removedBefore);
+            assertThat(row("SELECT removed_at FROM mycarlos_accepted_device").get("removed_at")).as("the device is still current").isNull();
+
+            real.removeFromStaff(session, PATIENT, one.candidateKid(), "in_person");
+            assertThat(logEntries(PortalMyCarlosAuditTrail.DEVICE_REMOVED)).as("committed with the removal")
+                    .isEqualTo(removedBefore + 1);
+        } finally {
+            cached.set(null, previous);
+        }
+    }
+
+    /** Audit-log rows with this content word, read on another connection (so only committed rows count). */
+    private static long logEntries(String content) {
+        return ((Number) row("SELECT COUNT(*) AS n FROM log WHERE content=?", content).get("n")).longValue();
     }
 
     @Test

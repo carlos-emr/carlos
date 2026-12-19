@@ -44,7 +44,7 @@ final class PortalMyCarlosAcceptedDeviceDao {
                 Jdbc.bytes(rows.getBytes("clinic_acceptance_sha256")),
                 Jdbc.instant(rows, "accepted_at"),
                 Jdbc.instant(rows, "removed_at"),
-                Jdbc.uuid(rows.getBytes("removal_id")),
+                Jdbc.decodeUuid(rows.getBytes("removal_id")),
                 rows.getString("removal_reason"),
                 rows.getString("removed_by_provider_no"),
                 rows.getLong("version"));

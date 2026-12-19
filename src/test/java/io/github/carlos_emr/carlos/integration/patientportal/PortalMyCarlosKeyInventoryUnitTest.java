@@ -165,7 +165,7 @@ class PortalMyCarlosKeyInventoryUnitTest {
     void shouldRejectStaleOrExhaustedGenerations_withoutRewritingTheCatalogue() throws Exception {
         var original = PortalMyCarlosKeyInventory.create(CLINIC, List.of(KEYS.get(0)));
         assertThatThrownBy(() -> original.replaceComplete(0, List.of(KEYS.get(0), KEYS.get(1))))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(PortalMyCarlosKeyGenerationChangedException.class);
         assertThat(original.replaceComplete(1, List.of(KEYS.get(0)))).isSameAs(original);
 
         ObjectNode exhaustedRecord = storedNode(original).put("generation", Long.MAX_VALUE);
@@ -173,7 +173,9 @@ class PortalMyCarlosKeyInventoryUnitTest {
         assertThat(exhausted.replaceComplete(Long.MAX_VALUE, List.of(KEYS.get(0)))).isSameAs(exhausted);
         assertThatThrownBy(() ->
                 exhausted.replaceComplete(Long.MAX_VALUE, List.of(KEYS.get(0), KEYS.get(1))))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .as("exhaustion is a fault, not the generation race")
+                .isNotInstanceOf(PortalMyCarlosKeyGenerationChangedException.class);
         assertThat(exhausted.toStoredJson()).isEqualTo(exhaustedRecord.toString());
     }
 

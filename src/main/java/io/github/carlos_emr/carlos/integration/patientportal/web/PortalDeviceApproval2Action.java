@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.integration.patientportal.web;
 
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalConfigurationException;
 import io.github.carlos_emr.carlos.integration.patientportal.PatientPortalException;
+import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDecisionNotRecordedException;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeliveryApplicationService;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosStaffApprovalService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,7 +31,9 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
         String operation = request.getParameter("method");
         boolean read = operation == null || "read".equals(operation);
         if (!(read ? "GET" : "POST").equals(request.getMethod())) return methodNotAllowed(response);
-        if (!read && !"refresh".equals(operation) && !"approveFirst".equals(operation)) return badRequest(response, getText("mycarlos.approval.error.changed"));
+        if (!read && !"refresh".equals(operation) && !"approveFirst".equals(operation) && !"remove".equals(operation)) {
+            return badRequest(response, getText("mycarlos.approval.error.changed"));
+        }
         int patient = positiveInt(request.getParameter("demographicNo"));
         if (patient <= 0) return badRequest(response, getText("mycarlos.approval.error.changed"));
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -43,7 +46,12 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             PortalMyCarlosStaffApprovalService.State state;
             if (read) state = service.read(info, patient);
             else if ("refresh".equals(operation)) state = service.refresh(info, patient, portalService());
-            else {
+            else if ("remove".equals(operation)) {
+                // Staff confirm, on the page, that they checked the request came from the patient, and say how.
+                if (!"true".equals(request.getParameter("confirmed"))) throw new SecurityException("patient identity check required");
+                state = service.remove(info, patient, request.getParameter("deviceKeyId"),
+                        request.getParameter("identityCheck"), portalService());
+            } else {
                 if (!"true".equals(request.getParameter("confirmed"))) throw new SecurityException("device confirmation required");
                 state = service.approveFirst(info, patient, request.getParameter("challengeId"),
                         request.getParameter("challengeSha256"), request.getParameter("fingerprint"), portalService());
@@ -61,6 +69,7 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
                         .put("acceptedAt", row.acceptedAt().toString());
                 if (row.removedAt() == null) device.putNull("removedAt");
                 else device.put("removedAt", row.removedAt().toString());
+                device.put("removalConfirmed", row.removalConfirmed());
             }
             // The patient's "stop sending", so staff approving a device are not surprised that nothing goes out.
             var sending = sendingOf(info, patient);
@@ -68,6 +77,12 @@ public final class PortalDeviceApproval2Action extends PortalJsonAction {
             else json.putObject("sending").put("stopped", sending.stopped()).put("by", sending.by()).put("at", sending.atDate());
             return write(response, 200, json);
         } catch (PatientPortalException failure) { return portalFailure(response, failure); }
+        catch (PortalMyCarlosDecisionNotRecordedException failure) {
+            // The approval or removal rolled back whole because its audit entry could not be written: nothing changed,
+            // the device is as it was, and asking again is safe. Say so instead of showing an error page.
+            return write(response, 503, newPayload().put("ok", false).put("reason", "not_recorded")
+                    .put("message", getText("mycarlos.approval.error.notRecorded")));
+        }
         catch (IllegalArgumentException failure) { return badRequest(response, getText("mycarlos.approval.error.changed")); }
         catch (IllegalStateException failure) { return unavailable(response); }
     }

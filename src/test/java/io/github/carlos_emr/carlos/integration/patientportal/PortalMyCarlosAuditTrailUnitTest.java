@@ -43,7 +43,7 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldWriteAnAddEntryWithTheStaffMember_whenADeviceIsApproved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "accepted", "999998"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -53,8 +53,8 @@ class PortalMyCarlosAuditTrailUnitTest {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "accepted", "999998"));
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 13, 6001, "reenrolled", "999998"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.ADD, "mycarlosDeviceReenrolled", "13", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.ADD, "mycarlosDeviceApproved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.ADD, "mycarlosDeviceReenrolled", "13", null, "6001", null));
             logging.verifyNoMoreInteractions();
         }
         assertThat(PortalMyCarlosAuditTrail.DEVICE_REENROLLED).isNotEqualTo(PortalMyCarlosAuditTrail.DEVICE_APPROVED);
@@ -64,7 +64,7 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldRecordTheSystemProvider_whenAReenrolmentWasAcceptedByEmailedCode() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 14, 6002, "reenrolled", null));
-            logging.verify(() -> LogAction.addLog("-1", LogConst.ADD, "mycarlosDeviceReenrolled", "14", null, "6002", null));
+            logging.verify(() -> LogAction.addLogStrict("-1", LogConst.ADD, "mycarlosDeviceReenrolled", "14", null, "6002", null));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -73,7 +73,17 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldWriteADeleteEntryWithTheStaffMember_whenADeviceIsRemoved() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998"));
-            logging.verify(() -> LogAction.addLog("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001", null));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001", null));
+            logging.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void shouldRecordHowStaffCheckedThePatient_whenStaffRemoveADevice() {
+        try (var logging = mockStatic(LogAction.class)) {
+            PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 11, 6001, "removed", "999998", "identity=in_person"));
+            logging.verify(() -> LogAction.addLogStrict("999998", LogConst.DELETE, "mycarlosDeviceRemoved", "11", null, "6001",
+                    "identity=in_person"));
             logging.verifyNoMoreInteractions();
         }
     }
@@ -93,7 +103,19 @@ class PortalMyCarlosAuditTrailUnitTest {
     void shouldRecordTheSystemProvider_whenAnApprovalWasImportedFromThePortal() {
         try (var logging = mockStatic(LogAction.class)) {
             PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "accepted", null));
-            logging.verify(() -> LogAction.addLog("-1", LogConst.ADD, "mycarlosDeviceApproved", "12", null, "6002", null));
+            logging.verify(() -> LogAction.addLogStrict("-1", LogConst.ADD, "mycarlosDeviceApproved", "12", null, "6002", null));
+        }
+    }
+
+    @Test
+    void shouldThrowTheWriteFailure_soTheDecisionRollsBackInsteadOfLosingItsEntry() {
+        try (var logging = mockStatic(LogAction.class)) {
+            var failure = new IllegalStateException("FAKE log table unavailable");
+            logging.when(() -> LogAction.addLogStrict("-1", LogConst.DELETE, "mycarlosDeviceRemoved", "12", null, "6002",
+                    null)).thenThrow(failure);
+
+            assertThatThrownBy(() -> PortalMyCarlosAuditTrail.deviceDecision(new Audit("clinic-a", 7, 12, 6002, "removed", null)))
+                    .isSameAs(failure);
         }
     }
 

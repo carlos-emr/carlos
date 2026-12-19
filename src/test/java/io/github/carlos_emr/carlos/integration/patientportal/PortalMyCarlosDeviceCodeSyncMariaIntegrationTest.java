@@ -8,14 +8,18 @@ import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Bytes;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Kind;
 import io.github.carlos_emr.carlos.integration.patientportal.PortalMyCarlosDeviceApprovalTypes.Scope;
+import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.nio.file.Files;
@@ -83,7 +87,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
             unit.setPersistenceXmlLocations(new String[0]);
             unit.setMappingResources(new String[0]);
             unit.setDefaultPersistenceUnitName("entityManagerFactory");
-            unit.setManagedTypes(PersistenceManagedTypes.of(Property.class.getName()));
+            unit.setManagedTypes(PersistenceManagedTypes.of(Property.class.getName(), OscarLog.class.getName()));
             unit.setDefaultDataSource(ds);
             unit.setPersistenceUnitPostProcessors(info -> { info.setTransactionType(jakarta.persistence.PersistenceUnitTransactionType.RESOURCE_LOCAL);
                 info.setExcludeUnlistedClasses(true); });
@@ -99,6 +103,7 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         }
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory f) { return new JpaTransactionManager(f); }
         @Bean PropertyDaoImpl properties() { return new PropertyDaoImpl(); }
+        @Bean OscarLogDaoImpl oscarLogDao() { return new OscarLogDaoImpl(); }
         @Bean ProviderLabRoutingDaoImpl coordination() { return new ProviderLabRoutingDaoImpl(); }
         @Bean PortalMyCarlosInventoryTransactions owner(JpaTransactionManager m, EntityManagerFactory f, ProviderLabRoutingDao d) { return new PortalMyCarlosInventoryTransactions(m, f, d); }
         @Bean PortalMyCarlosKeyInventoryWorker inventory(PropertyDao p) { return new PortalMyCarlosKeyInventoryWorker(p); }
@@ -117,12 +122,19 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
             assertEquals(SCHEMA, r.getString(1));
         }
         context = new AnnotationConfigApplicationContext(TestContext.class);
+        LogActionTestHooks.useOscarLogDao(context.getBean(OscarLogDao.class));
         data = PortalMyCarlosDeviceApprovalStateTestSupport.fixture();
         scope = new Scope(data.path("clinic_id").asText(), data.path("recipient_id").asText(), data.path("public_portal_base_url").asText());
         clinicKey = PortalMyCarlosDeviceApprovalStateTestSupport.privateKey(data.path("keys").path("clinic"), "FAKE_private_pkcs8_b64url", "EC");
     }
 
-    @AfterAll static void close() { if (context != null) context.close(); }
+    @AfterAll static void close() {
+        if (context != null) {
+            LogActionTestHooks.useOscarLogDao(null);
+            context.close();
+            context = null;
+        }
+    }
 
     /** Every test starts from empty approval rows and the fixture's published clinic key. */
     @BeforeEach void reset() throws Exception {
@@ -338,16 +350,24 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         }
     }
 
-    /** A new FAKE first-device request from the same device, signed now with the fixture's FAKE key. */
     private static String laterIntent(String requestId) throws Exception {
+        return newDeviceIntent("first", requestId);
+    }
+
+    /** A FAKE first-device request (no predecessor) for patient 1 from another of the fixture's FAKE devices, signed now. */
+    static String newDeviceIntent(String device, String requestId) throws Exception {
+        long now = NOW.get();
         var claims = PortalMyCarlosDeviceApprovalStateTestSupport.claims(
                 data.path("flows").path("first").path("intent").path("claims"));
+        var key = data.path("keys").path(device);
+        claims.put("candidate_device_key_id", key.path("device_key_id").asText());
+        claims.put("candidate_ed25519_public_key", key.path("ed25519_public_key").asText());
+        claims.put("candidate_x25519_public_key", key.path("x25519_public_key").asText());
         claims.put("request_id", requestId);
-        claims.put("iat", NOW.get());
-        claims.put("exp", NOW.get() + 590);
-        var key = PortalMyCarlosDeviceApprovalStateTestSupport.privateKey(data.path("keys").path("first"),
-                "FAKE_ed25519_private_pkcs8_b64url", "Ed25519");
-        return PortalMyCarlosDeviceApprovalCrypto.sign(Kind.INTENT, claims, scope, key);
+        claims.put("iat", now);
+        claims.put("exp", now + 590);
+        return PortalMyCarlosDeviceApprovalCrypto.sign(Kind.INTENT, claims, scope,
+                PortalMyCarlosDeviceApprovalStateTestSupport.privateKey(key, "FAKE_ed25519_private_pkcs8_b64url", "Ed25519"));
     }
 
     private static UUID request() {
@@ -898,11 +918,11 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         var job = service(portal);
         job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
         spendFiveWrongCodes(portal, mail, job, request());
-        // Requests 2 and 3 are both read before any of their codes is typed, so both get a code.
+        // Two distinct devices can have a code pending at once for the same patient.
         UUID second = UUID.fromString("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c");
-        UUID third = UUID.fromString("7a2e3d4c-5b6a-4f79-9e8d-1c2b3a4f5e6d");
-        portal.laterIntents.add(laterIntent(second.toString()));
-        portal.laterIntents.add(laterIntent(third.toString()));
+        UUID third = UUID.randomUUID();
+        portal.laterIntents.add(newDeviceIntent("candidate", second.toString()));
+        portal.laterIntents.add(newDeviceIntent("rogue", third.toString()));
         job.syncCodes(portalService(), PortalMyCarlosApprovalPolicy.CODE, mail);
         assertEquals(3, mail.sent.size());
         String codeOfSecond = mail.sent.get(1).replace(" ", "").substring(0, 6);
@@ -922,6 +942,6 @@ class PortalMyCarlosDeviceCodeSyncMariaIntegrationTest {
         assertEquals("1", sql("SELECT wrong_attempts FROM mycarlos_device_approval_code WHERE request_id=UNHEX('"
                 + third.toString().replace("-", "") + "')"));
         // The turned-away right code left its own audit row (request id and patient number only).
-        assertEquals("1", sql("SELECT COUNT(*) FROM log WHERE action LIKE '%code.right_but_limited' AND content_id='" + third + "'"));
+        assertEquals("1", sql("SELECT COUNT(*) FROM log WHERE action LIKE '%code.right_but_limited' AND contentId='" + third + "'"));
     }
 }
