@@ -170,7 +170,10 @@ class TestOscar15SiteFixture(unittest.TestCase):
                 self.assertEqual(column["source_type"],
                                  self.declared[(table, source)], name)
         self.assertEqual(counts, {"adaptive": 11, "needs-ruling": 7,
-                                  "dropped": 14, "absent": 4})
+                                  "dropped": 15, "absent": 4})
+        self.assertEqual({c["column"] for t, c in decided
+                          if t == "DHIRSubmissionLog" and c["decision"] == "dropped"},
+                         {"contentLocation", "status"})
 
 
 class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):

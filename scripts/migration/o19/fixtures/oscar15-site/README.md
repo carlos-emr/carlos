@@ -174,7 +174,7 @@ The figures below come from carlos-ctl `4d2d2e9` with this repository's manifest
 ### Ledger summary
 
 `adaptation ledger: 524 table(s) (7 unknown to the manifest); columns: 11 adaptive, 7
-needs-ruling, 0 archived, 14 dropped, 4 absent`
+needs-ruling, 0 archived, 15 dropped, 4 absent`
 
 Tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown. Another 81 manifest
 tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them; none of
@@ -219,10 +219,12 @@ CARLOS has a column of the same name but does not fill it from these. Each is ke
 
 ### Other columns
 
-- **Dropped (14).** The manifest gives these no CARLOS column. Each is kept as
-  `import_archived_<column>`.
-  - `DHIRSubmissionLog` retains `contentLocation` this way. Its other fields and the
-    five CVC tables now copy into their live CARLOS tables.
+- **Dropped (15).** The ledger uses this label for source values preserved
+  in `import_archived_<column>`.
+  - `DHIRSubmissionLog` retains `contentLocation` and the original `status`.
+    The live status holds an interrupted acknowledgement as pending when
+    OSCAR wrote an error with a bundle ID but no client request ID. Other
+    statuses copy unchanged. The five CVC tables also have live destinations.
   - `Facility`: `allowSims`, `enableIntegratedReferrals`, `integratorEnabled`,
     `integratorPassword`, `integratorUrl`, `integratorUser`.
   - `ProviderPreference`: `encryptedMyOscarPassword`, `eRx_SSO_URL`, `eRxEnabled`,

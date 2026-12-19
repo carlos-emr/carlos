@@ -889,7 +889,9 @@ additional `CVCImmunization` fields and `DHIRSubmissionLog.contentLocation`
 have no native destination and remain available as archived columns.
 The importer also preserves the original Rourke ID, submission status and
 referral archive flag in `import_archived_ID`, `import_archived_status`
-and `import_archived_archived` on their respective tables.
+and `import_archived_archived` on their respective tables. The ledger labels
+the preserved source values `dropped` even when a derived value also
+appears in the live column.
 On these new live tables Query by Example excludes all `import_archived_`
 columns, including additional fields from clinic-specific forks. It grants
 only named live columns on reportable tables, even before import. On a
