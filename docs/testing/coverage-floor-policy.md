@@ -1515,3 +1515,19 @@ changed sources. `BillingShortcutPg2ViewModel` gets its first per-source floor:
 100% on all three metrics, over its three changed executable lines. No floor
 was lowered and no waiver was added.
 [Measured evidence](../../scripts/coverage/evidence/1374b2a032bee55cc8f19388d790dcb10716dafabcc2d05c13e81dcb535bf994.json)
+
+`bcf0b4175` fixes more Ontario hospital billing faults older than this PR.
+Codes ticked in page 1's grid were billed at the fee page 1 posted, today's,
+on every service date, and a code whose fee had ended was still billed. A
+code with two fee rows on one effective date was billed once per row, and a
+service date listed twice was billed twice. A code stored with a blank fee,
+or with a fee or percentage that is not a number, and a unit count that is not
+a number on a bill that is not a Ministry claim, failed the review with an
+error page. The fix changes `BillingShortcutPg2Service` and the public message
+of `BillingValidationException`. The same 67 test classes, run at `a59ec3a7d`,
+passed 1,277 tests, with no failures, errors or skips. The run leaves no line
+or branch this PR changed in the three sources unexecuted. The three floors
+stay at 100% on all three metrics, now bound to these sources;
+`BillingShortcutPg2Service` has 195 changed executable lines. No floor was
+lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/9c8aed0bcc5bf1c787130166210f48369455fa43a85890b34e18493736b68805.json)
