@@ -307,9 +307,18 @@ class EctDisplayPrevention2ActionUnitTest {
                     .isSameAs(papFailure);
         }
 
-        /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean uncertainFlu;
+        private boolean dueFlu;
+        /** Makes the PAP read fail as an unavailable prevention source. */
         private boolean unavailablePap;
+
+        @Test
+        void shouldKeepDecisionSupportWarnings_whenTheCatalogueMatchIsCertain() throws Exception {
+            dueFlu = true;
+            var panel = render(true, mock(CVCMappingDao.class));
+            assertThat(panel.getItem(0).getTitle()).isEqualTo("⚠ Flu");
+            assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Flu description");
+        }
 
         @Test
         void shouldFlagTheDatedRecordWithoutOfferingANewDose_whenTheNameIsUncertain() throws Exception {
@@ -361,7 +370,7 @@ class EctDisplayPrevention2ActionUnitTest {
                  MockedStatic<PreventionData> data = mockStatic(PreventionData.class);
                  MockedStatic<PreventionDisplayConfig> display = mockStatic(PreventionDisplayConfig.class)) {
                 Prevention prevention = mock(Prevention.class);
-                when(prevention.getWarningMsgs()).thenReturn(new HashMap<>());
+                when(prevention.getWarningMsgs()).thenReturn(dueFlu ? Map.of("Flu", "Due") : Map.of());
                 PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
                 var flu = configured("Flu", uncertainFlu ? null : "46233009");
                 if (uncertainFlu) {

@@ -786,6 +786,17 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepUnmappedConfiguredNamesAndDefaultToNoUncertainHistoryForOlderCatalogues() {
+        var configured = PreventionCatalogue.resolve(Set.of("Inf"), null, null,
+                List.of(generic("Inf", "123"), generic("Inf", null)));
+        assertThat(configured.uncertainNames()).isEmpty();
+        assertThat(configured.generics()).isEmpty();
+        var legacy = new PreventionCatalogue(configured.details(), configured.replacements(),
+                configured.generics(), configured.historyOnly(), configured.historicalNames());
+        assertThat(legacy).isEqualTo(configured);
+    }
+
+    @Test
     @DisplayName("should not overwrite a configured key with history for a shared vaccine code")
     void shouldKeepConfiguredKeys_whenAMappedVaccineIsAlsoPreferredByAnotherItem() {
         var mappings = sharedInfluenzaMappings();
