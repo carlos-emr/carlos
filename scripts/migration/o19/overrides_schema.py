@@ -1061,12 +1061,14 @@ VALUE_EXPRS = {
     # Normalize both blocking states for the claim and startup checks.
     # The archive keeps the exact source spelling, including padding.
     "DHIRSubmissionLog": {
-        "status": "CASE WHEN LOWER(TRIM(s.`status`)) = 'submitted' THEN 'Submitted' "
-                  "WHEN LOWER(TRIM(s.`status`)) = 'pending' THEN 'pending' "
-                  "WHEN LOWER(TRIM(s.`status`)) = 'error' "
-                  "AND NULLIF(TRIM(s.`bundleId`), '') IS NOT NULL "
-                  "AND NULLIF(TRIM(s.`clientRequestId`), '') IS NULL "
-                  "THEN 'pending' ELSE s.`status` END",
+        # MariaDB TRIM removes spaces only. Strip edge whitespace from the
+        # status and require actual non-whitespace content in each identifier.
+        "status": "CASE LOWER(REGEXP_REPLACE(s.`status`, '^[[:space:]]+|[[:space:]]+$', '')) "
+                  "WHEN 'submitted' THEN 'Submitted' "
+                  "WHEN 'pending' THEN 'pending' "
+                  "WHEN 'error' THEN IF(s.`bundleId` REGEXP '[^[:space:]]' "
+                  "AND COALESCE(s.`clientRequestId`, '') NOT REGEXP '[^[:space:]]', "
+                  "'pending', s.`status`) ELSE s.`status` END",
     },
     # Preserve the bare OSCAR reference as explicitly unresolved. The
     # existing attachment API treats a legacy CARLOS NULL as eligible for

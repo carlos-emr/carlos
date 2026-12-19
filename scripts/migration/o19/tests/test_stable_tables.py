@@ -34,7 +34,12 @@ INSERT INTO DHIRSubmissionLog (id, preventionId, status, bundleId, clientRequest
     (35, 49, 'Submitted', 'sent', 'request-35'), (36, 50, 'Error', '', NULL),
     (37, 51, ' Submitted ', 'sent', 'request-37'), (38, 52, ' pending ', 'awaiting', NULL),
     (39, 53, ' sUbMiTtEd ', NULL, NULL), (40, 54, ' PeNdInG ', NULL, NULL),
-    (41, 55, ' Error ', 'rejected', 'request-41');
+    (41, 55, ' Error ', 'rejected', 'request-41'),
+    (42, 56, CONCAT(CHAR(9), 'Error', CHAR(13,10)), 'accepted', NULL),
+    (43, 57, 'Error', 'accepted', CHAR(9,10)),
+    (44, 58, 'Error', CHAR(9,13), NULL),
+    (45, 59, CONCAT(CHAR(10), 'PeNdInG', CHAR(9)), NULL, NULL),
+    (46, 60, CONCAT(CHAR(13), 'Submitted', CHAR(10)), NULL, NULL);
 INSERT INTO DocumentExtraReviewer (id, documentNo, reviewerProviderNo) VALUES (8, 77, '999901');
 INSERT INTO EFormDocs VALUES
     (9, 66, 77, 'D', NULL, '2026-01-01', '999901'),
@@ -232,13 +237,21 @@ class TestStableTableImport(unittest.TestCase):
                                             f"import_archived_contentLocation FROM {dst}.DHIRSubmissionLog WHERE id = 7"),
                                  [["44", "pending", "request-7", "ok", "demo"]])
                 self.assertEqual(self.query(f"SELECT id, status, import_archived_status FROM {dst}.DHIRSubmissionLog "
-                                            "WHERE id >= 31 ORDER BY id"),
+                                            "WHERE id BETWEEN 31 AND 41 ORDER BY id"),
                                  [["31", "pending", "Error"], ["32", "pending", " error "],
                                   ["33", "Error", "Error"], ["34", "Error", "Error"],
                                   ["35", "Submitted", "Submitted"], ["36", "Error", "Error"],
                                   ["37", "Submitted", " Submitted "], ["38", "pending", " pending "],
                                   ["39", "Submitted", " sUbMiTtEd "], ["40", "pending", " PeNdInG "],
                                   ["41", " Error ", " Error "]])
+                # Compare archived bytes without embedding tabs or newlines in the CLI output.
+                self.assertEqual(self.query(f"SELECT id, status, HEX(import_archived_status) "
+                                            f"FROM {dst}.DHIRSubmissionLog WHERE id >= 42 ORDER BY id"),
+                                 [["42", "pending", "094572726F720D0A"],
+                                  ["43", "pending", "4572726F72"],
+                                  ["44", "Error", "4572726F72"],
+                                  ["45", "pending", "0A50654E64496E4709"],
+                                  ["46", "Submitted", "0D5375626D69747465640A"]])
                 self.assertEqual(self.query(f"SELECT id, archived, IFNULL(import_archived_archived, '-') "
                                             f"FROM {dst}.erefer_attachment ORDER BY id"),
                                  [["14", "1", "0"], ["15", "1", "1"], ["16", "1", "-"]])
@@ -257,7 +270,7 @@ class TestStableTableImport(unittest.TestCase):
                                             "WHERE doctype = 'L' AND deleted IS NULL AND lab_type = 'UNRESOLVED'), "
                                             f"(SELECT COUNT(*) FROM {dst}.DHIRSubmissionLog "
                                             "WHERE LOWER(TRIM(status)) = 'pending')"),
-                                 [["3", "5"]])
+                                 [["3", "8"]])
                 self.check_ocean_queue(dst)
                 self.check_rourke_answers(dst, archive)
 
