@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RemoteAttachmentsDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "0efcc65513a5c390f5ac50b7a4a6db40e6e2b200"
+  },
+  "evidenceSha256": "37b70fa13c90a1b38c1ebd16b0cdaac0dfb28cb5d40497b13d9da4c3fa705025"
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupNoteDao.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "fb8a6af3ded78846c3a1e8e6020310fc0da341c3"
+  },
+  "evidenceSha256": "37b70fa13c90a1b38c1ebd16b0cdaac0dfb28cb5d40497b13d9da4c3fa705025"
+}

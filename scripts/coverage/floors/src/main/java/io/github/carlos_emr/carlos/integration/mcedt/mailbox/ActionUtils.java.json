@@ -3,10 +3,10 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/ActionUtils.java",
   "kind": "floor",
   "floor": {
-    "lines": 53.33,
-    "instructions": 64.04,
+    "lines": 60.0,
+    "instructions": 67.41573033707866,
     "branches": 100.0,
-    "sourceBlob": "21a2ccc0f1bf1141ade0438b81165cc7253fdcc7"
+    "sourceBlob": "201c9d8c530560743ea006c5692109faa4139f42"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "37b70fa13c90a1b38c1ebd16b0cdaac0dfb28cb5d40497b13d9da4c3fa705025"
 }
