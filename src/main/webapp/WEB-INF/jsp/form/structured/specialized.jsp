@@ -27,6 +27,7 @@
 <head>
     <meta charset="utf-8">
     <title><carlos:encode value="${frame.title()}"/></title>
+    <link rel="icon" href="${carlos:forHtmlAttribute(ctx)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt">
     <script defer src="${carlos:forHtmlAttribute(ctx)}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>

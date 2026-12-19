@@ -29,6 +29,7 @@ test('the form host pins every external script and the form stylesheet to the sh
     const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured/native.jsp'), 'utf8');
     const assets = [...host.matchAll(/<(?:script\b[^>]*?src|link\b[^>]*?href)="[^"]*?\}\/([^"]+)"([^>]*)>/g)];
     assert.deepEqual(assets.map(match => match[1]), [
+        'images/favicon.ico',
         'library/flatpickr/flatpickr.min.css',
         'library/flatpickr/flatpickr.min.js',
         'library/flatpickr/l10n/es.js',
@@ -41,6 +42,8 @@ test('the form host pins every external script and the form stylesheet to the sh
         'js/native-forms/calendar.js', 'js/native-forms/tools.js', 'js/native-forms/actions.js', 'js/native-forms/native.js'
     ]);
     for (const [, file, attributes] of assets) {
+        // Browsers apply SRI to scripts and stylesheets. Check the application icon separately below.
+        if (file === 'images/favicon.ico') continue;
         const sha = createHash('sha384').update(fs.readFileSync(path.join(base, file))).digest('base64');
         assert.ok(attributes.includes('integrity="sha384-' + sha + '"'), file);
     }
@@ -73,4 +76,19 @@ test('both hosts encode the window title and accessible heading as HTML content'
         assert.ok(host.includes('id="form-title">' + title + '</h1>'), file);
         assert.ok(host.includes('data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"'), file);
     }
+});
+
+test('both form hosts resolve the packaged icon under the application context', () => {
+    const base = path.resolve(__dirname, '../src/main/webapp');
+    const prefix = '${carlos:forHtmlAttribute(ctx)}';
+    for (const file of ['native.jsp', 'specialized.jsp']) {
+        const host = fs.readFileSync(path.join(base, 'WEB-INF/jsp/form/structured', file), 'utf8');
+        const icons = [...host.matchAll(/<link rel="icon" href="([^"]+)">/g)];
+        assert.equal(icons.length, 1, file);
+        assert.equal(icons[0][1], prefix + '/images/favicon.ico', file);
+        const url = new URL(icons[0][1].replace(prefix, '/carlos'), 'https://example.invalid/carlos/form/view');
+        assert.equal(url.pathname, '/carlos/images/favicon.ico', file);
+    }
+    const icon = fs.readFileSync(path.join(base, 'images/favicon.ico'));
+    assert.deepEqual([...icon.subarray(0, 4)], [0, 0, 1, 0]);
 });
